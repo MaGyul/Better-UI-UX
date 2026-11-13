@@ -223,6 +223,27 @@ public final class McvHost {
                 return loadStructure(w, str(r, "name"), r.get("x") == null ? 0 : integer(r, "x"),
                         r.get("y") == null ? 0 : integer(r, "y"), r.get("z") == null ? 0 : integer(r, "z"));
             }
+            case "setSun" -> {
+                w.setSun(num(r, "x"), num(r, "y"), num(r, "z"));
+                return null;
+            }
+            case "setSunAngle" -> {
+                w.setSunAngle(num(r, "azimuth"), num(r, "elevation"));
+                return null;
+            }
+            case "setFillLight" -> {
+                if (r.get("x") == null) w.clearFillLight();
+                else w.setFillLight(num(r, "x"), num(r, "y"), num(r, "z"));
+                return null;
+            }
+            case "clearSun" -> {
+                w.clearSun();
+                return null;
+            }
+            case "getSun" -> {
+                double[] s = w.sun();
+                return s == null ? null : List.of(s[0], s[1], s[2]);
+            }
             case "setFluidFlow" -> {
                 w.setFluidFlow(!Boolean.FALSE.equals(r.get("on")));
                 return null;
@@ -373,6 +394,12 @@ public final class McvHost {
             case "pathTo" -> {
                 need(a, 3);
                 return w.pathEntityTo(id, toDouble(a.get(0)), toDouble(a.get(1)), toDouble(a.get(2)), a.size() > 3 ? toDouble(a.get(3)) : McvAi.DEFAULT_SPEED);
+            }
+            case "follow", "avoid" -> {
+                boolean flee = method.equals("avoid");
+                int target = a.isEmpty() || a.get(0) == null ? 0 : toInt(a.get(0));
+                w.entityFollow(id, target, a.size() > 1 && a.get(1) != null ? toDouble(a.get(1)) : flee ? 4.0 : 2.0,
+                        a.size() > 2 && a.get(2) != null ? toDouble(a.get(2)) : flee ? 6.0 : 2.0, flee);
             }
             case "stop" -> w.stopEntity(id);
             case "jump" -> w.jumpEntity(id);

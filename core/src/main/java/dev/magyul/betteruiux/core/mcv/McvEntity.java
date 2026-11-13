@@ -121,6 +121,7 @@ public final class McvEntity {
     /** 이동 계획을 취소하고 속도를 0 으로 한다(그 자리에 멈춘다). */
     synchronized void stopMoving() {
         path = null;
+        followId = 0;
         remaining = 0;
         vx = vy = vz = 0;
     }
@@ -145,7 +146,7 @@ public final class McvEntity {
         pitch = (float) -Math.toDegrees(Math.atan2(dy, flat));
     }
 
-    public synchronized boolean moving() { return path != null || remaining > 0 || vx != 0 || vy != 0 || vz != 0; }
+    public synchronized boolean moving() { return path != null || followId != 0 || remaining > 0 || vx != 0 || vy != 0 || vz != 0; }
 
     // ---- AI(길찾기·어슬렁거리기) ----
 
@@ -154,14 +155,59 @@ public final class McvEntity {
     private double homeX = Double.NaN, homeY, homeZ;                 // 어슬렁거리는 중심(ai 를 켠 자리)
 
     synchronized boolean pathTo(McvWorld world, double tx, double ty, double tz, double blocksPerTick) {
-        double width = bbWidth > 0 ? bbWidth : 0.6, height = bbHeight > 0 ? bbHeight : 1.8;
-        McvAi.Path found = McvAi.find(world, x, y, z, tx, ty, tz, height, McvAi.MAX_RANGE);
+        McvAi.Path found = McvAi.find(world, x, y, z, tx, ty, tz, bodyWidth(), bodyHeight(), McvAi.MAX_RANGE);
         if (found == null) return false;
         remaining = 0;
         vx = vy = vz = 0;
         found.speed = blocksPerTick;
         path = found;
         return true;
+    }
+
+    /** 충돌 상자 폭(렌더러가 알려 주기 전에는 0.6 으로 어림). */
+    double bodyWidth() { return bbWidth > 0 ? bbWidth : 0.6; }
+
+    double bodyHeight() { return bbHeight > 0 ? bbHeight : 1.8; }
+
+    // 따라가기/피하기
+    int followId;                                                    // 0 = 없음
+    double followSpeed, followDistance;
+    boolean flee;
+
+    synchronized void setFollow(int target, double blocksPerSecond, double distance, boolean flee) {
+        this.followId = target;
+        this.followSpeed = blocksPerSecond;
+        this.followDistance = distance;
+        this.flee = flee;
+        if (target == 0) path = null;
+    }
+
+    // 밀림(유체의 흐름, 다른 엔티티와 겹침): 틱마다 가로 이동에 더해지고 마찰로 줄어든다
+    private double driftX, driftZ;
+
+    synchronized void addDrift(double dx, double dz) {
+        driftX += dx;
+        driftZ += dz;
+    }
+
+    /** 이번 틱의 밀림을 꺼내고 마찰을 건다(바닐라: 물속 0.8, 땅 0.91 × 0.6, 공중 0.91). */
+    synchronized double[] takeDrift() {
+        double[] d = {driftX, driftZ};
+        double friction = inFluid ? 0.8 : onGround ? 0.546 : 0.91;
+        driftX *= friction;
+        driftZ *= friction;
+        if (Math.abs(driftX) < 1e-4) driftX = 0;
+        if (Math.abs(driftZ) < 1e-4) driftZ = 0;
+        return d;
+    }
+
+    /** 다른 엔티티와 서로 밀리는 몸인지(물리가 켜져 있고 {@code pushable} 을 끄지 않았다). */
+    boolean solidBody() {
+        return physicsActive() && !Boolean.FALSE.equals(fields.get("pushable"));
+    }
+
+    private boolean physicsActive() {
+        return path != null || followId != 0 || Boolean.TRUE.equals(fields.get("ai")) || Boolean.TRUE.equals(fields.get("physics"));
     }
 
     /** 길을 따라가는 중인지. */
@@ -240,9 +286,9 @@ public final class McvEntity {
         prevPitch = pitch;
         prevHeadYaw = headYaw;
         boolean aiOn = Boolean.TRUE.equals(fields.get("ai"));
-        boolean physics = aiOn || path != null || Boolean.TRUE.equals(fields.get("physics"));
+        boolean physics = physicsActive();
         double dx = 0, dy = 0, dz = 0;
-        if (aiOn || path != null) {
+        if (aiOn || path != null || followId != 0) {
             if (ai == null) ai = new McvAi(this);
             double[] step = ai.tick(world, aiOn);                       // 길을 따라가거나(없으면) 가끔 새 목적지를 고른다
             dx = step[0];
@@ -270,6 +316,7 @@ public final class McvEntity {
             onGround = false;
             inFluid = false;
             fallSpeed = 0;
+            driftX = driftZ = 0;
         }
         double ax = x - prevX, az = z - prevZ;                          // 실제로 움직인 만큼(막히면 줄어든다)
         double flat = Math.sqrt(ax * ax + az * az);

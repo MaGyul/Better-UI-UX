@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ul>
  *
  * 유체가 밀어낼 수 있는 칸은 공기와 "충돌 상자가 없는 블록"(꽃·횃불 등, NBT 가 없는 것)이다. 월드 밖은 벽으로 본다(유체는 월드 안에 머문다).
- * 물에 잠긴(waterlogged) 블록은 유체로 치지 않는다. 변경은 월드의 {@code setBlock} 을 거치므로 렌더·이웃 예약이 따라온다.
+ * 물에 잠긴({@code waterlogged=true}) 블록은 <b>물 원천</b>으로 친다: 그 칸 자체는 바뀌지 않지만 이웃으로 물이 흘러나온다. 변경은 월드의 {@code setBlock} 을 거치므로 렌더·이웃 예약이 따라온다.
  */
 final class McvFluids {
     static final int MAX_SCHEDULED = 200_000, MAX_UPDATES_PER_TICK = 4096;
@@ -55,6 +55,40 @@ final class McvFluids {
     }
 
     static boolean isFluid(McvBlock b) { return kind(b) != 0; }
+
+    /** 물에 잠긴 블록(이웃에게는 물 원천처럼 보인다). */
+    static boolean waterlogged(McvBlock b) { return "true".equals(b.state().get("waterlogged")); }
+
+    /** 이웃이 보기에 이 칸에 든 유체의 종류: 유체 블록이면 그 종류, 물에 잠긴 블록이면 물. */
+    private static int holds(McvBlock b) {
+        int k = kind(b);
+        return k != 0 ? k : waterlogged(b) ? WATER : 0;
+    }
+
+    /** 이웃이 보기에 원천인지(유체 원천 또는 물에 잠긴 블록). */
+    private static boolean source(McvBlock b) { return kind(b) == 0 || level(b) == 0; }
+
+    /**
+     * 이 칸에서 유체가 흐르는 가로 방향 {x, z}(길이 1). 흐름이 없거나 유체가 아니면 null. 이웃과의 수위 차이로 정한다
+     * (낮은 쪽으로, 비어 있는 옆 칸의 아래로 떨어지는 쪽으로).
+     */
+    static double[] flow(McvWorld w, int x, int y, int z) {
+        McvBlock b = w.getBlock(x, y, z);
+        int k = kind(b);
+        if (k == 0) return null;
+        int own = amount(b);
+        double fx = 0, fz = 0;
+        for (int[] s : SIDES) {
+            McvBlock n = w.getBlock(x + s[0], y, z + s[1]);
+            int diff = 0;
+            if (kind(n) == k) diff = own - amount(n);
+            else if (n.isAir() && kind(w.getBlock(x + s[0], y - 1, z + s[1])) == k) diff = own;   // 옆이 비었고 그 아래로 떨어진다
+            fx += s[0] * diff;
+            fz += s[1] * diff;
+        }
+        double len = Math.hypot(fx, fz);
+        return len < 1e-9 ? null : new double[] {fx / len, fz / len};
+    }
 
     static int level(McvBlock b) {
         String v = b.state().get("level");
@@ -93,7 +127,7 @@ final class McvFluids {
         if (!inBounds(x, y, z)) return false;
         McvBlock b = world.getBlock(x, y, z);
         if (b.isAir()) return true;
-        if (isFluid(b) || b.nbt() != null) return false;
+        if (isFluid(b) || waterlogged(b) || b.nbt() != null) return false;
         McvCollisionShapes shapes = world.collisionShapes();
         return shapes != null && shapes.boxes(b).length == 0;
     }
@@ -110,7 +144,7 @@ final class McvFluids {
 
     private void schedule(int x, int y, int z) {
         if (!inBounds(x, y, z)) return;
-        int k = kind(world.getBlock(x, y, z));
+        int k = holds(world.getBlock(x, y, z));
         if (k == 0 || scheduled.size() >= MAX_SCHEDULED) return;
         scheduled.putIfAbsent(McvWorld.key(x, y, z), now + delay(k));
     }
@@ -138,7 +172,7 @@ final class McvFluids {
     /** 흐름을 켤 때: 이미 있는 유체를 모두 예약한다. */
     void scheduleAll() {
         world.forEachBlock((x, y, z, b) -> {
-            if (isFluid(b)) schedule(x, y, z);
+            if (holds(b) != 0) schedule(x, y, z);
         });
     }
 
@@ -186,7 +220,11 @@ final class McvFluids {
     private void update(int x, int y, int z) {
         McvBlock b = world.getBlock(x, y, z);
         int k = kind(b);
-        if (k == 0 || harden(x, y, z)) return;
+        if (k == 0) {
+            if (waterlogged(b)) spread(x, y, z, WATER, 0);              // 물에 잠긴 블록: 자신은 그대로, 물만 흘려보낸다
+            return;
+        }
+        if (harden(x, y, z)) return;
         int lvl = level(b);
         if (lvl != 0) {                                                 // 흐르는 칸은 이웃에서 다시 계산한다
             int next = newLevel(x, y, z, k);
@@ -204,15 +242,15 @@ final class McvFluids {
         int highest = 0, sources = 0;
         for (int[] s : SIDES) {
             McvBlock n = world.getBlock(x + s[0], y, z + s[1]);
-            if (kind(n) != k) continue;
-            if (level(n) == 0) sources++;
-            highest = Math.max(highest, amount(n));
+            if (holds(n) != k) continue;
+            if (source(n)) sources++;
+            highest = Math.max(highest, kind(n) == 0 ? 8 : amount(n));
         }
         if (k == WATER && sources >= 2) {
             McvBlock below = world.getBlock(x, y - 1, z);
             if (solid(x, y - 1, z) || kind(below) == k && level(below) == 0) return 0;
         }
-        if (kind(world.getBlock(x, y + 1, z)) == k) return 8;
+        if (holds(world.getBlock(x, y + 1, z)) == k) return 8;
         int amount = highest - (k == WATER ? 1 : 2);
         return amount <= 0 ? -1 : 8 - amount;
     }
@@ -232,7 +270,7 @@ final class McvFluids {
         int n = 0;
         for (int[] s : SIDES) {
             McvBlock b = world.getBlock(x + s[0], y, z + s[1]);
-            if (kind(b) == k && level(b) == 0) n++;
+            if (holds(b) == k && source(b)) n++;
         }
         return n;
     }

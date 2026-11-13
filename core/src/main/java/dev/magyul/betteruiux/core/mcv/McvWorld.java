@@ -61,7 +61,13 @@ public final class McvWorld {
     private final Map<Long, List<BlockEvent>> blockEvents = new ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicLong eventSeq = new java.util.concurrent.atomic.AtomicLong();
     private final AtomicInteger nextEntity = new AtomicInteger(1);
-    private final java.util.concurrent.atomic.AtomicLong blockRevision = new java.util.concurrent.atomic.AtomicLong();
+    // 변경 기록: 최근 CHANGE_LOG 개의 "바뀐 칸"을 리비전 번호 순서로 남긴다(고정 크기라 아무도 읽지 않아도 쌓이지 않는다).
+    private static final int CHANGE_LOG = 4096;
+    private static final long CHANGE_ALL = -1L;                       // 칸 하나가 아니라 전체가 달라졌다(보기 영역, 바이옴)
+    private final Object changeLock = new Object();
+    private final long[] changeLog = new long[CHANGE_LOG];
+    private long revision;                                            // changeLock 안에서만 쓴다
+    private volatile long publishedRevision;
     private final McvFluids fluids = new McvFluids(this);
     private volatile boolean fluidFlow;
     private final McvCamera camera = new McvCamera();
@@ -120,6 +126,7 @@ public final class McvWorld {
             if (fluidFlow) fluids.tick(tickCount);                       // 유체 흐름
             aiSearches = 0;
             for (McvEntity e : entities.values()) e.tick(this);          // 이동 모션·물리·AI
+            pushApart();
         }
         return n;
     }
@@ -148,7 +155,35 @@ public final class McvWorld {
     }
 
     /** 그려지는 내용(블록, 보기 영역, 바이옴)이 바뀔 때마다 늘어나는 번호. 렌더러가 캐시를 다시 만들지 정하는 데 쓴다. */
-    public long blockRevision() { return blockRevision.get(); }
+    public long blockRevision() { return publishedRevision; }
+
+    private void recordChange(long key) {
+        synchronized (changeLock) {
+            changeLog[(int) (revision % CHANGE_LOG)] = key;
+            publishedRevision = ++revision;
+        }
+    }
+
+    /** {@link #changesSince} 결과: 그 시점의 리비전과, 그동안 바뀐 칸의 키({@link #key}, 같은 칸이 여러 번 나올 수 있다). */
+    public record Changes(long revision, long[] keys) { }
+
+    /**
+     * 리비전 {@code since} 이후에 바뀐 칸들. 렌더러가 그릴 목록을 통째로 다시 만들지 않고 바뀐 칸과 그 이웃만 고치는 데 쓴다.
+     * 너무 오래됐거나(기록 {@value #CHANGE_LOG}개를 넘김) 그 사이에 보기 영역·바이옴이 바뀌었으면 null(전체를 다시 만들어야 한다).
+     */
+    public Changes changesSince(long since) {
+        synchronized (changeLock) {
+            long n = revision - since;
+            if (since < 0 || n < 0 || n > CHANGE_LOG) return null;
+            long[] keys = new long[(int) n];
+            for (int i = 0; i < n; i++) {
+                long k = changeLog[(int) ((since + i) % CHANGE_LOG)];
+                if (k == CHANGE_ALL) return null;
+                keys[i] = k;
+            }
+            return new Changes(revision, keys);
+        }
+    }
 
     public Collection<McvEntity> entities() { return List.copyOf(entities.values()); }
 
@@ -196,7 +231,7 @@ public final class McvWorld {
             if (block.equals(old)) return;
         }
         blockEvents.remove(k);                                         // 다른 블록이 되면 옛 블록의 이벤트 기록은 버린다
-        blockRevision.incrementAndGet();
+        recordChange(k);
         if (fluidFlow) fluids.blockChanged(x, y, z);
     }
 
@@ -231,6 +266,51 @@ public final class McvWorld {
             }
         }
         return (int) volume;
+    }
+
+    // ---- 조명(태양) ----
+
+    private volatile double[] sun, fillLight;                         // 길이 1 의 방향(월드 좌표, 빛이 오는 쪽). null = 정하지 않음
+
+    /**
+     * 태양의 방향(월드 좌표에서 <b>빛이 오는 쪽</b>, 예: 바로 위 = (0,1,0))을 정한다. 정하면 뷰어의 조명이 카메라가 아니라 월드에 고정되어,
+     * 카메라를 돌려도 같은 면이 밝다. 그 방향을 향한 면이 가장 밝고(밝기 = 0.4 + 0.6 × cos), 등진 면은 0.4 다. 길이는 상관없다(0 은 안 된다).
+     */
+    public void setSun(double x, double y, double z) { this.sun = direction(x, y, z); }
+
+    /** 방위각(도, 0 = +z(남), 90 = −x(동쪽에서 뜨는 해는 −90))과 고도(도, 90 = 바로 위)로 태양 방향을 정한다. 마인크래프트의 yaw 와 같은 방향 규칙이다. */
+    public void setSunAngle(double azimuthDeg, double elevationDeg) {
+        if (!Double.isFinite(azimuthDeg) || !Double.isFinite(elevationDeg)) throw new IllegalArgumentException("각도가 올바르지 않습니다");
+        double az = Math.toRadians(azimuthDeg), el = Math.toRadians(elevationDeg);
+        setSun(-Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    }
+
+    /** 두 번째 빛(보조광)의 방향. 태양만으로는 등진 면이 모두 같은 밝기라서, 반대편에서 약하게 비추고 싶을 때 쓴다. 태양을 정했을 때만 쓰인다. */
+    public void setFillLight(double x, double y, double z) { this.fillLight = direction(x, y, z); }
+
+    public void clearFillLight() { this.fillLight = null; }
+
+    /** 태양·보조광을 없애고 뷰어의 기본 조명({@code light} 속성)으로 돌아간다. */
+    public void clearSun() {
+        this.sun = null;
+        this.fillLight = null;
+    }
+
+    /** 태양 방향(길이 1, 복사본). 정하지 않았으면 null. */
+    public double[] sun() {
+        double[] s = sun;
+        return s == null ? null : s.clone();
+    }
+
+    public double[] fillLight() {
+        double[] s = fillLight;
+        return s == null ? null : s.clone();
+    }
+
+    private static double[] direction(double x, double y, double z) {
+        double len = Math.sqrt(x * x + y * y + z * z);
+        if (!Double.isFinite(len) || len < 1e-9) throw new IllegalArgumentException("방향은 0 이 아닌 유한한 벡터여야 합니다");
+        return new double[] {x / len, y / len, z / len};
     }
 
     // ---- 소리 ----
@@ -269,7 +349,7 @@ public final class McvWorld {
     /** 월드 전체의 바이옴을 정한다(영역으로 따로 정한 곳은 그대로). {@code null} 이면 바이옴 없음(기본 색)으로 되돌린다. */
     public void setBiome(String biome) {
         this.defaultBiome = biome == null ? null : normalizeBiome(biome);
-        blockRevision.incrementAndGet();
+        recordChange(CHANGE_ALL);
     }
 
     /** 영역(양 끝 포함)의 바이옴을 정한다. 겹치면 나중에 정한 것이 이긴다. 영역은 최대 {@value #MAX_BIOME_BOXES}개. */
@@ -283,7 +363,7 @@ public final class McvWorld {
         if (next.size() >= MAX_BIOME_BOXES) next.remove(0);        // 가장 오래된 것부터 밀어낸다
         next.add(box);
         this.biomeBoxes = List.copyOf(next);
-        blockRevision.incrementAndGet();
+        recordChange(CHANGE_ALL);
     }
 
     /** 이 칸의 바이옴 id(영역 > 월드 기본). 정한 적이 없으면 null. */
@@ -367,6 +447,56 @@ public final class McvWorld {
 
     public void stopEntity(int id) { entity(id).stopMoving(); }
 
+    /** 서로 겹친 물리 엔티티를 살짝 밀어낸다(바닐라 {@code Entity.push} 와 같은 세기). 엔티티가 아주 많으면 건너뛴다. */
+    public static final int MAX_PUSH_ENTITIES = 256;
+
+    private void pushApart() {
+        List<McvEntity> bodies = null;
+        for (McvEntity e : entities.values()) {
+            if (!e.solidBody()) continue;
+            if (bodies == null) bodies = new ArrayList<>();
+            bodies.add(e);
+        }
+        if (bodies == null || bodies.size() < 2 || bodies.size() > MAX_PUSH_ENTITIES) return;
+        for (int i = 0; i < bodies.size(); i++) {
+            McvEntity a = bodies.get(i);
+            for (int j = i + 1; j < bodies.size(); j++) {
+                McvEntity b = bodies.get(j);
+                double reach = (a.bodyWidth() + b.bodyWidth()) / 2;
+                double dx = b.x() - a.x(), dz = b.z() - a.z();
+                if (Math.abs(dx) >= reach || Math.abs(dz) >= reach) continue;
+                if (a.y() >= b.y() + b.bodyHeight() || b.y() >= a.y() + a.bodyHeight()) continue;
+                double d = Math.max(Math.abs(dx), Math.abs(dz));
+                if (d < 0.01) {                                        // 완전히 겹쳤다: id 로 정한 방향으로 벌린다
+                    dx = (a.id() % 2 == 0 ? 1 : -1) * 0.1;
+                    dz = 0.1;
+                    d = 0.1;
+                }
+                d = Math.sqrt(d);
+                double scale = Math.min(1.0, 1.0 / d) * 0.05 / d;
+                a.addDrift(-dx * scale, -dz * scale);
+                b.addDrift(dx * scale, dz * scale);
+            }
+        }
+    }
+
+    /** id 의 엔티티(없으면 null). */
+    McvEntity entityOrNull(int id) { return entities.get(id); }
+
+    /** {@code follower} 가 {@code target} 을 따라다니게(또는 {@code flee} 면 피하게) 한다. {@code target} 이 0 이하면 그만둔다. */
+    public void entityFollow(int follower, int target, double blocksPerSecond, double distance, boolean flee) {
+        McvEntity e = entity(follower);
+        if (target <= 0) {
+            e.setFollow(0, 0, 0, false);
+            return;
+        }
+        if (target == follower) throw new IllegalArgumentException("자기 자신은 따라갈 수 없습니다");
+        entity(target);
+        if (!(blocksPerSecond > 0) || blocksPerSecond > 40) throw new IllegalArgumentException("걷는 속도는 0 보다 크고 40 이하여야 합니다");
+        if (!(distance > 0) || distance > 64) throw new IllegalArgumentException("거리는 0 보다 크고 64 이하여야 합니다");
+        e.setFollow(target, blocksPerSecond, distance, flee);
+    }
+
     // ---- AI(길찾기) ----
 
     /** 한 틱에 할 수 있는 길찾기 횟수(엔티티가 많아도 한 틱이 길어지지 않게). 넘으면 다음 틱에 다시 시도한다. */
@@ -449,12 +579,12 @@ public final class McvWorld {
         int[] a = {Math.min(minX, maxX), Math.min(minY, maxY), Math.min(minZ, maxZ),
                 Math.max(minX, maxX), Math.max(minY, maxY), Math.max(minZ, maxZ)};
         this.viewArea = a;
-        blockRevision.incrementAndGet();
+        recordChange(CHANGE_ALL);
     }
 
     public void clearViewArea() {
         this.viewArea = null;
-        blockRevision.incrementAndGet();
+        recordChange(CHANGE_ALL);
     }
 
     /** 초당 틱 수. 0 이면 멈춤. */

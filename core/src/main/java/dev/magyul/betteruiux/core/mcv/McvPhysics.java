@@ -10,6 +10,8 @@ import java.util.List;
 final class McvPhysics {
     static final double GRAVITY = 0.08, DRAG = 0.98, STEP_HEIGHT = 0.6, JUMP = 0.42, FLOOR = -64;
     /** 유체 안: 세로 속도 감쇠(물 0.8, 용암 0.5), 중력(물 1/16, 용암 1/4), 헤엄칠 때 틱마다 위로 붙는 속도, 이 깊이보다 잠기면 떠오른다. */
+    /** 유체 안에서 걷는 속도 배율, 흐르는 유체가 틱마다 미는 세기(바닐라 0.014). */
+    static final double WATER_WALK = 0.5, LAVA_WALK = 0.25, FLOW_PUSH = 0.014;
     static final double WATER_DRAG = 0.8, LAVA_DRAG = 0.5, SWIM_UP = 0.04, SWIM_DEPTH = 0.4;
     private static final double EPS = 1e-7;
 
@@ -96,6 +98,16 @@ final class McvPhysics {
         double width = e.bbWidth() > 0 ? e.bbWidth() : 0.6, height = e.bbHeight() > 0 ? e.bbHeight() : 1.8;
         boolean wasGround = e.onGround();
         double vy = e.fallSpeed();
+        if (e.inFluid()) {                                              // 유체 안: 걷는 속도가 줄고(물 절반, 용암 1/4) 흐름에 떠밀린다
+            boolean lava = lavaAt(w, e.x(), e.y(), e.z());
+            dx *= lava ? LAVA_WALK : WATER_WALK;
+            dz *= lava ? LAVA_WALK : WATER_WALK;
+            double[] flow = McvFluids.flow(w, (int) Math.floor(e.x()), (int) Math.floor(e.y()), (int) Math.floor(e.z()));
+            if (flow != null && !Boolean.FALSE.equals(e.getField("pushable"))) e.addDrift(flow[0] * FLOW_PUSH, flow[1] * FLOW_PUSH);
+        }
+        double[] drift = e.takeDrift();
+        dx += drift[0];
+        dz += drift[1];
         Move m = move(w, e.x(), e.y(), e.z(), width, height, dx, vy, dz);
         if (wasGround && vy <= 0 && (m.hitX || m.hitZ) && (dx != 0 || dz != 0)) {
             // 계단 오르기: 올라가서 → 가로로 가고 → 내려온다. 가로로 더 멀리 갔을 때만 채택한다.

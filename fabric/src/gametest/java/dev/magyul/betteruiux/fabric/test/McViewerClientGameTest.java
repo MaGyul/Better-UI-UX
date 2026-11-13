@@ -314,6 +314,25 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                         + "  cow = w.spawnEntity(1.5, 1, 2.5, 'cow');\n" + v[1] + "}\n"
                         + "function onTick() { ui.setText('#a', (cow.navigating ? 'going ' : 'idle ') + Math.floor(cow.x) + ',' + cow.y + ',' + Math.floor(cow.z)); }\n");
             }
+            // 태양: 같은 흰 바닥을 위에서 비추면(a) 윗면이 밝고, 아래에서 비추면(b) 어둡다. (c)는 옆에서 비추고 카메라만 반 바퀴 돌린 두 장면(c, d).
+            for (String[] v : new String[][] {{"gt_mcv33a", "  w.setSun(0, 1, 0);\n"}, {"gt_mcv33b", "  w.setSun(0, -1, 0);\n"},
+                    {"gt_mcv33c", "  w.setSun(1, 0, 0);\n  w.getCamera().setYaw(90);\n  w.getCamera().setPitch(0);\n"},
+                    {"gt_mcv33d", "  w.setSun(1, 0, 0);\n  w.getCamera().setYaw(270);\n  w.getCamera().setPitch(0);\n"}}) {
+                Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
+                        + "<mc-viewer id=\"view\" anchor=\"center\" width=\"240\" height=\"180\"/></screen>");
+                Files.writeString(base.resolve("ui/" + v[0] + ".uijs"), "function onInit() {\n"
+                        + "  var w = mcv.createWorld(5, 5, 5);\n  w.fill(0, 0, 0, 4, 4, 4, 'white_concrete');\n" + v[1] + "}\n");
+            }
+            // 따라가기: 늑대가 멀리 있는 소에게 걸어가 가까이 선다. 틱마다 블록 바꾸기(증분 메시): 그려진 뒤에 빨간 블록을 놓고 돌 하나를 뺀다.
+            Files.writeString(base.resolve("ui/gt_mcv34.uiml"), "<screen><script src=\"gt_mcv34.uijs\"/>"
+                    + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"2\"><label id=\"d\" text=\"d\"/><label id=\"m\" text=\"m\"/></column>"
+                    + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
+            Files.writeString(base.resolve("ui/gt_mcv34.uijs"), "var w, cow, wolf, n = 0;\nfunction onInit() {\n"
+                    + "  w = mcv.createWorld(12, 4, 12);\n  w.fill(0, 0, 0, 11, 0, 11, 'white_concrete');\n"
+                    + "  cow = w.spawnEntity(1.5, 1, 1.5, 'cow');\n  wolf = w.spawnEntity(10.5, 1, 10.5, 'wolf');\n  wolf.follow(cow, 6, 2);\n}\n"
+                    + "function onTick() {\n  n++;\n  var dx = wolf.x - cow.x, dz = wolf.z - cow.z;\n"
+                    + "  ui.setText('#d', (Math.sqrt(dx * dx + dz * dz) <= 2.6 ? 'near' : 'far'));\n"
+                    + "  if (n == 30) { w.fill(5, 1, 5, 6, 1, 6, 'red_concrete'); w.setBlock(0, 0, 11, 'air'); ui.setText('#m', 'placed'); }\n}\n");
             // 면 컬링·메시 캐시: 속이 꽉 찬 큰 덩어리(32x16x32 = 16384칸, 겉면만 보인다) 위에 빨간 블록 하나.
             Files.writeString(base.resolve("ui/gt_mcv32.uiml"), "<screen><script src=\"gt_mcv32.uijs\"/>"
                     + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
@@ -739,6 +758,36 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             check(pathResult.equals("path true"), "길을 찾아야 한다: " + pathResult);
             check(pathAt.equals("idle 9,2,2"), "벽을 돌아 단 위에 도착해야 한다: " + pathAt);
             check(pathDiff > 200, "걸어간 소는 서 있는 소와 다른 자리에 그려져야 한다(달라진 픽셀 " + pathDiff + ")");
+
+            // 태양: 위에서 비춘 장면이 아래에서 비춘 장면보다 훨씬 밝고(윗면이 화면 대부분), 빛은 월드에 고정이라
+            // +x 에서 오는 빛을 +x 쪽에서 보면(c) 밝고 반대쪽에서 보면(d) 어둡다(화면에 고정된 프리셋 조명이라면 두 장면이 같다).
+            double[] lum = new double[4];
+            String[] sunIds = {"gt_mcv33a", "gt_mcv33b", "gt_mcv33c", "gt_mcv33d"};
+            for (int i = 0; i < 4; i++) {
+                BufferedImage sunShot = openAndShoot(ctx, sunIds[i], "mc-viewer-sun-" + (char) ('a' + i));
+                LayoutBox sv = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
+                long sum = 0;
+                int count = 0;
+                for (int gy = sv.y + sv.h / 3; gy < sv.y + sv.h * 2 / 3; gy++) {
+                    for (int gx = sv.x + sv.w / 3; gx < sv.x + sv.w * 2 / 3; gx++) {
+                        int p = sunShot.getRGB((int) Math.min(sunShot.getWidth() - 1, Math.round(gx * s * sx)), (int) Math.min(sunShot.getHeight() - 1, Math.round(gy * s * sx)));
+                        sum += (p >> 16 & 0xFF) + (p >> 8 & 0xFF) + (p & 0xFF);
+                        count++;
+                    }
+                }
+                lum[i] = sum / (3.0 * count);
+            }
+            System.out.println("[mc-viewer test] sun brightness up=" + lum[0] + " down=" + lum[1] + " side-facing=" + lum[2] + " side-behind=" + lum[3]);
+            check(lum[0] > lum[1] * 1.3, "태양이 위에 있으면 아래에 있을 때보다 밝아야 한다(" + lum[0] + " vs " + lum[1] + ")");
+            check(lum[2] > lum[3] * 1.5, "빛은 월드에 고정: 빛이 오는 쪽에서 본 면이 반대쪽에서 본 면보다 밝아야 한다(" + lum[2] + " vs " + lum[3] + ")");
+
+            // 따라가기 + 증분 메시: 늑대가 소 곁에 와 있고, 그려진 뒤에 놓은 빨간 블록이 보인다.
+            BufferedImage followed = openAndShoot(ctx, "gt_mcv34", "mc-viewer-follow", 200);
+            LayoutBox fov = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
+            int placedRed = redCount(followed, fov, s, sx);
+            System.out.println("[mc-viewer test] follow " + text(ctx, "#d") + ", " + text(ctx, "#m") + " red=" + placedRed);
+            check(text(ctx, "#d").equals("near"), "늑대가 소를 따라가 가까이 있어야 한다: " + text(ctx, "#d"));
+            check(text(ctx, "#m").equals("placed") && placedRed > 100, "그려진 뒤에 놓은 블록도 보여야 한다(빨간 픽셀 " + placedRed + ")");
 
             // 면 컬링·메시 캐시: 16384칸짜리 덩어리도 겉면만 그려 제대로 보이고(빨간 윗면), 프레임이 유지된다(참고용 fps 기록).
             BufferedImage big = openAndShoot(ctx, "gt_mcv32", "mc-viewer-big-solid", 100);

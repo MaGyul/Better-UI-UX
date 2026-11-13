@@ -328,6 +328,49 @@ class McvScriptTest {
     }
 
     @Test
+    void sunAndFollowAreExposedToScripts() throws Exception {
+        rt.load("t.uijs", """
+                var w, cow, wolf;
+                function go() {
+                  w = mcv.createWorld(16, 4, 16);
+                  w.fill(0, 0, 0, 15, 0, 15, 'stone');
+                  w.setSun(0, 5, 0);
+                  ui.log('sun:' + w.getSun().join(','));
+                  w.setSunAngle(90, 0);
+                  ui.log('angle:' + w.getSun().map(function (v) { return Math.round(v); }).join(','));
+                  w.setFillLight(0, -1, 0);
+                  w.setFillLight(null);
+                  try { w.setSun(0, 0, 0); } catch (e) { ui.log('err:' + e.message); }
+                  w.clearSun();
+                  ui.log('cleared:' + w.getSun());
+                  cow = w.spawnEntity(2.5, 1, 2.5, 'cow');
+                  wolf = w.spawnEntity(12.5, 1, 12.5, 'wolf');
+                  wolf.follow(cow, 6, 2);
+                }
+                function after() {
+                  var dx = wolf.x - cow.x, dz = wolf.z - cow.z;
+                  ui.log('near:' + (Math.sqrt(dx * dx + dz * dz) <= 2.6));
+                  wolf.follow(null);
+                  ui.log('moving:' + wolf.moving);
+                  cow.avoid(wolf);
+                  ui.log('fleeing:' + cow.moving);
+                }
+                """);
+        String out = call("go");
+        assertTrue(out.contains("sun:0,1,0"), out);
+        assertTrue(out.contains("angle:-1,0,0"), out);
+        assertTrue(out.contains("err:"), out);
+        assertTrue(out.contains("cleared:null"), out);
+        var w = host.world(1);
+        w.advance(0, 100);
+        for (int i = 1; i <= 200; i++) w.advance(i * 50_000_000L, 100);
+        out = call("after");
+        assertTrue(out.contains("near:true"), out);
+        assertTrue(out.contains("moving:false"), out);
+        assertTrue(out.contains("fleeing:true"), out);
+    }
+
+    @Test
     void tickMessageCallsOnTick() throws Exception {
         rt.load("t.uijs", "function onTick(n, w) { ui.log('tick ' + n + ' world ' + w); }");
         assertTrue(rt.call("{\"type\":\"tick\",\"tick\":7,\"world\":2}").contains("tick 7 world 2"));
