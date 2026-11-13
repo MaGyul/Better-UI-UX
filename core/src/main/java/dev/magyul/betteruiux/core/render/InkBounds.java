@@ -21,7 +21,7 @@ public final class InkBounds {
     /** 그릴 때 값이 달라지면 칠하는 영역이 달라지는 속성. */
     private static final String[] INK_KEYS = {
         "translate-x", "translate-y", "scale", "rotate", "transform", "translate", "transform-origin", "box-shadow", "outline-width",
-        "outline-offset", "outline-style", "overflow", "border-image-outset"};
+        "outline-offset", "outline-style", "overflow", "border-image-outset", "filter"};
     private static final String[] TRANSFORM_KEYS = {"translate-x", "translate-y", "scale", "rotate", "transform", "translate", "transform-origin"};
 
     /** 레이아웃이 끝난 트리 전체의 잉크 경계를 아래에서 위로 계산한다. */
@@ -95,6 +95,12 @@ public final class InkBounds {
         if (shadows == null) {
             String v = s.get("box-shadow");
             shadows = v == null ? List.of() : BoxPainter.parseShadows(v);
+        }
+        String filter = s.get("filter");
+        if (filter != null && filter.contains("drop-shadow")) {
+            List<BoxPainter.Shadow> all = new java.util.ArrayList<>(shadows);
+            all.addAll(Filter.parse(filter).shadows());
+            shadows = all;
         }
         for (BoxPainter.Shadow sh : shadows) {
             if (sh.inset()) continue;

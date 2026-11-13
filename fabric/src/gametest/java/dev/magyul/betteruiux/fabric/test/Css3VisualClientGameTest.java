@@ -44,7 +44,63 @@ public class Css3VisualClientGameTest implements FabricClientGameTest {
             });
             ctx.waitTicks(3);
             newFeatures(ctx);
+            phase8(ctx);
         }
+    }
+
+    /**
+     * CSS3 2차 계획(8A~8E)이 실제 화면에서 맞게 나온다(GUI 배율 2): 색 필터 셰이더(이미지), transform(이동·기울이기)과 그 자리의 히트 테스트,
+     * 배경 이미지(크기/위치), border-image, object-fit, visibility, grid 영역.
+     */
+    private void phase8(ClientGameTestContext ctx) {
+        open(ctx, "gt_vis_p8", false);
+        ctx.waitTicks(30);
+        Path shot = ctx.takeScreenshot("vis-phase8");
+        BufferedImage img = read(shot);
+        int s = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        double sx = img.getWidth() / (double) ctx.computeOnClient(mc -> mc.getWindow().getWidth());
+        java.util.List<String> warnings = ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).document().warnings());
+        check(warnings.isEmpty(), "경고 없이 읽혀야 한다: " + warnings);
+
+        LayoutBox inv = box(ctx, "inv"), gray = box(ctx, "gray"), plain = box(ctx, "plain");
+        int[] pInv = px(img, sx, inv.x + 20, inv.y + 20, s), pGray = px(img, sx, gray.x + 20, gray.y + 20, s), pPlain = px(img, sx, plain.x + 20, plain.y + 20, s);
+        check(isNear(pPlain, 0xFF, 0x00, 0xFF, 30), "필터 없는 이미지는 마젠타: " + hex(pPlain));
+        check(isNear(pInv, 0x00, 0xFF, 0x00, 40), "filter: invert(1) 인 이미지는 초록(마젠타의 반대)이어야 한다: " + hex(pInv));
+        check(Math.abs(pGray[0] - pGray[1]) < 12 && Math.abs(pGray[1] - pGray[2]) < 12 && pGray[0] > 40 && pGray[0] < 110,
+                "filter: grayscale(1) 인 이미지는 회색(밝기 0.28 근처)이어야 한다: " + hex(pGray));
+
+        LayoutBox mv = box(ctx, "mv"), sk = box(ctx, "sk");
+        int[] moved = px(img, sx, mv.x + 60 + 20, mv.y + 10, s), origin = px(img, sx, mv.x + 20, mv.y + 10, s);
+        check(isNear(moved, 0xFF, 0x00, 0x00, 40), "transform: translate(60px) 로 옮겨진 자리에 그려져야 한다: " + hex(moved));
+        check(!isNear(origin, 0xFF, 0x00, 0x00, 80), "원래 자리는 비어 있어야 한다: " + hex(origin));
+        String hitMoved = ctx.computeOnClient(mc -> {
+            LayoutBox h = ((UiScreen) mc.gui.screen()).document().hitTest(mv.x + 60 + 20, mv.y + 10);
+            return h == null ? null : h.id();
+        });
+        check("mv".equals(hitMoved), "옮겨진 자리에서 마우스가 맞아야 한다: " + hitMoved);
+        int[] skOut = px(img, sx, sk.x + sk.w + 10, sk.y + sk.h - 3, s), skIn = px(img, sx, sk.x + sk.w - 3, sk.y + 2, s);
+        check(isNear(skOut, 0x00, 0xFF, 0x00, 50), "skewX(45deg): 아래쪽은 오른쪽으로 밀려 상자 밖에 그려진다: " + hex(skOut));
+        check(!isNear(skIn, 0x00, 0xFF, 0x00, 80), "skewX(45deg): 위쪽 오른쪽 끝은 비어 있다: " + hex(skIn));
+
+        LayoutBox tile = box(ctx, "tile"), frame = box(ctx, "frame"), fit = box(ctx, "fit"), hid = box(ctx, "hid");
+        int[] tCorner = px(img, sx, tile.x + tile.w - 4, tile.y + tile.h - 4, s), tBack = px(img, sx, tile.x + 4, tile.y + 4, s);
+        check(isNear(tCorner, 0xFF, 0x00, 0xFF, 40), "배경 이미지(오른쪽 아래, 16px): " + hex(tCorner));
+        check(isNear(tBack, 0x00, 0x00, 0x80, 40), "배경색은 그대로: " + hex(tBack));
+        int[] fCorner = px(img, sx, frame.x + 1, frame.y + 1, s), fMid = px(img, sx, frame.x + frame.w / 2, frame.y + frame.h / 2, s),
+                fEdge = px(img, sx, frame.x + frame.w / 2, frame.y + 1, s);
+        check(isNear(fCorner, 0x00, 0xFF, 0x00, 40) && isNear(fEdge, 0x00, 0xFF, 0x00, 40), "border-image: 테두리 조각(초록): " + hex(fCorner) + " / " + hex(fEdge));
+        check(isNear(fMid, 0x00, 0x00, 0xFF, 40), "border-image fill: 가운데(파랑): " + hex(fMid));
+        int[] fitMid = px(img, sx, fit.x + fit.w / 2, fit.y + fit.h / 2, s), fitSide = px(img, sx, fit.x + 3, fit.y + fit.h / 2, s);
+        check(isNear(fitMid, 0xFF, 0x00, 0xFF, 40), "object-fit: contain - 가운데에 이미지: " + hex(fitMid));
+        check(isNear(fitSide, 0x10, 0x10, 0x10, 30), "object-fit: contain - 양옆은 비어 있다: " + hex(fitSide));
+        int[] hidden = px(img, sx, hid.x + 10, hid.y + 5, s);
+        check(isNear(hidden, 0x10, 0x10, 0x10, 30), "visibility: hidden 은 그리지 않는다: " + hex(hidden));
+        check(hid.w == 40 && hid.h == 10, "visibility: hidden 도 자리는 차지한다");
+
+        LayoutBox ga = box(ctx, "ga"), gb = box(ctx, "gb"), gc = box(ctx, "gc"), grid = box(ctx, "areas");
+        check(ga.w == grid.w && ga.y == grid.y, "grid-template-areas: head 는 윗줄 전체: " + ga.x + "," + ga.y + " " + ga.w + "x" + ga.h);
+        check(gb.x == grid.x && gb.y == grid.y + 10 && gb.w == 30, "side 는 둘째 줄 왼쪽 30px: " + gb.x + "," + gb.y + " " + gb.w);
+        check(gc.x == grid.x + 30 && gc.w == grid.w - 30, "main 은 둘째 줄 나머지: " + gc.x + " " + gc.w);
     }
 
     /** 이미지 둥근 모서리, 안쪽 그림자, :has(), row-reverse, 겹치는 애니메이션이 실제 화면에서 맞게 나온다(GUI 배율 2). */
@@ -239,6 +295,42 @@ public class Css3VisualClientGameTest implements FabricClientGameTest {
                         <panel id="rep" width="100" height="16" style="background: repeating-linear-gradient(to right, #FF0000 0%, #0000FF 25%)"/>
                         <panel id="rcs" width="80" height="40" style="background: radial-gradient(circle closest-side at 25% 50%, #FF0000, #0000FF)"/>
                         <panel id="cfr" width="50" height="50" style="background: conic-gradient(from 90deg, #FF0000, #00FF00, #0000FF)"/>
+                      </column>
+                    </screen>
+                    """);
+            BufferedImage frameImg = new BufferedImage(12, 12, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 12; y++) {
+                for (int x = 0; x < 12; x++) frameImg.setRGB(x, y, x < 4 || x >= 8 || y < 4 || y >= 8 ? 0xFF00FF00 : 0xFF0000FF);
+            }
+            ImageIO.write(frameImg, "png", images.resolve("gt_frame.png").toFile());
+            Files.writeString(base.resolve("ui/gt_vis_p8.uiml"), """
+                    <screen>
+                      <style>
+                        screen { background: #101010; }
+                        image { width: 40; height: 40; }
+                        #inv { filter: invert(1); }
+                        #gray { filter: grayscale(1); }
+                        #mv { width: 40; height: 20; background: #FF0000; transform: translate(60px, 0); }
+                        #sk { width: 40; height: 40; background: #00FF00; transform: skewX(45deg); }
+                        #tile { width: 60; height: 40; background: #000080 url(gt_magenta.png) right bottom / 16px 16px no-repeat; }
+                        #frame { width: 60; height: 40; border: 4 solid #FF0000; border-image: url(gt_frame.png) 4 fill; }
+                        #fit { width: 80; height: 30; object-fit: contain; }
+                        #hid { width: 40; height: 10; background: #FFFF00; visibility: hidden; }
+                        #areas { width: 100; grid-template-columns: 30px 1fr; grid-template-rows: 10px 20px; grid-template-areas: "head head" "side main"; }
+                        #areas > panel { width: fill; height: fill; }
+                        #ga { grid-area: head; background: #884400; } #gb { grid-area: side; background: #448800; } #gc { grid-area: main; background: #004488; }
+                      </style>
+                      <column gap="8" anchor="top-left" x="20" y="20">
+                        <row gap="8"><image id="plain" src="file:gt_magenta.png"/><image id="inv" src="file:gt_magenta.png"/><image id="gray" src="file:gt_magenta.png"/></row>
+                        <panel id="mv"/>
+                        <panel id="sk"/>
+                        <panel id="hid"/>
+                      </column>
+                      <column gap="8" anchor="top-left" x="220" y="20">
+                        <panel id="tile"/>
+                        <panel id="frame"/>
+                        <image id="fit" src="file:gt_magenta.png"/>
+                        <grid id="areas"><panel id="gc"/><panel id="ga"/><panel id="gb"/></grid>
                       </column>
                     </screen>
                     """);

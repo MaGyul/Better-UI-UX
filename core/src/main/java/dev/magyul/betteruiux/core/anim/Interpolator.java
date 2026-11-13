@@ -18,7 +18,7 @@ public final class Interpolator {
     public static final Map<String, String> DEFAULTS = Map.ofEntries(
             Map.entry("opacity", "1"), Map.entry("translate-x", "0"), Map.entry("translate-y", "0"),
             Map.entry("scale", "1"), Map.entry("rotate", "0"), Map.entry("transform", "none"), Map.entry("translate", "0px 0px"),
-            Map.entry("transform-origin", "50% 50%"),
+            Map.entry("transform-origin", "50% 50%"), Map.entry("filter", "none"),
             Map.entry("margin", "0"), Map.entry("padding", "0"), Map.entry("gap", "0"), Map.entry("row-gap", "0"),
             Map.entry("column-gap", "0"), Map.entry("x", "0"), Map.entry("y", "0"), Map.entry("font-size", "8"),
             Map.entry("letter-spacing", "0"), Map.entry("border-radius", "0"), Map.entry("outline-width", "0"),
@@ -29,7 +29,7 @@ public final class Interpolator {
             "opacity", "translate-x", "translate-y", "scale", "rotate",
             "background", "color", "border-color", "tint", "border",
             "border-radius", "box-shadow", "outline-color", "outline-width", "outline-offset",
-            "transform", "translate", "transform-origin");
+            "transform", "translate", "transform-origin", "filter");
 
     /** 레이아웃을 바꾸는 전환/애니메이션 속성: 움직이는 동안 매 프레임 다시 배치한다. */
     public static final Set<String> LAYOUT = Set.of(
@@ -105,7 +105,9 @@ public final class Interpolator {
         String[] r = fn.clone();
         String name = fn[0].toLowerCase(java.util.Locale.ROOT);
         for (int k = 1; k < r.length; k++) {
-            String one = name.startsWith("scale") || (name.equals("matrix") && (k == 1 || k == 4)) ? "1" : "0";
+            boolean unit1 = name.startsWith("scale") || (name.equals("matrix") && (k == 1 || k == 4))
+                    || name.equals("brightness") || name.equals("contrast") || name.equals("saturate") || name.equals("opacity");
+            String one = unit1 ? "1" : "0";
             r[k] = one + unit(fn[k]);
         }
         return r;

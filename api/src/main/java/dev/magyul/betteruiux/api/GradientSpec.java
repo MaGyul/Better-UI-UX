@@ -18,4 +18,9 @@ public record GradientSpec(int mode, int[] colors, float[] stops, int angleDeg, 
     public GradientSpec(int mode, int[] colors, float[] stops) {
         this(mode, colors, stops, 0, false, 0f, 1f, 0, 0, 0.5f, 0.5f, 0f);
     }
+
+    /** 색만 바꾼 같은 그라디언트(색 필터용). */
+    public GradientSpec withColors(int[] newColors) {
+        return new GradientSpec(mode, newColors, stops, angleDeg, repeating, repStart, repLen, shape, size, cx, cy, fromDeg);
+    }
 }

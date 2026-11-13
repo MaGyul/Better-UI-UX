@@ -52,7 +52,7 @@ public final class Stylesheet {
             "outline-offset", "opacity", "cursor", "backdrop", "tint", "src", "uv", "tex", "item", "count", "size",
             "translate-x", "translate-y", "scale", "rotate", "transition", "animation", "animation-play-state",
             "pointer-events", "visibility", "accent-color", "scrollbar-color", "scrollbar-width",
-            "transform", "transform-origin", "translate",
+            "transform", "transform-origin", "translate", "filter", "backdrop-filter",
             "background-size", "background-position", "background-repeat", "background-origin", "background-clip",
             "object-fit", "object-position",
             "border-image", "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat",
