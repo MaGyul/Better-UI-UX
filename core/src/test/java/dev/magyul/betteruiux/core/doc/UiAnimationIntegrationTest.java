@@ -145,7 +145,7 @@ class UiAnimationIntegrationTest {
     @Test
     void transformStylesBecomePushPopTransformAroundBoxAndChildren() throws Exception {
         UiDocument d = doc("<screen><panel width='20' height='10' style='scale: 2; translate-x: 5; rotate: 90'>"
-                + "<panel width='4' height='4' style='background: #FFFFFFFF'/></panel></screen>");
+                + "<panel width='20' height='10' style='background: #FFFFFFFF'/></panel></screen>");   // 변환 뒤에도 화면에 걸치는 크기(화면 밖이면 그리지 않는다)
         List<DrawCommand> c = paint(d, 0, -1, -1);
         assertEquals(new DrawCommand.PushTransform(5, 0, 2, 90, 10, 5), c.get(0));
         assertTrue(c.get(1) instanceof DrawCommand.FillRect, "자식도 변환 안에서 그려진다");

@@ -44,6 +44,50 @@ public final class UiPainter {
 
         /** 커스텀 위젯에 넘길 요소 핸들(문서가 없으면 null). */
         default UiElement element(LayoutBox b) { return null; }
+
+        /**
+         * 이 상자(또는 자손)가 지금 스타일시트에 없는 방식으로 움직이는 중인가(스크립트/Java 로 시작한 애니메이션).
+         * true 면 레이아웃 때 구한 잉크 경계를 믿지 않고 화면 밖 판정으로 건너뛰지 않는다.
+         */
+        default boolean inkDynamic(LayoutBox b) { return false; }
+    }
+
+    /** 마지막 {@link #paint} 한 번의 통계(성능 측정·테스트용). */
+    public static final class Stats {
+        /** 스타일을 계산하고 그리기를 시도한 상자 수. */
+        public int painted;
+        /** 화면/클립 밖이라 자손까지 통째로 건너뛴 가지 수. */
+        public int culledSubtrees;
+        /** 자기 장식(배경·테두리·글자)만 건너뛴 상자 수(자식은 계속 그렸다). */
+        public int culledSelf;
+    }
+
+    /** 보이는 영역(현재 변환 기준 좌표). 화면에서 시작해 클립을 만날 때마다 좁아지고, 변환을 만나면 역변환한 외접 사각형이 된다. */
+    private record Cull(float x0, float y0, float x1, float y1) {
+        boolean empty() { return x1 <= x0 || y1 <= y0; }
+
+        boolean hits(int ax0, int ay0, int ax1, int ay1) { return ax0 < x1 && ax1 > x0 && ay0 < y1 && ay1 > y0; }
+
+        Cull clip(int x, int y, int w, int h) {
+            return new Cull(Math.max(x0, x), Math.max(y0, y), Math.min(x1, x + w), Math.min(y1, y + h));
+        }
+
+        /** {@link UiGfx#pushTransform} 과 같은 변환(이동 → origin 기준 회전 → 확대)을 거꾸로 적용한 영역의 외접 사각형. */
+        Cull inverse(float tx, float ty, float scale, float rotateDeg, float ox, float oy) {
+            if (scale == 0f) return new Cull(0, 0, 0, 0);                          // 점으로 줄어들어 아무것도 보이지 않는다
+            double a = Math.toRadians(-rotateDeg), cos = Math.cos(a), sin = Math.sin(a);
+            float nx0 = Float.MAX_VALUE, ny0 = Float.MAX_VALUE, nx1 = -Float.MAX_VALUE, ny1 = -Float.MAX_VALUE;
+            float[][] corners = {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
+            for (float[] c : corners) {
+                double px = c[0] - tx - ox, py = c[1] - ty - oy;
+                float qx = (float) ((px * cos - py * sin) / scale + ox), qy = (float) ((px * sin + py * cos) / scale + oy);
+                nx0 = Math.min(nx0, qx);
+                ny0 = Math.min(ny0, qy);
+                nx1 = Math.max(nx1, qx);
+                ny1 = Math.max(ny1, qy);
+            }
+            return new Cull(nx0 - 1, ny0 - 1, nx1 + 1, ny1 + 1);                    // 반올림 여유
+        }
     }
 
     private final TextMetrics text;
@@ -57,12 +101,32 @@ public final class UiPainter {
         this.interpolator = interpolator;
     }
 
+    private Stats stats = new Stats();
+
+    public Stats lastStats() { return stats; }
+
+    /** 전부 그린다(보이는 영역을 모를 때). */
     public void paint(LayoutBox root, UiGfx g, PaintState state) {
-        paintBox(root, g, state, 1f);
+        stats = new Stats();
+        paintBox(root, g, state, 1f, null);
     }
 
-    private void paintBox(LayoutBox b, UiGfx g, PaintState state, float parentOpacity) {
+    /**
+     * 사각형 (x, y, w, h) 안에 보이는 것만 그린다: 잉크 경계({@link InkBounds})가 이 영역(과 도중의 클립)에 걸치지 않는 가지는
+     * 스타일 계산 없이 건너뛴다. 좌표는 문서 좌표(바깥에서 변환을 걸었다면 그 변환 전 좌표)다.
+     */
+    public void paint(LayoutBox root, UiGfx g, PaintState state, int x, int y, int w, int h) {
+        stats = new Stats();
+        paintBox(root, g, state, 1f, new Cull(x, y, x + w, y + h));
+    }
+
+    private void paintBox(LayoutBox b, UiGfx g, PaintState state, float parentOpacity, Cull cull) {
         if (!b.visible()) return;
+        if (cull != null && !b.inkUnbounded && !state.inkDynamic(b) && !cull.hits(b.inkX0, b.inkY0, b.inkX1, b.inkY1)) {
+            stats.culledSubtrees++;
+            return;
+        }
+        stats.painted++;
         boolean hovered = state.hovered(b), pressed = state.pressed(b);
         StyleMap s = state.style(b);
 
@@ -73,14 +137,70 @@ public final class UiPainter {
         float tx = number(s, "translate-x", 0f), ty = number(s, "translate-y", 0f);
         float scale = number(s, "scale", 1f), rotate = number(s, "rotate", 0f);
         boolean transformed = tx != 0f || ty != 0f || scale != 1f || rotate != 0f;
-        if (transformed) g.pushTransform(tx, ty, scale, rotate, b.x + b.w / 2f, b.y + b.h / 2f);
+        if (transformed) {
+            g.pushTransform(tx, ty, scale, rotate, b.x + b.w / 2f, b.y + b.h / 2f);
+            if (cull != null) cull = cull.inverse(tx, ty, scale, rotate, b.x + b.w / 2f, b.y + b.h / 2f);
+        }
+        String shadow = s.get("box-shadow");
+        List<BoxPainter.Shadow> shadows = shadow == null ? List.of() : BoxPainter.parseShadows(shadow);
+        boolean button = b.tag().equals("button");
 
+        // 자기 장식이 보이는가: 상자가 걸치면 그리고, 아니면 그림자·아웃라인·넘친 글자까지 따져 본다. 자식은 따로 판정한다.
+        boolean selfVisible = true;
+        if (cull != null && !b.tag().equals("dialog") && !(b.widget != null && b.widget.paintOutset() < 0)
+                && !cull.hits(b.x, b.y, b.x + b.w, b.y + b.h)) {
+            int[] ink = InkBounds.self(b, s, shadows, text, interpolator);
+            selfVisible = cull.hits(ink[0], ink[1], ink[2], ink[3]);
+            if (!selfVisible) stats.culledSelf++;
+        }
+        if (selfVisible) paintSelf(b, s, g, state, opacity, hovered, pressed, button, shadows);
+        UiWidget.Frame frame = b.widget == null ? null : new UiWidget.Frame(
+                state.mouseX(), state.mouseY(), hovered, state.nowMillis(), state.element(b));
+        if (selfVisible && b.widget != null) b.widget.paint(g, b.x, b.y, b.w, b.h, frame);
+
+        boolean clip = InkBounds.clips(s, b.tag());
+        boolean clipVisible = cull == null || cull.hits(b.x, b.y, b.x + b.w, b.y + b.h);
+        List<int[]> strips = null;
+        if (clip && clipVisible) {
+            BoxPainter.Radii radii = BoxPainter.radii(s, b.w, b.h);
+            if (!radii.none()) {      // 둥근 상자의 자식 클립: 모서리 행 묶음마다 사각형 클립을 걸고 자식을 다시 그린다(BoxPainter.clipStrips)
+                Insets cb = s.borderInsets(button ? 1 : 0);
+                int iw = b.w - cb.horizontal(), ih = b.h - cb.vertical();
+                if (iw > 0 && ih > 0) {
+                    strips = BoxPainter.clipStrips(b.x + cb.left(), b.y + cb.top(), iw, ih,
+                            radii.shrink(cb.top(), cb.right(), cb.bottom(), cb.left()).fit(iw, ih));
+                }
+            }
+        }
+        if (strips != null) {
+            for (int[] st : strips) {
+                Cull c = cull == null ? null : cull.clip(st[0], st[1], st[2], st[3]);
+                if (c != null && c.empty()) continue;             // 이 띠는 보이지 않는다
+                g.pushClip(st[0], st[1], st[2], st[3]);
+                paintChildren(b, g, state, opacity, frame, c, selfVisible);
+                g.popClip();
+            }
+        } else if (clip) {
+            if (clipVisible) {                                     // 클립 영역이 통째로 안 보이면 자식도 안 보인다
+                g.pushClip(b.x, b.y, b.w, b.h);
+                paintChildren(b, g, state, opacity, frame, cull == null ? null : cull.clip(b.x, b.y, b.w, b.h), selfVisible);
+                g.popClip();
+            }
+        } else {
+            paintChildren(b, g, state, opacity, frame, cull, selfVisible);
+        }
+
+        if (transformed) g.popTransform();
+    }
+
+    /** 상자 자신의 장식: 그림자, 배경, 테두리, 아웃라인, 글자/이미지/아이템. */
+    private void paintSelf(LayoutBox b, StyleMap s, UiGfx g, PaintState state, float opacity, boolean hovered, boolean pressed,
+                           boolean button, List<BoxPainter.Shadow> shadows) {
         if (b.tag().equals("dialog")) {                      // 대화상자 뒤를 화면 전체에 걸쳐 어둡게
             LayoutBox r = b;
             while (r.parent != null) r = r.parent;
             fill(g, r.x, r.y, r.w, r.h, s.color("backdrop", 0x90000000), opacity);
         }
-        boolean button = b.tag().equals("button");
         // 버튼 기본색: 스타일시트/속성에 background 가 있으면 그것이 우선, 없으면 상태별 기본색
         int defaultBg = 0;
         if (button) {
@@ -90,8 +210,7 @@ public final class UiPainter {
             else defaultBg = 0xFF555555;
         }
         BoxPainter.Radii radii = BoxPainter.radii(s, b.w, b.h);
-        String shadow = s.get("box-shadow");
-        if (shadow != null) BoxPainter.shadows(g, b.x, b.y, b.w, b.h, radii, BoxPainter.parseShadows(shadow), opacity);
+        if (!shadows.isEmpty()) BoxPainter.shadows(g, b.x, b.y, b.w, b.h, radii, shadows, opacity);
 
         String bgValue = s.get("background"), bgImage = s.get("background-image");
         String gradientSrc = BoxPainter.isGradient(bgValue) ? bgValue : BoxPainter.isGradient(bgImage) ? bgImage : null;
@@ -102,7 +221,7 @@ public final class UiPainter {
             if (gr != null) BoxPainter.gradient(g, b.x, b.y, b.w, b.h, radii, gr, opacity);
         }
 
-        if (shadow != null) BoxPainter.insetShadows(g, b.x, b.y, b.w, b.h, radii, BoxPainter.parseShadows(shadow), opacity);
+        if (!shadows.isEmpty()) BoxPainter.insetShadows(g, b.x, b.y, b.w, b.h, radii, shadows, opacity);
         Insets bw = s.borderInsets(button ? 1 : 0);
         if ((bw.top() | bw.right() | bw.bottom() | bw.left()) > 0) {
             int bc = s.color("border-color", 0xFF000000);
@@ -143,38 +262,11 @@ public final class UiPainter {
             }
             default -> { }
         }
-        UiWidget.Frame frame = b.widget == null ? null : new UiWidget.Frame(
-                state.mouseX(), state.mouseY(), hovered, state.nowMillis(), state.element(b));
-        if (b.widget != null) b.widget.paint(g, b.x, b.y, b.w, b.h, frame);
-
-        boolean clip = "hidden".equals(s.get("overflow")) || b.tag().equals("scroll");
-        List<int[]> strips = null;
-        if (clip && !radii.none()) {          // 둥근 상자의 자식 클립: 모서리 행 묶음마다 사각형 클립을 걸고 자식을 다시 그린다(BoxPainter.clipStrips)
-            Insets cb = s.borderInsets(button ? 1 : 0);
-            int iw = b.w - cb.horizontal(), ih = b.h - cb.vertical();
-            if (iw > 0 && ih > 0) {
-                strips = BoxPainter.clipStrips(b.x + cb.left(), b.y + cb.top(), iw, ih,
-                        radii.shrink(cb.top(), cb.right(), cb.bottom(), cb.left()).fit(iw, ih));
-            }
-        }
-        if (strips != null) {
-            for (int[] st : strips) {
-                g.pushClip(st[0], st[1], st[2], st[3]);
-                paintChildren(b, g, state, opacity, frame);
-                g.popClip();
-            }
-        } else {
-            if (clip) g.pushClip(b.x, b.y, b.w, b.h);
-            paintChildren(b, g, state, opacity, frame);
-            if (clip) g.popClip();
-        }
-
-        if (transformed) g.popTransform();
     }
 
-    private void paintChildren(LayoutBox b, UiGfx g, PaintState state, float opacity, UiWidget.Frame frame) {
-        for (LayoutBox c : b.paintOrder()) paintBox(c, g, state, opacity);
-        if (b.widget != null) b.widget.paintOver(g, b.x, b.y, b.w, b.h, frame);
+    private void paintChildren(LayoutBox b, UiGfx g, PaintState state, float opacity, UiWidget.Frame frame, Cull cull, boolean over) {
+        for (LayoutBox c : b.paintOrder()) paintBox(c, g, state, opacity, cull);
+        if (over && b.widget != null) b.widget.paintOver(g, b.x, b.y, b.w, b.h, frame);
     }
 
     private void paintText(LayoutBox b, StyleMap s, UiGfx g, float opacity, boolean dim) {

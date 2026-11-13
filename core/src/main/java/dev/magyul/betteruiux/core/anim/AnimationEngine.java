@@ -105,6 +105,38 @@ public final class AnimationEngine {
         return a;
     }
 
+    /** 지금 명령형 애니메이션이 걸려 있는 노드들(그리기에서 이 노드의 가지를 화면 밖 판정으로 건너뛰지 않게 하려고). */
+    public void forEachImperativeNode(java.util.function.Consumer<UiNode> out) {
+        for (Imperative a : imperatives) if (!a.cancelled) out.accept(a.node);
+    }
+
+    /**
+     * 그리기 패스가 방문하지 않은 노드(화면 밖이라 건너뛴 가지)의 명령형 애니메이션 중 끝난 것을 확정한다(끝 상태 반영 + 콜백).
+     * 방문한 노드는 {@link #apply} 가 이미 끝냈으므로 그리기 뒤에 부른다.
+     */
+    public void finishDue(long now) {
+        if (imperatives.isEmpty()) return;
+        List<Imperative> done = null;
+        for (Iterator<Imperative> it = imperatives.iterator(); it.hasNext();) {
+            Imperative a = it.next();
+            if (a.cancelled) {
+                it.remove();
+                continue;
+            }
+            double elapsed = now - a.start - a.delayMs;
+            if (elapsed <= 0 || (a.durationMs > 0 && elapsed < a.durationMs)) continue;
+            a.finished = true;
+            if (done == null) done = new ArrayList<>();
+            done.add(a);
+            it.remove();
+        }
+        if (done == null) return;
+        for (Imperative a : done) {
+            a.to.forEach(a.commit);
+            if (a.onFinish != null) a.onFinish.run();
+        }
+    }
+
     private boolean layoutAnimating;
 
     /** 레이아웃 패스를 시작한다(움직이는 레이아웃 속성이 있는지 다시 모은다). */
