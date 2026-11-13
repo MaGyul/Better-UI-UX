@@ -69,6 +69,18 @@ final class Shorthands {
             m.entries().keySet().removeIf(k -> k.startsWith(key + "-") && dev.magyul.betteruiux.core.anim.TimingLonghands.isLonghand(k));
             return false;
         }
+        if (key.startsWith("place-") && !value.contains("var(")) {              // place-items / place-content / place-self: <세로> [<가로>]
+            List<String> t = CssMath.tokens(value);
+            if (t.isEmpty() || t.size() > 2) return false;
+            String block = t.get(0), inline = t.size() > 1 ? t.get(1) : t.get(0);
+            switch (key) {
+                case "place-items" -> { m.put("align", block); m.put("justify-items", inline); }
+                case "place-content" -> { m.put("align-content", block); m.put("justify", inline); }
+                case "place-self" -> { m.put("align-self", block); m.put("justify-self", inline); }
+                default -> { return false; }
+            }
+            return true;
+        }
         if (key.equals("word-wrap")) {                                         // overflow-wrap 의 옛 이름
             m.put("overflow-wrap", value);
             return true;
@@ -142,6 +154,14 @@ final class Shorthands {
 
     /** {@code var()} 치환이 끝난 뒤, 값이 여러 토큰인 {@code border} 를 마저 푼다(명시된 롱핸드가 있으면 그것을 존중). */
     static void finish(StyleMap m) {
+        for (String axis : new String[] {"row", "column"}) {                   // grid-row-start/end → grid-row 의 해당 부분만 덮어쓴다
+            String start = m.get("grid-" + axis + "-start"), end = m.get("grid-" + axis + "-end");
+            if (start == null && end == null) continue;
+            String[] cur = m.get("grid-" + axis, "auto").split("/");
+            if (start == null) start = cur[0].trim();
+            if (end == null) end = cur.length > 1 ? cur[1].trim() : "auto";
+            m.put("grid-" + axis, start + " / " + end);
+        }
         String b = m.get("border");
         if (b == null) return;
         List<String> t = CssMath.tokens(b);

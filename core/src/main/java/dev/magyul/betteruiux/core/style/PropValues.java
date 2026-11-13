@@ -64,6 +64,10 @@ final class PropValues {
         TYPES.put("flex", Type.FLEX);
         TYPES.put("grid-template-columns", Type.TRACKS);
         TYPES.put("grid-template-rows", Type.TRACKS);
+        TYPES.put("grid-auto-rows", Type.TRACKS);
+        TYPES.put("grid-auto-columns", Type.TRACKS);
+        enumOf("grid-auto-flow", "row", "column", "dense", "row dense", "column dense");
+        enumOf("justify-items", "start", "end", "center", "stretch", "flex-start", "flex-end", "normal", "auto");
         TYPES.put("transition", Type.TRANSITION);
         TYPES.put("animation", Type.ANIMATION);
         enumOf("position", "static", "relative", "absolute", "fixed", "sticky");
@@ -105,7 +109,7 @@ final class PropValues {
         for (String tok : CssMath.tokens(list)) {
             if (tok.startsWith("repeat(") && tok.endsWith(")")) {
                 List<String> parts = Selector.splitList(tok.substring(7, tok.length() - 1));
-                if (parts.size() != 2 || !parts.get(0).trim().matches("[0-9]+")) return "repeat(횟수, 트랙…) 형식이 아닙니다: " + tok;
+                if (parts.size() != 2 || !parts.get(0).trim().matches("[0-9]+|auto-fill|auto-fit")) return "repeat(횟수, 트랙…) 형식이 아닙니다: " + tok;
                 String inner = badTrack(parts.get(1).trim());
                 if (inner != null) return inner;
             } else if (tok.startsWith("minmax(") && tok.endsWith(")")) {
@@ -117,6 +121,8 @@ final class PropValues {
                 }
             } else if (tok.endsWith("fr") && LENGTH.matcher(tok.substring(0, tok.length() - 2)).matches()) {
                 continue;
+            } else if (tok.startsWith("[") && tok.endsWith("]")) {
+                continue;                                      // 줄 이름
             } else if (!LENGTH.matcher(tok).matches() && !Set.of("auto", "min-content", "max-content").contains(tok) && !tok.startsWith("fit-content(")) {
                 return "트랙 크기(예: 100px, 1fr, 20%, auto, repeat(3, 1fr))가 아닙니다: " + tok;
             }

@@ -123,7 +123,8 @@ public final class LayoutBox {
         return switch (k) {
             case "display", "position", "top", "right", "bottom", "left", "anchor", "x", "y", "flex-direction", "flex-wrap", "flex-basis",
                  "flex-shrink", "grow", "order", "justify", "align", "align-self", "align-content", "justify-self", "columns",
-                 "grid-template-columns", "grid-template-rows", "grid-column", "grid-row", "box-sizing", "aspect-ratio", "border",
+                 "grid-template-columns", "grid-template-rows", "grid-column", "grid-row", "grid-template-areas", "grid-area",
+                 "grid-auto-flow", "grid-auto-rows", "grid-auto-columns", "justify-items", "box-sizing", "aspect-ratio", "border",
                  "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "white-space", "text-transform",
                  "font-weight", "visible", "margin", "padding", "text-indent", "word-break", "overflow-wrap", "font", "font-family",
                  "font-style", "scrollbar-width" -> true;
