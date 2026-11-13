@@ -9,7 +9,10 @@ import dev.magyul.betteruiux.core.xml.UiNode;
 public final class ContentValue {
     private ContentValue() {}
 
-    public static String eval(String raw, UiNode owner) {
+    public static String eval(String raw, UiNode owner) { return eval(raw, owner, null); }
+
+    /** @param counters {@code counter()} / {@code counters()} 의 값을 읽을 곳(null 이면 0 으로 본다) */
+    public static String eval(String raw, UiNode owner, Counters counters) {
         if (raw == null) return null;
         String v = raw.trim();
         if (v.isEmpty() || v.equalsIgnoreCase("none") || v.equalsIgnoreCase("normal")) return null;
@@ -24,6 +27,20 @@ public final class ContentValue {
             } else if (low.startsWith("attr(") && tok.endsWith(")")) {
                 String a = owner == null ? null : owner.attr(tok.substring(5, tok.length() - 1).trim());
                 if (a != null) out.append(a);
+                any = true;
+            } else if ((low.startsWith("counter(") || low.startsWith("counters(")) && tok.endsWith(")")) {
+                boolean nested = low.startsWith("counters(");
+                java.util.List<String> a = Selector.splitList(tok.substring(nested ? 9 : 8, tok.length() - 1));
+                String name = a.isEmpty() ? "" : a.get(0).trim();
+                if (nested) {
+                    String sep = a.size() > 1 ? a.get(1).trim() : "";
+                    if (sep.length() >= 2 && (sep.charAt(0) == '"' || sep.charAt(0) == '\'')) sep = unescape(sep.substring(1, sep.length() - 1));
+                    String style = a.size() > 2 ? a.get(2).trim() : null;
+                    out.append(counters == null ? Counters.format(0, style) : counters.values(name, sep, style));
+                } else {
+                    String style = a.size() > 1 ? a.get(1).trim() : null;
+                    out.append(counters == null ? Counters.format(0, style) : counters.value(name, style));
+                }
                 any = true;
             } else if (low.equals("open-quote")) {
                 out.append('\u201C');

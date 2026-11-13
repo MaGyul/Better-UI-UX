@@ -176,10 +176,11 @@ public final class UiPainter {
         if (canOcclude && (hasTransformKey(b.style) || state.inkDynamic(b))) canOcclude = false;
         if (canOcclude) {
             for (LayoutBox.DynRule r : b.dynRules) {                               // 상태에 따라 클립이 생기면 가리개 크기를 믿을 수 없다
-                if (r.normal().has("overflow") || r.important().has("overflow")) canOcclude = false;
+                if (r.normal().has("overflow") || r.important().has("overflow") || r.normal().has("clip-path") || r.important().has("clip-path")) canOcclude = false;
             }
         }
         if (canOcclude) addOccluder(b, state, cx0, cy0, cx1, cy1);
+        if (b.style.has("clip-path")) canOcclude = false;   // 잘린 모양 안쪽은 사각형보다 작다 → 그 안에서는 가리개를 만들지 않는다
         if (InkBounds.clips(b.style, b.tag())) {
             cx0 = Math.max(cx0, b.x);
             cy0 = Math.max(cy0, b.y);
@@ -227,7 +228,7 @@ public final class UiPainter {
         }
         StyleMap s = frameStyles.get(b);
         String bg = s.get("background");
-        if (bg == null || hidden(s)) return;
+        if (bg == null || hidden(s) || s.has("clip-path")) return;
         if (BoxPainter.isGradient(bg)) {                                           // 모든 정지점이 불투명한 그라디언트는 상자 전체를 불투명하게 칠한다
             BoxPainter.Gradient gr = BoxPainter.parseGradient(bg);
             if (gr == null || !gr.opaque()) return;
@@ -298,6 +299,26 @@ public final class UiPainter {
             if (filter.matrix() != null || filter.alpha() < 1f) g = new FilterGfx(g, filter.matrix(), filter.alpha());
         }
 
+        // clip-path: 모양을 사각형 클립 몇 개로 바꿔, 클립마다 이 상자(와 자손)를 그린다.
+        List<int[]> pathClip = s.has("clip-path") ? ClipPath.strips(s.get("clip-path"), b) : null;
+        if (pathClip == null) {
+            paintInside(b, s, g, state, opacity, hovered, pressed, button, shadows, dropShadows, cull, occl);
+        } else {
+            for (int[] st : pathClip) {
+                Cull c = cull == null ? null : cull.clip(st[0], st[1], st[2], st[3]);
+                if (c != null && c.empty()) continue;
+                g.pushClip(st[0], st[1], st[2], st[3]);
+                paintInside(b, s, g, state, opacity, hovered, pressed, button, shadows, dropShadows, c, false);
+                g.popClip();
+            }
+        }
+
+        if (transformed) g.popTransform();
+    }
+
+    /** 변환·필터·clip-path 가 걸린 뒤의 본체: 자기 장식, 위젯, (클립을 건) 자식들. */
+    private void paintInside(LayoutBox b, StyleMap s, UiGfx g, PaintState state, float opacity, boolean hovered, boolean pressed, boolean button,
+                             List<BoxPainter.Shadow> shadows, List<BoxPainter.Shadow> dropShadows, Cull cull, boolean occl) {
         // 자기 장식이 보이는가: 상자가 걸치면 그리고, 아니면 그림자·아웃라인·넘친 글자까지 따져 본다. 자식은 따로 판정한다.
         boolean selfVisible = true;
         if (cull != null && !b.tag().equals("dialog") && !(b.widget != null && b.widget.paintOutset() < 0)
@@ -356,8 +377,6 @@ public final class UiPainter {
         } else {
             paintChildren(b, g, state, opacity, frame, cull, selfVisible, occl);
         }
-
-        if (transformed) g.popTransform();
     }
 
     /** 상자 자신의 장식: 그림자, 배경, 테두리, 아웃라인, 글자/이미지/아이템. */

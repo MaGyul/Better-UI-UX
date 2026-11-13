@@ -55,6 +55,7 @@ public final class LayoutEngine {
 
     public LayoutBox layout(UiNode root, int viewW, int viewH) {
         resolver.setViewport(viewW, viewH);
+        resolver.counters().clear();
         LayoutBox box = build(root, null);
         place(box, 0, 0, viewW, viewH);
         return box;
@@ -160,8 +161,10 @@ public final class LayoutEngine {
         resolver.resolve(b);
         overlayLayoutDyn(b);
         if (styleAnimator != null) b.style = styleAnimator.apply(b, b.style);
+        if (!b.synthetic) resolver.counters().enter(b);        // counter-reset / counter-increment: ::before 가 읽기 전에
         if (!b.synthetic) addPseudoBoxes(b);
         for (LayoutBox c : b.children) resolveStyles(c);
+        if (!b.synthetic) resolver.counters().leave(b);
         if (b.tag().equals("tabs") && b.widget instanceof BuiltinWidgets.Tabs tabs) {   // 선택된 탭만 보인다
             int active = tabs.active(), i = 0;
             for (LayoutBox c : b.children) {
@@ -529,6 +532,14 @@ public final class LayoutEngine {
                     if (content > ch) bar = BuiltinWidgets.Scroll.barSpace(b.style);      // 스크롤 막대 자리(scrollbar-width)
                 }
                 flow(b, false, cx, cy - offset, Math.max(0, cw - bar), Math.max(ch, content));
+                // position: sticky (scroll 의 직접 자식): 스크롤로 밀려 나가려 하면 top/bottom 만큼 떨어진 자리에 붙는다
+                for (LayoutBox c : visibleChildren(b)) {
+                    if (!"sticky".equalsIgnoreCase(c.style.get("position", ""))) continue;
+                    int ny = c.y;
+                    if (c.style.has("top")) ny = Math.max(ny, cy + c.style.integer("top", 0));
+                    if (c.style.has("bottom")) ny = Math.min(ny, cy + ch - c.h - c.style.integer("bottom", 0));
+                    if (ny != c.y) shift(c, 0, ny - c.y);
+                }
             }
             case "tabs" -> {
                 int header = b.widget instanceof BuiltinWidgets.Tabs t ? t.headerHeight() : 0;
@@ -537,6 +548,13 @@ public final class LayoutEngine {
             default -> stack(b, cx, cy, cw, ch);
         }
         placeAbsolutes(b);
+    }
+
+    /** 상자와 모든 자손을 (dx, dy) 만큼 옮긴다. */
+    private static void shift(LayoutBox b, int dx, int dy) {
+        b.x += dx;
+        b.y += dy;
+        for (LayoutBox c : b.children) shift(c, dx, dy);
     }
 
     /** {@code position:absolute|fixed}: 부모 상자를 기준으로 top/right/bottom/left 로 배치(없는 축은 anchor + x/y). */

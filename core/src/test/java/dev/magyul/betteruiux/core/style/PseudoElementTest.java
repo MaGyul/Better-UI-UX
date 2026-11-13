@@ -112,7 +112,8 @@ class PseudoElementTest {
         assertEquals("a\nb", ContentValue.eval("\"a\\A b\"", owner));
         assertEquals("", ContentValue.eval("attr(missing)", owner));
         assertNull(ContentValue.eval("none", owner));
-        assertNull(ContentValue.eval("counter(x)", owner));
+        assertEquals("0", ContentValue.eval("counter(x)", owner));          // 카운터는 8F 에서 지원(세는 곳이 없으면 0)
+        assertNull(ContentValue.eval("element(x)", owner));
         assertEquals("\u201Cx\u201D", ContentValue.eval("open-quote 'x' close-quote", owner));
     }
 }

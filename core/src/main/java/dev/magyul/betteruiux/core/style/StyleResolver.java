@@ -48,6 +48,11 @@ public final class StyleResolver {
     /** 이름으로 {@code @keyframes} 를 찾는다(없으면 null). */
     public Keyframes keyframes(String name) { return keyframes.get(name); }
 
+    private final Counters counters = new Counters();
+
+    /** CSS 카운터 상태. 레이아웃이 스타일을 문서 순서로 해석하면서 요소마다 enter/leave 를 부른다. */
+    public Counters counters() { return counters; }
+
     /** 부모가 먼저 해석돼 있어야 한다(위에서 아래로 호출). */
     public void resolve(LayoutBox box) {
         StyleMap base = new StyleMap();
@@ -219,7 +224,7 @@ public final class StyleResolver {
         StyleMap m = new StyleMap();
         apply(m, rules);
         substituteVars(m, box.style);
-        String content = ContentValue.eval(m.get("content"), box.node);
+        String content = ContentValue.eval(m.get("content"), box.node, counters);
         if (content == null) return null;
         m.put("content", content);
         return m;
