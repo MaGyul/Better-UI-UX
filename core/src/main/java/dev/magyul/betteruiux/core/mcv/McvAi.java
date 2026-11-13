@@ -15,6 +15,8 @@ import java.util.Random;
  *   <li><b>길찾기</b>({@link #find}): 블록 격자 위의 A*. 설 수 있는 칸(아래가 꽉 찬 블록이거나 반블록 위, 머리 위가 비어 있음)만 지나고,
  *       한 칸 높이는 뛰어오르고(1.2 까지) 세 칸까지 내려간다. 물·용암과 보기 영역 밖은 피한다. 대각선은 평지에서 모서리를 끼지 않을 때만.</li>
  *   <li><b>따라가기</b>: 다음 칸 중심을 향해 가로로 걷고(높이는 물리가 정한다), 다음 칸이 높으면 뛴다. 한참 못 나아가면 길을 버린다.</li>
+ *   <li><b>따라가기/피하기</b>({@code entity.follow(other)}, {@code entity.avoid(other)}): 반 초마다 상대의 자리로(또는 반대쪽으로) 길을 다시 찾는다.
+ *       따라갈 때는 정한 거리 안에 들어오면 서서 상대를 바라보고, 피할 때는 그 거리 안에 상대가 있을 때만 달아난다.</li>
  *   <li><b>어슬렁거리기</b>({@code entity.ai = true}): 바닐라 동물처럼 가끔(평균 120틱에 한 번) 집 주변의 설 수 있는 칸을 골라 걸어가고,
  *       서 있는 동안 가끔 고개를 돌린다. 집({@code ai} 를 켠 자리)에서 {@code aiRange}(기본 16) 블록 밖으로는 나가지 않는다.</li>
  * </ul>
@@ -23,6 +25,8 @@ import java.util.Random;
  */
 final class McvAi {
     static final int MAX_RANGE = 32, MAX_NODES = 3000, STUCK_TICKS = 40, STROLL_INTERVAL = 120, LOOK_INTERVAL = 50;
+    static final int CHASE_INTERVAL = 10;
+    static final double FLEE_STEP = 6;
     static final double DEFAULT_SPEED = 1.4, DEFAULT_RANGE = 16, MAX_JUMP = 1.2, MAX_DROP = 3;
     private static final double EPS = 1e-6;
     private static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
@@ -56,9 +60,10 @@ final class McvAi {
 
     /** 한 틱. 이번 틱에 가로로 가려는 이동량 {dx, dz} 를 돌려준다(실제 이동과 충돌은 물리가 한다). */
     double[] tick(McvWorld w, boolean wander) {
+        if (e.followId != 0) chase(w);
         Path p = e.path;
         if (p == null) {
-            if (wander) idle(w);
+            if (wander && e.followId == 0) idle(w);
             return new double[] {0, 0};
         }
         if (lookTicks > 0) {                                           // 걷기 시작하면 고개는 다시 앞을 본다
@@ -93,17 +98,60 @@ final class McvAi {
         return new double[] {dx / d * step, dz / d * step};
     }
 
+    private int chaseTicks;
+
+    /** 따라가기/피하기: {@value #CHASE_INTERVAL}틱마다 상대의 지금 위치로 길을 다시 잡는다. */
+    private void chase(McvWorld w) {
+        McvEntity target = w.entityOrNull(e.followId);
+        if (target == null) {                                          // 상대가 없어졌다
+            e.followId = 0;
+            e.path = null;
+            return;
+        }
+        double dx = target.x() - e.x(), dz = target.z() - e.z(), dist = Math.hypot(dx, dz);
+        boolean near = dist <= e.followDistance;
+        if (!e.flee && near) {                                         // 충분히 가까우면 서서 바라본다
+            e.path = null;
+            e.lookAt(target.x(), target.y() + target.bodyHeight() * 0.85, target.z(), e.bodyHeight() * 0.85);
+            lookTicks = 0;
+            return;
+        }
+        if (e.flee && !near) return;                                   // 멀리 있으면 신경 쓰지 않는다(가던 길은 마저 간다)
+        if (chaseTicks-- > 0 && e.path != null) return;
+        if (!w.claimAiSearch()) return;
+        chaseTicks = CHASE_INTERVAL;
+        double tx = target.x(), ty = target.y(), tz = target.z();
+        if (e.flee) {                                                  // 상대의 반대쪽으로 몇 칸(막혀 있으면 조금 비튼 방향도 본다)
+            double ux = dist < 1e-6 ? 1 : -dx / dist, uz = dist < 1e-6 ? 0 : -dz / dist;
+            Path away = null;
+            for (double turn : new double[] {0, 0.8, -0.8, 1.6, -1.6}) {
+                double c = Math.cos(turn), s = Math.sin(turn);
+                away = find(w, e.x(), e.y(), e.z(), e.x() + (ux * c - uz * s) * FLEE_STEP, e.y(), e.z() + (ux * s + uz * c) * FLEE_STEP,
+                        e.bodyWidth(), e.bodyHeight(), MAX_RANGE);
+                if (away != null) break;
+            }
+            if (away != null) setPath(w, away);
+            return;
+        }
+        Path to = find(w, e.x(), e.y(), e.z(), tx, ty, tz, e.bodyWidth(), e.bodyHeight(), MAX_RANGE);
+        if (to != null) setPath(w, to);
+    }
+
+    private void setPath(McvWorld w, Path p) {
+        p.speed = e.followSpeed / Math.max(1f, w.tickRate());
+        e.path = p;
+    }
+
     /** 서 있는 동안: 가끔 새 목적지를 골라 걸어가고, 가끔 고개를 돌린다. */
     private void idle(McvWorld w) {
         if (lookTicks > 0 && --lookTicks == 0) e.clearHead();
         double[] home = e.home();
         if (random.nextInt(STROLL_INTERVAL) == 0 && w.claimAiSearch()) {
             double range = Math.min(MAX_RANGE, number("aiRange", DEFAULT_RANGE));
-            double height = e.bbHeight() > 0 ? e.bbHeight() : 1.8;
             for (int tries = 0; tries < 10; tries++) {
                 double tx = e.x() + random.nextInt(21) - 10, ty = e.y() + random.nextInt(7) - 3, tz = e.z() + random.nextInt(21) - 10;
                 if (Math.abs(tx - home[0]) > range || Math.abs(tz - home[2]) > range) continue;
-                Path found = find(w, e.x(), e.y(), e.z(), tx, ty, tz, height, MAX_RANGE);
+                Path found = find(w, e.x(), e.y(), e.z(), tx, ty, tz, e.bodyWidth(), e.bodyHeight(), MAX_RANGE);
                 if (found == null) continue;
                 found.speed = number("aiSpeed", DEFAULT_SPEED) / Math.max(1f, w.tickRate());
                 e.path = found;
@@ -126,12 +174,26 @@ final class McvAi {
         final McvWorld w;
         final McvCollisionShapes shapes;
         final double height;
+        final int margin;                                             // 몸이 칸 하나보다 넓으면 옆으로 더 비어 있어야 하는 칸 수
         final Map<Long, Double> stand = new HashMap<>();
 
-        Terrain(McvWorld w, double height) {
+        Terrain(McvWorld w, double width, double height) {
             this.w = w;
             this.shapes = w.collisionShapes();
             this.height = height;
+            this.margin = width <= 1.0 ? 0 : (int) Math.ceil((width - 1.0) / 2 - EPS);
+        }
+
+        /** 넓은 몸(폭 1 초과)이 이 칸 중심에 설 때 옆 칸의 벽에 끼지 않는지: 발 위 0.6(오를 수 있는 높이)부터 머리까지 비어 있어야 한다. */
+        private boolean roomAround(int x, int z, double feet) {
+            int from = (int) Math.floor(feet + McvPhysics.STEP_HEIGHT + EPS), to = (int) Math.floor(feet + height - EPS);
+            for (int dx = -margin; dx <= margin; dx++) {
+                for (int dz = -margin; dz <= margin; dz++) {
+                    if (dx == 0 && dz == 0) continue;
+                    for (int c = from; c <= to; c++) if (!open(x + dx, c, z + dz)) return false;
+                }
+            }
+            return true;
         }
 
         /** 블록의 충돌 상자 중 가장 높은 윗면(0~1.5). 막지 않으면 0. */
@@ -174,6 +236,7 @@ final class McvAi {
             }
             if (!w.inView(x + 0.5, feet, z + 0.5)) return Double.NaN;
             for (int c = y + 1; c <= (int) Math.floor(feet + height - EPS); c++) if (!open(x, c, z)) return Double.NaN;
+            if (margin > 0 && !roomAround(x, z, feet)) return Double.NaN;
             return feet;
         }
 
@@ -211,7 +274,12 @@ final class McvAi {
      * 길이 없거나 {@value #MAX_NODES}칸을 넘게 뒤져야 하면 null.
      */
     static Path find(McvWorld w, double sx, double sy, double sz, double tx, double ty, double tz, double height, int range) {
-        Terrain t = new Terrain(w, height);
+        return find(w, sx, sy, sz, tx, ty, tz, 0.6, height, range);
+    }
+
+    /** 몸 폭까지 본 길찾기: 폭이 한 칸을 넘는 몸은 양옆 칸도 비어 있는 곳으로만 다닌다. */
+    static Path find(McvWorld w, double sx, double sy, double sz, double tx, double ty, double tz, double width, double height, int range) {
+        Terrain t = new Terrain(w, width, height);
         int[] start = standable(t, (int) Math.floor(sx), (int) Math.floor(sy + 0.01), (int) Math.floor(sz), 3, 0);
         int[] goal = standable(t, (int) Math.floor(tx), (int) Math.floor(ty + 0.01), (int) Math.floor(tz), 4, 2);
         if (start == null || goal == null) return null;

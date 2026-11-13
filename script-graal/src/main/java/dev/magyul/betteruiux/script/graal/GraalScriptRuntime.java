@@ -69,6 +69,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   setFov: c('setFov'), setProjection: c('setProjection'), get: c('get')
                 });
               }
+              function targetId(other) { return other == null ? null : (typeof other === 'number' ? other : other.id); }
               function entity(w, id) {
                 function call(method, args) { return H({cmd: 'entityCall', world: w, entity: id, method: method, args: args}); }
                 function get(n) { return H({cmd: 'entityGet', world: w, entity: id, name: n}); }
@@ -80,6 +81,8 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   walkTo: function (x, y, z, blocksPerSecond) { return call('walkTo', [x, y, z, blocksPerSecond == null ? 2 : blocksPerSecond]); },
                   setVelocity: function (x, y, z) { return call('setVelocity', [x, y, z]); },
                   pathTo: function (x, y, z, blocksPerSecond) { return call('pathTo', blocksPerSecond == null ? [x, y, z] : [x, y, z, blocksPerSecond]); },
+                  follow: function (other, blocksPerSecond, distance) { return call('follow', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]); },
+                  avoid: function (other, distance, blocksPerSecond) { return call('avoid', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]); },
                   stop: function () { return call('stop', []); },
                   jump: function () { return call('jump', []); },
                   lookAt: function (x, y, z) { return call('lookAt', [x, y, z]); },
@@ -127,6 +130,11 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                     if (d === undefined) throw new Error('방향은 down up north south west east 중 하나입니다: ' + dir);
                     H({cmd: 'blockEvent', world: w, x: x, y: y, z: z, id: 1, param: d});
                   },
+                  setSun: function (x, y, z) { H({cmd: 'setSun', world: w, x: x, y: y, z: z}); },
+                  setSunAngle: function (azimuth, elevation) { H({cmd: 'setSunAngle', world: w, azimuth: azimuth, elevation: elevation}); },
+                  setFillLight: function (x, y, z) { H({cmd: 'setFillLight', world: w, x: x == null ? null : x, y: y, z: z}); },
+                  clearSun: function () { H({cmd: 'clearSun', world: w}); },
+                  getSun: function () { return H({cmd: 'getSun', world: w}); },
                   setFluidFlow: function (on) { H({cmd: 'setFluidFlow', world: w, on: on !== false}); },
                   setMuted: function (muted) { H({cmd: 'setMuted', world: w, muted: muted !== false}); },
                   setBiome: function (biome) { H({cmd: 'setBiome', world: w, biome: biome == null ? null : String(biome)}); },
