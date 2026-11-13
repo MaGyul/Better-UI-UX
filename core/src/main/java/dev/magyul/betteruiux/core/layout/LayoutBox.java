@@ -43,6 +43,11 @@ public final class LayoutBox {
      */
     public int inkX0, inkY0, inkX1, inkY1;
     public boolean inkUnbounded = true;
+    /**
+     * 그리기 순서 번호(페인터가 프레임마다 매긴다): 이 상자가 {@code paintSeq}, 자손까지가 {@code paintEndSeq}.
+     * {@code paintStamp} 가 페인터의 이번 프레임 값과 같을 때만 유효하다. 가림(occlusion) 판정에 쓴다.
+     */
+    public int paintSeq, paintEndSeq, paintStamp;
 
     LayoutBox(UiNode node) { this.node = node; }
 

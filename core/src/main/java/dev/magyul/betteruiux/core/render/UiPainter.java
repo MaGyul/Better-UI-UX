@@ -60,7 +60,21 @@ public final class UiPainter {
         public int culledSubtrees;
         /** 자기 장식(배경·테두리·글자)만 건너뛴 상자 수(자식은 계속 그렸다). */
         public int culledSelf;
+        /** 나중에 그려지는 불투명 상자에 완전히 가려져 자손까지 건너뛴 가지 수. */
+        public int occludedSubtrees;
+        /** 가려져서 자기 장식만 건너뛴 상자 수. */
+        public int occludedSelf;
+        /** 이번 프레임에 쓴 가리개(불투명한 큰 상자) 수. */
+        public int occluders;
     }
+
+    /** 가리개: {@code seq} 번째로 그려지는 상자가 완전히 불투명하게 칠하는 화면 사각형. */
+    private record Occluder(int seq, int x0, int y0, int x1, int y1) {
+        long area() { return (long) (x1 - x0) * (y1 - y0); }
+    }
+
+    /** 한 프레임에 쓰는 가리개 수의 상한(상자마다 이만큼 비교한다). */
+    static final int MAX_OCCLUDERS = 16;
 
     /** 보이는 영역(현재 변환 기준 좌표). 화면에서 시작해 클립을 만날 때마다 좁아지고, 변환을 만나면 역변환한 외접 사각형이 된다. */
     private record Cull(float x0, float y0, float x1, float y1) {
@@ -108,7 +122,7 @@ public final class UiPainter {
     /** 전부 그린다(보이는 영역을 모를 때). */
     public void paint(LayoutBox root, UiGfx g, PaintState state) {
         stats = new Stats();
-        paintBox(root, g, state, 1f, null);
+        paintBox(root, g, state, 1f, null, false);
     }
 
     /**
@@ -117,18 +131,130 @@ public final class UiPainter {
      */
     public void paint(LayoutBox root, UiGfx g, PaintState state, int x, int y, int w, int h) {
         stats = new Stats();
-        paintBox(root, g, state, 1f, new Cull(x, y, x + w, y + h));
+        findOccluders(root, state, x, y, w, h);
+        try {
+            paintBox(root, g, state, 1f, new Cull(x, y, x + w, y + h), !occluders.isEmpty());
+        } finally {
+            occluders.clear();
+            frameStyles.clear();
+        }
     }
 
-    private void paintBox(LayoutBox b, UiGfx g, PaintState state, float parentOpacity, Cull cull) {
+    // ---- 가림(occlusion): 나중에 그려지는 불투명 상자에 완전히 덮이는 것은 그리지 않는다 ----
+
+    private final List<Occluder> occluders = new java.util.ArrayList<>();
+    /** 가리개를 찾느라 미리 계산한 그리기 스타일(같은 프레임의 본 패스가 다시 쓴다: 애니메이션을 두 번 진행시키지 않게). */
+    private final java.util.Map<LayoutBox, StyleMap> frameStyles = new java.util.IdentityHashMap<>();
+    private int stamp, seqCounter;
+    private long minOccluderArea;
+
+    private StyleMap styleOf(LayoutBox b, PaintState state) {
+        if (!frameStyles.isEmpty()) {
+            StyleMap s = frameStyles.get(b);
+            if (s != null) return s;
+        }
+        return state.style(b);
+    }
+
+    /** 그리기 순서 번호를 매기면서 가리개(불투명한 단색 배경을 가진 큰 상자)를 모은다. */
+    private void findOccluders(LayoutBox root, PaintState state, int x, int y, int w, int h) {
+        stamp++;
+        seqCounter = 0;
+        minOccluderArea = Math.max(1L, (long) w * h / 20);                         // 보이는 영역의 5% 이상만
+        scan(root, state, x, y, x + w, y + h, true);
+        if (occluders.size() > MAX_OCCLUDERS) {
+            occluders.sort((p, q) -> Long.compare(q.area(), p.area()));
+            occluders.subList(MAX_OCCLUDERS, occluders.size()).clear();
+        }
+        stats.occluders = occluders.size();
+    }
+
+    private void scan(LayoutBox b, PaintState state, int cx0, int cy0, int cx1, int cy1, boolean canOcclude) {
         if (!b.visible()) return;
-        if (cull != null && !b.inkUnbounded && !state.inkDynamic(b) && !cull.hits(b.inkX0, b.inkY0, b.inkX1, b.inkY1)) {
-            stats.culledSubtrees++;
-            return;
+        if (!b.inkUnbounded && !state.inkDynamic(b) && !(b.inkX0 < cx1 && b.inkX1 > cx0 && b.inkY0 < cy1 && b.inkY1 > cy0)) return;
+        b.paintStamp = stamp;
+        b.paintSeq = seqCounter++;
+        if (canOcclude && (hasTransformKey(b.style) || state.inkDynamic(b))) canOcclude = false;
+        if (canOcclude) {
+            for (LayoutBox.DynRule r : b.dynRules) {                               // 상태에 따라 클립이 생기면 가리개 크기를 믿을 수 없다
+                if (r.normal().has("overflow") || r.important().has("overflow")) canOcclude = false;
+            }
+        }
+        if (canOcclude) addOccluder(b, state, cx0, cy0, cx1, cy1);
+        if (InkBounds.clips(b.style, b.tag())) {
+            cx0 = Math.max(cx0, b.x);
+            cy0 = Math.max(cy0, b.y);
+            cx1 = Math.min(cx1, b.x + b.w);
+            cy1 = Math.min(cy1, b.y + b.h);
+            // 둥근 클립이나 움직이는 클립 안쪽은 실제로 칠해지는 영역이 사각형보다 작을 수 있다 → 그 안에서는 가리개를 만들지 않는다
+            if (canOcclude && (!b.dynRules.isEmpty() || b.style.has("transition") || b.style.has("animation")
+                    || !BoxPainter.radii(b.style, b.w, b.h).none())) canOcclude = false;
+        }
+        for (LayoutBox c : b.paintOrder()) scan(c, state, cx0, cy0, cx1, cy1, canOcclude);
+        b.paintEndSeq = seqCounter - 1;
+    }
+
+    private static boolean hasTransformKey(StyleMap s) {
+        return s.has("translate-x") || s.has("translate-y") || s.has("scale") || s.has("rotate");
+    }
+
+    private static boolean plain(StyleMap s) {
+        return number(s, "opacity", 1f) >= 1f && number(s, "translate-x", 0f) == 0f && number(s, "translate-y", 0f) == 0f
+                && number(s, "scale", 1f) == 1f && number(s, "rotate", 0f) == 0f;
+    }
+
+    private void addOccluder(LayoutBox b, PaintState state, int cx0, int cy0, int cx1, int cy1) {
+        int x0 = Math.max(cx0, b.x), y0 = Math.max(cy0, b.y), x1 = Math.min(cx1, b.x + b.w), y1 = Math.min(cy1, b.y + b.h);
+        if (x1 <= x0 || y1 <= y0 || (long) (x1 - x0) * (y1 - y0) < minOccluderArea) return;
+        String layoutBg = b.style.get("background");
+        if (layoutBg == null && b.dynRules.isEmpty() && !b.style.has("animation")) return;      // 배경이 없으면 볼 것도 없다(스타일 계산 생략)
+        // 자신과 모든 조상이 그릴 때 불투명·무변환이어야 한다(전환/애니메이션이 반영된 실제 그리기 스타일로 확인)
+        for (LayoutBox a = b; a != null; a = a.parent) {
+            StyleMap as = frameStyles.get(a);
+            if (as == null) {
+                as = state.style(a);
+                frameStyles.put(a, as);
+            }
+            if (!plain(as)) return;
+        }
+        StyleMap s = frameStyles.get(b);
+        String bg = s.get("background");
+        if (bg == null || BoxPainter.isGradient(bg) || (s.color("background", 0) >>> 24) != 0xFF) return;
+        BoxPainter.Radii r = BoxPainter.radii(s, b.w, b.h).fit(b.w, b.h);          // 둥근 상자는 모서리 줄을 뺀 가운데 띠만 확실히 덮는다
+        y0 = Math.max(y0, b.y + Math.max(r.tl(), r.tr()));
+        y1 = Math.min(y1, b.y + b.h - Math.max(r.bl(), r.br()));
+        if (y1 <= y0 || (long) (x1 - x0) * (y1 - y0) < minOccluderArea) return;
+        occluders.add(new Occluder(b.paintSeq, x0, y0, x1, y1));
+    }
+
+    /** {@code afterSeq} 보다 나중에 그려지는 가리개 하나가 (사각형 ∩ 보이는 영역)을 완전히 덮는가. */
+    private boolean occluded(int afterSeq, int x0, int y0, int x1, int y1, Cull cull) {
+        float fx0 = Math.max(x0, cull.x0()), fy0 = Math.max(y0, cull.y0()), fx1 = Math.min(x1, cull.x1()), fy1 = Math.min(y1, cull.y1());
+        for (int i = 0; i < occluders.size(); i++) {
+            Occluder o = occluders.get(i);
+            if (o.seq() > afterSeq && o.x0() <= fx0 && o.y0() <= fy0 && o.x1() >= fx1 && o.y1() >= fy1) return true;
+        }
+        return false;
+    }
+
+    /**
+     * @param occl 가림 판정을 할 수 있는가(가리개가 있고, 조상에 변환이 없어 화면 좌표와 같은 좌표계일 때)
+     */
+    private void paintBox(LayoutBox b, UiGfx g, PaintState state, float parentOpacity, Cull cull, boolean occl) {
+        if (!b.visible()) return;
+        if (cull != null && !b.inkUnbounded && !state.inkDynamic(b)) {
+            if (!cull.hits(b.inkX0, b.inkY0, b.inkX1, b.inkY1)) {
+                stats.culledSubtrees++;
+                return;
+            }
+            if (occl && b.paintStamp == stamp && occluded(b.paintEndSeq, b.inkX0, b.inkY0, b.inkX1, b.inkY1, cull)) {
+                stats.occludedSubtrees++;
+                return;
+            }
         }
         stats.painted++;
         boolean hovered = state.hovered(b), pressed = state.pressed(b);
-        StyleMap s = state.style(b);
+        StyleMap s = styleOf(b, state);
 
         // 불투명도는 자식에게 곱해서 전달한다(CSS 의 opacity 처럼 서브트리 전체가 함께 흐려진다).
         float opacity = parentOpacity * clamp01(number(s, "opacity", 1f));
@@ -140,6 +266,7 @@ public final class UiPainter {
         if (transformed) {
             g.pushTransform(tx, ty, scale, rotate, b.x + b.w / 2f, b.y + b.h / 2f);
             if (cull != null) cull = cull.inverse(tx, ty, scale, rotate, b.x + b.w / 2f, b.y + b.h / 2f);
+            occl = false;                                    // 가리개는 화면 좌표라 변환 안쪽과는 비교할 수 없다
         }
         String shadow = s.get("box-shadow");
         List<BoxPainter.Shadow> shadows = shadow == null ? List.of() : BoxPainter.parseShadows(shadow);
@@ -153,10 +280,20 @@ public final class UiPainter {
             selfVisible = cull.hits(ink[0], ink[1], ink[2], ink[3]);
             if (!selfVisible) stats.culledSelf++;
         }
-        if (selfVisible) paintSelf(b, s, g, state, opacity, hovered, pressed, button, shadows);
+        // 나중에 그려지는 불투명 상자(자손 포함)가 자기 장식을 완전히 덮으면 장식은 그리지 않는다(자식은 따로 판정).
+        boolean drawSelf = selfVisible;
+        if (drawSelf && occl && b.paintStamp == stamp && !b.tag().equals("dialog") && !(b.widget != null && b.widget.paintOutset() < 0)
+                && occluded(b.paintSeq, b.x, b.y, b.x + b.w, b.y + b.h, cull)) {
+            int[] ink = InkBounds.self(b, s, shadows, text, interpolator);
+            if (occluded(b.paintSeq, ink[0], ink[1], ink[2], ink[3], cull)) {
+                drawSelf = false;
+                stats.occludedSelf++;
+            }
+        }
+        if (drawSelf) paintSelf(b, s, g, state, opacity, hovered, pressed, button, shadows);
         UiWidget.Frame frame = b.widget == null ? null : new UiWidget.Frame(
                 state.mouseX(), state.mouseY(), hovered, state.nowMillis(), state.element(b));
-        if (selfVisible && b.widget != null) b.widget.paint(g, b.x, b.y, b.w, b.h, frame);
+        if (drawSelf && b.widget != null) b.widget.paint(g, b.x, b.y, b.w, b.h, frame);
 
         boolean clip = InkBounds.clips(s, b.tag());
         boolean clipVisible = cull == null || cull.hits(b.x, b.y, b.x + b.w, b.y + b.h);
@@ -177,17 +314,17 @@ public final class UiPainter {
                 Cull c = cull == null ? null : cull.clip(st[0], st[1], st[2], st[3]);
                 if (c != null && c.empty()) continue;             // 이 띠는 보이지 않는다
                 g.pushClip(st[0], st[1], st[2], st[3]);
-                paintChildren(b, g, state, opacity, frame, c, selfVisible);
+                paintChildren(b, g, state, opacity, frame, c, selfVisible, occl);
                 g.popClip();
             }
         } else if (clip) {
             if (clipVisible) {                                     // 클립 영역이 통째로 안 보이면 자식도 안 보인다
                 g.pushClip(b.x, b.y, b.w, b.h);
-                paintChildren(b, g, state, opacity, frame, cull == null ? null : cull.clip(b.x, b.y, b.w, b.h), selfVisible);
+                paintChildren(b, g, state, opacity, frame, cull == null ? null : cull.clip(b.x, b.y, b.w, b.h), selfVisible, occl);
                 g.popClip();
             }
         } else {
-            paintChildren(b, g, state, opacity, frame, cull, selfVisible);
+            paintChildren(b, g, state, opacity, frame, cull, selfVisible, occl);
         }
 
         if (transformed) g.popTransform();
@@ -264,8 +401,8 @@ public final class UiPainter {
         }
     }
 
-    private void paintChildren(LayoutBox b, UiGfx g, PaintState state, float opacity, UiWidget.Frame frame, Cull cull, boolean over) {
-        for (LayoutBox c : b.paintOrder()) paintBox(c, g, state, opacity, cull);
+    private void paintChildren(LayoutBox b, UiGfx g, PaintState state, float opacity, UiWidget.Frame frame, Cull cull, boolean over, boolean occl) {
+        for (LayoutBox c : b.paintOrder()) paintBox(c, g, state, opacity, cull, occl);
         if (over && b.widget != null) b.widget.paintOver(g, b.x, b.y, b.w, b.h, frame);
     }
 

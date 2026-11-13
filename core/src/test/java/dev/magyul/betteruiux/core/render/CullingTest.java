@@ -264,6 +264,204 @@ class CullingTest {
         assertTrue(paint(d, true).stream().anyMatch(c -> c instanceof DrawCommand.FillRect r && r.argb() == 0xFF00FF00), "움직여 들어오는 중에는 그린다");
     }
 
+    // ---- 가림(occlusion) ----
+
+    /** 명령을 W x H 픽셀 버퍼에 실제로 칠해 본다(회전 없는 문서용). 글자는 내용에 따른 색의 사각형으로 대신한다. */
+    private static int[] raster(List<DrawCommand> commands) {
+        int[] px = new int[W * H];
+        Deque<Affine> transforms = new ArrayDeque<>();
+        Deque<double[]> clips = new ArrayDeque<>();
+        Affine m = Affine.ID;
+        double[] clip = {0, 0, W, H};
+        for (DrawCommand c : commands) {
+            double[] r;
+            int top, bottom;
+            switch (c) {
+                case DrawCommand.PushTransform t -> {
+                    transforms.push(m);
+                    m = m.then(t);
+                    continue;
+                }
+                case DrawCommand.PopTransform t -> {
+                    m = transforms.pop();
+                    continue;
+                }
+                case DrawCommand.PushClip p -> {
+                    clips.push(clip);
+                    clip = intersect(clip, m.bounds(p.x(), p.y(), p.w(), p.h()));
+                    continue;
+                }
+                case DrawCommand.PopClip p -> {
+                    clip = clips.pop();
+                    continue;
+                }
+                case DrawCommand.FillRect f -> {
+                    r = m.bounds(f.x(), f.y(), f.w(), f.h());
+                    top = bottom = f.argb();
+                }
+                case DrawCommand.FillGradient f -> {
+                    r = m.bounds(f.x(), f.y(), f.w(), f.h());
+                    top = f.topArgb();
+                    bottom = f.bottomArgb();
+                }
+                case DrawCommand.DrawText t -> {
+                    r = m.bounds(t.x(), t.y(), t.text().length() * 6, 9);
+                    top = bottom = (t.argb() & 0xFF000000) | (t.text().hashCode() & 0xFFFFFF);
+                }
+                default -> {
+                    continue;
+                }
+            }
+            double[] v = intersect(clip, r);
+            int x0 = (int) Math.round(v[0]), y0 = (int) Math.round(v[1]), x1 = (int) Math.round(v[2]), y1 = (int) Math.round(v[3]);
+            int ry0 = (int) Math.round(r[1]), rh = Math.max(1, (int) Math.round(r[3]) - ry0);
+            for (int y = y0; y < y1; y++) {
+                int src = top == bottom ? top : BoxPainter.lerp(top, bottom, (y - ry0 + 0.5f) / rh);
+                int sa = src >>> 24;
+                if (sa == 0) continue;
+                for (int x = x0; x < x1; x++) {
+                    int dst = px[y * W + x], out = 0xFF000000;
+                    for (int sh = 0; sh <= 16; sh += 8) {
+                        int sc = src >> sh & 0xFF, dc = dst >> sh & 0xFF;
+                        out |= ((sc * sa + dc * (255 - sa) + 127) / 255) << sh;
+                    }
+                    px[y * W + x] = out;
+                }
+            }
+        }
+        return px;
+    }
+
+    private static void assertSamePixels(UiDocument d) {
+        int[] on = raster(paint(d, true)), off = raster(paint(d, false));
+        for (int i = 0; i < on.length; i++) {
+            if (on[i] != off[i]) {
+                throw new AssertionError("픽셀 (" + i % W + ", " + i / W + ") 이 다르다: 켬 " + Integer.toHexString(on[i]) + " / 끔 " + Integer.toHexString(off[i]));
+            }
+        }
+    }
+
+    private static String cells(int n) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i++) sb.append("<panel class='c'><label text='c").append(i).append("'/></panel>");
+        return sb.toString();
+    }
+
+    private static final String GRID = "#g { width: 200; height: 120; flex-wrap: wrap; background: #303030 }"
+            + " .c { width: 21; height: 16; margin: 2; background: linear-gradient(#FF0000, #0000FF); border: 1 solid #FFFFFF; box-shadow: 0 1 2 #000000AA }"
+            + " #cover { position: absolute; left: 0; top: 0; width: 200; height: 120; ";
+
+    private static UiDocument covered(String coverStyle, String extraCss) throws Exception {
+        return doc("<screen><style>" + GRID + coverStyle + " } " + extraCss + "</style><row id='g'>" + cells(40) + "</row>"
+                + "<panel id='cover'><label text='on top'/></panel></screen>");
+    }
+
+    private static long cellTexts(List<DrawCommand> c) {
+        return c.stream().filter(x -> x instanceof DrawCommand.DrawText t && t.text().startsWith("c")).count();
+    }
+
+    @Test
+    void opaqueCoverHidesEverythingBeneathIt() throws Exception {
+        UiDocument d = covered("background: #102030", "");
+        int all = paint(d, false).size();
+        List<DrawCommand> on = paint(d, true);
+        UiPainter.Stats st = d.lastPaintStats();
+        assertEquals(0, cellTexts(on), "가려진 칸은 그리지 않는다");
+        assertTrue(st.occluders >= 1 && st.occludedSubtrees >= 1, "가리개 " + st.occluders + ", 건너뛴 가지 " + st.occludedSubtrees);
+        assertTrue(on.size() * 10 < all, "명령 수: " + on.size() + " / " + all);
+        assertTrue(on.stream().anyMatch(x -> x instanceof DrawCommand.DrawText t && t.text().equals("on top")), "덮개의 내용은 그린다");
+        assertSamePixels(d);
+    }
+
+    @Test
+    void translucentOrFadedCoverHidesNothing() throws Exception {
+        for (String style : new String[] {"background: #10203080", "background: #102030; opacity: 0.9", "background: linear-gradient(#102030, #000000)"}) {
+            UiDocument d = covered(style, "");
+            assertEquals(40, cellTexts(paint(d, true)), style);
+            assertEquals(0, d.lastPaintStats().occludedSubtrees, style);
+            assertSamePixels(d);
+        }
+    }
+
+    @Test
+    void fadedAncestorOrTransformedCoverHidesNothing() throws Exception {
+        for (String css : new String[] {"screen { opacity: 0.5 }", "#cover { translate-x: 30 }", "#cover { scale: 0.5 }"}) {
+            UiDocument d = covered("background: #102030", css);
+            assertEquals(40, cellTexts(paint(d, true)), css);
+            assertSamePixels(d);
+        }
+    }
+
+    @Test
+    void partialCoverHidesOnlyWhatItFullyCovers() throws Exception {
+        UiDocument d = covered("background: #102030", "#cover { width: 100 }");
+        long shown = cellTexts(paint(d, true));
+        assertTrue(shown > 0 && shown < 40, "일부만: " + shown);
+        assertSamePixels(d);
+    }
+
+    @Test
+    void roundedCoverLeavesItsCornerRowsAlone() throws Exception {
+        UiDocument d = covered("background: #102030; border-radius: 30", "");
+        long shown = cellTexts(paint(d, true));
+        assertTrue(shown > 0 && shown < 40, "모서리 줄에 걸친 칸은 그린다: " + shown);
+        assertSamePixels(d);
+    }
+
+    @Test
+    void paintOrderDecidesWhoCovers() throws Exception {
+        // 문서에서는 덮개가 먼저지만 z-index 가 높아 나중에 그려진다 → 가린다
+        UiDocument above = doc("<screen><style>" + GRID + "background: #102030; z-index: 5 }</style>"
+                + "<panel id='cover'/><row id='g'>" + cells(40) + "</row></screen>");
+        assertEquals(0, cellTexts(paint(above, true)));
+        assertSamePixels(above);
+        // 문서에서는 덮개가 나중이지만 z-index 가 낮아 먼저 그려진다 → 가리지 않는다
+        UiDocument below = covered("background: #102030; z-index: -1", "#g { z-index: 0 }");
+        assertEquals(40, cellTexts(paint(below, true)));
+        assertSamePixels(below);
+    }
+
+    @Test
+    void backgroundCoveredByOwnChildIsSkippedButChildrenArePainted() throws Exception {
+        UiDocument d = doc("<screen><style>#p { width: 200; height: 120; background: #FF0000 }"
+                + " #page { position: absolute; left: 0; top: 0; width: 200; height: 120; background: #00FF00 }</style>"
+                + "<panel id='p'><panel id='page'><label text='page'/></panel></panel></screen>");
+        List<DrawCommand> c = paint(d, true);
+        assertTrue(c.stream().noneMatch(x -> x instanceof DrawCommand.FillRect r && r.argb() == 0xFFFF0000), "가려진 부모 배경");
+        assertTrue(c.stream().anyMatch(x -> x instanceof DrawCommand.DrawText t && t.text().equals("page")));
+        assertTrue(d.lastPaintStats().occludedSelf >= 1);
+        assertSamePixels(d);
+    }
+
+    @Test
+    void coverFadingInOnlyHidesOnceFullyOpaque() throws Exception {
+        long[] now = {0};
+        UiDocument d = covered("background: #102030", "");
+        d.setClock((UiClock) () -> now[0]);
+        int[] finished = {0};
+        d.query("#cover").animate().from("opacity", 0).to("opacity", 1).duration(100).easing("linear").onFinish(() -> finished[0]++).play();
+        now[0] = 50;
+        assertEquals(40, cellTexts(paint(d, true)), "반쯤 투명한 동안은 아래가 보인다");
+        now[0] = 150;
+        paint(d, true);
+        paint(d, true);
+        assertEquals(0, cellTexts(paint(d, true)), "다 나타난 뒤에는 가린다");
+        assertEquals(1, finished[0], "끝 콜백은 한 번만");
+    }
+
+    @Test
+    void scrolledListUnderAnOpaqueHeaderStaysEquivalent() throws Exception {
+        UiDocument d = doc("<screen><style>" + DECO + " scroll { width: 200; height: 120 }"
+                + " #head { position: absolute; left: 0; top: 0; width: 200; height: 50; background: #000000 }</style>"
+                + "<scroll id='s'>" + rows(40, "r") + "</scroll><panel id='head'/></screen>");
+        for (int i = 0; i < 5; i++) {
+            d.mouseScrolled(20, 80, -2);
+            assertSamePixels(d);
+        }
+        paint(d, true);
+        assertTrue(d.lastPaintStats().occludedSubtrees > 0, "머리글 아래로 들어간 행");
+    }
+
     // ---- 그 밖 ----
 
     @Test
