@@ -151,6 +151,11 @@ public final class UiDocument {
 
         @Override public long stateVersion() { return stateVersion; }
 
+        @Override public boolean focusVisible(UiNode n) {
+            if (forcedNode != null && forcedFocus) return n == forcedNode;
+            return focusNode != null && n == focusNode && (focusByKeyboard || n.tag().equals("textfield"));
+        }
+
         @Override public boolean inkDynamic(LayoutBox b) { return !animatedBoxes.isEmpty() && animatedBoxes.contains(b); }
     };
 
@@ -495,7 +500,7 @@ public final class UiDocument {
 
     /** 상태 규칙(:hover/:active/:focus)의 판정에 쓰이는 값들이 지난 프레임과 달라졌으면 번호를 올린다(상자가 매칭 결과를 다시 쓰는 기준). */
     private void refreshStateVersion() {
-        Object[] now = {hoverNode, pressNode, focusNode, forcedNode, forcedHover, forcedActive, forcedFocus};
+        Object[] now = {hoverNode, pressNode, focusNode, forcedNode, forcedHover, forcedActive, forcedFocus, focusByKeyboard};
         if (!java.util.Arrays.equals(now, stateSeen)) {
             stateSeen = now;
             stateVersion++;
@@ -504,6 +509,8 @@ public final class UiDocument {
 
     private Object[] stateSeen = new Object[0];
     private long stateVersion;
+    /** 지금의 포커스가 키보드(Tab)로 옮겨진 것인가({@code :focus-visible}). 마우스로 누르면 꺼진다. */
+    private boolean focusByKeyboard;
 
     private void paintPopupAndTooltip(UiGfx gfx) {
         if (popupNode != null) {
@@ -763,6 +770,7 @@ public final class UiDocument {
             }
         }
         if (pressWidget != null && pressWidget.widget.focusable()) focusTarget = pressWidget;
+        focusByKeyboard = false;
         focus(focusTarget == null ? null : element(focusTarget.node));
         applyDirty();
         return pressButton != null || handled || pressWidget != null;
@@ -830,6 +838,7 @@ public final class UiDocument {
         int cur = -1;
         for (int i = 0; i < order.size(); i++) if (order.get(i).node == focusNode) cur = i;
         int next = cur < 0 ? (dir > 0 ? 0 : order.size() - 1) : (cur + dir + order.size()) % order.size();
+        focusByKeyboard = true;
         focus(element(order.get(next).node));
         return true;
     }

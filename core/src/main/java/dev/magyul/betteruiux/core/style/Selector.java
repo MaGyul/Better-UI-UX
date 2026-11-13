@@ -38,7 +38,7 @@ public final class Selector {
     /** {@code combinator}: 바로 왼쪽 단계와의 관계(첫 단계에서는 의미 없음). */
     public record Step(Compound compound, Combinator combinator) {}
 
-    private static final Set<String> DYNAMIC = Set.of("hover", "active", "focus", "focus-within");
+    private static final Set<String> DYNAMIC = Set.of("hover", "active", "focus", "focus-within", "focus-visible");
 
     /** 동적 의사 클래스({@code :hover :active :focus :focus-within})를 판정하는 상태. 요소(UiNode) 단위로 묻는다. */
     public interface DynState {
@@ -50,6 +50,9 @@ public final class Selector {
 
         /** 자신이나 자손이 포커스를 가졌는지(기본: 자신만). */
         default boolean focusWithin(UiNode n) { return focused(n); }
+
+        /** 포커스가 있고 그것을 눈에 보여야 하는지(키보드로 옮긴 포커스, 글자 입력 칸). 기본: 포커스가 있으면 그렇다. */
+        default boolean focusVisible(UiNode n) { return focused(n); }
 
         /**
          * 상태(호버/눌림/포커스 대상)가 바뀔 때마다 달라지는 번호. 같은 번호면 모든 요소의 상태가 그대로라는 뜻이라, 상태 규칙을 맞춰 본
@@ -63,11 +66,13 @@ public final class Selector {
             case "hover" -> st.hovered(n);
             case "active" -> st.pressed(n);
             case "focus" -> st.focused(n);
+            case "focus-visible" -> st.focusVisible(n);
             default -> st.focusWithin(n);
         };
     }
     private static final Set<String> STATIC = Set.of("first-child", "last-child", "only-child", "root", "empty",
-            "disabled", "enabled", "checked", "first-of-type", "last-of-type", "only-of-type");
+            "disabled", "enabled", "checked", "first-of-type", "last-of-type", "only-of-type",
+            "placeholder-shown", "read-only", "read-write", "required", "optional");
     private static final Set<String> NTH = Set.of("nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type");
     private static final Set<String> LISTS = Set.of("not", "is", "where", "matches", "has");
 
@@ -267,11 +272,22 @@ public final class Selector {
             return new Pseudo(name.equals("matches") ? "is" : name, 0, 0, list);
         }
         if (NTH.contains(name)) {
-            int[] ab = parseNth(arg.trim().toLowerCase().replaceAll("\\s+", ""), whole);
-            return new Pseudo(name, ab[0], ab[1], List.of());
+            String formula = arg.trim();
+            List<Selector> of = List.of();
+            java.util.regex.Matcher m = OF.matcher(formula);
+            if (m.find() && (name.equals("nth-child") || name.equals("nth-last-child"))) {     // :nth-child(2n+1 of .item): 선택자에 맞는 형제만 센다
+                List<Selector> list = new ArrayList<>();
+                for (String one : splitList(formula.substring(m.end()))) list.add(parse(one, true));
+                of = list;
+                formula = formula.substring(0, m.start());
+            }
+            int[] ab = parseNth(formula.trim().toLowerCase().replaceAll("\\s+", ""), whole);
+            return new Pseudo(name, ab[0], ab[1], of);
         }
         throw new IllegalArgumentException("지원하지 않는 의사 클래스 ':" + name + "()' (" + whole + ")");
     }
+
+    private static final java.util.regex.Pattern OF = java.util.regex.Pattern.compile("\\s+of\\s+", java.util.regex.Pattern.CASE_INSENSITIVE);
 
     /** {@code odd even 3 2n 2n+1 -n+3 n} → {a, b}. */
     static int[] parseNth(String t, String whole) {
@@ -494,8 +510,16 @@ public final class Selector {
             case "first-of-type": return nth(n, true, false, 0, 1);
             case "last-of-type": return nth(n, true, true, 0, 1);
             case "only-of-type": return nth(n, true, false, 0, 1) && nth(n, true, true, 0, 1);
-            case "nth-child": return nth(n, false, false, p.a(), p.b());
-            case "nth-last-child": return nth(n, false, true, p.a(), p.b());
+            case "nth-child": return p.list().isEmpty() ? nth(n, false, false, p.a(), p.b()) : nthOf(n, false, p, dyn);
+            case "nth-last-child": return p.list().isEmpty() ? nth(n, false, true, p.a(), p.b()) : nthOf(n, true, p, dyn);
+            case "placeholder-shown": {
+                String ph = n.attr("placeholder"), v = n.attr("value");
+                return ph != null && !ph.isEmpty() && (v == null || v.isEmpty());
+            }
+            case "read-write": return readWrite(n);
+            case "read-only": return !readWrite(n);
+            case "required": return "true".equalsIgnoreCase(n.attr("required"));
+            case "optional": return isInput(n) && !"true".equalsIgnoreCase(n.attr("required"));
             case "nth-of-type": return nth(n, true, false, p.a(), p.b());
             case "nth-last-of-type": return nth(n, true, true, p.a(), p.b());
             case "not": {
@@ -550,6 +574,35 @@ public final class Selector {
     }
 
     /** 형제 중 (같은 타입만) 몇 번째인지(1부터, fromEnd 면 뒤에서)가 an+b (n>=0) 에 맞는지. */
+    private static boolean isInput(UiNode n) {
+        return switch (n.tag()) {
+            case "textfield", "checkbox", "radio", "slider", "select" -> true;
+            default -> false;
+        };
+    }
+
+    /** 사용자가 글자를 고칠 수 있는 요소인가: 켜져 있고 {@code readonly} 가 아닌 글자 입력 칸. */
+    private static boolean readWrite(UiNode n) {
+        return n.tag().equals("textfield") && enabledAttr(n) && !"true".equalsIgnoreCase(n.attr("readonly"));
+    }
+
+    /** {@code :nth-child(an+b of S)}: S 에 맞는 형제들 사이에서의 순서로 판정한다(자신도 S 에 맞아야 한다). */
+    private static boolean nthOf(UiNode n, boolean fromEnd, Pseudo p, DynState dyn) {
+        int pos = 0, count = 0;
+        for (UiNode s : siblings(n)) {
+            boolean ok = false;
+            for (Selector sel : p.list()) ok |= sel.matches(s, dyn);
+            if (!ok) continue;
+            count++;
+            if (s == n) pos = count;
+        }
+        if (pos == 0) return false;
+        int index = fromEnd ? count - pos + 1 : pos;
+        if (p.a() == 0) return index == p.b();
+        int diff = index - p.b();
+        return diff % p.a() == 0 && diff / p.a() >= 0;
+    }
+
     private static boolean nth(UiNode n, boolean sameType, boolean fromEnd, int a, int b) {
         List<UiNode> sibs = siblings(n);
         int pos = 0, count = 0;

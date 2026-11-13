@@ -42,6 +42,8 @@ public final class UiApi {
         ExternalImages.init(configBaseDir);
         ExternalVideos.init(configBaseDir);
         BackendBuiltins.register();
+        // @media (min-gui-scale: N): 게임의 GUI 배율
+        dev.magyul.betteruiux.core.style.MediaQuery.setGuiScale(() -> net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
         UiWidgets.register("mc-viewer", McViewerWidget::new);        // 가상 마인크래프트 월드 뷰어(스크립트의 mcv 로 만든 월드)
         ScriptBridge.prewarm(configBaseDir);
     }

@@ -17,7 +17,7 @@ final class PropValues {
 
     private enum Type { LENGTH, NUMBER, COLOR, ENUM, BOX, RADIUS, BORDER, SHADOW, BACKGROUND, WEIGHT, FLEX, TRACKS, TRANSITION, ANIMATION, FAMILY, CONTENT, DECORATION }
 
-    private static final Pattern LENGTH = Pattern.compile("-?([0-9]+[.]?[0-9]*|[.][0-9]+)(px|%|em|rem|vw|vh|vmin|vmax|pt|deg|s|ms)?");
+    private static final Pattern LENGTH = Pattern.compile("-?([0-9]+[.]?[0-9]*|[.][0-9]+)(px|%|em|rem|ch|ex|vw|vh|vmin|vmax|svw|svh|lvw|lvh|dvw|dvh|vi|vb|pt|pc|in|cm|mm|q|deg|s|ms)?");
     /** 단독 min()/max() 함수(minmax() 는 제외). */
     private static final Pattern MINMAX_FN = Pattern.compile("(^|[^a-z-])(min|max)[(]");
     private static final Set<String> GLOBAL = Set.of("inherit", "initial", "unset", "revert");

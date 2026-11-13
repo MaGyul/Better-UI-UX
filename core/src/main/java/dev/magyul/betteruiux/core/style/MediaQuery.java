@@ -23,6 +23,16 @@ public final class MediaQuery {
                 case "aspect-ratio": return cmp((double) w / Math.max(1, h), ratio(value), o);
                 case "orientation":
                     return value.equals(w >= h ? "landscape" : "portrait");
+                case "hover", "any-hover":                      // 마우스로 조작한다
+                    return value.isEmpty() || value.equals("hover");
+                case "pointer", "any-pointer":
+                    return value.isEmpty() || value.equals("fine");
+                case "prefers-reduced-motion":
+                    return value.isEmpty() || value.equals("reduce") ? reducedMotion.getAsBoolean() : value.equals("no-preference") && !reducedMotion.getAsBoolean();
+                case "prefers-color-scheme":                    // 게임 UI 는 어두운 바탕
+                    return value.isEmpty() || value.equals("dark");
+                case "gui-scale":
+                    return cmp(guiScale.getAsDouble(), Double.parseDouble(value), o);
                 default: throw new IllegalStateException("unknown feature");
             }
         }
@@ -44,6 +54,18 @@ public final class MediaQuery {
             return negate != r;
         }
     }
+
+    private static volatile java.util.function.DoubleSupplier guiScale = () -> 1;
+    private static volatile java.util.function.BooleanSupplier reducedMotion = () -> false;
+
+    /** 게임의 GUI 배율을 알려 주는 함수({@code (min-gui-scale: 3)} 같은 조건에 쓴다). 백엔드가 한 번 정한다. */
+    public static void setGuiScale(java.util.function.DoubleSupplier s) { guiScale = s == null ? () -> 1 : s; }
+
+    /** "움직임 줄이기"를 원하는지 알려 주는 함수({@code (prefers-reduced-motion: reduce)}). 정하지 않으면 항상 아니다. */
+    public static void setReducedMotion(java.util.function.BooleanSupplier s) { reducedMotion = s == null ? () -> false : s; }
+
+    private static final java.util.Set<String> FEATURES = java.util.Set.of("width", "height", "aspect-ratio", "orientation", "hover", "any-hover",
+            "pointer", "any-pointer", "prefers-reduced-motion", "prefers-color-scheme", "gui-scale");
 
     private final List<Alt> alts;
     private final String source;
@@ -117,6 +139,7 @@ public final class MediaQuery {
             if (found == null) {
                 String bare = body.toLowerCase(Locale.ROOT);
                 if (bare.equals("width") || bare.equals("height")) return new Feature(bare, ">", "0");
+                if (FEATURES.contains(bare)) return new Feature(bare, "=", "");      // (hover) 처럼 값 없이 쓰면 "그 기능이 있는가"
                 return null;
             }
             name = body.substring(0, at).trim().toLowerCase(Locale.ROOT);
@@ -124,9 +147,7 @@ public final class MediaQuery {
             value = body.substring(at + found.length()).trim().toLowerCase(Locale.ROOT);
         }
         String base = name.startsWith("min-") || name.startsWith("max-") ? name.substring(4) : name;
-        if (!(base.equals("width") || base.equals("height") || base.equals("aspect-ratio") || base.equals("orientation"))) {
-            return null;
-        }
+        if (!FEATURES.contains(base)) return null;
         return new Feature(name, op, value);
     }
 
