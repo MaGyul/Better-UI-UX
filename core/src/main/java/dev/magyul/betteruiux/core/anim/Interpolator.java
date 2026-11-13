@@ -124,7 +124,20 @@ public final class Interpolator {
 
     private static String format(double v) {
         if (v == Math.rint(v)) return Long.toString((long) v);
-        String f = String.format(java.util.Locale.ROOT, "%.4f", v);
-        return f.replaceAll("0+$", "").replaceAll("\\.$", "");   // 0.5000 → 0.5
+        if (Double.isNaN(v) || Double.isInfinite(v) || Math.abs(v) >= 1e12) return String.format(java.util.Locale.ROOT, "%.4f", v);
+        // 소수 4자리로 반올림하고 끝의 0 을 뗀다(0.5000 → 0.5). 애니메이션 중에는 프레임마다 속성마다 불리므로 String.format 을 쓰지 않는다.
+        long scaled = Math.round(Math.abs(v) * 10000);
+        if (scaled == 0) return "0";
+        StringBuilder sb = new StringBuilder(16);
+        if (v < 0) sb.append('-');
+        sb.append(scaled / 10000);
+        int frac = (int) (scaled % 10000);
+        if (frac != 0) {
+            String f = Integer.toString(10000 + frac).substring(1);
+            int end = f.length();
+            while (f.charAt(end - 1) == '0') end--;
+            sb.append('.').append(f, 0, end);
+        }
+        return sb.toString();
     }
 }

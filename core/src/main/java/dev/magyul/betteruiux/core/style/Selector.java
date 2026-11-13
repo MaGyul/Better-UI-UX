@@ -451,12 +451,24 @@ public final class Selector {
         return cls == null || cls.isBlank() ? List.of() : List.of(cls.trim().split("\\s+"));
     }
 
+    /** 공백으로 나뉜 class 목록에 {@code want} 가 있는지(목록을 만들지 않는다: 상태 규칙은 그릴 때마다 상자마다 맞춰 본다). */
+    private static boolean hasClass(String cls, String want) {
+        if (cls == null || want.isEmpty()) return false;
+        int n = cls.length(), w = want.length();
+        for (int i = cls.indexOf(want); i >= 0; i = cls.indexOf(want, i + 1)) {
+            boolean left = i == 0 || Character.isWhitespace(cls.charAt(i - 1));
+            boolean right = i + w == n || Character.isWhitespace(cls.charAt(i + w));
+            if (left && right) return true;
+        }
+        return false;
+    }
+
     private static boolean compoundMatches(Compound c, UiNode n, DynState dyn) {
         if (c.tag() != null && !c.tag().equals(n.tag())) return false;
         if (c.id() != null && !c.id().equals(n.attr("id"))) return false;
         if (!c.classes().isEmpty()) {
-            List<String> have = classList(n.attr("class"));
-            for (String want : c.classes()) if (!have.contains(want)) return false;
+            String have = n.attr("class");
+            for (String want : c.classes()) if (!hasClass(have, want)) return false;
         }
         for (AttrSel a : c.attrs()) if (!attrMatches(a, n.attr(a.name()))) return false;
         for (Pseudo p : c.pseudos()) if (!pseudoMatches(p, n, dyn)) return false;

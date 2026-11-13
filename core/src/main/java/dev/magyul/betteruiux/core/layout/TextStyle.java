@@ -40,7 +40,7 @@ public final class TextStyle {
         this.lineHeight = lineHeightOf(s.get("line-height"), tm.lineHeight(), scale, fontPx);
         String w = s.get("font-weight", "normal").trim().toLowerCase(Locale.ROOT);
         boolean b = w.equals("bold") || w.equals("bolder");
-        if (!b) {
+        if (!b && !w.isEmpty() && Character.isDigit(w.charAt(0))) {      // normal/lighter 를 숫자로 읽으려다 예외를 던지면 글자마다 매 프레임 비싸다
             try {
                 b = Integer.parseInt(w) >= 600;
             } catch (NumberFormatException ignored) {

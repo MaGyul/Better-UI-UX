@@ -66,13 +66,29 @@ public final class LayoutBox {
 
     /** 그리기(와 히트 테스트의 역순) 순서: {@code z-index} 오름차순, 같으면 문서 순서. */
     public List<LayoutBox> paintOrder() {
+        if (order != null && orderCount == children.size()) return order;      // 레이아웃이 끝난 뒤에는 자식도 z-index 도 바뀌지 않는다(바뀌면 트리를 새로 만든다)
         boolean any = false;
         for (LayoutBox c : children) if (c.style.has("z-index")) { any = true; break; }
-        if (!any) return children;
-        List<LayoutBox> r = new ArrayList<>(children);
-        r.sort(java.util.Comparator.comparingInt(c -> c.style.integer("z-index", 0)));
+        List<LayoutBox> r = children;
+        if (any) {
+            int n = children.size();
+            int[] z = new int[n];
+            Integer[] idx = new Integer[n];
+            for (int i = 0; i < n; i++) {
+                z[i] = children.get(i).style.integer("z-index", 0);
+                idx[i] = i;
+            }
+            java.util.Arrays.sort(idx, (p, q) -> z[p] != z[q] ? Integer.compare(z[p], z[q]) : Integer.compare(p, q));
+            r = new ArrayList<>(n);
+            for (Integer i : idx) r.add(children.get(i));
+        }
+        order = r;
+        orderCount = children.size();
         return r;
     }
+
+    private List<LayoutBox> order;
+    private int orderCount = -1;
 
     /** 상태 규칙(:hover 등) 중 레이아웃에 영향을 주는 속성을 가진 것이 있는지(레이아웃 때 한 번 정해진다). */
     public boolean layoutDyn;
