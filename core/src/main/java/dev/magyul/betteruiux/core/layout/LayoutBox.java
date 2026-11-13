@@ -121,7 +121,8 @@ public final class LayoutBox {
                  "flex-shrink", "grow", "order", "justify", "align", "align-self", "align-content", "justify-self", "columns",
                  "grid-template-columns", "grid-template-rows", "grid-column", "grid-row", "box-sizing", "aspect-ratio", "border",
                  "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "white-space", "text-transform",
-                 "font-weight", "visible", "margin", "padding" -> true;
+                 "font-weight", "visible", "margin", "padding", "text-indent", "word-break", "overflow-wrap", "font", "font-family",
+                 "font-style", "scrollbar-width" -> true;
             default -> false;
         };
     }

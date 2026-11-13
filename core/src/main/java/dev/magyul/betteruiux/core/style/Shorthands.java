@@ -22,9 +22,70 @@ final class Shorthands {
     private static final Set<String> BORDER_STYLES = Set.of("none", "hidden", "solid", "dashed", "dotted", "double",
             "groove", "ridge", "inset", "outset");
     private static final List<String> SIDES = List.of("top", "right", "bottom", "left");
+    private static final Set<String> DECORATION_STYLES = Set.of("solid", "double", "dotted", "dashed", "wavy");
+    private static final Set<String> FONT_WEIGHTS = Set.of("bold", "bolder", "lighter");
+
+    /**
+     * {@code font: [italic|oblique] [bold|N] <크기>[/<줄 높이>] <글꼴 목록>} → font-style / font-weight / font-size / line-height / font-family.
+     * 크기가 없으면(시스템 글꼴 이름 등) 처리하지 않는다. 숏핸드에 쓰지 않은 부분은 기본값으로 되돌린다(CSS 와 같다).
+     */
+    private static boolean expandFont(StyleMap m, String value) {
+        List<String> t = CssMath.tokens(value);
+        int sizeAt = -1;
+        for (int i = 0; i < t.size() && sizeAt < 0; i++) {
+            String low = t.get(i).toLowerCase(Locale.ROOT);
+            String head = low.contains("/") ? low.substring(0, low.indexOf('/')) : low;
+            boolean weight = head.matches("[1-9]00") && i + 1 < t.size();          // 100~900 뒤에 크기가 따로 있으면 굵기
+            if (!weight && head.matches("-?([0-9]+[.]?[0-9]*|[.][0-9]+)(px|em|rem|pt|%|vw|vh)?")) sizeAt = i;
+            else if (Set.of("xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "smaller", "larger").contains(head)) sizeAt = i;
+        }
+        if (sizeAt < 0) return false;
+        String style = "normal", weight = "normal";
+        for (int i = 0; i < sizeAt; i++) {
+            String low = t.get(i).toLowerCase(Locale.ROOT);
+            if (low.equals("italic") || low.equals("oblique")) style = low;
+            else if (FONT_WEIGHTS.contains(low) || low.matches("[1-9]00")) weight = low;
+        }
+        String size = t.get(sizeAt), lineHeight = "normal";
+        int slash = size.indexOf('/');
+        if (slash >= 0) {
+            lineHeight = size.substring(slash + 1);
+            size = size.substring(0, slash);
+        } else if (sizeAt + 2 < t.size() && t.get(sizeAt + 1).equals("/")) {       // "12px / 1.5"
+            lineHeight = t.get(sizeAt + 2);
+            sizeAt += 2;
+        }
+        m.put("font-style", style);
+        m.put("font-weight", weight);
+        m.put("font-size", size);
+        m.put("line-height", lineHeight);
+        if (sizeAt + 1 < t.size()) m.put("font-family", String.join(" ", t.subList(sizeAt + 1, t.size())));
+        return true;
+    }
 
     /** 처리했으면 true(호출자는 일반 put 을 하지 않는다). */
     static boolean put(StyleMap m, String key, String value) {
+        if (key.equals("transition") || key.equals("animation")) {            // 숏핸드는 앞서 쓴 롱핸드를 지운다(뒤에 쓴 롱핸드는 다시 덮어쓴다)
+            m.entries().keySet().removeIf(k -> k.startsWith(key + "-") && dev.magyul.betteruiux.core.anim.TimingLonghands.isLonghand(k));
+            return false;
+        }
+        if (key.equals("word-wrap")) {                                         // overflow-wrap 의 옛 이름
+            m.put("overflow-wrap", value);
+            return true;
+        }
+        if (key.equals("font") && !value.contains("var(")) return expandFont(m, value);
+        if (key.equals("text-decoration") && !value.contains("var(")) {
+            StringBuilder lines = new StringBuilder();
+            for (String tok : CssMath.tokens(value)) {
+                String low = tok.toLowerCase(Locale.ROOT);
+                if (DECORATION_STYLES.contains(low)) m.put("text-decoration-style", low);
+                else if (Set.of("none", "underline", "overline", "line-through").contains(low)) lines.append(lines.length() > 0 ? " " : "").append(low);
+                else if (isColor(tok)) m.put("text-decoration-color", tok);
+                else lines.append(lines.length() > 0 ? " " : "").append(tok);          // 모르는 값은 그대로 둔다(검사에서 알려 준다)
+            }
+            m.put("text-decoration", lines.length() == 0 ? "none" : lines.toString());
+            return true;
+        }
         for (String box : new String[] {"margin", "padding"}) {
             if (key.startsWith(box + "-")) {
                 int side = SIDES.indexOf(key.substring(box.length() + 1));

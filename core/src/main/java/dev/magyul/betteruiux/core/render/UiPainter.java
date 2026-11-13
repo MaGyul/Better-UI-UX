@@ -194,6 +194,11 @@ public final class UiPainter {
         b.paintEndSeq = seqCounter - 1;
     }
 
+    private static boolean hidden(StyleMap s) {
+        String v = s.get("visibility");
+        return v != null && (v.equalsIgnoreCase("hidden") || v.equalsIgnoreCase("collapse"));
+    }
+
     private static boolean hasTransformKey(StyleMap s) {
         return s.has("translate-x") || s.has("translate-y") || s.has("scale") || s.has("rotate");
     }
@@ -219,7 +224,7 @@ public final class UiPainter {
         }
         StyleMap s = frameStyles.get(b);
         String bg = s.get("background");
-        if (bg == null) return;
+        if (bg == null || hidden(s)) return;
         if (BoxPainter.isGradient(bg)) {                                           // 모든 정지점이 불투명한 그라디언트는 상자 전체를 불투명하게 칠한다
             BoxPainter.Gradient gr = BoxPainter.parseGradient(bg);
             if (gr == null || !gr.opaque()) return;
@@ -286,6 +291,7 @@ public final class UiPainter {
             selfVisible = cull.hits(ink[0], ink[1], ink[2], ink[3]);
             if (!selfVisible) stats.culledSelf++;
         }
+        if (hidden(s)) selfVisible = false;                // visibility: hidden — 자리는 차지하지만 그리지 않는다(자식은 visible 로 되돌릴 수 있다)
         // 나중에 그려지는 불투명 상자(자손 포함)가 자기 장식을 완전히 덮으면 장식은 그리지 않는다(자식은 따로 판정).
         boolean drawSelf = selfVisible;
         if (drawSelf && occl && b.paintStamp == stamp && !b.tag().equals("dialog") && !(b.widget != null && b.widget.paintOutset() < 0)
@@ -441,22 +447,60 @@ public final class UiPainter {
             default -> b.y;
         };
         String deco = s.get("text-decoration", s.get("text-decoration-line", "none")).toLowerCase();
-        for (String line : lines) {
+        int decoColor = s.has("text-decoration-color") ? withOpacity(s.color("text-decoration-color", color), opacity) : color;
+        String decoStyle = s.get("text-decoration-style", "solid").toLowerCase();
+        boolean justify = align.equals("justify") && ts.wraps();
+        int justifyW = justify ? TextStyle.availableWidth(s, b.tag(), b.w) : 0;
+        for (int li = 0; li < lines.size(); li++) {
+            String line = lines.get(li);
             if (ts.ellipsis() && !ts.wraps()) line = ts.fit(line, b.w);
             int w = ts.width(line);
             int x = switch (align) {
                 case "center" -> b.x + (b.w - w) / 2;
                 case "right", "end" -> b.x + b.w - w;
-                default -> b.x;
+                default -> b.x + (li == 0 ? ts.indent() : 0);              // text-indent: 첫 줄만 민다
             };
-            ts.draw(g, line, x, y, color, shadow);
+            // 양쪽 정렬: 마지막 줄을 뺀 줄은 낱말 사이를 벌려 폭을 채운다
+            String[] words = justify && li < lines.size() - 1 ? line.trim().split(" +") : null;
+            int room = justifyW - (li == 0 ? ts.indent() : 0);
+            if (words != null && words.length > 1 && w < room) {
+                int sum = 0;
+                for (String word : words) sum += ts.width(word);
+                float gap = (room - sum) / (float) (words.length - 1), wx = x;
+                for (String word : words) {
+                    ts.draw(g, word, Math.round(wx), y, color, shadow);
+                    wx += ts.width(word) + gap;
+                }
+                w = room;
+            } else {
+                ts.draw(g, line, x, y, color, shadow);
+            }
             if (!line.isEmpty() && !deco.equals("none")) {
                 int th = ts.thickness();
-                if (deco.contains("underline")) BoxPainter.rect(g, x, y + ts.underlineOffset(), w, th, color);
-                if (deco.contains("line-through")) BoxPainter.rect(g, x, y + ts.strikeOffset(), w, th, color);
-                if (deco.contains("overline")) BoxPainter.rect(g, x, y, w, th, color);
+                if (deco.contains("underline")) decoLine(g, x, y + ts.underlineOffset(), w, th, decoColor, decoStyle);
+                if (deco.contains("line-through")) decoLine(g, x, y + ts.strikeOffset(), w, th, decoColor, decoStyle);
+                if (deco.contains("overline")) decoLine(g, x, y, w, th, decoColor, decoStyle);
             }
             y += lineH;
+        }
+    }
+
+    /** 글자 장식선 한 줄: solid, double(두 줄), dashed(3칸 긋고 2칸 띄움), dotted(한 칸씩), wavy(한 칸씩 위아래로 엇갈림). */
+    private static void decoLine(UiGfx g, int x, int y, int w, int th, int color, String style) {
+        switch (style) {
+            case "double" -> {
+                BoxPainter.rect(g, x, y, w, th, color);
+                BoxPainter.rect(g, x, y + 2 * th, w, th, color);
+            }
+            case "dashed", "dotted", "wavy" -> {
+                int on = style.equals("dashed") ? 3 * th : style.equals("wavy") ? 2 * th : th, off = style.equals("dashed") ? 2 * th : style.equals("wavy") ? 0 : th;
+                boolean up = false;
+                for (int dx = 0; dx < w; dx += on + off) {
+                    BoxPainter.rect(g, x + dx, y + (style.equals("wavy") && up ? th : 0), Math.min(on, w - dx), th, color);
+                    up = !up;
+                }
+            }
+            default -> BoxPainter.rect(g, x, y, w, th, color);
         }
     }
 
