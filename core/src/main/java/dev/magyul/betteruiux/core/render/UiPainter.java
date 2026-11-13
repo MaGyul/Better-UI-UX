@@ -219,7 +219,13 @@ public final class UiPainter {
         }
         StyleMap s = frameStyles.get(b);
         String bg = s.get("background");
-        if (bg == null || BoxPainter.isGradient(bg) || (s.color("background", 0) >>> 24) != 0xFF) return;
+        if (bg == null) return;
+        if (BoxPainter.isGradient(bg)) {                                           // 모든 정지점이 불투명한 그라디언트는 상자 전체를 불투명하게 칠한다
+            BoxPainter.Gradient gr = BoxPainter.parseGradient(bg);
+            if (gr == null || !gr.opaque()) return;
+        } else if ((s.color("background", 0) >>> 24) != 0xFF) {
+            return;
+        }
         BoxPainter.Radii r = BoxPainter.radii(s, b.w, b.h).fit(b.w, b.h);          // 둥근 상자는 모서리 줄을 뺀 가운데 띠만 확실히 덮는다
         y0 = Math.max(y0, b.y + Math.max(r.tl(), r.tr()));
         y1 = Math.min(y1, b.y + b.h - Math.max(r.bl(), r.br()));
@@ -406,6 +412,8 @@ public final class UiPainter {
         if (over && b.widget != null) b.widget.paintOver(g, b.x, b.y, b.w, b.h, frame);
     }
 
+    private record TextCache(StyleMap style, String text, int boxW, TextStyle ts, List<String> lines) {}
+
     private void paintText(LayoutBox b, StyleMap s, UiGfx g, float opacity, boolean dim) {
         String t = interpolator.apply(LayoutEngine.displayText(b));
         if (t.isEmpty()) return;
@@ -413,9 +421,17 @@ public final class UiPainter {
         int color = withOpacity(s.color("color", dim ? 0xFF888888 : 0xFFFFFFFF), opacity);
         boolean shadow = s.bool("shadow", true) && !"none".equalsIgnoreCase(s.get("text-shadow", ""));
         String align = s.get("text-align", button ? "center" : "left").toLowerCase();
-        TextStyle ts = TextStyle.of(s, text);
-        int availW = TextStyle.availableWidth(s, b.tag(), b.w);
-        List<String> lines = ts.lines(t, ts.wraps() ? availW : 0);
+        // 글자 스타일 해석과 줄 나누기는 스타일·글자·상자 폭이 그대로면 다시 하지 않는다(정적인 화면에서는 한 번만 한다).
+        TextStyle ts;
+        List<String> lines;
+        if (b.paintCache instanceof TextCache c && c.style() == s && c.boxW() == b.w && c.text().equals(t)) {
+            ts = c.ts();
+            lines = c.lines();
+        } else {
+            ts = TextStyle.of(s, text);
+            lines = ts.lines(t, ts.wraps() ? TextStyle.availableWidth(s, b.tag(), b.w) : 0);
+            b.paintCache = new TextCache(s, t, b.w, ts, lines);
+        }
         int lineH = ts.lineHeight();
         int totalH = lines.size() * lineH;
         String va = s.get("vertical-align", button ? "middle" : "top").toLowerCase();

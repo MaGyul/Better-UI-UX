@@ -149,6 +149,8 @@ public final class UiDocument {
 
         @Override public UiElement element(LayoutBox b) { return UiDocument.this.element(b.node); }
 
+        @Override public long stateVersion() { return stateVersion; }
+
         @Override public boolean inkDynamic(LayoutBox b) { return !animatedBoxes.isEmpty() && animatedBoxes.contains(b); }
     };
 
@@ -475,6 +477,7 @@ public final class UiDocument {
         if (layoutAnimating) dirty = true;
         applyDirty();
         updateHover();
+        refreshStateVersion();
         if (layoutDynChanged(layout)) dirty = true;        // 상태(hover/active/focus)가 바뀌어 레이아웃 상태 규칙이 달라졌으면 다시 배치
         applyDirty();
         animatedBoxes.clear();
@@ -489,6 +492,18 @@ public final class UiDocument {
         paintPopupAndTooltip(gfx);
         gfx.requestCursor(cursorAtHover());
     }
+
+    /** 상태 규칙(:hover/:active/:focus)의 판정에 쓰이는 값들이 지난 프레임과 달라졌으면 번호를 올린다(상자가 매칭 결과를 다시 쓰는 기준). */
+    private void refreshStateVersion() {
+        Object[] now = {hoverNode, pressNode, focusNode, forcedNode, forcedHover, forcedActive, forcedFocus};
+        if (!java.util.Arrays.equals(now, stateSeen)) {
+            stateSeen = now;
+            stateVersion++;
+        }
+    }
+
+    private Object[] stateSeen = new Object[0];
+    private long stateVersion;
 
     private void paintPopupAndTooltip(UiGfx gfx) {
         if (popupNode != null) {
