@@ -84,11 +84,34 @@ public final class UiApi {
      */
     public static void registerDataSource(String name, java.util.function.Supplier<?> value) { DataSources.register(name, value); }
 
+    private static final java.util.Map<String, int[]> TEXTURE_SIZES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 게임 텍스처({@code namespace:path})의 크기 {w, h}. 읽을 수 없으면 null(그 이미지는 그리지 않는다). */
+    private static int[] gameTextureSize(String src) {
+        int[] hit = TEXTURE_SIZES.get(src);
+        if (hit != null) return hit.length == 0 ? null : hit;
+        int[] size = new int[0];
+        try {
+            net.minecraft.resources.Identifier id = net.minecraft.resources.Identifier.tryParse(src);
+            if (id != null) {
+                var gpu = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(id).getTexture();
+                size = new int[] {gpu.getWidth(0), gpu.getHeight(0)};
+            }
+        } catch (RuntimeException e) {
+            size = new int[0];                                 // 없는 텍스처 등: 다시 묻지 않는다
+        }
+        TEXTURE_SIZES.put(src, size);
+        return size.length == 0 ? null : size;
+    }
+
     static void fireOpened(String id, UiDocument doc) {
         DataSources.bindTo(doc);
         ClientSync.bindState(doc);                                                         // {server.키}
         doc.setImageSizer(src -> ExternalVideos.handles(src) ? ExternalVideos.size(src, doc::requestRelayout)
-                : ExternalImages.size(src, doc::requestRelayout));                        // file: 이미지/영상은 원래 크기로 놓는다                                     // 내장/등록된 데이터 소스 먼저(모드의 훅이 같은 이름을 덮어쓸 수 있다)
+                : ExternalImages.size(src, doc::requestRelayout));
+        // 그리기 전용 크기(배경 이미지/object-fit/border-image): 파일 이미지는 위와 같고, 게임 텍스처는 올라가 있는 텍스처에서 읽는다
+        doc.setTextureSizer(src -> ExternalVideos.handles(src) ? ExternalVideos.size(src, doc::requestRelayout)
+                : ExternalImages.handles(src) ? ExternalImages.size(src, doc::requestRelayout) : gameTextureSize(src));                        // file: 이미지/영상은 원래 크기로 놓는다                                     // 내장/등록된 데이터 소스 먼저(모드의 훅이 같은 이름을 덮어쓸 수 있다)
         for (BiConsumer<String, UiDocument> l : OPENED) {
             try {
                 l.accept(id, doc);

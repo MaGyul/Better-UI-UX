@@ -110,6 +110,14 @@ public final class UiPainter {
 
     public Stats lastStats() { return stats; }
 
+    private Function<String, int[]> textureSizer = src -> null;
+
+    /**
+     * 텍스처(파일 이미지, 게임 텍스처)의 원래 크기 {w, h} 를 알려 주는 함수(모르거나 아직 불러오는 중이면 null).
+     * 배경 이미지({@code background-size}, 타일), {@code object-fit}, {@code border-image} 가 쓴다.
+     */
+    public void setTextureSizer(Function<String, int[]> sizer) { this.textureSizer = sizer == null ? src -> null : sizer; }
+
     /** 전부 그린다(보이는 영역을 모를 때). */
     public void paint(LayoutBox root, UiGfx g, PaintState state) {
         stats = new Stats();
@@ -353,18 +361,21 @@ public final class UiPainter {
         BoxPainter.Radii radii = BoxPainter.radii(s, b.w, b.h);
         if (!shadows.isEmpty()) BoxPainter.shadows(g, b.x, b.y, b.w, b.h, radii, shadows, opacity);
 
-        String bgValue = s.get("background"), bgImage = s.get("background-image");
-        String gradientSrc = BoxPainter.isGradient(bgValue) ? bgValue : BoxPainter.isGradient(bgImage) ? bgImage : null;
-        int bgColor = BoxPainter.isGradient(bgValue) ? 0 : s.color("background", defaultBg);
+        // 배경: 색 → (예전 방식) background 에 직접 쓴 그라디언트 → background-image 의 층들(목록의 마지막이 맨 아래)
+        String bgValue = s.get("background");
+        boolean bgGradient = BoxPainter.isGradient(bgValue);
+        int bgColor = bgGradient ? 0 : s.color("background", defaultBg);
         BoxPainter.fillShape(g, b.x, b.y, b.w, b.h, radii, withOpacity(bgColor, opacity));
-        if (gradientSrc != null) {
-            BoxPainter.Gradient gr = BoxPainter.parseGradient(gradientSrc);
+        if (bgGradient) {
+            BoxPainter.Gradient gr = BoxPainter.parseGradient(bgValue);
             if (gr != null) BoxPainter.gradient(g, b.x, b.y, b.w, b.h, radii, gr, opacity);
         }
+        if (s.has("background-image")) Backgrounds.paint(g, b, s, radii, opacity, button, textureSizer);
 
         if (!shadows.isEmpty()) BoxPainter.insetShadows(g, b.x, b.y, b.w, b.h, radii, shadows, opacity);
         Insets bw = s.borderInsets(button ? 1 : 0);
-        if ((bw.top() | bw.right() | bw.bottom() | bw.left()) > 0) {
+        boolean imageBorder = s.has("border-image-source") && Backgrounds.borderImage(g, b, s, opacity, button, textureSizer);   // 9조각 이미지 테두리가 보통 테두리를 대신한다
+        if (!imageBorder && (bw.top() | bw.right() | bw.bottom() | bw.left()) > 0) {
             int bc = s.color("border-color", 0xFF000000);
             int[] colors = {
                 withOpacity(s.color("border-top-color", bc), opacity), withOpacity(s.color("border-right-color", bc), opacity),
@@ -518,11 +529,31 @@ public final class UiPainter {
         int ix = b.x + bw.left(), iy = b.y + bw.top(), iw = b.w - bw.horizontal(), ih = b.h - bw.vertical();
         if (iw <= 0 || ih <= 0) return;
         BoxPainter.Radii r = BoxPainter.radii(s, b.w, b.h).shrink(bw.top(), bw.right(), bw.bottom(), bw.left()).fit(iw, ih);
+        boolean whole = uv == null && tex == null;
+        if (whole && s.has("object-fit")) {                         // object-fit: 텍스처의 어느 부분을 상자의 어디에 그릴지(원래 크기를 알아야 한다)
+            int[] natural = textureSizer.apply(src);
+            float[] fit = natural == null ? null : Backgrounds.objectFit(s.get("object-fit"), s.get("object-position"), ix, iy, iw, ih, natural[0], natural[1]);
+            if (fit != null) {
+                if (fit[2] <= 0 || fit[3] <= 0) return;
+                boolean fills = Math.round(fit[0]) == ix && Math.round(fit[1]) == iy && Math.round(fit[2]) == iw && Math.round(fit[3]) == ih;
+                if (!fills) r = BoxPainter.Radii.NONE;               // 상자를 다 채우지 않는 이미지는 모서리를 깎지 않는다
+                ix = Math.round(fit[0]);
+                iy = Math.round(fit[1]);
+                iw = Math.round(fit[2]);
+                ih = Math.round(fit[3]);
+                u = fit[4];
+                v = fit[5];
+                rw = Math.round(fit[6]);
+                rh = Math.round(fit[7]);
+                tw = natural[0];
+                th = natural[1];
+                whole = false;
+            }
+        }
         if (r.none()) {
             g.drawTexture(src, ix, iy, iw, ih, u, v, rw, rh, tw, th, tint);
             return;
-        }
-        boolean whole = uv == null && tex == null;               // 일부 영역(uv)을 쓰지 않는 이미지는 셰이더로 한 번에 둥글게 잘라 그린다
+        }               // 일부 영역(uv)을 쓰지 않는 이미지는 셰이더로 한 번에 둥글게 잘라 그린다
         if (whole && g.drawRoundTexture(src, ix, iy, iw, ih, r.tl(), r.tr(), r.br(), r.bl(), tint)) return;
         // 둥근 모서리: 이미지를 같은 모양의 행 묶음으로 잘라 그린다(모서리 행만 따로, 가운데는 한 번). 원본 영역도 같은 비율로 자른다.
         int[][] sp = BoxPainter.spans(iw, ih, r);

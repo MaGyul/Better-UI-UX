@@ -86,6 +86,9 @@ final class PropValues {
         enumOf("outline-style", "none", "solid", "dashed", "dotted", "double", "hidden");
         enumOf("text-overflow", "clip", "ellipsis");
         enumOf("pointer-events", "auto", "none");
+        enumOf("object-fit", "fill", "contain", "cover", "none", "scale-down");
+        enumOf("background-origin", "border-box", "padding-box", "content-box");
+        enumOf("background-clip", "border-box", "padding-box", "content-box");
         enumOf("word-break", "normal", "break-all", "keep-all", "break-word");
         enumOf("overflow-wrap", "normal", "break-word", "anywhere");
         enumOf("word-wrap", "normal", "break-word", "anywhere");
@@ -222,7 +225,18 @@ final class PropValues {
             case BACKGROUND -> {
                 List<String> toks = CssMath.tokens(low);
                 if (toks.size() == 1 && !COLOR_WORDS.contains(low) && Colors.tryParse(v) == null && !low.matches("(repeating-)?(linear|radial|conic)-gradient[(].*[)]") && !low.startsWith("url(")) {
-                    return "색이나 그라디언트(linear-gradient(...))가 아닙니다";
+                    return "색이나 그라디언트(linear-gradient(...)), 이미지(url(...))가 아닙니다";
+                }
+                for (String layer : Selector.splitList(low)) {         // 여러 값: 이미지 위치 [/ 크기] 반복 상자 색
+                    List<String> lt = CssMath.tokens(Shorthands.spaceSlashes(layer.trim()));
+                    if (lt.size() <= 1) continue;
+                    for (String tok : lt) {
+                        boolean ok = tok.equals("/") || tok.startsWith("url(") || tok.matches("(repeating-)?(linear|radial|conic)-gradient[(].*[)]")
+                                || Set.of("none", "repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round", "border-box", "padding-box", "content-box",
+                                        "left", "right", "top", "bottom", "center", "auto", "cover", "contain").contains(tok)
+                                || LENGTH.matcher(tok).matches() || COLOR_WORDS.contains(tok) || Colors.tryParse(tok) != null;
+                        if (!ok) return "배경에 쓸 수 없는 값입니다: " + tok;
+                    }
                 }
             }
             case FLEX -> {
