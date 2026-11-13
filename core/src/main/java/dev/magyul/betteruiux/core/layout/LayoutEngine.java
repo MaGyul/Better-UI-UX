@@ -513,7 +513,7 @@ public final class LayoutEngine {
                 if (b.widget instanceof BuiltinWidgets.Scroll sw) {
                     sw.setContent(content, ch);
                     offset = sw.scrollY();
-                    if (content > ch) bar = 5;                  // 스크롤 막대 자리
+                    if (content > ch) bar = BuiltinWidgets.Scroll.barSpace(b.style);      // 스크롤 막대 자리(scrollbar-width)
                 }
                 flow(b, false, cx, cy - offset, Math.max(0, cw - bar), Math.max(ch, content));
             }

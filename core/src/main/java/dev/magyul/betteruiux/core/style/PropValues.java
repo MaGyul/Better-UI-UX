@@ -24,7 +24,7 @@ final class PropValues {
     private static final Set<String> LENGTH_WORDS = Set.of("auto", "fill", "none", "normal", "min-content", "max-content", "thin", "medium", "thick");
     private static final Set<String> GENERIC_FAMILIES = Set.of("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-monospace");
     private static final Set<String> BORDER_STYLES = Set.of("solid", "dashed", "dotted", "double", "hidden", "groove", "ridge", "inset", "outset");
-    private static final Set<String> COLOR_WORDS = Set.of("none", "transparent", "currentcolor");
+    private static final Set<String> COLOR_WORDS = Set.of("none", "transparent", "currentcolor", "auto");
 
     private static final Map<String, Type> TYPES = new java.util.HashMap<>();
     private static final Map<String, Set<String>> ENUMS = new java.util.HashMap<>();
@@ -81,6 +81,17 @@ final class PropValues {
         enumOf("border-style", "none", "solid", "dashed", "dotted", "double", "hidden");
         enumOf("outline-style", "none", "solid", "dashed", "dotted", "double", "hidden");
         enumOf("text-overflow", "clip", "ellipsis");
+        enumOf("pointer-events", "auto", "none");
+        enumOf("word-break", "normal", "break-all", "keep-all", "break-word");
+        enumOf("overflow-wrap", "normal", "break-word", "anywhere");
+        enumOf("word-wrap", "normal", "break-word", "anywhere");
+        enumOf("text-decoration-style", "solid", "double", "dotted", "dashed", "wavy");
+        enumOf("animation-direction", "normal", "reverse", "alternate", "alternate-reverse");
+        enumOf("animation-fill-mode", "none", "forwards", "backwards", "both");
+        TYPES.put("text-decoration-color", Type.COLOR);
+        TYPES.put("text-indent", Type.LENGTH);
+        enumOf("visibility", "visible", "hidden", "collapse");
+        TYPES.put("accent-color", Type.COLOR);
         enumOf("align-content", "start", "end", "center", "flex-start", "flex-end", "stretch", "space-between", "space-around", "space-evenly", "normal");
     }
 
@@ -240,8 +251,10 @@ final class PropValues {
                 }
             }
             case DECORATION -> {
-                for (String tok : low.split("[ \t]+")) {
-                    if (!Set.of("none", "underline", "line-through", "overline").contains(tok)) return "가능한 값: none, underline, line-through, overline: " + tok;
+                for (String tok : CssMath.tokens(low)) {     // 줄 종류 + (선택) 모양 + (선택) 색
+                    if (Set.of("none", "underline", "line-through", "overline", "solid", "double", "dotted", "dashed", "wavy").contains(tok)) continue;
+                    if (prop.equals("text-decoration") && Colors.tryParse(tok) != null) continue;
+                    return "가능한 값: none, underline, line-through, overline (+ solid/dashed/dotted/double/wavy, 색): " + tok;
                 }
             }
             case WEIGHT -> {

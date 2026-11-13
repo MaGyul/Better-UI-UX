@@ -48,6 +48,11 @@ public final class Stylesheet {
             "border-bottom-left-radius", "box-shadow", "outline", "outline-width", "outline-color", "outline-style",
             "outline-offset", "opacity", "cursor", "backdrop", "tint", "src", "uv", "tex", "item", "count", "size",
             "translate-x", "translate-y", "scale", "rotate", "transition", "animation", "animation-play-state",
+            "pointer-events", "visibility", "accent-color", "scrollbar-color", "scrollbar-width",
+            "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
+            "animation-name", "animation-duration", "animation-timing-function", "animation-delay",
+            "animation-iteration-count", "animation-direction", "animation-fill-mode",
+            "font", "text-indent", "word-break", "overflow-wrap", "word-wrap", "text-decoration-color", "text-decoration-style",
             // 글자
             "color", "shadow", "text-shadow", "text-align", "font-size", "font-style", "font-family", "font-weight", "line-height", "letter-spacing",
             "vertical-align", "white-space", "text-transform", "text-overflow", "text-decoration", "text-decoration-line",

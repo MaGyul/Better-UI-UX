@@ -589,7 +589,17 @@ public final class UiDocument {
             LayoutBox r = hit(order.get(i), x, y);
             if (r != null) return r;
         }
-        return b;
+        return interactive(b) ? b : null;
+    }
+
+    /** {@code pointer-events: none} 이나 {@code visibility: hidden} 인 상자는 마우스 대상이 아니다(자식은 따로 판정: 둘 다 상속되지만 자식이 되돌릴 수 있다). */
+    private static boolean interactive(LayoutBox b) {
+        return !"none".equalsIgnoreCase(b.style.get("pointer-events")) && !hiddenVisibility(b);
+    }
+
+    private static boolean hiddenVisibility(LayoutBox b) {
+        String v = b.style.get("visibility");
+        return v != null && (v.equalsIgnoreCase("hidden") || v.equalsIgnoreCase("collapse"));
     }
 
     private UiNode buttonNode(LayoutBox from) {
@@ -826,7 +836,8 @@ public final class UiDocument {
 
     private void collectFocusable(LayoutBox b, List<LayoutBox> out) {
         if (!b.visible()) return;
-        if (b.widget != null && b.widget.focusable() && b.enabled()) out.add(b);
+        if (hiddenVisibility(b)) {                         // 안 보이는 요소는 Tab 으로 고를 수 없다(자식은 visibility: visible 로 되돌릴 수 있다)
+        } else if (b.widget != null && b.widget.focusable() && b.enabled()) out.add(b);
         else if (b.widget == null && b.tag().equals("button") && b.enabled()) out.add(b);   // 버튼도 Tab 으로 고를 수 있다
         for (LayoutBox c : b.children) collectFocusable(c, out);
     }

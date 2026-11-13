@@ -84,6 +84,9 @@ public final class BuiltinWidgets {
 
         int style(String key, int def) { return box() == null ? def : box().style.color(key, def); }
 
+        /** 위젯 강조색: 전용 속성({@code check-color} 등)이 있으면 그것, 없으면 {@code accent-color}, 둘 다 없으면 기본색. */
+        int accent(String key, int def) { return style(key, style("accent-color", def)); }
+
         /** 위젯 글자 스타일: font-size, font-weight, letter-spacing, text-transform 을 따른다(그리기에만 반영, 위젯 크기는 그대로). */
         TextStyle textStyle() { return TextStyle.of(box() == null ? new dev.magyul.betteruiux.core.layout.StyleMap() : box().style, tm); }
 
@@ -140,7 +143,7 @@ public final class BuiltinWidgets {
             g.fillRect(x, by, BOX, BOX, border);
             g.fillRect(x + 1, by + 1, BOX - 2, BOX - 2, style("background", C_BG));
             if (on) {
-                int c = en ? style("check-color", C_ACCENT) : C_DIM;
+                int c = en ? accent("check-color", C_ACCENT) : C_DIM;
                 if (radio) g.fillRect(x + 3, by + 3, BOX - 6, BOX - 6, c);
                 else g.fillRect(x + 2, by + 2, BOX - 4, BOX - 4, c);
             }
@@ -221,7 +224,7 @@ public final class BuiltinWidgets {
             g.fillRect(x, y, w, h, !en ? C_DIM : f.hovered() || dragging ? C_BORDER_HOT : style("border-color", C_BORDER));
             g.fillRect(x + 1, y + 1, w - 2, h - 2, style("background", C_BG));
             int fillW = (int) Math.round((w - 2) * ratio);
-            g.fillRect(x + 1, y + 1, fillW, h - 2, en ? style("fill-color", C_FILL) : 0xFF444455);
+            g.fillRect(x + 1, y + 1, fillW, h - 2, en ? accent("fill-color", C_FILL) : 0xFF444455);
             int tx = x + 1 + Math.max(0, Math.min(w - 5, fillW - 2));
             g.fillRect(tx, y, 4, h, en ? 0xFFFFFFFF : C_DIM);
             String label = attr("text", "");
@@ -301,7 +304,7 @@ public final class BuiltinWidgets {
             double ratio = (v - min) / (max - min);
             g.fillRect(x, y, w, h, style("border-color", C_BORDER));
             g.fillRect(x + 1, y + 1, w - 2, h - 2, style("background", C_BG));
-            g.fillRect(x + 1, y + 1, (int) Math.round((w - 2) * ratio), h - 2, style("bar-color", C_ACCENT));
+            g.fillRect(x + 1, y + 1, (int) Math.round((w - 2) * ratio), h - 2, accent("bar-color", C_ACCENT));
             String label = attr("text", "");
             if (!label.isEmpty()) drawStyled(g, label, x + (w - styledWidth(label)) / 2, y + (h - styledLine()) / 2 + 1, style("color", C_TEXT), true);
         }
@@ -490,7 +493,40 @@ public final class BuiltinWidgets {
     // ---- scroll (세로 스크롤 컨테이너) ----
 
     public static final class Scroll extends Base {
-        private static final int BAR_W = 4, STEP = 12;
+        private static final int STEP = 12;
+
+        /** 막대 굵기: {@code scrollbar-width: auto(4) | thin(2) | none(0) | <px>}. */
+        private int barW() {
+            LayoutBox b = box();
+            return b == null ? 4 : barW(b.style);
+        }
+
+        private static int barW(dev.magyul.betteruiux.core.layout.StyleMap s) {
+            String v = s.get("scrollbar-width");
+            if (v == null) return 4;
+            return switch (v.trim().toLowerCase(java.util.Locale.ROOT)) {
+                case "auto" -> 4;
+                case "thin" -> 2;
+                case "none" -> 0;
+                default -> Math.max(0, Math.min(32, s.integer("scrollbar-width", 4)));
+            };
+        }
+
+        /** 내용 옆에 비워 둘 폭(막대 + 1px). 막대가 없으면 0. 레이아웃 중에 불리므로 그 상자의 스타일을 받는다. */
+        public static int barSpace(dev.magyul.betteruiux.core.layout.StyleMap s) { return barW(s) > 0 ? barW(s) + 1 : 0; }
+
+        /** {@code scrollbar-color: <손잡이> <바탕>} (하나만 쓰면 손잡이). */
+        private int[] barColors() {
+            int thumb = 0xC0C0C4D8, track = 0x40000000;
+            LayoutBox b = box();
+            String v = b == null ? null : b.style.get("scrollbar-color");
+            if (v != null && !v.trim().equalsIgnoreCase("auto")) {
+                List<String> t = dev.magyul.betteruiux.core.style.CssMath.tokens(v);
+                if (!t.isEmpty()) thumb = dev.magyul.betteruiux.core.layout.Colors.parse(t.get(0), thumb);
+                if (t.size() > 1) track = dev.magyul.betteruiux.core.layout.Colors.parse(t.get(1), track);
+            }
+            return new int[] {thumb, track};
+        }
         private int scrollY, contentH, viewH;
         private boolean dragBar;
         private int dragGrab;
@@ -539,8 +575,12 @@ public final class BuiltinWidgets {
             if (!scrollable()) return;
             int th = thumbH(), range = Math.max(1, h - th), maxScroll = Math.max(1, contentH - viewH);
             int ty = y + range * scrollY / maxScroll;
-            g.fillRect(x + w - BAR_W, y, BAR_W, h, 0x40000000);
-            g.fillRect(x + w - BAR_W + 1, ty, BAR_W - 2, th, dragBar ? 0xFFFFFFFF : 0xC0C0C4D8);
+            int bw = barW();
+            if (bw <= 0) return;
+            int[] colors = barColors();
+            int inset = bw >= 3 ? 1 : 0;
+            g.fillRect(x + w - bw, y, bw, h, colors[1]);
+            g.fillRect(x + w - bw + inset, ty, bw - 2 * inset, th, dragBar ? 0xFFFFFFFF : colors[0]);
         }
 
         @Override public Cursor cursor() { return null; }
@@ -556,7 +596,7 @@ public final class BuiltinWidgets {
         @Override
         public boolean mousePressed(UiElement e, int x, int y, int button) {
             LayoutBox b = box();
-            if (button != 0 || b == null || !scrollable() || x < b.x + b.w - BAR_W - 1) return false;
+            if (button != 0 || b == null || !scrollable() || barW() <= 0 || x < b.x + b.w - barW() - 1) return false;
             int th = thumbH(), range = Math.max(1, b.h - th), maxScroll = Math.max(1, contentH - viewH);
             int ty = b.y + range * scrollY / maxScroll;
             dragBar = true;
