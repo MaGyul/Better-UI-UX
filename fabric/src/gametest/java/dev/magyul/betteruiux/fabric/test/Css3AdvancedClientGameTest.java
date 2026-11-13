@@ -35,6 +35,7 @@ public class Css3AdvancedClientGameTest implements FabricClientGameTest {
             mediaQueryFollowsGuiScale(ctx);
             editorPanelAndOriginTooltip(ctx);
             renderCost(ctx);
+            cullCost(ctx);
             firstUseHitch(ctx);
         }
     }
@@ -140,6 +141,31 @@ public class Css3AdvancedClientGameTest implements FabricClientGameTest {
         check(r[0] < 10.0, "한 프레임 그리기 명령 생성이 10ms 를 넘으면 안 된다: " + r[0] + "ms");
     }
 
+    /**
+     * 안 보이는 것을 그리지 않는 최적화(컬링)의 효과: 같은 화면을 컬링 켬/끔으로 그려 그리기 명령 수와 fps 를 기록하고,
+     * 켰을 때 명령이 크게 줄어드는지 확인한다(보이는 결과가 같은지는 core 의 CullingTest 가 픽셀로 확인한다).
+     */
+    private void cullCost(ClientGameTestContext ctx) {
+        for (String id : List.of("gt_cull_scroll", "gt_cull_roundclip", "gt_cull_occluded")) {
+            open(ctx, id, false);
+            ctx.waitTicks(60);
+            int fpsOn = ctx.computeOnClient(mc -> mc.getFps());
+            int cmdOn = paint(ctx).size();
+            String stats = ctx.computeOnClient(mc -> {
+                var st = ((UiScreen) mc.gui.screen()).document().lastPaintStats();
+                return "painted=" + st.painted + " culled=" + st.culledSubtrees + " occluded=" + st.occludedSubtrees + " occluders=" + st.occluders;
+            });
+            ctx.takeScreenshot("adv-8-" + id);
+            ctx.runOnClient(mc -> ((UiScreen) mc.gui.screen()).document().setCullingEnabled(false));
+            ctx.waitTicks(60);
+            int fpsOff = ctx.computeOnClient(mc -> mc.getFps());
+            int cmdOff = paint(ctx).size();
+            ctx.takeScreenshot("adv-8-" + id + "-nocull");
+            System.out.println("[PERF] " + id + ": culling on fps=" + fpsOn + " commands=" + cmdOn + " (" + stats + ") / off fps=" + fpsOff + " commands=" + cmdOff);
+            check(cmdOn * 3 < cmdOff, id + ": 컬링을 켜면 그리기 명령이 1/3 아래로 줄어야 한다: " + cmdOn + " / " + cmdOff);
+        }
+    }
+
     /** 처음 쓰는 둥근 사각형 파이프라인(반지름·번짐 조합)을 처음 그릴 때 한 프레임이 얼마나 튀는지 잰다(조합마다 셰이더를 컴파일하므로). */
     private void firstUseHitch(ClientGameTestContext ctx) {
         open(ctx, "gt_adv_widgets", false);
@@ -213,6 +239,22 @@ public class Css3AdvancedClientGameTest implements FabricClientGameTest {
             perfDoc("gt_adv_perf_border", "background: #4488CC; border-radius: 4; border: 1 solid #FFFFFF55;");
             perfDoc("gt_adv_perf_shadow", "background: #4488CC; border-radius: 4; box-shadow: 0 1 3 #000000AA;");
             perfDoc("gt_adv_perf", "background: linear-gradient(#4488CC, #224466); border-radius: 4; box-shadow: 0 1 3 #000000AA; border: 1 solid #FFFFFF55;");
+            String deco = ".c { height: 14; margin: 1; background: linear-gradient(#4488CC, #224466); border-radius: 4; box-shadow: 0 1 3 #000000AA; border: 1 solid #FFFFFF55; }";
+            StringBuilder rows = new StringBuilder();
+            for (int i = 0; i < 500; i++) rows.append("<panel class=\"c\"><label text=\"row ").append(i).append("\"/></panel>");
+            Files.writeString(base.resolve("ui/gt_cull_scroll.uiml"), "<screen><style>" + deco + " scroll { width: 300; height: 200; }</style>"
+                    + "<scroll anchor=\"center\">" + rows + "</scroll></screen>");
+            StringBuilder kids = new StringBuilder();
+            for (int i = 0; i < 100; i++) kids.append("<panel class=\"c\"/>");
+            Files.writeString(base.resolve("ui/gt_cull_roundclip.uiml"), "<screen><style>" + deco
+                    + " #a { width: 300; height: 220; overflow: hidden; border-radius: 24; background: #202030; }</style>"
+                    + "<column id=\"a\" anchor=\"center\">" + kids + "</column></screen>");
+            StringBuilder cells = new StringBuilder();
+            for (int i = 0; i < 240; i++) cells.append("<panel class=\"c\" width=\"28\"/>");
+            Files.writeString(base.resolve("ui/gt_cull_occluded.uiml"), "<screen><style>" + deco
+                    + " #top { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #101820; }</style>"
+                    + "<grid columns=\"24\" anchor=\"top-left\" x=\"4\" y=\"4\">" + cells + "</grid>"
+                    + "<panel id=\"top\"><label text=\"covered\" anchor=\"center\"/></panel></screen>");
         } catch (IOException e) {
             throw new AssertionError("테스트 파일을 만들지 못했다: " + e, e);
         }

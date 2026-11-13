@@ -224,6 +224,24 @@ final class BoxPainter {
      */
     static Gradient parseGradient(String v) {
         if (v == null) return null;
+        java.util.Optional<Gradient> hit = GRADIENTS.get(v);
+        if (hit == null) {
+            hit = java.util.Optional.ofNullable(parseGradientText(v));
+            if (GRADIENTS.size() >= MEMO_MAX) GRADIENTS.clear();
+            GRADIENTS.put(v, hit);
+        }
+        return hit.orElse(null);
+    }
+
+    /**
+     * 같은 값 글자를 프레임마다 다시 해석하지 않게 결과를 기억해 둔다(결과는 고쳐 쓰지 않는 값이다). 애니메이션 중간값처럼 매번 다른 글자가
+     * 들어오면 끝없이 늘 수 있으므로 상한을 넘으면 비운다.
+     */
+    private static final int MEMO_MAX = 512;
+    private static final java.util.Map<String, java.util.Optional<Gradient>> GRADIENTS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, List<Shadow>> SHADOWS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static Gradient parseGradientText(String v) {
         String s = v.trim();
         String low = s.toLowerCase(Locale.ROOT);
         int open = s.indexOf('(');
@@ -613,8 +631,19 @@ final class BoxPainter {
 
     /** {@code box-shadow: ox oy [blur [spread]] color [, ...]} (inset 은 무시). */
     static List<Shadow> parseShadows(String v) {
+        if (v == null) return List.of();
+        List<Shadow> hit = SHADOWS.get(v);
+        if (hit == null) {
+            hit = List.copyOf(parseShadowsText(v));
+            if (SHADOWS.size() >= MEMO_MAX) SHADOWS.clear();
+            SHADOWS.put(v, hit);
+        }
+        return hit;
+    }
+
+    private static List<Shadow> parseShadowsText(String v) {
         List<Shadow> out = new ArrayList<>();
-        if (v == null || v.isBlank() || v.trim().equalsIgnoreCase("none")) return out;
+        if (v.isBlank() || v.trim().equalsIgnoreCase("none")) return out;
         for (String one : Selector.splitList(v)) {
             List<String> t = CssMath.tokens(one);
             boolean inset = false;
