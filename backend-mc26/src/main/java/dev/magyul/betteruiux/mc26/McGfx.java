@@ -189,6 +189,14 @@ public final class McGfx implements UiGfx {
         g.pose().popMatrix();
     }
 
+    /** 일반 아핀 변환: GUI 의 행렬 스택(2D, 3x2)에 그대로 곱한다. */
+    @Override
+    public void pushMatrix(float a, float b, float c, float d, float e, float f) {
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.mul(new org.joml.Matrix3x2f(a, b, c, d, e, f));
+    }
+
     /**
      * 앞서 그린 레이어까지 블러한다. 26.x 의 블러는 "이전 stratum(레이어)" 전체에 적용되므로,
      * 이 호출 직전까지 그린 배경(예: block 타일)이 블러 대상이 되도록 먼저 stratum 을 나눈다.

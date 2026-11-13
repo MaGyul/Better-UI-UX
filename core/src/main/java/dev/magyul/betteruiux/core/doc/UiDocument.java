@@ -585,11 +585,20 @@ public final class UiDocument {
 
     /** 점 아래의 가장 깊은 박스. */
     public LayoutBox hitTest(int x, int y) {
-        return layout == null ? null : hit(layout, x, y);
+        return layout == null ? null : hit(layout, x + 0.5, y + 0.5);
     }
 
-    private LayoutBox hit(LayoutBox b, int x, int y) {
-        if (!b.visible() || !b.contains(x, y)) return null;
+    /** 점은 화면 픽셀의 가운데(실수 좌표). 변환이 걸린 상자는 마지막으로 그린 변환을 거꾸로 적용해 그 상자의 좌표로 옮긴 뒤 판정한다. */
+    private LayoutBox hit(LayoutBox b, double x, double y) {
+        if (!b.visible()) return null;
+        if (b.paintMatrix != null) {
+            dev.magyul.betteruiux.core.layout.Affine inv = b.paintMatrix.inverse();
+            if (inv == null) return null;
+            double nx = inv.x(x, y), ny = inv.y(x, y);
+            x = nx;
+            y = ny;
+        }
+        if (!b.contains((int) Math.floor(x), (int) Math.floor(y))) return null;
         java.util.List<LayoutBox> order = b.paintOrder();
         for (int i = order.size() - 1; i >= 0; i--) {
             if (order.get(i).synthetic) continue;                 // ::before/::after 상자는 클릭 대상이 아니다(주인 요소가 받는다)
@@ -607,6 +616,28 @@ public final class UiDocument {
     private static boolean hiddenVisibility(LayoutBox b) {
         String v = b.style.get("visibility");
         return v != null && (v.equalsIgnoreCase("hidden") || v.equalsIgnoreCase("collapse"));
+    }
+
+    /**
+     * 화면 좌표 (x, y) 를 상자 {@code b} 의 (변환 전) 좌표로 옮긴다: 루트에서 b 까지 걸린 변환을 차례로 거꾸로 적용한다.
+     * 변환된 상자 안의 위젯이 자기 사각형 기준으로 마우스를 판정할 수 있게 한다. 변환이 없으면 그대로.
+     */
+    private static int[] local(LayoutBox b, int x, int y) {
+        boolean any = false;
+        for (LayoutBox p = b; p != null && !any; p = p.parent) any = p.paintMatrix != null;
+        if (!any) return new int[] {x, y};
+        List<LayoutBox> chain = new ArrayList<>();
+        for (LayoutBox p = b; p != null; p = p.parent) chain.add(0, p);
+        double px = x + 0.5, py = y + 0.5;
+        for (LayoutBox p : chain) {
+            if (p.paintMatrix == null) continue;
+            dev.magyul.betteruiux.core.layout.Affine inv = p.paintMatrix.inverse();
+            if (inv == null) continue;
+            double nx = inv.x(px, py), ny = inv.y(px, py);
+            px = nx;
+            py = ny;
+        }
+        return new int[] {(int) Math.floor(px), (int) Math.floor(py)};
     }
 
     private UiNode buttonNode(LayoutBox from) {
@@ -764,7 +795,8 @@ public final class UiDocument {
         for (LayoutBox b = hit; b != null; b = b.parent) {
             if (b.widget == null) continue;
             if (focusTarget == null && b.widget.focusable()) focusTarget = b;
-            if (b.enabled() && b.widget.mousePressed(element(b.node), x, y, button)) {
+            int[] at = local(b, x, y);
+            if (b.enabled() && b.widget.mousePressed(element(b.node), at[0], at[1], button)) {
                 pressWidget = b;
                 break;
             }
@@ -778,7 +810,8 @@ public final class UiDocument {
 
     public boolean mouseDragged(int x, int y) {
         if (pressWidget == null) return false;
-        pressWidget.widget.mouseDragged(element(pressWidget.node), x, y);
+        int[] at = local(pressWidget, x, y);
+        pressWidget.widget.mouseDragged(element(pressWidget.node), at[0], at[1]);
         applyDirty();                                           // 같은 프레임의 다음 입력이 새 레이아웃을 보도록
         return true;
     }
@@ -787,7 +820,9 @@ public final class UiDocument {
     public boolean mouseScrolled(int x, int y, double amount) {
         if (layout == null || popupNode != null) return false;
         for (LayoutBox b = hitTest(x, y); b != null; b = b.parent) {
-            if (b.widget != null && b.enabled() && b.widget.mouseScrolled(element(b.node), x, y, amount)) {
+            if (b.widget == null || !b.enabled()) continue;
+            int[] at = local(b, x, y);
+            if (b.widget.mouseScrolled(element(b.node), at[0], at[1], amount)) {
                 applyDirty();
                 return true;
             }
@@ -866,7 +901,8 @@ public final class UiDocument {
         if (downNode != null && up == downNode) handled |= dispatch(UiEvent.Type.CLICK, up, x, y, button);
         if (downButton != null && buttonNode(hit) == downButton) fireAction(downButton);
         if (widgetBox != null) {
-            widgetBox.widget.mouseReleased(element(widgetBox.node), x, y, button);
+            int[] at = local(widgetBox, x, y);
+            widgetBox.widget.mouseReleased(element(widgetBox.node), at[0], at[1], button);
             applyDirty();
             handled = true;
         }

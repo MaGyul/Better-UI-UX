@@ -17,7 +17,8 @@ public final class Interpolator {
     /** 값이 없을 때 쓰는 기본값(전환/키프레임의 암묵적 시작·끝). 색상류는 기본값이 없다. */
     public static final Map<String, String> DEFAULTS = Map.ofEntries(
             Map.entry("opacity", "1"), Map.entry("translate-x", "0"), Map.entry("translate-y", "0"),
-            Map.entry("scale", "1"), Map.entry("rotate", "0"),
+            Map.entry("scale", "1"), Map.entry("rotate", "0"), Map.entry("transform", "none"), Map.entry("translate", "0px 0px"),
+            Map.entry("transform-origin", "50% 50%"),
             Map.entry("margin", "0"), Map.entry("padding", "0"), Map.entry("gap", "0"), Map.entry("row-gap", "0"),
             Map.entry("column-gap", "0"), Map.entry("x", "0"), Map.entry("y", "0"), Map.entry("font-size", "8"),
             Map.entry("letter-spacing", "0"), Map.entry("border-radius", "0"), Map.entry("outline-width", "0"),
@@ -27,7 +28,8 @@ public final class Interpolator {
     public static final Set<String> ANIMATABLE = Set.of(
             "opacity", "translate-x", "translate-y", "scale", "rotate",
             "background", "color", "border-color", "tint", "border",
-            "border-radius", "box-shadow", "outline-color", "outline-width", "outline-offset");
+            "border-radius", "box-shadow", "outline-color", "outline-width", "outline-offset",
+            "transform", "translate", "transform-origin");
 
     /** 레이아웃을 바꾸는 전환/애니메이션 속성: 움직이는 동안 매 프레임 다시 배치한다. */
     public static final Set<String> LAYOUT = Set.of(
@@ -41,9 +43,72 @@ public final class Interpolator {
         if (ca != null && cb != null) return color(ca, cb, t);
         Double na = number(a), nb = number(b);
         if (na != null && nb != null) return format(na + (nb - na) * t);
+        String fn = functions(a, b, t);
+        if (fn != null) return fn;
         String multi = multi(a, b, t);
         if (multi != null) return multi;
         return t < 0.5 ? a : b;
+    }
+
+    /**
+     * 함수 목록({@code transform: translate(10px) rotate(45deg)})을 함수별·인자별로 보간한다. 두 값의 함수 이름과 인자 개수·단위가 같아야 하고,
+     * 한쪽이 {@code none} 이면 다른 쪽과 같은 모양의 "변환 없음"으로 본다. 해당하지 않으면 null.
+     */
+    private static String functions(String a, String b, double t) {
+        boolean noneA = a.trim().equalsIgnoreCase("none"), noneB = b.trim().equalsIgnoreCase("none");
+        if (noneA && noneB) return null;
+        if (!(noneA ? b : a).contains("(")) return null;
+        List<String> ta = noneA ? null : CssMath.tokens(a), tb = noneB ? null : CssMath.tokens(b);
+        List<String> ref = ta != null ? ta : tb;
+        if (ta != null && tb != null && ta.size() != tb.size()) return null;
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < ref.size(); i++) {
+            String[] fa = ta == null ? null : fnParts(ta.get(i)), fb = tb == null ? null : fnParts(tb.get(i));
+            String[] some = fa != null ? fa : fb;
+            if (some == null || (ta != null && fa == null) || (tb != null && fb == null)) return null;
+            if (fa == null) fa = identity(fb);
+            if (fb == null) fb = identity(fa);
+            if (!fa[0].equalsIgnoreCase(fb[0]) || fa.length != fb.length) return null;
+            if (out.length() > 0) out.append(' ');
+            out.append(fa[0]).append('(');
+            for (int k = 1; k < fa.length; k++) {
+                Double x = unitNumber(fa[k]), y = unitNumber(fb[k]);
+                String ux = unit(fa[k]), uy = unit(fb[k]);
+                if (x == null || y == null) return null;
+                if (!ux.equals(uy)) {                              // 0 은 단위가 없어도 된다
+                    if (x == 0 && ux.isEmpty()) ux = uy;
+                    else if (y == 0 && uy.isEmpty()) uy = ux;
+                    else return null;
+                }
+                if (k > 1) out.append(", ");
+                out.append(format(x + (y - x) * t)).append(ux);
+            }
+            out.append(')');
+        }
+        return out.toString();
+    }
+
+    /** {@code name(a, b)} → {name, a, b}. 함수 꼴이 아니면 null. */
+    private static String[] fnParts(String tok) {
+        int open = tok.indexOf('(');
+        if (open <= 0 || !tok.endsWith(")")) return null;
+        List<String> out = new ArrayList<>();
+        out.add(tok.substring(0, open).trim());
+        for (String p : tok.substring(open + 1, tok.length() - 1).split(",")) {
+            for (String q : p.trim().split("\\s+")) if (!q.isEmpty()) out.add(q);
+        }
+        return out.toArray(new String[0]);
+    }
+
+    /** 같은 함수의 "변환 없음" 인자: scale 은 1, matrix 는 단위 행렬, 그 밖(이동/회전/기울이기)은 0. */
+    private static String[] identity(String[] fn) {
+        String[] r = fn.clone();
+        String name = fn[0].toLowerCase(java.util.Locale.ROOT);
+        for (int k = 1; k < r.length; k++) {
+            String one = name.startsWith("scale") || (name.equals("matrix") && (k == 1 || k == 4)) ? "1" : "0";
+            r[k] = one + unit(fn[k]);
+        }
+        return r;
     }
 
     /** 공백으로 나뉜 값을 항목별로 보간한다(개수가 다르면 1~4값을 CSS 규칙대로 4개로 펼쳐 맞춘다). 못 하면 null. */
@@ -133,6 +198,11 @@ public final class Interpolator {
         if (t.endsWith("px")) return "px";
         if (t.endsWith("deg")) return "deg";
         if (t.endsWith("%")) return "%";
+        if (t.endsWith("turn")) return "turn";
+        if (t.endsWith("grad")) return "grad";
+        if (t.endsWith("rad")) return "rad";
+        if (t.endsWith("rem")) return "rem";
+        if (t.endsWith("em")) return "em";
         return "";
     }
 

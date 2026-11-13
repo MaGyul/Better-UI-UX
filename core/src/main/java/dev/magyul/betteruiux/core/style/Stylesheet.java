@@ -49,6 +49,7 @@ public final class Stylesheet {
             "outline-offset", "opacity", "cursor", "backdrop", "tint", "src", "uv", "tex", "item", "count", "size",
             "translate-x", "translate-y", "scale", "rotate", "transition", "animation", "animation-play-state",
             "pointer-events", "visibility", "accent-color", "scrollbar-color", "scrollbar-width",
+            "transform", "transform-origin", "translate",
             "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
             "animation-name", "animation-duration", "animation-timing-function", "animation-delay",
             "animation-iteration-count", "animation-direction", "animation-fill-mode",
