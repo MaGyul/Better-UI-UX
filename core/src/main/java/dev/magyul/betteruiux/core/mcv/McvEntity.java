@@ -120,6 +120,7 @@ public final class McvEntity {
 
     /** 이동 계획을 취소하고 속도를 0 으로 한다(그 자리에 멈춘다). */
     synchronized void stopMoving() {
+        path = null;
         remaining = 0;
         vx = vy = vz = 0;
     }
@@ -144,7 +145,46 @@ public final class McvEntity {
         pitch = (float) -Math.toDegrees(Math.atan2(dy, flat));
     }
 
-    public synchronized boolean moving() { return remaining > 0 || vx != 0 || vy != 0 || vz != 0; }
+    public synchronized boolean moving() { return path != null || remaining > 0 || vx != 0 || vy != 0 || vz != 0; }
+
+    // ---- AI(길찾기·어슬렁거리기) ----
+
+    private McvAi ai;                                                // ai 를 켜거나 pathTo 를 쓴 엔티티만 가진다
+    McvAi.Path path;                                                 // 따라가는 중인 길(없으면 null)
+    private double homeX = Double.NaN, homeY, homeZ;                 // 어슬렁거리는 중심(ai 를 켠 자리)
+
+    synchronized boolean pathTo(McvWorld world, double tx, double ty, double tz, double blocksPerTick) {
+        double width = bbWidth > 0 ? bbWidth : 0.6, height = bbHeight > 0 ? bbHeight : 1.8;
+        McvAi.Path found = McvAi.find(world, x, y, z, tx, ty, tz, height, McvAi.MAX_RANGE);
+        if (found == null) return false;
+        remaining = 0;
+        vx = vy = vz = 0;
+        found.speed = blocksPerTick;
+        path = found;
+        return true;
+    }
+
+    /** 길을 따라가는 중인지. */
+    public synchronized boolean navigating() { return path != null; }
+
+    synchronized double[] home() {
+        if (Double.isNaN(homeX)) {
+            homeX = x;
+            homeY = y;
+            homeZ = z;
+        }
+        return new double[] {homeX, homeY, homeZ};
+    }
+
+    synchronized void setHead(float yawDeg, float pitchDeg) {
+        headYaw = yawDeg;
+        pitch = pitchDeg;
+    }
+
+    synchronized void clearHead() {
+        headYaw = Float.NaN;
+        pitch = 0;
+    }
 
     /** 지난 틱에 가로로 움직인 거리(블록/틱). */
     public float stepSpeed() { return stepSpeed; }
@@ -158,14 +198,14 @@ public final class McvEntity {
 
     /** 물리를 켠 엔티티가 땅에 서 있으면 위로 뛴다. */
     synchronized void jump() {
-        if (onGround) {
+        if (onGround || inFluid) {
             fallSpeed = McvPhysics.JUMP;
             onGround = false;
         }
     }
 
     /** 물리 한 틱의 결과를 반영하고 중력을 더한다(바닐라: 이동 후 (속도 - 0.08) * 0.98). */
-    synchronized void applyPhysics(double nx, double ny, double nz, boolean ground, boolean hitY) {
+    synchronized void applyPhysics(double nx, double ny, double nz, boolean ground, boolean hitY, double fluidDepth, boolean lava) {
         x = nx;
         y = ny;
         z = nz;
@@ -176,8 +216,20 @@ public final class McvEntity {
         }
         onGround = ground;
         if (hitY) fallSpeed = 0;
-        fallSpeed = (fallSpeed - McvPhysics.GRAVITY) * McvPhysics.DRAG;
+        inFluid = fluidDepth > 0;
+        if (inFluid) {
+            // 바닐라 LivingEntity.travelInWater/Lava: 속도를 감쇠하고 약한 중력을 건다. 헤엄(FloatGoal 처럼)은 충분히 잠겼을 때 위로 민다.
+            fallSpeed = fallSpeed * (lava ? McvPhysics.LAVA_DRAG : McvPhysics.WATER_DRAG) - McvPhysics.GRAVITY / (lava ? 4 : 16);
+            if (fluidDepth > McvPhysics.SWIM_DEPTH && !Boolean.FALSE.equals(fields.get("swim"))) fallSpeed += McvPhysics.SWIM_UP;
+        } else {
+            fallSpeed = (fallSpeed - McvPhysics.GRAVITY) * McvPhysics.DRAG;
+        }
     }
+
+    private boolean inFluid;
+
+    /** 물리를 켠 엔티티가 지금 물·용암 안에 있는지. */
+    public synchronized boolean inFluid() { return inFluid; }
 
     /** 한 틱 진행한다(월드의 시계가 부른다). 이전 틱 값을 남겨 렌더가 그 사이를 보간한다. */
     synchronized void tick(McvWorld world) {
@@ -187,9 +239,15 @@ public final class McvEntity {
         prevYaw = yaw;
         prevPitch = pitch;
         prevHeadYaw = headYaw;
-        boolean physics = Boolean.TRUE.equals(fields.get("physics"));
+        boolean aiOn = Boolean.TRUE.equals(fields.get("ai"));
+        boolean physics = aiOn || path != null || Boolean.TRUE.equals(fields.get("physics"));
         double dx = 0, dy = 0, dz = 0;
-        if (remaining > 0) {
+        if (aiOn || path != null) {
+            if (ai == null) ai = new McvAi(this);
+            double[] step = ai.tick(world, aiOn);                       // 길을 따라가거나(없으면) 가끔 새 목적지를 고른다
+            dx = step[0];
+            dz = step[1];
+        } else if (remaining > 0) {
             dx = (targetX - x) / remaining;
             dy = physics ? 0 : (targetY - y) / remaining;               // 물리를 켜면 높이는 중력과 충돌이 정한다
             dz = (targetZ - z) / remaining;
@@ -210,6 +268,7 @@ public final class McvEntity {
             y += dy;
             z += dz;
             onGround = false;
+            inFluid = false;
             fallSpeed = 0;
         }
         double ax = x - prevX, az = z - prevZ;                          // 실제로 움직인 만큼(막히면 줄어든다)
@@ -248,6 +307,13 @@ public final class McvEntity {
     /** 이름이 올바르고 값이 숫자/불리언/짧은 글자일 때만 저장한다. 위치·회전은 필드가 아니라 전용 메서드로 바꾼다. */
     void setField(String name, Object value) {
         if (name == null || !FIELD.matcher(name).matches()) throw new IllegalArgumentException("필드 이름이 올바르지 않습니다");
+        if (name.equals("ai")) {
+            synchronized (this) {
+                path = null;                                           // 켜든 끄든 가던 길은 버리고, 켠 자리가 새 집이 된다
+                homeX = Double.NaN;
+                if (!Boolean.TRUE.equals(value)) clearHead();
+            }
+        }
         if (value == null) {
             fields.remove(name);
             return;
@@ -270,6 +336,8 @@ public final class McvEntity {
             case "type" -> type;
             case "moving" -> moving();
             case "onGround" -> onGround();
+            case "inFluid" -> inFluid();
+            case "navigating" -> navigating();
             default -> fields.get(name);
         };
     }

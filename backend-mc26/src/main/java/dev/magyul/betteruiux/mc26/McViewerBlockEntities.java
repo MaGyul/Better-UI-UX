@@ -46,15 +46,15 @@ final class McViewerBlockEntities {
 
     /** 만들어 둔 블록 엔티티와 상태. 블록(상태+NBT)이 달라지면 다시 만든다. */
     private static final class Held {
-        final String key;
+        final McvBlock block;
         final BlockEntity entity;
         long appliedSeq;                                             // 여기까지의 블록 이벤트는 이미 보냈다
         long tickedTo;                                               // 여기(월드 틱)까지 클라이언트 틱을 돌렸다
         BlockEntityTicker<BlockEntity> ticker;                       // 이 블록 엔티티의 클라이언트 틱(없으면 null)
         boolean tickerResolved, disabled;                            // disabled: 동작(틱/이벤트)이 예외를 던져 더는 돌리지 않는다
 
-        Held(String key, BlockEntity entity, long tickedTo) {
-            this.key = key;
+        Held(McvBlock block, BlockEntity entity, long tickedTo) {
+            this.block = block;
             this.entity = entity;
             this.tickedTo = tickedTo;
         }
@@ -90,11 +90,10 @@ final class McViewerBlockEntities {
         if (current == null || !(state.getBlock() instanceof EntityBlock)) return;
         long k = McvWorld.key(x, y, z);
         seen.add(k);
-        String key = b.stateString() + "|" + b.nbt();
         Held h = current.get(k);
-        if (h == null || !h.key.equals(key)) {
+        if (h == null || h.block != b && !h.block.equals(b)) {         // 같은 객체면 비교도 건너뛴다(매 프레임 문자열을 만들지 않는다)
             BlockEntity created = create(state, b, new BlockPos(x, y, z));
-            h = new Held(key, created, w.tickCount());
+            h = new Held(b, created, w.tickCount());
             current.put(k, h);
         }
         if (h.entity == null) return;

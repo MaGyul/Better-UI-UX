@@ -292,6 +292,33 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                         + "  var w = mcv.createWorld(5, 4, 5);\n  w.fill(0, 0, 0, 4, 0, 4, 'white_concrete');\n  " + v[1] + "\n"
                         + (v[0].equals("gt_mcv19c") || v[0].equals("gt_mcv19d") ? "  w.getCamera().setZoom(3);\n" : "") + "}\n");
             }
+            // 유체 흐름: 얕은 수조 가운데의 물 원천 하나. 흐름을 켜면 퍼지고(a), 안 켜면 그대로다(b).
+            for (String[] v : new String[][] {{"gt_mcv30a", "  w.setFluidFlow(true);\n"}, {"gt_mcv30b", ""}}) {
+                Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
+                        + "<label id=\"f\" anchor=\"top-left\" x=\"4\" y=\"4\" text=\"f\"/>"
+                        + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
+                Files.writeString(base.resolve("ui/" + v[0] + ".uijs"), "var w;\nfunction onInit() {\n"
+                        + "  w = mcv.createWorld(11, 3, 11);\n  w.fill(0, 0, 0, 10, 0, 10, 'white_concrete');\n"
+                        + "  w.fill(0, 1, 0, 10, 1, 10, 'stone_bricks');\n  w.fill(1, 1, 1, 9, 1, 9, 'air');\n"
+                        + "  w.setBlock(5, 1, 5, 'water');\n  w.getCamera().setPitch(60);\n" + v[1] + "}\n"
+                        + "function onTick() { ui.setText('#f', w.getBlock(8, 1, 5).block); }\n");
+            }
+            // 길찾기: 소가 벽을 돌아 반대편의 한 칸 높은 단 위로 간다(a). (b)는 가만히 서 있다.
+            for (String[] v : new String[][] {{"gt_mcv31a", "  ui.setText('#r', 'path ' + cow.pathTo(9.5, 2, 2.5, 6));\n"}, {"gt_mcv31b", ""}}) {
+                Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
+                        + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"2\"><label id=\"r\" text=\"r\"/><label id=\"a\" text=\"a\"/></column>"
+                        + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
+                Files.writeString(base.resolve("ui/" + v[0] + ".uijs"), "var w, cow;\nfunction onInit() {\n"
+                        + "  w = mcv.createWorld(12, 4, 6);\n  w.fill(0, 0, 0, 11, 0, 5, 'white_concrete');\n"
+                        + "  w.fill(5, 1, 0, 5, 2, 3, 'stone_bricks');\n  w.fill(8, 1, 0, 11, 1, 5, 'red_concrete');\n"
+                        + "  cow = w.spawnEntity(1.5, 1, 2.5, 'cow');\n" + v[1] + "}\n"
+                        + "function onTick() { ui.setText('#a', (cow.navigating ? 'going ' : 'idle ') + Math.floor(cow.x) + ',' + cow.y + ',' + Math.floor(cow.z)); }\n");
+            }
+            // 면 컬링·메시 캐시: 속이 꽉 찬 큰 덩어리(32x16x32 = 16384칸, 겉면만 보인다) 위에 빨간 블록 하나.
+            Files.writeString(base.resolve("ui/gt_mcv32.uiml"), "<screen><script src=\"gt_mcv32.uijs\"/>"
+                    + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
+            Files.writeString(base.resolve("ui/gt_mcv32.uijs"), "var w, n = 0;\nfunction onInit() {\n"
+                    + "  w = mcv.createWorld(32, 18, 32);\n  w.fill(0, 0, 0, 31, 15, 31, 'stone');\n  w.fill(12, 16, 12, 19, 16, 19, 'red_concrete');\n}\n");
             String pools = "  w.fill(0, 1, 0, 6, 2, 6, 'stone_bricks');\n  w.fill(8, 1, 0, 12, 1, 4, 'stone_bricks');\n";
             String pourWater = "  w.fill(1, 1, 1, 5, 2, 5, 'water');\n  w.fill(9, 1, 1, 11, 1, 3, 'lava');\n";
             for (String[] v : new String[][] {{"gt_mcv20a", pourWater}, {"gt_mcv20b", ""}}) {
@@ -690,6 +717,36 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             in.setCursorPos(px * guiScale, (py - 90) * guiScale);                 // 월드 바깥(위쪽)
             ctx.waitTicks(5);
             check(text(ctx, "#h").equals("hover none"), "빈 곳에서는 호버가 풀려야 한다: " + text(ctx, "#h"));
+
+            // 유체 흐름: 원천 하나가 수조 바닥으로 퍼져 파란 픽셀이 크게 늘고, 세 칸 옆은 level=3 의 흐르는 물이 된다.
+            BufferedImage flowOn = openAndShoot(ctx, "gt_mcv30a", "mc-viewer-flow-on", 120);
+            String flowed = text(ctx, "#f");
+            BufferedImage flowOff = openAndShoot(ctx, "gt_mcv30b", "mc-viewer-flow-off", 120);
+            LayoutBox flv = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
+            int blueOn = colorCount(flowOn, flv, s, sx, 0), blueOff = colorCount(flowOff, flv, s, sx, 0);
+            System.out.println("[mc-viewer test] fluid flow blue " + blueOff + " -> " + blueOn + ", (8,1,5)=" + flowed + " / off " + text(ctx, "#f"));
+            check(flowed.equals("minecraft:water[level=3]"), "흐름을 켜면 세 칸 옆은 level=3 의 물이어야 한다: " + flowed);
+            check(text(ctx, "#f").equals("minecraft:air"), "흐름을 안 켜면 물은 퍼지지 않는다: " + text(ctx, "#f"));
+            check(blueOn > blueOff * 4 + 500, "퍼진 물이 그려져야 한다(파란 픽셀 " + blueOff + " → " + blueOn + ")");
+
+            // 길찾기: pathTo 로 벽을 돌아 한 칸 높은 단 위(9,2,2)에 도착하고(진짜 충돌 모양으로 물리가 돈다), 서 있는 장면과 화면이 다르다.
+            BufferedImage pathed = openAndShoot(ctx, "gt_mcv31a", "mc-viewer-path-arrived", 260);
+            String pathResult = text(ctx, "#r"), pathAt = text(ctx, "#a");
+            BufferedImage unpathed = openAndShoot(ctx, "gt_mcv31b", "mc-viewer-path-still", 60);
+            LayoutBox pathView = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
+            int pathDiff = diff(pathed, unpathed, pathView, s, sx);
+            System.out.println("[mc-viewer test] pathTo " + pathResult + " -> " + pathAt + ", diff=" + pathDiff);
+            check(pathResult.equals("path true"), "길을 찾아야 한다: " + pathResult);
+            check(pathAt.equals("idle 9,2,2"), "벽을 돌아 단 위에 도착해야 한다: " + pathAt);
+            check(pathDiff > 200, "걸어간 소는 서 있는 소와 다른 자리에 그려져야 한다(달라진 픽셀 " + pathDiff + ")");
+
+            // 면 컬링·메시 캐시: 16384칸짜리 덩어리도 겉면만 그려 제대로 보이고(빨간 윗면), 프레임이 유지된다(참고용 fps 기록).
+            BufferedImage big = openAndShoot(ctx, "gt_mcv32", "mc-viewer-big-solid", 100);
+            LayoutBox bigView = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
+            int bigRed = redCount(big, bigView, s, sx), bigFps = ctx.computeOnClient(mc -> mc.getFps());
+            System.out.println("[mc-viewer test] big solid world red=" + bigRed + " fps=" + bigFps);
+            check(bigRed > 150, "큰 덩어리 위의 빨간 블록이 보여야 한다(" + bigRed + ")");
+            check(bigFps >= 20, "속이 찬 16384칸 월드에서 프레임이 유지되어야 한다(fps " + bigFps + ")");
 
             // 기본 제공 데모(mc-viewer.uiml/.uijs)가 경고 없이 열리고 그려진다.
             ctx.runOnClient(mc -> UiOpener.open("mc-viewer", base, false));

@@ -1,0 +1,302 @@
+package dev.magyul.betteruiux.core.mcv;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Random;
+
+/**
+ * 엔티티의 <b>길찾기와 어슬렁거리기</b>(엔티티 동작 3단계). 바닐라의 Goal/PathNavigation 은 쓰지 않는다: {@code Mob.serverAiStep} 이
+ * {@code ServerLevel} 로 강제 형변환하므로 서버 없이(클라이언트의 가상 레벨에서)는 돌릴 수 없다. 대신 같은 모양의 동작을 데이터 모델 위에서 직접 한다.
+ *
+ * <ul>
+ *   <li><b>길찾기</b>({@link #find}): 블록 격자 위의 A*. 설 수 있는 칸(아래가 꽉 찬 블록이거나 반블록 위, 머리 위가 비어 있음)만 지나고,
+ *       한 칸 높이는 뛰어오르고(1.2 까지) 세 칸까지 내려간다. 물·용암과 보기 영역 밖은 피한다. 대각선은 평지에서 모서리를 끼지 않을 때만.</li>
+ *   <li><b>따라가기</b>: 다음 칸 중심을 향해 가로로 걷고(높이는 물리가 정한다), 다음 칸이 높으면 뛴다. 한참 못 나아가면 길을 버린다.</li>
+ *   <li><b>어슬렁거리기</b>({@code entity.ai = true}): 바닐라 동물처럼 가끔(평균 120틱에 한 번) 집 주변의 설 수 있는 칸을 골라 걸어가고,
+ *       서 있는 동안 가끔 고개를 돌린다. 집({@code ai} 를 켠 자리)에서 {@code aiRange}(기본 16) 블록 밖으로는 나가지 않는다.</li>
+ * </ul>
+ *
+ * 난수는 엔티티마다 따로이고 {@code aiSeed} 필드를 주면 늘 같은 행동을 한다.
+ */
+final class McvAi {
+    static final int MAX_RANGE = 32, MAX_NODES = 3000, STUCK_TICKS = 40, STROLL_INTERVAL = 120, LOOK_INTERVAL = 50;
+    static final double DEFAULT_SPEED = 1.4, DEFAULT_RANGE = 16, MAX_JUMP = 1.2, MAX_DROP = 3;
+    private static final double EPS = 1e-6;
+    private static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+
+    /** 따라갈 길: 칸 중심(발 높이)의 목록. */
+    static final class Path {
+        final double[] xs, ys, zs;
+        int index;
+        double speed;                                                 // 블록/틱
+        private double best = Double.MAX_VALUE;                       // 지금 칸까지 가장 가까웠던 거리
+        private int stuck;
+
+        Path(double[] xs, double[] ys, double[] zs) {
+            this.xs = xs;
+            this.ys = ys;
+            this.zs = zs;
+        }
+
+        int length() { return xs.length; }
+    }
+
+    private final McvEntity e;
+    private final Random random;
+    private int lookTicks;
+
+    McvAi(McvEntity e) {
+        this.e = e;
+        Object seed = e.getField("aiSeed");
+        this.random = new Random(seed instanceof Number n ? n.longValue() * 31 + e.id() : System.nanoTime() ^ e.id() * 0x9E3779B97F4A7C15L);
+    }
+
+    /** 한 틱. 이번 틱에 가로로 가려는 이동량 {dx, dz} 를 돌려준다(실제 이동과 충돌은 물리가 한다). */
+    double[] tick(McvWorld w, boolean wander) {
+        Path p = e.path;
+        if (p == null) {
+            if (wander) idle(w);
+            return new double[] {0, 0};
+        }
+        if (lookTicks > 0) {                                           // 걷기 시작하면 고개는 다시 앞을 본다
+            lookTicks = 0;
+            e.clearHead();
+        }
+        double tx = p.xs[p.index], tz = p.zs[p.index];
+        double dx = tx - e.x(), dz = tz - e.z(), d = Math.hypot(dx, dz);
+        while (d <= Math.max(p.speed, 0.05) && p.index < p.length() - 1) {   // 이 칸에 닿았다: 다음 칸으로
+            p.index++;
+            p.best = Double.MAX_VALUE;
+            p.stuck = 0;
+            tx = p.xs[p.index];
+            tz = p.zs[p.index];
+            dx = tx - e.x();
+            dz = tz - e.z();
+            d = Math.hypot(dx, dz);
+        }
+        if (d <= Math.max(p.speed, 0.05)) {                            // 마지막 칸: 남은 만큼 가고 끝
+            e.path = null;
+            return new double[] {dx, dz};
+        }
+        if (d < p.best - 0.01) {
+            p.best = d;
+            p.stuck = 0;
+        } else if (++p.stuck > STUCK_TICKS) {                          // 막혔다(너무 큰 몸, 바뀐 지형 ...): 길을 버린다
+            e.path = null;
+            return new double[] {0, 0};
+        }
+        if (p.ys[p.index] > e.y() + McvPhysics.STEP_HEIGHT && (e.onGround() || e.inFluid())) e.jump();
+        double step = Math.min(p.speed, d);
+        return new double[] {dx / d * step, dz / d * step};
+    }
+
+    /** 서 있는 동안: 가끔 새 목적지를 골라 걸어가고, 가끔 고개를 돌린다. */
+    private void idle(McvWorld w) {
+        if (lookTicks > 0 && --lookTicks == 0) e.clearHead();
+        double[] home = e.home();
+        if (random.nextInt(STROLL_INTERVAL) == 0 && w.claimAiSearch()) {
+            double range = Math.min(MAX_RANGE, number("aiRange", DEFAULT_RANGE));
+            double height = e.bbHeight() > 0 ? e.bbHeight() : 1.8;
+            for (int tries = 0; tries < 10; tries++) {
+                double tx = e.x() + random.nextInt(21) - 10, ty = e.y() + random.nextInt(7) - 3, tz = e.z() + random.nextInt(21) - 10;
+                if (Math.abs(tx - home[0]) > range || Math.abs(tz - home[2]) > range) continue;
+                Path found = find(w, e.x(), e.y(), e.z(), tx, ty, tz, height, MAX_RANGE);
+                if (found == null) continue;
+                found.speed = number("aiSpeed", DEFAULT_SPEED) / Math.max(1f, w.tickRate());
+                e.path = found;
+                return;
+            }
+        } else if (lookTicks == 0 && random.nextInt(LOOK_INTERVAL) == 0) {
+            e.setHead(e.yaw() + random.nextInt(121) - 60, 0);
+            lookTicks = 20 + random.nextInt(20);
+        }
+    }
+
+    private double number(String field, double fallback) {
+        return e.getField(field) instanceof Number n && n.doubleValue() > 0 ? n.doubleValue() : fallback;
+    }
+
+    // ---- 길찾기 ----
+
+    /** 한 번의 탐색에서 쓰는 지형 읽기(설 수 있는 높이를 칸마다 한 번만 계산한다). */
+    private static final class Terrain {
+        final McvWorld w;
+        final McvCollisionShapes shapes;
+        final double height;
+        final Map<Long, Double> stand = new HashMap<>();
+
+        Terrain(McvWorld w, double height) {
+            this.w = w;
+            this.shapes = w.collisionShapes();
+            this.height = height;
+        }
+
+        /** 블록의 충돌 상자 중 가장 높은 윗면(0~1.5). 막지 않으면 0. */
+        double top(McvBlock b) {
+            if (b.isAir() || McvFluids.isFluid(b)) return 0;
+            if (shapes == null) return 1;
+            double top = 0;
+            for (double[] s : shapes.boxes(b)) top = Math.max(top, s[4]);
+            return top;
+        }
+
+        boolean open(int x, int y, int z) { return top(w.getBlock(x, y, z)) == 0; }
+
+        /** 이 칸에 섰을 때 발의 높이. 설 수 없으면 NaN. */
+        double stand(int x, int y, int z) {
+            if (x < 0 || z < 0 || y < 0 || x >= w.sizeX() || z >= w.sizeZ() || y > w.sizeY()) return Double.NaN;
+            long k = McvWorld.key(x, y, z);
+            Double cached = stand.get(k);
+            if (cached == null) {
+                cached = compute(x, y, z);
+                stand.put(k, cached);
+            }
+            return cached;
+        }
+
+        private double compute(int x, int y, int z) {
+            McvBlock b = w.getBlock(x, y, z);
+            if (McvFluids.isFluid(b)) return Double.NaN;
+            double top = top(b), feet;
+            if (top == 0) {
+                if (y == 0) return Double.NaN;                         // 월드 아래는 바닥이 없다
+                McvBlock below = w.getBlock(x, y - 1, z);
+                double bt = top(below);
+                if (bt < 1 - EPS) return Double.NaN;                   // 받쳐 주는 블록이 없다(반블록 위는 그 칸에서 선다)
+                feet = y + bt - 1;
+            } else if (top <= 0.5 + EPS) {
+                feet = y + top;                                        // 반블록·카펫 위
+            } else {
+                return Double.NaN;
+            }
+            if (!w.inView(x + 0.5, feet, z + 0.5)) return Double.NaN;
+            for (int c = y + 1; c <= (int) Math.floor(feet + height - EPS); c++) if (!open(x, c, z)) return Double.NaN;
+            return feet;
+        }
+
+        /** 이 칸 높이에서 몸이 지나갈 수 있는지(내려갈 때 가장자리 밖으로 걸어 나갈 수 있어야 한다). */
+        boolean bodyClear(int x, int y, int z) {
+            if (x < 0 || z < 0 || x >= w.sizeX() || z >= w.sizeZ()) return false;
+            for (int c = y; c <= (int) Math.floor(y + height - EPS); c++) {
+                McvBlock b = w.getBlock(x, c, z);
+                if (McvFluids.isFluid(b) || top(b) != 0) return false;
+            }
+            return true;
+        }
+    }
+
+    private static final class Node implements Comparable<Node> {
+        final int x, y, z;
+        final double feet;
+        double g, f;
+        Node parent;
+        boolean closed;
+
+        Node(int x, int y, int z, double feet) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.feet = feet;
+        }
+
+        @Override
+        public int compareTo(Node o) { return Double.compare(f, o.f); }
+    }
+
+    /**
+     * (sx,sy,sz) 에서 (tx,ty,tz) 가 있는 칸까지의 길. 시작·목표가 설 수 없는 칸이면 바로 아래(목표는 위 2칸까지도)에서 설 수 있는 칸을 찾는다.
+     * 길이 없거나 {@value #MAX_NODES}칸을 넘게 뒤져야 하면 null.
+     */
+    static Path find(McvWorld w, double sx, double sy, double sz, double tx, double ty, double tz, double height, int range) {
+        Terrain t = new Terrain(w, height);
+        int[] start = standable(t, (int) Math.floor(sx), (int) Math.floor(sy + 0.01), (int) Math.floor(sz), 3, 0);
+        int[] goal = standable(t, (int) Math.floor(tx), (int) Math.floor(ty + 0.01), (int) Math.floor(tz), 4, 2);
+        if (start == null || goal == null) return null;
+        if (Math.abs(goal[0] - start[0]) > range || Math.abs(goal[2] - start[2]) > range) return null;
+        Map<Long, Node> nodes = new HashMap<>();
+        PriorityQueue<Node> open = new PriorityQueue<>();
+        Node first = new Node(start[0], start[1], start[2], t.stand(start[0], start[1], start[2]));
+        first.f = dist(first, goal);
+        nodes.put(McvWorld.key(first.x, first.y, first.z), first);
+        open.add(first);
+        int expanded = 0;
+        while (!open.isEmpty()) {
+            Node n = open.poll();
+            if (n.closed) continue;
+            n.closed = true;
+            if (n.x == goal[0] && n.y == goal[1] && n.z == goal[2]) return build(n);
+            if (++expanded > MAX_NODES) return null;
+            for (int[] d : DIRS) {
+                int nx = n.x + d[0], nz = n.z + d[1];
+                if (Math.abs(nx - start[0]) > range || Math.abs(nz - start[2]) > range) continue;
+                boolean diagonal = d[0] != 0 && d[1] != 0;
+                int ny = neighbor(t, n, nx, nz, diagonal);
+                if (ny < 0) continue;
+                double feet = t.stand(nx, ny, nz), dy = feet - n.feet;
+                double cost = (diagonal ? 1.41421356 : 1.0) + (Math.abs(dy) > McvPhysics.STEP_HEIGHT ? 0.5 + Math.abs(dy) * 0.25 : 0);
+                long k = McvWorld.key(nx, ny, nz);
+                Node m = nodes.get(k);
+                if (m == null) {
+                    m = new Node(nx, ny, nz, feet);
+                    m.g = Double.MAX_VALUE;
+                    nodes.put(k, m);
+                }
+                if (m.closed || n.g + cost >= m.g) continue;
+                m.g = n.g + cost;
+                m.f = m.g + dist(m, goal);
+                m.parent = n;
+                open.add(m);                                           // 낡은 항목은 꺼낼 때 closed 로 걸러진다
+            }
+        }
+        return null;
+    }
+
+    /** 이웃 기둥 (nx,nz) 에서 갈 수 있는 칸의 y. 없으면 -1. */
+    private static int neighbor(Terrain t, Node n, int nx, int nz, boolean diagonal) {
+        if (diagonal) {                                                // 모서리를 끼고 돌지 않는다: 양옆과 목표가 모두 같은 높이의 평지
+            double a = t.stand(nx, n.y, n.z), b = t.stand(n.x, n.y, nz), c = t.stand(nx, n.y, nz);
+            return Math.abs(a - n.feet) < 0.01 && Math.abs(b - n.feet) < 0.01 && Math.abs(c - n.feet) < 0.01 ? n.y : -1;
+        }
+        double up = t.stand(nx, n.y + 1, nz);                          // 한 칸 위로(뛰어오른다): 지금 자리의 머리 위가 비어 있어야 한다
+        if (!Double.isNaN(up) && up - n.feet <= MAX_JUMP && t.open(n.x, (int) Math.floor(n.feet + t.height + 1 - EPS), n.z)) return n.y + 1;
+        double same = t.stand(nx, n.y, nz);
+        if (!Double.isNaN(same)) return same - n.feet <= MAX_JUMP ? n.y : -1;
+        if (!t.bodyClear(nx, n.y, nz)) return -1;                      // 막혀 있다(벽)
+        for (int y = n.y - 1; y >= 0 && n.feet - y <= MAX_DROP + 1; y--) {
+            double feet = t.stand(nx, y, nz);
+            if (!Double.isNaN(feet)) return n.feet - feet <= MAX_DROP ? y : -1;
+            if (!t.open(nx, y, nz) || McvFluids.isFluid(t.w.getBlock(nx, y, nz))) return -1;   // 설 수 없는 것 위로(또는 유체로)는 내려가지 않는다
+        }
+        return -1;
+    }
+
+    private static int[] standable(Terrain t, int x, int y, int z, int down, int up) {
+        for (int dy = 0; dy <= down; dy++) if (!Double.isNaN(t.stand(x, y - dy, z))) return new int[] {x, y - dy, z};
+        for (int dy = 1; dy <= up; dy++) if (!Double.isNaN(t.stand(x, y + dy, z))) return new int[] {x, y + dy, z};
+        return null;
+    }
+
+    private static double dist(Node n, int[] goal) {
+        double dx = n.x - goal[0], dy = n.y - goal[1], dz = n.z - goal[2];
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    private static Path build(Node end) {
+        List<Node> list = new ArrayList<>();
+        for (Node n = end; n != null; n = n.parent) list.add(n);
+        int len = list.size();
+        double[] xs = new double[len], ys = new double[len], zs = new double[len];
+        for (int i = 0; i < len; i++) {
+            Node n = list.get(len - 1 - i);
+            xs[i] = n.x + 0.5;
+            ys[i] = n.feet;
+            zs[i] = n.z + 0.5;
+        }
+        Path p = new Path(xs, ys, zs);
+        if (len > 1) p.index = 1;                                      // 첫 칸은 지금 서 있는 칸이다
+        return p;
+    }
+}
