@@ -39,6 +39,9 @@ public final class Stylesheet {
             "justify-self", "grow", "flex-grow", "flex-shrink", "flex-basis", "flex", "flex-wrap", "flex-direction", "align-content", "order",
             "anchor", "x", "y", "position", "top", "right", "bottom", "left", "z-index", "display", "visible", "overflow",
             "columns", "grid-template-columns", "grid-template-rows", "grid-column", "grid-row",
+            "grid-template-areas", "grid-area", "grid-auto-flow", "grid-auto-rows", "grid-auto-columns",
+            "grid-row-start", "grid-row-end", "grid-column-start", "grid-column-end",
+            "place-items", "place-content", "place-self", "justify-items",
             // 모양
             "background", "background-color", "background-image", "border", "border-width", "border-color", "border-style",
             "border-top", "border-right", "border-bottom", "border-left",

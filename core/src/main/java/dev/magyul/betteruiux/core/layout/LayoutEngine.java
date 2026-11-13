@@ -280,7 +280,16 @@ public final class LayoutEngine {
     }
 
     /** 1 = 가로 흐름(row, display:flex), 2 = 세로 흐름(column, flex-direction:column), 0 = 흐름 아님. */
+    /** 격자 컨테이너인가: {@code <grid>} 태그이거나 {@code display: grid} 인 일반 컨테이너(리프·scroll·tabs 제외). */
+    private static boolean isGrid(LayoutBox b) {
+        if (b.tag().equals("grid")) return true;
+        String d = b.style.get("display", "");
+        if (!d.equalsIgnoreCase("grid") && !d.equalsIgnoreCase("inline-grid")) return false;
+        return !isLeaf(b) && !b.tag().equals("scroll") && !b.tag().equals("tabs");
+    }
+
     private static int axisOf(LayoutBox b) {
+        if (isGrid(b)) return 0;
         switch (b.tag()) {
             case "row": return 1;
             case "column": return 2;
@@ -417,9 +426,9 @@ public final class LayoutEngine {
             case "image", "video": return naturalSize(b, 0);
             case "item": return Math.max(1, b.style.integer("size", 16));
             case "spacer", "separator": return 0;
-            case "grid": return gridPlan(b, -1, -1).totalW();
             default: break;
         }
+        if (isGrid(b)) return gridPlan(b, -1, -1).totalW();
         List<LayoutBox> kids = visibleChildren(b);
         int gap = b.style.integer("gap", 0);
         int v = 0;
@@ -442,16 +451,16 @@ public final class LayoutEngine {
             case "image", "video": return naturalSize(b, 1);
             case "item": return Math.max(1, b.style.integer("size", 16));
             case "spacer", "separator": return 0;
-            case "grid": return gridPlan(b, -1, -1).totalH();
             default: break;
         }
+        if (isGrid(b)) return gridPlan(b, -1, -1).totalH();
         Size ws = b.style.size("width", Size.AUTO);               // 너비가 정해진 컨테이너는 그 너비로 줄바꿈한 높이를 쓴다
         int hint = ws.kind() == Size.Kind.PX ? Math.max(0, Math.round(ws.value()) + adj(b, true) - padding(b).horizontal()) : -1;
         return contentHFor(b, hint);
     }
 
     private boolean isFlowContainer(LayoutBox b) {
-        return !isLeaf(b) && !b.tag().equals("grid") && !b.tag().equals("tabs");
+        return !isLeaf(b) && !isGrid(b) && !b.tag().equals("tabs");
     }
 
     /** 높이가 auto 인 컨테이너를 (테두리 상자) 너비 {@code w} 로 놓았을 때의 높이: 줄바꿈하는 글자 때문에 늘어나는 것을 반영한다. */
@@ -506,8 +515,12 @@ public final class LayoutEngine {
             placeAbsolutes(b);
             return;
         }
+        if (isGrid(b)) {
+            grid(b, cx, cy, cw, ch);
+            placeAbsolutes(b);
+            return;
+        }
         switch (b.tag()) {
-            case "grid" -> grid(b, cx, cy, cw, ch);
             case "scroll" -> {
                 int content = contentHFor(b, cw), bar = 0, offset = 0;
                 if (b.widget instanceof BuiltinWidgets.Scroll sw) {
@@ -564,18 +577,39 @@ public final class LayoutEngine {
     private record GridPlan(int[] colW, int[] rowH, int[] col, int[] row, int[] cspan, int[] rspan, int totalW, int totalH) {}
 
     /** {@code 100px 1fr auto 20% repeat(3, 1fr) minmax(10px, 1fr)} → 트랙 목록(해석 불가면 빈 목록). */
-    static List<Track> parseTracks(String s) {
+    static List<Track> parseTracks(String s) { return parseTracks(s, -1, 0, 1, null); }
+
+    /**
+     * 트랙 목록. {@code [이름]} 은 그 자리의 줄 이름으로 {@code names}(이름 → 줄 번호, 1부터)에 담는다.
+     * {@code repeat(auto-fill | auto-fit, …)} 은 쓸 수 있는 폭 {@code avail} 에 들어가는 만큼 되풀이한다(폭을 모르면 항목 수만큼).
+     *
+     * @param avail 컨테이너의 안쪽 크기(모르면 음수), @param gap 트랙 사이 간격, @param itemCount 놓을 항목 수(auto-fit 이 빈 트랙을 접는 기준)
+     */
+    static List<Track> parseTracks(String s, int avail, int gap, int itemCount, java.util.Map<String, Integer> names) {
         List<Track> out = new ArrayList<>();
-        if (s == null || s.isBlank()) return out;
+        if (s == null || s.isBlank() || s.trim().equalsIgnoreCase("none")) return out;
         for (String tok : dev.magyul.betteruiux.core.style.CssMath.tokens(s.trim())) {
             String t = tok.toLowerCase();
             try {
-                if (t.startsWith("repeat(") && t.endsWith(")")) {
+                if (t.startsWith("[") && t.endsWith("]")) {
+                    if (names != null) for (String name : t.substring(1, t.length() - 1).trim().split("\\s+")) if (!name.isEmpty()) names.putIfAbsent(name, out.size() + 1);
+                } else if (t.startsWith("repeat(") && t.endsWith(")")) {
                     List<String> parts = dev.magyul.betteruiux.core.style.Selector.splitList(t.substring(7, t.length() - 1));
                     if (parts.size() != 2) return new ArrayList<>();
-                    int count = Math.min(64, Integer.parseInt(parts.get(0).trim()));
-                    List<Track> inner = parseTracks(parts.get(1));
+                    List<Track> inner = parseTracks(parts.get(1), -1, gap, itemCount, null);
                     if (inner.isEmpty()) return new ArrayList<>();
+                    String how = parts.get(0).trim();
+                    int count;
+                    if (how.equals("auto-fill") || how.equals("auto-fit")) {
+                        int min = 0;
+                        for (int m : trackMins(parts.get(1))) min += m;
+                        int unit = min + gap * inner.size();
+                        count = avail >= 0 && unit > 0 ? Math.max(1, (avail + gap) / unit) : Math.max(1, (itemCount + inner.size() - 1) / inner.size());
+                        if (how.equals("auto-fit")) count = Math.min(count, Math.max(1, (itemCount + inner.size() - 1) / inner.size()));   // 빈 트랙은 접는다
+                    } else {
+                        count = Integer.parseInt(how);
+                    }
+                    count = Math.min(64, count);
                     for (int i = 0; i < count; i++) out.addAll(inner);
                 } else if (t.startsWith("minmax(") && t.endsWith(")")) {
                     List<String> parts = dev.magyul.betteruiux.core.style.Selector.splitList(t.substring(7, t.length() - 1));
@@ -599,24 +633,111 @@ public final class LayoutEngine {
         return out;
     }
 
+    /** 트랙마다 "적어도 이만큼"(px): 고정 크기는 그 값, {@code minmax(100px, 1fr)} 은 최소값, 그 밖(auto, fr)은 0. auto-fill 의 개수 계산용. */
+    private static List<Integer> trackMins(String list) {
+        List<Integer> out = new ArrayList<>();
+        for (String tok : dev.magyul.betteruiux.core.style.CssMath.tokens(list.trim().toLowerCase())) {
+            String t = tok;
+            if (t.startsWith("minmax(") && t.endsWith(")")) {
+                List<String> parts = dev.magyul.betteruiux.core.style.Selector.splitList(t.substring(7, t.length() - 1));
+                t = parts.isEmpty() ? "" : parts.get(0).trim();
+            }
+            int v = 0;
+            try {
+                if (!t.endsWith("fr") && !t.endsWith("%")) v = Math.round(Float.parseFloat(t.endsWith("px") ? t.substring(0, t.length() - 2) : t));
+            } catch (NumberFormatException e) {
+                v = 0;
+            }
+            out.add(Math.max(0, v));
+        }
+        return out;
+    }
+
     /** {@code span 2} / {@code 3} / {@code 2 / span 2} / {@code 1 / 3} → {시작 줄(0 = 자동), 칸 수}. */
-    static int[] gridLine(String v) {
+    static int[] gridLine(String v) { return gridLine(v, null, 0); }
+
+    /**
+     * 줄 지정: 숫자(음수는 끝에서부터), {@code [이름]} 으로 붙인 줄 이름, {@code span N}, {@code auto}.
+     *
+     * @param names 줄 이름 → 번호(없으면 null), @param count 명시된 트랙 수(음수 줄 번호의 기준; 0 이면 음수를 쓰지 않는다)
+     */
+    static int[] gridLine(String v, java.util.Map<String, Integer> names, int count) {
         if (v == null || v.isBlank()) return new int[] {0, 1};
         String[] p = v.toLowerCase().split("/");
         try {
             String a = p[0].trim();
-            if (p.length == 1) {
-                if (a.startsWith("span")) return new int[] {0, Math.max(1, Integer.parseInt(a.substring(4).trim()))};
-                return new int[] {Math.max(1, Integer.parseInt(a)), 1};
-            }
-            int start = a.startsWith("span") || a.equals("auto") ? 0 : Math.max(1, Integer.parseInt(a));
+            int aSpan = a.startsWith("span") ? Math.max(1, Integer.parseInt(a.substring(4).trim())) : 0;
+            int start = aSpan > 0 || a.equals("auto") || a.isEmpty() ? 0 : lineNo(a, names, count);
+            if (p.length == 1) return aSpan > 0 ? new int[] {0, aSpan} : new int[] {start, 1};
             String z = p[1].trim();
             if (z.startsWith("span")) return new int[] {start, Math.max(1, Integer.parseInt(z.substring(4).trim()))};
-            if (start == 0) return new int[] {0, 1};
-            return new int[] {start, Math.max(1, Integer.parseInt(z) - start)};
+            if (z.equals("auto") || z.isEmpty()) return new int[] {start, Math.max(1, aSpan)};
+            int end = lineNo(z, names, count);
+            if (start == 0) {                                  // 끝 줄만 정해졌다: 끝에서 칸 수만큼 거슬러 올라간 곳이 시작
+                int span = Math.max(1, aSpan);
+                return new int[] {Math.max(1, end - span), span};
+            }
+            return new int[] {start, Math.max(1, end - start)};
         } catch (NumberFormatException e) {
             return new int[] {0, 1};
         }
+    }
+
+    private static int lineNo(String t, java.util.Map<String, Integer> names, int count) {
+        if (names != null && names.containsKey(t)) return names.get(t);
+        int n = Integer.parseInt(t);
+        if (n < 0 && count > 0) n = count + 2 + n;             // -1 = 마지막 줄
+        return Math.max(1, n);
+    }
+
+    /** {@code grid-template-areas} 로 정한 이름 붙은 영역. */
+    private record Areas(java.util.Map<String, int[]> rects, int rows, int cols) {}
+
+    /** {@code "head head" "side main"} → 이름마다 {행, 열, 행 수, 열 수}(0부터). 읽을 수 없으면 null. */
+    static java.util.Map<String, int[]> parseAreaRects(String v) {
+        Areas a = parseAreas(v);
+        return a == null ? null : a.rects();
+    }
+
+    private static Areas parseAreas(String v) {
+        if (v == null || v.isBlank() || v.trim().equalsIgnoreCase("none")) return null;
+        List<String[]> rows = new ArrayList<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"([^\"]*)\"|'([^']*)'").matcher(v);
+        while (m.find()) {
+            String row = (m.group(1) != null ? m.group(1) : m.group(2)).trim();
+            if (!row.isEmpty()) rows.add(row.split("\\s+"));
+        }
+        if (rows.isEmpty()) return null;
+        int cols = 0;
+        for (String[] r : rows) cols = Math.max(cols, r.length);
+        java.util.Map<String, int[]> rects = new java.util.LinkedHashMap<>();
+        for (int r = 0; r < rows.size(); r++) {
+            for (int c = 0; c < rows.get(r).length; c++) {
+                String name = rows.get(r)[c];
+                if (name.startsWith(".")) continue;            // 빈 칸
+                int[] q = rects.get(name);
+                if (q == null) rects.put(name, new int[] {r, c, r, c});
+                else {
+                    q[0] = Math.min(q[0], r);
+                    q[1] = Math.min(q[1], c);
+                    q[2] = Math.max(q[2], r);
+                    q[3] = Math.max(q[3], c);
+                }
+            }
+        }
+        for (int[] q : rects.values()) {                       // {r0, c0, r1, c1} → {r0, c0, 행 수, 열 수}
+            q[2] = q[2] - q[0] + 1;
+            q[3] = q[3] - q[1] + 1;
+        }
+        return new Areas(rects, rows.size(), cols);
+    }
+
+    private static boolean isGridTag(LayoutBox b) { return b.tag().equals("grid"); }
+
+    /** {@code grid-auto-rows/columns}: 저절로 생기는 트랙의 크기(첫 값만 쓴다). 없으면 내용 크기. */
+    private static Track autoTrack(String v) {
+        List<Track> t = parseTracks(v);
+        return t.isEmpty() ? new Track('a', 0) : t.get(0);
     }
 
     private static boolean gridFree(List<boolean[]> occ, int r, int c, int rs, int cs) {
@@ -637,53 +758,82 @@ public final class LayoutEngine {
         List<LayoutBox> items = visibleChildren(b);
         int gapAll = b.style.integer("gap", b.style.integer("grid-gap", 0));
         int colGap = b.style.integer("column-gap", gapAll), rowGap = b.style.integer("row-gap", gapAll);
-        List<Track> cols = parseTracks(b.style.get("grid-template-columns"));
+        int n = items.size();
+        java.util.Map<String, Integer> colNames = new java.util.HashMap<>(), rowNames = new java.util.HashMap<>();
+        Areas areas = parseAreas(b.style.get("grid-template-areas"));
+        Track autoCol = autoTrack(b.style.get("grid-auto-columns")), autoRow = autoTrack(b.style.get("grid-auto-rows"));
+        List<Track> cols = parseTracks(b.style.get("grid-template-columns"), availW, colGap, n, colNames);
         if (cols.isEmpty()) {
             cols = new ArrayList<>();
-            for (int i = Math.max(1, b.style.integer("columns", 2)); i > 0; i--) cols.add(new Track('a', 0));
+            int count = areas != null ? areas.cols() : Math.max(1, b.style.integer("columns", isGridTag(b) ? 2 : 1));
+            for (int i = count; i > 0; i--) cols.add(autoCol);
         }
-        List<Track> rowTracks = parseTracks(b.style.get("grid-template-rows"));
-        int nc = cols.size(), n = items.size();
+        List<Track> rowTracks = parseTracks(b.style.get("grid-template-rows"), availH, rowGap, n, rowNames);
+        String flow = b.style.get("grid-auto-flow", "row").toLowerCase();
+        boolean byColumn = flow.contains("column"), dense = flow.contains("dense");
+        int explicitRows = Math.max(rowTracks.size(), areas != null ? areas.rows() : 0);
+        // 자동 배치는 "주 방향으로 줄을 늘려 가며, 부 방향의 정해진 칸 수 안에서" 놓는다: 행 흐름이면 부 방향이 열, 열 흐름이면 행.
+        int minor = byColumn ? Math.max(1, explicitRows) : cols.size();
         int[] col = new int[n], row = new int[n], cs = new int[n], rs = new int[n];
         List<boolean[]> occ = new ArrayList<>();
-        int curR = 0, curC = 0;
+        int curMaj = 0, curMin = 0;
         for (int i = 0; i < n; i++) {
             LayoutBox c = items.get(i);
-            int[] gc = gridLine(c.style.get("grid-column")), gr = gridLine(c.style.get("grid-row"));
-            cs[i] = Math.min(nc, gc[1]);
-            rs[i] = Math.max(1, gr[1]);
-            int r, cc;
-            if (gc[0] > 0 && gr[0] > 0) {
-                r = gr[0] - 1;
-                cc = Math.min(gc[0] - 1, nc - cs[i]);
-            } else if (gc[0] > 0) {
-                cc = Math.min(gc[0] - 1, nc - cs[i]);
-                r = 0;
-                while (!gridFree(occ, r, cc, rs[i], cs[i])) r++;
-            } else if (gr[0] > 0) {
-                r = gr[0] - 1;
-                cc = 0;
-                while (cc + cs[i] <= nc && !gridFree(occ, r, cc, rs[i], cs[i])) cc++;
-                if (cc + cs[i] > nc) cc = 0;
-            } else {
-                r = curR;
-                cc = curC;
-                for (;;) {
-                    if (cc + cs[i] > nc) { r++; cc = 0; continue; }
-                    if (gridFree(occ, r, cc, rs[i], cs[i])) break;
-                    cc++;
+            String colSpec = c.style.get("grid-column"), rowSpec = c.style.get("grid-row");
+            String area = c.style.get("grid-area");
+            if (area != null && !area.isBlank()) {
+                String[] parts = area.split("/");
+                int[] rect = areas == null || parts.length != 1 ? null : areas.rects().get(area.trim());
+                if (rect != null) {
+                    rowSpec = (rect[0] + 1) + " / span " + rect[2];
+                    colSpec = (rect[1] + 1) + " / span " + rect[3];
+                } else if (parts.length > 1) {                // grid-area: 행 시작 / 열 시작 [/ 행 끝 [/ 열 끝]]
+                    rowSpec = parts[0].trim() + (parts.length > 2 ? " / " + parts[2].trim() : "");
+                    colSpec = parts[1].trim() + (parts.length > 3 ? " / " + parts[3].trim() : "");
                 }
-                curR = r;
-                curC = cc + cs[i];
-                if (curC >= nc) { curR++; curC = 0; }
             }
-            col[i] = cc;
-            row[i] = r;
-            gridMark(occ, nc, r, cc, rs[i], cs[i]);
+            int[] gc = gridLine(colSpec, colNames, cols.size()), gr = gridLine(rowSpec, rowNames, explicitRows);
+            int majStart = (byColumn ? gc[0] : gr[0]) - 1, minStart = (byColumn ? gr[0] : gc[0]) - 1;
+            int majSpan = Math.max(1, byColumn ? gc[1] : gr[1]), minSpan = Math.max(1, Math.min(minor, byColumn ? gr[1] : gc[1]));
+            int maj, min;
+            if (majStart >= 0 && minStart >= 0) {
+                maj = majStart;
+                min = Math.min(minStart, minor - minSpan);
+            } else if (minStart >= 0) {
+                min = Math.min(minStart, minor - minSpan);
+                maj = 0;
+                while (!gridFree(occ, maj, min, majSpan, minSpan)) maj++;
+            } else if (majStart >= 0) {
+                maj = majStart;
+                min = 0;
+                while (min + minSpan <= minor && !gridFree(occ, maj, min, majSpan, minSpan)) min++;
+                if (min + minSpan > minor) min = 0;
+            } else {
+                maj = dense ? 0 : curMaj;                      // dense: 앞쪽의 빈 칸부터 다시 찾는다
+                min = dense ? 0 : curMin;
+                for (;;) {
+                    if (min + minSpan > minor) { maj++; min = 0; continue; }
+                    if (gridFree(occ, maj, min, majSpan, minSpan)) break;
+                    min++;
+                }
+                curMaj = maj;
+                curMin = min + minSpan;
+                if (curMin >= minor) { curMaj++; curMin = 0; }
+            }
+            gridMark(occ, minor, maj, min, majSpan, minSpan);
+            col[i] = byColumn ? maj : min;
+            row[i] = byColumn ? min : maj;
+            cs[i] = byColumn ? majSpan : minSpan;
+            rs[i] = byColumn ? minSpan : majSpan;
         }
-        int nr = Math.max(occ.size(), rowTracks.size());
+        if (byColumn) {                                        // 열 흐름: 열이 필요한 만큼 늘어난다(grid-auto-columns 크기)
+            cols = new ArrayList<>(cols);
+            while (cols.size() < occ.size()) cols.add(autoCol);
+        }
+        int nc = cols.size();
+        int nr = Math.max(byColumn ? minor : occ.size(), explicitRows);
         List<Track> rowsT = new ArrayList<>(rowTracks);
-        while (rowsT.size() < nr) rowsT.add(new Track('a', 0));
+        while (rowsT.size() < nr) rowsT.add(autoRow);
 
         int[] colW = sizeTracks(cols, colGap, availW, items, col, cs, true, null);
         int[] itemW = new int[n];                                    // 칸 너비(줄바꿈하는 글자의 높이를 정하는 데 쓴다)
@@ -766,16 +916,22 @@ public final class LayoutEngine {
         int colGap = b.style.integer("column-gap", gapAll), rowGap = b.style.integer("row-gap", gapAll);
         GridPlan p = gridPlan(b, cw, ch);
         int[] colX = new int[p.colW().length], rowY = new int[p.rowH().length];
-        int x = cx;
+        // 트랙 전체가 컨테이너보다 작으면 justify-content / align-content 로 남는 공간을 나눈다
+        int[] spreadX = spread(norm(b.style.get("justify", "start")), cw - p.totalW(), colX.length);
+        int[] spreadY = spread(norm(b.style.get("align-content", "start")), ch - p.totalH(), rowY.length);
+        int x = cx + spreadX[0];
         for (int k = 0; k < colX.length; k++) {
             colX[k] = x;
-            x += p.colW()[k] + colGap;
+            x += p.colW()[k] + colGap + spreadX[1];
         }
-        int y = cy;
+        int y = cy + spreadY[0];
         for (int k = 0; k < rowY.length; k++) {
             rowY[k] = y;
-            y += p.rowH()[k] + rowGap;
+            y += p.rowH()[k] + rowGap + spreadY[1];
         }
+        // 칸 안 정렬의 기본값: <grid> 태그는 예전대로 start, display:grid 인 일반 요소는 CSS 처럼 stretch
+        String defJustify = norm(b.style.get("justify-items", isGridTag(b) ? "start" : "stretch"));
+        String defAlign = norm(b.style.get("align", isGridTag(b) ? "start" : "stretch"));
         for (int i = 0; i < items.size(); i++) {
             LayoutBox c = items.get(i);
             Insets mg = margin(c);
@@ -785,8 +941,12 @@ public final class LayoutEngine {
             int cellH = rowY[r1 - 1] + p.rowH()[r1 - 1] - rowY[r0];
             int w = wrapCap(c, clamp(c, true, resolve(c.style.size("width", Size.AUTO), cellW - mg.horizontal(), prefW(c), adj(c, true)), cellW - mg.horizontal()), cellW - mg.horizontal());
             int h = clamp(c, false, resolve(c.style.size("height", Size.AUTO), cellH - mg.vertical(), prefHFor(c, w), adj(c, false)), cellH - mg.vertical());
-            String js = norm(c.style.get("justify-self", "start"));
-            String as = norm(c.style.get("align-self", "start"));
+            String js = norm(c.style.get("justify-self", defJustify));
+            String as = norm(c.style.get("align-self", defAlign));
+            if (js.equals("auto")) js = defJustify;
+            if (as.equals("auto")) as = defAlign;
+            if (js.equals("stretch") && c.style.size("width", Size.AUTO).kind() == Size.Kind.AUTO) w = clamp(c, true, cellW - mg.horizontal(), cellW - mg.horizontal());
+            if (as.equals("stretch") && c.style.size("height", Size.AUTO).kind() == Size.Kind.AUTO) h = clamp(c, false, cellH - mg.vertical(), cellH - mg.vertical());
             int px = colX[c0] + mg.left() + switch (js) {
                 case "center" -> (cellW - mg.horizontal() - w) / 2;
                 case "end" -> cellW - mg.horizontal() - w;
@@ -799,6 +959,19 @@ public final class LayoutEngine {
             };
             place(c, px, py, w, h);
         }
+    }
+
+    /** 남는 공간 {@code free} 를 나누는 방식 → {첫 트랙 앞의 여백, 트랙 사이에 더할 간격}. */
+    private static int[] spread(String how, int free, int count) {
+        if (free <= 0 || count <= 0) return new int[] {0, 0};
+        return switch (how) {
+            case "center" -> new int[] {free / 2, 0};
+            case "end" -> new int[] {free, 0};
+            case "space-between" -> new int[] {0, count > 1 ? free / (count - 1) : 0};
+            case "space-around" -> new int[] {free / count / 2, free / count};
+            case "space-evenly" -> new int[] {free / (count + 1), free / (count + 1)};
+            default -> new int[] {0, 0};
+        };
     }
 
     private void flow(LayoutBox b, boolean horiz, int cx, int cy, int cw, int ch) {
