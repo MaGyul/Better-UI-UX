@@ -60,6 +60,14 @@ public final class LayoutEngine {
         return box;
     }
 
+    /**
+     * 이미 만든 상자 트리를 스타일 해석 없이 다시 배치만 한다. 구조·속성·스타일시트·화면 크기는 그대로이고 내용의 크기만 달라졌을 때
+     * (바인딩 글자, 스크롤 위치, 늦게 알게 된 이미지 크기) 쓴다. 트리의 스타일을 읽기만 하고 사각형만 고쳐 쓴다.
+     */
+    public void placeAgain(LayoutBox root, int viewW, int viewH) {
+        place(root, 0, 0, viewW, viewH);
+    }
+
     // ---- 트리 구성 ----
 
     /** 구조(박스 트리)를 먼저 모두 만든 뒤, 위에서 아래로 스타일을 해석한다(형제/조상 선택자가 구조를 참조하므로). */

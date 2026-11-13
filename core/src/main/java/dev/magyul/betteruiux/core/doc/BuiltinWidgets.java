@@ -527,7 +527,7 @@ public final class BuiltinWidgets {
             int clamped = Math.max(0, Math.min(v, Math.max(0, contentH - viewH)));
             if (clamped == scrollY) return;
             scrollY = clamped;
-            doc.markDirty();
+            doc.markPlaceDirty();                    // 스크롤은 자식 위치만 바꾼다
         }
 
         private int thumbH() { return Math.max(10, (int) ((long) viewH * viewH / Math.max(1, contentH))); }

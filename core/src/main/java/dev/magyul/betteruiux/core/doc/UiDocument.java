@@ -218,11 +218,19 @@ public final class UiDocument {
     public void setImageSizer(java.util.function.Function<String, int[]> sizer) {
         this.imageSizer = sizer == null ? src -> null : sizer;
         layoutEngine.setImageSizer(imageSizer);
-        dirty = true;
+        placeDirty = true;
     }
 
     /** 다음 프레임에 레이아웃을 다시 계산하게 한다(백그라운드에서 이미지가 준비되었을 때 등). 렌더 스레드에서 불러야 한다. */
-    public void requestRelayout() { dirty = true; }
+    public void requestRelayout() { placeDirty = true; }
+
+    /**
+     * 구조·스타일은 그대로이고 내용의 크기만 달라졌다(바인딩 글자, 스크롤 위치, 이미지 크기): 다음 프레임에 스타일을 다시 해석하지 않고
+     * 배치만 다시 한다. 속성/스타일/구조가 바뀌면 {@link #markDirty()}.
+     */
+    void markPlaceDirty() { placeDirty = true; }
+
+    private boolean placeDirty;
 
     private UiWidget widgetFor(UiNode node) {
         if (BuiltinWidgets.has(node.tag())) {
@@ -331,7 +339,7 @@ public final class UiDocument {
     /** {@code {이름}} 에 쓸 값을 공급한다. 값이 바뀌면 다음 프레임에 자동으로 다시 레이아웃된다. */
     public void bind(String name, Supplier<?> value) {
         bindings.put(name, value);
-        dirty = true;
+        placeDirty = true;
     }
 
     /** 상수 값 바인딩. */
@@ -340,7 +348,7 @@ public final class UiDocument {
     public void unbind(String name) {
         bindings.remove(name);
         bindingValues.remove(name);
-        dirty = true;
+        placeDirty = true;
     }
 
     private void refreshBindings() {
@@ -352,7 +360,7 @@ public final class UiDocument {
                 v = "?";
                 addRuntimeWarning("바인딩 '" + e.getKey() + "' 오류: " + ex);
             }
-            if (!v.equals(bindingValues.put(e.getKey(), v))) dirty = true;
+            if (!v.equals(bindingValues.put(e.getKey(), v))) placeDirty = true;   // 글자만 달라진다: 스타일 해석은 그대로 쓴다
         }
     }
 
@@ -395,6 +403,14 @@ public final class UiDocument {
         dev.magyul.betteruiux.core.render.InkBounds.compute(layout, textMetrics, this::interpolate);
         this.background = ScreenBackground.parse(layout.style.get("use"));
         dirty = false;
+        placeDirty = false;
+    }
+
+    /** 상자 트리와 해석된 스타일은 그대로 두고 배치(사각형)만 다시 계산한다. */
+    private void replace() {
+        layoutEngine.placeAgain(layout, viewW, viewH);
+        dev.magyul.betteruiux.core.render.InkBounds.compute(layout, textMetrics, this::interpolate);
+        placeDirty = false;
     }
 
     private void index(LayoutBox b) {
@@ -409,7 +425,12 @@ public final class UiDocument {
     }
 
     private void applyDirty() {
-        if (dirty && viewW > 0) relayout();
+        if (viewW <= 0) return;
+        if (dirty || layout == null) {
+            if (dirty) relayout();
+        } else if (placeDirty) {
+            replace();
+        }
     }
 
     LayoutBox boxOf(UiNode node) { return boxes.get(node); }
