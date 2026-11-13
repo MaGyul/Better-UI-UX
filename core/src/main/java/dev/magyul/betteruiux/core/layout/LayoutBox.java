@@ -74,14 +74,14 @@ public final class LayoutBox {
     public List<LayoutBox> paintOrder() {
         if (order != null && orderCount == children.size()) return order;      // 레이아웃이 끝난 뒤에는 자식도 z-index 도 바뀌지 않는다(바뀌면 트리를 새로 만든다)
         boolean any = false;
-        for (LayoutBox c : children) if (c.style.has("z-index")) { any = true; break; }
+        for (LayoutBox c : children) if (c.style.has("z-index") || sticky(c)) { any = true; break; }
         List<LayoutBox> r = children;
         if (any) {
             int n = children.size();
             int[] z = new int[n];
             Integer[] idx = new Integer[n];
             for (int i = 0; i < n; i++) {
-                z[i] = children.get(i).style.integer("z-index", 0);
+                z[i] = children.get(i).style.integer("z-index", sticky(children.get(i)) ? 1 : 0);   // 붙어 있는 요소는 지나가는 형제 위에 그린다
                 idx[i] = i;
             }
             java.util.Arrays.sort(idx, (p, q) -> z[p] != z[q] ? Integer.compare(z[p], z[q]) : Integer.compare(p, q));
@@ -92,6 +92,8 @@ public final class LayoutBox {
         orderCount = children.size();
         return r;
     }
+
+    private static boolean sticky(LayoutBox c) { return "sticky".equalsIgnoreCase(c.style.get("position")); }
 
     private List<LayoutBox> order;
     private int orderCount = -1;
@@ -127,7 +129,7 @@ public final class LayoutBox {
                  "grid-auto-flow", "grid-auto-rows", "grid-auto-columns", "justify-items", "box-sizing", "aspect-ratio", "border",
                  "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "white-space", "text-transform",
                  "font-weight", "visible", "margin", "padding", "text-indent", "word-break", "overflow-wrap", "font", "font-family",
-                 "font-style", "scrollbar-width" -> true;
+                 "font-style", "scrollbar-width", "counter-reset", "counter-increment", "counter-set", "content" -> true;
             default -> false;
         };
     }
