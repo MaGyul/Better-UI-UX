@@ -79,6 +79,28 @@ public final class McGfx implements UiGfx {
         g.blit(RenderPipelines.GUI_TEXTURED, id, x, y, u, v, w, h, regionW, regionH, texW, texH, argb);
     }
 
+    /** 색 필터를 입힌 텍스처: 색 행렬을 셰이더 정의로 가진 파이프라인으로 그린다. 파이프라인을 못 만들면 기본 동작(필터 없이 또는 틴트로). */
+    @Override
+    public void drawTextureFiltered(String texture, int x, int y, int w, int h, float u, float v, int regionW, int regionH, int texW, int texH,
+                                    int argb, float[] colorMatrix) {
+        com.mojang.renderpearl.api.pipeline.RenderPipeline p = FilterPipelines.get(colorMatrix);
+        if (p == null) {
+            UiGfx.super.drawTextureFiltered(texture, x, y, w, h, u, v, regionW, regionH, texW, texH, argb, colorMatrix);
+            return;
+        }
+        if (ExternalImages.handles(texture)) {
+            ExternalImages.Frame f = ExternalVideos.handles(texture) ? ExternalVideos.texture(texture) : ExternalImages.texture(texture);
+            if (f == null) return;
+            boolean fitWhole = u == 0 && v == 0 && regionW == w && regionH == h && texW == w && texH == h;
+            if (fitWhole) g.blit(p, f.id(), x, y, 0, 0, w, h, f.width(), f.height(), f.width(), f.height(), argb);
+            else g.blit(p, f.id(), x, y, u, v, w, h, regionW, regionH, texW, texH, argb);
+            return;
+        }
+        Identifier id = Identifier.tryParse(texture);
+        if (id == null) return;
+        g.blit(p, id, x, y, u, v, w, h, regionW, regionH, texW, texH, argb);
+    }
+
     @Override
     public boolean drawRoundTexture(String texture, int x, int y, int w, int h, int tl, int tr, int br, int bl, int argb) {
         com.mojang.renderpearl.api.pipeline.RenderPipeline p = RoundPipelines.get(tl, tr, br, bl, 0, 0);

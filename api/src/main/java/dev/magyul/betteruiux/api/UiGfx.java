@@ -15,6 +15,25 @@ public interface UiGfx {
     void drawTexture(String texture, int x, int y, int w, int h,
                      float u, float v, int regionW, int regionH, int texW, int texH, int argb);
 
+    /**
+     * 텍스처를 그리되 픽셀마다 색 행렬을 적용한다({@code filter: grayscale(1)} 등). {@code colorMatrix} 는 12칸: 행마다 {r, g, b, 상수}
+     * ({@code r' = m0·r + m1·g + m2·b + m3} …, 색은 0..1). 지원하지 않는 구현은 밝기만 줄이는 행렬이면 틴트로 흉내 내고, 그 밖에는 필터 없이 그린다.
+     */
+    default void drawTextureFiltered(String texture, int x, int y, int w, int h, float u, float v, int regionW, int regionH, int texW, int texH,
+                                     int argb, float[] colorMatrix) {
+        float[] m = colorMatrix;
+        boolean scalar = m != null && m.length == 12 && m[0] == m[5] && m[0] == m[10] && m[0] >= 0 && m[0] <= 1
+                && m[1] == 0 && m[2] == 0 && m[3] == 0 && m[4] == 0 && m[6] == 0 && m[7] == 0 && m[8] == 0 && m[9] == 0 && m[11] == 0;
+        if (scalar) {
+            int r = Math.round((argb >> 16 & 255) * m[0]), g = Math.round((argb >> 8 & 255) * m[0]), b = Math.round((argb & 255) * m[0]);
+            argb = argb & 0xFF000000 | r << 16 | g << 8 | b;
+        }
+        drawTexture(texture, x, y, w, h, u, v, regionW, regionH, texW, texH, argb);
+    }
+
+    /** 이 구현이 다른 {@link UiGfx} 를 감싼 것이면 맨 안쪽의 실제 구현(백엔드 전용 기능을 쓰려는 위젯용). 보통은 자기 자신. */
+    default UiGfx unwrapped() { return this; }
+
     void drawText(String text, int x, int y, int argb, boolean shadow);
 
     /**

@@ -163,8 +163,29 @@ final class PropValues {
         return out;
     }
 
+    private static final Set<String> FILTER_FNS = Set.of("brightness", "contrast", "invert", "grayscale", "saturate", "sepia", "hue-rotate", "opacity", "drop-shadow");
+
+    /** {@code filter} 검사: 지원하는 함수만(blur 는 지원하지 않는다고 알려 준다). */
+    private static String checkFilter(String prop, String low) {
+        if (prop.equals("backdrop-filter")) return low.equals("none") ? null : "backdrop-filter 는 지원하지 않습니다(그려지지 않습니다)";
+        if (low.equals("none")) return null;
+        for (String tok : CssMath.tokens(low)) {
+            int open = tok.indexOf('(');
+            if (open <= 0 || !tok.endsWith(")")) return "필터 함수(예: brightness(0.8), grayscale(1))가 아닙니다: " + tok;
+            String name = tok.substring(0, open);
+            if (name.equals("blur")) return "blur() 는 지원하지 않습니다(무시됩니다)";
+            if (!FILTER_FNS.contains(name)) return "알 수 없는 필터 함수: " + name;
+        }
+        return null;
+    }
+
     /** 값이 명백히 잘못됐으면 사람이 읽을 사유, 아니면 null. */
     static String check(String prop, String rawValue) {
+        if ((prop.equals("filter") || prop.equals("backdrop-filter")) && rawValue != null) {
+            String f = rawValue.trim().toLowerCase(Locale.ROOT);
+            if (f.endsWith("!important")) f = f.substring(0, f.length() - 10).trim();
+            return f.isEmpty() || GLOBAL.contains(f) || f.contains("var(") ? null : checkFilter(prop, f);
+        }
         Type t = TYPES.get(prop);
         if (t == null || rawValue == null) return null;
         String v = rawValue.trim();

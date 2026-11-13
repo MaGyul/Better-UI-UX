@@ -193,6 +193,13 @@ public final class UiPainter {
         b.paintEndSeq = seqCounter - 1;
     }
 
+    /** 상자 모양으로 칠하는 배경이 있는가(drop-shadow 를 상자 모양 그림자로 그려도 어색하지 않은 경우). */
+    private static boolean paintsBackground(StyleMap s, boolean button) {
+        String bg = s.get("background");
+        if (bg == null) return button || s.has("background-image");
+        return BoxPainter.isGradient(bg) || (s.color("background", 0) >>> 24) != 0 || s.has("background-image");
+    }
+
     private static boolean hidden(StyleMap s) {
         String v = s.get("visibility");
         return v != null && (v.equalsIgnoreCase("hidden") || v.equalsIgnoreCase("collapse"));
@@ -201,7 +208,7 @@ public final class UiPainter {
     private static boolean hasTransformKey(StyleMap s) { return dev.magyul.betteruiux.core.layout.Affine.hasTransformKey(s); }
 
     private static boolean plain(StyleMap s) {
-        return number(s, "opacity", 1f) >= 1f && !dev.magyul.betteruiux.core.layout.Affine.hasTransformKey(s);
+        return number(s, "opacity", 1f) >= 1f && !dev.magyul.betteruiux.core.layout.Affine.hasTransformKey(s) && !s.has("filter");
     }
 
     private void addOccluder(LayoutBox b, PaintState state, int cx0, int cy0, int cx1, int cy1) {
@@ -283,6 +290,14 @@ public final class UiPainter {
         List<BoxPainter.Shadow> shadows = shadow == null ? List.of() : BoxPainter.parseShadows(shadow);
         boolean button = b.tag().equals("button");
 
+        // filter: 이 상자와 자손이 내는 모든 색을 바꾼다(색 행렬·불투명도). drop-shadow() 는 상자 모양 그림자로 그린다.
+        Filter filter = s.has("filter") ? Filter.parse(s.get("filter")) : null;
+        List<BoxPainter.Shadow> dropShadows = List.of();
+        if (filter != null && !filter.none()) {
+            dropShadows = filter.shadows();
+            if (filter.matrix() != null || filter.alpha() < 1f) g = new FilterGfx(g, filter.matrix(), filter.alpha());
+        }
+
         // 자기 장식이 보이는가: 상자가 걸치면 그리고, 아니면 그림자·아웃라인·넘친 글자까지 따져 본다. 자식은 따로 판정한다.
         boolean selfVisible = true;
         if (cull != null && !b.tag().equals("dialog") && !(b.widget != null && b.widget.paintOutset() < 0)
@@ -301,6 +316,9 @@ public final class UiPainter {
                 drawSelf = false;
                 stats.occludedSelf++;
             }
+        }
+        if (drawSelf && !dropShadows.isEmpty() && paintsBackground(s, button)) {
+            BoxPainter.shadows(g, b.x, b.y, b.w, b.h, BoxPainter.radii(s, b.w, b.h), dropShadows, opacity);
         }
         if (drawSelf) paintSelf(b, s, g, state, opacity, hovered, pressed, button, shadows);
         UiWidget.Frame frame = b.widget == null ? null : new UiWidget.Frame(

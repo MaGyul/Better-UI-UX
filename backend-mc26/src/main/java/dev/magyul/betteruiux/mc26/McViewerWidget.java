@@ -103,7 +103,7 @@ final class McViewerWidget implements UiWidget {
         viewer.setViewport(new McvViewer.Viewport(x, y, w, h, scale));  // project/raycast 가 이 사각형을 기준으로 계산한다
         advanceTicks(world);
         updateHover(world, viewer, frame);
-        if (!(gfx instanceof McGfx mc)) return;
+        if (!(gfx.unwrapped() instanceof McGfx mc)) return;        // filter 가 걸린 가지에서는 색을 바꾸는 프록시가 온다
         McViewerRenderState.Perspective persp = null;
         if (cam.projection() == McvCamera.Projection.PERSPECTIVE) {
             double[] eye = McvView.eye(world, viewer);                  // 뷰포트(가로세로 비)를 정한 뒤에 계산한다
