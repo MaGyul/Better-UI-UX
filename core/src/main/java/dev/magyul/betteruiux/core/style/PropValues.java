@@ -35,7 +35,7 @@ final class PropValues {
                 "outline-offset", "translate-x", "translate-y", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width"}) {
             TYPES.put(p, Type.LENGTH);
         }
-        for (String p : new String[] {"opacity", "z-index", "order", "grow", "flex-grow", "flex-shrink", "scale", "rotate", "aspect-ratio"}) {
+        for (String p : new String[] {"opacity", "z-index", "order", "grow", "flex-grow", "flex-shrink", "aspect-ratio"}) {
             TYPES.put(p, Type.NUMBER);
         }
         for (String p : new String[] {"color", "background-color", "border-color", "border-top-color", "border-right-color", "border-bottom-color",

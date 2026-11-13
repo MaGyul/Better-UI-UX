@@ -50,6 +50,10 @@ public final class LayoutBox {
     public int paintSeq, paintEndSeq, paintStamp;
     /** 페인터가 이 상자에 붙여 두는 계산 결과(글자 줄 나누기 등). 페인터만 읽고 쓴다. */
     public Object paintCache;
+    /**
+     * 마지막으로 그릴 때 이 상자(와 자손)에 걸린 변환(없으면 null). 화면에 보이는 그대로 마우스를 판정하려고 히트 테스트가 역변환에 쓴다.
+     */
+    public Affine paintMatrix;
 
     LayoutBox(UiNode node) { this.node = node; }
 

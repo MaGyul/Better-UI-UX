@@ -86,21 +86,12 @@ public final class UiPainter {
             return new Cull(Math.max(x0, x), Math.max(y0, y), Math.min(x1, x + w), Math.min(y1, y + h));
         }
 
-        /** {@link UiGfx#pushTransform} 과 같은 변환(이동 → origin 기준 회전 → 확대)을 거꾸로 적용한 영역의 외접 사각형. */
-        Cull inverse(float tx, float ty, float scale, float rotateDeg, float ox, float oy) {
-            if (scale == 0f) return new Cull(0, 0, 0, 0);                          // 점으로 줄어들어 아무것도 보이지 않는다
-            double a = Math.toRadians(-rotateDeg), cos = Math.cos(a), sin = Math.sin(a);
-            float nx0 = Float.MAX_VALUE, ny0 = Float.MAX_VALUE, nx1 = -Float.MAX_VALUE, ny1 = -Float.MAX_VALUE;
-            float[][] corners = {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
-            for (float[] c : corners) {
-                double px = c[0] - tx - ox, py = c[1] - ty - oy;
-                float qx = (float) ((px * cos - py * sin) / scale + ox), qy = (float) ((px * sin + py * cos) / scale + oy);
-                nx0 = Math.min(nx0, qx);
-                ny0 = Math.min(ny0, qy);
-                nx1 = Math.max(nx1, qx);
-                ny1 = Math.max(ny1, qy);
-            }
-            return new Cull(nx0 - 1, ny0 - 1, nx1 + 1, ny1 + 1);                    // 반올림 여유
+        /** 변환 {@code m} 안쪽 좌표로 본 영역: 역변환한 모양의 외접 사각형. */
+        Cull inverse(dev.magyul.betteruiux.core.layout.Affine m) {
+            dev.magyul.betteruiux.core.layout.Affine inv = m.inverse();
+            if (inv == null) return new Cull(0, 0, 0, 0);                          // 넓이가 0 으로 줄어들어 아무것도 보이지 않는다
+            double[] r = inv.bounds(x0, y0, x1 - x0, y1 - y0);
+            return new Cull((float) r[0] - 1, (float) r[1] - 1, (float) r[2] + 1, (float) r[3] + 1);   // 반올림 여유
         }
     }
 
@@ -199,13 +190,10 @@ public final class UiPainter {
         return v != null && (v.equalsIgnoreCase("hidden") || v.equalsIgnoreCase("collapse"));
     }
 
-    private static boolean hasTransformKey(StyleMap s) {
-        return s.has("translate-x") || s.has("translate-y") || s.has("scale") || s.has("rotate");
-    }
+    private static boolean hasTransformKey(StyleMap s) { return dev.magyul.betteruiux.core.layout.Affine.hasTransformKey(s); }
 
     private static boolean plain(StyleMap s) {
-        return number(s, "opacity", 1f) >= 1f && number(s, "translate-x", 0f) == 0f && number(s, "translate-y", 0f) == 0f
-                && number(s, "scale", 1f) == 1f && number(s, "rotate", 0f) == 0f;
+        return number(s, "opacity", 1f) >= 1f && !dev.magyul.betteruiux.core.layout.Affine.hasTransformKey(s);
     }
 
     private void addOccluder(LayoutBox b, PaintState state, int cx0, int cy0, int cx1, int cy1) {
@@ -273,10 +261,14 @@ public final class UiPainter {
         // transform: translate-x/translate-y/scale/rotate(도). 요소의 중심 기준이며 자식에게도 적용된다.
         float tx = number(s, "translate-x", 0f), ty = number(s, "translate-y", 0f);
         float scale = number(s, "scale", 1f), rotate = number(s, "rotate", 0f);
-        boolean transformed = tx != 0f || ty != 0f || scale != 1f || rotate != 0f;
+        // transform / translate / scale / rotate / transform-origin (일반 변환은 pushMatrix 로). 예전 속성만 쓰면 pushTransform 한 번.
+        dev.magyul.betteruiux.core.layout.Affine matrix = dev.magyul.betteruiux.core.layout.Affine.ofBox(s, b.x, b.y, b.w, b.h);
+        boolean transformed = matrix != null;
+        b.paintMatrix = matrix;
         if (transformed) {
-            g.pushTransform(tx, ty, scale, rotate, b.x + b.w / 2f, b.y + b.h / 2f);
-            if (cull != null) cull = cull.inverse(tx, ty, scale, rotate, b.x + b.w / 2f, b.y + b.h / 2f);
+            if (dev.magyul.betteruiux.core.layout.Affine.simple(s)) g.pushTransform(tx, ty, scale, rotate, b.x + b.w / 2f, b.y + b.h / 2f);
+            else g.pushMatrix((float) matrix.a(), (float) matrix.b(), (float) matrix.c(), (float) matrix.d(), (float) matrix.e(), (float) matrix.f());
+            if (cull != null) cull = cull.inverse(matrix);
             occl = false;                                    // 가리개는 화면 좌표라 변환 안쪽과는 비교할 수 없다
         }
         String shadow = s.get("box-shadow");

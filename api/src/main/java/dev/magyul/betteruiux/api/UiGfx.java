@@ -71,6 +71,16 @@ public interface UiGfx {
     void popTransform();
 
     /**
+     * 이후 그리기에 일반 2D 아핀 변환을 적용한다: {@code x' = a·x + c·y + e}, {@code y' = b·x + d·y + f} (CSS {@code matrix()} 와 같은 순서).
+     * 기울이기(skew)나 가로세로가 다른 확대처럼 {@link #pushTransform} 으로 표현할 수 없는 변환에 쓴다. {@link #popTransform()} 으로 복원한다.
+     * 지원하지 않는 구현은 이동·균일 확대·회전으로 근사한다(기울이기와 축별 확대는 사라진다).
+     */
+    default void pushMatrix(float a, float b, float c, float d, float e, float f) {
+        float scale = (float) Math.sqrt(Math.abs(a * d - b * c));
+        pushTransform(e, f, scale, (float) Math.toDegrees(Math.atan2(b, a)), 0f, 0f);
+    }
+
+    /**
      * 지금까지 그려진 것(월드, 앞서 그린 배경 레이어 등)을 블러 처리한다. 이후에 그리는 것은 블러되지 않는다.
      * 게임의 "메뉴 배경 블러" 옵션이 꺼져 있으면 아무 일도 하지 않을 수 있다.
      */
