@@ -148,7 +148,22 @@ public final class UiDocument {
         @Override public long nowMillis() { return frameNow; }
 
         @Override public UiElement element(LayoutBox b) { return UiDocument.this.element(b.node); }
+
+        @Override public boolean inkDynamic(LayoutBox b) { return !animatedBoxes.isEmpty() && animatedBoxes.contains(b); }
     };
+
+    /** 명령형 애니메이션이 걸린 상자와 그 조상들(이번 프레임). 이 가지들은 화면 밖 판정으로 건너뛰지 않는다. */
+    private final Set<LayoutBox> animatedBoxes = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+    private boolean culling = !Boolean.getBoolean("betteruiux.noCull");
+
+    /**
+     * 화면/클립 밖 요소를 그리기에서 빼는 최적화를 켜고 끈다(기본 켬; {@code -Dbetteruiux.noCull=true} 로도 끌 수 있다).
+     * 보이는 결과는 같아야 하며, 이상이 있을 때 원인을 가리는 용도다.
+     */
+    public void setCullingEnabled(boolean enabled) { this.culling = enabled; }
+
+    /** 마지막 {@link #paint} 의 통계(그린 상자 수, 건너뛴 가지 수). */
+    public UiPainter.Stats lastPaintStats() { return painter.lastStats(); }
 
     public UiDocument(UiNode root, TextMetrics text, List<Stylesheet> sheets, List<String> warnings) {
         this.root = root;
@@ -377,6 +392,7 @@ public final class UiDocument {
         layoutAnimating = animationsEnabled && anim.layoutActive();
         boxes.clear();
         index(layout);
+        dev.magyul.betteruiux.core.render.InkBounds.compute(layout, textMetrics, this::interpolate);
         this.background = ScreenBackground.parse(layout.style.get("use"));
         dirty = false;
     }
@@ -423,7 +439,13 @@ public final class UiDocument {
                 layout.style.color("block-tint", ScreenBackground.DEFAULT_BLOCK_TINT));
     }
 
-    public void paint(UiGfx gfx, int mouseX, int mouseY) {
+    public void paint(UiGfx gfx, int mouseX, int mouseY) { paint(gfx, mouseX, mouseY, 0, 0, viewW, viewH); }
+
+    /**
+     * 문서를 그리되 문서 좌표의 사각형 (visX, visY, visW, visH) 에 보이는 것만 그린다. 바깥에서 변환을 걸고 부를 때(에디터의 화면 이동)
+     * 실제로 보이는 영역을 알려 주는 용도다.
+     */
+    public void paint(UiGfx gfx, int mouseX, int mouseY, int visX, int visY, int visW, int visH) {
         if (layout == null) return;
         this.mouseX = mouseX;
         this.mouseY = mouseY;
@@ -434,7 +456,15 @@ public final class UiDocument {
         updateHover();
         if (layoutDynChanged(layout)) dirty = true;        // 상태(hover/active/focus)가 바뀌어 레이아웃 상태 규칙이 달라졌으면 다시 배치
         applyDirty();
-        painter.paint(layout, gfx, state);
+        animatedBoxes.clear();
+        if (animationsEnabled && anim.hasActiveImperative()) {
+            anim.forEachImperativeNode(n -> {
+                for (LayoutBox b = boxes.get(n); b != null && animatedBoxes.add(b); b = b.parent) { }
+            });
+        }
+        if (culling) painter.paint(layout, gfx, state, visX, visY, visW, visH);
+        else painter.paint(layout, gfx, state);
+        if (animationsEnabled) anim.finishDue(frameNow);     // 건너뛴 가지의 애니메이션도 제때 끝낸다
         paintPopupAndTooltip(gfx);
         gfx.requestCursor(cursorAtHover());
     }

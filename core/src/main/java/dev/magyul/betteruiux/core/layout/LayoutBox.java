@@ -36,6 +36,14 @@ public final class LayoutBox {
 
     public record DynRule(Selector selector, StyleMap normal, StyleMap important, int specificity, int ordinal) {}
 
+    /**
+     * 잉크 경계: 이 상자와 자손이 칠할 수 있는 가장 큰 사각형 [x0,x1) x [y0,y1) (그림자·아웃라인·넘치는 글자 포함).
+     * {@code inkUnbounded} 면 알 수 없다(변환·애니메이션 등) → 화면 밖 판정으로 건너뛰지 않는다. 레이아웃 뒤
+     * {@code render.InkBounds.compute} 가 채우며, 채우기 전에는 "알 수 없음"이다.
+     */
+    public int inkX0, inkY0, inkX1, inkY1;
+    public boolean inkUnbounded = true;
+
     LayoutBox(UiNode node) { this.node = node; }
 
     public String tag() { return node.tag(); }

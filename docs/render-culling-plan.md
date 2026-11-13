@@ -1,0 +1,116 @@
+# 렌더링 컬링(안 보이는 부분 그리기 제외) 계획
+
+## Context
+
+CSS3 확장(둥근 모서리·그림자·그라디언트·둥근 클립 등) 이후 화면이 무거워졌다. 지금 `UiPainter.paintBox` 는 **보이든 말든 모든 상자**에 대해 매 프레임 스타일 계산 → 값 파싱 → 그리기 명령 발행을 한다. 목표는 "정면에서 봤을 때 안 보이는 것"(화면/클립 밖, 불투명한 것에 완전히 가려진 것)을 그리기에서 빼는 것.
+
+### 코드 조사로 확인한 사실
+
+- `core/.../render/UiPainter.java:64` `paintBox`: 가시성 검사는 `b.visible()` 뿐. 화면 밖·`scroll`/`overflow:hidden` 클립 밖 상자도 `state.style(b)`(상태 규칙 매칭 + `AnimationEngine.apply`), `BoxPainter.radii/parseShadows(2번)/parseGradient`, `TextStyle.of`+줄바꿈을 전부 수행한다.
+- **둥근 클립이 가장 비싸다**: `overflow:hidden` + `border-radius` 는 클립 띠(최대 12개, `BoxPainter.MAX_CLIP_STRIPS`)마다 **자식 서브트리 전체를 다시 그린다**(`UiPainter.java:160-165`). 띠와 겹치지 않는 자식도 매번 전부 그린다 → 최대 12배.
+- `scroll` 은 자식을 절대 좌표(스크롤 오프셋 반영)로 배치하고(`LayoutEngine.java:503-509`) 클립만 건다 → 긴 목록은 안 보이는 행까지 전부 그린다.
+- 마인크래프트 쪽(`GuiGraphicsExtractor` / `GuiRenderState`, `neoforge/build/moddev/artifacts/minecraft-patched-26.3.0.101-sources.jar` 로 확인):
+  - 가위(scissor) 스택의 바닥이 화면 사각형이고, 요소의 `bounds` = 가위 ∩ 요소. 겹치지 않으면 `null` → `findAppropriateNode` 가 **요소를 버린다**. 즉 화면/클립 밖 요소는 GPU 까지 가지 않는다. 그러나 버리기 전까지의 비용(우리 쪽 스타일·파싱, MC 쪽 상태 객체·행렬 할당)은 그대로 든다.
+  - 요소를 넣을 때마다 `navigateToAboveHighestElementWithIntersectingBounds` 가 기존 요소들과 교차 검사를 한다(요소 수에 대해 제곱에 가까운 비용). `docs/css3-plan.md` 의 "명령 수가 곧 비용(8,400개에서 9fps)" 의 원인.
+  - **가려진 요소(occlusion)는 MC 가 걸러 주지 않는다** → 불투명 상자 뒤의 것도 전부 제출·그려진다.
+- 그리기 패스에 부수 효과가 있다(컬링 시 깨지면 안 되는 것):
+  - 명령형 애니메이션의 종료 확정·`onFinish` 가 `AnimationEngine.applyImperatives`(그리기 패스의 `state.style(b)` 경유)에서만 일어난다(`AnimationEngine.java:243-256`).
+  - `McViewerWidget` 은 `paint` 안에서 월드 틱을 진행한다(`McViewerWidget.java:126-133`, 주석상 "안 보이는 월드는 멈춘다"가 의도된 동작).
+- 에디터는 `g.pushTransform(panX, panY, …)` 뒤에 `doc.paint` 를 부른다(`EditorController.java:2309-2312`) → 문서가 실제 화면 영역을 모른다.
+
+### 외부 라이브러리 판단: 쓰지 않는다
+
+- 대상이 "트리 구조 + 축 정렬 사각형" 수백~수천 개이고, 부모 서브트리 경계로 가지치기하면 노드당 사각형 교차 검사 1번이다. R-tree 류(JTS `STRtree`, RTree2D 등)는 재배치 때마다 색인을 다시 만들어야 하고 이 규모에서는 이득이 없다.
+- `core` 는 마인크래프트 비의존 + 의존성 최소(현재 jcodec 하나) 원칙이고, 라이브러리를 넣으면 Fabric/NeoForge 양쪽 jar 에 포함·재배치해야 한다.
+- 회전/확대 변환의 역변환은 2D 아핀 20줄 이내. GPU 오클루전 쿼리/Hi-Z 는 `GuiGraphicsExtractor` 경로(2D, 공식 API 만 사용 원칙)에서 쓸 수 없다.
+- 다시 검토할 조건: 한 화면 상자가 수만 개가 되거나, 트리와 무관한 임의 영역 질의가 필요해질 때.
+
+### 한계(미리 밝혀 둠)
+
+컬링은 **안 보이는 것이 있을 때만** 효과가 있다. 전부 화면에 보이고 서로 가리지 않는 장식 격자(기존 `gt_adv_perf` 240칸)는 컬링으로 빨라지지 않는다 → 그 경우는 3단계(프레임마다 반복되는 파싱 캐시)가 담당한다. 그래서 0단계에서 먼저 잰다.
+
+---
+
+## 0단계 — 측정 기준 만들기 (S)
+
+- `UiPainter` 에 `PaintStats`(방문 상자 수 / 클립·화면 컬링 수 / 가림 컬링 수) 추가, `UiDocument.lastPaintStats()` 로 노출. 명령 수는 기존처럼 `DrawList.commands().size()`.
+- `fabric/src/gametest/.../Css3AdvancedClientGameTest.renderCost` 에 화면 4개 추가하고 `[PERF]` 로그(fps, 명령 수, `paint ms/frame`)를 **구현 전에 한 번 기록**:
+  1. `gt_cull_scroll`: 장식(둥근 모서리+그림자+그라디언트) 행 500개 scroll, 보이는 행 ~10개
+  2. `gt_cull_roundclip`: `overflow:hidden; border-radius:16` 컨테이너 안에 자식 100개
+  3. `gt_cull_occluded`: 240칸 장식 격자 위에 화면 전체를 덮는 불투명 패널
+  4. 기존 `gt_adv_perf`(전부 보임) — 컬링 효과 없음이 정상인 대조군
+
+## 1단계 — 화면/클립 컬링 (M) — 핵심
+
+수정: `core/.../render/UiPainter.java`, `core/.../layout/LayoutBox.java`, `core/.../doc/UiDocument.java`, `core/.../anim/AnimationEngine.java`, `core/.../edit/EditorController.java`, 새 파일 `core/.../render/InkBounds.java`.
+
+1. **잉크 경계(ink bounds)** — 상자가 실제로 칠할 수 있는 최대 사각형. `InkBounds.compute(root)` 를 `UiDocument.relayout()` 끝(`index(layout)` 옆)에서 한 번, 아래에서 위로:
+   - 자기 영역 = 상자 사각형 ∪ 바깥 그림자(`ox/oy/blur/spread`, 기존 `BoxPainter.parseShadows` 재사용) ∪ 아웃라인(`outline-offset + outline-width`) ∪ 버튼 포커스 고리 1px ∪ 줄바꿈 없는 글자의 넘침 폭(`TextStyle.width`).
+   - 서브트리 영역 = 자기 영역 ∪ 자식 서브트리 영역. 단, 자신이 클립(`overflow:hidden` 또는 `scroll`)이면 자식 몫은 자기 상자로 자른다.
+   - `LayoutBox` 에 `inkX0,inkY0,inkX1,inkY1`(서브트리)와 `boolean inkUnbounded` 추가. 다음이면 `inkUnbounded = true`(조상으로 전파) → 이 가지는 값싼 서브트리 검사를 건너뛴다:
+     - `dialog`(배경 어둡게가 루트 전체를 칠함)
+     - 기본 스타일·상태 규칙(`dynRules`)·`animation`/`transition` 에 `translate-x/y scale rotate box-shadow outline-*` 가 있음(그릴 때 값이 달라질 수 있음)
+     - 커스텀 위젯(`UiWidgets` 등록분; 상자 밖에 그릴 수 있음). 내장 위젯은 상자 안에만 그리므로 제외.
+2. **컬 사각형 스택** — `UiPainter.paint(root, g, state, cullX, cullY, cullW, cullH)` 오버로드. 재귀 인자로 현재 컬 사각형을 넘긴다.
+   - `paintBox` 진입 직후(스타일 계산 **전**): `!inkUnbounded` 이고 서브트리 영역이 컬 사각형과 안 겹치면 즉시 return.
+   - 스타일 계산 후: `opacity == 0` 이면 return. 변환이 있으면 컬 사각형을 **역변환한 뒤 외접 사각형**으로 바꿔 자식에게 넘긴다(이동만이면 단순 평행 이동). 자기 장식은 "실제 그리기 스타일로 구한 자기 영역"이 컬과 겹칠 때만 그린다.
+   - 클립: `pushClip` 할 때 컬 = 컬 ∩ 클립 사각형. **둥근 클립 띠 루프는 띠마다 컬 = 컬 ∩ 띠** → 띠와 안 겹치는 자식이 빠져 12배 재그리기가 사라진다. 교집합이 비면 그 띠는 `pushClip` 자체를 생략.
+3. **부수 효과 보존**
+   - `AnimationEngine.finishDue(now)` 추가: 끝난 명령형 애니메이션의 확정·`onFinish` 를 노드 방문과 무관하게 처리. `UiDocument.paint` 에서 `painter.paint` 전에 호출. 명령형 애니메이션이 걸린 노드의 조상 사슬은 그동안 `inkUnbounded` 로 취급(`anim` 에 `animatingNodes()` 노출).
+   - 위젯: `UiWidget` 에 `default void culled(Frame f) {}` 추가, 컬링된 상자의 위젯에 호출. `McViewerWidget` 은 구현하지 않음(기존 "안 보이는 월드는 멈춘다" 유지).
+4. **호출부**
+   - `UiDocument.paint(gfx, mx, my)` → 컬 = `(0,0,viewW,viewH)`. `setCullingEnabled(boolean)` 추가(문제 시 끄는 스위치, `UiConfig` 의 디버그 옵션으로 연결).
+   - `EditorController.paintDocument`: 컬 = `(-panX, -panY, viewW, viewH)` 를 넘기는 `doc.paint` 오버로드 사용.
+   - `HudManager`(`backend-mc26/.../HudManager.java:94`)는 변경 없음.
+5. 히트 테스트(`UiDocument.hit`)는 건드리지 않는다(그리기 전용 최적화).
+
+## 2단계 — 가림(occlusion) 컬링 (M)
+
+수정: `UiPainter.java`, 새 파일 `core/.../render/Occluders.java`.
+
+1. **가리개 수집(프레임당 1회, 그리기 전 패스)**: 그리기 순서(`paintOrder()` 전위 순회)로 번호를 매기며(`seq`, 서브트리 끝 `endSeq`) 다음을 모두 만족하는 상자를 가리개로 등록:
+   - 보이고, 누적 `opacity == 1`, 자신·조상에 변환 없음
+   - 배경이 완전 불투명: 단색 알파 255, 또는 모든 정지점이 불투명한 그라디언트(`BoxPainter.parseGradient` 재사용). 이미지/영상/위젯은 제외.
+   - 가리개 사각형 = 상자 ∩ 조상 클립들. 둥근 모서리면 각 변을 최대 반지름만큼 줄인 안쪽 사각형.
+   - 넓이가 뷰포트의 5% 이상인 것만, 큰 순서로 최대 16개(검사 비용 상한). 후보 판정용 스타일은 넓이 조건을 통과한 상자에만 계산하고 본 패스와 공유(프레임 캐시).
+2. **검사**(1단계의 컬 검사 바로 뒤):
+   - 서브트리 생략: `!inkUnbounded` 이고 `seq(가리개) > endSeq(상자)` 인 가리개 하나가 (서브트리 영역 ∩ 컬)을 완전히 포함 → return.
+   - 자기 장식만 생략: `seq(가리개) > seq(상자)` 인 가리개(자손 포함)가 자기 영역을 포함 → 배경·그림자·테두리는 건너뛰고 자식은 계속 그린다(예: 루트 배경이 화면 전체를 덮는 불투명 자식 페이지에 가려진 경우).
+3. 가리개가 0개면 패스 비용은 트리 순회 1회뿐. `PaintStats` 에 가림 컬링 수 기록.
+4. `blurBackground`/화면 배경(`ScreenBackground`)은 문서 내용보다 먼저 그려지는 별도 경로라 대상 아님.
+
+## 3단계 — 프레임마다 반복되는 계산 줄이기 (M, 0단계 수치를 보고 진행)
+
+전부 보이는 화면에도 효과가 있는 부분. 컬링과 독립.
+
+- `StyleMap` 에 파싱 결과 캐시 슬롯(반지름 토큰, `Shadow` 목록, `Gradient`, 테두리 두께/색, `TextStyle`)을 두고 `put/putAll` 때 무효화. `LayoutBox.effective()` 가 캐시된 인스턴스를 돌려주고 `AnimationEngine.apply` 는 움직이지 않으면 원본을 그대로 돌려주므로 정적 UI 에서는 거의 항상 적중한다. `UiPainter.java:94,105` 의 `parseShadows` 2회 호출도 1회로.
+- `LayoutBox.paintOrder()`: `z-index` 가 있을 때 매번 정렬·할당 → 상자에 결과 캐시.
+- 글자 줄바꿈 결과(`ts.lines`)를 (글자, 폭, 스타일) 키로 상자에 캐시.
+
+---
+
+## 재사용하는 기존 코드
+
+- `BoxPainter.parseShadows / parseGradient / radii / Radii.fit·shrink / clipStrips` (`core/.../render/BoxPainter.java`)
+- `TextStyle.of / width / availableWidth` (`core/.../layout/TextStyle.java`)
+- `LayoutBox.paintOrder / visible / dynRules / isLayoutKey` (`core/.../layout/LayoutBox.java`)
+- `DrawList` 기록(테스트에서 "컬링 켬/끔" 결과 비교), 골든(`core/src/test/resources/golden/*`)
+- `Css3AdvancedClientGameTest.renderCost` 의 `[PERF]` 측정 틀
+
+## 검증
+
+1. **core 단위 테스트** `core/src/test/.../render/CullingTest.java`(신규):
+   - 동등성: 여러 문서(scroll, 둥근 클립, 변환, 그림자가 화면에 걸친 상자, z-index 겹침, dialog)를 `DrawList` 에 기록한 뒤, 컬링 켬/끔 각각의 명령을 뷰포트·클립으로 잘라 비교 → **보이는 결과가 같아야 한다**.
+   - 감소: scroll 500행에서 방문 상자 수·명령 수가 보이는 행 수에 비례, 둥근 클립에서 자식 그리기 횟수가 띠 수와 무관.
+   - 경계: 그림자/아웃라인만 화면에 걸친 상자가 그려짐, 회전·확대된 상자가 잘못 빠지지 않음, `:hover` 로 그림자가 생기는 상자, 반투명·둥근 가리개 뒤는 생략되지 않음, 가리개 아래 상자의 명령형 애니메이션 `onFinish` 가 호출됨.
+   - 기존 골든 6종은 **변경 없이 통과**해야 한다(골든 화면은 전부 뷰포트 안).
+   - 실행: `./gradlew :core:test` (JDK 경로 문제 시 `docs/css3-plan.md` 의 `-Dorg.gradle.java.home=…` 방식)
+2. **실기**: `./gradlew :fabric:runClientGameTest` — 0단계 화면 4개의 `[PERF]` 를 전/후 비교(1·2·3번은 명령 수와 `paint ms` 감소, 4번은 3단계 전까지 변화 없음), 기존 픽셀 검사(`Css3VisualClientGameTest`) 통과, `-PgfxBackend=vulkan|opengl` 둘 다. `./gradlew :neoforge:runSmokeClient` 의 `[SMOKE] PASS`.
+3. 에디터: 화면을 팬 한 상태에서 문서가 잘리지 않는지(`EditorClientGameTest` + 팬 후 스크린샷 1장).
+4. 문서: `docs/render-backend-notes.md` 에 MC 쪽 컬링 동작(가위 밖은 버림, 가림은 안 버림)과 이번 구조를, `docs/css3-plan.md` 성능 절에 전/후 수치를 추가.
+
+## 순서와 위험
+
+- 순서: 0 → 1 → (수치 확인) → 2 → 3. 단계마다 커밋.
+- 가장 큰 위험은 "보여야 할 것이 빠지는" 잘못된 컬링 → 모든 불확실한 경우는 `inkUnbounded`(컬링 안 함)로 보수적으로 처리하고, 동등성 테스트와 끄는 스위치로 막는다.
+- 재배치마다 `LayoutBox` 트리가 새로 만들어지므로(`LayoutEngine.build`) 잉크 경계 계산도 매번 다시 한다(트리 1회 순회 + 그림자 파싱). 바인딩이 매 프레임 바뀌는 HUD 에서 이 비용이 눈에 띄면 3단계의 `StyleMap` 캐시로 흡수한다.

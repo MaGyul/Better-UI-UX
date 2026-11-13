@@ -2309,7 +2309,7 @@ public final class EditorController {
     public void paintDocument(UiGfx g) {
         doc.forcePseudo(selected, previewState == 1, previewState == 2, previewState == 3);   // 상태 미리보기(선택한 요소만)
         g.pushTransform(panX, panY, 1f, 0f, 0f, 0f);
-        doc.paint(g, -1, -1);
+        doc.paint(g, -1, -1, -panX, -panY, viewW, viewH);      // 화면을 옮긴 만큼 보이는 영역도 옮긴다(문서 좌표)
         g.popTransform();
     }
 

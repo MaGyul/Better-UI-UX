@@ -25,6 +25,12 @@ public interface UiWidget {
     /** 자식까지 모두 그린 뒤 호출된다(스크롤 막대처럼 자식 위에 얹히는 것). */
     default void paintOver(UiGfx gfx, int x, int y, int w, int h, Frame frame) { }
 
+    /**
+     * 요소 사각형에서 이 px 만큼 바깥까지 그릴 수 있다(포커스 테두리 등). 음수면 "어디든 그릴 수 있음"(기본) → 이 위젯은 화면/클립 밖 판정으로
+     * 그리기에서 빠지지 않는다. 0 이상을 돌려주면 사각형(+이 여유)이 보이는 영역과 겹치지 않을 때 {@link #paint} 가 불리지 않는다.
+     */
+    default int paintOutset() { return -1; }
+
     /** true 면 자식을 레이아웃이 배치한다(scroll, tabs 같은 컨테이너). 아니면 자식이 있어도 무시되는 리프. */
     default boolean container() { return false; }
 

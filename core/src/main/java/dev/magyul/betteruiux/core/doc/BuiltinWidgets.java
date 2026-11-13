@@ -54,6 +54,9 @@ public final class BuiltinWidgets {
         final UiDocument doc;
         final TextMetrics tm;
 
+        /** 내장 위젯은 상자 안(+포커스 테두리 2px)에만 그린다. */
+        @Override public int paintOutset() { return 4; }
+
         Base(UiElement el, UiDocument doc, TextMetrics tm) {
             this.el = el;
             this.doc = doc;
