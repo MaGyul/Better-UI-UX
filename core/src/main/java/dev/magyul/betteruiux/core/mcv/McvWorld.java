@@ -5,35 +5,16 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 가상 마인크래프트 월드의 데이터 모델(순수 Java, 저장하지 않는다).
- * 스크립트 스레드가 쓰고 변경을 {@link #drain 저널}에 남기면, 렌더 스레드가 비우면서 실제 가상 Level 에 반영한다.
+ * 스크립트 스레드가 쓰고 렌더 스레드가 읽는다. 렌더러는 {@link #blockRevision}(블록·보기 영역·바이옴이 바뀔 때마다 늘어나는 번호)이
+ * 달라졌을 때만 그릴 목록을 다시 만든다(변경 저널은 두지 않는다: 아무도 비우지 않으면 메모리만 쌓인다).
  */
 public final class McvWorld {
-    public static final int MAX_AXIS = 512, MAX_BLOCKS = 1_000_000, MAX_ENTITIES = 1024, MAX_JOURNAL = 1_000_000;
+    public static final int MAX_AXIS = 512, MAX_BLOCKS = 1_000_000, MAX_ENTITIES = 1024;
     public static final float MAX_TICK_RATE = 100f;
-
-    /** 저널 항목. */
-    public sealed interface Change {
-        record BlockSet(int x, int y, int z, McvBlock block) implements Change { }
-
-        record EntitySpawn(int id, String type, double x, double y, double z) implements Change { }
-
-        record EntityMove(int id, double x, double y, double z) implements Change { }
-
-        record EntityRotate(int id, float yaw, float pitch) implements Change { }
-
-        record EntityField(int id, String name, Object value) implements Change { }
-
-        record EntityRemove(int id) implements Change { }
-
-        record ViewArea(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) implements Change { }
-
-        record TickRate(float ticksPerSecond) implements Change { }
-    }
 
     /**
      * 블록 이벤트(바닐라의 {@code blockEvent}: 상자 뚜껑 열기처럼 블록 엔티티에게 보내는 정수 두 개짜리 신호). {@code seq} 는 월드 전체에서 늘어나는
@@ -74,18 +55,15 @@ public final class McvWorld {
 
     public static final int MAX_EVENTS_PER_BLOCK = 32;
 
-    /** {@link #drain} 결과: 변경 목록, 그리고 저널이 넘쳐 변경을 잃었다면 전체를 다시 읽어야 한다는 표시. */
-    public record Drained(List<Change> changes, boolean resync) { }
-
     private final int sizeX, sizeY, sizeZ;
     private final Map<Long, McvBlock> blocks = new ConcurrentHashMap<>();
     private final Map<Integer, McvEntity> entities = new ConcurrentHashMap<>();
     private final Map<Long, List<BlockEvent>> blockEvents = new ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicLong eventSeq = new java.util.concurrent.atomic.AtomicLong();
     private final AtomicInteger nextEntity = new AtomicInteger(1);
-    private final ConcurrentLinkedQueue<Change> journal = new ConcurrentLinkedQueue<>();
-    private final AtomicInteger journalSize = new AtomicInteger();
-    private volatile boolean resync;
+    private final java.util.concurrent.atomic.AtomicLong blockRevision = new java.util.concurrent.atomic.AtomicLong();
+    private final McvFluids fluids = new McvFluids(this);
+    private volatile boolean fluidFlow;
     private final McvCamera camera = new McvCamera();
     private volatile int[] viewArea;               // null 이면 월드 전체
     private volatile float tickRate = 20f;
@@ -137,8 +115,12 @@ public final class McvWorld {
         int n = (int) tickFraction;
         tickFraction -= n;
         if (n > maxTicks) n = Math.max(0, maxTicks);
-        tickCount += n;
-        if (n > 0) for (McvEntity e : entities.values()) for (int i = 0; i < n; i++) e.tick(this);   // 이동 모션·물리
+        for (int i = 0; i < n; i++) {
+            tickCount++;
+            if (fluidFlow) fluids.tick(tickCount);                       // 유체 흐름
+            aiSearches = 0;
+            for (McvEntity e : entities.values()) e.tick(this);          // 이동 모션·물리·AI
+        }
         return n;
     }
 
@@ -148,8 +130,25 @@ public final class McvWorld {
     /** 지금 틱이 얼마나 진행됐는지(0 이상 1 미만). 애니메이션 보간에 쓴다. */
     public synchronized float partialTick() { return (float) tickFraction; }
 
-    /** 렌더 스레드가 전체 재동기화를 하려고 읽는다(스냅샷, 순서 없음). */
-    public Map<Long, McvBlock> blockSnapshot() { return Map.copyOf(blocks); }
+    /** 블록을 하나씩 받는 쪽({@link #forEachBlock}). */
+    @FunctionalInterface
+    public interface BlockVisitor {
+        void visit(int x, int y, int z, McvBlock block);
+    }
+
+    /**
+     * 모든 블록을 훑는다(순서 없음, 복사하지 않는다). 훑는 동안 다른 스레드가 바꾼 블록은 보일 수도 안 보일 수도 있다:
+     * 훑기 전에 {@link #blockRevision} 을 읽어 두면 그 사이의 변경은 번호가 달라져서 다음에 다시 훑게 된다.
+     */
+    public void forEachBlock(BlockVisitor visitor) {
+        for (Map.Entry<Long, McvBlock> e : blocks.entrySet()) {
+            long k = e.getKey();
+            visitor.visit((int) (k >>> 40) & 0xFFFFF, (int) (k >>> 20) & 0xFFFFF, (int) k & 0xFFFFF, e.getValue());
+        }
+    }
+
+    /** 그려지는 내용(블록, 보기 영역, 바이옴)이 바뀔 때마다 늘어나는 번호. 렌더러가 캐시를 다시 만들지 정하는 데 쓴다. */
+    public long blockRevision() { return blockRevision.get(); }
 
     public Collection<McvEntity> entities() { return List.copyOf(entities.values()); }
 
@@ -197,8 +196,26 @@ public final class McvWorld {
             if (block.equals(old)) return;
         }
         blockEvents.remove(k);                                         // 다른 블록이 되면 옛 블록의 이벤트 기록은 버린다
-        log(new Change.BlockSet(x, y, z, block.isAir() ? McvBlock.AIR : block));
+        blockRevision.incrementAndGet();
+        if (fluidFlow) fluids.blockChanged(x, y, z);
     }
+
+    // ---- 유체 흐름 ----
+
+    /**
+     * 물·용암이 흐르게 한다(기본은 꺼짐: 유체는 놓은 그대로 멈춰 있다). 켜면 이미 있는 유체부터 바닐라 규칙({@link McvFluids})으로 퍼지고,
+     * 월드 시계(틱 속도)에 맞춰 진행한다. 끄면 그 상태로 멈춘다.
+     */
+    public void setFluidFlow(boolean on) {
+        fluidFlow = on;
+        if (on) fluids.scheduleAll();
+        else fluids.clear();
+    }
+
+    public boolean fluidFlow() { return fluidFlow; }
+
+    /** 아직 진행할 유체 칸의 수(0 이면 흐름이 멎었다). */
+    public int pendingFluidUpdates() { return fluids.pending(); }
 
     /** 두 모서리(포함)를 같은 블록으로 채운다. 칠한 칸 수를 돌려준다. */
     public int fill(int x1, int y1, int z1, int x2, int y2, int z2, McvBlock block) {
@@ -252,6 +269,7 @@ public final class McvWorld {
     /** 월드 전체의 바이옴을 정한다(영역으로 따로 정한 곳은 그대로). {@code null} 이면 바이옴 없음(기본 색)으로 되돌린다. */
     public void setBiome(String biome) {
         this.defaultBiome = biome == null ? null : normalizeBiome(biome);
+        blockRevision.incrementAndGet();
     }
 
     /** 영역(양 끝 포함)의 바이옴을 정한다. 겹치면 나중에 정한 것이 이긴다. 영역은 최대 {@value #MAX_BIOME_BOXES}개. */
@@ -265,6 +283,7 @@ public final class McvWorld {
         if (next.size() >= MAX_BIOME_BOXES) next.remove(0);        // 가장 오래된 것부터 밀어낸다
         next.add(box);
         this.biomeBoxes = List.copyOf(next);
+        blockRevision.incrementAndGet();
     }
 
     /** 이 칸의 바이옴 id(영역 > 월드 기본). 정한 적이 없으면 null. */
@@ -319,7 +338,6 @@ public final class McvWorld {
         McvEntity e = new McvEntity(nextEntity.getAndIncrement(), t, x, y, z);
         if (checked != null) e.queueNbt(checked);
         entities.put(e.id(), e);
-        log(new Change.EntitySpawn(e.id(), t, x, y, z));
         return e;
     }
 
@@ -331,7 +349,6 @@ public final class McvWorld {
 
     public void moveEntity(int id, double x, double y, double z) {
         entity(id).setPosition(x, y, z);
-        log(new Change.EntityMove(id, x, y, z));
     }
 
     /** 엔티티가 {@code ticks} 틱에 걸쳐 일정한 속도로 목표까지 이동하게 한다(0 이하면 순간이동). 진행은 월드 시계(틱 속도)를 따른다. */
@@ -349,6 +366,28 @@ public final class McvWorld {
     }
 
     public void stopEntity(int id) { entity(id).stopMoving(); }
+
+    // ---- AI(길찾기) ----
+
+    /** 한 틱에 할 수 있는 길찾기 횟수(엔티티가 많아도 한 틱이 길어지지 않게). 넘으면 다음 틱에 다시 시도한다. */
+    public static final int MAX_AI_SEARCHES_PER_TICK = 8;
+    private int aiSearches;                                           // advance()(synchronized) 안에서만 만진다
+
+    /** 이번 틱에 길찾기를 한 번 더 해도 되는지(되면 횟수를 센다). */
+    boolean claimAiSearch() {
+        if (aiSearches >= MAX_AI_SEARCHES_PER_TICK) return false;
+        aiSearches++;
+        return true;
+    }
+
+    /**
+     * 엔티티가 (x,y,z) 칸까지 <b>길을 찾아</b> 걸어가게 한다(물리를 켠다). 초당 {@code blocksPerSecond} 블록. 길이 없으면 false 를 돌려주고 움직이지 않는다.
+     */
+    public boolean pathEntityTo(int id, double x, double y, double z, double blocksPerSecond) {
+        if (!(blocksPerSecond > 0) || blocksPerSecond > 40) throw new IllegalArgumentException("걷는 속도는 0 보다 크고 40 이하여야 합니다");
+        McvEntity e = entity(id);
+        return e.pathTo(this, x, y, z, blocksPerSecond / Math.max(1f, tickRate));
+    }
 
     public void jumpEntity(int id) { entity(id).jump(); }
 
@@ -369,7 +408,6 @@ public final class McvWorld {
 
     public void rotateEntity(int id, float yaw, float pitch) {
         entity(id).setRotation(yaw, pitch);
-        log(new Change.EntityRotate(id, yaw, pitch));
     }
 
     public void setEntityField(int id, String name, Object value) {
@@ -378,7 +416,6 @@ public final class McvWorld {
             throw new IllegalArgumentException("'" + name + "' 은(는) 필드로 바꿀 수 없습니다(setPosition/setRotation 사용)");
         }
         e.setField(name, value);
-        log(new Change.EntityField(id, name, value));
     }
 
     /**
@@ -404,7 +441,6 @@ public final class McvWorld {
     public void removeEntity(int id) {
         entity(id);
         entities.remove(id);
-        log(new Change.EntityRemove(id));
     }
 
     // ---- 보기 영역 / 틱 ----
@@ -413,10 +449,13 @@ public final class McvWorld {
         int[] a = {Math.min(minX, maxX), Math.min(minY, maxY), Math.min(minZ, maxZ),
                 Math.max(minX, maxX), Math.max(minY, maxY), Math.max(minZ, maxZ)};
         this.viewArea = a;
-        log(new Change.ViewArea(a[0], a[1], a[2], a[3], a[4], a[5]));
+        blockRevision.incrementAndGet();
     }
 
-    public void clearViewArea() { this.viewArea = null; }
+    public void clearViewArea() {
+        this.viewArea = null;
+        blockRevision.incrementAndGet();
+    }
 
     /** 초당 틱 수. 0 이면 멈춤. */
     public void setTickRate(float ticksPerSecond) {
@@ -424,32 +463,5 @@ public final class McvWorld {
             throw new IllegalArgumentException("틱 속도는 0~" + (int) MAX_TICK_RATE + " 이어야 합니다");
         }
         this.tickRate = ticksPerSecond;
-        log(new Change.TickRate(ticksPerSecond));
-    }
-
-    // ---- 저널 ----
-
-    private void log(Change c) {
-        if (journalSize.get() >= MAX_JOURNAL) {
-            journal.clear();
-            journalSize.set(0);
-            resync = true;
-            return;
-        }
-        journal.add(c);
-        journalSize.incrementAndGet();
-    }
-
-    /** 렌더 스레드가 쌓인 변경을 가져간다. {@code resync} 가 참이면 변경 목록 대신 스냅샷으로 전부 다시 만들어야 한다. */
-    public Drained drain() {
-        boolean r = resync;
-        resync = false;
-        List<Change> out = new ArrayList<>();
-        Change c;
-        while ((c = journal.poll()) != null) {
-            out.add(c);
-            journalSize.decrementAndGet();
-        }
-        return new Drained(out, r);
     }
 }

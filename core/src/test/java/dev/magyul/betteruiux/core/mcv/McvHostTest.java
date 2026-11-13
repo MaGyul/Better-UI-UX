@@ -46,15 +46,24 @@ class McvHostTest {
     }
 
     @Test
-    void fillAndJournalDrain() {
+    void fillAndBlockRevision() {
         McvHost h = new McvHost();
         int w = world(h, 4, 4, 4);
         Map<String, Object> r = call(h, "{\"cmd\":\"fill\",\"world\":" + w + ",\"x1\":0,\"y1\":0,\"z1\":0,\"x2\":3,\"y2\":0,\"z2\":3,\"block\":\"white_concrete\"}");
         assertEquals(16.0, r.get("value"));
-        McvWorld.Drained d = h.world(w).drain();
-        assertEquals(16, d.changes().size());
-        assertFalse(d.resync());
-        assertEquals(0, h.world(w).drain().changes().size(), "한 번 비우면 비어 있다");
+        long rev = h.world(w).blockRevision();
+        assertTrue(rev >= 16, "블록이 바뀔 때마다 번호가 늘어난다(렌더러가 캐시를 다시 만든다)");
+        call(h, "{\"cmd\":\"fill\",\"world\":" + w + ",\"x1\":0,\"y1\":0,\"z1\":0,\"x2\":3,\"y2\":0,\"z2\":3,\"block\":\"white_concrete\"}");
+        assertEquals(rev, h.world(w).blockRevision(), "같은 블록을 다시 놓으면 바뀐 것이 없다");
+        call(h, "{\"cmd\":\"setViewArea\",\"world\":" + w + ",\"x1\":0,\"y1\":0,\"z1\":0,\"x2\":1,\"y2\":1,\"z2\":1}");
+        assertTrue(h.world(w).blockRevision() > rev, "보기 영역이 바뀌어도 다시 만든다");
+        int[] seen = {0};
+        h.world(w).forEachBlock((x, y, z, b) -> {
+            assertEquals(0, y);
+            assertEquals("minecraft:white_concrete", b.id());
+            seen[0]++;
+        });
+        assertEquals(16, seen[0]);
     }
 
     @Test

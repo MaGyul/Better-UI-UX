@@ -28,6 +28,7 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -50,9 +51,117 @@ import net.minecraft.world.level.block.state.properties.Property;
  * <p>카메라는 PoseStack 변환으로 표현된다(바닐라 PiP 의 투영은 정사영). 그래서 지금은 등각(ortho) 시점만 지원한다.
  */
 public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderState> {
-    /** 블록 하나(상태 문자열)를 그릴 때 필요한 것들. 리소스가 다시 불러와지면 버린다. */
-    private record Resolved(List<BlockStateModelPart> parts, boolean translucent, boolean solid, int[] tints, BlockState state,
-                            List<net.minecraft.client.color.block.BlockTintSource> tintSources) { }
+    /**
+     * 블록 하나(상태 문자열)를 그릴 때 필요한 것들. 리소스가 다시 불러와지면 버린다.
+     * {@code faceMask} 는 면에 붙은(이웃에 가려질 수 있는) 사각형이 있는 방향, {@code hasUnculled} 는 어느 면에도 안 붙은 사각형이 있는지,
+     * {@code byMask} 는 "보이는 면" 조합마다 만들어 둔 가려진 면을 뺀 모델 부위다.
+     */
+    private record Resolved(List<BlockStateModelPart> parts, boolean translucent, int[] tints, BlockState state,
+                            List<net.minecraft.client.color.block.BlockTintSource> tintSources, int faceMask, boolean hasUnculled,
+                            List<BlockStateModelPart>[] byMask) {
+        /** 보이는 면({@code visible}, 방향 순번의 비트)만 남긴 모델 부위. 가려진 면이 없으면 원래 부위 그대로. */
+        List<BlockStateModelPart> culled(int visible) {
+            if ((faceMask & ~visible) == 0) return parts;
+            List<BlockStateModelPart> c = byMask[visible];
+            if (c == null) {
+                c = new ArrayList<>(parts.size());
+                for (BlockStateModelPart p : parts) c.add(new CulledPart(p, visible));
+                byMask[visible] = c;
+            }
+            return c;
+        }
+    }
+
+    /** 가려진 면의 사각형을 내놓지 않는 모델 부위(바닐라 청크 메시가 하는 면 컬링과 같다). */
+    private record CulledPart(BlockStateModelPart part, int visible) implements BlockStateModelPart {
+        @Override
+        public List<net.minecraft.client.resources.model.geometry.BakedQuad> getQuads(Direction direction) {
+            return direction == null || (visible & 1 << direction.ordinal()) != 0 ? part.getQuads(direction) : List.of();
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public boolean useAmbientOcclusion() { return part.useAmbientOcclusion(); }
+
+        @Override
+        public net.minecraft.client.resources.model.sprite.Material.Baked particleMaterial() { return part.particleMaterial(); }
+
+        @Override
+        public int materialFlags() { return part.materialFlags(); }
+    }
+
+    /** 그릴 블록 한 칸(메시 캐시의 항목). {@code parts} 가 null 이면 모델은 안 그린다(유체·블록 엔티티만). */
+    private static final class Entry {
+        final int x, y, z;
+        final Resolved r;
+        final McvBlock block;
+        final List<BlockStateModelPart> parts;
+        final boolean fluid, blockEntity;
+        int[] tints;                                                  // 바이옴 색조(처음 그릴 때 계산해 둔다)
+
+        Entry(int x, int y, int z, Resolved r, McvBlock block, List<BlockStateModelPart> parts, boolean fluid, boolean blockEntity) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.r = r;
+            this.block = block;
+            this.parts = parts;
+            this.fluid = fluid;
+            this.blockEntity = blockEntity;
+        }
+    }
+
+    /**
+     * 월드 하나의 "그릴 목록". 블록·보기 영역·바이옴이 바뀌었을 때({@link McvWorld#blockRevision})만 다시 만든다:
+     * 매 프레임 월드 전체를 복사하고 블록마다 상태를 찾고 이웃을 확인하던 일을 바뀔 때 한 번으로 줄인다.
+     */
+    private static final class Mesh {
+        long revision = -1;
+        BlockStateModelSet models;
+        Object tintsFor;                                              // tints 를 계산한 바이옴 레지스트리(바뀌면 다시 계산)
+        Entry[] entries = new Entry[0];
+    }
+
+    private static final Direction[] DIRECTIONS = Direction.values();
+    private final Map<McvWorld, Mesh> meshes = new java.util.WeakHashMap<>();
+
+    private Mesh mesh(McvWorld w, BlockStateModelSet models) {
+        Mesh m = meshes.computeIfAbsent(w, k -> new Mesh());
+        long revision = w.blockRevision();                           // 훑기 전에 읽는다: 훑는 동안 바뀌면 다음 프레임에 다시 만든다
+        if (m.revision == revision && m.models == models) return m;
+        List<Entry> out = new ArrayList<>();
+        w.forEachBlock((x, y, z, b) -> {
+            if (!w.inView(x + 0.5, y + 0.5, z + 0.5)) return;
+            Resolved r = resolve(models, b);
+            if (r == null) return;
+            List<BlockStateModelPart> parts = null;
+            if (!r.parts().isEmpty()) {
+                int visible = visibleFaces(w, models, r, x, y, z);
+                if (r.hasUnculled() || (r.faceMask() & visible) != 0) parts = r.culled(visible);   // 모든 면이 가려진 블록은 통째로 건너뛴다
+            }
+            boolean fluid = !r.state().getFluidState().isEmpty(), blockEntity = r.state().getBlock() instanceof net.minecraft.world.level.block.EntityBlock;
+            if (parts != null || fluid || blockEntity) out.add(new Entry(x, y, z, r, b, parts, fluid, blockEntity));
+        });
+        m.entries = out.toArray(new Entry[0]);
+        m.revision = revision;
+        m.models = models;
+        m.tintsFor = null;
+        return m;
+    }
+
+    /** 이웃에 가려지지 않은 면(방향 순번의 비트). 판단은 바닐라 {@code Block.shouldRenderFace}(유리끼리 맞닿은 면, 반블록 등 포함). */
+    private int visibleFaces(McvWorld w, BlockStateModelSet models, Resolved r, int x, int y, int z) {
+        int visible = 0;
+        for (Direction d : DIRECTIONS) {
+            int bit = 1 << d.ordinal();
+            if ((r.faceMask() & bit) == 0) continue;
+            int nx = x + d.getStepX(), ny = y + d.getStepY(), nz = z + d.getStepZ();
+            McvBlock n = w.getBlock(nx, ny, nz);                      // 월드 밖은 공기
+            Resolved nr = n.isAir() || !w.inView(nx + 0.5, ny + 0.5, nz + 0.5) ? null : resolve(models, n);   // 보기 영역 밖 이웃은 안 그려지므로 가리지 않는다
+            if (nr == null || Block.shouldRenderFace(r.state(), nr.state(), d)) visible |= bit;
+        }
+        return visible;
+    }
 
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     private final McViewerEntities entities = new McViewerEntities();
@@ -76,6 +185,8 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
         BlockStateModelSet models = mc.getModelManager().getBlockStateModelSet();
         if (models != cachedFor) {
             cache.clear();
+            lastBlock = null;
+            lastResolved = null;
             cachedFor = models;
         }
         McvWorld w = s.world();
@@ -95,23 +206,29 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
             billboard = new Quaternionf().rotateY((float) Math.toRadians(-s.yaw())).rotateX((float) Math.toRadians(s.pitch())).rotateY((float) Math.PI);
         }
 
-        Map<Long, McvBlock> blocks = w.blockSnapshot();
+        Mesh mesh = mesh(w, models);
         McViewerTintGetter tintGetter = tintGetter(w);                              // 바이옴 틴트와 유체(이웃 블록을 읽는다)가 쓴다. 가상 레벨이 준비 중이면 null
+        if (tintGetter != null && mesh.tintsFor != biomeRegistryFor) {              // 레지스트리가 바뀌었으면(레벨 전환) 색조를 다시 계산한다
+            for (Entry e : mesh.entries) e.tints = null;
+            mesh.tintsFor = biomeRegistryFor;
+        }
         boolean beReady = blockEntities.begin(w, billboard);
-        for (Map.Entry<Long, McvBlock> e : blocks.entrySet()) {
-            int[] p = McvWorld.unkey(e.getKey());
-            if (!w.inView(p[0] + 0.5, p[1] + 0.5, p[2] + 0.5)) continue;
-            Resolved r = resolve(models, e.getValue());
-            if (r == null) continue;
-            if (!r.parts().isEmpty() && !(r.solid() && enclosed(w, blocks, p[0], p[1], p[2], models))) {   // 사방이 막힌 블록은 보이지 않는다
+        for (Entry e : mesh.entries) {
+            Resolved r = e.r;
+            if (e.parts != null) {
+                int[] tints = e.tints;
+                if (tints == null) {
+                    tints = biomeTints(r, tintGetter, w, e.x, e.y, e.z);
+                    if (tintGetter != null) e.tints = tints;                         // 준비 전(기본 색)에는 담아 두지 않는다
+                }
                 stack.pushPose();
-                stack.translate(p[0], p[1], p[2]);
+                stack.translate(e.x, e.y, e.z);
                 collector.submitBlockModel(stack, r.translucent() ? Sheets.translucentBlockItemSheet() : Sheets.cutoutBlockItemSheet(),
-                        r.parts(), biomeTints(r, tintGetter, w, p[0], p[1], p[2]), LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
+                        e.parts, tints, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
                 stack.popPose();
             }
-            if (tintGetter != null && !r.state().getFluidState().isEmpty()) submitFluid(collector, stack, tintGetter, r.state(), p[0], p[1], p[2]);   // 물·용암(·물에 잠긴 블록의 물)
-            if (beReady) blockEntities.render(w, r.state(), e.getValue(), p[0], p[1], p[2], stack, collector);   // 상자·표지판 같은 블록 엔티티
+            if (tintGetter != null && e.fluid) submitFluid(collector, stack, tintGetter, r.state(), e.x, e.y, e.z);   // 물·용암(·물에 잠긴 블록의 물)
+            if (beReady && e.blockEntity) blockEntities.render(w, r.state(), e.block, e.x, e.y, e.z, stack, collector);   // 상자·표지판 같은 블록 엔티티
         }
         if (beReady) blockEntities.end();
         entities.render(w, billboard, stack, collector);
@@ -162,22 +279,19 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
         };
     }
 
-    private boolean enclosed(McvWorld w, Map<Long, McvBlock> blocks, int x, int y, int z, BlockStateModelSet models) {
-        int[][] d = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-        for (int[] o : d) {
-            int nx = x + o[0], ny = y + o[1], nz = z + o[2];
-            McvBlock n = nx < 0 || ny < 0 || nz < 0 || nx >= w.sizeX() || ny >= w.sizeY() || nz >= w.sizeZ() ? null : blocks.get(McvWorld.key(nx, ny, nz));
-            if (n == null) return false;
-            Resolved nr = resolve(models, n);
-            if (nr == null || !nr.solid()) return false;
-        }
-        return true;
-    }
+    private McvBlock lastBlock;                                       // fill 처럼 같은 블록 객체가 이어질 때 문자열을 다시 만들지 않는다
+    private Resolved lastResolved;
 
+    @SuppressWarnings("unchecked")
     private Resolved resolve(BlockStateModelSet models, McvBlock b) {
+        if (b == lastBlock) return lastResolved;
         String key = b.stateString();
         Resolved cached = cache.get(key);
-        if (cached != null || cache.containsKey(key)) return cached;
+        if (cached != null || cache.containsKey(key)) {
+            lastBlock = b;
+            lastResolved = cached;
+            return cached;
+        }
         Resolved r = null;
         BlockState state = toState(b);
         if (state != null && !state.isAir()) {
@@ -185,11 +299,18 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
             List<BlockStateModelPart> parts = new ArrayList<>();
             // 모델이 없는 블록(물·용암 같은 유체 블록은 렌더 모양이 INVISIBLE)은 "없는 모델(보라색 격자)"을 그리지 않는다. 유체는 따로 그린다.
             if (state.getRenderShape() != net.minecraft.world.level.block.RenderShape.INVISIBLE) model.collectParts(RandomSource.create(42L), parts);
+            int faceMask = 0;
+            boolean hasUnculled = false;
+            for (BlockStateModelPart part : parts) {
+                for (Direction d : DIRECTIONS) if (!part.getQuads(d).isEmpty()) faceMask |= 1 << d.ordinal();
+                hasUnculled |= !part.getQuads(null).isEmpty();
+            }
             r = new Resolved(parts, model.hasMaterialFlag(net.minecraft.client.resources.model.geometry.BakedQuad.FLAG_TRANSLUCENT),
-                    state.isSolidRender(), tints(state), state,
-                    Minecraft.getInstance().getBlockColors().getTintSources(state));
+                    tints(state), state, Minecraft.getInstance().getBlockColors().getTintSources(state), faceMask, hasUnculled, new List[64]);
         }
         cache.put(key, r);
+        lastBlock = b;
+        lastResolved = r;
         return r;
     }
 

@@ -79,6 +79,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   moveTo: function (x, y, z, ticks) { return call('moveTo', [x, y, z, ticks == null ? 0 : ticks]); },
                   walkTo: function (x, y, z, blocksPerSecond) { return call('walkTo', [x, y, z, blocksPerSecond == null ? 2 : blocksPerSecond]); },
                   setVelocity: function (x, y, z) { return call('setVelocity', [x, y, z]); },
+                  pathTo: function (x, y, z, blocksPerSecond) { return call('pathTo', blocksPerSecond == null ? [x, y, z] : [x, y, z, blocksPerSecond]); },
                   stop: function () { return call('stop', []); },
                   jump: function () { return call('jump', []); },
                   lookAt: function (x, y, z) { return call('lookAt', [x, y, z]); },
@@ -126,6 +127,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                     if (d === undefined) throw new Error('방향은 down up north south west east 중 하나입니다: ' + dir);
                     H({cmd: 'blockEvent', world: w, x: x, y: y, z: z, id: 1, param: d});
                   },
+                  setFluidFlow: function (on) { H({cmd: 'setFluidFlow', world: w, on: on !== false}); },
                   setMuted: function (muted) { H({cmd: 'setMuted', world: w, muted: muted !== false}); },
                   setBiome: function (biome) { H({cmd: 'setBiome', world: w, biome: biome == null ? null : String(biome)}); },
                   fillBiome: function (x1, y1, z1, x2, y2, z2, biome) { H({cmd: 'fillBiome', world: w, x1: x1, y1: y1, z1: z1, x2: x2, y2: y2, z2: z2, biome: String(biome)}); },

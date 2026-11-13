@@ -5,10 +5,12 @@ import java.util.List;
 
 /**
  * 엔티티의 중력과 블록 충돌(바닐라 {@code Entity.move} 와 같은 순서: 세로 → 가로, 계단 오르기 0.6).
- * 월드 블록에서 충돌 상자를 모아 축마다 잘라 낸다. 유체 부력·밀기·넉백은 없다.
+ * 월드 블록에서 충돌 상자를 모아 축마다 잘라 낸다. 물·용암 안에서는 느리게 가라앉고, 헤엄(기본)이면 떠오른다. 밀기·넉백은 없다.
  */
 final class McvPhysics {
     static final double GRAVITY = 0.08, DRAG = 0.98, STEP_HEIGHT = 0.6, JUMP = 0.42, FLOOR = -64;
+    /** 유체 안: 세로 속도 감쇠(물 0.8, 용암 0.5), 중력(물 1/16, 용암 1/4), 헤엄칠 때 틱마다 위로 붙는 속도, 이 깊이보다 잠기면 떠오른다. */
+    static final double WATER_DRAG = 0.8, LAVA_DRAG = 0.5, SWIM_UP = 0.04, SWIM_DEPTH = 0.4;
     private static final double EPS = 1e-7;
 
     private McvPhysics() {}
@@ -75,7 +77,7 @@ final class McvPhysics {
             for (int by = (int) Math.floor(minY); by <= (int) Math.floor(maxY); by++) {
                 for (int bz = (int) Math.floor(minZ); bz <= (int) Math.floor(maxZ); bz++) {
                     McvBlock block = w.getBlock(bx, by, bz);
-                    if (block.isAir()) continue;
+                    if (block.isAir() || McvFluids.isFluid(block)) continue;
                     double[][] local = shapes == null ? FULL : shapes.boxes(block);
                     for (double[] s : local) out.add(new Box(bx + s[0], by + s[1], bz + s[2], bx + s[3], by + s[4], bz + s[5]));
                 }
@@ -106,6 +108,23 @@ final class McvPhysics {
                 m.hitY = true;                                              // 계단 위에 서 있다
             }
         }
-        e.applyPhysics(m.x, m.y, m.z, m.hitY && vy <= 0, m.hitY);
+        e.applyPhysics(m.x, m.y, m.z, m.hitY && vy <= 0, m.hitY, fluidDepth(w, m.x, m.y, m.z), lavaAt(w, m.x, m.y, m.z));
+    }
+
+    /** 발밑(x,y,z)에서 유체 표면까지의 깊이(잠긴 높이). 유체 밖이면 0. */
+    static double fluidDepth(McvWorld w, double x, double y, double z) {
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z), by = (int) Math.floor(y);
+        double top = y;
+        for (int i = 0; i < 64; i++, by++) {
+            double h = McvFluids.surface(w, bx, by, bz);
+            if (h <= 0 || by + h <= y) break;
+            top = by + h;
+            if (h < 1.0) break;
+        }
+        return top - y;
+    }
+
+    private static boolean lavaAt(McvWorld w, double x, double y, double z) {
+        return w.getBlock((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)).id().equals("minecraft:lava");
     }
 }

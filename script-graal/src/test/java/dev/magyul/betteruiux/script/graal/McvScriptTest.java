@@ -298,6 +298,36 @@ class McvScriptTest {
     }
 
     @Test
+    void fluidFlowPathToAndAiAreExposedToScripts() throws Exception {
+        rt.load("t.uijs", """
+                var w, cow, wanderer;
+                function go() {
+                  w = mcv.createWorld(12, 4, 12);
+                  w.fill(0, 0, 0, 11, 0, 11, 'stone');
+                  w.fill(6, 1, 0, 6, 2, 9, 'stone');                 // 벽(z=10,11 만 뚫림)
+                  w.setBlock(2, 1, 2, 'water');
+                  w.setFluidFlow(true);
+                  cow = w.spawnEntity(3.5, 1, 6.5, 'cow');
+                  ui.log('found:' + cow.pathTo(9.5, 1, 6.5, 6) + ' blocked:' + cow.pathTo(6.5, 1, 5.5) + ' nav:' + cow.navigating);
+                  wanderer = w.spawnEntity(9.5, 1, 2.5, 'pig');
+                  wanderer.aiSeed = 5;
+                  wanderer.ai = true;
+                }
+                function after() {
+                  ui.log('at:' + Math.round(cow.x * 2) / 2 + ',' + Math.round(cow.z * 2) / 2 + ' nav:' + cow.navigating
+                      + ' water:' + w.getBlock(3, 1, 2).block + ' ai:' + wanderer.ai);
+                }
+                """);
+        String out = call("go");
+        assertTrue(out.contains("found:true blocked:false nav:true"), out);
+        var w = host.world(1);
+        w.advance(0, 100);
+        for (int i = 1; i <= 400; i++) w.advance(i * 50_000_000L, 100);
+        out = call("after");
+        assertTrue(out.contains("at:9.5,6.5 nav:false water:minecraft:water[level=1] ai:true"), out);
+    }
+
+    @Test
     void tickMessageCallsOnTick() throws Exception {
         rt.load("t.uijs", "function onTick(n, w) { ui.log('tick ' + n + ' world ' + w); }");
         assertTrue(rt.call("{\"type\":\"tick\",\"tick\":7,\"world\":2}").contains("tick 7 world 2"));

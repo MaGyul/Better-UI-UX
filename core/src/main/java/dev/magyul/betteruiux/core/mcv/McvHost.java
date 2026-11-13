@@ -223,6 +223,10 @@ public final class McvHost {
                 return loadStructure(w, str(r, "name"), r.get("x") == null ? 0 : integer(r, "x"),
                         r.get("y") == null ? 0 : integer(r, "y"), r.get("z") == null ? 0 : integer(r, "z"));
             }
+            case "setFluidFlow" -> {
+                w.setFluidFlow(!Boolean.FALSE.equals(r.get("on")));
+                return null;
+            }
             case "setMuted" -> {
                 w.setMuted(!Boolean.FALSE.equals(r.get("muted")));
                 return null;
@@ -365,6 +369,10 @@ public final class McvHost {
             case "setVelocity" -> {
                 need(a, 3);
                 w.setEntityVelocity(id, toDouble(a.get(0)), toDouble(a.get(1)), toDouble(a.get(2)));
+            }
+            case "pathTo" -> {
+                need(a, 3);
+                return w.pathEntityTo(id, toDouble(a.get(0)), toDouble(a.get(1)), toDouble(a.get(2)), a.size() > 3 ? toDouble(a.get(3)) : McvAi.DEFAULT_SPEED);
             }
             case "stop" -> w.stopEntity(id);
             case "jump" -> w.jumpEntity(id);
