@@ -48,6 +48,8 @@ public final class LayoutBox {
      * {@code paintStamp} 가 페인터의 이번 프레임 값과 같을 때만 유효하다. 가림(occlusion) 판정에 쓴다.
      */
     public int paintSeq, paintEndSeq, paintStamp;
+    /** 페인터가 이 상자에 붙여 두는 계산 결과(글자 줄 나누기 등). 페인터만 읽고 쓴다. */
+    public Object paintCache;
 
     LayoutBox(UiNode node) { this.node = node; }
 
@@ -139,6 +141,21 @@ public final class LayoutBox {
     /** 문서 전체의 상태({@code st})를 반영한 그리기용 스타일. 맞은 규칙 조합별로 결과를 캐시한다. */
     public StyleMap effective(Selector.DynState st) {
         if (dynRules.isEmpty()) return style;
+        long version = st.stateVersion();
+        if (version >= 0 && version == effVersion && st == effState && style == effBase) return effResult;   // 상태가 그대로면 선택자를 다시 맞추지 않는다
+        StyleMap r = match(st);
+        effVersion = version;
+        effState = st;
+        effBase = style;
+        effResult = r;
+        return r;
+    }
+
+    private long effVersion = -1;
+    private Selector.DynState effState;
+    private StyleMap effBase, effResult;
+
+    private StyleMap match(Selector.DynState st) {
         int n = dynRules.size();
         long mask = 0;
         boolean[] hit = new boolean[n];

@@ -177,6 +177,13 @@ final class BoxPainter {
 
         Gradient(boolean vertical, int[] colors, float[] pos, boolean radial, boolean conic) { this(vertical, colors, pos, radial, conic, null); }
 
+        /** 모든 정지점이 완전히 불투명한가(그러면 어느 방식으로 그려도 칠한 자리는 전부 불투명하다). */
+        boolean opaque() {
+            for (int c : colors) if ((c >>> 24) != 0xFF) return false;
+            if (ext != null) for (int c : ext.rawColors()) if ((c >>> 24) != 0xFF) return false;
+            return colors.length > 0;
+        }
+
         /** 셰이더 모드: 0 위→아래, 1 왼쪽→오른쪽, 2 방사형, 3 원뿔. */
         int mode() { return conic ? 3 : radial ? 2 : vertical ? 0 : 1; }
 
@@ -750,8 +757,13 @@ final class BoxPainter {
         int[] r = new int[4];
         String v = s.get("border-radius");
         if (v != null) {
-            int slash = v.indexOf('/');
-            List<String> t = CssMath.tokens(slash >= 0 ? v.substring(0, slash) : v);
+            List<String> t = RADIUS_TOKENS.get(v);
+            if (t == null) {
+                int slash = v.indexOf('/');
+                t = List.copyOf(CssMath.tokens(slash >= 0 ? v.substring(0, slash) : v));
+                if (RADIUS_TOKENS.size() >= MEMO_MAX) RADIUS_TOKENS.clear();
+                RADIUS_TOKENS.put(v, t);
+            }
             if (!t.isEmpty() && t.size() <= 4) {
                 int[] a = new int[t.size()];
                 for (int i = 0; i < a.length; i++) a[i] = radius(t.get(i), w, h);
@@ -774,13 +786,28 @@ final class BoxPainter {
         return new Radii(r[0], r[1], r[2], r[3]);
     }
 
+    private static final java.util.Map<String, List<String>> RADIUS_TOKENS = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 반지름 토큰 → {값, 퍼센트면 1}. */
+    private static final java.util.Map<String, float[]> RADIUS_VALUES = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static int radius(String tok, int w, int h) {
+        float[] hit = RADIUS_VALUES.get(tok);
+        if (hit == null) {
+            hit = radiusValue(tok);
+            if (RADIUS_VALUES.size() >= MEMO_MAX) RADIUS_VALUES.clear();
+            RADIUS_VALUES.put(tok, hit);
+        }
+        return Math.max(0, Math.round(hit[1] != 0 ? hit[0] / 100f * Math.min(w, h) : hit[0]));
+    }
+
+    private static float[] radiusValue(String tok) {
         String t = tok.trim().toLowerCase(Locale.ROOT);
         try {
-            if (t.endsWith("%")) return Math.max(0, Math.round(Float.parseFloat(t.substring(0, t.length() - 1)) / 100f * Math.min(w, h)));
-            return Math.max(0, Math.round(Float.parseFloat(t.endsWith("px") ? t.substring(0, t.length() - 2) : t)));
+            if (t.endsWith("%")) return new float[] {Float.parseFloat(t.substring(0, t.length() - 1)), 1};
+            return new float[] {Float.parseFloat(t.endsWith("px") ? t.substring(0, t.length() - 2) : t), 0};
         } catch (NumberFormatException e) {
-            return 0;
+            return new float[] {0, 0};
         }
     }
+
 }

@@ -50,6 +50,12 @@ public final class Selector {
 
         /** 자신이나 자손이 포커스를 가졌는지(기본: 자신만). */
         default boolean focusWithin(UiNode n) { return focused(n); }
+
+        /**
+         * 상태(호버/눌림/포커스 대상)가 바뀔 때마다 달라지는 번호. 같은 번호면 모든 요소의 상태가 그대로라는 뜻이라, 상태 규칙을 맞춰 본
+         * 결과를 다시 쓸 수 있다. 음수(기본)면 "알 수 없음" → 매번 다시 맞춘다.
+         */
+        default long stateVersion() { return -1; }
     }
 
     private static boolean dynTest(String name, UiNode n, DynState st) {

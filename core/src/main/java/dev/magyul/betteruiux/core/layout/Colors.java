@@ -71,6 +71,22 @@ public final class Colors {
 
     public static int parse(String s, int fallback) {
         if (s == null) return fallback;
+        Object hit = MEMO.get(s);
+        if (hit == null) {
+            final int sentinel = 0x7E57ED01;
+            int a = parseText(s, sentinel);
+            hit = a != sentinel || parseText(s, ~sentinel) == sentinel ? (Object) a : INVALID;   // 두 번 다 예비값이 돌아오면 색이 아니다
+            if (MEMO.size() >= 2048) MEMO.clear();           // 애니메이션 중간색처럼 매번 다른 글자가 들어와도 끝없이 늘지 않게
+            MEMO.put(s, hit);
+        }
+        return hit == INVALID ? fallback : (Integer) hit;
+    }
+
+    /** 같은 색 글자를 프레임마다(상자마다 여러 번) 다시 해석하지 않게 결과를 기억한다. */
+    private static final Map<String, Object> MEMO = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Object INVALID = new Object();
+
+    private static int parseText(String s, int fallback) {
         s = s.trim().toLowerCase(Locale.ROOT);
         Integer named = NAMED.get(s);
         if (named != null) return named;
@@ -92,7 +108,18 @@ public final class Colors {
     }
 
     /** 0xAARRGGBB → 항상 {@code #RRGGBBAA}. */
-    public static String toCssFull(int argb) { return String.format("#%06X%02X", argb & 0xFFFFFF, argb >>> 24); }
+    public static String toCssFull(int argb) {
+        char[] c = new char[9];                          // 색 애니메이션이 프레임마다 부르므로 String.format 을 쓰지 않는다
+        c[0] = '#';
+        int v = (argb << 8) | (argb >>> 24);             // RRGGBBAA
+        for (int i = 8; i >= 1; i--) {
+            c[i] = HEX[v & 0xF];
+            v >>>= 4;
+        }
+        return new String(c);
+    }
+
+    private static final char[] HEX = "0123456789ABCDEF".toCharArray();
 
     private static int parseHex(String h, int fallback) {
         return switch (h.length()) {

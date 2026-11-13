@@ -97,11 +97,25 @@ public final class Interpolator {
     }
 
     private static Double number(String s) {
+        if (!looksNumeric(s)) return null;               // 여러 값(box-shadow 등)이나 이름 값에서 예외를 던지지 않게 먼저 걸러 낸다
         try {
             return Double.parseDouble(s.trim().replace("px", "").replace("deg", ""));
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /** 숫자 하나(부호·소수점·지수, 뒤에 px/deg)로만 이루어졌을 법한 글자인가. 가운데 공백이나 쉼표, 괄호가 있으면 아니다. */
+    private static boolean looksNumeric(String s) {
+        String t = s.trim();
+        if (t.isEmpty()) return false;
+        char c0 = t.charAt(0);
+        if (!(c0 >= '0' && c0 <= '9') && c0 != '-' && c0 != '+' && c0 != '.') return false;
+        for (int i = 1; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == ' ' || c == ',' || c == '(' || c == '#' || c == '%') return false;
+        }
+        return true;
     }
 
     /** 숫자 + 선택적 단위({@code px % deg}). */

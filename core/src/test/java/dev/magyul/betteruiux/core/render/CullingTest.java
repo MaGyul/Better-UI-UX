@@ -375,11 +375,21 @@ class CullingTest {
 
     @Test
     void translucentOrFadedCoverHidesNothing() throws Exception {
-        for (String style : new String[] {"background: #10203080", "background: #102030; opacity: 0.9", "background: linear-gradient(#102030, #000000)"}) {
+        for (String style : new String[] {"background: #10203080", "background: #102030; opacity: 0.9", "background: linear-gradient(#102030, #00000080)"}) {
             UiDocument d = covered(style, "");
             assertEquals(40, cellTexts(paint(d, true)), style);
             assertEquals(0, d.lastPaintStats().occludedSubtrees, style);
             assertSamePixels(d);
+        }
+    }
+
+    @Test
+    void opaqueGradientCoverHidesToo() throws Exception {
+        for (String bg : new String[] {"linear-gradient(#102030, #405060)", "linear-gradient(to right, #102030, #405060, #FF0000)", "linear-gradient(45deg, #102030, #405060)",
+            "radial-gradient(#102030, #405060)", "conic-gradient(#102030, #405060)"}) {
+            UiDocument d = covered("background: " + bg, "");
+            assertEquals(0, cellTexts(paint(d, true)), bg);
+            assertSamePixels(d);                          // 근사로 그리는 경로도 상자 전체를 불투명하게 덮어야 같아진다
         }
     }
 
