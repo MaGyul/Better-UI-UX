@@ -22,6 +22,110 @@ final class Shorthands {
     private static final Set<String> BORDER_STYLES = Set.of("none", "hidden", "solid", "dashed", "dotted", "double",
             "groove", "ridge", "inset", "outset");
     private static final List<String> SIDES = List.of("top", "right", "bottom", "left");
+    private static final Set<String> BG_REPEATS = Set.of("repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round");
+    private static final Set<String> BG_BOXES = Set.of("border-box", "padding-box", "content-box");
+    private static final Set<String> BG_POSITIONS = Set.of("left", "right", "top", "bottom", "center");
+
+    /** 괄호 밖의 {@code /} 앞뒤에 공백을 넣어 따로 떨어진 토큰이 되게 한다({@code url(a/b.png)} 안의 것은 건드리지 않는다). */
+    static String spaceSlashes(String v) {
+        StringBuilder sb = new StringBuilder(v.length() + 8);
+        int depth = 0;
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c == '(') depth++;
+            else if (c == ')') depth = Math.max(0, depth - 1);
+            if (c == '/' && depth == 0) sb.append(" / ");
+            else sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    private static boolean isImage(String low) {
+        return low.equals("none") || low.startsWith("url(") || low.matches("(repeating-)?(linear|radial|conic)-gradient[(].*");
+    }
+
+    /**
+     * {@code background} 숏핸드: 쉼표로 나눈 층마다 {@code <이미지> <위치> [/ <크기>] <반복> <기준 상자> <자르는 상자>}, 마지막 층에 색.
+     * 색 하나 또는 그라디언트 하나만 쓴 예전 꼴은 그대로 둔다(false). 그 밖에는 {@code background-image/-position/-size/-repeat/-origin/-clip}
+     * 과 색({@code background})으로 나눈다. 숏핸드에 쓰지 않은 부분은 기본값으로 되돌린다.
+     */
+    private static boolean expandBackground(StyleMap m, String value) {
+        List<String> layers = Selector.splitList(value);
+        if (layers.size() == 1) {
+            List<String> t = CssMath.tokens(value.trim());
+            if (t.size() <= 1 && !value.trim().toLowerCase(Locale.ROOT).startsWith("url(")) {     // 색 하나 / 그라디언트 하나 / none
+                for (String k : new String[] {"background-image", "background-position", "background-size", "background-repeat", "background-origin", "background-clip"}) {
+                    m.entries().remove(k);
+                }
+                return false;
+            }
+        }
+        List<String> images = new ArrayList<>(), positions = new ArrayList<>(), sizes = new ArrayList<>(), repeats = new ArrayList<>();
+        String color = null, origin = null, clip = null;
+        for (String layer : layers) {
+            String image = "none", repeat = null;
+            StringBuilder pos = new StringBuilder(), size = new StringBuilder();
+            boolean inSize = false;
+            for (String tok : CssMath.tokens(spaceSlashes(layer.trim()))) {
+                String low = tok.toLowerCase(Locale.ROOT);
+                if (low.equals("/")) inSize = true;
+                else if (isImage(low)) image = tok;
+                else if (BG_REPEATS.contains(low)) {
+                    repeat = repeat == null ? low : repeat + " " + low;
+                    inSize = false;
+                } else if (BG_BOXES.contains(low)) {
+                    if (origin == null) origin = low;
+                    else clip = low;
+                    inSize = false;
+                } else if (inSize && (low.equals("auto") || low.equals("cover") || low.equals("contain") || low.matches("-?[0-9.]+(px|%)?"))) {
+                    size.append(size.length() > 0 ? " " : "").append(low);
+                } else if (BG_POSITIONS.contains(low) || low.matches("-?[0-9.]+(px|%)?")) {
+                    pos.append(pos.length() > 0 ? " " : "").append(low);
+                    inSize = false;
+                } else if (isColor(tok)) {
+                    color = tok;
+                    inSize = false;
+                } else {
+                    return false;                                  // 모르는 값: 통째로 그대로 둔다(검사에서 알려 준다)
+                }
+            }
+            images.add(image);
+            positions.add(pos.length() == 0 ? "0% 0%" : pos.toString());
+            sizes.add(size.length() == 0 ? "auto" : size.toString());
+            repeats.add(repeat == null ? "repeat" : repeat);
+        }
+        m.put("background", color == null ? "transparent" : color);
+        m.put("background-image", String.join(", ", images));
+        m.put("background-position", String.join(", ", positions));
+        m.put("background-size", String.join(", ", sizes));
+        m.put("background-repeat", String.join(", ", repeats));
+        m.put("background-origin", origin == null ? "padding-box" : origin);
+        m.put("background-clip", clip != null ? clip : origin != null ? origin : "border-box");
+        return true;
+    }
+
+    /** {@code border-image: <이미지> <자르는 선> [fill] [/ <두께> [/ <바깥으로>]] <반복>}. */
+    private static boolean expandBorderImage(StyleMap m, String value) {
+        String source = "none", repeat = null;
+        StringBuilder[] parts = {new StringBuilder(), new StringBuilder(), new StringBuilder()};   // slice / width / outset
+        int part = 0;
+        for (String tok : CssMath.tokens(spaceSlashes(value.trim()))) {
+            String low = tok.toLowerCase(Locale.ROOT);
+            if (low.equals("/")) part = Math.min(2, part + 1);
+            else if (isImage(low)) source = tok;
+            else if (Set.of("stretch", "repeat", "round", "space").contains(low)) repeat = repeat == null ? low : repeat + " " + low;
+            else if (low.equals("fill") || low.equals("auto") || low.matches("[0-9.]+(px|%)?")) parts[part].append(parts[part].length() > 0 ? " " : "").append(low);
+            else return false;
+        }
+        m.put("border-image-source", source);
+        m.put("border-image-slice", parts[0].length() == 0 ? "100%" : parts[0].toString());
+        if (parts[1].length() > 0) m.put("border-image-width", parts[1].toString());
+        else m.entries().remove("border-image-width");
+        m.put("border-image-outset", parts[2].length() == 0 ? "0" : parts[2].toString());
+        m.put("border-image-repeat", repeat == null ? "stretch" : repeat);
+        return true;
+    }
+
     private static final Set<String> DECORATION_STYLES = Set.of("solid", "double", "dotted", "dashed", "wavy");
     private static final Set<String> FONT_WEIGHTS = Set.of("bold", "bolder", "lighter");
 
@@ -81,6 +185,8 @@ final class Shorthands {
             }
             return true;
         }
+        if (key.equals("background") && !value.contains("var(") && expandBackground(m, value)) return true;
+        if (key.equals("border-image") && !value.contains("var(")) return expandBorderImage(m, value);
         if (key.equals("word-wrap")) {                                         // overflow-wrap 의 옛 이름
             m.put("overflow-wrap", value);
             return true;

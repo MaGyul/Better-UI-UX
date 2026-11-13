@@ -21,7 +21,7 @@ public final class InkBounds {
     /** 그릴 때 값이 달라지면 칠하는 영역이 달라지는 속성. */
     private static final String[] INK_KEYS = {
         "translate-x", "translate-y", "scale", "rotate", "transform", "translate", "transform-origin", "box-shadow", "outline-width",
-        "outline-offset", "outline-style", "overflow"};
+        "outline-offset", "outline-style", "overflow", "border-image-outset"};
     private static final String[] TRANSFORM_KEYS = {"translate-x", "translate-y", "scale", "rotate", "transform", "translate", "transform-origin"};
 
     /** 레이아웃이 끝난 트리 전체의 잉크 경계를 아래에서 위로 계산한다. */
@@ -103,6 +103,18 @@ public final class InkBounds {
         }
         int outlineW = "none".equalsIgnoreCase(s.get("outline-style", "")) ? 0 : Math.max(0, s.integer("outline-width", 0));
         if (outlineW > 0) grow(r, b, Math.max(0, s.integer("outline-offset", 0) + outlineW));
+        String outset = s.get("border-image-outset");
+        if (outset != null) {                                           // 이미지 테두리가 상자 밖으로 나가는 만큼(가장 큰 값으로 넉넉하게)
+            int max = 0;
+            for (String tok : dev.magyul.betteruiux.core.style.CssMath.tokens(outset)) {
+                try {
+                    max = Math.max(max, Math.round(Float.parseFloat(tok.toLowerCase().replace("px", ""))));
+                } catch (NumberFormatException e) {
+                    max = Math.max(max, 64);
+                }
+            }
+            grow(r, b, max);
+        }
         if (tag.equals("label") || tag.equals("button")) textInk(r, b, s, text, interpolator);
         return r;
     }

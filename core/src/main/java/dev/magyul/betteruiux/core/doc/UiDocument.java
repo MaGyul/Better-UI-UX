@@ -178,6 +178,7 @@ public final class UiDocument {
         this.sheets = List.copyOf(sheets);
         this.warnings = List.copyOf(warnings);
         this.painter = new UiPainter(text, this::interpolate);
+        this.painter.setTextureSizer(src -> imageSizer.apply(src));
         rebuildEngine();
     }
 
@@ -227,6 +228,17 @@ public final class UiDocument {
         layoutEngine.setImageSizer(imageSizer);
         placeDirty = true;
     }
+
+    /**
+     * 텍스처의 원래 크기를 알려 주는 함수(그리기 전용: 배경 이미지의 크기/타일, {@code object-fit}, {@code border-image}).
+     * {@link #setImageSizer} 와 달리 레이아웃에는 영향을 주지 않는다. 정하지 않으면 {@link #setImageSizer} 의 함수를 쓴다.
+     */
+    public void setTextureSizer(java.util.function.Function<String, int[]> sizer) {
+        this.textureSizer = sizer;
+        painter.setTextureSizer(sizer != null ? sizer : src -> imageSizer.apply(src));
+    }
+
+    private java.util.function.Function<String, int[]> textureSizer;
 
     /** 다음 프레임에 레이아웃을 다시 계산하게 한다(백그라운드에서 이미지가 준비되었을 때 등). 렌더 스레드에서 불러야 한다. */
     public void requestRelayout() { placeDirty = true; }
