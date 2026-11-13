@@ -110,6 +110,11 @@ public class Css3AdvancedClientGameTest implements FabricClientGameTest {
 
     /** 상자 수백 개(둥근 모서리+그림자+그라디언트)를 그리는 비용: 그리기 명령 수와 한 프레임당 시간을 기록하고 상한을 확인한다. */
     private void renderCost(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> {                                        // fps 상한(기본 120)과 수직 동기를 풀어야 화면별 차이가 fps 로 보인다
+            mc.options.framerateLimit().set(net.minecraft.client.Options.UNLIMITED_FRAMERATE_CUTOFF);
+            mc.options.enableVsync().set(false);
+        });
+        ctx.waitTicks(20);
         open(ctx, "gt_adv_widgets", false);                            // 비교 기준: 거의 아무것도 안 그리는 화면
         ctx.waitTicks(60);
         System.out.println("[PERF] baseline fps (small screen) = " + ctx.computeOnClient(mc -> mc.getFps()));
