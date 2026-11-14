@@ -70,6 +70,7 @@ public final class McvWorld {
     private volatile long publishedRevision;
     private final McvFluids fluids = new McvFluids(this);
     private volatile boolean fluidFlow;
+    private final McvContainers containers = new McvContainers(this);
     private final McvRedstone redstoneSim = new McvRedstone(this);
     private final McvBlockTicks blockTickSim = new McvBlockTicks(this);
     private volatile boolean redstone, blockTicks;
@@ -127,6 +128,10 @@ public final class McvWorld {
         if (n > maxTicks) n = Math.max(0, maxTicks);
         for (int i = 0; i < n; i++) {
             tickCount++;
+            if (!motions.isEmpty()) {                                    // 끝난 이동 애니메이션을 치운다
+                long t = tickCount;
+                motions.values().removeIf(m -> t - m.startTick() >= m.ticks());
+            }
             if (redstone) redstoneSim.tick(tickCount);                   // 레드스톤
             if (blockTicks) blockTickSim.tick(tickCount, randomTickSpeed);   // 떨어지는 블록, 무작위 틱
             if (fluidFlow) fluids.tick(tickCount);                       // 유체 흐름
@@ -239,8 +244,72 @@ public final class McvWorld {
         blockEvents.remove(k);                                         // 다른 블록이 되면 옛 블록의 이벤트 기록은 버린다
         recordChange(k);
         if (fluidFlow) fluids.blockChanged(x, y, z);
+        containers.blockChanged(x, y, z);
         if (redstone) redstoneSim.blockChanged(x, y, z);
         if (blockTicks) blockTickSim.blockChanged(x, y, z);
+    }
+
+    // ---- 블록 이동 애니메이션(떨어지는 블록, 피스톤이 미는 블록) ----
+
+    /** 블록이 옆 칸에서 옮겨 온 것을 그릴 때 쓰는 기록: 처음에는 (dx,dy,dz) 만큼 떨어진 곳(= 원래 자리)에 그리고 {@code ticks} 틱에 걸쳐 제자리로 온다. */
+    public record Motion(int dx, int dy, int dz, long startTick, int ticks) { }
+
+    private final Map<Long, Motion> motions = new ConcurrentHashMap<>();
+
+    /** (x,y,z) 로 옮겨 온 블록이 (fromDx,fromDy,fromDz) 떨어진 원래 자리에서 미끄러져 오는 것처럼 그리게 한다. */
+    void animateMove(int x, int y, int z, int fromDx, int fromDy, int fromDz, int ticks) {
+        if (motions.size() < 4096) motions.put(key(x, y, z), new Motion(fromDx, fromDy, fromDz, tickCount, Math.max(1, ticks)));
+    }
+
+    /** 움직이는 중인 블록이 하나라도 있는지(없으면 렌더러는 칸마다 찾아보지 않는다). */
+    public boolean hasMotions() { return !motions.isEmpty(); }
+
+    /** 이 칸의 블록을 지금 그릴 위치의 어긋남 {dx,dy,dz}(제자리에 왔거나 움직이는 중이 아니면 null). {@code partial} = 지금 틱의 진행도. */
+    public double[] motionOffset(long key, float partial) {
+        Motion m = motions.get(key);
+        if (m == null) return null;
+        double left = 1.0 - (tickCount - m.startTick() + partial) / m.ticks();
+        if (left <= 0) return null;
+        if (left > 1) left = 1;
+        return new double[] {m.dx() * left, m.dy() * left, m.dz() * left};
+    }
+
+    // ---- 그림자 ----
+
+    private volatile boolean shadows;
+
+    /** 태양({@link #setSun})에 가려진 면을 어둡게 그린다(블록 한 면 단위의 그림자). 태양을 정했을 때만 보인다. 기본은 꺼짐. */
+    public void setShadows(boolean on) { this.shadows = on; }
+
+    public boolean shadows() { return shadows; }
+
+    // ---- 보관함 ----
+
+    /** 보관함(상자·통·호퍼·드로퍼 ...)의 내용물({@code [아이템 id, 개수]} 묶음들)을 통째로 정한다. 보관함이 아니거나 칸 수를 넘으면 오류. */
+    public void setItems(int x, int y, int z, List<Map.Entry<String, Integer>> stacks) {
+        List<McvContainers.Stack> list = new ArrayList<>();
+        for (Map.Entry<String, Integer> s : stacks) list.add(new McvContainers.Stack(s.getKey(), s.getValue()));
+        containers.set(x, y, z, list);
+    }
+
+    /** 보관함의 내용물({아이템 id, 개수} 묶음들, 복사본). 비어 있거나 보관함이 아니면 빈 목록. */
+    public List<Map.Entry<String, Integer>> itemsAt(int x, int y, int z) {
+        List<Map.Entry<String, Integer>> out = new ArrayList<>();
+        for (McvContainers.Stack s : containers.get(x, y, z)) out.add(Map.entry(s.id(), s.count()));
+        return out;
+    }
+
+    /** 보관함에 아이템을 넣고 실제로 들어간 개수를 돌려준다(가득 차면 덜 들어간다). */
+    public int addItem(int x, int y, int z, String id, int count) { return containers.add(x, y, z, id, count); }
+
+    /** 비교기가 읽는 보관함의 세기(0~15). 보관함이 아니면 -1. */
+    public int containerSignal(int x, int y, int z) { return containers.signal(x, y, z); }
+
+    McvContainers containers() { return containers; }
+
+    /** 보관함의 내용물이 바뀌었다: 그것을 읽는 비교기가 다시 계산하게 한다. */
+    void containerChanged(int x, int y, int z) {
+        if (redstone) redstoneSim.touch(x, y, z);
     }
 
     // ---- 레드스톤 · 블록 틱 ----
@@ -363,7 +432,7 @@ public final class McvWorld {
         return s == null ? null : s.clone();
     }
 
-    private static double[] direction(double x, double y, double z) {
+    static double[] direction(double x, double y, double z) {
         double len = Math.sqrt(x * x + y * y + z * z);
         if (!Double.isFinite(len) || len < 1e-9) throw new IllegalArgumentException("방향은 0 이 아닌 유한한 벡터여야 합니다");
         return new double[] {x / len, y / len, z / len};

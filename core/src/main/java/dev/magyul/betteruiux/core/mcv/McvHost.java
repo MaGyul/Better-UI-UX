@@ -244,6 +244,30 @@ public final class McvHost {
                 double[] s = w.sun();
                 return s == null ? null : List.of(s[0], s[1], s[2]);
             }
+            case "setShadows" -> {
+                w.setShadows(!Boolean.FALSE.equals(r.get("on")));
+                return null;
+            }
+            case "setItems" -> {
+                if (!(r.get("items") instanceof List<?> list)) throw new IllegalArgumentException("items 는 배열이어야 합니다");
+                List<Map.Entry<String, Integer>> stacks = new java.util.ArrayList<>();
+                for (Object o : list) stacks.add(stack(o));
+                w.setItems(integer(r, "x"), integer(r, "y"), integer(r, "z"), stacks);
+                return null;
+            }
+            case "getItems" -> {
+                List<Object> out = new java.util.ArrayList<>();
+                for (Map.Entry<String, Integer> s : w.itemsAt(integer(r, "x"), integer(r, "y"), integer(r, "z"))) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", s.getKey());
+                    m.put("count", s.getValue());
+                    out.add(m);
+                }
+                return out;
+            }
+            case "addItem" -> {
+                return w.addItem(integer(r, "x"), integer(r, "y"), integer(r, "z"), str(r, "id"), r.get("count") == null ? 1 : integer(r, "count"));
+            }
             case "setRedstone" -> {
                 w.setRedstone(!Boolean.FALSE.equals(r.get("on")));
                 return null;
@@ -493,6 +517,15 @@ public final class McvHost {
                 need(a, 1);
                 c.setFov((float) toDouble(a.get(0)));
             }
+            case "setSun" -> {
+                need(a, 3);
+                c.setSun(toDouble(a.get(0)), toDouble(a.get(1)), toDouble(a.get(2)));
+            }
+            case "setFillLight" -> {
+                need(a, 3);
+                c.setFillLight(toDouble(a.get(0)), toDouble(a.get(1)), toDouble(a.get(2)));
+            }
+            case "clearSun" -> c.clearSun();
             case "setControls" -> {
                 need(a, 1);
                 String p = String.valueOf(a.get(0)).toLowerCase(java.util.Locale.ROOT);
@@ -537,6 +570,14 @@ public final class McvHost {
 
     private static McvBlock block(Map<String, Object> r) {
         return McvBlock.parse(r.get("block") instanceof String s ? s : null, r.get("nbt") instanceof String n ? n : null);
+    }
+
+    /** 아이템 묶음: {@code {id, count}} 또는 {@code [id, count]} 또는 글자(개수 1). */
+    private static Map.Entry<String, Integer> stack(Object o) {
+        if (o instanceof String s) return Map.entry(s, 1);
+        if (o instanceof List<?> l && !l.isEmpty() && l.get(0) instanceof String s) return Map.entry(s, l.size() > 1 ? toInt(l.get(1)) : 1);
+        if (o instanceof Map<?, ?> m && m.get("id") instanceof String s) return Map.entry(s, m.get("count") == null ? 1 : toInt(m.get("count")));
+        throw new IllegalArgumentException("아이템은 {id, count} 또는 [id, count] 입니다");
     }
 
     private static void need(List<?> a, int n) {

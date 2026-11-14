@@ -31,6 +31,35 @@ public final class McvCamera {
     /** 드래그로 카메라를 돌릴지. 스크립트가 포인터 이벤트로 드래그를 직접 다루려면 {@link Controls#BACKGROUND} 나 {@link Controls#NONE} 으로 바꾼다. */
     public void setControls(Controls c) { touched = true; this.controls = c; }
 
+    private volatile double[] sun, fillLight;                       // 이 뷰어만의 태양(없으면 월드의 태양을 쓴다)
+
+    /** 이 뷰어에서만 쓰는 태양 방향(월드 좌표, 빛이 오는 쪽). 월드의 태양({@link McvWorld#setSun})보다 우선한다. */
+    public void setSun(double x, double y, double z) {
+        touched = true;
+        this.sun = McvWorld.direction(x, y, z);
+    }
+
+    public void setFillLight(double x, double y, double z) {
+        touched = true;
+        this.fillLight = McvWorld.direction(x, y, z);
+    }
+
+    /** 이 뷰어만의 태양·보조광을 없앤다(월드의 태양으로 돌아간다). */
+    public void clearSun() {
+        this.sun = null;
+        this.fillLight = null;
+    }
+
+    public double[] sun() {
+        double[] s = sun;
+        return s == null ? null : s.clone();
+    }
+
+    public double[] fillLight() {
+        double[] s = fillLight;
+        return s == null ? null : s.clone();
+    }
+
     public boolean wheelZoom() { return wheelZoom; }
 
     /** 휠로 확대/축소할지(끄면 휠은 스크립트의 onWheel 만 받는다). */
@@ -89,6 +118,8 @@ public final class McvCamera {
         this.positioned = o.positioned;
         this.controls = o.controls;
         this.wheelZoom = o.wheelZoom;
+        this.sun = o.sun;
+        this.fillLight = o.fillLight;
         this.touched = true;
     }
 }

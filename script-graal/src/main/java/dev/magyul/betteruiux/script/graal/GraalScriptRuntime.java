@@ -66,13 +66,97 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                 function c(op) { return function () { return H({cmd: 'camera', world: w, viewer: viewerArg(sel), op: op, args: Array.prototype.slice.call(arguments)}); }; }
                 return Object.freeze({
                   setYaw: c('setYaw'), setPitch: c('setPitch'), setPosition: c('setPosition'), setZoom: c('setZoom'),
-                  setFov: c('setFov'), setProjection: c('setProjection'), setControls: c('setControls'), setWheelZoom: c('setWheelZoom'), get: c('get')
+                  setFov: c('setFov'), setProjection: c('setProjection'), setControls: c('setControls'), setWheelZoom: c('setWheelZoom'),
+                  setSun: c('setSun'), setFillLight: c('setFillLight'), clearSun: c('clearSun'), get: c('get')
                 });
               }
+              // ---- 이벤트 리스너(브라우저의 EventTarget 처럼): mcv, 월드, 엔티티가 각각 on/off 를 가진다 ----
+              var listeners = {};                                  // 범위('mcv', 'w:1', 'e:1:3') → {이벤트 이름: [함수]}
+              var MAX_LISTENERS = 256;
+              function emitter(scope) {
+                function add(type, fn) {
+                  if (typeof fn !== 'function') throw new TypeError('리스너는 함수여야 합니다');
+                  type = String(type).toLowerCase();
+                  var s = listeners[scope] || (listeners[scope] = {});
+                  var l = s[type] || (s[type] = []);
+                  for (var i = 0; i < l.length; i++) if (l[i] === fn) return;         // 같은 함수는 한 번만(브라우저와 같다)
+                  if (l.length >= MAX_LISTENERS) throw new Error('리스너가 너무 많습니다(' + MAX_LISTENERS + '): ' + type);
+                  l.push(fn);
+                }
+                function remove(type, fn) {
+                  var s = listeners[scope], l = s && s[String(type).toLowerCase()];
+                  if (!l) return;
+                  for (var i = 0; i < l.length; i++) if (l[i] === fn || l[i].__once === fn) { l.splice(i, 1); return; }
+                }
+                function removeAll(type) {
+                  if (type == null) delete listeners[scope];
+                  else if (listeners[scope]) delete listeners[scope][String(type).toLowerCase()];
+                }
+                function once(type, fn) {
+                  if (typeof fn !== 'function') throw new TypeError('리스너는 함수여야 합니다');
+                  var wrap = function (e) { remove(type, wrap); return fn.call(this, e); };
+                  wrap.__once = fn;
+                  add(type, wrap);
+                }
+                return {addEventListener: add, on: add, removeEventListener: remove, off: remove,
+                        removeAllEventListener: removeAll, removeAllEventListeners: removeAll, once: once};
+              }
+              var flow = null;                                     // 지금 전달 중인 이벤트의 상태(전파 중단, 첫 오류)
+              function fire(scope, type, e, target) {
+                var s = listeners[scope], l = s && s[type];
+                if (!l || !l.length) return;
+                l = l.slice();                                     // 리스너가 자신을 지워도 이번 전달은 끝까지 간다
+                e.currentTarget = target;
+                for (var i = 0; i < l.length && !flow.immediate; i++) {
+                  try { l[i].call(target, e); } catch (err) { if (!flow.error) flow.error = err; }
+                }
+              }
+              var worldObjects = {}, hoveredEntity = {};
+              function worldObject(w) { return worldObjects[w] || (worldObjects[w] = world(w)); }
+              /**
+               * 이벤트 하나를 전달한다: 맞은 엔티티(있으면) → 그 월드 → mcv 순서(버블링). e.stopPropagation() 으로 바깥 전달을 멈춘다.
+               * 엔티티에는 DOM 요소처럼 짧은 이름으로 간다(entityclick → click).
+               */
+              function emit(type, e) {
+                var saved = flow;
+                flow = {stopped: false, immediate: false, error: null};
+                var state = flow;
+                try {
+                  if (e.type == null) e.type = type;
+                  e.stopPropagation = function () { state.stopped = true; };
+                  e.stopImmediatePropagation = function () { state.stopped = true; state.immediate = true; };
+                  var w = e.world, wobj = typeof w === 'number' && w > 0 ? worldObject(w) : null;
+                  var id = null;
+                  if (type === 'entityclick') id = e.entity;
+                  else if (type !== 'pointerenter' && type !== 'pointerleave' && type !== 'entityhover' && e.hit && e.hit.kind === 'entity') id = e.hit.entity;
+                  var target = wobj && id != null ? entity(w, id) : wobj;
+                  e.target = target;
+                  if (wobj && type === 'entityhover') {              // 엔티티에는 들어옴/나감으로 알린다
+                    var key = w + ':' + e.viewer, before = hoveredEntity[key], now = e.entity == null ? null : e.entity;
+                    hoveredEntity[key] = now;
+                    if (before != null && before !== now) { e.type = 'pointerleave'; fire('e:' + w + ':' + before, 'pointerleave', e, entity(w, before)); }
+                    if (now != null && before !== now) { e.type = 'pointerenter'; fire('e:' + w + ':' + now, 'pointerenter', e, target = entity(w, now)); }
+                    e.type = type;
+                    e.target = now != null ? entity(w, now) : wobj;
+                  } else if (wobj && id != null) {
+                    fire('e:' + w + ':' + id, type === 'entityclick' ? 'click' : type, e, target);
+                  }
+                  if (wobj && !state.stopped) fire('w:' + w, type, e, wobj);
+                  if (!state.stopped) fire('mcv', type, e, globalThis.mcv);
+                  if (state.error) throw state.error;
+                } finally {
+                  flow = saved;
+                }
+              }
+              // 위젯이 부르는 예전 전역 함수 이름 → 이벤트 이름
+              var EVENT_NAMES = {onPointerDown: 'pointerdown', onPointerMove: 'pointermove', onPointerUp: 'pointerup', onPointerEnter: 'pointerenter',
+                                 onPointerLeave: 'pointerleave', onWheel: 'wheel', onBlockClick: 'blockclick', onBlockHover: 'blockhover',
+                                 onEntityClick: 'entityclick', onEntityHover: 'entityhover'};
               function targetId(other) { return other == null ? null : (typeof other === 'number' ? other : other.id); }
               function entity(w, id) {
                 function call(method, args) { return H({cmd: 'entityCall', world: w, entity: id, method: method, args: args}); }
                 function get(n) { return H({cmd: 'entityGet', world: w, entity: id, name: n}); }
+                var events = emitter('e:' + w + ':' + id);
                 // 엔티티에서 바로 쓰는 메서드. 이름이 여기 없으면 필드(customName 등)로 읽고 쓴다.
                 var methods = {
                   setPosition: function (x, y, z) { return call('setPosition', [x, y, z]); },
@@ -86,10 +170,12 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   stop: function () { return call('stop', []); },
                   jump: function () { return call('jump', []); },
                   lookAt: function (x, y, z) { return call('lookAt', [x, y, z]); },
-                  remove: function () { return call('remove', []); },
+                  remove: function () { delete listeners['e:' + w + ':' + id]; return call('remove', []); },
                   mergeNbt: function (snbt) { return call('mergeNbt', [String(snbt)]); },
                   getNbt: function () { return call('getNbt', []); },
                   toString: function () { return 'Entity#' + id; },
+                  addEventListener: events.addEventListener, on: events.on, removeEventListener: events.removeEventListener, off: events.off,
+                  removeAllEventListener: events.removeAllEventListener, removeAllEventListeners: events.removeAllEventListeners, once: events.once,
                   toJSON: function () { return {id: id}; }
                 };
                 return new Proxy(Object.create(null), {
@@ -117,8 +203,11 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                 });
               }
               function world(w) {
+                var events = emitter('w:' + w);
                 return Object.freeze({
                   id: w,
+                  addEventListener: events.addEventListener, on: events.on, removeEventListener: events.removeEventListener, off: events.off,
+                  removeAllEventListener: events.removeAllEventListener, removeAllEventListeners: events.removeAllEventListeners, once: events.once,
                   size: function () { return H({cmd: 'size', world: w}); },
                   setBlock: function (x, y, z, block, nbt) {
                     H({cmd: 'setBlock', world: w, x: x, y: y, z: z, block: String(block), nbt: nbt == null ? null : String(nbt)});
@@ -135,6 +224,10 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   setFillLight: function (x, y, z) { H({cmd: 'setFillLight', world: w, x: x == null ? null : x, y: y, z: z}); },
                   clearSun: function () { H({cmd: 'clearSun', world: w}); },
                   getSun: function () { return H({cmd: 'getSun', world: w}); },
+                  setShadows: function (on) { H({cmd: 'setShadows', world: w, on: on !== false}); },
+                  setItems: function (x, y, z, items) { H({cmd: 'setItems', world: w, x: x, y: y, z: z, items: items}); },
+                  getItems: function (x, y, z) { return H({cmd: 'getItems', world: w, x: x, y: y, z: z}); },
+                  addItem: function (x, y, z, id, count) { return H({cmd: 'addItem', world: w, x: x, y: y, z: z, id: String(id), count: count == null ? 1 : count}); },
                   setRedstone: function (on) { H({cmd: 'setRedstone', world: w, on: on !== false}); },
                   setBlockTicks: function (on) { H({cmd: 'setBlockTicks', world: w, on: on !== false}); },
                   setRandomTickSpeed: function (speed) { H({cmd: 'setRandomTickSpeed', world: w, speed: speed}); },
@@ -165,9 +258,12 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   setTickRate: function (rate) { H({cmd: 'setTickRate', world: w, rate: rate}); }
                 });
               }
+              var mcvEvents = emitter('mcv');
               globalThis.mcv = Object.freeze({
+                addEventListener: mcvEvents.addEventListener, on: mcvEvents.on, removeEventListener: mcvEvents.removeEventListener, off: mcvEvents.off,
+                removeAllEventListener: mcvEvents.removeAllEventListener, removeAllEventListeners: mcvEvents.removeAllEventListeners, once: mcvEvents.once,
                 createWorld: function (x, y, z, sel) {
-                  var created = world(H({cmd: 'createWorld', x: x, y: y, z: z}));
+                  var created = worldObject(H({cmd: 'createWorld', x: x, y: y, z: z}));
                   if (sel != null) created.attach(sel);                    // createWorld(x, y, z, '#view') = 만들고 바로 연결
                   return created;
                 }
@@ -179,10 +275,13 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                 if (msg.type === 'init') {
                   if (typeof globalThis.onInit === 'function') globalThis.onInit(msg.state);
                 } else if (msg.type === 'tick') {
-                  if (typeof globalThis.onTick === 'function') globalThis.onTick(msg.tick, msg.world);
+                  if (typeof globalThis.onTick === 'function') globalThis.onTick(msg.tick, msg.world);       // 예전 방식(전역 함수)도 그대로 불린다
+                  emit('tick', {type: 'tick', tick: msg.tick, world: msg.world});
                 } else if (msg.type === 'call') {
                   var f = globalThis[msg.fn];
                   if (typeof f === 'function') f(msg.event, msg.state);
+                  var name = EVENT_NAMES[msg.fn];
+                  if (name && msg.event) emit(name, msg.event);
                 }
                 var out = JSON.stringify(ops);
                 ops = [];

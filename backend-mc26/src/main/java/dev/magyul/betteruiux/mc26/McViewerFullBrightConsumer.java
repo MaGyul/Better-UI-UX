@@ -17,17 +17,27 @@ final class McViewerFullBrightConsumer implements VertexConsumer {
     private static final int FULL = 240;                             // 블록 조명 15, 하늘 조명 15 (uv2 한 칸의 최대값)
     private final VertexConsumer delegate;
     private final PoseStack.Pose pose;
+    private final float shade;                                       // 색에 곱하는 밝기(1 = 그대로). 태양을 정했을 때 유체도 함께 어두워지게 한다
 
-    McViewerFullBrightConsumer(VertexConsumer delegate, PoseStack.Pose pose) {
+    McViewerFullBrightConsumer(VertexConsumer delegate, PoseStack.Pose pose, float shade) {
         this.delegate = delegate;
         this.pose = pose;
+        this.shade = shade;
     }
 
     @Override public VertexConsumer addVertex(float x, float y, float z) { delegate.addVertex(pose, x, y, z); return this; }
 
-    @Override public VertexConsumer setColor(int r, int g, int b, int a) { delegate.setColor(r, g, b, a); return this; }
+    @Override
+    public VertexConsumer setColor(int r, int g, int b, int a) {
+        if (shade >= 1f) delegate.setColor(r, g, b, a);
+        else delegate.setColor((int) (r * shade), (int) (g * shade), (int) (b * shade), a);
+        return this;
+    }
 
-    @Override public VertexConsumer setColor(int argb) { delegate.setColor(argb); return this; }
+    @Override
+    public VertexConsumer setColor(int argb) {
+        return setColor(argb >> 16 & 0xFF, argb >> 8 & 0xFF, argb & 0xFF, argb >>> 24);
+    }
 
     @Override public VertexConsumer setUv(float u, float v) { delegate.setUv(u, v); return this; }
 

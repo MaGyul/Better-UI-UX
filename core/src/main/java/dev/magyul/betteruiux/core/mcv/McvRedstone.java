@@ -19,19 +19,22 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li><b>리피터</b>: 뒤에서 받은 신호를 {@code delay × 2}틱 뒤 앞으로 15로 내보낸다(한 방향).</li>
  *   <li><b>비교기</b>: 뒤의 신호를 옆의 신호와 비교(compare: 뒤 ≥ 옆이면 그대로) 하거나 뺀다(subtract). 세기가 유지된다. 2틱 지연.</li>
  *   <li><b>관측기</b>: 바라보는 칸의 블록이 바뀌면 2틱 뒤 뒤쪽으로 2틱짜리 신호를 낸다.</li>
+ *   <li><b>호퍼</b>: 8틱마다 위 보관함에서 하나를 꺼내고 바라보는 쪽 보관함에 하나를 넣는다(신호를 받으면 멈춘다). <b>드로퍼·디스펜서</b>: 신호가 들어오는 순간
+ *       4틱 뒤 아이템 하나를 앞의 보관함으로 옮긴다(앞에 보관함이 없으면 그 아이템은 없어진다). 비교기는 뒤의 보관함이 찬 정도를 읽는다.</li>
  *   <li><b>받는 쪽</b>: 레드스톤 램프(꺼질 때 4틱 지연), 문·다락문·울타리 문({@code open}), 피스톤/끈끈이 피스톤(블록 12개까지 밀고 당김).</li>
  *   <li><b>강한/약한 신호</b>: 횃불(위쪽)·리피터(앞쪽)·레버·버튼(붙은 블록)·압력판(아래)은 단단한 블록을 "켜고", 켜진 블록은 옆의 부품을 켠다.
  *       가루가 켠 블록은 다른 가루를 켜지 않는다(바닐라와 같다).</li>
  * </ul>
  *
  * 변경은 "바뀐 칸 주변(거리 2)의 부품"만 다시 계산하는 방식으로 퍼진다. 한 틱에 {@value #MAX_UPDATES_PER_TICK}번까지 계산하고 남은 것은 다음 틱으로 넘긴다
- * (횃불 시계처럼 끝없이 도는 회로가 게임을 멈추지 않게). 호퍼·디스펜서·TNT·레일·횃불 과열·준연결(QC)은 없고, 비교기는 상자 같은 보관함의 양을 읽지 않는다.
+ * (횃불 시계처럼 끝없이 도는 회로가 게임을 멈추지 않게). 피스톤은 슬라임·꿀 블록이 붙은 구조를 함께 옮기고 준연결(QC)로도 켜진다.
+ * TNT·레일·횃불 과열은 없고, 디스펜서는 드로퍼처럼만 동작한다(아이템을 쓰거나 쏘지 않는다).
  */
 final class McvRedstone {
     static final int MAX_UPDATES_PER_TICK = 20_000, MAX_PENDING = 200_000, MAX_WIRE_NETWORK = 8192, PISTON_LIMIT = 12;
 
     private static final int NONE = 0, WIRE = 1, TORCH = 2, WALL_TORCH = 3, RBLOCK = 4, LEVER = 5, BUTTON = 6, PLATE = 7, REPEATER = 8,
-            LAMP = 9, DOOR = 10, TRAPDOOR = 11, GATE = 12, PISTON = 13, STICKY_PISTON = 14, PISTON_HEAD = 15, COMPARATOR = 16, OBSERVER = 17;
+            LAMP = 9, DOOR = 10, TRAPDOOR = 11, GATE = 12, PISTON = 13, STICKY_PISTON = 14, PISTON_HEAD = 15, COMPARATOR = 16, OBSERVER = 17, HOPPER = 18, DROPPER = 19;
     // 방향 순번: 아래, 위, 북(−z), 남(+z), 서(−x), 동(+x). 반대 방향은 순번 ^ 1.
     private static final int DOWN = 0, UP = 1;
     private static final int[] DX = {0, 0, 0, 0, -1, 1}, DY = {-1, 1, 0, 0, 0, 0}, DZ = {0, 0, -1, 1, 0, 0};
@@ -47,6 +50,7 @@ final class McvRedstone {
     private final Set<Long> dirty = ConcurrentHashMap.newKeySet();     // 다시 계산할 부품 칸
     private final Map<Long, Long> scheduled = new ConcurrentHashMap<>();   // 칸 → 처리할 틱(횃불·리피터·버튼·램프·피스톤의 지연)
     private final Set<Long> plates = ConcurrentHashMap.newKeySet();
+    private final Map<Long, Long> hoppers = new ConcurrentHashMap<>();    // 호퍼 칸 → 다음에 옮길 수 있는 틱
     private final Map<Long, Integer> comparatorOut = new ConcurrentHashMap<>();   // 비교기가 내는 세기(블록 상태에는 켜짐 여부만 있다)
     private volatile long now;
     private volatile Thread wireThread;                                // 가루 묶음을 적용하는 동안: 그 변경으로는 가루를 다시 계산하지 않는다
@@ -69,6 +73,8 @@ final class McvRedstone {
             if (n.equals("repeater")) return REPEATER;
             if (n.equals("comparator")) return COMPARATOR;
             if (n.equals("observer")) return OBSERVER;
+            if (n.equals("hopper")) return HOPPER;
+            if (n.equals("dropper") || n.equals("dispenser")) return DROPPER;
             if (n.equals("redstone_lamp")) return LAMP;
             if (n.endsWith("_trapdoor")) return TRAPDOOR;
             if (n.endsWith("_door")) return DOOR;
@@ -218,6 +224,8 @@ final class McvRedstone {
         if (inBounds(x, y, z) && kind(at(x, y, z)) == PLATE) plates.add(k);
         else plates.remove(k);
         if (inBounds(x, y, z) && kind(at(x, y, z)) != COMPARATOR) comparatorOut.remove(k);
+        if (inBounds(x, y, z) && kind(at(x, y, z)) == HOPPER) hoppers.putIfAbsent(k, 0L);
+        else hoppers.remove(k);
         for (int d = 0; d < 6; d++) {                                   // 이 칸을 바라보는 관측기를 깨운다
             int ox = x + DX[d], oy = y + DY[d], oz = z + DZ[d];
             McvBlock o = at(ox, oy, oz);
@@ -246,6 +254,7 @@ final class McvRedstone {
         world.forEachBlock((x, y, z, b) -> {
             int k = kind(b);
             if (k == PLATE) plates.add(McvWorld.key(x, y, z));
+            if (k == HOPPER) hoppers.putIfAbsent(McvWorld.key(x, y, z), 0L);
             if (k != NONE && k != RBLOCK && k != PISTON_HEAD) dirty.add(McvWorld.key(x, y, z));
         });
     }
@@ -254,6 +263,7 @@ final class McvRedstone {
         dirty.clear();
         scheduled.clear();
         plates.clear();
+        hoppers.clear();
         comparatorOut.clear();
     }
 
@@ -269,6 +279,7 @@ final class McvRedstone {
         now = tick;
         try {
             pressPlates();
+            runHoppers();
             if (!scheduled.isEmpty()) {
                 List<Long> due = new ArrayList<>();
                 for (Map.Entry<Long, Long> e : scheduled.entrySet()) if (e.getValue() <= tick) due.add(e.getKey());
@@ -336,8 +347,64 @@ final class McvRedstone {
     }
 
     /** 비교기가 내야 할 세기: 뒤의 신호를 양옆(가루·레드스톤 블록·리피터·비교기) 중 센 쪽과 비교하거나 뺀다. */
+    /** 보관함의 내용물이 바뀌었다: 주변의 부품(비교기)이 다시 계산하게 한다(관측기는 깨우지 않는다: 블록은 그대로다). */
+    void touch(int x, int y, int z) {
+        for (int d = 0; d < 6; d++) {
+            mark(x + DX[d], y + DY[d], z + DZ[d], false);
+            mark(x + DX[d] * 2, y + DY[d] * 2, z + DZ[d] * 2, false);
+        }
+    }
+
+    /** 호퍼가 바라보는 방향(기본 아래). */
+    private static int hopperFacing(McvBlock b) {
+        String f = b.state().get("facing");
+        return f == null ? DOWN : dirOf(f);
+    }
+
+    /** 호퍼: 신호를 받지 않는 동안 8틱마다 아이템 하나씩, 바라보는 쪽 보관함에 넣고 위 보관함에서 꺼낸다. */
+    private void runHoppers() {
+        if (hoppers.isEmpty()) return;
+        McvContainers c = world.containers();
+        List<Long> keys = new ArrayList<>(hoppers.keySet());
+        keys.sort(null);
+        for (Long k : keys) {
+            if (hoppers.getOrDefault(k, Long.MAX_VALUE) > now) continue;
+            int[] p = McvWorld.unkey(k);
+            McvBlock b = at(p[0], p[1], p[2]);
+            if (kind(b) != HOPPER) {
+                hoppers.remove(k);
+                continue;
+            }
+            if (received(p[0], p[1], p[2]) > 0) continue;                // 신호를 받으면 잠긴다
+            boolean moved = false;
+            int f = hopperFacing(b), tx = p[0] + DX[f], ty = p[1] + DY[f], tz = p[2] + DZ[f];
+            List<McvContainers.Stack> own = c.get(p[0], p[1], p[2]);
+            if (!own.isEmpty() && inBounds(tx, ty, tz) && c.isContainer(tx, ty, tz) && c.add(tx, ty, tz, own.get(0).id(), 1) == 1) {
+                c.takeOne(p[0], p[1], p[2]);
+                moved = true;
+            }
+            if (inBounds(p[0], p[1] + 1, p[2]) && c.isContainer(p[0], p[1] + 1, p[2])) {
+                List<McvContainers.Stack> above = c.get(p[0], p[1] + 1, p[2]);
+                if (!above.isEmpty() && c.add(p[0], p[1], p[2], above.get(0).id(), 1) == 1) {
+                    c.takeOne(p[0], p[1] + 1, p[2]);
+                    moved = true;
+                }
+            }
+            if (moved) hoppers.put(k, now + 8);
+        }
+    }
+
+    /** 비교기 뒤의 보관함이 찬 정도(바로 뒤, 또는 단단한 블록 하나 건너). 보관함이 없으면 0. */
+    private int containerInput(int x, int y, int z, int f) {
+        int bx = x + DX[f], bz = z + DZ[f];
+        int s = world.containers().signal(bx, y, bz);
+        if (s >= 0) return s;
+        if (conductor(at(bx, y, bz))) return Math.max(0, world.containers().signal(bx + DX[f], y, bz + DZ[f]));
+        return 0;
+    }
+
     private int comparatorTarget(int x, int y, int z, McvBlock b) {
-        int f = facing(b), input = repeaterInput(x, y, z, b), side = 0;
+        int f = facing(b), input = Math.max(repeaterInput(x, y, z, b), containerInput(x, y, z, f)), side = 0;
         for (int d : HORIZONTAL) {
             if (d == f || d == (f ^ 1)) continue;
             int nx = x + DX[d], nz = z + DZ[d];
@@ -352,7 +419,9 @@ final class McvRedstone {
     }
 
     private boolean consumerPowered(int x, int y, int z, McvBlock b, int k) {
-        if (k == PISTON || k == STICKY_PISTON) return received(x, y, z, false, facing(b)) > 0;   // 머리 쪽에서는 받지 않는다
+        if (k == PISTON || k == STICKY_PISTON) {                        // 머리 쪽에서는 받지 않는다. 바로 위 칸이 받는 신호로도 켜진다(준연결, QC)
+            return received(x, y, z, false, facing(b)) > 0 || facing(b) != UP && inBounds(x, y + 1, z) && received(x, y + 1, z) > 0;
+        }
         if (received(x, y, z) > 0) return true;
         if (k == DOOR) {                                                // 문은 위아래 두 칸이 하나다
             int oy = "upper".equals(b.state().get("half")) ? y - 1 : y + 1;
@@ -394,6 +463,15 @@ final class McvRedstone {
             }
             case PISTON, STICKY_PISTON -> {
                 if (consumerPowered(x, y, z, b, k) != is(b, "extended")) schedule(x, y, z, 2);
+            }
+            case DROPPER -> {
+                boolean on = received(x, y, z) > 0 || inBounds(x, y + 1, z) && received(x, y + 1, z) > 0;   // 피스톤처럼 위 칸의 신호로도
+                if (on && !is(b, "triggered")) {
+                    world.setBlock(x, y, z, b.with("triggered", "true"));
+                    schedule(x, y, z, 4);
+                } else if (!on && is(b, "triggered")) {
+                    world.setBlock(x, y, z, b.with("triggered", "false"));
+                }
             }
             default -> { }
         }
@@ -445,6 +523,17 @@ final class McvRedstone {
                 if (is(b, "lit") && received(x, y, z) == 0) world.setBlock(x, y, z, b.with("lit", "false"));
             }
             case PISTON, STICKY_PISTON -> movePiston(x, y, z, b, k);
+            case DROPPER -> {                                           // 아이템 하나를 앞의 보관함으로(없으면 밖으로 떨어져 없어진다)
+                McvContainers c = world.containers();
+                List<McvContainers.Stack> own = c.get(x, y, z);
+                if (own.isEmpty()) return;
+                int f = facing(b), tx = x + DX[f], ty = y + DY[f], tz = z + DZ[f];
+                if (inBounds(tx, ty, tz) && c.isContainer(tx, ty, tz)) {
+                    if (c.add(tx, ty, tz, own.get(0).id(), 1) == 1) c.takeOne(x, y, z);
+                } else {
+                    c.takeOne(x, y, z);
+                }
+            }
             default -> { }
         }
     }
@@ -568,57 +657,102 @@ final class McvRedstone {
         return shapes != null && shapes.boxes(b).length == 0;
     }
 
+    private static boolean sticky(McvBlock b) { return b.id().equals("minecraft:slime_block") || b.id().equals("minecraft:honey_block"); }
+
+    /** 끈끈한 블록 {@code a} 가 옆의 {@code b} 를 끌고 가는지(슬라임과 꿀은 서로 붙지 않는다). */
+    private static boolean sticks(McvBlock a, McvBlock b) {
+        return sticky(a) && !(sticky(b) && !a.id().equals(b.id()));
+    }
+
+    /**
+     * (ox,oy,oz) 의 블록이 {@code f} 쪽으로 한 칸 움직일 때 함께 움직여야 하는 칸들(바닐라의 피스톤 구조 계산): 앞을 막은 블록은 밀리고,
+     * 슬라임·꿀 블록은 옆에 붙은 블록을 끌고 간다. 못 미는 블록에 막히거나 {@value #PISTON_LIMIT}개를 넘으면 null. 피스톤 자신(px,py,pz)은 움직이지 않는다.
+     */
+    private List<int[]> structure(int ox, int oy, int oz, int f, int px, int py, int pz) {
+        Map<Long, int[]> set = new java.util.LinkedHashMap<>();
+        ArrayDeque<int[]> work = new ArrayDeque<>();
+        if (!inBounds(ox, oy, oz)) return null;
+        McvBlock origin = at(ox, oy, oz);
+        if (yields(origin)) return new ArrayList<>();
+        if (immovable(origin)) return null;
+        int[] first = {ox, oy, oz};
+        set.put(McvWorld.key(ox, oy, oz), first);
+        work.add(first);
+        while (!work.isEmpty()) {
+            int[] c = work.poll();
+            McvBlock block = at(c[0], c[1], c[2]);
+            for (int d = 0; d < 6; d++) {
+                int nx = c[0] + DX[d], ny = c[1] + DY[d], nz = c[2] + DZ[d];
+                boolean ahead = d == f;
+                if (nx == px && ny == py && nz == pz) {
+                    if (ahead) return null;                              // 피스톤 몸통으로는 못 들어간다
+                    continue;
+                }
+                if (!inBounds(nx, ny, nz)) {
+                    if (ahead) return null;                              // 월드 끝에 막혔다
+                    continue;
+                }
+                McvBlock n = at(nx, ny, nz);
+                if (yields(n)) continue;
+                boolean drag = ahead || sticks(block, n) || d == (f ^ 1) && sticks(n, block);
+                if (!drag) continue;
+                if (immovable(n)) {
+                    if (ahead) return null;
+                    continue;                                           // 붙어 있어도 못 움직이는 블록은 남는다
+                }
+                if (set.putIfAbsent(McvWorld.key(nx, ny, nz), new int[] {nx, ny, nz}) == null) {
+                    if (set.size() > PISTON_LIMIT) return null;
+                    work.add(set.get(McvWorld.key(nx, ny, nz)));
+                }
+            }
+        }
+        return new ArrayList<>(set.values());
+    }
+
+    /** 구조 전체를 {@code f} 쪽으로 한 칸 옮긴다(그 자리에 있던 엔티티도 함께). */
+    private void shift(List<int[]> cells, int f, int[] alsoCarry) {
+        McvBlock[] blocks = new McvBlock[cells.size()];
+        java.util.Set<Long> targets = new java.util.HashSet<>();
+        for (int i = 0; i < blocks.length; i++) {
+            int[] c = cells.get(i);
+            blocks[i] = at(c[0], c[1], c[2]);
+            targets.add(McvWorld.key(c[0] + DX[f], c[1] + DY[f], c[2] + DZ[f]));
+        }
+        java.util.Set<Long> carry = new java.util.HashSet<>(targets);       // 블록이 들어오는 칸에 발을 둔 엔티티(위로 밀 때는 그 블록에 서 있던 엔티티)
+        if (alsoCarry != null) carry.add(McvWorld.key(alsoCarry[0], alsoCarry[1], alsoCarry[2]));
+        for (McvEntity e : world.entityValues()) {
+            int ex = (int) Math.floor(e.x()), ey = (int) Math.floor(e.y() + 1e-6), ez = (int) Math.floor(e.z());
+            if (ex >= 0 && ey >= 0 && ez >= 0 && carry.contains(McvWorld.key(ex, ey, ez))) {
+                world.moveEntity(e.id(), e.x() + DX[f], e.y() + DY[f], e.z() + DZ[f]);
+            }
+        }
+        for (int[] c : cells) if (!targets.contains(McvWorld.key(c[0], c[1], c[2]))) world.setBlock(c[0], c[1], c[2], McvBlock.AIR);
+        for (int i = 0; i < blocks.length; i++) {
+            int[] c = cells.get(i);
+            world.setBlock(c[0] + DX[f], c[1] + DY[f], c[2] + DZ[f], blocks[i]);
+            world.animateMove(c[0] + DX[f], c[1] + DY[f], c[2] + DZ[f], -DX[f], -DY[f], -DZ[f], 2);   // 원래 자리에서 미끄러져 오게 그린다
+        }
+    }
+
     private void movePiston(int x, int y, int z, McvBlock b, int k) {
         boolean want = consumerPowered(x, y, z, b, k), extended = is(b, "extended");
         if (want == extended) return;
         int f = facing(b);
         int hx = x + DX[f], hy = y + DY[f], hz = z + DZ[f];
         if (want) {
-            List<McvBlock> line = new ArrayList<>();
-            int qx = hx, qy = hy, qz = hz;
-            while (true) {
-                if (!inBounds(qx, qy, qz)) return;                      // 월드 끝에 막혔다
-                McvBlock q = at(qx, qy, qz);
-                if (yields(q)) break;
-                if (immovable(q) || line.size() >= PISTON_LIMIT) return;
-                line.add(q);
-                qx += DX[f];
-                qy += DY[f];
-                qz += DZ[f];
-            }
-            pushEntities(hx, hy, hz, f, line.size());
-            for (int i = line.size() - 1; i >= 0; i--) {
-                world.setBlock(hx + DX[f] * (i + 1), hy + DY[f] * (i + 1), hz + DZ[f] * (i + 1), line.get(i));
-            }
+            List<int[]> cells = structure(hx, hy, hz, f, x, y, z);
+            if (cells == null) return;                                  // 막혔다
+            shift(cells, f, new int[] {hx, hy, hz});
             world.setBlock(hx, hy, hz, new McvBlock("minecraft:piston_head",
                     Map.of("facing", NAMES[f], "type", k == STICKY_PISTON ? "sticky" : "normal", "short", "false"), null));
+            world.animateMove(hx, hy, hz, -DX[f], -DY[f], -DZ[f], 2);
             world.setBlock(x, y, z, b.with("extended", "true"));
         } else {
             world.setBlock(x, y, z, b.with("extended", "false"));
             if (kind(at(hx, hy, hz)) == PISTON_HEAD) world.setBlock(hx, hy, hz, McvBlock.AIR);
-            if (k == STICKY_PISTON) {                                   // 끈끈이: 앞의 블록 하나를 끌어온다
-                int px = hx + DX[f], py = hy + DY[f], pz = hz + DZ[f];
-                McvBlock pulled = at(px, py, pz);
-                if (inBounds(px, py, pz) && !yields(pulled) && !immovable(pulled)) {
-                    world.setBlock(hx, hy, hz, pulled);
-                    world.setBlock(px, py, pz, McvBlock.AIR);
-                }
-            }
-        }
-    }
-
-    /**
-     * 피스톤이 뻗을 때 밀리는 줄(머리 칸 + 밀리는 블록 {@code count}개 + 그 앞 한 칸)에 발을 둔 엔티티를 한 칸 옮긴다.
-     * 위로 미는 피스톤이면 줄 맨 위 블록에 서 있던 엔티티가 함께 올라간다.
-     */
-    private void pushEntities(int hx, int hy, int hz, int f, int count) {
-        for (McvEntity e : world.entityValues()) {
-            int ex = (int) Math.floor(e.x()), ey = (int) Math.floor(e.y() + 1e-6), ez = (int) Math.floor(e.z());
-            for (int i = 0; i <= count + 1; i++) {
-                if (ex == hx + DX[f] * i && ey == hy + DY[f] * i && ez == hz + DZ[f] * i) {
-                    world.moveEntity(e.id(), e.x() + DX[f], e.y() + DY[f], e.z() + DZ[f]);
-                    break;
-                }
+            if (k == STICKY_PISTON) {                                   // 끈끈이: 앞의 블록(과 거기 붙은 슬라임 구조)을 끌어온다
+                List<int[]> cells = structure(hx + DX[f], hy + DY[f], hz + DZ[f], f ^ 1, x, y, z);
+                if (cells != null && !cells.isEmpty()) shift(cells, f ^ 1, null);
             }
         }
     }

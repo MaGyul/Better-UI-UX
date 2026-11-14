@@ -114,7 +114,122 @@ class McvSimulationFollowUpTest {
         assertEquals(7.5, away.x(), 1e-9);
     }
 
+    @Test
+    void slimeBlocksDragTheirNeighboursAndHoneyDoesNotStickToSlime() {
+        McvWorld w = floor(10, 6, 5);
+        w.setRedstone(true);
+        w.setBlock(1, 3, 2, b("sticky_piston[facing=east]"));
+        w.setBlock(2, 3, 2, b("slime_block"));
+        w.setBlock(2, 4, 2, b("gold_block"));                           // 슬라임 위: 함께 끌려간다
+        w.setBlock(2, 3, 3, b("honey_block"));                          // 슬라임 옆의 꿀: 붙지 않는다
+        w.setBlock(2, 3, 1, b("obsidian"));                             // 슬라임 옆의 흑요석: 붙어도 못 움직인다(남는다)
+        w.setBlock(1, 3, 3, b("lever[face=floor,facing=north]"));
+        ticks(w, 2);
+        w.interact(1, 3, 3);
+        ticks(w, 4);
+        assertEquals("minecraft:slime_block", w.getBlock(3, 3, 2).id());
+        assertEquals("minecraft:gold_block", w.getBlock(3, 4, 2).id(), "슬라임에 붙은 블록이 함께 밀린다");
+        assertEquals("minecraft:honey_block", w.getBlock(2, 3, 3).id(), "꿀은 슬라임에 붙지 않는다");
+        assertEquals("minecraft:obsidian", w.getBlock(2, 3, 1).id());
+        w.interact(1, 3, 3);
+        ticks(w, 4);
+        assertEquals("minecraft:slime_block", w.getBlock(2, 3, 2).id(), "끈끈이 피스톤이 슬라임을 끌어온다");
+        assertEquals("minecraft:gold_block", w.getBlock(2, 4, 2).id(), "붙은 블록도 함께 돌아온다");
+        assertEquals("minecraft:air", w.getBlock(3, 4, 2).id());
+    }
+
+    @Test
+    void pistonsAreAlsoPoweredThroughTheBlockAbove() {
+        McvWorld w = floor(8, 6, 3);
+        w.setRedstone(true);
+        w.setBlock(2, 1, 1, b("piston[facing=east]"));
+        w.setBlock(3, 1, 1, b("stone"));
+        w.setBlock(2, 3, 1, b("redstone_block"));                       // 피스톤 두 칸 위: 바로 위 칸(공기)이 신호를 받는다
+        ticks(w, 5);
+        assertEquals("true", prop(w, 2, 1, 1, "extended"), "준연결(QC): 바로 위 칸이 받는 신호로도 뻗는다");
+        assertEquals("minecraft:stone", w.getBlock(4, 1, 1).id());
+    }
+
+    @Test
+    void perViewerSunOverridesTheWorldSun() {
+        McvHost h = new McvHost();
+        h.invoke("{\"cmd\":\"createWorld\",\"x\":4,\"y\":4,\"z\":4}");
+        McvWorld w = h.world(1);
+        h.attach(w, "#a");
+        h.viewer("a").show(w);
+        assertTrue(h.invoke("{\"cmd\":\"camera\",\"world\":1,\"viewer\":\"#a\",\"op\":\"setSun\",\"args\":[0,3,0]}").contains("\"ok\":true"));
+        assertArrayEquals(new double[] {0, 1, 0}, h.viewer("a").camera().sun(), 1e-12);
+        assertNull(w.sun(), "월드의 태양은 그대로");
+        assertNull(h.viewer("b").camera().sun(), "다른 뷰어에는 없다");
+        assertTrue(h.invoke("{\"cmd\":\"camera\",\"world\":1,\"viewer\":\"#a\",\"op\":\"setSun\",\"args\":[0,0,0]}").contains("\"ok\":false"));
+        assertTrue(h.invoke("{\"cmd\":\"camera\",\"world\":1,\"viewer\":\"#a\",\"op\":\"clearSun\",\"args\":[]}").contains("\"ok\":true"));
+        assertNull(h.viewer("a").camera().sun());
+    }
+
     // ---- 블록 틱 ----
+
+    @Test
+    void fireBurnsWoodSpreadsAndDiesWithoutFuelOrInWater() {
+        McvWorld w = floor(9, 8, 9);
+        w.fill(2, 1, 2, 6, 3, 6, b("oak_planks"));                       // 나무 더미
+        w.setSimulationSeed(4);
+        w.setRandomTickSpeed(0);
+        w.setBlockTicks(true);
+        w.setBlock(4, 4, 4, b("fire"));
+        int planksBefore = 5 * 3 * 5;
+        ticks(w, 3000);
+        int[] count = new int[2];
+        w.forEachBlock((x, y, z, bl) -> {
+            if (bl.id().equals("minecraft:oak_planks")) count[0]++;
+            if (bl.id().equals("minecraft:fire")) count[1]++;
+        });
+        assertTrue(count[0] < planksBefore - 20, "나무가 타 없어진다: 남은 판자 " + count[0]);
+        ticks(w, 12000);
+        int[] after = new int[2];
+        w.forEachBlock((x, y, z, bl) -> {
+            if (bl.id().equals("minecraft:oak_planks")) after[0]++;
+            if (bl.id().equals("minecraft:fire")) after[1]++;
+        });
+        assertTrue(after[0] <= count[0], "계속 탄다");
+        assertEquals("minecraft:stone", w.getBlock(4, 0, 4).id(), "돌은 타지 않는다");
+
+        McvWorld bare = floor(5, 4, 5);                                  // 탈 것이 없는 돌 위의 불: 곧 꺼진다
+        bare.setRandomTickSpeed(0);
+        bare.setBlockTicks(true);
+        bare.setBlock(2, 1, 2, b("fire"));
+        ticks(bare, 3000);                                              // 타지 않는 바닥 위에서는 나이가 차야 꺼진다(바닐라와 같다)
+        assertEquals("minecraft:air", bare.getBlock(2, 1, 2).id(), "탈 것이 없으면 꺼진다");
+
+        McvWorld wet = floor(5, 4, 5);
+        wet.fill(0, 1, 0, 4, 1, 4, b("oak_planks"));
+        wet.setRandomTickSpeed(0);
+        wet.setBlockTicks(true);
+        wet.setBlock(2, 2, 2, b("fire"));
+        wet.setBlock(3, 2, 2, b("water"));
+        ticks(wet, 60);
+        assertEquals("minecraft:air", wet.getBlock(2, 2, 2).id(), "물에 닿으면 꺼진다");
+        assertNull(McvBlockTicks.flammable(b("stone")));
+        assertNotNull(McvBlockTicks.flammable(b("oak_stairs")));
+        assertNull(McvBlockTicks.flammable(b("stone_stairs")), "돌 계단은 타지 않는다");
+    }
+
+    @Test
+    void spruceSaplingsGrowIntoConicalTrees() {
+        McvWorld w = floor(9, 14, 9);
+        w.fill(0, 0, 0, 8, 0, 8, b("dirt"));
+        w.setBlock(4, 1, 4, b("spruce_sapling"));
+        w.setSimulationSeed(2);
+        w.setRandomTickSpeed(3000);
+        w.setBlockTicks(true);
+        ticks(w, 300);
+        assertEquals("minecraft:spruce_log", w.getBlock(4, 1, 4).id());
+        int top = 1;
+        while (w.getBlock(4, top + 1, 4).id().equals("minecraft:spruce_log")) top++;
+        assertTrue(top >= 6, "가문비는 키가 크다: " + top);
+        assertEquals("minecraft:spruce_leaves", w.getBlock(4, top + 1, 4).id(), "꼭대기에 잎 한 칸");
+        assertEquals("minecraft:air", w.getBlock(6, top, 4).id(), "꼭대기 층은 좁다");
+        assertEquals("minecraft:spruce_leaves", w.getBlock(6, top - 1, 4).id(), "그 아래 층은 넓다");
+    }
 
     @Test
     void saplingsGrowIntoTreesAndLooseLeavesDecay() {
