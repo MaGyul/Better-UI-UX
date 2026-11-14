@@ -131,27 +131,59 @@ function onInit() {
 - 블록 엔티티 NBT(상자 내용 등)는 글자(SNBT)로 보관하되 4096자를 넘으면 버리고 `droppedNbt` 에 센다. 파일은 압축 상태 2MB, 푼 뒤 16MB, 각 축 512칸까지.
 - 파일 이름은 영문/숫자/`_ . / -` 만 가능하고 `..` 와 절대경로는 거부된다.
 
-**틱과 이벤트**: 월드는 위젯이 화면에 그려지는 동안만 흐른다(안 보이면 멈춘다). 아래 전역 함수를 정의해 두면 불린다.
+**틱과 이벤트**: 월드는 위젯이 화면에 그려지는 동안만 흐른다(안 보이면 멈춘다). 이벤트는 브라우저처럼 **리스너**로 받는다.
 
-| 함수 | 언제 |
+```js
+target.addEventListener(name, fn)     // 줄여서 target.on(name, fn)
+target.removeEventListener(name, fn)  // 줄여서 target.off(name, fn)
+target.removeAllEventListener(name)   // 그 이름의 리스너를 모두 지운다(이름을 생략하면 그 대상의 리스너 전부)
+target.once(name, fn)                 // 한 번만 불리고 지워진다
+```
+
+`target` 은 셋 중 하나다: **`world`**(그 월드의 이벤트), **엔티티**(그 엔티티를 맞힌 이벤트), **`mcv`**(모든 월드의 이벤트).
+
+```js
+var w = mcv.createWorld(9, 3, 9, '#view');
+var cow = w.spawnEntity(2.5, 1, 2.5, 'cow');
+
+w.on('tick', function (e) { /* e.tick, e.world */ });
+w.on('blockclick', function (e) { if (e.block) w.setBlock(e.x, e.y + 1, e.z, 'oak_planks'); });
+cow.on('click', function (e) { cow.jump(); });                 // 이 소를 눌렀을 때만
+
+function onMove(e) { ui.setText('#pos', e.clientX + ', ' + e.clientY); }
+w.on('pointermove', onMove);
+w.off('pointermove', onMove);                                   // 같은 함수를 넘겨 지운다
+```
+
+| 이벤트 이름 | 언제 |
 |---|---|
-| `onTick(tick, worldId)` | 월드 틱마다. 스크립트가 바쁘면 그 틱은 건너뛴다 |
-| `onBlockHover(e)` | 마우스 아래 블록이 바뀔 때. 블록이 없으면 `e.block == null` |
-| `onBlockClick(e)` | 드래그 없이(4px 이내) 눌렀다 뗐을 때 |
-| `onEntityHover(e)` | 마우스 아래 엔티티가 바뀔 때. 엔티티가 없으면 `e.entity == null` |
-| `onEntityClick(e)` | 드래그 없이 엔티티를 눌렀다 뗐을 때 |
+| `tick` | 월드 틱마다(`e.tick`, `e.world`). 스크립트가 바쁘면 그 틱은 건너뛴다 |
+| `blockhover` | 마우스 아래 블록이 바뀔 때. 블록이 없으면 `e.block == null` |
+| `blockclick` | 드래그 없이(4px 이내) 눌렀다 뗐을 때 |
+| `entityhover` | 마우스 아래 엔티티가 바뀔 때. 엔티티가 없으면 `e.entity == null` |
+| `entityclick` | 드래그 없이 엔티티를 눌렀다 뗐을 때 |
+| `pointerdown` `pointermove` `pointerup` `pointerenter` `pointerleave` `wheel` | 포인터 이벤트(아래) |
 
-블록 이벤트 `e = {world, viewer, kind:'block', x, y, z, face, block, id, button}`, 엔티티 이벤트 `e = {world, viewer, kind:'entity', entity(번호), type, x, y, z, face, button}`(`viewer` 는 이벤트가 난 뷰어의 id, id 없는 뷰어면 `null`)(`x y z` 는 맞은 지점이 있는 칸). 엔티티가 블록보다 가까우면 엔티티 이벤트가 오고 그 자리의 블록 이벤트는 "블록 없음"이다. `face` 는 `up down north south east west`, `button` 은 0=좌 1=가운데 2=우(호버는 -1, 브라우저와 같은 번호). 빈 곳을 눌러도 `onBlockClick` 은 불리며 `e.block == null` 이다.
+- **전달 순서(버블링)**: 엔티티를 맞힌 이벤트는 **그 엔티티 → 월드 → `mcv`** 순서로 전달된다. 리스너에서 `e.stopPropagation()` 을 부르면 바깥으로 가지 않고,
+  `e.stopImmediatePropagation()` 은 같은 대상의 남은 리스너도 건너뛴다. `e.target` 은 맞은 엔티티(없으면 월드), `e.currentTarget` 과 `this` 는 리스너를 건 대상이다.
+- **엔티티의 이벤트 이름**은 DOM 요소처럼 짧다: `click`(= `entityclick`), `pointerdown`/`pointermove`/`pointerup`/`wheel`(그 엔티티 위에서), `pointerenter`/`pointerleave`(마우스가 그 엔티티에 들어오고 나갈 때).
+  엔티티를 `remove()` 하면 그 엔티티의 리스너도 지워진다.
+- 이름은 대소문자를 가리지 않는다. 같은 함수를 같은 이름에 두 번 걸어도 한 번만 불린다. 한 대상·이름에 256개까지 걸 수 있다.
+- 리스너 하나가 예외를 던져도 나머지 리스너는 불리고, 그 예외는 전달이 끝난 뒤 스크립트 오류로 보고된다.
+- 모든 이벤트 객체에 `e.type`(이벤트 이름)이 있다.
+- **예전 방식**: 전역 함수 `onTick(tick, worldId)`, `onBlockHover(e)`, `onBlockClick(e)`, `onEntityHover(e)`, `onEntityClick(e)`, `onPointerDown/Move/Up/Enter/Leave(e)`, `onWheel(e)` 도 정의해 두면 계속 불린다(리스너보다 먼저). 새 스크립트는 리스너를 쓴다.
+
+블록 이벤트 `e = {type, world, viewer, kind:'block', x, y, z, face, block, id, button}`, 엔티티 이벤트 `e = {type, world, viewer, kind:'entity', entity(번호), type, x, y, z, face, button}`(`viewer` 는 이벤트가 난 뷰어의 id, id 없는 뷰어면 `null`)(`x y z` 는 맞은 지점이 있는 칸). 엔티티가 블록보다 가까우면 엔티티 이벤트가 오고 그 자리의 블록 이벤트는 "블록 없음"이다. `face` 는 `up down north south east west`, `button` 은 0=좌 1=가운데 2=우(호버는 -1, 브라우저와 같은 번호). 빈 곳을 눌러도 `blockclick` 은 오며 `e.block == null` 이다.
 
 **포인터 이벤트**(브라우저의 [PointerEvent](https://developer.mozilla.org/docs/Web/API/PointerEvent) 와 같은 이름·필드): 드래그, 누르고 있기, 휠을 직접 다룰 때 쓴다.
 
-| 함수 | 언제 |
+| 이벤트 이름 | 언제 |
 |---|---|
-| `onPointerDown(e)` | 뷰어 위에서 버튼을 눌렀을 때 |
-| `onPointerMove(e)` | 포인터가 움직였을 때(프레임당 한 번). **누른 채로는 뷰어 밖으로 나가도 계속 온다**(포인터 캡처) |
-| `onPointerUp(e)` | 버튼을 뗐을 때(뷰어 밖에서 떼도 온다) |
-| `onPointerEnter(e)`, `onPointerLeave(e)` | 포인터가 뷰어에 들어오고 나갈 때 |
-| `onWheel(e)` | 휠을 굴렸을 때. 아래로 굴리면 `e.deltaY` 가 양수(한 칸 = 100), `deltaMode` 는 0 |
+| `pointerdown` | 뷰어 위에서 버튼을 눌렀을 때 |
+| `pointermove` | 포인터가 움직였을 때(프레임당 한 번). **누른 채로는 뷰어 밖으로 나가도 계속 온다**(포인터 캡처) |
+| `pointerup` | 버튼을 뗐을 때(뷰어 밖에서 떼도 온다) |
+| `pointerenter`, `pointerleave` | 포인터가 뷰어에 들어오고 나갈 때(엔티티에 걸면 그 엔티티에 들어오고 나갈 때) |
+| `wheel` | 휠을 굴렸을 때. 아래로 굴리면 `e.deltaY` 가 양수(한 칸 = 100), `deltaMode` 는 0 |
 
 ```js
 // 이벤트 e
@@ -180,22 +212,22 @@ w.ray(sx, sy)             // 그 광선 {x, y, z, dx, dy, dz}(원점과 길이 1
 ```js
 var cam = w.getCamera();
 cam.setControls('background');  // 'orbit'(기본: 언제나 회전) | 'background'(빈 곳에서 시작한 드래그만 회전) | 'none'(회전 안 함)
-cam.setWheelZoom(false);        // 휠 확대를 끄고 onWheel 만 받는다
+cam.setWheelZoom(false);        // 휠 확대를 끄고 wheel 이벤트만 받는다
 
 var held = null;
-function onPointerDown(e) { if (e.hit && e.hit.kind == 'entity') held = cow; }      // 소 위에서 눌렀다
-function onPointerMove(e) {
+cow.on('pointerdown', function (e) { held = cow; });            // 소 위에서 눌렀다(엔티티에 직접 건다)
+w.on('pointermove', function (e) {
   if (!held || !(e.buttons & 1)) return;
   var p = w.pick(e.clientX, e.clientY, 1);          // 바닥 윗면(y = 1) 위의 점
   if (p) held.setPosition(p.x, 1, p.z);             // 포인터를 따라 끈다
-}
-function onPointerUp(e) { held = null; }
+});
+w.on('pointerup', function (e) { held = null; });
 ```
 
 - 이동·휠 이벤트는 **합쳐진다**: 스크립트가 앞의 것을 아직 처리하지 못했으면 쌓지 않고 가장 최근 것 하나만 받는다(`movementX/Y`, `deltaY` 는 합산된다). 느린 핸들러 때문에 이벤트가 밀리지 않는다.
-- 4px 넘게 움직인 뒤 떼면 `onBlockClick`/`onEntityClick` 은 오지 않는다(드래그로 본다). `onPointerUp` 은 항상 온다.
-- 기존 `onBlockHover/Click`, `onEntityHover/Click` 도 그대로 온다(포인터 이벤트와 함께 써도 된다).
-- 터치·펜, 여러 포인터, `setPointerCapture`, `preventDefault`/`stopPropagation`, 버블링은 없다(뷰어 하나가 받는 이벤트뿐이다).
+- 4px 넘게 움직인 뒤 떼면 `blockclick`/`entityclick` 은 오지 않는다(드래그로 본다). `pointerup` 은 항상 온다.
+- `blockhover`/`blockclick`, `entityhover`/`entityclick` 도 그대로 온다(포인터 이벤트와 함께 써도 된다).
+- 터치·펜, 여러 포인터, `setPointerCapture`, `preventDefault`, 캡처 단계는 없다.
 
 **엔티티 NBT**: `world.spawnEntity(x, y, z, type, nbt)` 의 `nbt` 와 `entity.mergeNbt('{...}')` 는 요청한 NBT 를 진짜 엔티티에 **병합**한다(`/data merge entity` 와 같다: 현재 NBT 에 덮어쓰고 다시 불러온다). 새끼로(`Age`), 이름(`CustomName`), 색(`Color`, `variant`) 같은 **엔티티 종류별 NBT** 를 바꿀 수 있다.
 - 소환할 때 준 NBT 는 첫 프레임에 적용된다(올바르지 않으면 엔티티를 만들지 않고 오류를 던진다). 적용은 렌더 스레드에서 이뤄지고, 엔티티를 만들 수 없으면(알 수 없는 종류 등) 적용되지 않는다. NBT 가 올바르지 않으면 로그에 경고하고 건너뛴다.
@@ -256,7 +288,7 @@ cam.setPosition(2.5, 4, -6);   // 눈 위치를 직접 정한다(1인칭): 이�
 - **월드를 읽는 블록 엔티티**: 가상 레벨이 뷰어 월드의 블록과 지면 높이를 그대로 답한다. 그래서 **비콘**은 아래에 철/금/다이아몬드/에메랄드 블록 피라미드가 있으면 빔을 쏘고(피라미드 없이는 안 쏜다, 위에 불투명 블록이 있으면 막힌다),
   **스포너**는 안의 몹을 돌려 보여 준다(`setBlock(x,y,z,'spawner','{SpawnData:{entity:{id:"minecraft:zombie"}}}')`). 엔드 게이트웨이 빔, 엔드 포탈, 책 있는 책장, 양조대, 모닥불, 주크박스, 장식 항아리, 머리, 배너, 시련 스포너, 금고도 그려진다(스크린샷으로 확인).
   전도체는 물과 프리즈머린 틀을 읽는데 물 3x3x3 안에 두고 프리즈머린 틀을 16개 이상 두면 활성 상태로 틱이 돈다(화면에서는 몇 픽셀 크기라 눈에 띄는 차이는 작다).
-- 시뮬레이션은 모두 **기본으로 꺼져 있고** 월드마다 켠다: 레드스톤 `setRedstone`, 블록 틱 `setBlockTicks`, 유체 흐름 `setFluidFlow`, 엔티티 `ai`/`pathTo`. 그 밖의 움직임은 `onTick` 에서 스크립트가 직접 지시한다.
+- 시뮬레이션은 모두 **기본으로 꺼져 있고** 월드마다 켠다: 레드스톤 `setRedstone`, 블록 틱 `setBlockTicks`, 유체 흐름 `setFluidFlow`, 엔티티 `ai`/`pathTo`. 그 밖의 움직임은 `tick` 리스너에서 스크립트가 직접 지시한다.
 - **성능**: 그릴 목록은 블록·보기 영역·바이옴이 바뀔 때만 고치고(블록 몇 칸만 바뀌면 그 칸과 이웃만), 이웃에 가려진 면은 그리지 않는다(속이 찬 덩어리는 겉면만).
   블록 모델은 렌더 타입마다 한 번에 묶어 그리고, 원근 카메라에서는 시야 밖의 칸을 건너뛴다.
 - `raycast` 는 블록 칸 전체를 맞는 것으로 본다(계단도 한 칸). 엔티티는 **실제로 그려진 엔티티의 충돌 상자**로 맞힌다(아직 그려지지 않은 엔티티는 맞지 않는다).
@@ -290,7 +322,7 @@ cow.walkTo(8, 1, 3, 2);         // 초당 2블록 속도로 걷기(틱 속도 �
 cow.setVelocity(0.1, 0, 0);     // 틱당 이동량. stop() 전까지 계속 간다(최대 틱당 8블록)
 cow.stop();                     // 이동 계획·속도를 지운다
 cow.lookAt(x, y, z);            // 머리(와 pitch)만 그쪽으로. setRotation 을 부르면 머리가 다시 몸을 따른다
-cow.moving                      // 이동 중이면 true (onTick 에서 도착 여부를 확인할 때)
+cow.moving                      // 이동 중이면 true (tick 리스너에서 도착 여부를 확인할 때)
 cow.faceMovement = false;       // 기본은 이동 방향으로 몸을 돌린다(틱당 최대 40°). 끄면 몸 방향 유지
 cow.pose = 'sleeping';          // 포즈 필드(standing/crouching/sleeping/swimming 등)
 ```
@@ -335,8 +367,9 @@ pig.aiSeed = 7;                 // 주면 늘 같은 행동을 한다(ai 를 켜
   세 칸까지 내려가고, 물·용암과 낭떠러지, `setViewArea` 밖은 피한다. 가로 32블록 안에서만 찾는다.
 - 길을 따라가다 40틱 동안 나아가지 못하면(몸이 너무 큰 틈, 그사이 바뀐 지형) 그 길을 버린다. `ai` 인 엔티티는 나중에 다른 곳을 다시 고른다.
 - 바닐라의 Goal/길찾기는 **쓰지 않는다**: 바닐라 몹 AI 는 서버 월드(`ServerLevel`)가 있어야만 돌아서 클라이언트의 가상 월드에서는 실행할 수 없다.
-  그래서 공격·번식·먹이 따라가기 같은 종류별 행동은 없고, 모든 엔티티가 같은 "걷기 + 어슬렁거리기" 를 한다. 그 이상은 `onTick` 에서 `pathTo` 로 지시한다.
+  그래서 공격·번식·먹이 따라가기 같은 종류별 행동은 없고, 모든 엔티티가 같은 "걷기 + 어슬렁거리기" 를 한다. 그 이상은 `tick` 리스너에서 `pathTo` 로 지시한다.
 - 한 틱에 새로 찾는 길은 월드당 8개까지다(엔티티가 많으면 나머지는 다음 틱에 고른다).
+- **문**: 나무 문과 울타리 문은 지나갈 수 있는 길로 본다. 앞에 닫힌 문이 있으면 열고, 지나간 뒤 닫는다(철문은 못 연다). 문틈(약 0.8블록)보다 넓은 몸(소 0.9 등)은 바닐라처럼 문에 걸린다.
 - **몸 폭**: 폭이 한 칸을 넘는 엔티티(라바저 1.95 등)는 양옆 칸도 비어 있는 곳으로만 길을 잡는다(한 칸짜리 문은 못 지난다).
 
 **따라가기 / 피하기**
@@ -368,7 +401,7 @@ w.setRedstone(true);
 w.interact(1, 1, 2);            // 손으로 누른 것처럼: 레버 토글 → 가루가 켜지고 램프가 켜진다. 한 일이 있으면 true
 w.getPower(6, 1, 2);            // 그 칸이 받는 신호(0~15)
 
-function onBlockClick(e) { if (e.block) w.interact(e.x, e.y, e.z); }   // 뷰어에서 클릭으로 레버·버튼·문 조작
+w.on('blockclick', function (e) { if (e.block) w.interact(e.x, e.y, e.z); });   // 뷰어에서 클릭으로 레버·버튼·문 조작
 ```
 
 | 부품 | 동작 |
@@ -377,18 +410,33 @@ function onBlockClick(e) { if (e.block) w.interact(e.x, e.y, e.z); }   // 뷰어
 | `redstone_torch`, `redstone_wall_torch` | 받친 블록이 켜지면 2틱 뒤 꺼진다(NOT). 위 블록을 강하게 켠다 |
 | `redstone_wire` | 한 칸에 1씩 약해지며 15칸. 한 칸 위/아래로 오르내리고, 연결 모양(`north/south/east/west`)과 `power` 가 자동으로 맞춰진다 |
 | `repeater[facing,delay]` | `facing` 쪽(뒤)에서 받아 반대쪽(앞)으로 15 를 낸다. 지연 `delay × 2` 틱 |
-| `comparator[facing,mode]` | 뒤의 신호를 **세기 그대로** 앞으로 낸다(2틱 지연). 옆의 신호(가루·레드스톤 블록·리피터·비교기)가 더 세면 꺼지고(`mode=compare`), `mode=subtract` 면 뒤 − 옆을 낸다 |
+| `comparator[facing,mode]` | 뒤의 신호, 또는 **뒤 보관함이 찬 정도**(비어 있으면 0, 아니면 1 + 찬 비율 × 14)를 **세기 그대로** 앞으로 낸다(2틱 지연). 옆의 신호(가루·레드스톤 블록·리피터·비교기)가 더 세면 꺼지고(`mode=compare`), `mode=subtract` 면 뒤 − 옆을 낸다 |
 | `observer[facing]` | `facing` 쪽 칸의 블록(상태 포함)이 바뀌면 2틱 뒤 반대쪽으로 2틱짜리 신호를 낸다 |
+| `hopper[facing]` | 8틱마다 아이템 하나씩: 위 보관함에서 꺼내고 `facing` 쪽(기본 아래) 보관함에 넣는다. 신호를 받으면 멈춘다 |
+| `dropper`, `dispenser` | 신호가 **들어오는 순간** 4틱 뒤 아이템 하나를 앞의 보관함으로 옮긴다(앞에 보관함이 없으면 그 아이템은 없어진다) |
 | `redstone_lamp` | 신호를 받으면 켜지고, 끊기면 4틱 뒤 꺼진다 |
 | `*_door`, `*_trapdoor`, `*_fence_gate` | 신호를 받으면 열린다(문은 위아래 두 칸 함께). 철문·철 다락문은 `interact` 로는 안 열린다 |
-| `piston`, `sticky_piston` | 2틱 뒤 뻗어 앞의 블록을 12개까지 민다(`piston_head` 가 생긴다). 끈끈이는 접을 때 앞 블록 하나를 끌어온다. 밀리는 줄에 서 있던 엔티티(위로 밀 때는 맨 위 블록에 선 엔티티)도 한 칸 옮겨진다 |
+| `piston`, `sticky_piston` | 2틱 뒤 뻗어 앞의 블록을 12개까지 민다(`piston_head` 가 생긴다). 끈끈이는 접을 때 앞 블록을 끌어온다. **슬라임·꿀 블록**은 옆에 붙은 블록을 함께 끌고 간다(슬라임과 꿀은 서로 붙지 않는다, 바닥에 놓으면 바닥 블록도 붙는다). 바로 위 칸이 신호를 받아도 켜진다(준연결). 밀리는 줄에 서 있던 엔티티(위로 밀 때는 맨 위 블록에 선 엔티티)도 한 칸 옮겨진다 |
 
 - **강한/약한 신호**는 바닐라와 같다: 레버·버튼(붙은 블록), 횃불(위 블록), 리피터(앞 블록), 압력판(아래 블록), 가루(가리키는 블록·아래 블록)가 단단한 블록을 켜고,
   켜진 블록이 옆의 부품을 켠다. 가루가 켠 블록은 다른 가루를 켜지 않는다.
 - `interact(x, y, z)`: 레버 토글, 버튼 누르기, 나무 문·다락문·울타리 문 여닫기, 리피터 지연 바꾸기(1→2→3→4→1), 비교기 모드 바꾸기. 레드스톤을 켜지 않아도 블록 상태는 바뀐다(버튼이 풀리는 것은 레드스톤이 켜져 있을 때만).
 - 횃불 시계처럼 끝없이 도는 회로도 된다(횃불 과열 없음). 한 틱에 부품 2만 개까지 계산하고 남으면 다음 틱에 이어 한다.
-- **없는 것**: 호퍼·디스펜서·발사기, 비교기가 상자 같은 보관함의 양을 읽는 것, TNT, 레일, 노트 블록 소리, 일광 센서, 타깃, 준연결(QC), 슬라임/꿀 블록 끌기,
-  피스톤 움직임 애니메이션(순간 이동), 무게 압력판의 엔티티 수에 따른 세기(항상 15).
+- 피스톤이 미는 블록과 피스톤 머리는 2틱에 걸쳐 **미끄러지듯** 그려진다(블록 데이터는 바로 옮겨지고 그리기만 이어진다).
+- **없는 것**: 디스펜서가 아이템을 쓰거나 쏘는 것(드로퍼처럼만 동작), 호퍼가 떨어진 아이템을 줍는 것, TNT, 레일, 노트 블록 소리, 일광 센서, 타깃,
+  무게 압력판의 엔티티 수에 따른 세기(항상 15).
+
+**보관함**(아이템): 상자·함정 상자·통·셜커 상자(27칸), 디스펜서·드로퍼(9칸), 호퍼·양조대(5칸), 화로류(3칸)에 아이템을 넣을 수 있다. 화면에는 보이지 않고,
+비교기가 읽고 호퍼·드로퍼가 옮기는 대상이다. 레드스톤을 켜지 않아도 넣고 읽을 수 있다(옮기는 동작은 레드스톤이 켜져 있을 때).
+
+```js
+w.setBlock(2, 3, 1, 'chest');
+w.addItem(2, 3, 1, 'wheat', 10);                    // 넣고, 실제로 들어간 개수를 돌려준다(가득 차면 덜 들어간다)
+w.setItems(2, 3, 1, [{id: 'apple', count: 5}, ['stone', 64], 'stick']);   // 통째로 바꾸기({id, count} / [id, count] / 'id')
+w.getItems(2, 3, 1);                                // [{id: 'minecraft:apple', count: 5}, ...]
+```
+
+- 한 칸에 64개까지(아이템 종류별 최대 개수는 보지 않는다). 블록을 다른 블록으로 바꾸면 내용물은 사라진다. 블록 엔티티 NBT(`Items`)와는 별개다.
 - 흙·돌처럼 "신호를 전달하는 단단한 블록"인지는 바닐라 값을 쓴다(유리·잎·반블록은 전달하지 않는다).
 
 ## 블록 틱(떨어지는 블록, 성장)
@@ -403,12 +451,14 @@ w.setSimulationSeed(7);                 // 주면 늘 같은 순서로 자란다
 ```
 
 - **떨어지는 블록**: 모래, 붉은 모래, 자갈, 콘크리트 가루, 모루, 용의 알. 아래가 공기·유체·충돌 없는 블록이면 내려간다(월드 바닥 아래로는 안 간다). 콘크리트 가루는 물에 닿으면 콘크리트가 된다.
-  엔티티가 되지 않고 칸 단위로 움직인다(떨어지는 동안의 매끄러운 움직임은 없다).
+  엔티티가 되지 않고 블록 데이터는 칸 단위로 움직이지만, 그릴 때는 칸 사이를 이어서 **매끄럽게 떨어지는 것처럼** 보인다.
 - **무작위 틱**(4096칸마다 틱당 `randomTickSpeed` 칸을 무작위로 고른다): 밀·당근·감자·비트가 자라고(`age`), 사탕수수·선인장이 3칸까지 자라고, 잔디가 옆의 흙으로 번지고 위가 막힌 잔디는 흙이 된다.
   바닐라 속도(3)에서는 한 단계 자라는 데 분 단위가 걸리므로, 연출용으로는 속도를 올린다. 밝기와 경작지 수분은 보지 않는다.
-- **묘목**(`*_sapling`)은 무작위 틱으로 나무(줄기 4~6칸 + 잎)가 된다. 종류에 상관없이 참나무 모양이고, 위로 자랄 자리가 없으면 그대로 있다.
+- **묘목**(`*_sapling`)은 무작위 틱으로 나무(줄기 4~6칸 + 잎)가 된다. 가문비는 키 큰 원뿔, 자작나무는 조금 더 크고, 나머지는 참나무 모양이다. 위로 자랄 자리가 없으면 그대로 있다.
+- **불**(`fire`)은 30~40틱마다 옆의 타는 블록(판자·통나무·잎·양털·책장·나무 계단/반블록/울타리 등)을 태워 없애고 주변의 빈 칸으로 번진다.
+  탈 것이 없으면 얼마 뒤 꺼지고, 물에 닿으면 바로 꺼진다. 네더랙 위에서는 꺼지지 않는다. 무작위 틱 속도와 상관없이 탄다.
 - **잎**(`*_leaves`)은 잎을 따라 6칸 안에 통나무가 없으면 썩어 없어진다(바닐라와 같다). 장식으로 놓은 잎을 남기려면 `oak_leaves[persistent=true]` 로 놓는다.
-- **없는 것**: 불 번짐, 얼음·눈 녹기, 구리 산화, 덩굴·켈프 성장, 경작지 마름, 종류별 나무 모양(자작나무·가문비 등).
+- **없는 것**: 얼음·눈 녹기, 구리 산화, 덩굴·켈프 성장, 경작지 마름, 큰 나무(2×2 묘목)·아카시아·벚나무 고유 모양, 용암이 불을 붙이는 것.
 
 ## 조명: 태양 방향
 
@@ -423,12 +473,16 @@ w.setFillLight(null);           // 보조광 없애기
 w.getSun();                     // [x, y, z](길이 1) 또는 null
 w.clearSun();                   // 태양·보조광을 없애고 light 속성의 기본 조명으로
 
-function onTick(n) { w.setSunAngle(-90, (n % 240) * 0.75); }   // 해가 떠서 지는 연출
+w.on('tick', function (e) { w.setSunAngle(-90, (e.tick % 240) * 0.75); });   // 해가 떠서 지는 연출
 ```
 
 - 밝기는 바닐라 셰이더 식 그대로다: `0.4 + 0.6 × (cos(태양과 면 사이 각) + cos(보조광과 면 사이 각))`, 최대 1. 태양을 향한 면이 가장 밝고 등진 면은 0.4.
-- 블록, 엔티티, 블록 엔티티가 같은 빛을 받는다. 유체(물·용암)는 항상 최대 밝기라 영향이 없다. 그림자는 드리우지 않는다(면의 밝기만 달라진다).
-- 태양은 월드마다 하나이고, 그 월드를 보여 주는 모든 뷰어에 적용된다. 태양을 바꿔도 그릴 목록은 다시 만들지 않는다(매 틱 바꿔도 가볍다).
+- 블록, 엔티티, 블록 엔티티가 같은 빛을 받는다. 유체(물·용암)는 면마다가 아니라 **윗면이 받는 밝기**로 전체가 함께 밝아지고 어두워진다(해가 기울면 물도 어두워진다).
+- **그림자**: `w.setShadows(true)` 로 켜면(기본 꺼짐) 태양이 다른 블록에 가려진 면이 어두워진다(등진 면과 같은 밝기). 블록 **한 면 단위**라 가장자리가 계단 모양이고,
+  불투명한 꽉 찬 블록만 가린다(유리·잎·반블록·엔티티는 그림자를 만들지 않고, 엔티티는 그림자를 받지 않는다). 태양이 움직이거나 블록이 바뀌면 다시 계산한다
+  (연달아 바뀔 때는 여섯 프레임에 한 번). 보이는 블록이 아주 많은 월드에서 매 틱 태양을 움직이면 그만큼 계산이 든다.
+- 월드의 태양은 그 월드를 보여 주는 모든 뷰어에 적용된다. **뷰어마다 다르게** 하려면 카메라에 건다: `w.getCamera('#a').setSun(1, 1, 0)`, `.setFillLight(x, y, z)`, `.clearSun()`
+  (뷰어의 태양이 있으면 월드의 태양 대신 그것을 쓴다). 태양을 바꿔도 그릴 목록은 다시 만들지 않는다(매 틱 바꿔도 가볍다).
 
 ## 유체(물·용암)
 

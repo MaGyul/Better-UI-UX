@@ -436,9 +436,134 @@ class McvScriptTest {
     }
 
     @Test
+    void containerItemsAndShadowsAreExposedToScripts() throws Exception {
+        rt.load("t.uijs", """
+                function go() {
+                  var w = mcv.createWorld(4, 4, 4);
+                  w.setBlock(1, 1, 1, 'chest');
+                  w.setItems(1, 1, 1, [{id: 'apple', count: 5}, ['stone', 2], 'stick']);
+                  ui.log('added:' + w.addItem(1, 1, 1, 'apple', 3) + ' items:' + w.getItems(1, 1, 1).map(function (s) { return s.id + 'x' + s.count; }).join(','));
+                  try { w.addItem(2, 1, 1, 'apple'); } catch (e) { ui.log('err:' + e.message); }
+                  w.setShadows(true);
+                  w.setShadows(false);
+                }
+                """);
+        String out = call("go");
+        assertTrue(out.contains("added:3 items:minecraft:applex8,minecraft:stonex2,minecraft:stickx1"), out);
+        assertTrue(out.contains("err:"), out);
+        assertTrue(!host.world(1).shadows());
+    }
+
+    @Test
     void tickMessageCallsOnTick() throws Exception {
         rt.load("t.uijs", "function onTick(n, w) { ui.log('tick ' + n + ' world ' + w); }");
         assertTrue(rt.call("{\"type\":\"tick\",\"tick\":7,\"world\":2}").contains("tick 7 world 2"));
+    }
+
+    private String event(String fn, String eventJson) throws Exception {
+        return rt.call("{\"type\":\"call\",\"fn\":\"" + fn + "\",\"event\":" + eventJson + ",\"state\":{}}");
+    }
+
+    @Test
+    void listenersReceiveEventsOnTheWorldAndOnMcvAndCanBeRemoved() throws Exception {
+        rt.load("t.uijs", """
+                var w, other;
+                function onDown(e) { ui.log('world:' + e.type + ':' + e.clientX + ':' + (this === w) + ':' + (e.currentTarget === w)); }
+                function go() {
+                  w = mcv.createWorld(4, 4, 4);
+                  other = mcv.createWorld(4, 4, 4);
+                  w.addEventListener('pointerdown', onDown);
+                  w.addEventListener('pointerdown', onDown);                 // 같은 함수는 한 번만
+                  w.on('PointerUp', function (e) { ui.log('up:' + e.type); });  // 이름은 대소문자를 가리지 않는다
+                  other.on('pointerdown', function () { ui.log('other-world'); });
+                  mcv.on('pointerdown', function (e) { ui.log('mcv:' + e.world); });
+                  w.on('tick', function (e) { ui.log('tick:' + e.tick + ':' + e.type); });
+                  w.once('wheel', function (e) { ui.log('wheel-once:' + e.deltaY); });
+                  w.on('blockclick', function (e) { ui.log('click:' + e.type + ':' + e.x); });
+                  try { w.on('pointerdown', 'nope'); } catch (err) { ui.log('err:' + (err instanceof TypeError)); }
+                }
+                function removeOne() { w.removeEventListener('pointerdown', onDown); }
+                function removeAll() { w.removeAllEventListener('pointerup'); mcv.off('pointerdown', function () {}); }
+                function removeEverything() { w.removeAllEventListener(); mcv.removeAllEventListener(); }
+                """);
+        assertTrue(call("go").contains("err:true"));
+        String down = event("onPointerDown", "{\"type\":\"pointerdown\",\"world\":1,\"clientX\":7,\"hit\":null}");
+        assertEquals(1, down.split("world:pointerdown:7:true:true", -1).length - 1, "같은 리스너는 한 번만 불린다: " + down);
+        assertTrue(down.contains("mcv:1"), "월드 다음에 mcv 로 전달된다: " + down);
+        assertTrue(!down.contains("other-world"), "다른 월드의 리스너는 불리지 않는다: " + down);
+        assertTrue(down.indexOf("world:") < down.indexOf("mcv:"), "월드가 먼저: " + down);
+        assertTrue(event("onPointerUp", "{\"type\":\"pointerup\",\"world\":1}").contains("up:pointerup"));
+        assertTrue(rt.call("{\"type\":\"tick\",\"tick\":9,\"world\":1}").contains("tick:9:tick"));
+        assertTrue(!rt.call("{\"type\":\"tick\",\"tick\":9,\"world\":2}").contains("tick:9"), "다른 월드의 틱");
+        assertTrue(event("onWheel", "{\"type\":\"wheel\",\"world\":1,\"deltaY\":100}").contains("wheel-once:100"));
+        assertTrue(!event("onWheel", "{\"type\":\"wheel\",\"world\":1,\"deltaY\":100}").contains("wheel-once"), "once 는 한 번만");
+        assertTrue(event("onBlockClick", "{\"world\":1,\"x\":3,\"block\":\"minecraft:stone\"}").contains("click:blockclick:3"), "type 이 없던 이벤트에도 type 이 붙는다");
+        call("removeOne");
+        down = event("onPointerDown", "{\"type\":\"pointerdown\",\"world\":1,\"clientX\":7,\"hit\":null}");
+        assertTrue(!down.contains("world:") && down.contains("mcv:1"), "removeEventListener 뒤: " + down);
+        call("removeAll");
+        assertTrue(!event("onPointerUp", "{\"type\":\"pointerup\",\"world\":1}").contains("up:"), "removeAllEventListener(이름)");
+        assertTrue(rt.call("{\"type\":\"tick\",\"tick\":10,\"world\":1}").contains("tick:10"), "다른 이름의 리스너는 남는다");
+        call("removeEverything");
+        assertTrue(!rt.call("{\"type\":\"tick\",\"tick\":11,\"world\":1}").contains("tick:11"), "이름 없이 부르면 전부 지운다");
+        assertTrue(!event("onPointerDown", "{\"type\":\"pointerdown\",\"world\":1,\"hit\":null}").contains("mcv:"));
+    }
+
+    @Test
+    void entityListenersBubbleToTheWorldAndCanStopPropagation() throws Exception {
+        rt.load("t.uijs", """
+                var w, cow, pig;
+                function go() {
+                  w = mcv.createWorld(4, 4, 4);
+                  cow = w.spawnEntity(1, 1, 1, 'cow');
+                  pig = w.spawnEntity(2, 1, 2, 'pig');
+                  cow.on('click', function (e) { ui.log('cow-click:' + (e.target.id === cow.id) + ':' + (this.id === cow.id)); });
+                  cow.on('pointerdown', function (e) { ui.log('cow-down'); e.stopPropagation(); });
+                  cow.on('pointerenter', function (e) { ui.log('cow-enter:' + e.type); });
+                  cow.on('pointerleave', function (e) { ui.log('cow-leave:' + e.type); });
+                  pig.on('pointerdown', function () { ui.log('pig-down'); });
+                  w.on('pointerdown', function (e) { ui.log('world-down:' + (e.target.id === w.id ? 'world' : 'entity')); });
+                  w.on('entityclick', function (e) { ui.log('world-entityclick:' + e.entity); });
+                  w.on('entityhover', function (e) { ui.log('world-hover:' + e.type + ':' + e.entity); });
+                }
+                function gone() { cow.remove(); }
+                """);
+        call("go");
+        String cowHit = "{\"kind\":\"entity\",\"entity\":1,\"type\":\"minecraft:cow\"}", pigHit = "{\"kind\":\"entity\",\"entity\":2,\"type\":\"minecraft:pig\"}";
+        String out = event("onPointerDown", "{\"type\":\"pointerdown\",\"world\":1,\"hit\":" + cowHit + "}");
+        assertTrue(out.contains("cow-down") && !out.contains("world-down") && !out.contains("pig-down"), "stopPropagation 이면 월드로 가지 않는다: " + out);
+        out = event("onPointerDown", "{\"type\":\"pointerdown\",\"world\":1,\"hit\":" + pigHit + "}");
+        assertTrue(out.contains("pig-down") && out.contains("world-down:entity") && out.indexOf("pig-down") < out.indexOf("world-down"), "엔티티 → 월드 순서: " + out);
+        out = event("onPointerDown", "{\"type\":\"pointerdown\",\"world\":1,\"hit\":null}");
+        assertTrue(out.contains("world-down:world") && !out.contains("cow-down"), "빈 곳: " + out);
+        out = event("onEntityClick", "{\"world\":1,\"kind\":\"entity\",\"entity\":1,\"button\":0}");
+        assertTrue(out.contains("cow-click:true:true") && out.contains("world-entityclick:1"), out);
+        out = event("onEntityHover", "{\"world\":1,\"viewer\":\"v\",\"kind\":\"entity\",\"entity\":1}");
+        assertTrue(out.contains("cow-enter:pointerenter") && out.contains("world-hover:entityhover:1"), out);
+        out = event("onEntityHover", "{\"world\":1,\"viewer\":\"v\",\"entity\":null}");
+        assertTrue(out.contains("cow-leave:pointerleave") && !out.contains("cow-enter"), out);
+        call("gone");
+        out = event("onEntityClick", "{\"world\":1,\"kind\":\"entity\",\"entity\":1,\"button\":0}");
+        assertTrue(!out.contains("cow-click"), "지운 엔티티의 리스너는 사라진다: " + out);
+    }
+
+    @Test
+    void aThrowingListenerDoesNotStopTheOthersAndLegacyGlobalFunctionsStillWork() throws Exception {
+        rt.load("t.uijs", """
+                var w;
+                function onTick(n, world) { ui.log('legacy:' + n + ':' + world); }
+                function go() {
+                  w = mcv.createWorld(4, 4, 4);
+                  w.on('tick', function () { throw new Error('boom'); });
+                  w.on('tick', function () { ui.log('second'); });
+                }
+                """);
+        call("go");
+        ScriptRuntime.ScriptException e = assertThrows(ScriptRuntime.ScriptException.class, () -> rt.call("{\"type\":\"tick\",\"tick\":3,\"world\":1}"));
+        assertTrue(e.getMessage().contains("boom"), e.getMessage());
+        rt.load("u.uijs", "mcv.on('tick', function (e) { ui.log('ok:' + e.tick); }); w.removeAllEventListener('tick');");
+        String out = rt.call("{\"type\":\"tick\",\"tick\":4,\"world\":1}");
+        assertTrue(out.contains("legacy:4:1") && out.contains("ok:4"), "전역 onTick 과 리스너가 함께 불린다: " + out);
     }
 
     @Test

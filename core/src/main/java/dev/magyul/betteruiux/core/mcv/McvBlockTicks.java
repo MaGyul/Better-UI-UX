@@ -15,7 +15,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *       잔디가 옆의 흙으로 번지고 위가 막힌 잔디는 흙이 된다. 묘목은 나무로 자라고, 통나무에서 6칸 넘게 떨어진 잎({@code persistent=true} 가 아닌 것)은 썩어 없어진다.</li>
  * </ul>
  *
- * 떨어지는 블록은 엔티티가 되지 않고 칸 단위로 움직인다. 밝기·수분은 보지 않는다(작물은 무작위 틱마다 1/5 확률로 자란다).
+ * <b>불</b>({@code fire})은 30~40틱마다 옆의 타는 블록(나무·잎·양털 등)을 태우고 주변으로 번지며, 탈 것이 없으면 꺼진다(물에 닿아도 꺼진다).
+ * 떨어지는 블록은 엔티티가 되지 않고 칸 단위로 움직인다(그릴 때는 칸 사이를 이어서 매끄럽게 보인다). 밝기·수분은 보지 않는다(작물은 무작위 틱마다 1/5 확률로 자란다).
  */
 final class McvBlockTicks {
     static final int MAX_PENDING = 100_000, MAX_RANDOM_TICKS = 4096, FALL_DELAY = 2;
@@ -59,6 +60,10 @@ final class McvBlockTicks {
     private void consider(int x, int y, int z) {
         if (!inBounds(x, y, z)) return;
         McvBlock b = world.getBlock(x, y, z);
+        if (b.id().equals(FIRE)) {
+            if (scheduled.size() < MAX_PENDING) scheduled.putIfAbsent(McvWorld.key(x, y, z), now + 30 + random.nextInt(10));
+            return;
+        }
         if (!falls(b)) return;
         if (solidify(x, y, z, b)) return;
         if (open(x, y - 1, z) && scheduled.size() < MAX_PENDING) scheduled.putIfAbsent(McvWorld.key(x, y, z), now + FALL_DELAY);
@@ -90,7 +95,7 @@ final class McvBlockTicks {
 
     void scheduleAll() {
         world.forEachBlock((x, y, z, b) -> {
-            if (falls(b)) consider(x, y, z);
+            if (falls(b) || b.id().equals(FIRE)) consider(x, y, z);
         });
     }
 
@@ -119,9 +124,99 @@ final class McvBlockTicks {
 
     private void fall(int x, int y, int z) {
         McvBlock b = world.getBlock(x, y, z);
+        if (b.id().equals(FIRE)) {
+            burn(x, y, z, b);
+            return;
+        }
         if (!falls(b) || !open(x, y - 1, z)) return;
         world.setBlock(x, y - 1, z, b);                                 // 아래로 한 칸(거기 있던 유체·풀은 사라진다). 이어지는 낙하는 blockChanged 가 예약한다
         world.setBlock(x, y, z, McvBlock.AIR);
+        world.animateMove(x, y - 1, z, 0, 1, 0, FALL_DELAY);            // 위 칸에서 내려오는 것처럼 그린다(다음 낙하와 이어져 매끄럽게 떨어진다)
+    }
+
+    // ---- 불 ----
+
+    private static final String FIRE = "minecraft:fire";
+    private static final String[] WOODS = {"oak", "spruce", "birch", "jungle", "acacia", "mangrove", "cherry", "bamboo", "crimson_never"};
+    private static final int[][] SIX = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+
+    /** {불이 옮겨붙는 정도, 타 없어지는 정도}(바닐라 FireBlock 의 값). 타지 않으면 null. */
+    static int[] flammable(McvBlock b) {
+        if (b.isAir()) return null;
+        String n = name(b);
+        if (n.endsWith("_leaves") || n.endsWith("_wool")) return new int[] {30, 60};
+        if (n.endsWith("_log") || n.endsWith("_wood") || n.equals("coal_block")) return new int[] {5, 5};
+        if (n.endsWith("_planks")) return new int[] {5, 20};
+        if (n.equals("bookshelf") || n.equals("dried_kelp_block")) return new int[] {30, 20};
+        if (n.equals("hay_block") || n.endsWith("_carpet")) return new int[] {60, 20};
+        if (n.equals("tnt")) return new int[] {15, 100};
+        if (n.equals("short_grass") || n.equals("fern") || n.equals("dandelion") || n.equals("poppy") || n.equals("vine")) return new int[] {60, 100};
+        if (n.endsWith("_slab") || n.endsWith("_stairs") || n.endsWith("_fence") || n.endsWith("_fence_gate")) {
+            for (String w : WOODS) if (n.startsWith(w)) return new int[] {5, 20};
+        }
+        return null;
+    }
+
+    private int ignitability(int x, int y, int z) {
+        int best = 0;
+        for (int[] o : SIX) {
+            int[] f = flammable(world.getBlock(x + o[0], y + o[1], z + o[2]));
+            if (f != null) best = Math.max(best, f[0]);
+        }
+        return best;
+    }
+
+    /**
+     * 불의 틱(바닐라 FireBlock.tick 을 따른다): 물에 닿으면 꺼지고, 탈 것이 옆에 없으면 곧 꺼지고, 옆의 타는 블록을 태워 없애고(가끔 그 자리에 불이 남는다),
+     * 주변의 빈 칸으로 번진다. 나이(age)가 들수록 덜 번진다.
+     */
+    private void burn(int x, int y, int z, McvBlock fire) {
+        for (int[] o : SIX) {
+            McvBlock n = world.getBlock(x + o[0], y + o[1], z + o[2]);
+            if (n.id().equals("minecraft:water") || McvFluids.waterlogged(n)) {
+                world.setBlock(x, y, z, McvBlock.AIR);
+                return;
+            }
+        }
+        McvBlock below = world.getBlock(x, y - 1, z);
+        boolean eternal = below.id().equals("minecraft:netherrack") || below.id().equals("minecraft:magma_block");
+        int age = age(fire);
+        boolean fuel = ignitability(x, y, z) > 0;
+        if (!eternal && !fuel && (age > 3 || below.isAir() || McvFluids.isFluid(below))) {
+            world.setBlock(x, y, z, McvBlock.AIR);
+            return;
+        }
+        if (!eternal && age == 15 && random.nextInt(4) == 0 && flammable(below) == null) {
+            world.setBlock(x, y, z, McvBlock.AIR);
+            return;
+        }
+        int next = Math.min(15, age + random.nextInt(3) / 2);
+        for (int[] o : SIX) {                                            // 옆의 타는 블록을 태운다
+            int nx = x + o[0], ny = y + o[1], nz = z + o[2];
+            int[] f = flammable(world.getBlock(nx, ny, nz));
+            if (f == null || random.nextInt(o[1] != 0 ? 250 : 300) >= f[1]) continue;
+            world.setBlock(nx, ny, nz, random.nextInt(age + 10) < 5 ? fireAged(Math.min(15, age + random.nextInt(5) / 4)) : McvBlock.AIR);
+        }
+        for (int dx = -1; dx <= 1; dx++) {                               // 주변의 빈 칸으로 번진다
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dy = -1; dy <= 4; dy++) {
+                    if (dx == 0 && dy == 0 && dz == 0) continue;
+                    int tx = x + dx, ty = y + dy, tz = z + dz;
+                    if (!inBounds(tx, ty, tz) || !world.getBlock(tx, ty, tz).isAir()) continue;
+                    int odds = ignitability(tx, ty, tz);
+                    if (odds == 0) continue;
+                    int rate = 100 + (dy > 1 ? (dy - 1) * 100 : 0);
+                    if (random.nextInt(rate) <= (odds + 61) / (age + 30)) world.setBlock(tx, ty, tz, fireAged(Math.min(15, age + random.nextInt(5) / 4)));
+                }
+            }
+        }
+        if (!world.getBlock(x, y, z).id().equals(FIRE)) return;
+        if (next != age) world.setBlock(x, y, z, fireAged(next));        // 다음 틱은 blockChanged 가 예약한다
+        else if (scheduled.size() < MAX_PENDING) scheduled.put(McvWorld.key(x, y, z), now + 30 + random.nextInt(10));
+    }
+
+    private static McvBlock fireAged(int age) {
+        return new McvBlock(FIRE, age == 0 ? Map.of() : Map.of("age", Integer.toString(age)), null);
     }
 
     // ---- 무작위 틱 ----
@@ -191,13 +286,29 @@ final class McvBlockTicks {
             return;
         }
         String wood = sapling.id().substring(0, sapling.id().length() - "_sapling".length());
-        int height = 4 + random.nextInt(3);
+        boolean conifer = wood.endsWith("spruce"), tall = conifer || wood.endsWith("birch");
+        int height = (tall ? 5 : 4) + random.nextInt(3) + (conifer ? 1 : 0);
         if (y + height + 1 >= world.sizeY()) return;
         for (int i = 1; i <= height; i++) {
             McvBlock above = world.getBlock(x, y + i, z);
             if (!above.isAir() && !above.id().endsWith("_leaves")) return;
         }
         McvBlock log = new McvBlock(wood + "_log", Map.of("axis", "y"), null), leaves = new McvBlock(wood + "_leaves", Map.of(), null);
+        if (conifer) {                                                   // 가문비: 꼭대기 한 칸, 그 아래로 좁고 넓은 층이 번갈아 내려오는 원뿔
+            if (inBounds(x, y + height, z) && world.getBlock(x, y + height, z).isAir()) world.setBlock(x, y + height, z, leaves);
+            for (int ly = y + height - 1, layer = 0; ly >= y + 2; ly--, layer++) {
+                int radius = layer % 2 == 0 ? 1 : 2;
+                for (int dx = -radius; dx <= radius; dx++) {
+                    for (int dz = -radius; dz <= radius; dz++) {
+                        if (Math.abs(dx) + Math.abs(dz) > radius + (radius == 2 ? 1 : 0)) continue;
+                        int tx = x + dx, tz = z + dz;
+                        if (inBounds(tx, ly, tz) && world.getBlock(tx, ly, tz).isAir()) world.setBlock(tx, ly, tz, leaves);
+                    }
+                }
+            }
+            for (int i = 0; i < height; i++) world.setBlock(x, y + i, z, log);
+            return;
+        }
         for (int ly = y + height - 2; ly <= y + height + 1; ly++) {
             int radius = ly >= y + height ? 1 : 2;
             for (int dx = -radius; dx <= radius; dx++) {

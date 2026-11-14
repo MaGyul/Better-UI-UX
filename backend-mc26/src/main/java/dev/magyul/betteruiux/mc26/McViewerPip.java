@@ -58,7 +58,7 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
      */
     private record Resolved(List<BlockStateModelPart> parts, boolean translucent, int[] tints, BlockState state,
                             List<net.minecraft.client.color.block.BlockTintSource> tintSources, int faceMask, boolean hasUnculled,
-                            List<BlockStateModelPart>[] byMask) {
+                            List<BlockStateModelPart>[] byMask, boolean occludes) {
         /** 보이는 면({@code visible}, 방향 순번의 비트)만 남긴 모델 부위. 가려진 면이 없으면 원래 부위 그대로. */
         List<BlockStateModelPart> culled(int visible) {
             if ((faceMask & ~visible) == 0) return parts;
@@ -99,6 +99,7 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
         final boolean fluid, blockEntity;
         int[] tints;                                                  // 바이옴 색조(처음 그릴 때 계산해 둔다)
         int[] drawTints;                                              // 이번 프레임에 쓸 색조
+        int shadow;                                                   // 태양에 가려진 면(방향 순번의 비트)
 
         Entry(int x, int y, int z, Resolved r, McvBlock block, List<BlockStateModelPart> parts, boolean fluid, boolean blockEntity) {
             this.x = x;
@@ -122,6 +123,71 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
         Object tintsFor;                                              // tints 를 계산한 바이옴 레지스트리(바뀌면 다시 계산)
         final Map<Long, Entry> cells = new HashMap<>();               // 칸 → 항목(바뀐 칸만 고칠 때 찾는다)
         Entry[] entries = new Entry[0];                               // cells 의 값(그릴 때 훑는 배열)
+        double[] shadowSun;                                           // 그림자를 계산한 태양 방향(null = 그림자 없음)
+        long shadowRevision = -1;
+        int shadowWait;
+    }
+
+    // ---- 그림자: 면 중심에서 태양 쪽으로 광선을 쏴서 불투명한 블록에 막히면 그 면을 "가려짐"으로 표시한다(블록 한 면 단위) ----
+
+    /** 태양이 움직이거나 블록이 바뀌었을 때 그림자를 다시 계산한다(연달아 바뀌면 여섯 프레임에 한 번만). */
+    private void updateShadows(Mesh m, McvWorld w, BlockStateModelSet models, double[] sun) {
+        if (!w.shadows() || sun == null) {
+            if (m.shadowSun != null) {
+                for (Entry e : m.entries) e.shadow = 0;
+                m.shadowSun = null;
+            }
+            return;
+        }
+        boolean moved = m.shadowSun == null || m.shadowSun[0] * sun[0] + m.shadowSun[1] * sun[1] + m.shadowSun[2] * sun[2] < 0.9995;
+        if (!moved && m.shadowRevision == m.revision) return;
+        if (m.shadowSun != null && ++m.shadowWait < 6) return;
+        m.shadowWait = 0;
+        for (Entry e : m.entries) e.shadow = e.parts == null ? 0 : shadowMask(w, models, e, sun);
+        m.shadowSun = sun.clone();
+        m.shadowRevision = m.revision;
+    }
+
+    private int shadowMask(McvWorld w, BlockStateModelSet models, Entry e, double[] sun) {
+        int mask = 0;
+        for (Direction d : DIRECTIONS) {
+            int nx = d.getStepX(), ny = d.getStepY(), nz = d.getStepZ();
+            if (nx * sun[0] + ny * sun[1] + nz * sun[2] <= 0.01) continue;      // 태양을 등진 면은 원래 어둡다
+            if (blocked(w, models, e, e.x + 0.5 + nx * 0.51, e.y + 0.5 + ny * 0.51, e.z + 0.5 + nz * 0.51, sun)) mask |= 1 << d.ordinal();
+        }
+        return mask;
+    }
+
+    private boolean blocked(McvWorld w, BlockStateModelSet models, Entry e, double ox, double oy, double oz, double[] sun) {
+        int lx = e.x, ly = e.y, lz = e.z;
+        for (double t = 0.25; t < 64; t += 0.5) {
+            int cx = (int) Math.floor(ox + sun[0] * t), cy = (int) Math.floor(oy + sun[1] * t), cz = (int) Math.floor(oz + sun[2] * t);
+            if (cx < 0 || cy < 0 || cz < 0 || cx >= w.sizeX() || cy >= w.sizeY() || cz >= w.sizeZ()) return false;   // 월드 밖은 하늘
+            if (cx == lx && cy == ly && cz == lz) continue;
+            lx = cx;
+            ly = cy;
+            lz = cz;
+            if (cx == e.x && cy == e.y && cz == e.z) continue;
+            McvBlock b = w.getBlock(cx, cy, cz);
+            if (b.isAir()) continue;
+            Resolved r = resolve(models, b);
+            if (r != null && r.occludes()) return true;
+        }
+        return false;
+    }
+
+    private final float[] shadowFactor = new float[6];                // 가려진 면의 색에 곱하는 값(방향마다: 가려졌을 때 밝기 / 빛을 받을 때 밝기)
+
+    private void shadowFactors(double[] sun, double[] fill) {
+        for (Direction d : DIRECTIONS) {
+            double s = Math.max(0, d.getStepX() * sun[0] + d.getStepY() * sun[1] + d.getStepZ() * sun[2]);
+            double f = fill == null ? 0 : Math.max(0, d.getStepX() * fill[0] + d.getStepY() * fill[1] + d.getStepZ() * fill[2]);
+            shadowFactor[d.ordinal()] = (float) (Math.min(1, 0.4 + 0.6 * f) / Math.min(1, 0.4 + 0.6 * (s + f)));
+        }
+    }
+
+    private static int scale(int argb, float f) {
+        return argb & 0xFF000000 | (int) ((argb >> 16 & 0xFF) * f) << 16 | (int) ((argb >> 8 & 0xFF) * f) << 8 | (int) ((argb & 0xFF) * f);
     }
 
     /** 원근 카메라의 시야 밖에 있는 칸을 거르는 판정(칸을 감싸는 구가 시야 평면 밖이면 그리지 않는다). 정사영은 월드 전체가 화면에 맞춰지므로 쓰지 않는다. */
@@ -153,7 +219,9 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
      * 보이는 블록 모델을 한 번에 그린다(렌더 타입마다 한 번의 제출). 바닐라 {@code BlockModelFeatureRenderer} 가 블록마다 하는 일
      * (사각형마다 색조를 정해 {@code putBakedQuad})을 그대로 하되, 블록마다 제출 객체와 포즈 복사를 만들지 않는다.
      */
-    private void emit(Entry[] entries, boolean translucent, Frustum frustum, PoseStack.Pose pose, com.mojang.blaze3d.vertex.VertexConsumer buffer) {
+    private void emit(Entry[] entries, boolean translucent, Frustum frustum, McvWorld world, float partial, PoseStack.Pose pose,
+                      com.mojang.blaze3d.vertex.VertexConsumer buffer) {
+        boolean moving = world.hasMotions();
         com.mojang.blaze3d.vertex.QuadInstance quad = new com.mojang.blaze3d.vertex.QuadInstance();
         quad.setLightCoords(LightCoordsUtil.FULL_BRIGHT);
         quad.setOverlayCoords(OverlayTexture.NO_OVERLAY);
@@ -161,25 +229,34 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
             if (e.parts == null || e.r.translucent() != translucent) continue;
             if (frustum != null && frustum.outside(e.x + 0.5, e.y + 0.5, e.z + 0.5)) continue;
             scratchPose.set(pose);
-            scratchPose.translate(e.x, e.y, e.z);
+            double[] off = moving ? world.motionOffset(McvWorld.key(e.x, e.y, e.z), partial) : null;   // 떨어지거나 피스톤에 밀리는 중인 블록
+            if (off == null) scratchPose.translate(e.x, e.y, e.z);
+            else scratchPose.translate((float) (e.x + off[0]), (float) (e.y + off[1]), (float) (e.z + off[2]));
             int[] tints = e.drawTints;
+            int shadow = e.shadow;
             for (BlockStateModelPart part : e.parts) {
-                for (Direction d : DIRECTIONS) for (var q : part.getQuads(d)) put(buffer, q, quad, tints);
-                for (var q : part.getQuads(null)) put(buffer, q, quad, tints);
+                for (Direction d : DIRECTIONS) for (var q : part.getQuads(d)) put(buffer, q, quad, tints, shadow);
+                for (var q : part.getQuads(null)) put(buffer, q, quad, tints, shadow);
             }
         }
     }
 
     private void put(com.mojang.blaze3d.vertex.VertexConsumer buffer, net.minecraft.client.resources.model.geometry.BakedQuad q,
-                     com.mojang.blaze3d.vertex.QuadInstance quad, int[] tints) {
+                     com.mojang.blaze3d.vertex.QuadInstance quad, int[] tints, int shadow) {
         int tint = q.materialInfo().tintIndex();
-        quad.setColor(tint != -1 && tints != null && tint < tints.length ? tints[tint] : -1);
+        int color = tint != -1 && tints != null && tint < tints.length ? tints[tint] : -1;
+        if (shadow != 0) {
+            int dir = q.direction().ordinal();
+            if ((shadow >> dir & 1) != 0) color = scale(color, shadowFactor[dir]);
+        }
+        quad.setColor(color);
         buffer.putBakedQuad(scratchPose, q, quad);
     }
 
     // ---- 태양(월드에 고정된 조명) ----
 
     private com.mojang.renderpearl.api.buffers.GpuBuffer sunBuffer;
+    private float fluidShade = 1f;                                    // 이번 프레임에 유체 색에 곱할 밝기
 
     /**
      * 스크립트가 정한 태양 방향으로 조명을 건다. 바닐라 조명은 "뷰 공간"의 방향 두 개(셰이더가 법선과 내적해 0.4 + 0.6 × 합)인데 프리셋은 화면에 고정이다.
@@ -318,8 +395,16 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
             for (Entry e : mesh.entries) e.tints = null;
             mesh.tintsFor = biomeRegistryFor;
         }
-        double[] sun = w.sun();
-        if (sun != null) applySun(stack, sun, w.fillLight());                       // 스크립트가 정한 태양: 프리셋 대신 월드에 고정된 빛
+        double[] sun = s.sun();
+        fluidShade = 1f;
+        if (sun != null) {
+            applySun(stack, sun, s.fillLight());
+            // 유체는 조명 셰이더를 타지 않으므로(정점 색만) 윗면이 받는 밝기를 색에 곱한다: 해가 기울면 물·용암도 함께 어두워진다.
+            double[] fill = s.fillLight();
+            fluidShade = (float) Math.min(1.0, 0.4 + 0.6 * (Math.max(0, sun[1]) + (fill == null ? 0 : Math.max(0, fill[1]))));
+            shadowFactors(sun, fill);
+        }                       // 스크립트가 정한 태양: 프리셋 대신 월드에 고정된 빛
+        updateShadows(mesh, w, models, sun);                                        // 태양에 가려진 면(world.setShadows 를 켰을 때)
         boolean beReady = blockEntities.begin(w, billboard);
         Entry[] entries = mesh.entries;
         Frustum frustum = frustum(s);
@@ -339,8 +424,9 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
             if (tintGetter != null && e.fluid) submitFluid(collector, stack, tintGetter, r.state(), e.x, e.y, e.z);   // 물·용암(·물에 잠긴 블록의 물)
             if (beReady && e.blockEntity) blockEntities.render(w, r.state(), e.block, e.x, e.y, e.z, stack, collector);   // 상자·표지판 같은 블록 엔티티
         }
-        if (opaque) collector.submitCustomGeometry(stack, Sheets.cutoutBlockItemSheet(), (p, buffer) -> emit(entries, false, frustum, p, buffer));
-        if (translucent) collector.submitCustomGeometry(stack, Sheets.translucentBlockItemSheet(), (p, buffer) -> emit(entries, true, frustum, p, buffer));
+        float partial = w.partialTick();
+        if (opaque) collector.submitCustomGeometry(stack, Sheets.cutoutBlockItemSheet(), (p, buffer) -> emit(entries, false, frustum, w, partial, p, buffer));
+        if (translucent) collector.submitCustomGeometry(stack, Sheets.translucentBlockItemSheet(), (p, buffer) -> emit(entries, true, frustum, w, partial, p, buffer));
         if (beReady) blockEntities.end();
         entities.render(w, billboard, stack, collector);
     }
@@ -418,7 +504,8 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
                 hasUnculled |= !part.getQuads(null).isEmpty();
             }
             r = new Resolved(parts, model.hasMaterialFlag(net.minecraft.client.resources.model.geometry.BakedQuad.FLAG_TRANSLUCENT),
-                    tints(state), state, Minecraft.getInstance().getBlockColors().getTintSources(state), faceMask, hasUnculled, new List[64]);
+                    tints(state), state, Minecraft.getInstance().getBlockColors().getTintSources(state), faceMask, hasUnculled, new List[64],
+                    state.isSolidRender());
         }
         cache.put(key, r);
         lastBlock = b;
@@ -462,11 +549,12 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
             default -> net.minecraft.client.renderer.rendertype.RenderTypes.solidMovingBlock();
         };
         BlockPos pos = new BlockPos(x, y, z);
+        float shade = fluidShade;
         FluidRenderer renderer = fluidRenderer;
         stack.pushPose();
         stack.translate(x - (x & 15), y - (y & 15), z - (z & 15));
         collector.submitCustomGeometry(stack, type, (pose, vc) -> {
-            McViewerFullBrightConsumer consumer = new McViewerFullBrightConsumer(vc, pose);
+            McViewerFullBrightConsumer consumer = new McViewerFullBrightConsumer(vc, pose, shade);
             renderer.tesselate(getter, pos, l -> consumer, state, fluid);
         });
         stack.popPose();

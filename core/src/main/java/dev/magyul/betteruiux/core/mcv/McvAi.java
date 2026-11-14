@@ -14,6 +14,7 @@ import java.util.Random;
  * <ul>
  *   <li><b>길찾기</b>({@link #find}): 블록 격자 위의 A*. 설 수 있는 칸(아래가 꽉 찬 블록이거나 반블록 위, 머리 위가 비어 있음)만 지나고,
  *       한 칸 높이는 뛰어오르고(1.2 까지) 세 칸까지 내려간다. 물·용암과 보기 영역 밖은 피한다. 대각선은 평지에서 모서리를 끼지 않을 때만.</li>
+ *   <li><b>문</b>: 나무 문과 울타리 문은 지나갈 수 있는 칸으로 보고, 앞에 닫힌 문이 있으면 열고 지나간 뒤 닫는다(철문은 못 연다).</li>
  *   <li><b>따라가기</b>: 다음 칸 중심을 향해 가로로 걷고(높이는 물리가 정한다), 다음 칸이 높으면 뛴다. 한참 못 나아가면 길을 버린다.</li>
  *   <li><b>따라가기/피하기</b>({@code entity.follow(other)}, {@code entity.avoid(other)}): 반 초마다 상대의 자리로(또는 반대쪽으로) 길을 다시 찾는다.
  *       따라갈 때는 정한 거리 안에 들어오면 서서 상대를 바라보고, 피할 때는 그 거리 안에 상대가 있을 때만 달아난다.</li>
@@ -70,6 +71,7 @@ final class McvAi {
             lookTicks = 0;
             e.clearHead();
         }
+        useDoors(w, p);
         double tx = p.xs[p.index], tz = p.zs[p.index];
         double dx = tx - e.x(), dz = tz - e.z(), d = Math.hypot(dx, dz);
         while (d <= Math.max(p.speed, 0.05) && p.index < p.length() - 1) {   // 이 칸에 닿았다: 다음 칸으로
@@ -96,6 +98,29 @@ final class McvAi {
         if (p.ys[p.index] > e.y() + McvPhysics.STEP_HEIGHT && (e.onGround() || e.inFluid())) e.jump();
         double step = Math.min(p.speed, d);
         return new double[] {dx / d * step, dz / d * step};
+    }
+
+    /** 손으로 열 수 있는 문(나무 문, 울타리 문). 철문은 아니다. */
+    static boolean opensByHand(McvBlock b) {
+        String id = b.id();
+        return (id.endsWith("_door") || id.endsWith("_fence_gate")) && !id.contains("iron_");
+    }
+
+    private int[] openedDoor;                                          // 지나가려고 연 문(지나가면 닫는다)
+
+    /** 다음에 갈 칸에 닫힌 문이 있으면 열고, 열어 둔 문에서 멀어지면 닫는다(바닐라 주민처럼). */
+    private void useDoors(McvWorld w, Path p) {
+        if (openedDoor != null && Math.hypot(e.x() - (openedDoor[0] + 0.5), e.z() - (openedDoor[2] + 0.5)) > 1.6) {
+            McvBlock b = w.getBlock(openedDoor[0], openedDoor[1], openedDoor[2]);
+            if (opensByHand(b) && "true".equals(b.state().get("open"))) w.interact(openedDoor[0], openedDoor[1], openedDoor[2]);
+            openedDoor = null;
+        }
+        int x = (int) Math.floor(p.xs[p.index]), y = (int) Math.floor(p.ys[p.index] + 1e-6), z = (int) Math.floor(p.zs[p.index]);
+        McvBlock door = w.getBlock(x, y, z);
+        if (opensByHand(door) && !"true".equals(door.state().get("open")) && Math.hypot(e.x() - (x + 0.5), e.z() - (z + 0.5)) < 1.6) {
+            w.interact(x, y, z);
+            openedDoor = new int[] {x, y, z};
+        }
     }
 
     private int chaseTicks;
@@ -198,7 +223,7 @@ final class McvAi {
 
         /** 블록의 충돌 상자 중 가장 높은 윗면(0~1.5). 막지 않으면 0. */
         double top(McvBlock b) {
-            if (b.isAir() || McvFluids.isFluid(b)) return 0;
+            if (b.isAir() || McvFluids.isFluid(b) || opensByHand(b)) return 0;   // 나무 문·울타리 문은 열고 지나간다
             if (shapes == null) return 1;
             double top = 0;
             for (double[] s : shapes.boxes(b)) top = Math.max(top, s[4]);

@@ -340,21 +340,37 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             // 포인터 이벤트: 소를 잡아 끌어 옮긴다(엔티티 위에서 시작한 드래그는 카메라를 돌리지 않는다: controls = background). 휠 확대는 끄고 onWheel 만 받는다.
             Files.writeString(base.resolve("ui/gt_mcv36.uiml"), "<screen><script src=\"gt_mcv36.uijs\"/>"
                     + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"1\"><label id=\"d\" text=\"d\"/><label id=\"m\" text=\"0\"/><label id=\"u\" text=\"u\"/>"
-                    + "<label id=\"w\" text=\"w\"/><label id=\"c\" text=\"c\"/><label id=\"y\" text=\"y\"/><label id=\"s\" text=\"s\"/><label id=\"t\" text=\"t\"/><label id=\"e\" text=\"e\"/></column>"
+                    + "<label id=\"w\" text=\"w\"/><label id=\"c\" text=\"c\"/><label id=\"y\" text=\"y\"/><label id=\"s\" text=\"s\"/><label id=\"t\" text=\"t\"/><label id=\"e\" text=\"e\"/><label id=\"g\" text=\"g\"/></column>"
                     + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
             Files.writeString(base.resolve("ui/gt_mcv36.uijs"), "var w, cow, cam, held = false, moves = 0;\nfunction onInit() {\n"
                     + "  w = mcv.createWorld(9, 3, 9);\n  w.fill(0, 0, 0, 8, 0, 8, 'white_concrete');\n  cow = w.spawnEntity(2.5, 1, 2.5, 'cow');\n"
-                    + "  cam = w.getCamera();\n  cam.setControls('background');\n  cam.setWheelZoom(false);\n}\n"
-                    + "function onPointerDown(e) {\n  ui.setText('#d', e.type + ' ' + e.button + ' ' + e.buttons + ' ' + (e.hit ? e.hit.kind : 'none'));\n"
-                    + "  held = !!(e.hit && e.hit.kind == 'entity');\n}\n"
-                    + "function onPointerMove(e) {\n  moves++;\n  ui.setText('#m', String(moves));\n"
-                    + "  if (held && e.buttons == 1) { var p = w.pick(e.clientX, e.clientY, 1); if (p) cow.setPosition(p.x, 1, p.z); }\n}\n"
-                    + "function onPointerUp(e) { held = false; ui.setText('#u', e.type + ' ' + e.button + ' ' + e.buttons); }\n"
-                    + "function onPointerEnter(e) { ui.setText('#e', e.type); }\nfunction onPointerLeave(e) { ui.setText('#e', e.type); }\n"
-                    + "function onWheel(e) { ui.setText('#w', e.type + ' ' + e.deltaY + ' zoom ' + cam.get().zoom); }\n"
+                    + "  cam = w.getCamera();\n  cam.setControls('background');\n  cam.setWheelZoom(false);\n  listen();\n}\n"
+                    // 이벤트는 리스너로: 엔티티(cow.on) → 월드(w.on) → mcv.on 순서로 전달된다
+                    + "function listen() {\n"
+                    + "  cow.on('pointerdown', function (e) { held = true; ui.setText('#g', 'cow ' + (e.target.id === cow.id) + ' ' + (this.id === cow.id)); });\n"
+                    + "  w.on('pointerdown', function (e) { ui.setText('#d', e.type + ' ' + e.button + ' ' + e.buttons + ' ' + (e.hit ? e.hit.kind : 'none')); });\n"
+                    + "  w.addEventListener('pointermove', function (e) {\n    moves++;\n    ui.setText('#m', String(moves));\n"
+                    + "    if (held && e.buttons == 1) { var p = w.pick(e.clientX, e.clientY, 1); if (p) cow.setPosition(p.x, 1, p.z); }\n  });\n"
+                    + "  mcv.on('pointerup', function (e) { held = false; ui.setText('#u', e.type + ' ' + e.button + ' ' + e.buttons); });\n"
+                    + "  w.on('pointerenter', function (e) { ui.setText('#e', e.type); });\n  w.on('pointerleave', function (e) { ui.setText('#e', e.type); });\n"
+                    + "  w.on('wheel', function (e) { ui.setText('#w', e.type + ' ' + e.deltaY + ' zoom ' + cam.get().zoom); });\n}\n"
                     + "function onTick() {\n  ui.setText('#c', cow.x.toFixed(1) + ',' + cow.z.toFixed(1));\n  ui.setText('#y', String(cam.get().yaw));\n"
                     + "  var s = w.project(cow.x, 1.6, cow.z), t = w.project(6.5, 1, 6.5);\n"
                     + "  if (s) ui.setText('#s', Math.round(s.x) + ',' + Math.round(s.y));\n  if (t) ui.setText('#t', Math.round(t.x) + ',' + Math.round(t.y));\n}\n");
+            // 그림자: 흰 바닥 위의 기둥과 지붕, 비스듬한 태양. (a)는 그림자를 켜고 (b)는 끈다. 호퍼가 상자의 아이템을 통으로 옮기고 비교기가 읽는다.
+            for (String[] v : new String[][] {{"gt_mcv37a", "  w.setShadows(true);\n"}, {"gt_mcv37b", ""}}) {
+                Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
+                        + "<label id=\"i\" anchor=\"top-left\" x=\"4\" y=\"4\" text=\"i\"/>"
+                        + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
+                Files.writeString(base.resolve("ui/" + v[0] + ".uijs"), "var w;\nfunction onInit() {\n"
+                        + "  w = mcv.createWorld(11, 6, 11);\n  w.fill(0, 0, 0, 10, 0, 10, 'white_concrete');\n"
+                        + "  w.fill(5, 1, 5, 5, 4, 5, 'stone_bricks');\n  w.fill(1, 3, 1, 3, 3, 3, 'stone_bricks');\n"
+                        + "  w.setBlock(8, 3, 2, 'chest');\n  w.setBlock(8, 2, 2, 'hopper[facing=down]');\n  w.setBlock(8, 1, 2, 'barrel');\n"
+                        + "  w.setBlock(9, 1, 2, 'comparator[facing=west]');\n  w.setBlock(10, 1, 2, 'redstone_wire');\n"
+                        + "  w.addItem(8, 3, 2, 'wheat', 4);\n  w.setRedstone(true);\n  w.setSun(1, 1.2, 0.4);\n" + v[1] + "}\n"
+                        + "w = null;\nmcv.on('tick', function () {\n"
+                        + "  ui.setText('#i', w.getItems(8, 1, 2).map(function (s) { return s.id + 'x' + s.count; }).join(',') + ' power ' + w.getPower(10, 1, 2));\n});\n");
+            }
             // 따라가기: 늑대가 멀리 있는 소에게 걸어가 가까이 선다. 틱마다 블록 바꾸기(증분 메시): 그려진 뒤에 빨간 블록을 놓고 돌 하나를 뺀다.
             Files.writeString(base.resolve("ui/gt_mcv34.uiml"), "<screen><script src=\"gt_mcv34.uijs\"/>"
                     + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"2\"><label id=\"d\" text=\"d\"/><label id=\"m\" text=\"m\"/></column>"
@@ -848,6 +864,7 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             String[] cowAt = text(ctx, "#c").split(",");
             System.out.println("[mc-viewer test] pointer " + text(ctx, "#d") + " / moves " + text(ctx, "#m") + " / " + text(ctx, "#u") + " / cow " + text(ctx, "#c") + " / yaw " + yawBefore + " -> " + text(ctx, "#y"));
+            check(text(ctx, "#g").equals("cow true true"), "엔티티에 건 리스너(cow.on)가 불려야 한다(target 과 this 가 그 엔티티): " + text(ctx, "#g"));
             check(text(ctx, "#d").equals("pointerdown 0 1 entity"), "소 위에서 누르면 pointerdown(왼쪽 0, buttons 1, 엔티티): " + text(ctx, "#d"));
             check(Integer.parseInt(text(ctx, "#m")) >= 4, "끄는 동안 pointermove 가 와야 한다: " + text(ctx, "#m"));
             check(text(ctx, "#u").equals("pointerup 0 0"), "떼면 pointerup(buttons 0): " + text(ctx, "#u"));
@@ -873,6 +890,16 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             pin.setCursorPos(2, 2);
             ctx.waitTicks(5);
             check(text(ctx, "#e").equals("pointerleave"), "뷰어를 벗어나면 pointerleave: " + text(ctx, "#e"));
+
+            // 그림자: 켠 장면은 기둥·지붕이 가린 바닥이 어두워져 끈 장면과 달라진다. 호퍼가 밀 4개를 통으로 옮겼고 비교기가 그 양(세기 1)을 읽는다.
+            BufferedImage shadowOn = openAndShoot(ctx, "gt_mcv37a", "mc-viewer-shadows-on", 120);
+            String itemsText = text(ctx, "#i");
+            BufferedImage shadowOff = openAndShoot(ctx, "gt_mcv37b", "mc-viewer-shadows-off", 60);
+            LayoutBox shv = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
+            int shadowDiff = diff(shadowOn, shadowOff, shv, s, sx);
+            System.out.println("[mc-viewer test] shadows diff=" + shadowDiff + " / items " + itemsText);
+            check(shadowDiff > 250, "그림자를 켜면 가려진 바닥이 어두워져야 한다(달라진 픽셀 " + shadowDiff + ")");
+            check(itemsText.equals("minecraft:wheatx4 power 1"), "호퍼가 아이템을 옮기고 비교기가 읽어야 한다: " + itemsText);
 
             // 따라가기 + 증분 메시: 늑대가 소 곁에 와 있고, 그려진 뒤에 놓은 빨간 블록이 보인다.
             BufferedImage followed = openAndShoot(ctx, "gt_mcv34", "mc-viewer-follow", 200);
