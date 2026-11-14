@@ -99,7 +99,7 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
         final boolean fluid, blockEntity;
         int[] tints;                                                  // 바이옴 색조(처음 그릴 때 계산해 둔다)
         int[] drawTints;                                              // 이번 프레임에 쓸 색조
-        int shadow;                                                   // 태양에 가려진 면(방향 순번의 비트)
+        int shadow;                                                   // 태양에 가려진 곳: 면(방향 순번)마다 네 귀퉁이의 비트(순번 × 4 + 귀퉁이)
 
         Entry(int x, int y, int z, Resolved r, McvBlock block, List<BlockStateModelPart> parts, boolean fluid, boolean blockEntity) {
             this.x = x;
@@ -153,7 +153,22 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
         for (Direction d : DIRECTIONS) {
             int nx = d.getStepX(), ny = d.getStepY(), nz = d.getStepZ();
             if (nx * sun[0] + ny * sun[1] + nz * sun[2] <= 0.01) continue;      // 태양을 등진 면은 원래 어둡다
-            if (blocked(w, models, e, e.x + 0.5 + nx * 0.51, e.y + 0.5 + ny * 0.51, e.z + 0.5 + nz * 0.51, sun)) mask |= 1 << d.ordinal();
+            // 면의 네 귀퉁이 쪽(중심에서 0.3)에서 따로 본다: 정점마다 밝기가 달라져 그림자 가장자리가 면 안에서 부드럽게 넘어간다
+            for (int c = 0; c < 4; c++) {
+                double u = (c & 1) == 0 ? -0.3 : 0.3, v = (c & 2) == 0 ? -0.3 : 0.3;
+                double ox = e.x + 0.5 + nx * 0.51, oy = e.y + 0.5 + ny * 0.51, oz = e.z + 0.5 + nz * 0.51;
+                if (nx != 0) {
+                    oy += u;
+                    oz += v;
+                } else if (ny != 0) {
+                    ox += u;
+                    oz += v;
+                } else {
+                    ox += u;
+                    oy += v;
+                }
+                if (blocked(w, models, e, ox, oy, oz, sun)) mask |= 1 << d.ordinal() * 4 + c;
+            }
         }
         return mask;
     }
@@ -245,18 +260,30 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
                      com.mojang.blaze3d.vertex.QuadInstance quad, int[] tints, int shadow) {
         int tint = q.materialInfo().tintIndex();
         int color = tint != -1 && tints != null && tint < tints.length ? tints[tint] : -1;
-        if (shadow != 0) {
-            int dir = q.direction().ordinal();
-            if ((shadow >> dir & 1) != 0) color = scale(color, shadowFactor[dir]);
-        }
         quad.setColor(color);
+        if (shadow != 0) {
+            int dir = q.direction().ordinal(), corners = shadow >> dir * 4 & 15;
+            if (corners == 15) {
+                quad.setColor(scale(color, shadowFactor[dir]));
+            } else if (corners != 0) {                                  // 일부만 가려졌다: 정점 위치로 네 귀퉁이 값을 섞는다
+                int axis = dir >> 1;                                    // 0 = y 축(아래/위), 1 = z 축(북/남), 2 = x 축(서/동)
+                for (int i = 0; i < 4; i++) {
+                    org.joml.Vector3fc pos = q.position(i);
+                    float u = axis == 2 ? pos.y() : pos.x(), v = axis == 0 || axis == 2 ? pos.z() : pos.y();
+                    float tu = Math.max(0f, Math.min(1f, (u - 0.2f) / 0.6f)), tv = Math.max(0f, Math.min(1f, (v - 0.2f) / 0.6f));
+                    float dark = (corners & 1) * (1 - tu) * (1 - tv) + (corners >> 1 & 1) * tu * (1 - tv)
+                            + (corners >> 2 & 1) * (1 - tu) * tv + (corners >> 3 & 1) * tu * tv;
+                    quad.setColor(i, scale(color, 1f - dark * (1f - shadowFactor[dir])));
+                }
+            }
+        }
         buffer.putBakedQuad(scratchPose, q, quad);
     }
 
     // ---- 태양(월드에 고정된 조명) ----
 
     private com.mojang.renderpearl.api.buffers.GpuBuffer sunBuffer;
-    private float fluidShade = 1f;                                    // 이번 프레임에 유체 색에 곱할 밝기
+    private float[] fluidSun, fluidFill;                              // 이번 프레임에 유체의 면 밝기를 정할 태양·보조광(없으면 그대로)
 
     /**
      * 스크립트가 정한 태양 방향으로 조명을 건다. 바닐라 조명은 "뷰 공간"의 방향 두 개(셰이더가 법선과 내적해 0.4 + 0.6 × 합)인데 프리셋은 화면에 고정이다.
@@ -396,12 +423,14 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
             mesh.tintsFor = biomeRegistryFor;
         }
         double[] sun = s.sun();
-        fluidShade = 1f;
+        fluidSun = null;
+        fluidFill = null;
         if (sun != null) {
             applySun(stack, sun, s.fillLight());
             // 유체는 조명 셰이더를 타지 않으므로(정점 색만) 윗면이 받는 밝기를 색에 곱한다: 해가 기울면 물·용암도 함께 어두워진다.
             double[] fill = s.fillLight();
-            fluidShade = (float) Math.min(1.0, 0.4 + 0.6 * (Math.max(0, sun[1]) + (fill == null ? 0 : Math.max(0, fill[1]))));
+            fluidSun = new float[] {(float) sun[0], (float) sun[1], (float) sun[2]};       // 유체는 조명 셰이더를 타지 않아서 면마다 밝기를 색에 곱한다
+            fluidFill = fill == null ? null : new float[] {(float) fill[0], (float) fill[1], (float) fill[2]};
             shadowFactors(sun, fill);
         }                       // 스크립트가 정한 태양: 프리셋 대신 월드에 고정된 빛
         updateShadows(mesh, w, models, sun);                                        // 태양에 가려진 면(world.setShadows 를 켰을 때)
@@ -428,7 +457,7 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
         if (opaque) collector.submitCustomGeometry(stack, Sheets.cutoutBlockItemSheet(), (p, buffer) -> emit(entries, false, frustum, w, partial, p, buffer));
         if (translucent) collector.submitCustomGeometry(stack, Sheets.translucentBlockItemSheet(), (p, buffer) -> emit(entries, true, frustum, w, partial, p, buffer));
         if (beReady) blockEntities.end();
-        entities.render(w, billboard, stack, collector);
+        entities.render(w, billboard, stack, collector, w.shadows() && sun != null);
     }
 
     // 원근 투영용(정사영은 기본 클래스가 쓰는 것을 그대로 쓴다)
@@ -549,12 +578,12 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
             default -> net.minecraft.client.renderer.rendertype.RenderTypes.solidMovingBlock();
         };
         BlockPos pos = new BlockPos(x, y, z);
-        float shade = fluidShade;
+        float[] lightSun = fluidSun, lightFill = fluidFill;
         FluidRenderer renderer = fluidRenderer;
         stack.pushPose();
         stack.translate(x - (x & 15), y - (y & 15), z - (z & 15));
         collector.submitCustomGeometry(stack, type, (pose, vc) -> {
-            McViewerFullBrightConsumer consumer = new McViewerFullBrightConsumer(vc, pose, shade);
+            McViewerFullBrightConsumer consumer = new McViewerFullBrightConsumer(vc, pose, lightSun, lightFill);
             renderer.tesselate(getter, pos, l -> consumer, state, fluid);
         });
         stack.popPose();

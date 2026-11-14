@@ -152,6 +152,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
               var EVENT_NAMES = {onPointerDown: 'pointerdown', onPointerMove: 'pointermove', onPointerUp: 'pointerup', onPointerEnter: 'pointerenter',
                                  onPointerLeave: 'pointerleave', onWheel: 'wheel', onBlockClick: 'blockclick', onBlockHover: 'blockhover',
                                  onEntityClick: 'entityclick', onEntityHover: 'entityhover'};
+              var entityTypes = {};                                // 'w:id' → 종류(스크립트가 소환할 때 기록한다)
               function targetId(other) { return other == null ? null : (typeof other === 'number' ? other : other.id); }
               function entity(w, id) {
                 function call(method, args) { return H({cmd: 'entityCall', world: w, entity: id, method: method, args: args}); }
@@ -167,10 +168,15 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   pathTo: function (x, y, z, blocksPerSecond) { return call('pathTo', blocksPerSecond == null ? [x, y, z] : [x, y, z, blocksPerSecond]); },
                   follow: function (other, blocksPerSecond, distance) { return call('follow', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]); },
                   avoid: function (other, distance, blocksPerSecond) { return call('avoid', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]); },
+                  breed: function (other) {                               // 같은 종류의 상대와 새끼를 낳는다(새끼 엔티티를 돌려준다)
+                    var baby = call('breed', [targetId(other)]);
+                    entityTypes[w + ':' + baby] = entityTypes[w + ':' + id];
+                    return entity(w, baby);
+                  },
                   stop: function () { return call('stop', []); },
                   jump: function () { return call('jump', []); },
                   lookAt: function (x, y, z) { return call('lookAt', [x, y, z]); },
-                  remove: function () { delete listeners['e:' + w + ':' + id]; return call('remove', []); },
+                  remove: function () { delete listeners['e:' + w + ':' + id]; delete entityTypes[w + ':' + id]; return call('remove', []); },
                   mergeNbt: function (snbt) { return call('mergeNbt', [String(snbt)]); },
                   getNbt: function () { return call('getNbt', []); },
                   toString: function () { return 'Entity#' + id; },
@@ -178,6 +184,12 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   removeAllEventListener: events.removeAllEventListener, removeAllEventListeners: events.removeAllEventListeners, once: events.once,
                   toJSON: function () { return {id: id}; }
                 };
+                if (entityTypes[w + ':' + id] === 'minecraft:mannequin') {      // 마네킹(플레이어 모양)에만 보이는 함수들
+                  var mq = function (op) { return function () { return call('mannequin', [op].concat(Array.prototype.slice.call(arguments))); }; };
+                  ['setSkin', 'setPose', 'setMainHand', 'setHiddenLayers', 'setDescription', 'setEquipment', 'setArmPose', 'setSitting', 'setCrouching',
+                   'setSwimAmount', 'setUsingItem', 'setWalkCycle', 'setHeadRotation', 'swing', 'setSwing'].forEach(function (n) { methods[n] = mq(n); });
+                  methods.getMannequin = mq('get');
+                }
                 return new Proxy(Object.create(null), {
                   get: function (_, n) {
                     if (typeof n !== 'string') return undefined;
@@ -224,6 +236,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   setFillLight: function (x, y, z) { H({cmd: 'setFillLight', world: w, x: x == null ? null : x, y: y, z: z}); },
                   clearSun: function () { H({cmd: 'clearSun', world: w}); },
                   getSun: function () { return H({cmd: 'getSun', world: w}); },
+                  explode: function (x, y, z, power) { H({cmd: 'explode', world: w, x: x, y: y, z: z, power: power == null ? 4 : power}); },
                   setShadows: function (on) { H({cmd: 'setShadows', world: w, on: on !== false}); },
                   setItems: function (x, y, z, items) { H({cmd: 'setItems', world: w, x: x, y: y, z: z, items: items}); },
                   getItems: function (x, y, z) { return H({cmd: 'getItems', world: w, x: x, y: y, z: z}); },
@@ -245,7 +258,12 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   },
                   setBlocks: function (list) { return H({cmd: 'setBlocks', world: w, blocks: list}); },
                   loadStructure: function (name, x, y, z) { return H({cmd: 'loadStructure', world: w, name: String(name), x: x || 0, y: y || 0, z: z || 0}); },
-                  spawnEntity: function (x, y, z, type, nbt) { return entity(w, H({cmd: 'spawnEntity', world: w, x: x, y: y, z: z, type: String(type), nbt: nbt == null ? null : String(nbt)})); },
+                  spawnEntity: function (x, y, z, type, nbt) {
+                    var id = H({cmd: 'spawnEntity', world: w, x: x, y: y, z: z, type: String(type), nbt: nbt == null ? null : String(nbt)});
+                    var t = String(type).trim().toLowerCase();
+                    entityTypes[w + ':' + id] = t.indexOf(':') < 0 ? 'minecraft:' + t : t;      // 종류에 따라 전용 함수가 붙는다(마네킹)
+                    return entity(w, id);
+                  },
                   attach: function (sel) { H({cmd: 'attach', world: w, viewer: String(sel)}); },
                   detach: function (sel) { H({cmd: 'detach', world: w, viewer: String(sel)}); },
                   getCamera: function (sel) { return camera(w, sel); },

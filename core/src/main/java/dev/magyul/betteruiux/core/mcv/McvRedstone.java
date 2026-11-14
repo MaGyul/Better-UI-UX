@@ -28,13 +28,13 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * 변경은 "바뀐 칸 주변(거리 2)의 부품"만 다시 계산하는 방식으로 퍼진다. 한 틱에 {@value #MAX_UPDATES_PER_TICK}번까지 계산하고 남은 것은 다음 틱으로 넘긴다
  * (횃불 시계처럼 끝없이 도는 회로가 게임을 멈추지 않게). 피스톤은 슬라임·꿀 블록이 붙은 구조를 함께 옮기고 준연결(QC)로도 켜진다.
- * TNT·레일·횃불 과열은 없고, 디스펜서는 드로퍼처럼만 동작한다(아이템을 쓰거나 쏘지 않는다).
+ * <b>TNT</b> 는 신호를 받으면 80틱 뒤 터지고, <b>디스펜서</b>는 양동이·부싯돌·화염구·TNT 를 쓴다. 레일·광산 수레와 횃불 과열은 없다.
  */
 final class McvRedstone {
     static final int MAX_UPDATES_PER_TICK = 20_000, MAX_PENDING = 200_000, MAX_WIRE_NETWORK = 8192, PISTON_LIMIT = 12;
 
     private static final int NONE = 0, WIRE = 1, TORCH = 2, WALL_TORCH = 3, RBLOCK = 4, LEVER = 5, BUTTON = 6, PLATE = 7, REPEATER = 8,
-            LAMP = 9, DOOR = 10, TRAPDOOR = 11, GATE = 12, PISTON = 13, STICKY_PISTON = 14, PISTON_HEAD = 15, COMPARATOR = 16, OBSERVER = 17, HOPPER = 18, DROPPER = 19;
+            LAMP = 9, DOOR = 10, TRAPDOOR = 11, GATE = 12, PISTON = 13, STICKY_PISTON = 14, PISTON_HEAD = 15, COMPARATOR = 16, OBSERVER = 17, HOPPER = 18, DROPPER = 19, TNT = 20;
     // 방향 순번: 아래, 위, 북(−z), 남(+z), 서(−x), 동(+x). 반대 방향은 순번 ^ 1.
     private static final int DOWN = 0, UP = 1;
     private static final int[] DX = {0, 0, 0, 0, -1, 1}, DY = {-1, 1, 0, 0, 0, 0}, DZ = {0, 0, -1, 1, 0, 0};
@@ -73,6 +73,7 @@ final class McvRedstone {
             if (n.equals("repeater")) return REPEATER;
             if (n.equals("comparator")) return COMPARATOR;
             if (n.equals("observer")) return OBSERVER;
+            if (n.equals("tnt")) return TNT;
             if (n.equals("hopper")) return HOPPER;
             if (n.equals("dropper") || n.equals("dispenser")) return DROPPER;
             if (n.equals("redstone_lamp")) return LAMP;
@@ -464,6 +465,9 @@ final class McvRedstone {
             case PISTON, STICKY_PISTON -> {
                 if (consumerPowered(x, y, z, b, k) != is(b, "extended")) schedule(x, y, z, 2);
             }
+            case TNT -> {
+                if (received(x, y, z) > 0) schedule(x, y, z, TNT_FUSE);  // 신호를 받으면 불이 붙는다
+            }
             case DROPPER -> {
                 boolean on = received(x, y, z) > 0 || inBounds(x, y + 1, z) && received(x, y + 1, z) > 0;   // 피스톤처럼 위 칸의 신호로도
                 if (on && !is(b, "triggered")) {
@@ -523,11 +527,13 @@ final class McvRedstone {
                 if (is(b, "lit") && received(x, y, z) == 0) world.setBlock(x, y, z, b.with("lit", "false"));
             }
             case PISTON, STICKY_PISTON -> movePiston(x, y, z, b, k);
+            case TNT -> explode(x, y, z, 4);
             case DROPPER -> {                                           // 아이템 하나를 앞의 보관함으로(없으면 밖으로 떨어져 없어진다)
                 McvContainers c = world.containers();
                 List<McvContainers.Stack> own = c.get(x, y, z);
                 if (own.isEmpty()) return;
                 int f = facing(b), tx = x + DX[f], ty = y + DY[f], tz = z + DZ[f];
+                if (b.id().endsWith(":dispenser") && inBounds(tx, ty, tz) && dispense(x, y, z, tx, ty, tz, own.get(0).id())) return;
                 if (inBounds(tx, ty, tz) && c.isContainer(tx, ty, tz)) {
                     if (c.add(tx, ty, tz, own.get(0).id(), 1) == 1) c.takeOne(x, y, z);
                 } else {
@@ -754,6 +760,96 @@ final class McvRedstone {
                 List<int[]> cells = structure(hx + DX[f], hy + DY[f], hz + DZ[f], f ^ 1, x, y, z);
                 if (cells != null && !cells.isEmpty()) shift(cells, f ^ 1, null);
             }
+        }
+    }
+
+    // ---- 디스펜서, TNT ----
+
+    static final int TNT_FUSE = 80;
+    private static final String[] BLAST_PROOF = {"obsidian", "bedrock", "reinforced_deepslate", "netherite_block", "ancient_debris", "enchanting_table",
+            "ender_chest", "respawn_anchor", "barrier", "command_block", "end_portal"};
+
+    /**
+     * 디스펜서가 아이템을 "쓴다": 물·용암 양동이는 앞에 붓고(빈 양동이는 앞의 원천을 퍼 담는다), 부싯돌과 화염구는 불을 붙이고(TNT 면 점화),
+     * TNT 는 앞에 놓고 불을 붙인다. 쓸 수 있는 아이템이 아니면 false(드로퍼처럼 넘긴다).
+     */
+    private boolean dispense(int x, int y, int z, int tx, int ty, int tz, String item) {
+        McvContainers c = world.containers();
+        McvBlock front = at(tx, ty, tz);
+        boolean empty = yields(front) && !McvFluids.isFluid(front);
+        switch (item) {
+            case "minecraft:water_bucket", "minecraft:lava_bucket" -> {
+                if (!empty) return true;                                // 막혀 있으면 아무 일도 없다(아이템은 그대로)
+                world.setBlock(tx, ty, tz, new McvBlock(item.equals("minecraft:water_bucket") ? "minecraft:water" : "minecraft:lava", Map.of(), null));
+                c.takeOne(x, y, z);
+                c.add(x, y, z, "minecraft:bucket", 1);
+            }
+            case "minecraft:bucket" -> {
+                if (!McvFluids.isFluid(front) || McvFluids.level(front) != 0) return true;
+                world.setBlock(tx, ty, tz, McvBlock.AIR);
+                c.takeOne(x, y, z);
+                c.add(x, y, z, front.id().equals("minecraft:water") ? "minecraft:water_bucket" : "minecraft:lava_bucket", 1);
+            }
+            case "minecraft:flint_and_steel", "minecraft:fire_charge" -> {
+                if (kind(front) == TNT) scheduled.put(McvWorld.key(tx, ty, tz), now + TNT_FUSE);
+                else if (empty) world.setBlock(tx, ty, tz, new McvBlock("minecraft:fire", Map.of(), null));
+                else return true;
+                if (item.equals("minecraft:fire_charge")) c.takeOne(x, y, z);
+            }
+            case "minecraft:tnt" -> {
+                if (!empty) return true;
+                world.setBlock(tx, ty, tz, new McvBlock("minecraft:tnt", Map.of(), null));
+                scheduled.put(McvWorld.key(tx, ty, tz), now + TNT_FUSE);
+                c.takeOne(x, y, z);
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 폭발: 중심에서 반지름(세기 × 0.85) 안의 블록을 없앤다(유체와 흑요석 같은 폭발에 버티는 블록은 남는다). 범위 안의 TNT 는 잠시 뒤 이어서 터지고,
+     * 가까운 물리 엔티티는 바깥으로 튕겨 나간다. 레드스톤을 켜지 않았으면 이어지는 TNT 는 바로 터진다.
+     */
+    void explode(int cx, int cy, int cz, double power) { explode(cx, cy, cz, power, 0); }
+
+    private void explode(int cx, int cy, int cz, double power, int depth) {
+        double r = Math.max(0.5, Math.min(8, power)) * 0.85;
+        int ir = (int) Math.ceil(r);
+        if (kind(at(cx, cy, cz)) == TNT) world.setBlock(cx, cy, cz, McvBlock.AIR);
+        List<int[]> chain = new ArrayList<>();
+        for (int dx = -ir; dx <= ir; dx++) {
+            for (int dy = -ir; dy <= ir; dy++) {
+                for (int dz = -ir; dz <= ir; dz++) {
+                    if (dx * dx + dy * dy + dz * dz > r * r) continue;
+                    int x = cx + dx, y = cy + dy, z = cz + dz;
+                    if (!inBounds(x, y, z)) continue;
+                    McvBlock b = at(x, y, z);
+                    if (b.isAir() || McvFluids.isFluid(b)) continue;
+                    if (kind(b) == TNT) {
+                        chain.add(new int[] {x, y, z});
+                        continue;
+                    }
+                    boolean proof = false;
+                    for (String s : BLAST_PROOF) if (b.id().contains(s)) proof = true;
+                    if (!proof) world.setBlock(x, y, z, McvBlock.AIR);
+                }
+            }
+        }
+        for (McvEntity e : world.entityValues()) {                      // 엔티티를 바깥·위로 튕긴다
+            double ex = e.x() - (cx + 0.5), ey = e.y() + e.bodyHeight() / 2 - (cy + 0.5), ez = e.z() - (cz + 0.5);
+            double dist = Math.sqrt(ex * ex + ey * ey + ez * ez);
+            if (dist > r * 2 || !e.solidBody()) continue;
+            double force = 1.0 - dist / (r * 2), flat = Math.max(1e-6, Math.hypot(ex, ez));
+            e.addDrift(ex / flat * force, ez / flat * force);
+            e.launch(0.3 + force * 0.6);
+        }
+        for (int i = 0; i < chain.size(); i++) {
+            int[] t = chain.get(i);
+            if (world.redstone()) scheduled.put(McvWorld.key(t[0], t[1], t[2]), now + 10 + (i * 7) % 20);
+            else if (depth < 32) explode(t[0], t[1], t[2], 4, depth + 1);
         }
     }
 

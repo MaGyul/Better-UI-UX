@@ -371,6 +371,21 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                         + "w = null;\nmcv.on('tick', function () {\n"
                         + "  ui.setText('#i', w.getItems(8, 1, 2).map(function (s) { return s.id + 'x' + s.count; }).join(',') + ' power ' + w.getPower(10, 1, 2));\n});\n");
             }
+            // 마네킹(플레이어 모양): (a)는 그냥 서 있고 (b)는 전용 함수로 자세·장비·팔 자세를 바꾼다. 소에는 그 함수가 없다.
+            for (String[] v : new String[][] {{"gt_mcv38a", ""}, {"gt_mcv38b", "  m.setPose('crouching');\n  m.setEquipment('head', 'diamond_helmet');\n"
+                    + "  m.setEquipment('mainhand', 'bow');\n  m.setArmPose('right', 'bow_and_arrow');\n  m.setUsingItem(20);\n  m.setWalkCycle(1.2, 1);\n"
+                    + "  m.setHeadRotation(40, -20);\n  m.setDescription('Tester');\n"}}) {
+                Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
+                        + "<label id=\"q\" anchor=\"top-left\" x=\"4\" y=\"4\" text=\"q\"/>"
+                        + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
+                Files.writeString(base.resolve("ui/" + v[0] + ".uijs"), "var w, m, cow;\nfunction onInit() {\n"
+                        + "  w = mcv.createWorld(3, 3, 3);\n  w.fill(0, 0, 0, 2, 0, 2, 'white_concrete');\n"
+                        + "  m = w.spawnEntity(1.5, 1, 1.5, 'mannequin');\n  m.setRotation(200, 0);\n  cow = w.spawnEntity(0.5, 1, 0.5, 'cow');\n"
+                        + "  w.getCamera().setZoom(1.6);\n" + v[1]
+                        + "  w.on('tick', function () {\n    var nbt = m.getNbt() || '';\n"
+                        + "    ui.setText('#q', typeof m.setPose + ' ' + typeof cow.setPose + ' ' + (nbt.indexOf('pose:\"crouching\"') >= 0 ? 'crouching' : 'standing')\n"
+                        + "        + ' ' + (m.getMannequin()['equip.head'] === 'minecraft:diamond_helmet' ? 'helmet' : 'bare'));\n  });\n}\n");
+            }
             // 따라가기: 늑대가 멀리 있는 소에게 걸어가 가까이 선다. 틱마다 블록 바꾸기(증분 메시): 그려진 뒤에 빨간 블록을 놓고 돌 하나를 뺀다.
             Files.writeString(base.resolve("ui/gt_mcv34.uiml"), "<screen><script src=\"gt_mcv34.uijs\"/>"
                     + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"2\"><label id=\"d\" text=\"d\"/><label id=\"m\" text=\"m\"/></column>"
@@ -900,6 +915,21 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             System.out.println("[mc-viewer test] shadows diff=" + shadowDiff + " / items " + itemsText);
             check(shadowDiff > 250, "그림자를 켜면 가려진 바닥이 어두워져야 한다(달라진 픽셀 " + shadowDiff + ")");
             check(itemsText.equals("minecraft:wheatx4 power 1"), "호퍼가 아이템을 옮기고 비교기가 읽어야 한다: " + itemsText);
+
+            // 마네킹: 전용 함수는 마네킹에만 있고(소에는 없다), 자세·장비가 진짜 엔티티에 적용되어 NBT 에 보이고, 화면의 모습이 달라진다.
+            BufferedImage mannequinPlain = openAndShoot(ctx, "gt_mcv38a", "mc-viewer-mannequin-plain", 80);
+            String plainText = text(ctx, "#q");
+            BufferedImage mannequinPosed = openAndShoot(ctx, "gt_mcv38b", "mc-viewer-mannequin-posed", 80);
+            String posedText = text(ctx, "#q");
+            LayoutBox mqv = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
+            int mannequinDiff = diff(mannequinPlain, mannequinPosed, mqv, s, sx);
+            java.util.List<String> mannequinWarnings = ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).document().warnings());
+            System.out.println("[mc-viewer test] mannequin plain=[" + plainText + "] posed=[" + posedText + "] diff=" + mannequinDiff + " warnings=" + mannequinWarnings);
+            check(plainText.startsWith("function ") && !plainText.startsWith("function function"), "마네킹에만 전용 함수가 있어야 한다: " + plainText);
+            check(plainText.endsWith("standing bare"), "기본 마네킹: " + plainText);
+            check(posedText.endsWith("crouching helmet"), "자세와 장비가 엔티티에 적용되어야 한다: " + posedText);
+            check(mannequinDiff > 150, "자세·장비를 바꾼 마네킹은 다르게 그려져야 한다(달라진 픽셀 " + mannequinDiff + ")");
+            check(mannequinWarnings.isEmpty(), "마네킹 화면에 경고가 없어야 한다: " + mannequinWarnings);
 
             // 따라가기 + 증분 메시: 늑대가 소 곁에 와 있고, 그려진 뒤에 놓은 빨간 블록이 보인다.
             BufferedImage followed = openAndShoot(ctx, "gt_mcv34", "mc-viewer-follow", 200);

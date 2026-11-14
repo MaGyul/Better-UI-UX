@@ -244,6 +244,10 @@ public final class McvHost {
                 double[] s = w.sun();
                 return s == null ? null : List.of(s[0], s[1], s[2]);
             }
+            case "explode" -> {
+                w.explode(integer(r, "x"), integer(r, "y"), integer(r, "z"), r.get("power") == null ? 4 : num(r, "power"));
+                return null;
+            }
             case "setShadows" -> {
                 w.setShadows(!Boolean.FALSE.equals(r.get("on")));
                 return null;
@@ -467,6 +471,14 @@ public final class McvHost {
             case "pathTo" -> {
                 need(a, 3);
                 return w.pathEntityTo(id, toDouble(a.get(0)), toDouble(a.get(1)), toDouble(a.get(2)), a.size() > 3 ? toDouble(a.get(3)) : McvAi.DEFAULT_SPEED);
+            }
+            case "breed" -> {
+                need(a, 1);
+                return w.breedEntities(id, toInt(a.get(0))).id();
+            }
+            case "mannequin" -> {
+                need(a, 1);
+                return McvMannequin.call(w, w.entity(id), String.valueOf(a.get(0)), a.subList(1, a.size()));
             }
             case "follow", "avoid" -> {
                 boolean flee = method.equals("avoid");
