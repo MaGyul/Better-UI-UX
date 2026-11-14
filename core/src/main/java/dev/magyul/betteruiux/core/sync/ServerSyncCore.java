@@ -66,6 +66,12 @@ public final class ServerSyncCore {
         /** 이 플레이어가 발행할 권한이 있는가(예: 권한 레벨 4). 호출 시점의 권한을 본다. */
         boolean mayPublish(String playerId);
 
+        /**
+         * 발행을 받기 전에 파일 목록만 보고 거절할 이유가 있는지 본다(예: 받고 나면 번들 상한을 넘는다). 다 올린 뒤에 실패하지 않게 한다.
+         * @return 거절 사유(받아도 되면 null)
+         */
+        default String checkPublish(String playerId, BundleManifest manifest) { return null; }
+
         /** 검증과 조립이 끝난 파일을 저장하고 번들에 적용한다. 실패하면 {@link SyncException}. */
         void publish(String playerId, Map<String, byte[]> files) throws SyncException;
     }
@@ -191,6 +197,8 @@ public final class ServerSyncCore {
                 long total = 0;
                 for (var f : m.files()) total += f.size();
                 if (total > SyncLimits.MAX_PUBLISH_BYTES) throw new SyncException("발행 크기가 너무 큽니다(최대 " + SyncLimits.MAX_PUBLISH_BYTES / 1024 + "KB)");
+                String why = p.checkPublish(playerId, m);
+                if (why != null) throw new SyncException(why);
                 List<String> all = new java.util.ArrayList<>();
                 for (var f : m.files()) all.add(f.path());
                 publishAssembler = new BundleAssembler(m, all);

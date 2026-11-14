@@ -190,7 +190,7 @@ public final class UiDocument {
     public static UiDocument parse(String xml, TextMetrics text) throws UiParseException {
         UiNode root = UiParser.parse(xml);
         List<String> warnings = new ArrayList<>();
-        UiExpander.expand(root, null, warnings);   // template/use/slot (include 는 기본 제공 파일만)
+        UiExpander.expand(root, (java.nio.file.Path) null, warnings);   // template/use/slot (include 는 기본 제공 파일만)
         return new UiDocument(root, text, inlineSheets(root), warnings);
     }
 
@@ -207,6 +207,7 @@ public final class UiDocument {
 
     private void rebuildEngine() {
         this.resolver = new StyleResolver(sheets);
+        this.resolver.setInlineAssets(inlineAssets);
         this.anim = new AnimationEngine(name -> resolver.keyframes(name));
         this.layoutEngine = new LayoutEngine(textMetrics, resolver, this::interpolate, this::widgetFor);
         this.layoutEngine.setImageSizer(imageSizer);
@@ -216,6 +217,14 @@ public final class UiDocument {
 
     /** 레이아웃 속성(width, margin …)이 아직 움직이는 중이면 매 프레임 다시 배치한다. */
     private boolean layoutAnimating;
+
+    private java.util.function.BinaryOperator<String> inlineAssets;
+
+    /** 요소 속성의 이미지 주소를 스타일에 넣기 전에 바꾸는 함수(UI 팩의 상대 주소 풀기). 로더가 문서를 만든 직후, 배치 전에 정한다. */
+    public void setInlineAssets(java.util.function.BinaryOperator<String> rewriter) {
+        this.inlineAssets = rewriter;
+        resolver.setInlineAssets(rewriter);
+    }
 
     private java.util.function.Function<String, int[]> imageSizer = src -> null;
 

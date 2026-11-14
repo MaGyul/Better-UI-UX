@@ -6,6 +6,7 @@ import dev.magyul.betteruiux.core.doc.ErrorOverlay;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiDocumentLoader;
 import dev.magyul.betteruiux.core.doc.UiFileWatcher;
+import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import dev.magyul.betteruiux.core.edit.EditorController;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import dev.magyul.betteruiux.core.xml.UiParseException;
@@ -47,7 +48,10 @@ public final class UiScreen extends Screen {
     }
 
     private final String id;
-    private final Path userDir;
+    /** 문서 파일의 위치(기존 폴더 또는 UI 팩). 다시 읽기/스크립트/에디터가 모두 이 위치를 기준으로 한다. */
+    private final UiLocation loc;
+    /** 설정 폴더({@code config/better-uiux}): config.toml, images, autosave. */
+    private final Path baseDir;
     private final TextMetrics metrics;
     private final Options options;
     private UiDocument doc;
@@ -66,9 +70,19 @@ public final class UiScreen extends Screen {
     /** @param doc 처음 로드에 실패했으면 null(빈 화면 + 오류 띠 → 파일을 고쳐 저장하면 자동으로 나타난다) */
     public UiScreen(Component title, String id, Path userDir, TextMetrics metrics,
                     UiDocument doc, String initialError, Options options) {
+        this(title, id, UiLocation.legacy(userDir, id.isEmpty() ? "" : id + ".uiml"), userDir.getParent(), metrics, doc, initialError, options);
+    }
+
+    /**
+     * @param loc     문서 파일의 위치(UI 팩이면 그 팩 안의 경로)
+     * @param baseDir 설정 폴더({@code config/better-uiux})
+     */
+    public UiScreen(Component title, String id, UiLocation loc, Path baseDir, TextMetrics metrics,
+                    UiDocument doc, String initialError, Options options) {
         super(title);
         this.id = id;
-        this.userDir = userDir;
+        this.loc = loc;
+        this.baseDir = baseDir;
         this.metrics = metrics;
         this.options = options;
         this.startInEditor = options.startInEditor();
@@ -96,7 +110,7 @@ public final class UiScreen extends Screen {
         d.setOnClose(this::onClose);
         if (options.serverUi()) d.setServerDispatcher((el, action) -> ClientSync.sendUiAction(id, el, action));
         if (scriptHost != null) scriptHost.close();                       // 문서가 바뀌면(핫리로드 등) 스크립트도 새로 시작한다
-        scriptHost = ScriptBridge.attach(d, userDir, options);
+        scriptHost = ScriptBridge.attach(d, loc, options);
         // 글자 입력 칸(textfield): 채팅창과 같은 시스템 클립보드, SDL 글자 입력(IME 포함) 켜기/끄기
         d.setClipboardHandler(() -> net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard(),
                 s -> net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(s));
@@ -116,9 +130,10 @@ public final class UiScreen extends Screen {
     protected void init() {
         if (editor != null) editor.setView(this.width, this.height);
         else doc.layout(this.width, this.height);
-        if (options.hotReload() && watcher == null) {
+        Path watchRoot = options.hotReload() && watcher == null ? loc.source().watchRoot().orElse(null) : null;   // zip/jar 안의 팩은 감시할 수 없다
+        if (watchRoot != null) {
             try {
-                watcher = UiFileWatcher.start(userDir);
+                watcher = UiFileWatcher.start(watchRoot, loc.source().watchRecursive());
             } catch (IOException e) {
                 LOG.warn("[better-uiux] hot reload disabled: {}", e.toString());
             }
@@ -158,7 +173,7 @@ public final class UiScreen extends Screen {
 
     private void reload() {
         try {
-            UiDocument next = UiDocumentLoader.load(userDir, id, metrics);
+            UiDocument next = UiDocumentLoader.load(loc, metrics);
             bind(next);
             UiApi.fireOpened(id, next);   // 핫리로드로 새 문서가 만들어져도 모드의 초기화 훅을 다시 적용한다
             next.layout(this.width, this.height);
@@ -166,7 +181,7 @@ public final class UiScreen extends Screen {
             error = null;
             LOG.info("[better-uiux] reloaded '{}'", id);
         } catch (NoSuchFileException e) {
-            error = id + ".uiml 파일을 찾을 수 없습니다";
+            error = loc.path() + " 파일을 찾을 수 없습니다";
         } catch (UiParseException e) {
             error = "XML 오류 (줄 " + e.line() + "): " + e.getMessage();
         } catch (IOException e) {
@@ -187,7 +202,7 @@ public final class UiScreen extends Screen {
             return;
         }
         try {
-            editor = EditorBackend.create(id, userDir, metrics, this, this.width, this.height);   // 이때 에디터 클래스가 로드된다
+            editor = EditorBackend.create(id, loc, baseDir, metrics, this, this.width, this.height);   // 이때 에디터 클래스가 로드된다
             error = null;
             LOG.info("[better-uiux] editor on ('{}')", id);
         } catch (NoSuchFileException e) {
@@ -208,9 +223,10 @@ public final class UiScreen extends Screen {
 
     /** 에디터의 File 메뉴에서 다른 UI 를 같은 에디터로 연다(저장하지 않은 변경이 없을 때만 불린다). */
     void switchEditor(String otherId) {
-        if (editor == null || !dev.magyul.betteruiux.core.doc.UiSources.validId(otherId)) return;
+        if (editor == null || !(dev.magyul.betteruiux.core.doc.UiSources.validId(otherId)
+                || dev.magyul.betteruiux.core.doc.source.UiRef.parse(otherId) != null)) return;
         leaveEditor();
-        UiOpener.open(otherId, userDir.getParent(), true);
+        UiOpener.open(otherId, baseDir, true);
     }
 
     private void leaveEditor() {
@@ -218,7 +234,7 @@ public final class UiScreen extends Screen {
         UiDocument edited = editor.document();
         editor.close();   // 편집 중이던 칸 취소 + 글자 입력 끄기
         editor = null;
-        if (!id.isEmpty() && !java.nio.file.Files.exists(userDir.resolve(id + ".uiml"))) NewDocs.remove(userDir, id);   // 저장하지 않고 떠난 새 화면은 버린다
+        if (!id.isEmpty() && !loc.onDisk()) NewDocs.remove(loc);   // 저장하지 않고 떠난 새 화면은 버린다
         edited.setAnimationsEnabled(true);
         bind(edited);
         doc = edited;
@@ -383,6 +399,17 @@ public final class UiScreen extends Screen {
      */
     private static int uiButton(MouseButtonEvent event) {
         return event.button() - InputConstants.MOUSE_BUTTON_LEFT;
+    }
+
+    private Runnable closeOverride;
+
+    /** 닫기(Esc, close 동작)를 가로챈다: 월드 밖에서 뜨는 확인 창처럼 닫을 때 돌아갈 화면을 직접 정해야 하는 화면이 쓴다. */
+    public void setCloseOverride(Runnable handler) { this.closeOverride = handler; }
+
+    @Override
+    public void onClose() {
+        if (closeOverride != null) closeOverride.run();
+        else super.onClose();
     }
 
     @Override

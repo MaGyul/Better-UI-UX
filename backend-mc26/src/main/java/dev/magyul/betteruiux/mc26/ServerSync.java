@@ -38,31 +38,38 @@ public final class ServerSync {
     /** 로더가 패킷 전송 방법을 알려 준다. */
     public static void setSender(BiConsumer<ServerPlayer, SyncPayload> s) { sender = s; }
 
-    /** 서버가 배포할 번들을 {@code <baseDir>/server-ui/} 에서 읽는다(없으면 비어 있음). */
+    private static volatile Path packsDir;
+    private static volatile java.util.List<dev.magyul.betteruiux.core.doc.source.UiPacks.ModRoot> modRoots = java.util.List.of();
+
+    /**
+     * 서버의 UI 팩이 있는 곳을 알려 준다(로더 진입점). 이 팩들은 원래 id 로 배포되고, 클라이언트는 자기에게 없는 팩만 받는다.
+     *
+     * @param dir   서버 게임 폴더의 {@code uiuxpacks}
+     * @param roots 서버 모드들의 {@code uiux} 리소스 폴더
+     */
+    public static void setPackSources(Path dir, java.util.List<dev.magyul.betteruiux.core.doc.source.UiPacks.ModRoot> roots) {
+        packsDir = dir;
+        modRoots = java.util.List.copyOf(roots);
+    }
+
+    /**
+     * 서버가 배포할 번들을 읽는다: {@code <baseDir>/server-ui/}(평면 화면과 UI 팩)과, 설정 {@code [server] sharePacks}(기본 true)가 켜져 있으면
+     * 서버의 {@code uiuxpacks/} · 모드 팩. 스크립트 동의 설정도 여기서 읽는다.
+     */
     public static void loadBundle(Path base) {
         baseDir = base;
         dev.magyul.betteruiux.core.doc.UiConfig cfg = dev.magyul.betteruiux.core.doc.UiConfig.load(base.resolve("config.toml"));
         CORE.setPolicy("local-first".equals(cfg.get("server.policy")) ? 1 : 0);                 // 서버가 클라이언트에 요청하는 정책(기본 server-first)
-        Path dir = base.resolve("server-ui");
-        Map<String, byte[]> files = new LinkedHashMap<>();
-        if (Files.isDirectory(dir)) {
-            try (var s = Files.walk(dir)) {
-                for (Path p : (Iterable<Path>) s.filter(Files::isRegularFile)::iterator) {
-                    String rel = dir.relativize(p).toString().replace('\\', '/');
-                    String why = Bundle.checkPath(rel);
-                    if (why != null) {
-                        LOG.warn("[better-uiux] server-ui/{} 은(는) 배포하지 않습니다: {}", rel, why);
-                        continue;
-                    }
-                    files.put(rel, Files.readAllBytes(p));
-                }
-            } catch (IOException e) {
-                LOG.warn("[better-uiux] server-ui 를 읽지 못했습니다: {}", e.toString());
-            }
-        }
+        ServerConsent.load(base);
+        var built = dev.magyul.betteruiux.core.sync.ServerBundleBuilder.build(base.resolve("server-ui"), cfg.bool("server.sharePacks", true), packsDir,
+                // 이 모드 자신의 팩(동의 창 등)은 배포하지 않는다: 서버 UI 를 쓰는 클라이언트는 이 모드가 있으니 이미 가지고 있다
+                modRoots.stream().filter(r -> !r.modId().equals("better_uiux")).toList());
+        for (String w : built.warnings()) LOG.warn("[better-uiux] 서버 UI 번들: {}", w);
         try {
-            CORE.setBundle(files);
-            LOG.info("[better-uiux] 서버 UI 번들: 파일 {}개, 해시 {}", files.size(), CORE.bundle().manifest().hash().substring(0, 8));
+            CORE.setBundle(built.files());
+            long shared = built.files().keySet().stream().filter(p -> p.startsWith(Bundle.SHARED_PACKS + "/")).count();
+            LOG.info("[better-uiux] 서버 UI 번들: 파일 {}개(그중 uiuxpacks/모드 팩 {}개), 해시 {}", built.files().size(), shared,
+                    CORE.bundle().manifest().hash().substring(0, 8));
         } catch (SyncException e) {
             LOG.warn("[better-uiux] 서버 UI 번들이 올바르지 않아 배포하지 않습니다: {}", e.getMessage());
             try { CORE.setBundle(Map.of()); } catch (SyncException ignored) { }
@@ -75,6 +82,7 @@ public final class ServerSync {
     }
 
     public static void onDisconnect(ServerPlayer p) {
+        ServerConsent.forget(p.getUUID());
         SESSIONS.remove(p.getUUID());
         PLAYERS.remove(p.getUUID());
     }
@@ -128,6 +136,12 @@ public final class ServerSync {
             ServerPlayer p;
             try { p = PLAYERS.get(UUID.fromString(playerId)); } catch (IllegalArgumentException e) { return false; }
             return p != null && Perms.has(p, Perms.Node.PUBLISH);                  // 시작할 때와 저장할 때 둘 다 확인된다
+        }
+
+        /** 올리기 전에 목록만 보고 거절한다: 예약 폴더, 받은 뒤 번들 상한을 넘는 경우. */
+        @Override
+        public String checkPublish(String playerId, dev.magyul.betteruiux.core.sync.SyncMessage.BundleManifest manifest) {
+            return dev.magyul.betteruiux.core.sync.ServerBundleBuilder.checkPublish(CORE.bundle().files(), manifest);
         }
 
         @Override

@@ -1,5 +1,7 @@
 package dev.magyul.betteruiux.core.doc;
 
+import dev.magyul.betteruiux.core.doc.source.PackAssets;
+import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import dev.magyul.betteruiux.core.xml.UiParseException;
 import dev.magyul.betteruiux.core.xml.UiParser;
@@ -34,25 +36,26 @@ public final class UiExpander {
     private static final int MAX_DEPTH = 8;
     private static final Pattern PARAM = Pattern.compile("\\$\\{([A-Za-z0-9_.\\-]+)(?::([^}]*))?}");
 
-    private final Path userDir;
     private final List<String> warnings;
     private final Set<String> reportedMissing = new LinkedHashSet<>();
 
-    private UiExpander(Path userDir, List<String> warnings) {
-        this.userDir = userDir;
-        this.warnings = warnings;
-    }
+    private UiExpander(List<String> warnings) { this.warnings = warnings; }
 
     /** @param userDir null 이면 기본 제공(클래스패스) 파일만 include 할 수 있다. */
     public static void expand(UiNode root, Path userDir, List<String> warnings) {
-        UiExpander x = new UiExpander(userDir, warnings);
-        x.expandIncludes(root, new ArrayDeque<>());
+        expand(root, UiLocation.legacy(userDir, ""), warnings);
+    }
+
+    /** @param at 문서가 있는 위치: include 의 {@code src} 는 그것이 적힌 파일을 기준으로 찾는다(중첩 include 는 불러온 파일 기준). */
+    public static void expand(UiNode root, UiLocation at, List<String> warnings) {
+        UiExpander x = new UiExpander(warnings);
+        x.expandIncludes(root, at, new ArrayDeque<>());
         x.expandTemplates(root);
     }
 
     // ---- include ----
 
-    private void expandIncludes(UiNode tree, Deque<String> stack) {
+    private void expandIncludes(UiNode tree, UiLocation at, Deque<String> stack) {
         for (UiNode inc : find(tree, "include")) {
             if (inc.parent() == null) {
                 warnings.add("include: 문서의 루트 요소로는 쓸 수 없습니다");
@@ -65,19 +68,21 @@ public final class UiExpander {
                 continue;
             }
             String file = src.endsWith(".uiml") ? src : src + ".uiml";
-            if (stack.contains(file) || stack.size() >= MAX_DEPTH) {
-                warnings.add("include '" + src + "': " + (stack.contains(file) ? "순환 참조" : "너무 깊게 중첩됨"));
+            UiLocation target = at.resolve(file);
+            String key = target == null ? file : target.key();
+            if (stack.contains(key) || stack.size() >= MAX_DEPTH) {
+                warnings.add("include '" + src + "': " + (stack.contains(key) ? "순환 참조" : "너무 깊게 중첩됨"));
                 inc.detach();
                 continue;
             }
-            UiNode included = load(file, src);
+            UiNode included = load(target, src);
             if (included == null) {
                 inc.detach();
                 continue;
             }
-            stack.push(file);
+            stack.push(key);
             UiNode holder = wrap(included);
-            expandIncludes(holder, stack);
+            expandIncludes(holder, target, stack);
             stack.pop();
 
             Map<String, String> params = new HashMap<>(inc.attributes());
@@ -88,15 +93,16 @@ public final class UiExpander {
         }
     }
 
-    private UiNode load(String file, String src) {
+    private UiNode load(UiLocation target, String src) {
         try {
-            Optional<String> xml = UiSources.loadFile(userDir, file);
+            Optional<String> xml = target == null ? Optional.empty() : target.readText();
             if (xml.isEmpty()) {
                 warnings.add("include '" + src + "' 를 찾을 수 없습니다");
                 return null;
             }
             UiNode parsed = UiParser.parse(xml.get());
             clearSourceIndex(parsed);   // 다른 파일에서 온 노드는 메인 문서의 위치 지도와 무관하다
+            PackAssets.absolutize(parsed, target);   // 팩: 끼워 넣기 전에 이 파일 기준의 상대 주소를 풀어 둔다
             return parsed;
         } catch (UiParseException e) {
             warnings.add("include '" + src + "' XML 오류 (줄 " + e.line() + ")");

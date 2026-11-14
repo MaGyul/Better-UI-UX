@@ -18,9 +18,9 @@ public final class ServerCommands {
     public static void register(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("serverui").requires(Perms.requires(Perms.Node.SERVERUI))
                 .then(Commands.literal("open").then(Commands.argument("player", EntityArgument.player())
-                        .then(Commands.argument("id", StringArgumentType.word()).executes(c -> {
+                        .then(Commands.argument("id", StringArgumentType.greedyString()).executes(c -> {
                             ServerPlayer p = EntityArgument.getPlayer(c, "player");
-                            String id = StringArgumentType.getString(c, "id");
+                            String id = StringArgumentType.getString(c, "id").trim();   // 팩 화면 id(packs:shop/pages/buy)도 받는다
                             try {
                                 boolean ok = ServerSync.open(p, id, Map.of());
                                 reply(c.getSource(), ok ? id + " 화면을 열었습니다" : p.getName().getString() + " 의 클라이언트에 서버 UI 기능이 없습니다");
@@ -31,9 +31,9 @@ public final class ServerCommands {
                             }
                         }))))
                 .then(Commands.literal("close").then(Commands.argument("player", EntityArgument.player())
-                        .then(Commands.argument("id", StringArgumentType.word()).executes(c -> {
+                        .then(Commands.argument("id", StringArgumentType.greedyString()).executes(c -> {
                             ServerPlayer p = EntityArgument.getPlayer(c, "player");
-                            return ServerSync.close(p, StringArgumentType.getString(c, "id")) ? 1 : 0;
+                            return ServerSync.close(p, StringArgumentType.getString(c, "id").trim()) ? 1 : 0;
                         }))))
                 .then(Commands.literal("state").then(Commands.argument("player", EntityArgument.player())
                         .then(Commands.argument("key", StringArgumentType.word())

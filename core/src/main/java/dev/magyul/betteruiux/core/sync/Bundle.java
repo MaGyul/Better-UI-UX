@@ -25,6 +25,22 @@ public final class Bundle {
     /** 번들에 넣을 수 있는 파일 형식. */
     public static final Set<String> ALLOWED_EXTENSIONS = Set.of("uiml", "uicss", "uijs", "png", "jpg", "jpeg", "gif", "mp4", "m4v", "mov");
 
+    /** UI 팩의 manifest. json 은 이 이름의 파일만 번들에 넣을 수 있다. */
+    public static final String PACK_MANIFEST = "manifest.json";
+
+    /**
+     * 서버의 {@code uiuxpacks/} · 모드 팩이 번들 안에서 놓이는 예약 폴더: {@code _packs/<ns>/<팩>/…}(원래 id {@code <ns>:<팩>} 으로 배포된다).
+     * 클라이언트는 이미 가진 팩의 파일을 받지 않는다.
+     */
+    public static final String SHARED_PACKS = "_packs";
+
+    /** {@code _packs/<ns>/<팩>/…} 경로가 가리키는 팩 id({@code <ns>:<팩>}). 그 아래의 경로가 아니면 null. */
+    public static String sharedPackId(String path) {
+        if (!path.startsWith(SHARED_PACKS + "/")) return null;
+        String[] seg = path.split("/", 4);
+        return seg.length < 4 ? null : seg[1] + ":" + seg[2];
+    }
+
     // ---- 경로 ----
 
     /** 번들 안의 상대 경로 검사. @return 거부 사유(올바르면 null) */
@@ -41,7 +57,7 @@ public final class Bundle {
         String last = segments[segments.length - 1];
         int dot = last.lastIndexOf('.');
         String ext = dot < 0 ? "" : last.substring(dot + 1).toLowerCase(Locale.ROOT);
-        if (!ALLOWED_EXTENSIONS.contains(ext)) return "허용되지 않는 파일 형식: " + path;
+        if (!ALLOWED_EXTENSIONS.contains(ext) && !last.equals(PACK_MANIFEST)) return "허용되지 않는 파일 형식: " + path;
         return null;
     }
 

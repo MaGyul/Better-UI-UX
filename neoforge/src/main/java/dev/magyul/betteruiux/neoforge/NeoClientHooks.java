@@ -8,4 +8,10 @@ final class NeoClientHooks {
     private NeoClientHooks() {}
 
     static void onPayload(SyncPayload payload) { ClientSync.onPayload(payload); }
+
+    /** 서버의 스크립트 동의 요청(설정 단계): 확인 창을 띄우거나 기억한 선택으로 답한다. */
+    static void onConsent(dev.magyul.betteruiux.mc26.ConsentPayload payload, net.neoforged.neoforge.network.handling.IPayloadContext ctx) {
+        java.net.SocketAddress remote = ctx.connection().getRemoteAddress();
+        dev.magyul.betteruiux.mc26.ScriptConsentClient.onRequest(payload.data(), ctx.listener(), remote == null ? null : remote.toString(), reply -> ctx.reply(new dev.magyul.betteruiux.mc26.ConsentPayload(reply)));
+    }
 }

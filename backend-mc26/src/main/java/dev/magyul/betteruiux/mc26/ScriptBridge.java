@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.mc26;
 
 import dev.magyul.betteruiux.core.doc.UiDocument;
+import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import dev.magyul.betteruiux.core.mcv.McvHost;
 import dev.magyul.betteruiux.core.script.CommandPolicy;
 import dev.magyul.betteruiux.core.script.ScriptHost;
@@ -107,6 +108,16 @@ final class ScriptBridge {
         }
     }
 
+    /** 스크립트 런타임(script-graal)이 설치되어 있는가(초기화는 하지 않는다). */
+    static boolean runtimeAvailable() {
+        try {
+            Class.forName(RUNTIME_CLASS, false, ScriptBridge.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
+        }
+    }
+
     private static final java.util.concurrent.ExecutorService LOADER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "better-uiux-script-loader");
         t.setDaemon(true);
@@ -119,7 +130,7 @@ final class ScriptBridge {
      *
      * @return 핸들(스크립트가 없거나 꺼져 있으면 null)
      */
-    static Attached attach(UiDocument doc, Path userDir, UiScreen.Options options) {
+    static Attached attach(UiDocument doc, UiLocation loc, UiScreen.Options options) {
         if (doc.queryAll("script").isEmpty()) return null;
         if (!options.scripting()) {
             doc.warn("스크립트가 꺼져 있습니다(config.toml 의 [scripting] enabled = true)");
@@ -169,7 +180,7 @@ final class ScriptBridge {
                 ScriptHost host = new ScriptHost(doc, rt, policy, ScriptBridge::runCommand);
                 host.setLogSink(line -> LOG.info("[better-uiux][script] {}", line));
                 host.setThreading(handle.scriptThread, mc);          // 스크립트는 전용 스레드, 문서 변경은 렌더 스레드(mc.execute)
-                host.loadScripts(name -> read(userDir, name));
+                host.loadScripts(name -> read(loc, name));
                 host.init();
                 handle.host = host;
             });
@@ -207,11 +218,11 @@ final class ScriptBridge {
     private static final java.util.regex.Pattern FUNCTION = java.util.regex.Pattern.compile("function\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\(");
 
     /** 문서가 불러오는 스크립트들의 함수 이름을 {@code script:이름} 으로 모은다(에디터의 onClick/onChange 자동 완성용). */
-    static java.util.List<String> functionActions(String xml, Path userDir) {
+    static java.util.List<String> functionActions(String xml, UiLocation loc) {
         java.util.Set<String> out = new java.util.TreeSet<>();
         java.util.regex.Matcher m = SCRIPT_SRC.matcher(xml);
         while (m.find()) {
-            String src = read(userDir, m.group(1));
+            String src = read(loc, m.group(1));
             if (src == null) continue;
             java.util.regex.Matcher f = FUNCTION.matcher(src);
             while (f.find()) if (!f.group(1).equals("onInit")) out.add("script:" + f.group(1));
@@ -219,19 +230,15 @@ final class ScriptBridge {
         return new java.util.ArrayList<>(out);
     }
 
-    /** 사용자 폴더, 없으면 기본 제공 리소스에서 스크립트를 읽는다. 폴더 밖으로 나가는 이름은 거부한다. */
-    static String read(Path userDir, String name) {
-        if (name.isBlank() || name.length() > 128 || name.contains("..") || name.startsWith("/") || name.startsWith("\\")
-                || !name.matches("[A-Za-z0-9_./-]+")) return null;
+    /**
+     * 문서 위치를 기준으로 스크립트를 읽는다. 기존 폴더는 사용자 폴더 → 기본 제공 리소스 순서, UI 팩은 그 팩 안(상대 경로는 문서 기준).
+     * 폴더/팩 밖으로 나가는 이름은 소스가 거부한다.
+     */
+    static String read(UiLocation loc, String name) {
         try {
-            Path f = userDir.resolve(name).normalize();
-            if (f.startsWith(userDir.normalize()) && Files.isRegularFile(f)) return Files.readString(f, StandardCharsets.UTF_8);
+            return loc.source().readScript(loc.path(), name).orElse(null);
         } catch (IOException e) {
             LOG.warn("[better-uiux] cannot read script {}: {}", name, e.toString());
-        }
-        try (InputStream in = ScriptBridge.class.getResourceAsStream("/assets/better_uiux/ui/" + name)) {
-            return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
             return null;
         }
     }

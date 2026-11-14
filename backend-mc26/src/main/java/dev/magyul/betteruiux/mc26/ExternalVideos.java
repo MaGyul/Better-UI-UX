@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.mc26;
 
 import dev.magyul.betteruiux.core.net.RemoteUrl;
+import dev.magyul.betteruiux.core.doc.source.UiPacks;
 import dev.magyul.betteruiux.core.render.VideoSource;
 import java.io.IOException;
 import java.io.InputStream;
@@ -45,10 +46,12 @@ final class ExternalVideos {
 
     static void init(Path configBaseDir) { baseDir = configBaseDir; }
 
-    private static String nameOf(String src) { return RemoteUrl.looksRemote(src) ? src.trim() : src.substring(PREFIX.length()).trim(); }
+    private static String nameOf(String src) {
+        return RemoteUrl.looksRemote(src) || UiPacks.isAsset(src) ? src.trim() : src.substring(PREFIX.length()).trim();
+    }
 
     static boolean handles(String src) {
-        if (src == null || !(src.startsWith(PREFIX) || RemoteUrl.looksRemote(src))) return false;
+        if (src == null || !(src.startsWith(PREFIX) || UiPacks.isAsset(src) || RemoteUrl.looksRemote(src))) return false;
         String s = src.toLowerCase(Locale.ROOT);
         int cut = s.indexOf('#');                                    // https 주소의 #sha256=... 핀과 ?쿼리는 확장자 판단에서 뗀다
         if (cut >= 0) s = s.substring(0, cut);
@@ -223,6 +226,7 @@ final class ExternalVideos {
 
     private static byte[] readBytes(String name) throws IOException {
         if (RemoteUrl.looksRemote(name)) return RemoteAccess.fetch(name, dev.magyul.betteruiux.core.net.RemoteMedia.Kind.VIDEO);
+        if (UiPacks.isAsset(name)) return UiPacks.readAsset(name, VideoSource.MAX_BYTES);           // UI 팩 안의 영상
         if (!safe(name)) throw new IOException("허용되지 않는 영상 이름");
         Path images = baseDir == null ? null : baseDir.resolve("images").normalize();
         Path f = images == null ? null : images.resolve(name).normalize();

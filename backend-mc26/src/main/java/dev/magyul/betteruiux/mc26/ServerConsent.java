@@ -1,0 +1,141 @@
+package dev.magyul.betteruiux.mc26;
+
+import dev.magyul.betteruiux.core.doc.UiConfig;
+import dev.magyul.betteruiux.core.sync.ScriptConsent;
+import dev.magyul.betteruiux.core.sync.SyncException;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ConfigurationTask;
+import net.minecraft.server.network.ServerCommonPacketListenerImpl;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 서버 쪽 스크립트 동의(전용 서버/클라이언트 공통). 플레이어가 월드에 들어오기 전(설정 단계)에 "이 서버는 스크립트로 UI 를 작동시킨다" 고 알리고
+ * 답을 기다린다. 설정({@code config/better-uiux/config.toml}):
+ * <pre>
+ * [server]
+ * scripts = "off"            # "off"(기본) | "optional" | "required"(허용해야만 접속)
+ * scriptsMessage = ""        # 확인 창에 같이 보여 줄 안내(선택)
+ * requireMod = false         # true 면 이 모드가 없는 클라이언트는 접속할 수 없다
+ * requireModMessage = ""     # 그때 접속 끊김 화면에 보여 줄 문구(선택)
+ * </pre>
+ * 로더(Fabric/NeoForge)는 설정 단계가 시작될 때 {@link #configure} 를 부르고, 답 패킷이 오면 {@link #onReply} 를 부른다.
+ */
+public final class ServerConsent {
+    private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
+    public static final ConfigurationTask.Type TASK = new ConfigurationTask.Type("better_uiux:script_consent");
+    /** 답을 기다리는 시간. 넘으면 필수 서버는 접속을 끊고, 선택 서버는 거절로 보고 들여보낸다. */
+    private static final long TIMEOUT_NANOS = 120_000_000_000L;
+
+    private static volatile ScriptConsent.Mode mode = ScriptConsent.Mode.OFF;
+    private static volatile String message = "", requireModMessage = "";
+    private static volatile boolean requireMod;
+    private static final Map<UUID, Integer> ANSWERS = new ConcurrentHashMap<>();
+
+    private ServerConsent() {}
+
+    /** 서버가 시작할 때 설정을 읽는다. */
+    public static void load(Path base) {
+        UiConfig cfg = UiConfig.load(base.resolve("config.toml"));
+        mode = ScriptConsent.Mode.parse(cfg.get("server.scripts"));
+        message = cfg.get("server.scriptsMessage") == null ? "" : cfg.get("server.scriptsMessage");
+        requireMod = cfg.bool("server.requireMod", false);
+        requireModMessage = cfg.get("server.requireModMessage") == null ? "" : cfg.get("server.requireModMessage");
+        if (mode != ScriptConsent.Mode.OFF || requireMod) LOG.info("[better-uiux] 서버 스크립트: {}, 모드 필수: {}", mode, requireMod);
+    }
+
+    public static ScriptConsent.Mode mode() { return mode; }
+
+    /** 이 플레이어가 이번 접속에서 서버 스크립트를 허용했는가(답을 믿는다: 클라이언트가 실제로 돌리는지는 확인할 수 없다). */
+    public static boolean scriptsAllowed(UUID player) { return Integer.valueOf(ScriptConsent.ACCEPTED).equals(ANSWERS.get(player)); }
+
+    public static void forget(UUID player) { ANSWERS.remove(player); }
+
+    /**
+     * 설정 단계가 시작됐다. 접속을 끊어야 하면(모드 필수인데 없음) 여기서 끊는다.
+     *
+     * @param hasChannel 클라이언트가 동의 채널을 받을 수 있는가(이 모드가 있고 동의를 아는 버전인가)
+     * @return 설정 작업으로 추가할 것(물을 필요가 없으면 null)
+     */
+    public static Task configure(ServerCommonPacketListenerImpl listener, MinecraftServer server, boolean hasChannel) {
+        UUID id = listener.getOwner().id();
+        ANSWERS.remove(id);
+        // 싱글플레이의 본인: 자기 파일이므로 묻지 않는다(LAN 으로 들어온 다른 사람에게는 묻는다)
+        if (!server.isDedicatedServer() && server.getSingleplayerProfile() != null && id.equals(server.getSingleplayerProfile().id())) return null;
+        if (!hasChannel) {
+            if (requireMod) {
+                LOG.info("[better-uiux] {} 의 접속을 끊습니다: 클라이언트에 Better UI/UX 가 없습니다(requireMod)", listener.getOwner().name());
+                listener.disconnect(Component.literal(requireModMessage.isBlank()
+                        ? "이 서버는 Better UI/UX 모드가 필요합니다. 모드를 설치한 뒤 다시 접속해 주세요." : requireModMessage));
+            }
+            return null;
+        }
+        return mode == ScriptConsent.Mode.OFF ? null : new Task(listener);
+    }
+
+    /**
+     * 클라이언트의 답. 필수 서버에서 허용하지 않았으면 접속을 끊는다.
+     *
+     * @return 설정 작업을 끝내도 되면 true(접속을 끊었으면 false)
+     */
+    public static boolean onReply(ServerCommonPacketListenerImpl listener, byte[] data) {
+        int reply;
+        try {
+            reply = ScriptConsent.decodeReply(data);
+        } catch (SyncException e) {
+            reply = ScriptConsent.DECLINED;
+        }
+        ANSWERS.put(listener.getOwner().id(), reply);
+        String refusal = ScriptConsent.refusal(mode, reply);
+        LOG.info("[better-uiux] {} 의 스크립트 동의: {}{}", listener.getOwner().name(), reply == ScriptConsent.ACCEPTED ? "허용" : "거절(" + reply + ")",
+                refusal == null ? "" : " → 접속을 끊습니다");
+        if (refusal == null) return true;
+        listener.disconnect(Component.literal(refusal));
+        return false;
+    }
+
+    /** 동의 요청을 보내고 답을 기다리는 설정 작업. */
+    public static final class Task implements ConfigurationTask {
+        private final ServerCommonPacketListenerImpl listener;
+        private long deadline;
+        private boolean timedOut;
+
+        private Task(ServerCommonPacketListenerImpl listener) { this.listener = listener; }
+
+        /** 보낼 요청 패킷의 내용. */
+        public ConsentPayload request() { return new ConsentPayload(ScriptConsent.encodeRequest(new ScriptConsent.Request(mode, message))); }
+
+        /** 요청을 보냈다(로더가 자기 방식으로 보낸 경우). 이때부터 제한 시간을 센다. */
+        public void started() { deadline = System.nanoTime() + TIMEOUT_NANOS; }
+
+        @Override
+        public void start(Consumer<Packet<?>> sender) {
+            started();
+            sender.accept(new ClientboundCustomPayloadPacket(request()));
+        }
+
+        /** @return 이 작업을 끝내도 되면 true(선택 서버에서 시간이 지났다: 거절로 보고 들여보낸다) */
+        @Override
+        public boolean tick() {
+            if (timedOut || deadline == 0 || System.nanoTime() - deadline < 0) return false;
+            timedOut = true;
+            if (mode == ScriptConsent.Mode.REQUIRED) {
+                listener.disconnect(Component.literal("스크립트 허용 여부를 시간 안에 답하지 않아 접속이 끊겼습니다."));
+                return false;
+            }
+            ANSWERS.put(listener.getOwner().id(), ScriptConsent.DECLINED);
+            return true;
+        }
+
+        @Override
+        public Type type() { return TASK; }
+    }
+}

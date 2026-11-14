@@ -7,7 +7,11 @@ import net.fabricmc.fabric.api.permission.v1.PermissionContext;
 import net.fabricmc.fabric.api.permission.v1.PermissionContextOwner;
 import net.fabricmc.fabric.api.permission.v1.PermissionEvents;
 import net.fabricmc.fabric.api.permission.v1.PermissionNode;
+import dev.magyul.betteruiux.mc26.ConsentPayload;
+import dev.magyul.betteruiux.mc26.ServerConsent;
 import dev.magyul.betteruiux.mc26.ServerSync;
+import net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import dev.magyul.betteruiux.mc26.SyncPayload;
 import net.fabricmc.api.ModInitializer;
@@ -28,6 +32,19 @@ public final class BetterUiuxFabric implements ModInitializer {
         PayloadTypeRegistry.clientboundPlay().register(SyncPayload.TYPE, toPlay(SyncPayload.CODEC));
         PayloadTypeRegistry.serverboundPlay().registerLarge(SyncPayload.TYPE, toPlay(SyncPayload.CODEC), SyncLimits.MAX_MESSAGE + 8);
 
+        // 스크립트 동의(설정 단계: 월드에 들어오기 전). 서버가 [server] scripts 를 켰으면 묻고, requireMod 면 이 모드가 없는 클라이언트를 내보낸다.
+        PayloadTypeRegistry.clientboundConfiguration().register(ConsentPayload.TYPE, ConsentPayload.CODEC);
+        PayloadTypeRegistry.serverboundConfiguration().register(ConsentPayload.TYPE, ConsentPayload.CODEC);
+        ServerConfigurationConnectionEvents.CONFIGURE.register((handler, server) -> {
+            ServerConsent.Task task = ServerConsent.configure(handler, server, ServerConfigurationNetworking.canSend(handler, ConsentPayload.TYPE));
+            if (task != null) handler.addTask(task);
+        });
+        ServerConfigurationNetworking.registerGlobalReceiver(ConsentPayload.TYPE, (payload, context) -> context.server().execute(() -> {
+            if (ServerConsent.onReply(context.packetListener(), payload.data())) context.packetListener().completeTask(ServerConsent.TASK);
+        }));
+        // 서버의 UI 팩(uiuxpacks/ 와 모드의 uiux/): 이 팩이 없는 클라이언트에 배포한다.
+        ServerSync.setPackSources(FabricLoader.getInstance().getGameDir().resolve("uiuxpacks"), modRoots());
+
         ServerSync.setSender((player, payload) -> {
             if (ServerPlayNetworking.canSend(player, SyncPayload.TYPE)) ServerPlayNetworking.send(player, payload);
         });
@@ -41,6 +58,21 @@ public final class BetterUiuxFabric implements ModInitializer {
         ServerCommands.registerDemoActions();
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ServerCommands.register(dispatcher));
         ServerLifecycleEvents.SERVER_STARTING.register(server -> ServerSync.loadBundle(FabricLoader.getInstance().getConfigDir().resolve("better-uiux")));
+    }
+
+    private static java.util.List<dev.magyul.betteruiux.core.doc.source.UiPacks.ModRoot> modRoots;
+
+    /** 모드들의 {@code uiux} 리소스 폴더(→ {@code <modid>:<폴더>} 팩). 클라이언트는 직접 열고, 서버는 없는 클라이언트에 배포한다. */
+    public static synchronized java.util.List<dev.magyul.betteruiux.core.doc.source.UiPacks.ModRoot> modRoots() {
+        if (modRoots == null) {
+            java.util.List<dev.magyul.betteruiux.core.doc.source.UiPacks.ModRoot> out = new java.util.ArrayList<>();
+            for (net.fabricmc.loader.api.ModContainer mod : FabricLoader.getInstance().getAllMods()) {
+                mod.findPath("uiux").filter(java.nio.file.Files::isDirectory)
+                        .ifPresent(dir -> out.add(new dev.magyul.betteruiux.core.doc.source.UiPacks.ModRoot(mod.getMetadata().getId(), dir)));
+            }
+            modRoots = java.util.List.copyOf(out);
+        }
+        return modRoots;
     }
 
     /** 공용 코덱(ByteBuf)을 play 단계 버퍼용 코덱으로 본다. */

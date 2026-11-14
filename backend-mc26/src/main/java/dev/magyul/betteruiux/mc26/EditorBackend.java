@@ -4,7 +4,8 @@ import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.core.doc.AtomicFiles;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiDocumentLoader;
-import dev.magyul.betteruiux.core.doc.UiSources;
+import dev.magyul.betteruiux.core.doc.source.PackSource;
+import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import dev.magyul.betteruiux.core.edit.EditorController;
 import dev.magyul.betteruiux.core.edit.EditorHost;
 import dev.magyul.betteruiux.core.xml.UiParseException;
@@ -24,29 +25,45 @@ final class EditorBackend {
     private EditorBackend() {}
 
     /** 이미지/영상 파일 후보: config/better-uiux/images 안의 png/jpg/bmp/gif/mp4 를 "file:이름" 으로. */
-    private static java.util.List<String> imageFiles(Path userDir) {
-        Path dir = userDir.getParent().resolve("images");
-        if (!java.nio.file.Files.isDirectory(dir)) return java.util.List.of();
-        try (var s = java.nio.file.Files.list(dir)) {
-            return s.filter(java.nio.file.Files::isRegularFile).map(p -> p.getFileName().toString())
-                    .filter(n -> n.toLowerCase().matches(".*[.](png|jpe?g|bmp|gif|mp4|m4v|mov)"))
-                    .sorted().map(n -> "file:" + n).toList();
-        } catch (IOException e) {
-            return java.util.List.of();
+    private static final String MEDIA = ".*[.](png|jpe?g|bmp|gif|mp4|m4v|mov)";
+
+    /** UI 팩의 화면이면 그 팩 안의 이미지/영상도 후보에 넣는다(팩 루트 기준 "/경로"). */
+    private static java.util.List<String> imageFiles(Path baseDir, UiLocation loc) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (loc.source() instanceof PackSource pack) for (String f : pack.files(n -> n.matches(MEDIA))) out.add("/" + f);
+        Path dir = baseDir.resolve("images");
+        if (java.nio.file.Files.isDirectory(dir)) {
+            try (var s = java.nio.file.Files.list(dir)) {
+                s.filter(java.nio.file.Files::isRegularFile).map(p -> p.getFileName().toString())
+                        .filter(n -> n.toLowerCase().matches(MEDIA)).sorted().forEach(n -> out.add("file:" + n));
+            } catch (IOException e) {
+                // 목록을 못 읽으면 후보가 줄 뿐이다
+            }
         }
+        return out;
     }
 
-    static EditorController create(String id, Path userDir, TextMetrics metrics, UiScreen screen, int width, int height)
+    /** 임시 저장 파일 이름: 팩 화면 id 의 {@code :} 와 {@code /} 는 파일 이름에 쓸 수 없어 {@code _} 로 바꾼다. */
+    private static Path autosaveFile(Path baseDir, String id) {
+        return baseDir.resolve("autosave").resolve(id.replaceAll("[^A-Za-z0-9_.\\-]", "_") + ".uiml");
+    }
+
+    /**
+     * @param loc     편집할 화면의 위치(빈 에디터면 기존 폴더)
+     * @param baseDir 설정 폴더({@code config/better-uiux})
+     */
+    static EditorController create(String id, UiLocation loc, Path baseDir, TextMetrics metrics, UiScreen screen, int width, int height)
             throws IOException, UiParseException {
         boolean blank = id.isEmpty();   // 빈 에디터(/uiux editor): 열린 화면 없이 파일을 고르는 목록만 보인다
-        String text = blank ? "<screen/>" : UiSources.load(userDir, id).or(() -> java.util.Optional.ofNullable(NewDocs.get(userDir, id)))
-                .orElseThrow(() -> new NoSuchFileException(id + ".uiml"));
+        boolean pack = loc.source() instanceof PackSource;
+        String text = blank ? "<screen/>" : loc.readText().or(() -> java.util.Optional.ofNullable(NewDocs.get(loc)))
+                .orElseThrow(() -> new NoSuchFileException(loc.path()));
         EditorHost host = new EditorHost() {
             @Override public boolean isBlank() { return blank; }
 
             @Override public UiDocument load(String xml) throws UiParseException {
                 try {
-                    UiDocument d = UiDocumentLoader.loadText(userDir, xml, metrics);
+                    UiDocument d = UiDocumentLoader.loadText(loc, xml, metrics);
                     d.setOnClose(screen::onClose);
                     if (!blank) UiApi.fireOpened(id, d);   // 모드의 바인딩/이벤트 설정도 편집 화면에 똑같이 적용한다
                     return d;
@@ -57,23 +74,27 @@ final class EditorBackend {
 
             @Override public void save(String xml) throws IOException {
                 if (blank) throw new IOException("저장할 화면이 없습니다");
-                AtomicFiles.write(userDir.resolve(id + ".uiml"), xml);
-                NewDocs.remove(userDir, id);                      // 새 화면은 처음 저장할 때 비로소 파일이 된다
+                loc.source().write(loc.path(), xml);              // 읽기 전용 팩(zip/jar)이면 여기서 거절된다
+                NewDocs.remove(loc);                              // 새 화면은 처음 저장할 때 비로소 파일이 된다
             }
 
             @Override public String title() {
                 if (blank) return "(열린 화면 없음)";
-                boolean unsavedNew = NewDocs.has(userDir, id) && !java.nio.file.Files.exists(userDir.resolve(id + ".uiml"));
-                return id + ".uiml" + (unsavedNew ? " (새 파일 - 저장 전)" : "");
+                boolean unsavedNew = NewDocs.has(loc) && !loc.onDisk();
+                return id + ".uiml" + (unsavedNew ? " (새 파일 - 저장 전)" : "") + (loc.source().writable() ? "" : " (읽기 전용)");
             }
 
-            @Override public boolean canPublish() { return !blank && ClientSync.active(); }
+            /** 팩 화면은 폴더 팩(uiuxpacks/<폴더>)만 발행할 수 있다: 팩 전체가 서버의 server-ui/<팩>/ 으로 올라간다. */
+            @Override public boolean canPublish() {
+                return !blank && ClientSync.active() && (!pack || ((PackSource) loc.source()).pack().kind() == dev.magyul.betteruiux.core.doc.source.UiPack.Kind.FOLDER
+                        && ((PackSource) loc.source()).pack().ns().equals(dev.magyul.betteruiux.core.doc.source.UiRef.PACKS_NS));
+            }
 
             @Override public void publish() { ClientSync.publishUi(id); }
 
             /** 패널/툴바 접힘 상태는 config.toml 의 [editor] 에 저장해 다음에도 유지한다. */
             @Override public java.util.Map<String, String> loadPrefs() {
-                var cfg = dev.magyul.betteruiux.core.doc.UiConfig.load(userDir.getParent().resolve("config.toml"));
+                var cfg = dev.magyul.betteruiux.core.doc.UiConfig.load(baseDir.resolve("config.toml"));
                 java.util.Map<String, String> m = new java.util.HashMap<>();
                 for (String k : new String[] {"leftCollapsed", "rightCollapsed", "toolbarHidden"}) {
                     String v = cfg.get("editor." + k);
@@ -86,7 +107,7 @@ final class EditorBackend {
                 java.util.Map<String, String> changes = new java.util.LinkedHashMap<>();
                 prefs.forEach((k, v) -> changes.put("editor." + k, v));
                 try {
-                    dev.magyul.betteruiux.core.doc.UiConfig.update(userDir.getParent().resolve("config.toml"), changes);
+                    dev.magyul.betteruiux.core.doc.UiConfig.update(baseDir.resolve("config.toml"), changes);
                 } catch (IOException ignored) {
                     // 저장하지 못해도 이번 실행에는 영향이 없다
                 }
@@ -94,30 +115,37 @@ final class EditorBackend {
 
             @Override public void requestExit() { screen.exitEditor(); }
 
-            /** 사용자 폴더의 .uiml 화면들(지금 것 제외). */
+            /** 같은 곳(사용자 폴더 또는 같은 팩)의 .uiml 화면들(지금 것 제외). 빈 에디터에서는 UI 팩의 화면도 고를 수 있다. */
             @Override public java.util.List<String> screens() {
-                try (var s = java.nio.file.Files.list(userDir)) {
-                    return s.map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".uiml"))
-                            .map(n -> n.substring(0, n.length() - ".uiml".length())).filter(n -> !n.equals(id) && UiSources.validId(n)).sorted().toList();
-                } catch (IOException e) {
-                    return java.util.List.of();
+                java.util.List<String> out = new java.util.ArrayList<>(loc.source().screenIds());
+                out.remove(id);
+                if (blank) {
+                    for (var p : dev.magyul.betteruiux.core.doc.source.UiPacks.all()) {
+                        if (p.kind() != dev.magyul.betteruiux.core.doc.source.UiPack.Kind.SERVER) out.addAll(p.source().screenIds());
+                    }
                 }
+                return out;
             }
 
             @Override public void switchTo(String other) { screen.switchEditor(other); }
 
-            /** &lt;link&gt; 스타일시트: 사용자 폴더 파일이 있으면 그것, 없으면 기본 제공 파일. 쓰기는 항상 사용자 폴더에(기본 제공본은 건드리지 않는다). */
+            /**
+             * &lt;link&gt; 스타일시트(이름은 문서에 적힌 href 그대로, 문서 위치 기준으로 찾는다). 기존 폴더: 사용자 폴더 파일이 있으면 그것,
+             * 없으면 기본 제공 파일이고 쓰기는 항상 사용자 폴더에(기본 제공본은 건드리지 않는다). UI 팩: 그 팩 안의 파일.
+             */
             @Override public String readFile(String name) {
                 try {
-                    return UiSources.loadFile(userDir, name).orElse(null);
+                    UiLocation target = loc.resolve(name);
+                    return target == null ? null : target.readText().orElse(null);
                 } catch (IOException e) {
                     return null;
                 }
             }
 
             @Override public void writeFile(String name, String text) throws IOException {
-                if (!UiSources.validName(name)) throw new IOException("올바르지 않은 파일 이름: " + name);
-                AtomicFiles.write(userDir.resolve(name), text);
+                UiLocation target = loc.resolve(name);
+                if (target == null) throw new IOException("올바르지 않은 파일 이름: " + name);
+                target.source().write(target.path(), text);
             }
 
             @Override public String createScreen(int kind) throws IOException {
@@ -134,11 +162,13 @@ final class EditorBackend {
                         <screen>
                         </screen>
                         """;
+                if (!loc.source().writable()) throw new IOException("읽기 전용 팩에는 새 화면을 만들 수 없습니다");
                 for (int n = 1; n < 1000; n++) {
-                    String nid = "new_" + n;
-                    if (java.nio.file.Files.exists(userDir.resolve(nid + ".uiml"))) continue;
-                    NewDocs.put(userDir, nid, body);              // 파일은 만들지 않는다: 저장하기 전에 닫으면 아무것도 남지 않는다
-                    java.nio.file.Files.deleteIfExists(userDir.getParent().resolve("autosave").resolve(nid + ".uiml"));   // 지난번 새 화면의 임시 저장본이 복구 대화상자로 뜨지 않게
+                    UiLocation fresh = new UiLocation(loc.source(), "new_" + n + ".uiml");   // 같은 폴더/팩의 루트에 만든다
+                    if (fresh.onDisk()) continue;
+                    String nid = fresh.id();
+                    NewDocs.put(fresh, body);                     // 파일은 만들지 않는다: 저장하기 전에 닫으면 아무것도 남지 않는다
+                    java.nio.file.Files.deleteIfExists(EditorBackend.autosaveFile(baseDir, nid));   // 지난번 새 화면의 임시 저장본이 복구 대화상자로 뜨지 않게
                     return nid;
                 }
                 throw new IOException("new_1..new_999 가 모두 사용 중입니다");
@@ -151,14 +181,14 @@ final class EditorBackend {
                         java.util.List<String> all = new java.util.ArrayList<>(dev.magyul.betteruiux.core.doc.UiActions.registeredIds());
                         String text = diskText();
                         try {
-                            if (text == null) text = UiSources.load(userDir, id).orElse("");
+                            if (text == null) text = loc.readText().orElse("");
                         } catch (IOException ignored) {
                             text = "";
                         }
-                        all.addAll(ScriptBridge.functionActions(text, userDir));   // script:함수 도 후보에 넣는다
+                        all.addAll(ScriptBridge.functionActions(text, loc));   // script:함수 도 후보에 넣는다
                         yield all;
                     }
-                    case "src" -> imageFiles(userDir);
+                    case "src" -> imageFiles(baseDir, loc);
                     case "item" -> net.minecraft.core.registries.BuiltInRegistries.ITEM.keySet().stream()
                             .map(Object::toString).sorted().toList();
                     default -> java.util.List.of();
@@ -168,15 +198,15 @@ final class EditorBackend {
             /** 저장 파일이 에디터 밖에서 바뀌었는지 확인하는 데 쓴다(없으면 null). */
             @Override public String diskText() {
                 try {
-                    Path f = userDir.resolve(id + ".uiml");
-                    return java.nio.file.Files.exists(f) ? java.nio.file.Files.readString(f) : null;
+                    Path f = loc.source().file(loc.path()).orElse(null);
+                    return f != null && java.nio.file.Files.exists(f) ? java.nio.file.Files.readString(f) : null;
                 } catch (IOException e) {
                     return null;
                 }
             }
 
             /** 저장 전 편집 내용은 config/better-uiux/autosave/<id>.uiml 에 임시로 남긴다(저장하거나 정상 종료하면 지운다). */
-            private Path autosaveFile() { return userDir.getParent().resolve("autosave").resolve(id + ".uiml"); }
+            private Path autosaveFile() { return EditorBackend.autosaveFile(baseDir, id); }
 
             @Override public void autosave(String text) {
                 if (blank) return;

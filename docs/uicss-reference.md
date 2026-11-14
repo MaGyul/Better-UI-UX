@@ -11,6 +11,9 @@ CSS3 의 게임 UI 에 의미 있는 부분집합. 구현 계획과 진행 상�
 | `.uicss` | 스타일시트(이 문서) | `<link rel="style" href="x.uicss"/>` 또는 `@import` |
 | `.uijs` | 스크립트(JavaScript) | `<script src="x.uijs"/>`, [scripting.md](scripting.md) |
 
+파일을 폴더 구조로 묶어 `manifest.json` 과 함께 두는 **UI 팩**(`uiuxpacks/` 의 폴더·zip, 모드 리소스의 `uiux/`)도 있다.
+팩 안에서는 `href`/`src`/`url()` 이 그 파일 기준의 상대 경로다: [ui-packs.md](ui-packs.md).
+
 `.uiml` 은 내용이 XML 이라 IDE 에서 XML 로 연결해 두면 문법 강조를 받을 수 있다(예: IntelliJ 의 Settings › Editor › File Types › XML 에 `*.uiml` 추가).
 서버 동기화 번들은 `uiml uicss uijs` 와 이미지/영상만 허용한다. 예전 `.xml`/`.js` 이름은 더 이상 읽지 않는다.
 
