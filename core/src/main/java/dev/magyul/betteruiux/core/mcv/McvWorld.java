@@ -629,6 +629,43 @@ public final class McvWorld {
         e.setFollow(target, blocksPerSecond, distance, flee);
     }
 
+    /** 엔티티를 때린 것처럼: 10틱 동안 빨갛게 번쩍이고, {@code source} 엔티티가 있으면 그 반대쪽으로 밀려난다(물리를 켠 엔티티만 밀린다). */
+    public void hurtEntity(int id, int source) {
+        McvEntity e = entity(id);
+        e.hurtUntil(tickCount + 10);
+        McvEntity from = source > 0 ? entities.get(source) : null;
+        if (from == null || !e.solidBody()) return;
+        double dx = e.x() - from.x(), dz = e.z() - from.z(), d = Math.max(1e-6, Math.hypot(dx, dz));
+        e.addDrift(dx / d * 0.4, dz / d * 0.4);
+        e.launch(0.36);
+    }
+
+    /** {@code attacker} 가 {@code target} 을 쫓아가 닿으면({@code reach} 블록 안) 1초에 한 번 때리게 한다. */
+    public void entityAttack(int attacker, int target, double blocksPerSecond, double reach) {
+        entityFollow(attacker, target, blocksPerSecond, reach, false);
+        entity(attacker).attack = true;
+    }
+
+    /** {@code follower} 가 마네킹 {@code target} 이 주 손에 {@code item} 을 들고 있는 동안만 따라가게 한다(바닐라의 먹이 따라가기). */
+    public void entityTempt(int follower, int target, String item, double blocksPerSecond, double distance) {
+        String id = McvContainers.normalizeItem(item);
+        if (!McvMannequin.TYPE.equals(entity(target).type())) throw new IllegalArgumentException("먹이를 드는 쪽은 마네킹이어야 합니다");
+        entityFollow(follower, target, blocksPerSecond, distance, false);
+        entity(follower).temptItem = id;
+    }
+
+    /** 아이템을 떨어뜨린다: 아이템 엔티티가 생겨 바닥으로 떨어지고, 호퍼 위에 있으면 호퍼가 줍는다. */
+    public McvEntity dropItem(double x, double y, double z, String item, int count) {
+        String id = McvContainers.normalizeItem(item);
+        if (count < 1 || count > McvContainers.MAX_STACK) throw new IllegalArgumentException("개수는 1~" + McvContainers.MAX_STACK + " 이어야 합니다");
+        McvEntity e = spawnEntity(x, y, z, "minecraft:item", "{Item:{id:\"" + id + "\",count:" + count + "}}");
+        e.setField("item", id);
+        e.setField("count", count);
+        e.setField("physics", true);
+        e.setField("pushable", false);
+        return e;
+    }
+
     /**
      * 같은 종류의 두 엔티티 사이에 새끼를 소환한다(4블록 안에 있어야 한다). 둘은 서로를 바라보고, 새끼는 {@code {Age:-24000}} 으로 태어난다.
      * 바닐라처럼 먹이를 주는 과정은 없다: 스크립트가 원하는 때에 부른다.

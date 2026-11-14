@@ -84,8 +84,33 @@ public final class McvEntity {
             this.x = this.prevX = x;
             this.y = this.prevY = y;
             this.z = this.prevZ = z;
+            if (cart != null) cart.heading = -1;                     // 옮겨 놓은 자리의 레일에 다시 올라탄다
         }
     }
+
+    private McvMinecart.State cart;                                  // 광산 수레의 레일 위 상태(수레가 아니면 null)
+
+    /** 레일을 따라 옮긴다(직전 틱 값은 그대로 두어 그리기가 보간한다). */
+    synchronized void rideTo(double nx, double ny, double nz, float nyaw) {
+        x = nx;
+        y = ny;
+        z = nz;
+        yaw = nyaw;
+        onGround = true;
+        fallSpeed = 0;
+    }
+
+    /** 수레가 레일 위에서 달리는 속도(블록/틱). 수레가 아니거나 레일 밖이면 0. */
+    public synchronized double railSpeed() { return cart == null || cart.heading < 0 ? 0 : cart.speed; }
+
+    // 피격(빨갛게 번쩍임)
+    private volatile long hurtUntil = -1;
+
+    /** 이 틱까지 빨갛게 그린다. */
+    void hurtUntil(long tick) { this.hurtUntil = tick; }
+
+    /** 지금 피격 표시 중인지(백엔드가 빨간 덧칠로 그린다). */
+    public boolean hurting(long tick) { return tick < hurtUntil; }
 
     void setRotation(float yaw, float pitch) {
         synchronized (this) {
@@ -178,12 +203,16 @@ public final class McvEntity {
     int followId;                                                    // 0 = 없음
     double followSpeed, followDistance;
     boolean flee;
+    boolean attack;                                                  // 따라가서 닿으면 때린다
+    String temptItem;                                                // 상대(마네킹)가 주 손에 이 아이템을 들었을 때만 따라간다
 
     synchronized void setFollow(int target, double blocksPerSecond, double distance, boolean flee) {
         this.followId = target;
         this.followSpeed = blocksPerSecond;
         this.followDistance = distance;
         this.flee = flee;
+        this.attack = false;
+        this.temptItem = null;
         if (target == 0) path = null;
     }
 
@@ -311,6 +340,16 @@ public final class McvEntity {
         prevYaw = yaw;
         prevPitch = pitch;
         prevHeadYaw = headYaw;
+        if (McvMinecart.isCart(this)) {                                // 광산 수레: 레일 위에 있으면 레일을 따라간다
+            if (cart == null) cart = new McvMinecart.State();
+            double wantX = vx, wantZ = vz;
+            if (McvMinecart.tick(this, world, cart, wantX, wantZ)) {
+                vx = vy = vz = 0;
+                remaining = 0;
+                stepSpeed = (float) Math.hypot(x - prevX, z - prevZ);
+                return;
+            }
+        }
         boolean aiOn = Boolean.TRUE.equals(fields.get("ai"));
         boolean physics = physicsActive();
         double dx = 0, dy = 0, dz = 0;
@@ -412,6 +451,7 @@ public final class McvEntity {
             case "moving" -> moving();
             case "onGround" -> onGround();
             case "inFluid" -> inFluid();
+            case "railSpeed" -> railSpeed();
             case "onLadder" -> onLadder();
             case "navigating" -> navigating();
             default -> fields.get(name);

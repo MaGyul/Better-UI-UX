@@ -484,6 +484,43 @@ class McvScriptTest {
     }
 
     @Test
+    void limbsCombatItemsAndCartsAreExposedToScripts() throws Exception {
+        rt.load("t.uijs", """
+                function go() {
+                  var w = mcv.createWorld(12, 4, 6);
+                  w.fill(0, 0, 0, 11, 0, 5, 'stone');
+                  var m = w.spawnEntity(1.5, 1, 1.5, 'mannequin'), cow = w.spawnEntity(4.5, 1, 1.5, 'cow');
+                  m.setLimb('rightArm', -90, 0, 15);
+                  m.setEquipment('chest', 'leather_chestplate', {enchanted: true, color: 0xFF3366});
+                  var s = m.getMannequin();
+                  ui.log('limb:' + s['limb.rightArm'].join(',') + ' glint:' + s['equipGlint.chest'] + ' color:' + s['equipColor.chest']);
+                  m.clearLimbs();
+                  ui.log('cleared:' + (m.getMannequin()['limb.rightArm'] === undefined));
+                  cow.hurt(m);
+                  cow.attack(m, 4);
+                  cow.tempt(m, 'wheat');
+                  var item = w.dropItem(6.5, 2, 1.5, 'diamond', 3);
+                  ui.log('item:' + item.type + ' ' + item.count + ' ' + item.item);
+                  w.fill(1, 1, 3, 9, 1, 3, 'rail[shape=east_west]');
+                  var cart = w.spawnEntity(1.5, 1, 3.5, 'minecart');
+                  cart.setVelocity(0.3, 0, 0);
+                  try { cow.tempt(cow, 'wheat'); } catch (e) { ui.log('err:' + e.message); }
+                }
+                """);
+        String out = call("go");
+        assertTrue(out.contains("limb:-90,0,15 glint:true color:" + 0xFF3366), out);
+        assertTrue(out.contains("cleared:true"), out);
+        assertTrue(out.contains("item:minecraft:item 3 minecraft:diamond"), out);
+        assertTrue(out.contains("err:"), out);
+        var w = host.world(1);
+        w.advance(0, 100);
+        for (int i = 1; i <= 20; i++) w.advance(i * 50_000_000L, 100);
+        double cartX = 0;
+        for (var e : w.entities()) if (e.type().equals("minecraft:minecart")) cartX = e.x();
+        assertTrue(cartX > 5, "수레가 레일을 따라 달린다: " + cartX);
+    }
+
+    @Test
     void tickMessageCallsOnTick() throws Exception {
         rt.load("t.uijs", "function onTick(n, w) { ui.log('tick ' + n + ' world ' + w); }");
         assertTrue(rt.call("{\"type\":\"tick\",\"tick\":7,\"world\":2}").contains("tick 7 world 2"));

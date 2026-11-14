@@ -34,7 +34,7 @@ final class McvRedstone {
     static final int MAX_UPDATES_PER_TICK = 20_000, MAX_PENDING = 200_000, MAX_WIRE_NETWORK = 8192, PISTON_LIMIT = 12;
 
     private static final int NONE = 0, WIRE = 1, TORCH = 2, WALL_TORCH = 3, RBLOCK = 4, LEVER = 5, BUTTON = 6, PLATE = 7, REPEATER = 8,
-            LAMP = 9, DOOR = 10, TRAPDOOR = 11, GATE = 12, PISTON = 13, STICKY_PISTON = 14, PISTON_HEAD = 15, COMPARATOR = 16, OBSERVER = 17, HOPPER = 18, DROPPER = 19, TNT = 20;
+            LAMP = 9, DOOR = 10, TRAPDOOR = 11, GATE = 12, PISTON = 13, STICKY_PISTON = 14, PISTON_HEAD = 15, COMPARATOR = 16, OBSERVER = 17, HOPPER = 18, DROPPER = 19, TNT = 20, POWERED_RAIL = 21;
     // 방향 순번: 아래, 위, 북(−z), 남(+z), 서(−x), 동(+x). 반대 방향은 순번 ^ 1.
     private static final int DOWN = 0, UP = 1;
     private static final int[] DX = {0, 0, 0, 0, -1, 1}, DY = {-1, 1, 0, 0, 0, 0}, DZ = {0, 0, -1, 1, 0, 0};
@@ -74,6 +74,8 @@ final class McvRedstone {
             if (n.equals("comparator")) return COMPARATOR;
             if (n.equals("observer")) return OBSERVER;
             if (n.equals("tnt")) return TNT;
+            if (n.equals("detector_rail")) return PLATE;                // 수레가 올라오면 켜지는 "압력판"
+            if (n.equals("powered_rail") || n.equals("activator_rail")) return POWERED_RAIL;
             if (n.equals("hopper")) return HOPPER;
             if (n.equals("dropper") || n.equals("dispenser")) return DROPPER;
             if (n.equals("redstone_lamp")) return LAMP;
@@ -320,8 +322,9 @@ final class McvRedstone {
                 plates.remove(k);
                 continue;
             }
-            boolean pressed = false;
+            boolean pressed = false, railOnly = b.id().endsWith("detector_rail");
             for (McvEntity e : world.entityValues()) {
+                if (railOnly && !McvMinecart.isCart(e)) continue;       // 감지 레일은 수레에만 반응한다
                 double half = e.bodyWidth() / 2;
                 if (e.x() + half > p[0] && e.x() - half < p[0] + 1 && e.z() + half > p[2] && e.z() - half < p[2] + 1
                         && e.y() >= p[1] - 1e-6 && e.y() < p[1] + 0.25) {
@@ -383,6 +386,21 @@ final class McvRedstone {
             if (!own.isEmpty() && inBounds(tx, ty, tz) && c.isContainer(tx, ty, tz) && c.add(tx, ty, tz, own.get(0).id(), 1) == 1) {
                 c.takeOne(p[0], p[1], p[2]);
                 moved = true;
+            }
+            for (McvEntity item : world.entityValues()) {              // 위에 떨어져 있는 아이템을 줍는다
+                if (!item.type().equals("minecraft:item") || !(item.getField("item") instanceof String id)) continue;
+                if (Math.floor(item.x()) != p[0] || Math.floor(item.z()) != p[2] || item.y() < p[1] + 0.5 || item.y() >= p[1] + 2) continue;
+                int have = item.getField("count") instanceof Number n ? n.intValue() : 1;
+                int took = c.add(p[0], p[1], p[2], id, have);
+                if (took <= 0) continue;
+                if (took >= have) {
+                    world.removeEntity(item.id());
+                } else {
+                    item.setField("count", have - took);
+                    item.queueNbt("{Item:{id:\"" + id + "\",count:" + (have - took) + "}}");
+                }
+                moved = true;
+                break;
             }
             if (inBounds(p[0], p[1] + 1, p[2]) && c.isContainer(p[0], p[1] + 1, p[2])) {
                 List<McvContainers.Stack> above = c.get(p[0], p[1] + 1, p[2]);
@@ -468,6 +486,10 @@ final class McvRedstone {
             case TNT -> {
                 if (received(x, y, z) > 0) schedule(x, y, z, TNT_FUSE);  // 신호를 받으면 불이 붙는다
             }
+            case POWERED_RAIL -> {
+                boolean on = received(x, y, z) > 0;
+                if (on != is(b, "powered")) world.setBlock(x, y, z, b.with("powered", Boolean.toString(on)));
+            }
             case DROPPER -> {
                 boolean on = received(x, y, z) > 0 || inBounds(x, y + 1, z) && received(x, y + 1, z) > 0;   // 피스톤처럼 위 칸의 신호로도
                 if (on && !is(b, "triggered")) {
@@ -536,8 +558,12 @@ final class McvRedstone {
                 if (b.id().endsWith(":dispenser") && inBounds(tx, ty, tz) && dispense(x, y, z, tx, ty, tz, own.get(0).id())) return;
                 if (inBounds(tx, ty, tz) && c.isContainer(tx, ty, tz)) {
                     if (c.add(tx, ty, tz, own.get(0).id(), 1) == 1) c.takeOne(x, y, z);
-                } else {
-                    c.takeOne(x, y, z);
+                } else {                                                // 앞에 보관함이 없다: 아이템을 밖으로 뱉는다
+                    String id = c.takeOne(x, y, z);
+                    if (id != null && inBounds(tx, ty, tz) && yields(at(tx, ty, tz))) {
+                        McvEntity item = world.dropItem(tx + 0.5, ty + 0.3, tz + 0.5, id, 1);
+                        item.addDrift(DX[f] * 0.2, DZ[f] * 0.2);
+                    }
                 }
             }
             default -> { }

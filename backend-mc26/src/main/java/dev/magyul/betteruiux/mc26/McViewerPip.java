@@ -191,6 +191,24 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
         return false;
     }
 
+    /** (x,y,z) 에서 태양 쪽으로 불투명한 블록이 가로막고 있는지(엔티티가 그늘에 있는지 볼 때). */
+    private boolean blockedFrom(McvWorld w, BlockStateModelSet models, double ox, double oy, double oz, double[] sun) {
+        int lx = Integer.MIN_VALUE, ly = 0, lz = 0;
+        for (double t = 0.3; t < 64; t += 0.5) {
+            int cx = (int) Math.floor(ox + sun[0] * t), cy = (int) Math.floor(oy + sun[1] * t), cz = (int) Math.floor(oz + sun[2] * t);
+            if (cx < 0 || cy < 0 || cz < 0 || cx >= w.sizeX() || cy >= w.sizeY() || cz >= w.sizeZ()) return false;
+            if (cx == lx && cy == ly && cz == lz) continue;
+            lx = cx;
+            ly = cy;
+            lz = cz;
+            McvBlock b = w.getBlock(cx, cy, cz);
+            if (b.isAir()) continue;
+            Resolved r = resolve(models, b);
+            if (r != null && r.occludes()) return true;
+        }
+        return false;
+    }
+
     private final float[] shadowFactor = new float[6];                // 가려진 면의 색에 곱하는 값(방향마다: 가려졌을 때 밝기 / 빛을 받을 때 밝기)
 
     private void shadowFactors(double[] sun, double[] fill) {
@@ -457,7 +475,8 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
         if (opaque) collector.submitCustomGeometry(stack, Sheets.cutoutBlockItemSheet(), (p, buffer) -> emit(entries, false, frustum, w, partial, p, buffer));
         if (translucent) collector.submitCustomGeometry(stack, Sheets.translucentBlockItemSheet(), (p, buffer) -> emit(entries, true, frustum, w, partial, p, buffer));
         if (beReady) blockEntities.end();
-        entities.render(w, billboard, stack, collector, w.shadows() && sun != null);
+        boolean shadowsOn = w.shadows() && sun != null;
+        entities.render(w, billboard, stack, collector, shadowsOn, shadowsOn ? (x, y, z) -> blockedFrom(w, models, x, y, z, sun) : null);
     }
 
     // 원근 투영용(정사영은 기본 클래스가 쓰는 것을 그대로 쓴다)

@@ -16,8 +16,8 @@ import java.util.regex.Pattern;
  *       {@link McvEntity#mannequinState()} 에 값으로 남기고, 백엔드가 그릴 때 플레이어 모델의 렌더 상태에 덮어쓴다.</li>
  * </ul>
  *
- * 바닐라 플레이어 모델은 관절 각도를 직접 받지 않고 "애니메이션 상태"에서 계산한다. 그래서 팔다리 각도를 숫자로 정하는 대신
- * 그 상태(걷기 주기의 위상·세기, 팔 자세의 종류, 휘두르기 진행도 ...)를 정하는 방식이다.
+ * 바닐라 플레이어 모델은 "애니메이션 상태"(걷기 주기의 위상·세기, 팔 자세의 종류, 휘두르기 진행도 ...)에서 관절 각도를 계산한다.
+ * 그 상태를 정할 수도 있고, {@code setLimb} 로 부위의 각도를 직접 정할 수도 있다(백엔드가 마네킹 렌더러의 모델을 바꿔 끼워 계산 뒤에 덮어쓴다).
  */
 final class McvMannequin {
     static final String TYPE = "minecraft:mannequin";
@@ -83,7 +83,23 @@ final class McvMannequin {
                     if (id.length() > 128 || !ITEM.matcher(id).matches()) throw new IllegalArgumentException("아이템 id 가 올바르지 않습니다: " + v);
                     s.put("equip." + slot, id);
                 }
+                s.remove("equipGlint." + slot);
+                s.remove("equipColor." + slot);
+                if (v != null && a.size() > 2 && a.get(2) instanceof Map<?, ?> options) {    // {enchanted: true, color: 0xRRGGBB}
+                    if (Boolean.TRUE.equals(options.get("enchanted"))) s.put("equipGlint." + slot, true);
+                    if (options.get("color") instanceof Number color) s.put("equipColor." + slot, (double) (color.intValue() & 0xFFFFFF));
+                }
             }
+            case "setLimb" -> {                                         // 관절 각도(도): 앞뒤(pitch), 좌우 돌림(yaw), 옆으로 벌림(roll). 각도를 안 주면 그 부위를 푼다
+                String part = limb(text(a, 0));
+                if (a.size() < 2 || a.get(1) == null) {
+                    s.remove("limb." + part);
+                } else {
+                    s.put("limb." + part, List.of(range(a.get(1), -360, 360), a.size() > 2 && a.get(2) != null ? range(a.get(2), -360, 360) : 0.0,
+                            a.size() > 3 && a.get(3) != null ? range(a.get(3), -360, 360) : 0.0));
+                }
+            }
+            case "clearLimbs" -> s.keySet().removeIf(k -> k.startsWith("limb."));
             case "setArmPose" -> {
                 String hand = hand(a, 0);
                 Object v = a.size() > 1 ? a.get(1) : null;
@@ -142,6 +158,16 @@ final class McvMannequin {
         String k = v.trim().toLowerCase(java.util.Locale.ROOT);
         if (!allowed.contains(k)) throw new IllegalArgumentException(what + "은(는) " + new java.util.TreeSet<>(allowed) + " 중 하나입니다: " + v);
         return k;
+    }
+
+    private static final Map<String, String> LIMBS = Map.ofEntries(Map.entry("head", "head"), Map.entry("body", "body"),
+            Map.entry("rightarm", "rightArm"), Map.entry("leftarm", "leftArm"), Map.entry("rightleg", "rightLeg"), Map.entry("leftleg", "leftLeg"),
+            Map.entry("right_arm", "rightArm"), Map.entry("left_arm", "leftArm"), Map.entry("right_leg", "rightLeg"), Map.entry("left_leg", "leftLeg"));
+
+    private static String limb(String v) {
+        String part = LIMBS.get(v.trim().toLowerCase(java.util.Locale.ROOT));
+        if (part == null) throw new IllegalArgumentException("부위는 head, body, rightArm, leftArm, rightLeg, leftLeg 중 하나입니다: " + v);
+        return part;
     }
 
     private static String hand(List<?> a, int i) { return oneOf(text(a, i), Set.of("left", "right"), "손"); }

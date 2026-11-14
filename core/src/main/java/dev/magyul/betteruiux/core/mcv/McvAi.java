@@ -20,6 +20,8 @@ import java.util.Random;
  *   <li><b>따라가기</b>: 다음 칸 중심을 향해 가로로 걷고(높이는 물리가 정한다), 다음 칸이 높으면 뛴다. 한참 못 나아가면 길을 버린다.</li>
  *   <li><b>따라가기/피하기</b>({@code entity.follow(other)}, {@code entity.avoid(other)}): 반 초마다 상대의 자리로(또는 반대쪽으로) 길을 다시 찾는다.
  *       따라갈 때는 정한 거리 안에 들어오면 서서 상대를 바라보고, 피할 때는 그 거리 안에 상대가 있을 때만 달아난다.</li>
+ *   <li><b>공격</b>({@code entity.attack(other)}): 따라가서 닿으면 1초에 한 번 때린다(상대가 빨갛게 번쩍이고 밀려난다).
+ *       <b>먹이 따라가기</b>({@code entity.tempt(mannequin, item)}): 마네킹이 주 손에 그 아이템을 들고 있는 동안만 따라간다.</li>
  *   <li><b>어슬렁거리기</b>({@code entity.ai = true}): 바닐라 동물처럼 가끔(평균 120틱에 한 번) 집 주변의 설 수 있는 칸을 골라 걸어가고,
  *       서 있는 동안 가끔 고개를 돌린다. 집({@code ai} 를 켠 자리)에서 {@code aiRange}(기본 16) 블록 밖으로는 나가지 않는다.</li>
  * </ul>
@@ -139,7 +141,7 @@ final class McvAi {
         }
     }
 
-    private int chaseTicks;
+    private int chaseTicks, attackCooldown;
 
     /** 따라가기/피하기: {@value #CHASE_INTERVAL}틱마다 상대의 지금 위치로 길을 다시 잡는다. */
     private void chase(McvWorld w) {
@@ -151,10 +153,23 @@ final class McvAi {
         }
         double dx = target.x() - e.x(), dz = target.z() - e.z(), dist = Math.hypot(dx, dz);
         boolean near = dist <= e.followDistance;
+        if (e.temptItem != null && !e.temptItem.equals(target.mannequinState().get("equip.mainhand"))) {   // 먹이를 들고 있지 않다: 관심 없음
+            e.path = null;
+            return;
+        }
         if (!e.flee && near) {                                         // 충분히 가까우면 서서 바라본다
             e.path = null;
             e.lookAt(target.x(), target.y() + target.bodyHeight() * 0.85, target.z(), e.bodyHeight() * 0.85);
             lookTicks = 0;
+            if (e.attack && attackCooldown-- <= 0) {                   // 닿았다: 1초에 한 번 때린다
+                attackCooldown = 20;
+                w.hurtEntity(target.id(), e.id());
+                if (McvMannequin.TYPE.equals(e.type())) {              // 마네킹은 팔을 휘두른다
+                    e.mannequinState().put("swingHand", "main");
+                    e.mannequinState().put("swingStart", (double) w.tickCount());
+                    e.mannequinState().remove("swingFixed");
+                }
+            }
             return;
         }
         if (e.flee && !near) return;                                   // 멀리 있으면 신경 쓰지 않는다(가던 길은 마저 간다)

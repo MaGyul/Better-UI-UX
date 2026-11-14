@@ -168,6 +168,11 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   pathTo: function (x, y, z, blocksPerSecond) { return call('pathTo', blocksPerSecond == null ? [x, y, z] : [x, y, z, blocksPerSecond]); },
                   follow: function (other, blocksPerSecond, distance) { return call('follow', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]); },
                   avoid: function (other, distance, blocksPerSecond) { return call('avoid', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]); },
+                  hurt: function (from) { return call('hurt', [from == null ? null : targetId(from)]); },
+                  attack: function (other, blocksPerSecond, reach) { return call('attack', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, reach == null ? null : reach]); },
+                  tempt: function (other, item, blocksPerSecond, distance) {
+                    return call('tempt', [targetId(other), String(item), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]);
+                  },
                   breed: function (other) {                               // 같은 종류의 상대와 새끼를 낳는다(새끼 엔티티를 돌려준다)
                     var baby = call('breed', [targetId(other)]);
                     entityTypes[w + ':' + baby] = entityTypes[w + ':' + id];
@@ -187,7 +192,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                 if (entityTypes[w + ':' + id] === 'minecraft:mannequin') {      // 마네킹(플레이어 모양)에만 보이는 함수들
                   var mq = function (op) { return function () { return call('mannequin', [op].concat(Array.prototype.slice.call(arguments))); }; };
                   ['setSkin', 'setPose', 'setMainHand', 'setHiddenLayers', 'setDescription', 'setEquipment', 'setArmPose', 'setSitting', 'setCrouching',
-                   'setSwimAmount', 'setUsingItem', 'setWalkCycle', 'setHeadRotation', 'swing', 'setSwing'].forEach(function (n) { methods[n] = mq(n); });
+                   'setSwimAmount', 'setUsingItem', 'setWalkCycle', 'setHeadRotation', 'swing', 'setSwing', 'setLimb', 'clearLimbs'].forEach(function (n) { methods[n] = mq(n); });
                   methods.getMannequin = mq('get');
                 }
                 return new Proxy(Object.create(null), {
@@ -236,6 +241,11 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   setFillLight: function (x, y, z) { H({cmd: 'setFillLight', world: w, x: x == null ? null : x, y: y, z: z}); },
                   clearSun: function () { H({cmd: 'clearSun', world: w}); },
                   getSun: function () { return H({cmd: 'getSun', world: w}); },
+                  dropItem: function (x, y, z, id, count) {
+                    var e = H({cmd: 'dropItem', world: w, x: x, y: y, z: z, id: String(id), count: count == null ? 1 : count});
+                    entityTypes[w + ':' + e] = 'minecraft:item';
+                    return entity(w, e);
+                  },
                   explode: function (x, y, z, power) { H({cmd: 'explode', world: w, x: x, y: y, z: z, power: power == null ? 4 : power}); },
                   setShadows: function (on) { H({cmd: 'setShadows', world: w, on: on !== false}); },
                   setItems: function (x, y, z, items) { H({cmd: 'setItems', world: w, x: x, y: y, z: z, items: items}); },
