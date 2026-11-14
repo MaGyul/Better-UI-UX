@@ -142,6 +142,8 @@ public final class McvWorld {
                 if (e.deadFor(tickCount) >= DEATH_TICKS) entities.remove(e.id());
             }
             if (tickCount % 20 == 0) mergeItems();
+            collideCarts();
+            runSpawnerCarts();
         }
         return n;
     }
@@ -384,7 +386,10 @@ public final class McvWorld {
     public int randomTickSpeed() { return randomTickSpeed; }
 
     /** 무작위 틱의 씨앗(같은 씨앗이면 같은 순서로 자란다). */
-    public void setSimulationSeed(long seed) { blockTickSim.seed(seed); }
+    public void setSimulationSeed(long seed) {
+        blockTickSim.seed(seed);
+        simRandom = new java.util.Random(seed);
+    }
 
     /** 이 칸이 이웃에게서 받는 레드스톤 신호(0~15). 레드스톤을 켜지 않아도 지금 블록 상태로 계산한다. */
     public int powerAt(int x, int y, int z) { return inBounds(x, y, z) ? redstoneSim.received(x, y, z) : 0; }
@@ -724,37 +729,222 @@ public final class McvWorld {
 
     /** 화살을 쏜다: (dx, dz) 방향으로 틱당 {@code speed} 블록, 포물선으로 날아가 땅이나 벽에 박히고, 엔티티에 맞으면 때리고 사라진다. */
     public McvEntity shootArrow(double x, double y, double z, double dx, double dz, double speed, int shooter) {
-        double len = Math.hypot(dx, dz);
-        if (len < 1e-9 || !(speed > 0) || speed > McvEntity.MAX_VELOCITY) throw new IllegalArgumentException("화살의 방향·속도가 올바르지 않습니다");
-        McvEntity e = spawnEntity(x, y, z, "minecraft:arrow");
-        e.setField("physics", true);
+        return shoot("arrow", x, y, z, dx, dz, speed, shooter);
+    }
+
+    /** 쏠 수 있는 투사체: 박히는 것(화살·분광 화살·삼지창), 맞으면 사라지는 것(눈덩이·달걀·엔더 진주), 곧게 날아가는 불덩이(작은 화염구·화염구). */
+    public static final java.util.Set<String> PROJECTILES = java.util.Set.of("minecraft:arrow", "minecraft:spectral_arrow", "minecraft:trident",
+            "minecraft:snowball", "minecraft:egg", "minecraft:ender_pearl", "minecraft:small_fireball", "minecraft:fireball",
+            "minecraft:splash_potion", "minecraft:lingering_potion", "minecraft:experience_bottle", "minecraft:wind_charge", "minecraft:firework_rocket");
+
+    /**
+     * 투사체를 쏜다: (dx, dz) 방향으로 틱당 {@code speed} 블록. 화살류는 포물선으로 날아가 땅·벽에 박히고, 눈덩이·달걀은 부딪히면 사라지고,
+     * 엔더 진주는 쏜 엔티티를 떨어진 곳으로 옮기고, 불덩이는 곧게 날아가 불을 붙이거나(작은 화염구) 터진다(화염구).
+     */
+    public McvEntity shoot(String type, double x, double y, double z, double dx, double dz, double speed, int shooter) {
+        return shoot(type, x, y, z, dx, 0, dz, speed, shooter);
+    }
+
+    /** 곧게 날아가는(중력을 받지 않는) 투사체. */
+    private static boolean straight(String kind) {
+        return kind.endsWith("fireball") || kind.endsWith("wind_charge") || kind.endsWith("firework_rocket");
+    }
+
+    /** 위아래 성분({@code dy})까지 준 방향으로 쏜다(폭죽을 위로 쏘거나, 던지는 것을 높이 던질 때). */
+    public McvEntity shoot(String type, double x, double y, double z, double dx, double dy, double dz, double speed, int shooter) {
+        String kind = McvEntity.normalizeType(type);
+        if (!PROJECTILES.contains(kind)) throw new IllegalArgumentException("쏠 수 있는 것은 " + new java.util.TreeSet<>(PROJECTILES) + " 입니다: " + type);
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        boolean straight = straight(kind);
+        if (len < 1e-9 || !(speed > 0) || speed > McvEntity.MAX_VELOCITY || !straight && Math.hypot(dx, dz) < 1e-9) {
+            throw new IllegalArgumentException("투사체의 방향·속도가 올바르지 않습니다");
+        }
+        McvEntity e = spawnEntity(x, y, z, kind);
+        if (!straight) e.setField("physics", true);
         e.setField("pushable", false);
-        e.setField("projectile", true);
+        e.setField("projectile", kind);
+        e.setField("faceMovement", false);
         e.shooterId = shooter;
-        e.setVelocity(dx / len * speed, 0, dz / len * speed);
-        e.setRotation((float) Math.toDegrees(Math.atan2(-dx, dz)), 0);
-        e.launch(0.12);
+        e.setVelocity(dx / len * speed, straight ? dy / len * speed : 0, dz / len * speed);
+        if (Math.hypot(dx, dz) > 1e-9) e.setRotation((float) Math.toDegrees(Math.atan2(-dx, dz)), 0);
+        if (!straight) e.launch(0.12 + Math.max(0, dy / len * speed));
+        e.bornTick = tickCount;
         return e;
     }
 
     /** 투사체의 한 틱: 엔티티에 맞았는지, 막혔는지(땅·벽) 본다. */
     void projectileStep(McvEntity p, double moved) {
         for (McvEntity o : entities.values()) {
-            if (o == p || o.id() == p.shooterId || o.deadFor(tickCount) >= 0 || Boolean.TRUE.equals(o.getField("projectile"))
+            if (o == p || o.id() == p.shooterId || o.deadFor(tickCount) >= 0 || o.getField("projectile") != null
                     || o.type().equals("minecraft:item")) continue;
             double half = o.bodyWidth() / 2 + 0.1;
-            if (Math.abs(o.x() - p.x()) <= half && Math.abs(o.z() - p.z()) <= half && p.y() >= o.y() - 0.1 && p.y() <= o.y() + o.bodyHeight() + 0.1) {
-                hurtEntity(o.id(), p.id(), 2);
+            // 이번 틱에 지나온 선분을 잘게 나눠 본다: 끝점만 보면 빠른 투사체(틱당 0.9블록)가 좁은 몸(0.6블록)을 건너뛴다
+            double fx = p.renderX(0f), fy = p.renderY(0f), fz = p.renderZ(0f), tx = p.x(), ty = p.y(), tz = p.z();
+            int steps = Math.max(1, (int) Math.ceil(Math.sqrt((tx - fx) * (tx - fx) + (ty - fy) * (ty - fy) + (tz - fz) * (tz - fz)) / 0.2));
+            double hx = 0, hy = 0, hz = 0;
+            boolean hit = false;
+            for (int i = 1; i <= steps && !hit; i++) {
+                double t = (double) i / steps;
+                hx = fx + (tx - fx) * t;
+                hy = fy + (ty - fy) * t;
+                hz = fz + (tz - fz) * t;
+                hit = Math.abs(o.x() - hx) <= half && Math.abs(o.z() - hz) <= half && hy >= o.y() - 0.1 && hy <= o.y() + o.bodyHeight() + 0.1;
+            }
+            if (hit) {
+                p.setPosition(hx, hy, hz);                              // 맞은 자리에서 효과가 난다
+                String kind = String.valueOf(p.getField("projectile"));
+                double damage = kind.endsWith("trident") ? 8 : kind.endsWith("arrow") ? 2 : kind.endsWith("small_fireball") ? 5 : 0;
+                hurtEntity(o.id(), p.id(), damage);
+                impact(p, kind);
                 entities.remove(p.id());
                 return;
             }
         }
-        if (moved < 0.02 || p.onGround()) {                             // 박혔다: 그 자리에 남는다
+        String kind = String.valueOf(p.getField("projectile"));
+        boolean physics = Boolean.TRUE.equals(p.getField("physics"));
+        int bx = (int) Math.floor(p.x()), by = (int) Math.floor(p.y()), bz = (int) Math.floor(p.z());
+        McvBlock at = getBlock(bx, by, bz);
+        boolean blocked = physics ? moved < 0.02 || p.onGround()
+                : !inBounds(bx, by, bz) || !at.isAir() && !McvFluids.isFluid(at)
+                        || tickCount - p.bornTick > (kind.endsWith("firework_rocket") ? FIREWORK_TICKS : 200);   // 곧게 나는 것: 블록에 닿거나 수명이 다했다
+        if (!blocked) return;
+        if (kind.endsWith("arrow") || kind.endsWith("trident")) {       // 박혔다: 그 자리에 남는다
             p.stopMoving();
             p.setField("projectile", null);
             p.setField("physics", null);
+            return;
+        }
+        impact(p, kind);
+        entities.remove(p.id());
+    }
+
+    /** 투사체가 부딪힌 자리에서 일어나는 일(화염구의 불·폭발, 엔더 진주의 순간이동). */
+    private void impact(McvEntity p, String kind) {
+        int bx = (int) Math.floor(p.x()), by = (int) Math.floor(p.y()), bz = (int) Math.floor(p.z());
+        try {
+            if (kind.endsWith("small_fireball")) {
+                // 닿은 칸이 비어 있으면 거기에, 벽 속이면 직전 틱에 있던 칸(벽 앞)에, 그것도 아니면 그 위 칸에 불
+                int px = (int) Math.floor(p.renderX(0f)), py = (int) Math.floor(p.renderY(0f)), pz = (int) Math.floor(p.renderZ(0f));
+                int[][] spots = {{bx, by, bz}, {px, py, pz}, {px, py + 1, pz}, {bx, by + 1, bz}};
+                for (int[] c : spots) {
+                    if (inBounds(c[0], c[1], c[2]) && getBlock(c[0], c[1], c[2]).isAir()) {
+                        setBlock(c[0], c[1], c[2], new McvBlock("minecraft:fire", Map.of(), null));
+                        break;
+                    }
+                }
+            } else if (kind.endsWith(":fireball")) {
+                if (inBounds(bx, by, bz)) redstoneSim.explode(bx, by, bz, 1);
+            } else if (kind.endsWith("wind_charge")) {                  // 돌풍구: 둘레의 엔티티를 바깥·위로 밀어낸다(피해 없음)
+                for (McvEntity o : entities.values()) {
+                    double ox = o.x() - p.x(), oz = o.z() - p.z(), dist = Math.sqrt(ox * ox + oz * oz + Math.pow(o.y() - p.y(), 2));
+                    if (o == p || dist > 2.5 || !o.solidBody()) continue;
+                    double flat = Math.max(1e-6, Math.hypot(ox, oz)), force = 1 - dist / 2.5;
+                    o.addDrift(ox / flat * force * 0.8, oz / flat * force * 0.8);
+                    o.launch(0.3 + force * 0.5);
+                }
+            } else if (kind.endsWith("ender_pearl")) {
+                McvEntity shooter = entities.get(p.shooterId);
+                if (shooter != null) shooter.setPosition(p.x(), Math.max(p.y(), by), p.z());
+            }
+        } catch (IllegalArgumentException ignored) {
+            // 블록 수 상한 등: 효과만 건너뛴다
         }
     }
+
+    public static final int FIREWORK_TICKS = 25;
+
+    private java.util.Random simRandom = new java.util.Random();
+
+    /** 스포너 수레: {@code spawns} 필드에 엔티티 종류를 주면 {@code spawnDelay}(기본 200)틱마다 둘레에 하나씩 소환한다(가까이에 같은 종류가 4마리 있으면 쉰다). */
+    private void runSpawnerCarts() {
+        for (McvEntity cart : entities.values()) {
+            if (!cart.type().equals("minecraft:spawner_minecart") || !(cart.getField("spawns") instanceof String kind)) continue;
+            double delay = cart.getField("spawnDelay") instanceof Number n ? Math.max(10, n.doubleValue()) : 200;
+            if (tickCount - cart.lastSpawnTick < delay) continue;
+            cart.lastSpawnTick = tickCount;
+            String type;
+            try {
+                type = McvEntity.normalizeType(kind);
+            } catch (IllegalArgumentException e) {
+                continue;
+            }
+            int near = 0;
+            for (McvEntity o : entities.values()) {
+                if (o.type().equals(type) && Math.abs(o.x() - cart.x()) <= 6 && Math.abs(o.z() - cart.z()) <= 6 && Math.abs(o.y() - cart.y()) <= 4) near++;
+            }
+            if (near >= 4 || entities.size() >= MAX_ENTITIES) continue;
+            for (int tries = 0; tries < 8; tries++) {                  // 둘레 2블록 안의, 바닥이 있고 비어 있는 칸
+                int sx = (int) Math.floor(cart.x()) + simRandom.nextInt(5) - 2, sz = (int) Math.floor(cart.z()) + simRandom.nextInt(5) - 2;
+                int sy = (int) Math.floor(cart.y() + 0.01);
+                if (!inBounds(sx, sy, sz) || !getBlock(sx, sy, sz).isAir() || getBlock(sx, sy - 1, sz).isAir() || McvMinecart.isRail(getBlock(sx, sy - 1, sz))) continue;
+                spawnEntity(sx + 0.5, sy, sz + 0.5, type);
+                break;
+            }
+        }
+    }
+
+    /** 레일 위에서 맞닿은 수레들의 충돌, 그리고 달리는 수레가 앞을 막은 엔티티를 밀치는 것. */
+    private void collideCarts() {
+        List<McvEntity> carts = null;
+        for (McvEntity e : entities.values()) {
+            if (!McvMinecart.isCart(e) || e.cartState() == null || e.cartState().heading < 0) continue;
+            if (carts == null) carts = new ArrayList<>();
+            carts.add(e);
+        }
+        if (carts == null) return;
+        for (McvEntity cart : carts) {                                  // 달리는 수레에 닿은 엔티티(물리를 켠 것)는 가는 쪽으로 밀려난다
+            double speed = cart.railSpeed();
+            if (speed < 0.02) continue;
+            double[] dir = McvMinecart.direction(cart.cartState());
+            for (McvEntity o : entities.values()) {
+                if (McvMinecart.isCart(o) || !o.solidBody()) continue;
+                if (Math.abs(o.x() - cart.x()) > 0.9 || Math.abs(o.z() - cart.z()) > 0.9 || Math.abs(o.y() - cart.y()) > 1) continue;
+                o.addDrift(dir[0] * Math.max(speed, 0.1) * 0.8, dir[1] * Math.max(speed, 0.1) * 0.8);
+            }
+        }
+        if (carts.size() < 2 || carts.size() > 256) return;
+        carts.sort(java.util.Comparator.comparingInt(McvEntity::id));
+        for (int i = 0; i < carts.size(); i++) for (int j = i + 1; j < carts.size(); j++) McvMinecart.collide(carts.get(i), carts.get(j));
+    }
+
+    /** 호퍼 수레: 둘레(1블록)에 떨어진 아이템을 줍고, 바로 위 보관함에서 하나를 꺼내 싣는다. */
+    void cartCollect(McvEntity cart, int x, int y, int z) {
+        for (McvEntity item : entities.values()) {
+            if (!item.type().equals("minecraft:item") || !(item.getField("item") instanceof String id)) continue;
+            if (Math.abs(item.x() - cart.x()) > 1 || Math.abs(item.z() - cart.z()) > 1 || Math.abs(item.y() - cart.y()) > 1) continue;
+            int have = item.getField("count") instanceof Number n ? n.intValue() : 1, took = cart.addCargo(id, have);
+            if (took <= 0) continue;
+            if (took >= have) {
+                entities.remove(item.id());
+            } else {
+                item.setField("count", have - took);
+                item.queueNbtQuietly("{Item:{id:\"" + id + "\",count:" + (have - took) + "}}");
+            }
+            return;
+        }
+        for (int dy = 1; dy <= 2; dy++) {                               // 레일 위쪽의 보관함(레일 칸 바로 위, 또는 그 위)
+            if (!inBounds(x, y + dy, z) || !containers.isContainer(x, y + dy, z)) continue;
+            List<McvContainers.Stack> above = containers.get(x, y + dy, z);
+            if (!above.isEmpty() && cart.addCargo(above.get(0).id(), 1) == 1) containers.takeOne(x, y + dy, z);
+            return;
+        }
+    }
+
+    /** 엔티티(상자 수레·호퍼 수레)의 짐칸에 아이템을 싣고 실린 개수를 돌려준다. */
+    public int addEntityItem(int id, String item, int count) {
+        if (count < 1 || count > 64 * 27) throw new IllegalArgumentException("개수가 올바르지 않습니다");
+        return entity(id).addCargo(item, count);
+    }
+
+    /** 엔티티의 짐칸 내용물({아이템 id, 개수} 묶음들). */
+    public List<Map.Entry<String, Integer>> entityItems(int id) {
+        List<Map.Entry<String, Integer>> out = new ArrayList<>();
+        for (McvContainers.Stack s : entity(id).cargo()) out.add(Map.entry(s.id(), s.count()));
+        return out;
+    }
+
+    /** 팔을 휘두르게 한다(팔이 있는 몹과 철 골렘에서 보인다). */
+    public void swingEntity(int id, boolean offHand) { entity(id).swing(offHand, tickCount); }
 
     /** 가까이(0.75블록) 떨어져 있는 같은 아이템을 한 묶음으로 합친다. */
     private void mergeItems() {

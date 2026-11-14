@@ -9,12 +9,15 @@ package dev.magyul.betteruiux.core.mcv;
  *   <li>속도(블록/틱): 평지는 조금씩 줄고(×0.997), 내리막은 빨라지고 오르막은 느려진다. 켜진 동력 레일은 0.04 씩 빨라지고(최대 0.4),
  *       꺼진 동력 레일은 멈춰 세운다. 속도가 0 이 되면 선다.</li>
  *   <li>시작: 스크립트의 {@code cart.setVelocity(dx, 0, dz)} 가 방향과 속도를 준다. 켜진 동력 레일 위에 서 있으면 레일이 뻗은 쪽으로 출발한다.</li>
- *   <li>다음 칸에 이어지는 레일이 없으면 그 칸의 끝에서 멈춘다(탈선해서 굴러가지 않는다).</li>
+ *   <li>다음 칸에 이어지는 레일이 없으면: 느리면 그 칸에서 서고, 빠르면(0.1 이상) 레일 밖으로 튀어나가 조금 미끄러지다 선다(탈선).</li>
+ *   <li>수레끼리 맞닿으면 속도를 맞바꾼다. 화로 수레는 {@code fuel} 이 있는 동안 스스로 달리고, 호퍼 수레는 근처의 아이템과 위 보관함의 아이템을 싣고,
+ *       TNT 수레는 켜진 활성화 레일 위에서 터진다. 상자·호퍼 수레의 짐은 아래의 호퍼가 꺼내 간다.</li>
  * </ul>
  *
  * 레일의 모양은 블록 상태로 줄 수도 있고, {@code shape} 을 생략하면 이웃 레일에 맞춰 정해진다({@link #autoShape}). 화로·상자 수레의 고유 동작은 없다.
  */
 final class McvMinecart {
+    static final double DERAIL_SPEED = 0.1, FURNACE_SPEED = 0.2;
     static final double MAX_SPEED = 0.4, BOOST = 0.04, FRICTION = 0.997, SLOPE = 0.0078;
     // 방향: 0 북(−z), 1 남(+z), 2 서(−x), 3 동(+x). 반대는 번호 ^ 1.
     private static final int[] DX = {0, 0, -1, 1}, DZ = {-1, 1, 0, 0};
@@ -29,6 +32,9 @@ final class McvMinecart {
         double t, speed;                                              // 지금 칸 중심에서 다음 칸 중심까지의 진행도(0~1), 속도
         boolean hasNext;
     }
+
+    /** 수레가 가는 방향 {x, z}. */
+    static double[] direction(State s) { return new double[] {DX[s.heading], DZ[s.heading]}; }
 
     static boolean isCart(McvEntity e) { return e.type().endsWith("minecart"); }
 
@@ -98,6 +104,16 @@ final class McvMinecart {
             }
             s.speed = Math.min(MAX_SPEED, Math.hypot(wantX, wantZ));
         }
+        if (e.type().equals("minecraft:furnace_minecart") && e.getField("fuel") instanceof Number fuel && fuel.doubleValue() > 0) {
+            e.setField("fuel", fuel.doubleValue() - 1);                 // 화로 수레: 연료가 있는 동안 스스로 달린다
+            s.speed = Math.max(s.speed, FURNACE_SPEED);
+        }
+        if (e.type().equals("minecraft:tnt_minecart") && rail.id().endsWith("activator_rail") && "true".equals(rail.state().get("powered"))) {
+            w.removeEntity(e.id());                                     // TNT 수레: 켜진 활성화 레일 위에서 터진다
+            w.explode(s.cx, s.cy, s.cz, 4);
+            return true;
+        }
+        if (e.type().equals("minecraft:hopper_minecart") && w.tickCount() % 4 == 0) w.cartCollect(e, s.cx, s.cy, s.cz);
         boolean powered = rail.id().endsWith("powered_rail");
         if (powered) {
             if ("true".equals(rail.state().get("powered"))) s.speed = Math.min(MAX_SPEED, s.speed + BOOST);
@@ -121,7 +137,8 @@ final class McvMinecart {
         if (s.speed < 1e-4) s.speed = 0;
         double left = s.speed;
         for (int guard = 0; left > 0 && guard < 8; guard++) {
-            if (!s.hasNext && !findNext(w, s)) {                       // 이어지는 레일이 없다: 여기서 선다
+            if (!s.hasNext && !findNext(w, s)) {                       // 이어지는 레일이 없다: 느리면 서고, 빠르면 레일 밖으로 튀어나간다(탈선)
+                if (s.speed >= DERAIL_SPEED) e.derail(DX[s.heading] * s.speed, DZ[s.heading] * s.speed);
                 s.speed = 0;
                 break;
             }
@@ -181,6 +198,28 @@ final class McvMinecart {
         boolean alongX = countX > 0 && countX >= countZ;               // 양쪽 축에 다 이웃이 있으면 이웃이 많은 축으로(같으면 동서)
         if (alongX) return up[3] ? "ascending_east" : up[2] ? "ascending_west" : "east_west";
         return up[0] ? "ascending_north" : up[1] ? "ascending_south" : "north_south";
+    }
+
+    /**
+     * 레일 위의 두 수레가 맞닿았을 때: 같은 무게의 탄성 충돌처럼 둘을 잇는 방향의 속도를 맞바꾼다(달리던 수레는 서고 서 있던 수레가 달려 나간다).
+     * 서로 멀어지는 중이면 아무 일도 없다.
+     */
+    static void collide(McvEntity a, McvEntity b) {
+        State sa = a.cartState(), sb = b.cartState();
+        if (sa == null || sb == null || sa.heading < 0 || sb.heading < 0) return;
+        double dx = b.x() - a.x(), dz = b.z() - a.z(), dist = Math.hypot(dx, dz);
+        if (dist < 1e-6 || dist >= 0.98 || Math.abs(a.y() - b.y()) > 0.8) return;
+        dx /= dist;
+        dz /= dist;
+        double ua = sa.speed * (DX[sa.heading] * dx + DZ[sa.heading] * dz), ub = sb.speed * (DX[sb.heading] * dx + DZ[sb.heading] * dz);
+        if (ua - ub <= 1e-4) return;                                   // 다가가는 중이 아니다
+        apply(a, sa, ub, dx, dz);
+        apply(b, sb, ua, dx, dz);
+    }
+
+    private static void apply(McvEntity e, State s, double u, double dx, double dz) {
+        if (Math.abs(u) < 1e-3) s.speed = 0;
+        else e.setVelocity(dx * u, 0, dz * u);                          // 다음 틱에 그 방향으로 밀린다
     }
 
     /** 수레가 그 레일 칸의 중심에 있을 때의 높이(오르막 레일은 칸의 가운데가 반 칸 높다). */

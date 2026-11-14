@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.mcv;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -102,12 +103,78 @@ public final class McvEntity {
         z = nz;
         yaw = nyaw;
         pitch = npitch;
+        if (cart == null || cart.heading >= 0) offRail = false;        // 방금 탈선한 틱에는 그대로 둔다
         onGround = true;
         fallSpeed = 0;
     }
 
     /** 수레가 레일 위에서 달리는 속도(블록/틱). 수레가 아니거나 레일 밖이면 0. */
     public synchronized double railSpeed() { return cart == null || cart.heading < 0 ? 0 : cart.speed; }
+
+    private double coastX, coastZ;                                   // 탈선한 수레가 미끄러지는 속도
+    private boolean offRail;
+
+    /** 레일 밖으로 튀어나간다: 그 속도로 미끄러지다 선다. */
+    synchronized void derail(double dx, double dz) {
+        coastX = dx;
+        coastZ = dz;
+        offRail = true;                                              // 다시 레일에 올라탈 때까지 중력을 받는다(높은 선로에서 떨어진다)
+        if (cart != null) cart.heading = -1;
+    }
+
+    synchronized McvMinecart.State cartState() { return cart; }
+
+    // 휘두르기(공격 동작): 팔이 있는 몹과 철 골렘이 한다
+    private volatile long swingStart = -1;
+    private volatile boolean swingOff;
+
+    void swing(boolean offHand, long tick) {
+        swingOff = offHand;
+        swingStart = tick;
+    }
+
+    /** 휘두르기의 진행도(0~1). 휘두르는 중이 아니면 -1. 6틱 동안 한다. */
+    public double swingProgress(long tick, float partial) {
+        if (swingStart < 0) return -1;
+        double p = (tick - swingStart + partial) / 6.0;
+        return p < 0 || p >= 1 ? -1 : p;
+    }
+
+    public boolean swingOffHand() { return swingOff; }
+
+    /** 휘두르기를 시작한 틱(한 적이 없으면 -1). 긴 공격 동작(워든·크리킹)은 이 틱부터 재생한다. */
+    public long swingStartTick() { return swingStart; }
+
+    /** 누군가를 공격하러 쫓는 중인지(좀비·스켈레톤·일리저가 팔을 든다). */
+    public boolean aggressive() { return attack && followId != 0; }
+
+    long lastSpawnTick;                                              // 스포너 수레가 마지막으로 소환한 틱
+
+    // 짐칸(상자 수레 27칸, 호퍼 수레 5칸)
+    private volatile List<McvContainers.Stack> cargo = List.of();
+
+    /** 이 엔티티의 짐칸 수(짐을 실을 수 없으면 0). */
+    public int cargoSlots() { return type.equals("minecraft:chest_minecart") ? 27 : type.equals("minecraft:hopper_minecart") ? 5 : 0; }
+
+    public List<McvContainers.Stack> cargo() { return cargo; }
+
+    synchronized int addCargo(String id, int count) {
+        if (cargoSlots() == 0) throw new IllegalArgumentException("짐을 실을 수 없는 엔티티입니다(상자 수레·호퍼 수레만): " + type);
+        List<McvContainers.Stack> next = new java.util.ArrayList<>(cargo);
+        int added = McvContainers.addTo(next, cargoSlots(), McvContainers.normalizeItem(id), count);
+        if (added > 0) cargo = List.copyOf(next);
+        return added;
+    }
+
+    synchronized String takeCargo() {
+        if (cargo.isEmpty()) return null;
+        List<McvContainers.Stack> next = new java.util.ArrayList<>(cargo);
+        McvContainers.Stack s = next.get(0);
+        if (s.count() > 1) next.set(0, new McvContainers.Stack(s.id(), s.count() - 1));
+        else next.remove(0);
+        cargo = List.copyOf(next);
+        return s.id();
+    }
 
     // 탈것
     private volatile int vehicleId;                                  // 타고 있는 엔티티(0 = 안 탔다)
@@ -131,6 +198,7 @@ public final class McvEntity {
 
     // 투사체(화살): 날아가다 무언가에 닿으면 멈춘다
     int shooterId;
+    long bornTick;
 
     // 피격(빨갛게 번쩍임)
     private volatile long hurtUntil = -1;
@@ -270,7 +338,7 @@ public final class McvEntity {
     }
 
     private boolean physicsActive() {
-        return path != null || followId != 0 || Boolean.TRUE.equals(fields.get("ai")) || Boolean.TRUE.equals(fields.get("physics"));
+        return offRail || path != null || followId != 0 || Boolean.TRUE.equals(fields.get("ai")) || Boolean.TRUE.equals(fields.get("physics"));
     }
 
     /** 길을 따라가는 중인지. */
@@ -388,7 +456,7 @@ public final class McvEntity {
                 return;
             }
         }
-        if (McvMinecart.isCart(this)) {                                // 광산 수레: 레일 위에 있으면 레일을 따라간다
+        if (McvMinecart.isCart(this) && coastX == 0 && coastZ == 0) {  // 광산 수레: 레일 위에 있으면 레일을 따라간다(탈선해 미끄러지는 중이 아니면)
             if (cart == null) cart = new McvMinecart.State();
             double wantX = vx, wantZ = vz;
             if (McvMinecart.tick(this, world, cart, wantX, wantZ)) {
@@ -421,6 +489,13 @@ public final class McvEntity {
             dy = physics ? 0 : vy;
             dz = vz;
         }
+        if (coastX != 0 || coastZ != 0) {                               // 레일 끝에서 튀어나온 수레: 남은 속도로 미끄러지다 선다
+            dx += coastX;
+            dz += coastZ;
+            coastX *= 0.6;
+            coastZ *= 0.6;
+            if (Math.hypot(coastX, coastZ) < 0.01) coastX = coastZ = 0;
+        }
         if (physics) {
             McvPhysics.step(this, world, dx, dz);
         } else {
@@ -433,11 +508,11 @@ public final class McvEntity {
             fallSpeed = 0;
             driftX = driftZ = 0;
         }
-        if (Boolean.TRUE.equals(fields.get("projectile"))) world.projectileStep(this, Math.hypot(x - prevX, z - prevZ));
+        if (fields.get("projectile") != null) world.projectileStep(this, Math.hypot(x - prevX, z - prevZ));
         double ax = x - prevX, az = z - prevZ;                          // 실제로 움직인 만큼(막히면 줄어든다)
         double flat = Math.sqrt(ax * ax + az * az);
         stepSpeed = (float) flat;
-        if (flat > 1e-4 && !Boolean.FALSE.equals(fields.get("faceMovement"))) {
+        if (flat > 1e-4 && !Boolean.FALSE.equals(fields.get("faceMovement")) && !McvMinecart.isCart(this)) {   // 수레는 레일이 정한 방향을 유지한다
             float want = (float) Math.toDegrees(Math.atan2(-ax, az));
             float diff = ((want - yaw + 540f) % 360f) - 180f;
             yaw += Math.max(-TURN_PER_TICK, Math.min(TURN_PER_TICK, diff));

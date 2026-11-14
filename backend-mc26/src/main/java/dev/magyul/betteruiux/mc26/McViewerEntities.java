@@ -107,6 +107,37 @@ final class McViewerEntities {
                 if (dead >= 0 || me.hurting(w.tickCount())) living.hasRedOverlay = true;   // 맞았다: 잠깐 빨갛게
             }
             if (me.riding() && state instanceof net.minecraft.client.renderer.entity.state.HumanoidRenderState humanoid) humanoid.isPassenger = true;   // 탄 자세
+            double swing = me.swingProgress(w.tickCount(), w.partialTick());
+            if (swing >= 0) {                                            // 공격 동작: 팔이 있는 몹은 팔을 휘두르고, 철 골렘은 두 팔을 들어 내리친다
+                if (state instanceof net.minecraft.client.renderer.entity.state.ArmedEntityRenderState armed) {
+                    armed.currentSwing = new LivingEntity.SwingDescription(me.swingOffHand() ? net.minecraft.world.InteractionHand.OFF_HAND
+                            : net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, 6);
+                    armed.swingAnimation = (float) Math.max(0.001, swing);
+                } else if (state instanceof net.minecraft.client.renderer.entity.state.IronGolemRenderState golem) {
+                    golem.attackTicksRemaining = (float) ((1 - swing) * 10);
+                } else if (state instanceof net.minecraft.client.renderer.entity.state.RavagerRenderState ravager) {
+                    ravager.attackTicksRemaining = (float) ((1 - swing) * 10);
+                } else if (state instanceof net.minecraft.client.renderer.entity.state.HoglinRenderState hoglin) {
+                    hoglin.attackAnimationRemainingTicks = (int) Math.ceil((1 - swing) * 10);
+                } else if (state instanceof net.minecraft.client.renderer.entity.state.PolarBearRenderState bear) {
+                    bear.standScale = (float) Math.sin(swing * Math.PI);    // 일어섰다 내려온다
+                } else if (state instanceof net.minecraft.client.renderer.entity.state.GhastRenderState ghast) {
+                    ghast.isCharging = true;
+                } else if (state instanceof net.minecraft.client.renderer.entity.state.VexRenderState vex) {
+                    vex.isCharging = true;
+                }
+            }
+            long swingAge = me.swingStartTick() < 0 ? -1 : w.tickCount() - me.swingStartTick();
+            if (swingAge >= 0 && swingAge < 30) {                        // 긴 공격 동작(키프레임 애니메이션): 시작한 틱부터 재생한다
+                if (state instanceof net.minecraft.client.renderer.entity.state.WardenRenderState warden) warden.attackAnimationState.start((int) me.swingStartTick());
+                else if (state instanceof net.minecraft.client.renderer.entity.state.CreakingRenderState creaking) creaking.attackAnimationState.start((int) me.swingStartTick());
+            }
+            if (me.aggressive()) {                                       // 쫓는 동안 팔을 든다
+                if (state instanceof net.minecraft.client.renderer.entity.state.ZombieRenderState zombie) zombie.isAggressive = true;
+                else if (state instanceof net.minecraft.client.renderer.entity.state.SkeletonRenderState skeleton) skeleton.isAggressive = true;
+                else if (state instanceof net.minecraft.client.renderer.entity.state.IllagerRenderState illager) illager.isAggressive = true;
+                else if (state instanceof net.minecraft.client.renderer.entity.state.ZombifiedPiglinRenderState piglin) piglin.isAggressive = true;
+            }
             // 블록 그림자 안에 선 엔티티는 어둡게(조명 값을 낮춘다). 몸 가운데 높이에서 본다
             state.lightCoords = shade != null && shade.shaded(rx, ry + e.getBbHeight() * 0.5, rz) ? SHADED_LIGHT : LightCoordsUtil.FULL_BRIGHT;
             showNameTag(e, state);

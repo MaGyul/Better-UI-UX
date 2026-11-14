@@ -52,9 +52,12 @@ class McvRailsAndCombatTest {
         assertEquals(6.5, cart.x(), 1e-6, "굽은 레일에서 남쪽으로 꺾었다");
         assertTrue(cart.z() > 2.0, "남쪽으로 가는 중: " + cart.z());
         ticks(w, 40);
-        assertEquals(6.5, cart.z(), 0.01, "레일 끝에서 선다");
-        assertTrue(cart.y() > 2.0, "오르막을 올라 위 칸에 있다: " + cart.y());
+        assertTrue(cart.z() > 6.6 && cart.z() < 7.6, "빠르게 달리던 수레는 레일 끝에서 튀어나가 조금 미끄러지다 선다(탈선): " + cart.z());
+        assertEquals(1.0, cart.y(), 1e-6, "높은 선로에서 벗어나면 바닥으로 떨어진다");
         assertEquals(0.0, cart.railSpeed(), 1e-9);
+        double rest = cart.z();
+        ticks(w, 20);
+        assertEquals(rest, cart.z(), 1e-9, "멈춘 뒤에는 그 자리에");
     }
 
     @Test

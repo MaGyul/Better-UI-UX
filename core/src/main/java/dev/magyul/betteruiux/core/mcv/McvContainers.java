@@ -97,6 +97,24 @@ final class McvContainers {
         return count - left;
     }
 
+    /** 묶음 목록에 아이템을 넣는다(같은 아이템 묶음에 먼저, 남으면 빈 칸에). 들어간 개수를 돌려준다. 수레의 짐칸도 이 규칙을 쓴다. */
+    static int addTo(List<Stack> list, int slots, String id, int count) {
+        int left = count;
+        for (int i = 0; i < list.size() && left > 0; i++) {
+            Stack s = list.get(i);
+            if (!s.id().equals(id) || s.count() >= MAX_STACK) continue;
+            int put = Math.min(left, MAX_STACK - s.count());
+            list.set(i, new Stack(id, s.count() + put));
+            left -= put;
+        }
+        while (left > 0 && list.size() < slots) {
+            int put = Math.min(left, MAX_STACK);
+            list.add(new Stack(id, put));
+            left -= put;
+        }
+        return count - left;
+    }
+
     /** 첫 묶음에서 하나를 꺼낸다(비어 있으면 null). */
     String takeOne(int x, int y, int z) {
         List<Stack> cur = get(x, y, z);
