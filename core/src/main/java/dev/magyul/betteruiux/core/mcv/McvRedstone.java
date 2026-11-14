@@ -387,6 +387,19 @@ final class McvRedstone {
                 c.takeOne(p[0], p[1], p[2]);
                 moved = true;
             }
+            for (McvEntity cart : world.entityValues()) {              // 위를 지나는 상자·호퍼 수레에서 꺼내고, 바라보는 칸의 수레에 싣는다
+                if (cart.cargoSlots() == 0) continue;
+                int cx = (int) Math.floor(cart.x()), cy = (int) Math.floor(cart.y() + 0.01), cz = (int) Math.floor(cart.z());
+                if (cx == p[0] && cz == p[2] && (cy == p[1] + 1 || cy == p[1] + 2) && !cart.cargo().isEmpty()
+                        && c.add(p[0], p[1], p[2], cart.cargo().get(0).id(), 1) == 1) {
+                    cart.takeCargo();
+                    moved = true;
+                } else if (cx == tx && cy == ty && cz == tz && !c.get(p[0], p[1], p[2]).isEmpty()
+                        && cart.addCargo(c.get(p[0], p[1], p[2]).get(0).id(), 1) == 1) {
+                    c.takeOne(p[0], p[1], p[2]);
+                    moved = true;
+                }
+            }
             for (McvEntity item : world.entityValues()) {              // 위에 떨어져 있는 아이템을 줍는다
                 if (!item.type().equals("minecraft:item") || !(item.getField("item") instanceof String id)) continue;
                 if (Math.floor(item.x()) != p[0] || Math.floor(item.z()) != p[2] || item.y() < p[1] + 0.5 || item.y() >= p[1] + 2) continue;
@@ -816,16 +829,18 @@ final class McvRedstone {
                 c.takeOne(x, y, z);
                 c.add(x, y, z, front.id().equals("minecraft:water") ? "minecraft:water_bucket" : "minecraft:lava_bucket", 1);
             }
-            case "minecraft:flint_and_steel", "minecraft:fire_charge" -> {
+            case "minecraft:flint_and_steel" -> {
                 if (kind(front) == TNT) scheduled.put(McvWorld.key(tx, ty, tz), now + TNT_FUSE);
                 else if (empty) world.setBlock(tx, ty, tz, new McvBlock("minecraft:fire", Map.of(), null));
                 else return true;
-                if (item.equals("minecraft:fire_charge")) c.takeOne(x, y, z);
             }
-            case "minecraft:arrow" -> {
+            case "minecraft:arrow", "minecraft:spectral_arrow", "minecraft:snowball", "minecraft:egg", "minecraft:fire_charge", "minecraft:splash_potion",
+                    "minecraft:lingering_potion", "minecraft:experience_bottle", "minecraft:wind_charge", "minecraft:firework_rocket" -> {
                 int f = facing(at(x, y, z));
-                if (f < 2 || !empty) return true;                       // 위아래로는 쏘지 않는다
-                world.shootArrow(tx + 0.5, ty + 0.4, tz + 0.5, DX[f], DZ[f], 0.9, 0);
+                String shot = item.equals("minecraft:fire_charge") ? "small_fireball" : item;   // 화염구 아이템은 작은 화염구를 쏜다
+                boolean vertical = f < 2, straight = shot.endsWith("fireball") || shot.endsWith("wind_charge") || shot.endsWith("firework_rocket");
+                if (!empty || vertical && !straight) return true;       // 포물선으로 나는 것은 위아래로 쏘지 않는다
+                world.shoot(shot, tx + 0.5, ty + 0.4, tz + 0.5, DX[f], DY[f], DZ[f], shot.endsWith("firework_rocket") ? 0.5 : 0.9, 0);
                 c.takeOne(x, y, z);
             }
             case "minecraft:tnt" -> {

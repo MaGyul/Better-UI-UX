@@ -244,6 +244,11 @@ public final class McvHost {
                 double[] s = w.sun();
                 return s == null ? null : List.of(s[0], s[1], s[2]);
             }
+            case "shoot" -> {
+                return w.shoot(str(r, "type"), num(r, "x"), num(r, "y"), num(r, "z"), num(r, "dx"), r.get("dy") == null ? 0 : num(r, "dy"), num(r, "dz"),
+                        r.get("speed") == null ? 0.9 : num(r, "speed"),
+                        r.get("shooter") == null ? 0 : integer(r, "shooter")).id();
+            }
             case "shootArrow" -> {
                 return w.shootArrow(num(r, "x"), num(r, "y"), num(r, "z"), num(r, "dx"), num(r, "dz"), r.get("speed") == null ? 0.9 : num(r, "speed"), 0).id();
             }
@@ -395,9 +400,10 @@ public final class McvHost {
     private Object loadStructure(McvWorld w, String name, int x, int y, int z) {
         StructureLoader loader = structureLoader;
         if (loader == null) throw new IllegalArgumentException("구조물 파일을 읽을 수 없는 환경입니다");
-        if (name.isBlank() || name.length() > 128 || name.contains("..") || name.startsWith("/") || name.startsWith("\\")
-                || !name.matches("[A-Za-z0-9_./-]+")) {
-            throw new IllegalArgumentException("구조물 이름이 올바르지 않습니다(영문/숫자/_ . / - 만, ..·절대경로 불가): " + name);
+        // 글자만 본다: 경로가 어디까지 허용되는지는 읽는 쪽이 정한다(UI 팩은 팩 루트 기준 "/x", 다른 팩 "ns:pack/x", 상위 폴더 "../x" 를 쓰고,
+        // 팩 밖으로 나가는 경로는 팩 소스가, 설정 폴더 밖으로 나가는 경로는 백엔드가 거부한다 → 그때는 "찾을 수 없습니다" 오류가 된다).
+        if (name.isBlank() || name.length() > 128 || name.startsWith("\\") || !name.matches("[A-Za-z0-9_./:-]+")) {
+            throw new IllegalArgumentException("구조물 이름이 올바르지 않습니다(영문/숫자/_ . / : - 만): " + name);
         }
         byte[] bytes;
         try {
@@ -479,6 +485,21 @@ public final class McvHost {
                 return w.pathEntityTo(id, toDouble(a.get(0)), toDouble(a.get(1)), toDouble(a.get(2)), a.size() > 3 ? toDouble(a.get(3)) : McvAi.DEFAULT_SPEED);
             }
             case "hurt" -> w.hurtEntity(id, a.isEmpty() || a.get(0) == null ? 0 : toInt(a.get(0)), a.size() > 1 && a.get(1) != null ? toDouble(a.get(1)) : 1);
+            case "swing" -> w.swingEntity(id, !a.isEmpty() && "off".equals(a.get(0)));
+            case "addItem" -> {
+                need(a, 1);
+                return w.addEntityItem(id, String.valueOf(a.get(0)), a.size() > 1 && a.get(1) != null ? toInt(a.get(1)) : 1);
+            }
+            case "getItems" -> {
+                List<Object> out = new java.util.ArrayList<>();
+                for (Map.Entry<String, Integer> s : w.entityItems(id)) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", s.getKey());
+                    m.put("count", s.getValue());
+                    out.add(m);
+                }
+                return out;
+            }
             case "ride" -> w.rideEntity(id, a.isEmpty() || a.get(0) == null ? 0 : toInt(a.get(0)));
             case "attack" -> {
                 need(a, 1);

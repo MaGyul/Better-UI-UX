@@ -557,6 +557,35 @@ class McvScriptTest {
     }
 
     @Test
+    void projectilesCartCargoAndSwingAreExposedToScripts() throws Exception {
+        rt.load("t.uijs", """
+                function go() {
+                  var w = mcv.createWorld(12, 4, 6);
+                  w.fill(0, 0, 0, 11, 0, 5, 'stone');
+                  var ball = w.shoot('snowball', 1.5, 2, 1.5, 1, 0);
+                  var zombie = w.spawnEntity(4.5, 1, 4.5, 'zombie');
+                  zombie.swing();
+                  zombie.swing('off');
+                  w.fill(1, 1, 3, 9, 1, 3, 'rail');
+                  var chest = w.spawnEntity(1.5, 1, 3.5, 'chest_minecart');
+                  ui.log('ball:' + ball.type + ' added:' + chest.addItem('coal', 5) + ' cargo:' + chest.getItems().map(function (s) { return s.id + 'x' + s.count; }).join(','));
+                  var tall = mcv.createWorld(5, 24, 5);
+                  var rocket = tall.shoot('firework_rocket', 2.5, 2, 2.5, [0, 1, 0], 0.5);
+                  var potion = w.shoot('splash_potion', 1.5, 2, 4.5, [1, 0.5, 0], 0.6, zombie);
+                  ui.log('rocket:' + rocket.type + ' potion:' + potion.type);
+                  try { w.shoot('snowball', 1, 1, 1, [0, 1, 0]); } catch (e) { ui.log('err3'); }
+                  try { w.shoot('cow', 1, 1, 1, 1, 0); } catch (e) { ui.log('err1'); }
+                  try { zombie.addItem('coal', 1); } catch (e) { ui.log('err2'); }
+                }
+                """);
+        String out = call("go");
+        assertTrue(out.contains("ball:minecraft:snowball added:5 cargo:minecraft:coalx5"), out);
+        assertTrue(out.contains("err1") && out.contains("err2"), out);
+        assertTrue(out.contains("rocket:minecraft:firework_rocket potion:minecraft:splash_potion"), "방향을 [dx, dy, dz] 로 줄 수 있다: " + out);
+        assertTrue(out.contains("err3"), "던지는 것은 수직으로 못 쏜다: " + out);
+    }
+
+    @Test
     void tickMessageCallsOnTick() throws Exception {
         rt.load("t.uijs", "function onTick(n, w) { ui.log('tick ' + n + ' world ' + w); }");
         assertTrue(rt.call("{\"type\":\"tick\",\"tick\":7,\"world\":2}").contains("tick 7 world 2"));

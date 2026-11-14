@@ -169,6 +169,9 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   follow: function (other, blocksPerSecond, distance) { return call('follow', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]); },
                   avoid: function (other, distance, blocksPerSecond) { return call('avoid', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]); },
                   hurt: function (from, damage) { return call('hurt', [from == null ? null : targetId(from), damage == null ? null : damage]); },
+                  swing: function (hand) { return call('swing', [hand == null ? 'main' : String(hand)]); },
+                  addItem: function (item, count) { return call('addItem', [String(item), count == null ? 1 : count]); },
+                  getItems: function () { return call('getItems', []); },
                   ride: function (vehicle) { return call('ride', [vehicle == null ? null : targetId(vehicle)]); },
                   dismount: function () { return call('ride', [null]); },
                   attack: function (other, blocksPerSecond, reach) { return call('attack', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, reach == null ? null : reach]); },
@@ -243,6 +246,16 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   setFillLight: function (x, y, z) { H({cmd: 'setFillLight', world: w, x: x == null ? null : x, y: y, z: z}); },
                   clearSun: function () { H({cmd: 'clearSun', world: w}); },
                   getSun: function () { return H({cmd: 'getSun', world: w}); },
+                  shoot: function (type, x, y, z, dx, dz, speed, shooter) {
+                    var t = String(type).trim().toLowerCase(), dy = null;
+                    if (Array.isArray(dx)) {                              // 방향을 [dx, dy, dz] 로 줄 수도 있다: shoot(type, x, y, z, [0, 1, 0], speed, shooter)
+                      shooter = speed; speed = dz; dy = dx[1]; dz = dx[2]; dx = dx[0];
+                    }
+                    var p = H({cmd: 'shoot', world: w, type: t, x: x, y: y, z: z, dx: dx, dy: dy, dz: dz, speed: speed == null ? null : speed,
+                               shooter: shooter == null ? null : targetId(shooter)});
+                    entityTypes[w + ':' + p] = t.indexOf(':') < 0 ? 'minecraft:' + t : t;
+                    return entity(w, p);
+                  },
                   shootArrow: function (x, y, z, dx, dz, speed) {
                     var a = H({cmd: 'shootArrow', world: w, x: x, y: y, z: z, dx: dx, dz: dz, speed: speed == null ? null : speed});
                     entityTypes[w + ':' + a] = 'minecraft:arrow';

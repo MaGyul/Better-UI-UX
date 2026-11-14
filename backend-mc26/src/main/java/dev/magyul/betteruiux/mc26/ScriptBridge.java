@@ -145,7 +145,7 @@ final class ScriptBridge {
         long mcvMillis = configNumber("scripting.maxCallMillis", DEFAULT_MCV_MILLIS, 100L, 30_000L);
         int mcvCalls = (int) configNumber("scripting.maxHostCalls", DEFAULT_MCV_HOST_CALLS, 100L, 5_000_000L);
         McvHost mcvHost = hasViewer ? new McvHost(mcvCalls) : null;
-        if (mcvHost != null) mcvHost.setStructureLoader(ScriptBridge::readStructure);
+        if (mcvHost != null) mcvHost.setStructureLoader(name -> readStructure(loc, name));   // 문서가 UI 팩 안에 있으면 그 팩의 파일부터
         handle.mcv = mcvHost;
         handle.doc = doc;
         if (mcvHost != null) McViewerRegistry.put(doc, mcvHost, new McViewerRegistry.ScriptEvents() {
@@ -192,6 +192,14 @@ final class ScriptBridge {
      * 구조물 파일({@code <이름>.nbt}, 스트럭처 블록이 저장하는 것)을 읽는다: {@code config/better-uiux/structures/} 먼저, 없으면 기본 제공 리소스.
      * 이름 검사는 호스트가 이미 했지만 폴더 밖으로 나가지 않는지 한 번 더 확인한다. 스크립트 스레드에서 불린다.
      */
+    static byte[] readStructure(UiLocation doc, String name) throws IOException {
+        byte[] packed = dev.magyul.betteruiux.core.mcv.McvStructureFiles.fromPack(doc, name, dev.magyul.betteruiux.core.mcv.McvNbt.MAX_COMPRESSED);
+        if (packed != null) return packed;
+        if (!dev.magyul.betteruiux.core.mcv.McvStructureFiles.plainName(name)) return null;   // 팩 경로("/x", "ns:pack/x", "../x")는 아래 자리에서 찾지 않는다
+        return readStructure(name);
+    }
+
+    /** 기존 자리: {@code config/better-uiux/structures/<이름>.nbt}, 없으면 기본 제공 리소스. */
     static byte[] readStructure(String name) throws IOException {
         Path base = configBaseDir;
         if (base != null) {

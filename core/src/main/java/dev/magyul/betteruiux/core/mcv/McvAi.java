@@ -168,6 +168,7 @@ final class McvAi {
                     e.followId = 0;
                     return;
                 }
+                e.swing(false, w.tickCount());                         // 팔이 있는 몹과 철 골렘은 휘두르는 동작을 한다
                 if (McvMannequin.TYPE.equals(e.type())) {              // 마네킹은 팔을 휘두른다
                     e.mannequinState().put("swingHand", "main");
                     e.mannequinState().put("swingStart", (double) w.tickCount());
