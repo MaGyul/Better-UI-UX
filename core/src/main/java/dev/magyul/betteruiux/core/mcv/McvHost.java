@@ -244,6 +244,9 @@ public final class McvHost {
                 double[] s = w.sun();
                 return s == null ? null : List.of(s[0], s[1], s[2]);
             }
+            case "dropItem" -> {
+                return w.dropItem(num(r, "x"), num(r, "y"), num(r, "z"), str(r, "id"), r.get("count") == null ? 1 : integer(r, "count")).id();
+            }
             case "explode" -> {
                 w.explode(integer(r, "x"), integer(r, "y"), integer(r, "z"), r.get("power") == null ? 4 : num(r, "power"));
                 return null;
@@ -471,6 +474,16 @@ public final class McvHost {
             case "pathTo" -> {
                 need(a, 3);
                 return w.pathEntityTo(id, toDouble(a.get(0)), toDouble(a.get(1)), toDouble(a.get(2)), a.size() > 3 ? toDouble(a.get(3)) : McvAi.DEFAULT_SPEED);
+            }
+            case "hurt" -> w.hurtEntity(id, a.isEmpty() || a.get(0) == null ? 0 : toInt(a.get(0)));
+            case "attack" -> {
+                need(a, 1);
+                w.entityAttack(id, toInt(a.get(0)), a.size() > 1 && a.get(1) != null ? toDouble(a.get(1)) : 4.0, a.size() > 2 && a.get(2) != null ? toDouble(a.get(2)) : 1.6);
+            }
+            case "tempt" -> {
+                need(a, 2);
+                w.entityTempt(id, toInt(a.get(0)), String.valueOf(a.get(1)), a.size() > 2 && a.get(2) != null ? toDouble(a.get(2)) : 2.0,
+                        a.size() > 3 && a.get(3) != null ? toDouble(a.get(3)) : 2.5);
             }
             case "breed" -> {
                 need(a, 1);

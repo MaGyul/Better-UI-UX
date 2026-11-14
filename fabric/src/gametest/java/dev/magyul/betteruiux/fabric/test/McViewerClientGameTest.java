@@ -386,6 +386,22 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                         + "    ui.setText('#q', typeof m.setPose + ' ' + typeof cow.setPose + ' ' + (nbt.indexOf('pose:\"crouching\"') >= 0 ? 'crouching' : 'standing')\n"
                         + "        + ' ' + (m.getMannequin()['equip.head'] === 'minecraft:diamond_helmet' ? 'helmet' : 'bare'));\n  });\n}\n");
             }
+            // 마네킹의 관절 각도(양팔을 옆으로 벌린 T 자세), 레일을 달리는 수레, 떨어뜨린 아이템, 맞아서 빨개진 소.
+            for (String[] v : new String[][] {{"gt_mcv39", "  m.setLimb('rightArm', 0, 0, 90);\n  m.setLimb('leftArm', 0, 0, -90);\n  m.setLimb('head', -35, 0, 0);\n"
+                    + "  m.setLimb('rightLeg', -40, 0, 0);\n"}, {"gt_mcv39b", ""}}) {
+                Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
+                        + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"2\"><label id=\"q\" text=\"q\"/><label id=\"mp\" text=\"mp\"/></column>"
+                        + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
+                Files.writeString(base.resolve("ui/" + v[0] + ".uijs"), "var w, m, cart, cow, item;\nfunction onInit() {\n"
+                        + "  w = mcv.createWorld(9, 3, 5);\n  w.fill(0, 0, 0, 8, 0, 4, 'white_concrete');\n"
+                        + "  m = w.spawnEntity(1.5, 1, 1.5, 'mannequin');\n  m.setRotation(200, 0);\n" + v[1]
+                        + "  m.setEquipment('chest', 'leather_chestplate', {enchanted: true, color: 0xFF3366});\n"
+                        + "  w.fill(1, 1, 3, 7, 1, 3, 'rail[shape=east_west]');\n  cart = w.spawnEntity(1.5, 1, 3.5, 'minecart');\n  cart.setVelocity(0.2, 0, 0);\n"
+                        + "  cow = w.spawnEntity(5.5, 1, 1.5, 'cow');\n  item = w.dropItem(3.5, 2, 1.5, 'diamond', 1);\n"
+                        + "  w.on('tick', function (e) {\n    if (e.tick % 8 == 0) cow.hurt();\n    var p = w.project(1.5, 2, 1.5);\n"
+                        + "    if (p) ui.setText('#mp', Math.round(p.x) + ',' + Math.round(p.y));\n"
+                        + "    ui.setText('#q', Math.round(cart.x) + ' ' + typeof m.setLimb + ' ' + typeof cow.setLimb + ' ' + item.y);\n  });\n}\n");
+            }
             // 따라가기: 늑대가 멀리 있는 소에게 걸어가 가까이 선다. 틱마다 블록 바꾸기(증분 메시): 그려진 뒤에 빨간 블록을 놓고 돌 하나를 뺀다.
             Files.writeString(base.resolve("ui/gt_mcv34.uiml"), "<screen><script src=\"gt_mcv34.uijs\"/>"
                     + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"2\"><label id=\"d\" text=\"d\"/><label id=\"m\" text=\"m\"/></column>"
@@ -930,6 +946,28 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             check(posedText.endsWith("crouching helmet"), "자세와 장비가 엔티티에 적용되어야 한다: " + posedText);
             check(mannequinDiff > 150, "자세·장비를 바꾼 마네킹은 다르게 그려져야 한다(달라진 픽셀 " + mannequinDiff + ")");
             check(mannequinWarnings.isEmpty(), "마네킹 화면에 경고가 없어야 한다: " + mannequinWarnings);
+
+            // 관절 각도·수레·아이템: T 자세의 마네킹은 기본 마네킹 장면과 크게 다르고, 수레는 레일 끝(x=7)까지 갔고, 아이템은 바닥에 떨어져 있다.
+            BufferedImage limbs = openAndShoot(ctx, "gt_mcv39", "mc-viewer-mannequin-limbs", 100);
+            String limbText = text(ctx, "#q");
+            LayoutBox lbv = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
+            int limbPixels = 0;
+            for (int gy = lbv.y; gy < lbv.y + lbv.h; gy++) {
+                for (int gx = lbv.x; gx < lbv.x + lbv.w; gx++) {
+                    int limbPx = limbs.getRGB((int) Math.min(limbs.getWidth() - 1, Math.round(gx * s * sx)), (int) Math.min(limbs.getHeight() - 1, Math.round(gy * s * sx)));
+                    int r = limbPx >> 16 & 0xFF, g = limbPx >> 8 & 0xFF, b = limbPx & 0xFF;
+                    if (r > 150 && g < 110 && b > 60 && b < 160 && r > g + 70) limbPixels++;      // 분홍으로 염색한 가죽 갑옷(0xFF3366)
+                }
+            }
+            System.out.println("[mc-viewer test] limbs [" + limbText + "] dyed-armor pixels=" + limbPixels);
+            check(limbText.equals("8 function object 1"), "수레가 레일 끝 칸(중심 x=7.5)에 서고, setLimb 은 마네킹에만 있고, 아이템은 바닥에: " + limbText);
+            check(limbPixels > 40, "염색한 가죽 갑옷이 그려져야 한다(분홍 픽셀 " + limbPixels + ")");
+            // 관절 각도: 같은 장면에서 setLimb 만 뺀 것과 마네킹 둘레(가로세로 60)를 비교한다. 팔을 옆으로 벌리고 다리를 든 만큼 달라져야 한다.
+            String[] mannequinAt = text(ctx, "#mp").split(",");
+            BufferedImage noLimbs = openAndShoot(ctx, "gt_mcv39b", "mc-viewer-mannequin-nolimbs", 100);
+            int limbDiff = diff(limbs, noLimbs, Integer.parseInt(mannequinAt[0].trim()) - 30, Integer.parseInt(mannequinAt[1].trim()) - 30, 60, 60, s, sx);
+            System.out.println("[mc-viewer test] limb angles diff=" + limbDiff + " around " + text(ctx, "#mp"));
+            check(limbDiff > 120, "setLimb 으로 관절 각도를 준 마네킹은 다르게 그려져야 한다(달라진 픽셀 " + limbDiff + ")");
 
             // 따라가기 + 증분 메시: 늑대가 소 곁에 와 있고, 그려진 뒤에 놓은 빨간 블록이 보인다.
             BufferedImage followed = openAndShoot(ctx, "gt_mcv34", "mc-viewer-follow", 200);

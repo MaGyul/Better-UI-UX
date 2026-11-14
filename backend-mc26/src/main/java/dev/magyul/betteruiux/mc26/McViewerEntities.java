@@ -52,7 +52,13 @@ final class McViewerEntities {
     private final Map<McvWorld, Map<Integer, Long>> walked = new WeakHashMap<>();   // 걷기 애니메이션을 마지막으로 진행한 월드 틱
     private Level cachedLevel;
 
-    void render(McvWorld w, Quaternionf orientation, PoseStack pose, SubmitNodeCollector collector, boolean shadows) {
+    /** 한 점이 태양으로부터 가려져 있는지(블록 그림자 안인지) 알려 주는 쪽. */
+    @FunctionalInterface
+    interface Shade {
+        boolean shaded(double x, double y, double z);
+    }
+
+    void render(McvWorld w, Quaternionf orientation, PoseStack pose, SubmitNodeCollector collector, boolean shadows, Shade shade) {
         Minecraft mc = Minecraft.getInstance();
         Level level = McViewerFakeWorld.current();                          // 접속 중이면 진짜 클라이언트 레벨, 아니면 가상 레벨(준비되기 전에는 null)
         if (level != cachedLevel) {
@@ -93,8 +99,13 @@ final class McViewerEntities {
             }
             if (!mannequin.isEmpty() && state instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState avatar && e instanceof LivingEntity le) {
                 poseMannequin(avatar, le, mannequin, w);
+                poseLimbs(avatar, e, mannequin, dispatcher);
             }
-            state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+            if (state instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState living && me.hurting(w.tickCount())) {
+                living.hasRedOverlay = true;                            // 맞았다: 잠깐 빨갛게
+            }
+            // 블록 그림자 안에 선 엔티티는 어둡게(조명 값을 낮춘다). 몸 가운데 높이에서 본다
+            state.lightCoords = shade != null && shade.shaded(rx, ry + e.getBbHeight() * 0.5, rz) ? SHADED_LIGHT : LightCoordsUtil.FULL_BRIGHT;
             showNameTag(e, state);
             pose.pushPose();
             pose.translate(rx, ry, rz);
@@ -104,6 +115,45 @@ final class McViewerEntities {
         }
         entities.keySet().removeIf(id -> !present.contains(id));            // 스크립트가 지운 엔티티
     }
+
+    private static final int SHADED_LIGHT = LightCoordsUtil.pack(7, 7);
+
+    // ---- 마네킹의 관절 각도: 마네킹 렌더러의 모델을 각도를 덮어쓸 수 있는 것으로 바꿔 끼운다 ----
+
+    private static java.lang.reflect.Field modelField;
+    private static boolean modelSwapFailed;
+
+    private void poseLimbs(net.minecraft.client.renderer.entity.state.AvatarRenderState s, Entity e, Map<String, Object> m, EntityRenderDispatcher dispatcher) {
+        float[][] angles = null;
+        for (int i = 0; i < McViewerPosablePlayerModel.PARTS.length; i++) {
+            if (!(m.get("limb." + McViewerPosablePlayerModel.PARTS[i]) instanceof java.util.List<?> v) || v.size() < 3) continue;
+            if (angles == null) angles = new float[McViewerPosablePlayerModel.PARTS.length][];
+            angles[i] = new float[] {rad(v.get(0)), rad(v.get(1)), rad(v.get(2))};
+        }
+        if (angles == null || modelSwapFailed) return;
+        try {
+            // 그릴 때 쓰이는 렌더러는 엔티티가 아니라 렌더 상태로 찾는다(바닐라는 마네킹도 플레이어 렌더러로 그린다). 그 렌더러의 모델을 바꾼다:
+            // 등록된 각도가 없는 상태(진짜 플레이어)에는 바닐라와 똑같이 동작한다.
+            var renderer = dispatcher.getRenderer(s);
+            if (!(renderer instanceof net.minecraft.client.renderer.entity.player.AvatarRenderer<?> avatar)) return;
+            if (!(avatar.getModel() instanceof McViewerPosablePlayerModel)) {     // 처음이거나 리소스를 다시 불러와 렌더러가 새로 만들어졌다
+                boolean slim = s.skin.model() == net.minecraft.world.entity.player.PlayerModelType.SLIM;
+                var layer = slim ? net.minecraft.client.model.geom.ModelLayers.PLAYER_SLIM : net.minecraft.client.model.geom.ModelLayers.PLAYER;
+                var model = new McViewerPosablePlayerModel(Minecraft.getInstance().getEntityModels().bakeLayer(layer), slim);
+                if (modelField == null) {
+                    modelField = net.minecraft.client.renderer.entity.LivingEntityRenderer.class.getDeclaredField("model");
+                    modelField.setAccessible(true);
+                }
+                modelField.set(avatar, model);
+            }
+            McViewerPosablePlayerModel.pose(s, angles);
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            modelSwapFailed = true;                                     // 다시 시도하지 않는다(관절 각도만 무시되고 나머지는 그대로 그려진다)
+            warnOnce("마네킹의 관절 각도를 적용하지 못했습니다: " + ex);
+        }
+    }
+
+    private static float rad(Object v) { return v instanceof Number n ? (float) Math.toRadians(n.doubleValue()) : 0f; }
 
     // ---- 엔티티의 발밑 그림자(바닐라의 둥근 그림자와 같은 텍스처) ----
 
@@ -146,14 +196,24 @@ final class McViewerEntities {
             if (!(m.get("equip." + slot[0]) instanceof String want)) continue;
             net.minecraft.world.entity.EquipmentSlot es = net.minecraft.world.entity.EquipmentSlot.valueOf(slot[1]);
             net.minecraft.world.item.ItemStack cur = le.getItemBySlot(es);
+            boolean glint = Boolean.TRUE.equals(m.get("equipGlint." + slot[0]));
+            Integer color = m.get("equipColor." + slot[0]) instanceof Number n ? n.intValue() : null;
             String have = cur.isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(cur.getItem()).toString();
-            if (have.equals(want)) continue;
+            var dyed = cur.get(net.minecraft.core.component.DataComponents.DYED_COLOR);
+            boolean sameLook = cur.isEmpty() || Boolean.TRUE.equals(cur.get(net.minecraft.core.component.DataComponents.ENCHANTMENT_GLINT_OVERRIDE)) == glint
+                    && java.util.Objects.equals(dyed == null ? null : dyed.rgb() & 0xFFFFFF, color);
+            if (have.equals(want) && sameLook) continue;
             net.minecraft.world.item.ItemStack next = net.minecraft.world.item.ItemStack.EMPTY;
             if (!want.isEmpty()) {
                 try {
                     Optional<net.minecraft.world.item.Item> item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(want));
-                    if (item.isPresent()) next = new net.minecraft.world.item.ItemStack(item.get());
-                    else warnOnce("알 수 없는 아이템: " + want);
+                    if (item.isPresent()) {
+                        next = new net.minecraft.world.item.ItemStack(item.get());
+                        if (glint) next.set(net.minecraft.core.component.DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);   // 인챈트된 것처럼 반짝임
+                        if (color != null) next.set(net.minecraft.core.component.DataComponents.DYED_COLOR, new net.minecraft.world.item.component.DyedItemColor(color));
+                    } else {
+                        warnOnce("알 수 없는 아이템: " + want);
+                    }
                 } catch (RuntimeException ex) {
                     warnOnce("알 수 없는 아이템: " + want);
                 }
