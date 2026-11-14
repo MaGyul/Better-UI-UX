@@ -30,12 +30,21 @@ public final class ClientSyncCore {
 
         /** 새로 받은 파일을 저장하고, 매니페스트에 없는 옛 파일은 지운다. 번들 해시도 함께 저장한다. */
         void store(BundleManifest manifest, Map<String, byte[]> newFiles);
+
+        /** 이 파일을 받아야 하는가. 클라이언트에 이미 있는 UI 팩의 파일({@code _packs/…})은 받지 않는다. */
+        default boolean wanted(String path) { return true; }
     }
 
     /** 클라이언트 쪽 이벤트. 모두 렌더 스레드에서 처리하도록 글루가 넘긴다. */
     public interface Listener {
         /** 번들이 캐시에 준비됐다(변경 없음 포함). */
         void onBundleReady(BundleManifest manifest, int policy);
+
+        /** 인사를 마쳤고 캐시의 번들이 서버 것과 같다(받을 것이 없어 {@link #onBundleReady} 는 불리지 않는다). */
+        default void onBundleCurrent() {}
+
+        /** 발행 조각을 보내는 중(보낸 수 / 전체). */
+        default void onPublishProgress(int sent, int total) {}
 
         void onOpenUi(String id, Map<String, Object> params);
 
@@ -62,6 +71,7 @@ public final class ClientSyncCore {
     private boolean manifestSwitched;
     private java.util.ArrayDeque<BundleChunk> publishQueue;
     private boolean publishWaiting;
+    private int publishTotal;
 
     public ClientSyncCore(ServerSyncCore.Outbox out, BundleCache cache, Listener listener) {
         this.out = out;
@@ -93,18 +103,31 @@ public final class ClientSyncCore {
         long total = 0;
         for (var f : m.files()) total += f.size();
         if (total > SyncLimits.MAX_PUBLISH_BYTES) throw new SyncException("발행 크기가 너무 큽니다(최대 " + SyncLimits.MAX_PUBLISH_BYTES / 1024 + "KB)");
+        SyncMessage.PublishBegin begin = new SyncMessage.PublishBegin(m);
+        // 파일 목록은 패킷 하나로 보낸다: 경로가 아주 길거나 많으면 클라이언트→서버 패킷 상한을 넘는다(넘으면 보내지 않는다)
+        if (SyncCodec.encode(begin).length > SyncLimits.MAX_C2S) {
+            throw new SyncException("파일 목록이 너무 깁니다(경로를 줄이거나 파일 수를 줄여 주세요)");
+        }
         java.util.ArrayDeque<BundleChunk> q = new java.util.ArrayDeque<>();
         for (var f : m.files()) q.addAll(Bundle.chunks(f.path(), files.get(f.path())));
         publishQueue = q;
+        publishTotal = q.size();
         publishWaiting = true;
-        out.send(new SyncMessage.PublishBegin(m));
+        out.send(begin);
         return true;
     }
+
+    /** 발행 중인가(시작 승인을 기다리거나 조각을 보내는 중). */
+    public boolean publishing() { return publishWaiting || publishQueue != null; }
+
+    /** 번들 파일을 받는 중인가(끝나면 {@link Listener#onBundleReady}). */
+    public boolean receivingBundle() { return assembler != null; }
 
     /** 틱마다: 승인된 발행의 조각을 조금씩 보낸다(서버의 메시지 한도를 넘지 않도록). */
     public void tick() {
         if (publishWaiting || publishQueue == null || !active()) return;
-        for (int i = 0; i < 4 && !publishQueue.isEmpty(); i++) out.send(publishQueue.poll());
+        for (int i = 0; i < SyncLimits.PUBLISH_CHUNKS_PER_TICK && !publishQueue.isEmpty(); i++) out.send(publishQueue.poll());
+        listener.onPublishProgress(publishTotal - publishQueue.size(), publishTotal);
         if (publishQueue.isEmpty()) publishQueue = null;
     }
 
@@ -181,12 +204,14 @@ public final class ClientSyncCore {
         active = true;
         policy = h.policy();
         if (h.policy() != 0 && h.policy() != 1) throw new SyncException("알 수 없는 정책: " + h.policy());
+        if (h.bundleHash().equals(cache.bundleHash())) listener.onBundleCurrent();   // 서버는 목록을 다시 보내지 않는다
     }
 
     private void manifest(BundleManifest b) throws SyncException {
         if (!active) throw new SyncException("인사 전의 번들 목록");
         Bundle.validate(b);                                                       // 경로/크기/중복/해시
-        List<String> need = Bundle.missing(b, cache.fileHashes());
+        List<String> need = new java.util.ArrayList<>(Bundle.missing(b, cache.fileHashes()));
+        need.removeIf(path -> !cache.wanted(path));                               // 이미 가진 UI 팩의 파일은 받지 않는다
         manifestSwitched = pendingManifest != null || assembler != null;      // 받는 중에 새 목록이 왔다: 이전 목록의 조각이 아직 도착할 수 있다
         pendingManifest = b;
         assembler = null;

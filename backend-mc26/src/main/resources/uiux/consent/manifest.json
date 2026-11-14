@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "name": "Better UI/UX 스크립트 동의 창",
+  "description": "서버가 스크립트 사용을 알릴 때 뜨는 확인 창",
+  "entry": "index.uiml"
+}

@@ -38,10 +38,24 @@ public final class ClientSync {
     private static volatile Path cacheFiles;
     private static volatile Map<String, Object> latestState = Map.of();
     private static final java.util.List<String> PENDING_OPENS = new java.util.ArrayList<>();
+    private static volatile DiskCache diskCache;
+    private static int publishStep;
+
+    /** 서버가 배포한 팩(캐시에 받은 것)을 레지스트리에 등록한다: {@code server:<팩>} 과, 내게 없는 uiuxpacks/모드 팩(원래 id). */
+    private static void registerServerPacks() {
+        DiskCache cache = diskCache;
+        if (cache == null) return;
+        for (String p : dev.magyul.betteruiux.core.doc.source.UiPacks.setServerRoot(cache.files(), cache.offered())) {
+            LOG.warn("[better-uiux] ui pack: {}", p);
+        }
+    }
 
     private ClientSync() {}
 
-    public static void init(Path base) { baseDir = base; }
+    public static void init(Path base) {
+        baseDir = base;
+        if (PackSelfTest.enabled()) PackSelfTest.watch();
+    }
 
     public static void setSender(Consumer<SyncPayload> s) { sender = s; }
 
@@ -57,13 +71,24 @@ public final class ClientSync {
         String key = server != null ? server.ip : "singleplayer";
         DiskCache cache = new DiskCache(baseDir.resolve("server-cache").resolve(sanitize(key)));
         cacheFiles = cache.files();
+        diskCache = cache;
+        publishStep = 0;
         latestState = Map.of();
         PENDING_OPENS.clear();
         core = new ClientSyncCore(ClientSync::send, cache, new ClientSyncCore.Listener() {
             public void onBundleReady(BundleManifest m, int policy) {
                 LOG.info("[better-uiux] 서버 UI 번들 준비됨: 파일 {}개, 해시 {}", m.files().size(), m.hash().substring(0, 8));
+                registerServerPacks();
                 for (String id : java.util.List.copyOf(PENDING_OPENS)) openServerUi(id);      // 받는 중이라 미뤄 둔 화면
                 PENDING_OPENS.clear();
+            }
+            public void onBundleCurrent() { registerServerPacks(); }               // 캐시가 최신이라 받을 것이 없다: 캐시의 팩을 바로 등록한다
+            public void onPublishProgress(int sent, int total) {
+                if (total < 64) return;                                              // 1MB 가 안 되는 발행은 금방 끝난다
+                int step = sent * 4 / total;
+                if (step == publishStep) return;
+                publishStep = step;
+                if (step < 4) UiOpener.say(Minecraft.getInstance(), "서버로 발행하는 중… " + step * 25 + "% (" + sent * 16 / 1024 + " / " + total * 16 / 1024 + "MB)");
             }
             public void onOpenUi(String id, Map<String, Object> params) { openServerUi(id); }
             public void onCloseUi(String id) {
@@ -87,6 +112,7 @@ public final class ClientSync {
         });
         core.connected();
         if (ServerSelfTest.enabled()) ServerSelfTest.start();
+        if (PackSelfTest.enabled()) PackSelfTest.start();
         LOG.info("[better-uiux] 서버 동기화 인사를 보냈습니다");
     }
 
@@ -112,7 +138,8 @@ public final class ClientSync {
             "<(?:include)\\b[^>]*?\\bsrc\\s*=\\s*\"([^\"]+)\"|<link\\b[^>]*?\\bhref\\s*=\\s*\"([^\"]+)\"");
 
     /**
-     * {@code ui/<id>.uiml} 과 그 문서가 쓰는 스타일시트/include 파일을 서버로 발행한다(권한은 서버가 확인한다).
+     * 서버로 발행한다(권한은 서버가 확인한다). 평면 화면이면 {@code ui/<id>.uiml} 과 그 문서가 쓰는 스타일시트/include 파일,
+     * UI 팩 화면({@code packs:<팩>[/…]})이면 그 폴더 팩 전체(이미지 포함)가 서버의 {@code server-ui/<팩>/} 으로 올라간다.
      * @return 시작했으면 true
      */
     public static boolean publishUi(String id) {
@@ -122,20 +149,52 @@ public final class ClientSync {
             UiOpener.say(mc, "서버 기능이 켜져 있지 않아 발행할 수 없습니다(서버에도 이 모드가 필요합니다)");
             return false;
         }
-        if (!UiSources.validId(id)) {
-            UiOpener.say(mc, "잘못된 UI id: " + id);
-            return false;
-        }
-        Path ui = baseDir.resolve("ui");
         Map<String, byte[]> files = new java.util.LinkedHashMap<>();
         try {
-            collect(ui, id + ".uiml", files, 0);
-            if (c.publish(files)) UiOpener.say(mc, "서버로 발행하는 중: " + String.join(", ", files.keySet()));
+            var ref = dev.magyul.betteruiux.core.doc.source.UiRef.parse(id);
+            String what;
+            if (ref != null) {
+                what = collectPack(ref, files);
+            } else if (UiSources.validId(id)) {
+                collect(baseDir.resolve("ui"), id + ".uiml", files, 0);
+                what = String.join(", ", files.keySet());
+            } else {
+                UiOpener.say(mc, "잘못된 UI id: " + id);
+                return false;
+            }
+            publishStep = 0;
+            if (c.publish(files)) UiOpener.say(mc, "서버로 발행하는 중: " + what);
             return true;
         } catch (dev.magyul.betteruiux.core.sync.SyncException | java.io.IOException e) {
             UiOpener.say(mc, "발행할 수 없습니다: " + e.getMessage());
             return false;
         }
+    }
+
+    /** 폴더 팩의 모든 파일을 {@code <팩>/…} 경로로 모은다(번들에 넣을 수 없는 형식은 건너뛴다). @return 채팅에 보여 줄 요약 */
+    private static String collectPack(dev.magyul.betteruiux.core.doc.source.UiRef ref, Map<String, byte[]> out)
+            throws java.io.IOException, dev.magyul.betteruiux.core.sync.SyncException {
+        var pack = dev.magyul.betteruiux.core.doc.source.UiPacks.get(ref.packId());
+        if (pack == null) throw new dev.magyul.betteruiux.core.sync.SyncException("UI 팩 '" + ref.packId() + "' 이(가) 없습니다");
+        if (pack.kind() != dev.magyul.betteruiux.core.doc.source.UiPack.Kind.FOLDER) {
+            throw new dev.magyul.betteruiux.core.sync.SyncException("폴더 팩(uiuxpacks/<폴더>)만 발행할 수 있습니다: " + ref.packId());
+        }
+        java.util.List<String> skipped = new java.util.ArrayList<>();
+        long bytes = 0;
+        for (String rel : pack.source().files(n -> true)) {
+            String path = pack.name() + "/" + rel;
+            if (Bundle.checkPath(path) != null) {
+                skipped.add(rel);
+                continue;
+            }
+            byte[] data = pack.source().read(rel, dev.magyul.betteruiux.core.sync.SyncLimits.MAX_FILE_BYTES);
+            if (data == null) continue;
+            out.put(path, data);
+            bytes += data.length;
+        }
+        if (!out.containsKey(pack.name() + "/" + Bundle.PACK_MANIFEST)) throw new dev.magyul.betteruiux.core.sync.SyncException("manifest.json 을 읽을 수 없습니다");
+        return "팩 " + pack.id() + " (파일 " + out.size() + "개, " + (bytes + 1023) / 1024 + "KB)"
+                + (skipped.isEmpty() ? "" : ", 건너뜀: " + String.join(", ", skipped));
     }
 
     private static void collect(Path ui, String file, Map<String, byte[]> out, int depth)
@@ -161,6 +220,9 @@ public final class ClientSync {
         core = null;
         latestState = Map.of();
         PENDING_OPENS.clear();
+        diskCache = null;
+        dev.magyul.betteruiux.core.doc.source.UiPacks.setServerRoot(null, java.util.Set.of());   // 서버가 보낸 팩은 접속 중에만 쓴다
+        ScriptConsentClient.onDisconnect();
         if (Minecraft.getInstance().gui.screen() instanceof UiScreen s && s.isServerUi()) Minecraft.getInstance().gui.setScreen(null);
     }
 
@@ -193,41 +255,87 @@ public final class ClientSync {
         while (m.find() && out.size() < 256) out.add(m.group(1));
     }
 
-    /** 서버가 연 화면을 번들 캐시에서 읽어 연다. 번들을 아직 받는 중이면 끝난 뒤에 연다. */
+    /**
+     * 서버가 연 화면을 연다. 평면 id 는 번들 캐시({@code <id>.uiml})에서, 팩 id({@code <ns>:<팩>[/<경로>]})는 UI 팩에서 읽는다:
+     * 서버가 배포한 팩({@code server:<팩>}, 내게 없어서 받은 uiuxpacks/모드 팩)이거나 내가 이미 가진 팩이다.
+     * 번들을 아직 받는 중이면 끝난 뒤에 연다.
+     */
     static void openServerUi(String id) {
         Minecraft mc = Minecraft.getInstance();
         Path dir = cacheFiles;
-        if (dir == null || !UiSources.validId(id)) {
+        ClientSyncCore c0 = core;
+        boolean packId = dev.magyul.betteruiux.core.doc.source.UiRef.parse(id) != null;
+        if (dir == null || c0 == null || !(packId || UiSources.validId(id))) {
             UiOpener.say(mc, "서버가 잘못된 화면 id 를 보냈습니다: " + id);
             return;
         }
-        if (!Files.isRegularFile(dir.resolve(id + ".uiml"))) {
-            if (PENDING_OPENS.size() < 8 && !PENDING_OPENS.contains(id)) PENDING_OPENS.add(id);
-            LOG.info("[better-uiux] '{}' 은(는) 번들을 받는 중이라 잠시 뒤에 엽니다", id);
-            return;
-        }
-        // 정책: 같은 id 의 로컬 파일(config/better-uiux/ui/<id>.uiml)이 있을 때 어느 쪽을 열까.
+        // 정책: 같은 id 의 로컬 파일(config/better-uiux/ui/<id>.uiml, 팩이면 packs:<같은 이름>)이 있을 때 어느 쪽을 열까.
         //  - 기본(local-first): 내 파일이 이긴다 — 플레이어가 서버 화면을 자기 취향대로 꾸밀 수 있다(서버 동작/값은 그대로 동작).
         //  - 서버가 server-first 를 요청해도, 내가 설정 server.allowOverride=true 로 허락한 경우에만 서버 파일이 이긴다.
         UiConfig cfg0 = UiConfig.load(baseDir.resolve("config.toml"));
-        ClientSyncCore c0 = core;
-        boolean serverWins = c0 != null && c0.policy() == 0 && cfg0.bool("server.allowOverride", false);
-        Path localUi = baseDir.resolve("ui");
-        if (!serverWins && Files.isRegularFile(localUi.resolve(id + ".uiml"))) {
-            dir = localUi;
-            LOG.info("[better-uiux] 서버 화면 '{}': 로컬 파일을 우선 사용합니다(local-first)", id);
+        boolean serverWins = c0.policy() == 0 && cfg0.bool("server.allowOverride", false);
+        dev.magyul.betteruiux.core.doc.source.UiLocation loc;
+        if (packId) {
+            loc = packLocation(id, serverWins);
+            if (loc == null) {
+                if (c0.receivingBundle()) {
+                    pendOpen(id);
+                } else {
+                    UiOpener.say(mc, "서버가 연 화면 '" + id + "' 을(를) 찾을 수 없습니다(이 UI 팩이 클라이언트에 없습니다)");
+                    c0.closedUi(id);                                              // 서버가 이 화면의 동작을 기다리지 않게
+                }
+                return;
+            }
+        } else {
+            if (!Files.isRegularFile(dir.resolve(id + ".uiml"))) {
+                pendOpen(id);
+                return;
+            }
+            Path localUi = baseDir.resolve("ui");
+            if (!serverWins && Files.isRegularFile(localUi.resolve(id + ".uiml"))) {
+                dir = localUi;
+                LOG.info("[better-uiux] 서버 화면 '{}': 로컬 파일을 우선 사용합니다(local-first)", id);
+            }
+            loc = dev.magyul.betteruiux.core.doc.source.UiLocation.legacy(dir, id + ".uiml");
         }
-        // 스크립트는 기본적으로 꺼 둔다: 서버가 보낸 화면이 클라이언트에서 코드를 돌리게 하지 않는다(명령은 어떤 경우에도 못 쓴다).
-        boolean allowScripts = UiConfig.load(baseDir.resolve("config.toml")).bool("server.allowScripts", false);
-        UiScreen.Options options = new UiScreen.Options(true, false, false, allowScripts, java.util.List.of(), true);
+        // 스크립트: 이 서버의 스크립트를 허용했을 때만 돈다(접속할 때 확인 창으로 묻는다. 명령은 어떤 경우에도 못 쓴다).
+        UiScreen.Options options = new UiScreen.Options(true, false, false, ScriptConsentClient.scriptsAllowed(), java.util.List.of(), true);
         McTextMetrics metrics = new McTextMetrics(mc.font);
         try {
-            UiDocument doc = UiDocumentLoader.load(dir, id, metrics);
+            UiDocument doc = UiDocumentLoader.load(loc, metrics);
             UiApi.fireOpened(id, doc);
-            mc.gui.setScreen(new UiScreen(Component.literal(id), id, dir, metrics, doc, null, options));
+            // 문서 id 는 서버가 보낸 그대로 둔다(정규화하지 않는다): 서버는 그 id 로 동작과 닫힘을 추적한다
+            mc.gui.setScreen(new UiScreen(Component.literal(id), id, loc, baseDir, metrics, doc, null, options));
         } catch (java.io.IOException | UiParseException e) {
             UiOpener.say(mc, "서버 화면 '" + id + "' 을(를) 열 수 없습니다: " + e.getMessage());
+            c0.closedUi(id);
         }
+    }
+
+    private static void pendOpen(String id) {
+        if (PENDING_OPENS.size() < 8 && !PENDING_OPENS.contains(id)) PENDING_OPENS.add(id);
+        LOG.info("[better-uiux] '{}' 은(는) 번들을 받는 중이라 잠시 뒤에 엽니다", id);
+    }
+
+    /**
+     * 팩 화면의 위치. {@code server:<팩>} 은 서버가 이기는 경우가 아니면 로컬의 {@code packs:<같은 이름>} 에 같은 화면이 있을 때 그것을 쓴다(팩 단위 local-first).
+     * @return 팩이나 화면 파일이 없으면 null
+     */
+    private static dev.magyul.betteruiux.core.doc.source.UiLocation packLocation(String id, boolean serverWins) {
+        var ref = dev.magyul.betteruiux.core.doc.source.UiRef.parse(id);
+        if (ref.ns().equals(dev.magyul.betteruiux.core.doc.source.UiRef.SERVER_NS) && !serverWins) {
+            var local = existing(dev.magyul.betteruiux.core.doc.source.UiPacks.locate(
+                    dev.magyul.betteruiux.core.doc.source.UiRef.PACKS_NS + ":" + ref.pack() + (ref.path().isEmpty() ? "" : "/" + ref.path())));
+            if (local != null) {
+                LOG.info("[better-uiux] 서버 화면 '{}': 로컬 팩을 우선 사용합니다(local-first)", id);
+                return local;
+            }
+        }
+        return existing(dev.magyul.betteruiux.core.doc.source.UiPacks.locate(id));
+    }
+
+    private static dev.magyul.betteruiux.core.doc.source.UiLocation existing(dev.magyul.betteruiux.core.doc.source.UiLocation loc) {
+        return loc != null && loc.source() instanceof dev.magyul.betteruiux.core.doc.source.PackSource ps && ps.exists(loc.path()) ? loc : null;
     }
 
     /** {@code onClick="server:액션"} 이 눌렸다: {@code arg-이름="값"} 속성을 인자로 모아 서버에 보낸다. */
@@ -287,9 +395,41 @@ public final class ClientSync {
 
         Path files() { return dir.resolve("files"); }
 
+        /** 로컬(서버가 보낸 것이 아닌)에 그 id 의 팩이 있는가. */
+        private static boolean haveLocally(String packId) {
+            var p = dev.magyul.betteruiux.core.doc.source.UiPacks.get(packId);
+            return p != null && p.kind() != dev.magyul.betteruiux.core.doc.source.UiPack.Kind.SERVER;
+        }
+
+        /** 서버의 uiuxpacks/모드 팩({@code _packs/<ns>/<팩>/…}) 중 내가 이미 가진 팩의 파일은 받지 않는다. */
+        public boolean wanted(String path) {
+            String packId = Bundle.sharedPackId(path);
+            return packId == null || !haveLocally(packId);
+        }
+
+        private Set<String> lines(String file) {
+            try {
+                Set<String> out = new java.util.TreeSet<>();
+                for (String l : Files.readAllLines(dir.resolve(file), StandardCharsets.UTF_8)) if (!l.isBlank()) out.add(l.trim());
+                return out;
+            } catch (IOException e) {
+                return new java.util.TreeSet<>();
+            }
+        }
+
+        /** 서버가 지금 배포하는 uiuxpacks/모드 팩 id(마지막으로 받은 목록 기준). */
+        Set<String> offered() { return lines("offered.txt"); }
+
+        /**
+         * 캐시의 번들 해시. 받지 않고 건너뛴 팩의 구성이 그때와 달라졌으면(로컬 팩을 지웠거나 새로 넣었다) 빈 값을 돌려줘서
+         * 서버가 목록을 다시 보내게 한다: 그래야 빠져 있던 팩을 받는다.
+         */
         public String bundleHash() {
             try {
-                return Files.readString(dir.resolve("bundle.hash"), StandardCharsets.UTF_8).trim();
+                String hash = Files.readString(dir.resolve("bundle.hash"), StandardCharsets.UTF_8).trim();
+                Set<String> skippedNow = new java.util.TreeSet<>();
+                for (String id : offered()) if (haveLocally(id)) skippedNow.add(id);
+                return skippedNow.equals(lines("skipped.txt")) ? hash : "";
             } catch (IOException e) {
                 return "";
             }
@@ -328,6 +468,14 @@ public final class ClientSync {
                         if (!keep.contains(f.relativize(p).toString().replace('\\', '/'))) Files.delete(p);
                     }
                 }
+                Set<String> offered = new java.util.TreeSet<>(), skipped = new java.util.TreeSet<>();
+                for (var e : manifest.files()) {
+                    String packId = Bundle.sharedPackId(e.path());
+                    if (packId != null) offered.add(packId);
+                }
+                for (String id : offered) if (haveLocally(id)) skipped.add(id);
+                Files.writeString(dir.resolve("offered.txt"), String.join("\n", offered), StandardCharsets.UTF_8);
+                Files.writeString(dir.resolve("skipped.txt"), String.join("\n", skipped), StandardCharsets.UTF_8);
                 Files.writeString(dir.resolve("bundle.hash"), manifest.hash(), StandardCharsets.UTF_8);
             } catch (IOException e) {
                 LOG.warn("[better-uiux] 서버 UI 캐시를 저장하지 못했습니다: {}", e.toString());

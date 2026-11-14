@@ -5,6 +5,8 @@ import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.doc.UiWidget;
 import dev.magyul.betteruiux.core.doc.UiWidgets;
+import dev.magyul.betteruiux.core.doc.source.UiPack;
+import dev.magyul.betteruiux.core.doc.source.UiPacks;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -34,13 +36,24 @@ public final class UiApi {
 
     private UiApi() {}
 
-    /** 로더 진입점이 설정 폴더({@code config/better-uiux})를 알려준다. */
-    public static void init(Path configBaseDir) {
+    /** 로더 진입점이 설정 폴더({@code config/better-uiux})를 알려준다. UI 팩 없이 기존 폴더만 쓴다. */
+    public static void init(Path configBaseDir) { init(configBaseDir, null, List.of()); }
+
+    /**
+     * @param packsDir UI 팩 폴더({@code <게임 폴더>/uiuxpacks}: 폴더/zip 팩 → {@code packs:<이름>})
+     * @param modRoots 모드들의 {@code uiux} 리소스 폴더(→ {@code <modid>:<폴더>})
+     */
+    public static void init(Path configBaseDir, Path packsDir, List<UiPacks.ModRoot> modRoots) {
         baseDir = configBaseDir;
+        // 개발용(-Dbetteruiux.packsdir=경로): 팩 폴더를 바꾼다. 서버와 같은 실행 폴더를 쓰는 개발 클라이언트가 "서버에만 있는 팩" 을 받는지 볼 때 쓴다.
+        String override = System.getProperty("betteruiux.packsdir");
+        if (override != null && !override.isBlank()) packsDir = Path.of(override);
+        logPacks(UiPacks.rescan(packsDir, modRoots));
         HudManager.init(configBaseDir);
         RemoteAccess.init(configBaseDir);
         ExternalImages.init(configBaseDir);
         ExternalVideos.init(configBaseDir);
+        ScriptConsentClient.init(configBaseDir);
         BackendBuiltins.register();
         // @media (min-gui-scale: N): 게임의 GUI 배율
         dev.magyul.betteruiux.core.style.MediaQuery.setGuiScale(() -> net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
@@ -48,7 +61,70 @@ public final class UiApi {
         ScriptBridge.prewarm(configBaseDir);
     }
 
-    /** 화면을 연다(렌더 스레드로 넘겨 실행). id 는 {@code config/better-uiux/ui/<id>.uiml} 또는 기본 제공 파일. */
+    private static void logPacks(List<String> problems) {
+        for (String p : problems) LOG.warn("[better-uiux] ui pack: {}", p);
+        LOG.info("[better-uiux] ui packs: {}", UiPacks.all().stream().map(UiPack::id).toList());
+    }
+
+    /** UI 팩을 다시 찾는다({@code /uiux packs reload}). @return 건너뛴 팩과 manifest 경고 */
+    public static List<String> reloadPacks() {
+        List<String> problems = UiPacks.rescan();
+        logPacks(problems);
+        screenIdCacheAt = 0;
+        HudManager.reset();                                            // 팩의 HUD 목록이 바뀌었을 수 있다
+        return problems;
+    }
+
+    /** {@link PackRoots#fromContentRoots} 와 같다(이전 이름). */
+    public static List<UiPacks.ModRoot> modRoots(String modId, java.util.Collection<Path> contentRoots) {
+        return PackRoots.fromContentRoots(modId, contentRoots);
+    }
+
+    /** {@code /uiux packs [reload]}: 불러온 팩을 채팅창에 보여 준다(reload 면 먼저 다시 찾는다). */
+    public static int packsCommand(boolean reload) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            List<String> problems = reload ? reloadPacks() : List.of();
+            var chat = mc.gui.hud.getChat();
+            java.util.function.Consumer<String> say = line -> chat.addClientSystemMessage(net.minecraft.network.chat.Component.literal(line));
+            say.accept("[better-uiux] UI 팩 " + UiPacks.all().size() + "개" + (reload ? " (다시 불러옴)" : ""));
+            for (UiPack p : UiPacks.all()) {
+                String kind = switch (p.kind()) { case FOLDER -> "폴더"; case ZIP -> "zip"; case MOD -> "모드"; case SERVER -> "서버"; };
+                String name = p.manifest().name().isEmpty() ? "" : " \"" + p.manifest().name() + "\"";
+                String version = p.manifest().version().isEmpty() ? "" : " " + p.manifest().version();
+                say.accept("  " + p.id() + name + version + " [" + kind + (p.writable() ? "" : ", 읽기 전용") + "] → " + p.manifest().entry());
+            }
+            for (String problem : problems) say.accept("  ! " + problem);
+        });
+        return 1;
+    }
+
+    private static volatile List<String> screenIdCache = List.of();
+    private static volatile long screenIdCacheAt;
+
+    /** 불러온 UI 팩들. */
+    public static java.util.Collection<UiPack> packs() { return UiPacks.all(); }
+
+    /** {@code /uiux open} 자동 완성 후보: 기존 폴더의 화면 id 와 팩 화면 id. */
+    public static List<String> screenIds() {
+        long now = System.currentTimeMillis();
+        if (now - screenIdCacheAt < 2000) return screenIdCache;        // 글자를 칠 때마다 폴더를 훑지 않는다
+        List<String> out = new java.util.ArrayList<>();
+        if (baseDir != null) out.addAll(new dev.magyul.betteruiux.core.doc.source.LegacyDirSource(baseDir.resolve("ui")).screenIds());
+        for (UiPack p : UiPacks.all()) {
+            if (p.kind() == UiPack.Kind.SERVER) continue;              // 서버가 보낸 팩은 서버만 열 수 있다
+            out.add(p.id());
+            out.addAll(p.source().screenIds());
+        }
+        screenIdCache = List.copyOf(out);
+        screenIdCacheAt = now;
+        return out;
+    }
+
+    /**
+     * 화면을 연다(렌더 스레드로 넘겨 실행). id 는 {@code config/better-uiux/ui/<id>.uiml} 또는 기본 제공 파일,
+     * 또는 UI 팩의 화면 {@code <ns>:<pack>[/<path>]}({@code packs:shop}, {@code mymod:shop/pages/buy.uiml}).
+     */
     public static void open(String id) {
         requireInit();
         UiOpener.open(id, baseDir);

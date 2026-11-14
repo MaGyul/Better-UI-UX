@@ -10,6 +10,7 @@
 ids = "hud_demo,my_hud"      # config/better-uiux/ui/<id>.uiml (없으면 기본 제공). 비워 두면 HUD 없음
 ```
 
+- UI 팩의 화면도 HUD 로 쓸 수 있다: `ids` 에 팩 화면 id(`packs:myhud/hud/main`)를 적거나, 팩의 `manifest.json` 에 `"hud": ["hud/main.uiml"]` 을 둔다([ui-packs.md](ui-packs.md)).
 - 루트는 `<hud>` 를 권장한다(`<screen>` 도 된다). 요소 배치는 `anchor`/`margin`/row/column 으로 한다.
 - 파일을 저장하면 바로 다시 불러온다(핫리로드). 틀린 XML 이면 이전 모양을 유지하고 로그에 경고를 남긴다.
 - F1(HUD 숨기기)이면 그려지지 않는다.
@@ -45,6 +46,7 @@ ids = "hud_demo,my_hud"      # config/better-uiux/ui/<id>.uiml (없으면 기본
 ```
 
 - 파일 위치: `config/better-uiux/images/<이름>` (없으면 기본 제공 `assets/better_uiux/images/<이름>`). 폴더 밖 경로(`..`)는 거부한다.
+- UI 팩의 화면에서는 팩 안의 이미지를 상대 경로로 쓴다(`<image src="assets/img/logo.png"/>`, `url(../img/bg.png)`): [ui-packs.md](ui-packs.md). 영상도 같다.
 - 형식: png, jpg, bmp, gif(애니메이션 포함). WebP/APNG 는 아직 지원하지 않는다.
 - 불러오는 동안은 그 자리가 비어 있다가, 준비되면 문서가 원래 크기로 다시 배치된다.
 - 상한: 파일 8MB, 한 변 4096px, GIF 프레임 256개, (가로×세로×프레임) 16M 픽셀. 넘으면 로그에 사유를 남기고 그리지 않는다.

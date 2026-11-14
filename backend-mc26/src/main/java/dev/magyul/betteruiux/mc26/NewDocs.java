@@ -1,6 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
-import java.nio.file.Path;
+import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -13,14 +13,12 @@ final class NewDocs {
 
     private NewDocs() {}
 
-    private static String key(Path userDir, String id) { return userDir.toAbsolutePath().normalize() + "|" + id; }
-
-    static void put(Path userDir, String id, String text) { PENDING.put(key(userDir, id), text); }
+    static void put(UiLocation loc, String text) { PENDING.put(loc.key(), text); }
 
     /** 저장 전인 새 화면의 원문(없으면 null). */
-    static String get(Path userDir, String id) { return PENDING.get(key(userDir, id)); }
+    static String get(UiLocation loc) { return PENDING.get(loc.key()); }
 
-    static boolean has(Path userDir, String id) { return PENDING.containsKey(key(userDir, id)); }
+    static boolean has(UiLocation loc) { return PENDING.containsKey(loc.key()); }
 
-    static void remove(Path userDir, String id) { PENDING.remove(key(userDir, id)); }
+    static void remove(UiLocation loc) { PENDING.remove(loc.key()); }
 }

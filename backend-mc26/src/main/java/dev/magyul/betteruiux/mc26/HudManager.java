@@ -4,6 +4,9 @@ import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiDocumentLoader;
 import dev.magyul.betteruiux.core.doc.UiFileWatcher;
+import dev.magyul.betteruiux.core.doc.source.UiLocation;
+import dev.magyul.betteruiux.core.doc.source.UiPacks;
+import dev.magyul.betteruiux.core.doc.source.UiRef;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -29,7 +32,7 @@ public final class HudManager {
     private static Path baseDir;
     private static List<String> ids = List.of();
     private static final Map<String, UiDocument> DOCS = new LinkedHashMap<>();
-    private static UiFileWatcher watcher;
+    private static final List<UiFileWatcher> WATCHERS = new ArrayList<>();
     private static boolean loadedConfig;
     private static int lastW = -1, lastH = -1;
 
@@ -38,19 +41,49 @@ public final class HudManager {
     /** 설정 폴더({@code config/better-uiux})를 알려 준다. */
     static void init(Path configBaseDir) { baseDir = configBaseDir; }
 
+    /** 설정/팩 목록을 다시 읽게 한다(팩을 다시 찾은 뒤). 렌더 스레드에서 부른다. */
+    static void reset() {
+        Minecraft.getInstance().execute(() -> {
+            for (UiFileWatcher w : WATCHERS) w.close();
+            WATCHERS.clear();
+            DOCS.clear();
+            loadedConfig = false;
+        });
+    }
+
+    private static void watch(Path dir, boolean recursive) {
+        try {
+            WATCHERS.add(UiFileWatcher.start(dir, recursive));
+        } catch (IOException e) {
+            LOG.warn("[better-uiux] hud hot reload disabled ({}): {}", dir, e.toString());
+        }
+    }
+
+    private static UiLocation locate(String id) {
+        if (UiRef.parse(id) == null) return UiLocation.legacy(baseDir.resolve("ui"), id + ".uiml");
+        UiLocation loc = UiPacks.locate(id);
+        boolean server = loc != null && loc.source() instanceof dev.magyul.betteruiux.core.doc.source.PackSource ps
+                && ps.pack().kind() == dev.magyul.betteruiux.core.doc.source.UiPack.Kind.SERVER;
+        return server ? null : loc;                                    // 서버가 보낸 팩은 HUD 로 쓰지 않는다
+    }
+
     private static void ensureConfig() {
         if (loadedConfig || baseDir == null) return;
         loadedConfig = true;
         UiConfig cfg = UiConfig.load(baseDir.resolve("config.toml"));
         String raw = cfg.get("hud.ids");
-        List<String> list = new ArrayList<>();
+        java.util.Set<String> list = new java.util.LinkedHashSet<>();
         if (raw != null) for (String part : raw.split(",")) if (!part.isBlank()) list.add(part.trim());
-        ids = list;
+        list.addAll(UiPacks.hudIds());                                  // 팩 manifest 의 hud
+        ids = List.copyOf(list);
         if (!ids.isEmpty()) {
-            try {
-                watcher = UiFileWatcher.start(baseDir.resolve("ui"));
-            } catch (IOException e) {
-                LOG.warn("[better-uiux] hud hot reload disabled: {}", e.toString());
+            java.util.Set<Path> roots = new java.util.HashSet<>();        // 같은 폴더(팩)는 한 번만 감시한다
+            for (String id : ids) {
+                UiLocation loc = locate(id);
+                if (loc == null) continue;
+                loc.source().watchRoot().ifPresent(root -> {
+                    if (roots.add(root)) watch(root, loc.source().watchRecursive());
+                });
             }
             LOG.info("[better-uiux] hud documents: {}", ids);
         }
@@ -59,10 +92,12 @@ public final class HudManager {
     private static void reloadAll() {
         Minecraft mc = Minecraft.getInstance();
         McTextMetrics metrics = new McTextMetrics(mc.font);
-        Path userDir = baseDir.resolve("ui");
         for (String id : ids) {
             try {
-                UiDocument doc = UiDocumentLoader.load(userDir, id, metrics);
+                UiLocation loc = locate(id);
+                if (loc == null) throw new IOException("UI 팩 화면을 찾을 수 없습니다");
+                if (UiRef.parse(id) == null && !dev.magyul.betteruiux.core.doc.UiSources.validId(id)) throw new IOException("잘못된 UI id");
+                UiDocument doc = UiDocumentLoader.load(loc, metrics);
                 UiApi.fireOpened(id, doc);                       // 데이터 소스 바인딩과 모드의 훅을 적용한다
                 doc.layout(lastW, lastH);
                 DOCS.put(id, doc);
@@ -80,7 +115,8 @@ public final class HudManager {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;               // F1 로 HUD 를 숨기면 게임이 HUD 훅 자체를 부르지 않는다
         int w = mc.getWindow().getGuiScaledWidth(), h = mc.getWindow().getGuiScaledHeight();
-        boolean changed = watcher != null && watcher.pollChanged(300);
+        boolean changed = false;
+        for (UiFileWatcher watcher : WATCHERS) changed |= watcher.pollChanged(300);
         if (DOCS.isEmpty() || changed) {
             lastW = w;
             lastH = h;

@@ -1,6 +1,9 @@
 package dev.magyul.betteruiux.core.doc;
 
 import dev.magyul.betteruiux.api.TextMetrics;
+import dev.magyul.betteruiux.core.doc.source.PackAssets;
+import dev.magyul.betteruiux.core.doc.source.UiLocation;
+import dev.magyul.betteruiux.core.doc.source.UiSource;
 import dev.magyul.betteruiux.core.style.MediaQuery;
 import dev.magyul.betteruiux.core.style.Stylesheet;
 import dev.magyul.betteruiux.core.xml.UiNode;
@@ -10,8 +13,10 @@ import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * id → {@link UiDocument}. XML 을 읽고, 문서 안의 {@code <style>} 블록과 {@code <link rel="style" href="x.uicss"/>} 를
@@ -25,9 +30,15 @@ public final class UiDocumentLoader {
      * @throws UiParseException    XML 문법 오류(줄 번호 포함)
      */
     public static UiDocument load(Path userDir, String id, TextMetrics text) throws IOException, UiParseException {
-        Optional<String> xml = UiSources.load(userDir, id);
-        if (xml.isEmpty()) throw new NoSuchFileException(id + ".uiml");
-        return loadText(userDir, xml.get(), text);
+        if (!UiSources.validId(id)) throw new NoSuchFileException(id + ".uiml");
+        return load(UiLocation.legacy(userDir, id + ".uiml"), text);
+    }
+
+    /** 위치로 문서를 읽는다(기존 폴더든 UI 팩이든). 다른 파일 참조는 그 파일이 있는 위치를 기준으로 푼다. */
+    public static UiDocument load(UiLocation loc, TextMetrics text) throws IOException, UiParseException {
+        Optional<String> xml = loc.readText();
+        if (xml.isEmpty()) throw new NoSuchFileException(loc.path());
+        return loadText(loc, xml.get(), text);
     }
 
     /**
@@ -35,49 +46,70 @@ public final class UiDocumentLoader {
      * 파일 저장 없이 곧바로 문서로 만들 때 쓴다. {@code userDir} 는 include/스타일시트를 찾는 곳.
      */
     public static UiDocument loadText(Path userDir, String xml, TextMetrics text) throws IOException, UiParseException {
+        return loadText(UiLocation.legacy(userDir, ""), xml, text);
+    }
+
+    /** @param loc 이 텍스트가 있는(있을) 위치: include/스타일시트/이미지의 상대 참조 기준 */
+    public static UiDocument loadText(UiLocation loc, String xml, TextMetrics text) throws IOException, UiParseException {
         UiNode root = UiParser.parse(xml);
 
         List<Stylesheet> sheets = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
-        UiExpander.expand(root, userDir, warnings);   // include / template / use / slot
-        collect(root, userDir, sheets, warnings);
+        UiExpander.expand(root, loc, warnings);   // include / template / use / slot
+        UiSource source = loc.source();
+        for (String global : source.globalStyles()) {                // 팩 manifest 의 styles: 문서의 시트보다 앞(낮은 우선순위)
+            UiLocation at = new UiLocation(source, global);
+            Optional<String> css = at.readText();
+            if (css.isPresent()) addSheet(css.get(), List.of(), at, sheets, warnings, 0, new HashSet<>(Set.of(at.key())));
+            else warnings.add("스타일시트 '" + global + "' 를 찾을 수 없습니다 (manifest.json 의 styles)");
+        }
+        collect(root, loc, sheets, warnings);
         for (Stylesheet s : sheets) warnings.addAll(s.warnings());
-        return new UiDocument(root, text, sheets, warnings);
+        UiDocument doc = new UiDocument(root, text, sheets, warnings);
+        if (source.rewritesAssets()) doc.setInlineAssets((key, value) -> PackAssets.rewriteAttr(key, value, loc));
+        return doc;
     }
 
     private static final int MAX_IMPORT_DEPTH = 8;
 
-    /** 시트를 파싱해 추가한다. {@code @import} 한 시트는 가져오는 시트보다 앞(= 낮은 우선순위)에 끼워 넣는다. */
-    private static void addSheet(String css, List<MediaQuery> media, Path userDir, List<Stylesheet> sheets,
-                                 List<String> warnings, int depth, java.util.Set<String> chain) throws IOException {
-        Stylesheet sheet = Stylesheet.parse(css, media);
+    /**
+     * 시트를 파싱해 추가한다. {@code @import} 한 시트는 가져오는 시트보다 앞(= 낮은 우선순위)에 끼워 넣는다.
+     *
+     * @param at 이 시트가 있는 위치({@code @import} 와 {@code url()} 의 기준)
+     */
+    private static void addSheet(String css, List<MediaQuery> media, UiLocation at, List<Stylesheet> sheets,
+                                 List<String> warnings, int depth, Set<String> chain) throws IOException {
+        Stylesheet sheet = Stylesheet.parse(PackAssets.rewriteCss(css, at), media);
         for (Stylesheet.Import imp : sheet.imports()) {
-            if (depth >= MAX_IMPORT_DEPTH || !chain.add(imp.href())) {
+            UiLocation target = at.resolve(imp.href());
+            String key = target == null ? imp.href() : target.key();
+            if (depth >= MAX_IMPORT_DEPTH || !chain.add(key)) {
                 warnings.add("스타일: @import '" + imp.href() + "' 가 순환하거나 너무 깊습니다");
                 continue;
             }
-            Optional<String> text = UiSources.loadFile(userDir, imp.href());
-            if (text.isPresent()) addSheet(text.get(), imp.media(), userDir, sheets, warnings, depth + 1, chain);
+            Optional<String> text = target == null ? Optional.empty() : target.readText();
+            if (text.isPresent()) addSheet(text.get(), imp.media(), target, sheets, warnings, depth + 1, chain);
             else warnings.add("스타일: @import '" + imp.href() + "' 를 찾을 수 없습니다");
-            chain.remove(imp.href());
+            chain.remove(key);
         }
         sheets.add(sheet);
     }
 
-    private static void collect(UiNode n, Path userDir, List<Stylesheet> sheets, List<String> warnings) throws IOException {
+    private static void collect(UiNode n, UiLocation loc, List<Stylesheet> sheets, List<String> warnings) throws IOException {
         switch (n.tag()) {
-            case "style" -> addSheet(n.text(), java.util.List.of(), userDir, sheets, warnings, 0, new java.util.HashSet<>());
+            case "style" -> addSheet(n.text(), List.of(), loc, sheets, warnings, 0, new HashSet<>());
             case "link" -> {
                 String rel = n.attr("rel");
                 String href = n.attr("href");
                 if ((rel == null || rel.equals("style") || rel.equals("stylesheet")) && href != null) {
-                    Optional<String> css = UiSources.loadFile(userDir, href);
-                    if (css.isPresent()) addSheet(css.get(), java.util.List.of(), userDir, sheets, warnings, 0, new java.util.HashSet<>());
+                    UiLocation target = loc.resolve(href);
+                    Optional<String> css = target == null ? Optional.empty() : target.readText();
+                    if (css.isPresent()) addSheet(css.get(), List.of(), target, sheets, warnings, 0, new HashSet<>());
                     else warnings.add("스타일시트 '" + href + "' 를 찾을 수 없습니다");
                 }
             }
             default -> { }
         }
-        for (UiNode c : n.children()) collect(c, userDir, sheets, warnings);
+        for (UiNode c : n.children()) collect(c, loc, sheets, warnings);
     }
 }

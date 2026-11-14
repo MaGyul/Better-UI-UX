@@ -23,7 +23,14 @@ public final class SyncLimits {
     public static final int MAX_ARGS = 16;
     public static final int MAX_NEED = MAX_FILES;
 
-    /** 발행(클라이언트→서버)은 UI 파일 위주라 작게 제한한다. 이미지/영상은 https 로. 매니페스트가 32KB 패킷 안에 들어가도록 파일 수도 제한. */
-    public static final int MAX_PUBLISH_FILES = 64;
-    public static final long MAX_PUBLISH_BYTES = 2L * 1024 * 1024;
+    /**
+     * 발행(클라이언트→서버)의 상한: 서버가 배포하는 번들의 상한과 같다(UI 팩을 이미지까지 통째로 올릴 수 있게).
+     * 내용은 {@link #CHUNK} 조각으로 틱마다 {@link #PUBLISH_CHUNKS_PER_TICK}개씩 보내므로 크기가 커져도 걸리는 시간만 늘어난다.
+     */
+    public static final int MAX_PUBLISH_FILES = MAX_FILES;
+    public static final long MAX_PUBLISH_BYTES = MAX_BUNDLE_BYTES;
+    /** 틱당 보내는 발행 조각 수: 초당 80개로, 서버의 수신 제한(초당 100개)보다 적다. */
+    public static final int PUBLISH_CHUNKS_PER_TICK = 4;
+    /** 클라이언트→서버 패킷의 상한(로더/바닐라 32KB). 발행의 파일 목록은 패킷 하나에 들어가야 한다. */
+    public static final int MAX_C2S = 32_000;
 }

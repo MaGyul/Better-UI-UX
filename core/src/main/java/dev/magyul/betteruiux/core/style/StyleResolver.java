@@ -45,6 +45,18 @@ public final class StyleResolver {
         }
     }
 
+    private java.util.function.BinaryOperator<String> inlineAssets;
+
+    /**
+     * 요소 속성값(키, 값 → 값)을 스타일에 넣기 전에 바꾸는 함수. UI 팩 문서가 상대 이미지 주소를 푸는 데 쓴다(없으면 null).
+     * {@code src}, {@code style}, 그리고 {@code url(} 이 든 값에만 불린다.
+     */
+    public void setInlineAssets(java.util.function.BinaryOperator<String> rewriter) { this.inlineAssets = rewriter; }
+
+    private String asset(String key, String value) {
+        return inlineAssets != null && value != null && (key.equals("src") || value.contains("url(")) ? inlineAssets.apply(key, value) : value;
+    }
+
     /** 이름으로 {@code @keyframes} 를 찾는다(없으면 null). */
     public Keyframes keyframes(String name) { return keyframes.get(name); }
 
@@ -65,7 +77,10 @@ public final class StyleResolver {
         }
         applyTagDefaults(box, base);
         for (Map.Entry<String, String> e : box.node.attributes().entrySet()) {
-            if (!e.getKey().equals("style")) put(base, e.getKey().toLowerCase(), e.getValue());
+            if (!e.getKey().equals("style")) {
+                String key = e.getKey().toLowerCase();
+                put(base, key, asset(key, e.getValue()));
+            }
         }
 
         List<Applied> staticRules = new ArrayList<>();
@@ -86,6 +101,7 @@ public final class StyleResolver {
         // inline 은 시트 규칙을 이기지만, 시트의 !important 는 inline(일반)을 이긴다. inline !important 가 최종 승자.
         String inline = box.node.attr("style");
         if (inline != null) {
+            if (inlineAssets != null) inline = inlineAssets.apply("style", inline);
             for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(inline)) {
                 String key = ALIASES.getOrDefault(d.prop(), d.prop());
                 if (d.important() || !sheetImportant.contains(key)) put(base, d.prop(), d.value());

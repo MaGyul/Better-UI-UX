@@ -29,7 +29,8 @@ public final class BetterUiuxNeoForgeClient {
 
     public BetterUiuxNeoForgeClient(IEventBus modBus) {
         Path baseDir = FMLPaths.CONFIGDIR.get().resolve("better-uiux");
-        UiApi.init(baseDir);
+        // UI 팩: <게임 폴더>/uiuxpacks 의 폴더/zip(packs:<이름>)과 모드 리소스의 uiux/<폴더>(<modid>:<폴더>)
+        UiApi.init(baseDir, FMLPaths.GAMEDIR.get().resolve("uiuxpacks"), BetterUiuxNeoForge.modRoots());
         // <mc-viewer>: 가상 월드를 GUI Picture-in-Picture 로 그리는 렌더러를 등록한다.
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent e) ->
                 e.register(dev.magyul.betteruiux.mc26.McViewerRenderState.class, dev.magyul.betteruiux.mc26.McViewerPip::new));
@@ -56,24 +57,38 @@ public final class BetterUiuxNeoForgeClient {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> ClientSync.tick());
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) ->
                 e.getDispatcher().register(Commands.literal("uiux")
-                        .then(Commands.literal("open")
-                                .then(Commands.argument("id", StringArgumentType.word())
+                        .then(Commands.literal("open")                         // 팩 화면 id 에는 : 와 / 가 들어가므로 word() 로는 받을 수 없다
+                                .then(Commands.argument("id", StringArgumentType.greedyString())
+                                        .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(UiApi.screenIds(), builder))
                                         .executes(ctx -> {
-                                            UiApi.open(StringArgumentType.getString(ctx, "id"));
+                                            UiApi.open(StringArgumentType.getString(ctx, "id").trim());
                                             return 1;
                                         })))
-                        .then(Commands.literal("publish")
-                                .then(Commands.argument("id", StringArgumentType.word())
-                                        .executes(ctx -> ClientSync.publishUi(StringArgumentType.getString(ctx, "id")) ? 1 : 0)))
+                        .then(Commands.literal("packs")                        // 불러온 UI 팩 목록 / 다시 찾기
+                                .executes(ctx -> UiApi.packsCommand(false))
+                                .then(Commands.literal("reload").executes(ctx -> UiApi.packsCommand(true))))
+                        .then(Commands.literal("publish")                      // 평면 화면 id 또는 폴더 팩(packs:<팩>: 팩 전체를 올린다)
+                                .then(Commands.argument("id", StringArgumentType.greedyString())
+                                        .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(UiApi.screenIds(), builder))
+                                        .executes(ctx -> ClientSync.publishUi(StringArgumentType.getString(ctx, "id").trim()) ? 1 : 0)))
+                        .then(Commands.literal("consent")                      // 서버 스크립트 동의: 기억한 서버 목록 / 지우기
+                                .executes(ctx -> dev.magyul.betteruiux.mc26.ScriptConsentClient.command(false, null))
+                                .then(Commands.literal("reset")
+                                        .executes(ctx -> dev.magyul.betteruiux.mc26.ScriptConsentClient.command(true, null))
+                                        .then(Commands.argument("server", StringArgumentType.greedyString())
+                                                .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
+                                                        dev.magyul.betteruiux.mc26.ScriptConsentClient.rememberedServers(), builder))
+                                                .executes(ctx -> dev.magyul.betteruiux.mc26.ScriptConsentClient.command(true, StringArgumentType.getString(ctx, "server"))))))
                         .then(Commands.literal("editor")                       // 열린 화면 없는 빈 에디터: 안에서 편집할 화면을 고른다
                                 .executes(ctx -> {
                                     UiApi.editor();
                                     return 1;
                                 }))
-                        .then(Commands.literal("edit")
-                                .then(Commands.argument("id", StringArgumentType.word())
+                        .then(Commands.literal("edit")                         // 팩 화면 id 에는 : 와 / 가 들어가므로 word() 로는 받을 수 없다
+                                .then(Commands.argument("id", StringArgumentType.greedyString())
+                                        .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(UiApi.screenIds(), builder))
                                         .executes(ctx -> {
-                                            UiApi.edit(StringArgumentType.getString(ctx, "id"));
+                                            UiApi.edit(StringArgumentType.getString(ctx, "id").trim());
                                             return 1;
                                         })))));
     }
