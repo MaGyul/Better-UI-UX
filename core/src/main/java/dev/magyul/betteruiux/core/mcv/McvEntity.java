@@ -51,6 +51,11 @@ public final class McvEntity {
 
     public Map<String, Object> fields() { return Map.copyOf(fields); }
 
+    private final Map<String, Object> mannequin = new ConcurrentHashMap<>();
+
+    /** 마네킹 전용 설정({@link McvMannequin}): 백엔드가 그릴 때 플레이어 모델에 적용한다. 다른 엔티티에서는 비어 있다. */
+    public Map<String, Object> mannequinState() { return mannequin; }
+
     /** 충돌 상자 크기(가로=세로 폭, 높이). 백엔드가 진짜 엔티티를 만든 뒤 알려 준다. 알려지기 전에는 {@link McvView#raycast} 가 맞히지 않는다. */
     public void setBounds(double width, double height) {
         this.bbWidth = width;
@@ -243,11 +248,32 @@ public final class McvEntity {
     synchronized double fallSpeed() { return fallSpeed; }
 
     /** 물리를 켠 엔티티가 땅에 서 있으면 위로 뛴다. */
+    private int climbDir;                                            // 사다리에서 오르내리는 방향(+1 위, -1 아래, 0 매달림): 길을 따라갈 때 AI 가 정한다
+    private boolean onLadder;
+
+    synchronized void setClimb(int dir) { this.climbDir = dir; }
+
+    synchronized int climbDir() { return climbDir; }
+
+    synchronized void setOnLadder(boolean on) {
+        this.onLadder = on;
+        if (on && fallSpeed < 0.2) fallSpeed = 0;                    // 매달려 있는 동안은 떨어지지 않는다
+    }
+
+    /** 사다리·덩굴에 매달려 있는지. */
+    public synchronized boolean onLadder() { return onLadder; }
+
     synchronized void jump() {
-        if (onGround || inFluid) {
+        if (onGround || inFluid || onLadder) {
             fallSpeed = McvPhysics.JUMP;
             onGround = false;
         }
+    }
+
+    /** 위로 튕겨 올린다(폭발). 물리를 켠 엔티티에만 의미가 있다. */
+    synchronized void launch(double vy) {
+        fallSpeed = Math.max(fallSpeed, vy);
+        onGround = false;
     }
 
     /** 물리 한 틱의 결과를 반영하고 중력을 더한다(바닐라: 이동 후 (속도 - 0.08) * 0.98). */
@@ -290,6 +316,7 @@ public final class McvEntity {
         double dx = 0, dy = 0, dz = 0;
         if (aiOn || path != null || followId != 0) {
             if (ai == null) ai = new McvAi(this);
+            climbDir = 0;
             double[] step = ai.tick(world, aiOn);                       // 길을 따라가거나(없으면) 가끔 새 목적지를 고른다
             dx = step[0];
             dz = step[1];
@@ -315,6 +342,7 @@ public final class McvEntity {
             z += dz;
             onGround = false;
             inFluid = false;
+            onLadder = false;
             fallSpeed = 0;
             driftX = driftZ = 0;
         }
@@ -384,6 +412,7 @@ public final class McvEntity {
             case "moving" -> moving();
             case "onGround" -> onGround();
             case "inFluid" -> inFluid();
+            case "onLadder" -> onLadder();
             case "navigating" -> navigating();
             default -> fields.get(name);
         };

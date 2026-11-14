@@ -455,6 +455,35 @@ class McvScriptTest {
     }
 
     @Test
+    void mannequinFunctionsAreOnlyExposedOnMannequins() throws Exception {
+        rt.load("t.uijs", """
+                function go() {
+                  var w = mcv.createWorld(4, 4, 4);
+                  var m = w.spawnEntity(1, 1, 1, 'mannequin'), cow = w.spawnEntity(2, 1, 2, 'cow'), full = w.spawnEntity(3, 1, 3, 'minecraft:mannequin');
+                  ui.log('types:' + typeof m.setPose + ',' + typeof full.setArmPose + ',' + typeof cow.setPose + ',' + typeof cow.setArmPose);
+                  m.setPose('crouching');
+                  m.setArmPose('right', 'bow_and_arrow');
+                  m.setEquipment('head', 'diamond_helmet');
+                  m.setSitting(true);
+                  m.setWalkCycle(1.5, 0.5);
+                  m.swing();
+                  m.physics = true;                                   // 보통 엔티티의 필드·함수도 그대로 쓴다
+                  m.on('click', function () {});
+                  var s = m.getMannequin();
+                  ui.log('state:' + s.pose + ',' + s['arm.right'] + ',' + s['equip.head'] + ',' + s.sitting + ',' + s.walkAmount + ',' + s.swingHand);
+                  try { m.setPose('flying'); } catch (e) { ui.log('err:' + e.message); }
+                  try { cow.setPose('crouching'); } catch (e) { ui.log('cow:' + (e instanceof TypeError)); }
+                }
+                """);
+        String out = call("go");
+        assertTrue(out.contains("types:function,function,object,object") || out.contains("types:function,function,undefined,undefined"), out);
+        assertTrue(out.contains("state:crouching,bow_and_arrow,minecraft:diamond_helmet,true,0.5,main"), out);
+        assertTrue(out.contains("err:"), out);
+        assertTrue(out.contains("cow:true"), "마네킹이 아닌 엔티티에는 함수가 없다: " + out);
+        assertEquals("{pose:\"crouching\"}", host.world(1).entity(1).pollPendingNbt());
+    }
+
+    @Test
     void tickMessageCallsOnTick() throws Exception {
         rt.load("t.uijs", "function onTick(n, w) { ui.log('tick ' + n + ' world ' + w); }");
         assertTrue(rt.call("{\"type\":\"tick\",\"tick\":7,\"world\":2}").contains("tick 7 world 2"));

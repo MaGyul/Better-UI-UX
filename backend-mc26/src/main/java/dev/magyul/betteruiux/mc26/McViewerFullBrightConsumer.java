@@ -17,12 +17,48 @@ final class McViewerFullBrightConsumer implements VertexConsumer {
     private static final int FULL = 240;                             // 블록 조명 15, 하늘 조명 15 (uv2 한 칸의 최대값)
     private final VertexConsumer delegate;
     private final PoseStack.Pose pose;
-    private final float shade;                                       // 색에 곱하는 밝기(1 = 그대로). 태양을 정했을 때 유체도 함께 어두워지게 한다
+    private final float[] sun, fill;                                 // 태양·보조광 방향(월드 좌표). null 이면 밝기를 바꾸지 않는다
+    private float shade = 1f;                                        // 지금 내보내는 면의 밝기
+    // 사각형 하나(정점 넷)를 모았다가 면의 방향을 구한 뒤 내보낸다: 유체 렌더러는 모든 면의 법선을 "위"로 주기 때문에 정점 위치로 직접 구한다
+    private final float[] qx = new float[4], qy = new float[4], qz = new float[4], qu = new float[4], qv = new float[4];
+    private final int[] qc = new int[4], qo = new int[4];
+    private int filled;
 
-    McViewerFullBrightConsumer(VertexConsumer delegate, PoseStack.Pose pose, float shade) {
+    McViewerFullBrightConsumer(VertexConsumer delegate, PoseStack.Pose pose, float[] sun, float[] fill) {
         this.delegate = delegate;
         this.pose = pose;
-        this.shade = shade;
+        this.sun = sun;
+        this.fill = fill;
+    }
+
+    @Override
+    public void addVertex(float x, float y, float z, int color, float u, float v, int overlayCoords, int lightCoords, float nx, float ny, float nz) {
+        if (sun == null) {
+            VertexConsumer.super.addVertex(x, y, z, color, u, v, overlayCoords, lightCoords, nx, ny, nz);
+            return;
+        }
+        qx[filled] = x;
+        qy[filled] = y;
+        qz[filled] = z;
+        qc[filled] = color;
+        qu[filled] = u;
+        qv[filled] = v;
+        qo[filled] = overlayCoords;
+        if (++filled < 4) return;
+        filled = 0;
+        float ax = qx[1] - qx[0], ay = qy[1] - qy[0], az = qz[1] - qz[0], bx = qx[2] - qx[0], by = qy[2] - qy[0], bz = qz[2] - qz[0];
+        float fx = ay * bz - az * by, fy = az * bx - ax * bz, fz = ax * by - ay * bx, len = (float) Math.sqrt(fx * fx + fy * fy + fz * fz);
+        if (len > 1e-6f) {
+            fx /= len;
+            fy /= len;
+            fz /= len;
+            float lit = Math.max(0f, fx * sun[0] + fy * sun[1] + fz * sun[2]) + (fill == null ? 0f : Math.max(0f, fx * fill[0] + fy * fill[1] + fz * fill[2]));
+            shade = Math.min(1f, 0.4f + 0.6f * lit);
+        } else {
+            shade = 1f;
+        }
+        for (int i = 0; i < 4; i++) VertexConsumer.super.addVertex(qx[i], qy[i], qz[i], qc[i], qu[i], qv[i], qo[i], 0, nx, ny, nz);
+        shade = 1f;
     }
 
     @Override public VertexConsumer addVertex(float x, float y, float z) { delegate.addVertex(pose, x, y, z); return this; }

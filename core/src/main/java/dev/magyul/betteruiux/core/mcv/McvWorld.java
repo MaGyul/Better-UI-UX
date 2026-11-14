@@ -354,6 +354,13 @@ public final class McvWorld {
     /** 손으로 누른 것처럼: 레버 토글, 버튼 누르기, 문·다락문·울타리 문 여닫기, 리피터 지연 바꾸기. 한 일이 있으면 true. */
     public boolean interact(int x, int y, int z) { return inBounds(x, y, z) && redstoneSim.interact(x, y, z); }
 
+    /** (x,y,z) 에서 폭발을 일으킨다(세기 1~8, TNT 는 4). 레드스톤을 켜지 않아도 된다. */
+    public void explode(int x, int y, int z, double power) {
+        if (!inBounds(x, y, z)) throw new IllegalArgumentException("좌표가 월드 밖입니다");
+        if (!(power >= 1 && power <= 8)) throw new IllegalArgumentException("폭발 세기는 1~8 이어야 합니다");
+        redstoneSim.explode(x, y, z, power);
+    }
+
     /** 아직 진행할 레드스톤·블록 틱 예약 수(0 이면 멎었다). */
     public int pendingSimulation() { return redstoneSim.pending() + blockTickSim.pending(); }
 
@@ -620,6 +627,21 @@ public final class McvWorld {
         if (!(blocksPerSecond > 0) || blocksPerSecond > 40) throw new IllegalArgumentException("걷는 속도는 0 보다 크고 40 이하여야 합니다");
         if (!(distance > 0) || distance > 64) throw new IllegalArgumentException("거리는 0 보다 크고 64 이하여야 합니다");
         e.setFollow(target, blocksPerSecond, distance, flee);
+    }
+
+    /**
+     * 같은 종류의 두 엔티티 사이에 새끼를 소환한다(4블록 안에 있어야 한다). 둘은 서로를 바라보고, 새끼는 {@code {Age:-24000}} 으로 태어난다.
+     * 바닐라처럼 먹이를 주는 과정은 없다: 스크립트가 원하는 때에 부른다.
+     */
+    public McvEntity breedEntities(int a, int b) {
+        McvEntity p = entity(a), q = entity(b);
+        if (a == b) throw new IllegalArgumentException("서로 다른 두 엔티티가 필요합니다");
+        if (!p.type().equals(q.type())) throw new IllegalArgumentException("같은 종류끼리만 됩니다: " + p.type() + " / " + q.type());
+        double dist = Math.sqrt(Math.pow(p.x() - q.x(), 2) + Math.pow(p.y() - q.y(), 2) + Math.pow(p.z() - q.z(), 2));
+        if (dist > 4) throw new IllegalArgumentException("너무 멀리 있습니다(4블록 안)");
+        p.lookAt(q.x(), q.y() + q.bodyHeight() * 0.85, q.z(), p.bodyHeight() * 0.85);
+        q.lookAt(p.x(), p.y() + p.bodyHeight() * 0.85, p.z(), q.bodyHeight() * 0.85);
+        return spawnEntity((p.x() + q.x()) / 2, Math.max(p.y(), q.y()), (p.z() + q.z()) / 2, p.type(), "{Age:-24000}");
     }
 
     // ---- AI(길찾기) ----

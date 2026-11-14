@@ -14,6 +14,8 @@ import java.util.Random;
  * <ul>
  *   <li><b>길찾기</b>({@link #find}): 블록 격자 위의 A*. 설 수 있는 칸(아래가 꽉 찬 블록이거나 반블록 위, 머리 위가 비어 있음)만 지나고,
  *       한 칸 높이는 뛰어오르고(1.2 까지) 세 칸까지 내려간다. 물·용암과 보기 영역 밖은 피한다. 대각선은 평지에서 모서리를 끼지 않을 때만.</li>
+ *   <li><b>사다리·덩굴</b>은 위아래로 오르내리는 길이 되고(꼭대기에서는 옆 바닥으로 뛰어 올라선다), <b>물</b>은 땅으로 가는 길이 없을 때만 수면을 헤엄쳐 건넌다.</li>
+ *   <li>서 있는 동안 가까운 엔티티를 가끔 바라보고, 양은 가끔 발밑의 풀을 뜯는다({@code aiEat = false} 로 끔).</li>
  *   <li><b>문</b>: 나무 문과 울타리 문은 지나갈 수 있는 칸으로 보고, 앞에 닫힌 문이 있으면 열고 지나간 뒤 닫는다(철문은 못 연다).</li>
  *   <li><b>따라가기</b>: 다음 칸 중심을 향해 가로로 걷고(높이는 물리가 정한다), 다음 칸이 높으면 뛴다. 한참 못 나아가면 길을 버린다.</li>
  *   <li><b>따라가기/피하기</b>({@code entity.follow(other)}, {@code entity.avoid(other)}): 반 초마다 상대의 자리로(또는 반대쪽으로) 길을 다시 찾는다.
@@ -26,7 +28,7 @@ import java.util.Random;
  */
 final class McvAi {
     static final int MAX_RANGE = 32, MAX_NODES = 3000, STUCK_TICKS = 40, STROLL_INTERVAL = 120, LOOK_INTERVAL = 50;
-    static final int CHASE_INTERVAL = 10;
+    static final int CHASE_INTERVAL = 10, EAT_INTERVAL = 400;
     static final double FLEE_STEP = 6;
     static final double DEFAULT_SPEED = 1.4, DEFAULT_RANGE = 16, MAX_JUMP = 1.2, MAX_DROP = 3;
     private static final double EPS = 1e-6;
@@ -72,9 +74,11 @@ final class McvAi {
             e.clearHead();
         }
         useDoors(w, p);
+        boolean ladder = climbable(w.getBlock((int) Math.floor(e.x()), (int) Math.floor(e.y() + 0.01), (int) Math.floor(e.z())));
         double tx = p.xs[p.index], tz = p.zs[p.index];
         double dx = tx - e.x(), dz = tz - e.z(), d = Math.hypot(dx, dz);
-        while (d <= Math.max(p.speed, 0.05) && p.index < p.length() - 1) {   // 이 칸에 닿았다: 다음 칸으로
+        // 이 칸에 닿았다: 다음 칸으로(사다리에서는 높이도 맞아야 닿은 것이다)
+        while (d <= Math.max(p.speed, 0.05) && p.index < p.length() - 1 && !(ladder && Math.abs(p.ys[p.index] - e.y()) > 0.3)) {
             p.index++;
             p.best = Double.MAX_VALUE;
             p.stuck = 0;
@@ -84,20 +88,32 @@ final class McvAi {
             dz = tz - e.z();
             d = Math.hypot(dx, dz);
         }
-        if (d <= Math.max(p.speed, 0.05)) {                            // 마지막 칸: 남은 만큼 가고 끝
+        if (p.index == p.length() - 1 && d <= Math.max(p.speed, 0.05)) {                            // 마지막 칸: 남은 만큼 가고 끝
             e.path = null;
             return new double[] {dx, dz};
         }
-        if (d < p.best - 0.01) {
-            p.best = d;
+        double rise = p.ys[p.index] - e.y();
+        e.setClimb(ladder ? rise > 0.05 ? 1 : rise < -0.05 ? -1 : 0 : 0);   // 사다리: 다음 칸의 높이 쪽으로 오르내린다
+        double progress = ladder ? Math.hypot(d, rise) : d;
+        if (progress < p.best - 0.01) {
+            p.best = progress;
             p.stuck = 0;
         } else if (++p.stuck > STUCK_TICKS) {                          // 막혔다(너무 큰 몸, 바뀐 지형 ...): 길을 버린다
             e.path = null;
             return new double[] {0, 0};
         }
-        if (p.ys[p.index] > e.y() + McvPhysics.STEP_HEIGHT && (e.onGround() || e.inFluid())) e.jump();
+        boolean leaving = ladder && d > 0.3;                           // 사다리 꼭대기에서 옆의 바닥으로 넘어갈 때는 뛰어서 올라선다
+        if (rise > McvPhysics.STEP_HEIGHT && (e.onGround() || e.inFluid() || leaving)) e.jump();
+        if (d < 1e-9) return new double[] {0, 0};
         double step = Math.min(p.speed, d);
         return new double[] {dx / d * step, dz / d * step};
+    }
+
+    /** 붙잡고 오르내릴 수 있는 블록(사다리, 덩굴, 비계). */
+    static boolean climbable(McvBlock b) {
+        if (b.isAir()) return false;
+        String id = b.id();
+        return id.endsWith(":ladder") || id.endsWith("vine") || id.endsWith("_vines") || id.endsWith("_vines_plant") || id.endsWith(":scaffolding");
     }
 
     /** 손으로 열 수 있는 문(나무 문, 울타리 문). 철문은 아니다. */
@@ -183,9 +199,42 @@ final class McvAi {
                 return;
             }
         } else if (lookTicks == 0 && random.nextInt(LOOK_INTERVAL) == 0) {
-            e.setHead(e.yaw() + random.nextInt(121) - 60, 0);
+            McvEntity near = random.nextBoolean() ? nearest(w, 6) : null;   // 절반은 가까운 엔티티를 바라본다(바닐라 LookAtPlayerGoal 처럼)
+            if (near != null) e.lookAt(near.x(), near.y() + near.bodyHeight() * 0.85, near.z(), e.bodyHeight() * 0.85);
+            else e.setHead(e.yaw() + random.nextInt(121) - 60, 0);
             lookTicks = 20 + random.nextInt(20);
+        } else if (e.type().equals("minecraft:sheep") && random.nextInt(EAT_INTERVAL) == 0 && !Boolean.FALSE.equals(e.getField("aiEat"))) {
+            eatGrass(w);
         }
+    }
+
+    private McvEntity nearest(McvWorld w, double range) {
+        McvEntity best = null;
+        double bestDist = range;
+        for (McvEntity o : w.entityValues()) {
+            if (o == e) continue;
+            double dist = Math.sqrt(Math.pow(o.x() - e.x(), 2) + Math.pow(o.y() - e.y(), 2) + Math.pow(o.z() - e.z(), 2));
+            if (dist < bestDist) {
+                best = o;
+                bestDist = dist;
+            }
+        }
+        return best;
+    }
+
+    /** 양: 발밑의 풀을 뜯는다(키 작은 풀은 없어지고 잔디 블록은 흙이 된다). */
+    private void eatGrass(McvWorld w) {
+        int x = (int) Math.floor(e.x()), y = (int) Math.floor(e.y() + 0.01), z = (int) Math.floor(e.z());
+        McvBlock at = w.getBlock(x, y, z), below = w.getBlock(x, y - 1, z);
+        try {
+            if (at.id().equals("minecraft:short_grass")) w.setBlock(x, y, z, McvBlock.AIR);
+            else if (below.id().equals("minecraft:grass_block")) w.setBlock(x, y - 1, z, McvBlock.parse("dirt", null));
+            else return;
+        } catch (IllegalArgumentException ignored) {
+            return;
+        }
+        e.setHead(e.yaw(), 60);                                         // 고개를 숙인다
+        lookTicks = 30;
     }
 
     private double number(String field, double fallback) {
@@ -201,6 +250,7 @@ final class McvAi {
         final double height;
         final int margin;                                             // 몸이 칸 하나보다 넓으면 옆으로 더 비어 있어야 하는 칸 수
         final Map<Long, Double> stand = new HashMap<>();
+        boolean water;                                                // 물 위(수면)도 지나갈 수 있는 칸으로 본다(땅으로 길이 없을 때만 켠다)
 
         Terrain(McvWorld w, double width, double height) {
             this.w = w;
@@ -223,7 +273,7 @@ final class McvAi {
 
         /** 블록의 충돌 상자 중 가장 높은 윗면(0~1.5). 막지 않으면 0. */
         double top(McvBlock b) {
-            if (b.isAir() || McvFluids.isFluid(b) || opensByHand(b)) return 0;   // 나무 문·울타리 문은 열고 지나간다
+            if (b.isAir() || McvFluids.isFluid(b) || opensByHand(b) || climbable(b)) return 0;   // 나무 문·울타리 문은 열고 지나간다, 사다리는 막지 않는다
             if (shapes == null) return 1;
             double top = 0;
             for (double[] s : shapes.boxes(b)) top = Math.max(top, s[4]);
@@ -246,9 +296,17 @@ final class McvAi {
 
         private double compute(int x, int y, int z) {
             McvBlock b = w.getBlock(x, y, z);
-            if (McvFluids.isFluid(b)) return Double.NaN;
+            if (McvFluids.isFluid(b)) {                                // 헤엄: 수면 칸(위가 물이 아닌 물)에 0.4 쯤 잠겨 뜬다
+                if (!water || !b.id().equals("minecraft:water") || McvFluids.isFluid(w.getBlock(x, y + 1, z))) return Double.NaN;
+                double float0 = y + McvFluids.surface(w, x, y, z) - McvPhysics.SWIM_DEPTH;
+                if (!w.inView(x + 0.5, float0, z + 0.5)) return Double.NaN;
+                for (int c = y + 1; c <= (int) Math.floor(float0 + height - EPS); c++) if (!open(x, c, z)) return Double.NaN;
+                return float0;
+            }
             double top = top(b), feet;
-            if (top == 0) {
+            if (climbable(b)) {
+                feet = y;                                              // 사다리 칸: 바닥이 없어도 매달려 있을 수 있다
+            } else if (top == 0) {
                 if (y == 0) return Double.NaN;                         // 월드 아래는 바닥이 없다
                 McvBlock below = w.getBlock(x, y - 1, z);
                 double bt = top(below);
@@ -270,7 +328,7 @@ final class McvAi {
             if (x < 0 || z < 0 || x >= w.sizeX() || z >= w.sizeZ()) return false;
             for (int c = y; c <= (int) Math.floor(y + height - EPS); c++) {
                 McvBlock b = w.getBlock(x, c, z);
-                if (McvFluids.isFluid(b) || top(b) != 0) return false;
+                if (McvFluids.isFluid(b) && !water || top(b) != 0) return false;
             }
             return true;
         }
@@ -304,7 +362,14 @@ final class McvAi {
 
     /** 몸 폭까지 본 길찾기: 폭이 한 칸을 넘는 몸은 양옆 칸도 비어 있는 곳으로만 다닌다. */
     static Path find(McvWorld w, double sx, double sy, double sz, double tx, double ty, double tz, double width, double height, int range) {
+        Path land = search(w, sx, sy, sz, tx, ty, tz, width, height, range, false);
+        return land != null ? land : search(w, sx, sy, sz, tx, ty, tz, width, height, range, true);   // 땅으로 못 가면 헤엄쳐 가는 길을 찾는다
+    }
+
+    private static Path search(McvWorld w, double sx, double sy, double sz, double tx, double ty, double tz, double width, double height, int range,
+                               boolean water) {
         Terrain t = new Terrain(w, width, height);
+        t.water = water;
         int[] start = standable(t, (int) Math.floor(sx), (int) Math.floor(sy + 0.01), (int) Math.floor(sz), 3, 0);
         int[] goal = standable(t, (int) Math.floor(tx), (int) Math.floor(ty + 0.01), (int) Math.floor(tz), 4, 2);
         if (start == null || goal == null) return null;
@@ -329,22 +394,34 @@ final class McvAi {
                 int ny = neighbor(t, n, nx, nz, diagonal);
                 if (ny < 0) continue;
                 double feet = t.stand(nx, ny, nz), dy = feet - n.feet;
-                double cost = (diagonal ? 1.41421356 : 1.0) + (Math.abs(dy) > McvPhysics.STEP_HEIGHT ? 0.5 + Math.abs(dy) * 0.25 : 0);
-                long k = McvWorld.key(nx, ny, nz);
-                Node m = nodes.get(k);
-                if (m == null) {
-                    m = new Node(nx, ny, nz, feet);
-                    m.g = Double.MAX_VALUE;
-                    nodes.put(k, m);
-                }
-                if (m.closed || n.g + cost >= m.g) continue;
-                m.g = n.g + cost;
-                m.f = m.g + dist(m, goal);
-                m.parent = n;
-                open.add(m);                                           // 낡은 항목은 꺼낼 때 closed 로 걸러진다
+                double cost = (diagonal ? 1.41421356 : 1.0) + (Math.abs(dy) > McvPhysics.STEP_HEIGHT ? 0.5 + Math.abs(dy) * 0.25 : 0)
+                        + (McvFluids.isFluid(w.getBlock(nx, ny, nz)) ? 3 : 0);          // 헤엄은 느리다
+                visit(nodes, open, n, nx, ny, nz, feet, cost, goal);
+            }
+            for (int up = -1; up <= 1; up += 2) {                      // 사다리: 위아래 칸
+                int ny = n.y + up;
+                if (ny < 0 || ny >= w.sizeY() || !climbable(w.getBlock(n.x, ny, n.z))) continue;
+                if (up > 0 && !climbable(w.getBlock(n.x, n.y, n.z)) && Math.abs(n.feet - n.y) > 0.01) continue;
+                double feet = t.stand(n.x, ny, n.z);
+                if (!Double.isNaN(feet)) visit(nodes, open, n, n.x, ny, n.z, feet, 1.5, goal);
             }
         }
         return null;
+    }
+
+    private static void visit(Map<Long, Node> nodes, PriorityQueue<Node> open, Node from, int x, int y, int z, double feet, double cost, int[] goal) {
+        long k = McvWorld.key(x, y, z);
+        Node m = nodes.get(k);
+        if (m == null) {
+            m = new Node(x, y, z, feet);
+            m.g = Double.MAX_VALUE;
+            nodes.put(k, m);
+        }
+        if (m.closed || from.g + cost >= m.g) return;
+        m.g = from.g + cost;
+        m.f = m.g + dist(m, goal);
+        m.parent = from;
+        open.add(m);                                                   // 낡은 항목은 꺼낼 때 closed 로 걸러진다
     }
 
     /** 이웃 기둥 (nx,nz) 에서 갈 수 있는 칸의 y. 없으면 -1. */

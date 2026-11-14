@@ -52,7 +52,7 @@ final class McViewerEntities {
     private final Map<McvWorld, Map<Integer, Long>> walked = new WeakHashMap<>();   // 걷기 애니메이션을 마지막으로 진행한 월드 틱
     private Level cachedLevel;
 
-    void render(McvWorld w, Quaternionf orientation, PoseStack pose, SubmitNodeCollector collector) {
+    void render(McvWorld w, Quaternionf orientation, PoseStack pose, SubmitNodeCollector collector, boolean shadows) {
         Minecraft mc = Minecraft.getInstance();
         Level level = McViewerFakeWorld.current();                          // 접속 중이면 진짜 클라이언트 레벨, 아니면 가상 레벨(준비되기 전에는 null)
         if (level != cachedLevel) {
@@ -81,15 +81,163 @@ final class McViewerEntities {
             if (e instanceof LivingEntity le) animateWalk(le, me, w, walkTicks);
             applyNbt(e, me, level);
             me.setBounds(e.getBbWidth(), e.getBbHeight());               // 이제 화면의 엔티티를 맞힐 수 있다(core 의 raycast 가 이 크기를 쓴다)
-            EntityRenderState state = dispatcher.extractEntity(e, w.partialTick());   // 틱 사이를 보간해 부드럽게(ageInTicks = tickCount + partial)
+            Map<String, Object> mannequin = me.mannequinState();
+            if (!mannequin.isEmpty() && e instanceof LivingEntity le) equip(le, mannequin);
+            EntityRenderState state;
+            try {
+                state = dispatcher.extractEntity(e, w.partialTick());   // 틱 사이를 보간해 부드럽게(ageInTicks = tickCount + partial)
+            } catch (RuntimeException ex) {                             // 이 엔티티는 뷰어에서 그릴 수 없다: 게임을 멈추지 않고 건너뛴다
+                warnOnce("엔티티를 그리지 못했습니다(" + me.type() + "): " + (ex.getCause() != null ? ex.getCause() : ex));
+                entities.put(me.id(), Optional.empty());
+                continue;
+            }
+            if (!mannequin.isEmpty() && state instanceof net.minecraft.client.renderer.entity.state.AvatarRenderState avatar && e instanceof LivingEntity le) {
+                poseMannequin(avatar, le, mannequin, w);
+            }
             state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
             showNameTag(e, state);
             pose.pushPose();
             pose.translate(rx, ry, rz);
             dispatcher.submit(state, camera, 0, 0, 0, pose, collector);
             pose.popPose();
+            if (shadows) blobShadow(w, e, rx, ry, rz, pose, collector);
         }
         entities.keySet().removeIf(id -> !present.contains(id));            // 스크립트가 지운 엔티티
+    }
+
+    // ---- 엔티티의 발밑 그림자(바닐라의 둥근 그림자와 같은 텍스처) ----
+
+    private static final net.minecraft.client.renderer.rendertype.RenderType SHADOW =
+            net.minecraft.client.renderer.rendertype.RenderTypes.entityShadow(Identifier.withDefaultNamespace("textures/misc/shadow.png"));
+
+    /** 엔티티 아래 가장 가까운 블록 윗면에 둥근 그림자를 그린다(4칸 아래까지, 높이 뜰수록 옅다). */
+    private static void blobShadow(McvWorld w, Entity e, double x, double y, double z, PoseStack pose, SubmitNodeCollector collector) {
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z), top = -1;
+        for (int by = (int) Math.floor(y + 0.01) - 1; by >= Math.max(0, (int) Math.floor(y) - 5); by--) {
+            dev.magyul.betteruiux.core.mcv.McvBlock b = w.getBlock(bx, by, bz);
+            if (b.isAir() || b.id().equals("minecraft:water") || b.id().equals("minecraft:lava")) continue;
+            top = by + 1;
+            break;
+        }
+        if (top < 0) return;
+        float gap = (float) (y - top), radius = Math.max(0.3f, e.getBbWidth() * 0.75f), alpha = Math.max(0f, 0.5f * (1f - gap / 4f));
+        if (alpha <= 0.02f) return;
+        int color = (int) (alpha * 255) << 24 | 0xFFFFFF;
+        float fx = (float) x, fy = top + 0.015f, fz = (float) z;
+        collector.submitCustomGeometry(pose, SHADOW, (p, buffer) -> {
+            buffer.addVertex(p, fx - radius, fy, fz - radius).setColor(color).setUv(0, 0).setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)
+                    .setLight(LightCoordsUtil.FULL_BRIGHT).setNormal(p, 0, 1, 0);
+            buffer.addVertex(p, fx - radius, fy, fz + radius).setColor(color).setUv(0, 1).setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)
+                    .setLight(LightCoordsUtil.FULL_BRIGHT).setNormal(p, 0, 1, 0);
+            buffer.addVertex(p, fx + radius, fy, fz + radius).setColor(color).setUv(1, 1).setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)
+                    .setLight(LightCoordsUtil.FULL_BRIGHT).setNormal(p, 0, 1, 0);
+            buffer.addVertex(p, fx + radius, fy, fz - radius).setColor(color).setUv(1, 0).setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY)
+                    .setLight(LightCoordsUtil.FULL_BRIGHT).setNormal(p, 0, 1, 0);
+        });
+    }
+
+    // ---- 마네킹(플레이어 모양): 스크립트가 정한 장비와 모델 상태를 적용한다 ----
+
+    private static final String[][] SLOTS = {{"head", "HEAD"}, {"chest", "CHEST"}, {"legs", "LEGS"}, {"feet", "FEET"}, {"mainhand", "MAINHAND"}, {"offhand", "OFFHAND"}};
+
+    /** 장비 칸을 스크립트가 정한 아이템으로 맞춘다(바뀐 칸만). 모르는 아이템은 한 번 경고하고 비운다. */
+    private void equip(LivingEntity le, Map<String, Object> m) {
+        for (String[] slot : SLOTS) {
+            if (!(m.get("equip." + slot[0]) instanceof String want)) continue;
+            net.minecraft.world.entity.EquipmentSlot es = net.minecraft.world.entity.EquipmentSlot.valueOf(slot[1]);
+            net.minecraft.world.item.ItemStack cur = le.getItemBySlot(es);
+            String have = cur.isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(cur.getItem()).toString();
+            if (have.equals(want)) continue;
+            net.minecraft.world.item.ItemStack next = net.minecraft.world.item.ItemStack.EMPTY;
+            if (!want.isEmpty()) {
+                try {
+                    Optional<net.minecraft.world.item.Item> item = BuiltInRegistries.ITEM.getOptional(Identifier.parse(want));
+                    if (item.isPresent()) next = new net.minecraft.world.item.ItemStack(item.get());
+                    else warnOnce("알 수 없는 아이템: " + want);
+                } catch (RuntimeException ex) {
+                    warnOnce("알 수 없는 아이템: " + want);
+                }
+                if (next.isEmpty()) m.put("equip." + slot[0], "");          // 다시 시도하지 않는다
+            }
+            try {
+                le.setItemSlot(es, next);
+            } catch (RuntimeException ex) {
+                warnOnce("장비를 바꾸지 못했습니다(" + want + "): " + ex);
+                m.remove("equip." + slot[0]);
+            }
+        }
+    }
+
+    private static double num(Map<String, Object> m, String key, double fallback) {
+        return m.get(key) instanceof Number n ? n.doubleValue() : fallback;
+    }
+
+    /**
+     * 플레이어 모델의 렌더 상태를 덮어쓴다. 바닐라 모델은 이 상태에서 팔다리 각도를 계산하므로(걷기 주기 → 다리·팔 흔들림, 팔 자세 → 활 겨누기 등),
+     * 스크립트가 정한 값만 바꾸고 나머지는 바닐라가 뽑은 그대로 둔다.
+     */
+    private static final Map<String, java.util.concurrent.CompletableFuture<Optional<net.minecraft.client.renderer.PlayerSkinRenderCache.RenderInfo>>> SKINS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 플레이어 이름의 스킨(게임이 내려받아 캐시한다). 아직 받는 중이거나 받지 못했으면 null(기본 스킨으로 그린다). */
+    private static net.minecraft.world.entity.player.PlayerSkin skin(String name) {
+        try {
+            var future = SKINS.computeIfAbsent(name, n -> Minecraft.getInstance().playerSkinRenderCache()
+                    .lookup(net.minecraft.world.item.component.ResolvableProfile.createUnresolved(n)));
+            if (!future.isDone() || future.isCompletedExceptionally()) return null;
+            return future.getNow(Optional.empty()).map(net.minecraft.client.renderer.PlayerSkinRenderCache.RenderInfo::playerSkin).orElse(null);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static void poseMannequin(net.minecraft.client.renderer.entity.state.AvatarRenderState s, LivingEntity le, Map<String, Object> m, McvWorld w) {
+        if (m.get("skin") instanceof String name) {
+            net.minecraft.world.entity.player.PlayerSkin found = skin(name);
+            if (found != null) s.skin = found;
+        }
+        if (m.get("arm.right") instanceof String pose) s.rightArmPose = armPose(pose, s.rightArmPose);
+        if (m.get("arm.left") instanceof String pose) s.leftArmPose = armPose(pose, s.leftArmPose);
+        if (m.get("sitting") instanceof Boolean b) s.isPassenger = b;
+        if (m.get("crouching") instanceof Boolean b) s.isCrouching = b;
+        if (m.containsKey("swim")) s.swimAmount = (float) num(m, "swim", 0);
+        if (m.containsKey("walkPhase")) {
+            s.walkAnimationPos = (float) num(m, "walkPhase", 0);
+            s.walkAnimationSpeed = (float) num(m, "walkAmount", 1);
+        }
+        if (m.containsKey("headYaw")) {
+            s.yRot = (float) num(m, "headYaw", 0);
+            s.xRot = (float) num(m, "headPitch", 0);
+        }
+        if (m.containsKey("useTicks")) {
+            s.isUsingItem = true;
+            s.ticksUsingItem = (float) num(m, "useTicks", 0);
+        }
+        double progress = -1;
+        if (m.containsKey("swingFixed")) {
+            progress = num(m, "swingFixed", 0);
+        } else if (m.containsKey("swingStart")) {
+            progress = (w.tickCount() + w.partialTick() - num(m, "swingStart", 0)) / 6.0;
+            if (progress >= 1 || progress < 0) {
+                m.remove("swingStart");
+                progress = -1;
+            }
+        }
+        if (progress >= 0) {
+            net.minecraft.world.InteractionHand hand = "off".equals(m.get("swingHand")) ? net.minecraft.world.InteractionHand.OFF_HAND : net.minecraft.world.InteractionHand.MAIN_HAND;
+            if (s.currentSwing == null || s.currentSwing.hand() != hand) {
+                s.currentSwing = new LivingEntity.SwingDescription(hand, net.minecraft.world.item.component.SwingAnimation.DEFAULT, 6);   // 바닐라 기본 휘두르기, 진행도는 우리가 정한다
+            }
+            s.swingAnimation = (float) Math.max(0.001, progress);
+        }
+    }
+
+    private static net.minecraft.client.model.HumanoidModel.ArmPose armPose(String name, net.minecraft.client.model.HumanoidModel.ArmPose fallback) {
+        try {
+            return net.minecraft.client.model.HumanoidModel.ArmPose.valueOf(name.toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return fallback;
+        }
     }
 
     /**
@@ -128,7 +276,10 @@ final class McViewerEntities {
                 warnOnce("알 수 없는 엔티티 타입: " + me.type());
                 return null;
             }
-            Entity e = type.get().create(level, EntitySpawnReason.MOB_SUMMONED);
+            // 마네킹은 클라이언트 전용 클래스여야 렌더러가 있다(바닐라는 ClientLevel 일 때만 그 클래스로 만든다: 우리 가상 레벨은 아니므로 직접 만든다).
+            Entity e = me.type().equals("minecraft:mannequin")
+                    ? new net.minecraft.client.entity.ClientMannequin(level, Minecraft.getInstance().playerSkinRenderCache())
+                    : type.get().create(level, EntitySpawnReason.MOB_SUMMONED);
             if (e == null) warnOnce("이 엔티티는 뷰어에서 만들 수 없습니다: " + me.type());
             else e.setId(0x40000000 + me.id());                              // 렌더러가 id 를 읽는다(진짜 월드에는 없으니 겹쳐도 상관없다)
             return e;

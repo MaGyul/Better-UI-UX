@@ -11,6 +11,7 @@ final class McvPhysics {
     static final double GRAVITY = 0.08, DRAG = 0.98, STEP_HEIGHT = 0.6, JUMP = 0.42, FLOOR = -64;
     /** 유체 안: 세로 속도 감쇠(물 0.8, 용암 0.5), 중력(물 1/16, 용암 1/4), 헤엄칠 때 틱마다 위로 붙는 속도, 이 깊이보다 잠기면 떠오른다. */
     /** 유체 안에서 걷는 속도 배율, 흐르는 유체가 틱마다 미는 세기(바닐라 0.014). */
+    static final double CLIMB = 0.12;                                // 사다리를 오르내리는 속도(블록/틱)
     static final double WATER_WALK = 0.5, LAVA_WALK = 0.25, FLOW_PUSH = 0.014;
     static final double WATER_DRAG = 0.8, LAVA_DRAG = 0.5, SWIM_UP = 0.04, SWIM_DEPTH = 0.4;
     private static final double EPS = 1e-7;
@@ -105,11 +106,13 @@ final class McvPhysics {
             double[] flow = McvFluids.flow(w, (int) Math.floor(e.x()), (int) Math.floor(e.y()), (int) Math.floor(e.z()));
             if (flow != null && !Boolean.FALSE.equals(e.getField("pushable"))) e.addDrift(flow[0] * FLOW_PUSH, flow[1] * FLOW_PUSH);
         }
+        boolean ladder = McvAi.climbable(w.getBlock((int) Math.floor(e.x()), (int) Math.floor(e.y() + 0.01), (int) Math.floor(e.z())));
+        if (ladder && vy <= 0.2) vy = e.climbDir() * CLIMB;             // 사다리: 떨어지지 않고 오르내린다(뛰어오르는 중이면 그대로)
         double[] drift = e.takeDrift();
         dx += drift[0];
         dz += drift[1];
         Move m = move(w, e.x(), e.y(), e.z(), width, height, dx, vy, dz);
-        if (wasGround && vy <= 0 && (m.hitX || m.hitZ) && (dx != 0 || dz != 0)) {
+        if ((wasGround || e.inFluid()) && vy <= 0.05 && (m.hitX || m.hitZ) && (dx != 0 || dz != 0)) {   // 물에서도 낮은 둑은 올라선다
             // 계단 오르기: 올라가서 → 가로로 가고 → 내려온다. 가로로 더 멀리 갔을 때만 채택한다.
             Move up = move(w, e.x(), e.y(), e.z(), width, height, 0, STEP_HEIGHT, 0);
             Move over = move(w, up.x, up.y, up.z, width, height, dx, 0, dz);
@@ -121,6 +124,7 @@ final class McvPhysics {
             }
         }
         e.applyPhysics(m.x, m.y, m.z, m.hitY && vy <= 0, m.hitY, fluidDepth(w, m.x, m.y, m.z), lavaAt(w, m.x, m.y, m.z));
+        e.setOnLadder(ladder);
     }
 
     /** 발밑(x,y,z)에서 유체 표면까지의 깊이(잠긴 높이). 유체 밖이면 0. */

@@ -223,7 +223,14 @@ final class McvFluids {
         McvBlock b = world.getBlock(x, y, z);
         int k = kind(b);
         if (k == 0) {
-            if (waterlogged(b)) spread(x, y, z, WATER, 0);              // 물에 잠긴 블록: 자신은 그대로, 물만 흘려보낸다
+            if (waterlogged(b)) {                                       // 물에 잠긴 블록: 자신은 그대로, 물만 흘려보낸다(모양이 막은 쪽으로는 새지 않는다)
+                leaking = b;
+                try {
+                    spread(x, y, z, WATER, 0);
+                } finally {
+                    leaking = null;
+                }
+            }
             return;
         }
         if (harden(x, y, z)) return;
@@ -257,7 +264,30 @@ final class McvFluids {
         return amount <= 0 ? -1 : 8 - amount;
     }
 
+    private McvBlock leaking;                                          // 지금 물을 흘려보내는 "물에 잠긴 블록"(그 모양이 새는 방향을 막는다)
+
+    /**
+     * 블록의 한 면이 뚫려 있는지(그 면을 통째로 덮는 충돌 상자가 없다). 바닐라는 물에 잠긴 블록에서 물이 나갈 때 이 면을 본다:
+     * 아래 반블록은 아래로 새지 않고 옆으로만 샌다. {@code axis} 0=x 1=y 2=z.
+     */
+    private boolean faceOpen(McvBlock b, int axis, boolean positive) {
+        McvCollisionShapes shapes = world.collisionShapes();
+        if (shapes == null) return true;
+        for (double[] s : shapes.boxes(b)) {
+            boolean touches = positive ? s[3 + axis] >= 1 - 1e-6 : s[axis] <= 1e-6;
+            if (!touches) continue;
+            boolean covers = true;
+            for (int o = 0; o < 3; o++) if (o != axis && (s[o] > 1e-6 || s[3 + o] < 1 - 1e-6)) covers = false;
+            if (covers) return false;
+        }
+        return true;
+    }
+
     private void spread(int x, int y, int z, int k, int lvl) {
+        if (leaking != null && !faceOpen(leaking, 1, false)) {          // 아랫면이 막힌 물에 잠긴 블록: 옆으로만
+            spreadSides(x, y, z, k, lvl);
+            return;
+        }
         if (replaceable(x, y - 1, z)) {
             world.setBlock(x, y - 1, z, fluid(k, 8));
             if (sourceNeighbors(x, y, z, k) >= 3) spreadSides(x, y, z, k, lvl);
@@ -290,14 +320,15 @@ final class McvFluids {
         int best = 1000;
         for (int i = 0; i < 4; i++) {
             int nx = x + SIDES[i][0], nz = z + SIDES[i][1];
-            dist[i] = 1000;
+            dist[i] = Integer.MAX_VALUE;
+            if (leaking != null && !faceOpen(leaking, SIDES[i][0] != 0 ? 0 : 2, SIDES[i][0] + SIDES[i][1] > 0)) continue;
             if (!passable(nx, y, nz, k)) continue;
             dist[i] = hole(nx, y, nz, k) ? 0 : slope(nx, y, nz, 1, i ^ 1, k, reach);
             best = Math.min(best, dist[i]);
         }
         for (int i = 0; i < 4; i++) {
             int nx = x + SIDES[i][0], nz = z + SIDES[i][1];
-            if (dist[i] != best || !replaceable(nx, y, nz)) continue;
+            if (dist[i] == Integer.MAX_VALUE || dist[i] != best || !replaceable(nx, y, nz)) continue;   // MAX_VALUE = 그쪽으로는 못 간다
             world.setBlock(nx, y, nz, fluid(k, 8 - amount));
         }
     }
