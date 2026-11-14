@@ -323,6 +323,38 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                 Files.writeString(base.resolve("ui/" + v[0] + ".uijs"), "function onInit() {\n"
                         + "  var w = mcv.createWorld(5, 5, 5);\n  w.fill(0, 0, 0, 4, 4, 4, 'white_concrete');\n" + v[1] + "}\n");
             }
+            // 레드스톤·블록 틱: 레버 → 가루 → 램프, 갈라진 가루 → 피스톤이 빨간 블록을 민다. 공중의 모래는 떨어진다. (a)는 20틱째에 레버를 누르고 (b)는 안 누른다.
+            for (String[] v : new String[][] {{"gt_mcv35a", "  if (n == 20) w.interact(1, 1, 2);\n"}, {"gt_mcv35b", ""}}) {
+                Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
+                        + "<label id=\"r\" anchor=\"top-left\" x=\"4\" y=\"4\" text=\"r\"/>"
+                        + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
+                Files.writeString(base.resolve("ui/" + v[0] + ".uijs"), "var w, n = 0;\nfunction onInit() {\n"
+                        + "  w = mcv.createWorld(9, 4, 5);\n  w.fill(0, 0, 0, 8, 0, 4, 'white_concrete');\n"
+                        + "  w.setBlock(1, 1, 2, 'lever[face=floor,facing=north]');\n  w.fill(2, 1, 2, 5, 1, 2, 'redstone_wire');\n"
+                        + "  w.setBlock(6, 1, 2, 'redstone_lamp');\n  w.setBlock(3, 1, 3, 'redstone_wire');\n"
+                        + "  w.setBlock(3, 1, 4, 'piston[facing=east]');\n  w.setBlock(4, 1, 4, 'red_concrete');\n  w.setBlock(7, 3, 0, 'sand');\n"
+                        + "  w.setRedstone(true);\n  w.setBlockTicks(true);\n  w.setRandomTickSpeed(0);\n}\n"
+                        + "function onTick() {\n  n++;\n" + v[1]
+                        + "  ui.setText('#r', w.getBlock(6, 1, 2).block + ' ' + w.getPower(6, 1, 2) + ' ' + w.getBlock(5, 1, 4).id + ' ' + w.getBlock(7, 1, 0).id);\n}\n");
+            }
+            // 포인터 이벤트: 소를 잡아 끌어 옮긴다(엔티티 위에서 시작한 드래그는 카메라를 돌리지 않는다: controls = background). 휠 확대는 끄고 onWheel 만 받는다.
+            Files.writeString(base.resolve("ui/gt_mcv36.uiml"), "<screen><script src=\"gt_mcv36.uijs\"/>"
+                    + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"1\"><label id=\"d\" text=\"d\"/><label id=\"m\" text=\"0\"/><label id=\"u\" text=\"u\"/>"
+                    + "<label id=\"w\" text=\"w\"/><label id=\"c\" text=\"c\"/><label id=\"y\" text=\"y\"/><label id=\"s\" text=\"s\"/><label id=\"t\" text=\"t\"/><label id=\"e\" text=\"e\"/></column>"
+                    + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
+            Files.writeString(base.resolve("ui/gt_mcv36.uijs"), "var w, cow, cam, held = false, moves = 0;\nfunction onInit() {\n"
+                    + "  w = mcv.createWorld(9, 3, 9);\n  w.fill(0, 0, 0, 8, 0, 8, 'white_concrete');\n  cow = w.spawnEntity(2.5, 1, 2.5, 'cow');\n"
+                    + "  cam = w.getCamera();\n  cam.setControls('background');\n  cam.setWheelZoom(false);\n}\n"
+                    + "function onPointerDown(e) {\n  ui.setText('#d', e.type + ' ' + e.button + ' ' + e.buttons + ' ' + (e.hit ? e.hit.kind : 'none'));\n"
+                    + "  held = !!(e.hit && e.hit.kind == 'entity');\n}\n"
+                    + "function onPointerMove(e) {\n  moves++;\n  ui.setText('#m', String(moves));\n"
+                    + "  if (held && e.buttons == 1) { var p = w.pick(e.clientX, e.clientY, 1); if (p) cow.setPosition(p.x, 1, p.z); }\n}\n"
+                    + "function onPointerUp(e) { held = false; ui.setText('#u', e.type + ' ' + e.button + ' ' + e.buttons); }\n"
+                    + "function onPointerEnter(e) { ui.setText('#e', e.type); }\nfunction onPointerLeave(e) { ui.setText('#e', e.type); }\n"
+                    + "function onWheel(e) { ui.setText('#w', e.type + ' ' + e.deltaY + ' zoom ' + cam.get().zoom); }\n"
+                    + "function onTick() {\n  ui.setText('#c', cow.x.toFixed(1) + ',' + cow.z.toFixed(1));\n  ui.setText('#y', String(cam.get().yaw));\n"
+                    + "  var s = w.project(cow.x, 1.6, cow.z), t = w.project(6.5, 1, 6.5);\n"
+                    + "  if (s) ui.setText('#s', Math.round(s.x) + ',' + Math.round(s.y));\n  if (t) ui.setText('#t', Math.round(t.x) + ',' + Math.round(t.y));\n}\n");
             // 따라가기: 늑대가 멀리 있는 소에게 걸어가 가까이 선다. 틱마다 블록 바꾸기(증분 메시): 그려진 뒤에 빨간 블록을 놓고 돌 하나를 뺀다.
             Files.writeString(base.resolve("ui/gt_mcv34.uiml"), "<screen><script src=\"gt_mcv34.uijs\"/>"
                     + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"2\"><label id=\"d\" text=\"d\"/><label id=\"m\" text=\"m\"/></column>"
@@ -781,6 +813,67 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             check(lum[0] > lum[1] * 1.3, "태양이 위에 있으면 아래에 있을 때보다 밝아야 한다(" + lum[0] + " vs " + lum[1] + ")");
             check(lum[2] > lum[3] * 1.5, "빛은 월드에 고정: 빛이 오는 쪽에서 본 면이 반대쪽에서 본 면보다 밝아야 한다(" + lum[2] + " vs " + lum[3] + ")");
 
+            // 레드스톤·블록 틱: 레버를 누른 장면은 램프가 켜지고(가루 세기 12), 피스톤이 빨간 블록을 한 칸 밀었고, 모래는 두 장면 모두 바닥에 내려와 있다.
+            BufferedImage redstoneOn = openAndShoot(ctx, "gt_mcv35a", "mc-viewer-redstone-on", 100);
+            String redstoneOnText = text(ctx, "#r");
+            BufferedImage redstoneOff = openAndShoot(ctx, "gt_mcv35b", "mc-viewer-redstone-off", 100);
+            String redstoneOffText = text(ctx, "#r");
+            LayoutBox rsv = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
+            int redstoneDiff = diff(redstoneOn, redstoneOff, rsv, s, sx);
+            System.out.println("[mc-viewer test] redstone on=[" + redstoneOnText + "] off=[" + redstoneOffText + "] diff=" + redstoneDiff);
+            check(redstoneOnText.equals("minecraft:redstone_lamp[lit=true] 12 minecraft:red_concrete minecraft:sand"), "레버를 누르면 회로가 동작해야 한다: " + redstoneOnText);
+            check(redstoneOffText.equals("minecraft:redstone_lamp 0 minecraft:air minecraft:sand"), "누르지 않으면 꺼진 채여야 한다: " + redstoneOffText);
+            check(redstoneDiff > 300, "켜진 램프·가루와 밀린 블록이 그려져야 한다(달라진 픽셀 " + redstoneDiff + ")");
+
+            // 포인터 이벤트: 소 위에서 눌러 (6.5, 6.5) 로 끌어다 놓는다. down/move/up 이 오고, 소가 그 자리로 옮겨지고, 카메라는 돌지 않는다.
+            ctx.runOnClient(mc -> UiOpener.open("gt_mcv36", base, false));
+            ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen scr && scr.uiId().equals("gt_mcv36"));
+            ctx.waitTicks(60);
+            double pgs = ctx.computeOnClient(mc -> (double) mc.getWindow().getGuiScale());
+            String[] from = text(ctx, "#s").split(","), to = text(ctx, "#t").split(",");
+            double fromX = Integer.parseInt(from[0].trim()), fromY = Integer.parseInt(from[1].trim()), toX = Integer.parseInt(to[0].trim()), toY = Integer.parseInt(to[1].trim());
+            String yawBefore = text(ctx, "#y");
+            var pin = ctx.getInput();
+            pin.setCursorPos(fromX * pgs, fromY * pgs);
+            ctx.waitTicks(5);
+            check(text(ctx, "#e").equals("pointerenter"), "뷰어에 들어오면 pointerenter: " + text(ctx, "#e"));
+            pin.holdMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+            ctx.waitTicks(3);
+            for (int i = 1; i <= 8; i++) {
+                pin.setCursorPos((fromX + (toX - fromX) * i / 8.0) * pgs, (fromY + (toY - fromY) * i / 8.0) * pgs);
+                ctx.waitTicks(2);
+            }
+            ctx.waitTicks(5);
+            pin.releaseMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+            ctx.waitTicks(10);
+            String[] cowAt = text(ctx, "#c").split(",");
+            System.out.println("[mc-viewer test] pointer " + text(ctx, "#d") + " / moves " + text(ctx, "#m") + " / " + text(ctx, "#u") + " / cow " + text(ctx, "#c") + " / yaw " + yawBefore + " -> " + text(ctx, "#y"));
+            check(text(ctx, "#d").equals("pointerdown 0 1 entity"), "소 위에서 누르면 pointerdown(왼쪽 0, buttons 1, 엔티티): " + text(ctx, "#d"));
+            check(Integer.parseInt(text(ctx, "#m")) >= 4, "끄는 동안 pointermove 가 와야 한다: " + text(ctx, "#m"));
+            check(text(ctx, "#u").equals("pointerup 0 0"), "떼면 pointerup(buttons 0): " + text(ctx, "#u"));
+            check(Math.abs(Double.parseDouble(cowAt[0]) - 6.5) < 0.4 && Math.abs(Double.parseDouble(cowAt[1]) - 6.5) < 0.4, "소가 끌어다 놓은 자리(6.5, 6.5)에 있어야 한다: " + text(ctx, "#c"));
+            check(text(ctx, "#y").equals(yawBefore), "엔티티에서 시작한 드래그는 카메라를 돌리지 않는다: " + yawBefore + " → " + text(ctx, "#y"));
+            // 빈 곳에서 시작한 드래그는 카메라를 돌리고, 휠은 onWheel 로 오되(아래로 굴리면 deltaY 양수) 확대는 꺼져 있다.
+            LayoutBox ptv = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
+            pin.setCursorPos((ptv.x + 12) * pgs, (ptv.y + 12) * pgs);
+            ctx.waitTicks(3);
+            pin.holdMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+            ctx.waitTicks(2);
+            for (int i = 1; i <= 5; i++) {
+                pin.setCursorPos((ptv.x + 12 + i * 10) * pgs, (ptv.y + 12) * pgs);
+                ctx.waitTicks(2);
+            }
+            pin.releaseMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+            pin.scroll(-1);
+            ctx.waitTicks(10);
+            System.out.println("[mc-viewer test] pointer background drag yaw " + yawBefore + " -> " + text(ctx, "#y") + " / " + text(ctx, "#d") + " / " + text(ctx, "#w"));
+            check(text(ctx, "#d").equals("pointerdown 0 1 none"), "빈 곳에서는 hit 이 없다: " + text(ctx, "#d"));
+            check(!text(ctx, "#y").equals(yawBefore), "빈 곳에서 시작한 드래그는 카메라를 돌린다: " + text(ctx, "#y"));
+            check(text(ctx, "#w").equals("wheel 100 zoom 1"), "휠은 onWheel 로 오고 확대는 되지 않는다: " + text(ctx, "#w"));
+            pin.setCursorPos(2, 2);
+            ctx.waitTicks(5);
+            check(text(ctx, "#e").equals("pointerleave"), "뷰어를 벗어나면 pointerleave: " + text(ctx, "#e"));
+
             // 따라가기 + 증분 메시: 늑대가 소 곁에 와 있고, 그려진 뒤에 놓은 빨간 블록이 보인다.
             BufferedImage followed = openAndShoot(ctx, "gt_mcv34", "mc-viewer-follow", 200);
             LayoutBox fov = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
@@ -790,6 +883,7 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             check(text(ctx, "#m").equals("placed") && placedRed > 100, "그려진 뒤에 놓은 블록도 보여야 한다(빨간 픽셀 " + placedRed + ")");
 
             // 면 컬링·메시 캐시: 16384칸짜리 덩어리도 겉면만 그려 제대로 보이고(빨간 윗면), 프레임이 유지된다(참고용 fps 기록).
+            inp.setCursorPos(6, 6);                                             // 입력이 한참 없으면 게임이 프레임을 30 으로 낮춘다(자리 비움 제한): 재기 전에 입력을 한 번 준다
             BufferedImage big = openAndShoot(ctx, "gt_mcv32", "mc-viewer-big-solid", 100);
             LayoutBox bigView = ctx.computeOnClient(mc -> find(((UiScreen) mc.gui.screen()).document().layout(), "view"));
             int bigRed = redCount(big, bigView, s, sx), bigFps = ctx.computeOnClient(mc -> mc.getFps());

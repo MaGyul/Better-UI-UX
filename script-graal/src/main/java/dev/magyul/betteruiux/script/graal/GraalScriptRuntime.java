@@ -66,7 +66,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                 function c(op) { return function () { return H({cmd: 'camera', world: w, viewer: viewerArg(sel), op: op, args: Array.prototype.slice.call(arguments)}); }; }
                 return Object.freeze({
                   setYaw: c('setYaw'), setPitch: c('setPitch'), setPosition: c('setPosition'), setZoom: c('setZoom'),
-                  setFov: c('setFov'), setProjection: c('setProjection'), get: c('get')
+                  setFov: c('setFov'), setProjection: c('setProjection'), setControls: c('setControls'), setWheelZoom: c('setWheelZoom'), get: c('get')
                 });
               }
               function targetId(other) { return other == null ? null : (typeof other === 'number' ? other : other.id); }
@@ -135,6 +135,12 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   setFillLight: function (x, y, z) { H({cmd: 'setFillLight', world: w, x: x == null ? null : x, y: y, z: z}); },
                   clearSun: function () { H({cmd: 'clearSun', world: w}); },
                   getSun: function () { return H({cmd: 'getSun', world: w}); },
+                  setRedstone: function (on) { H({cmd: 'setRedstone', world: w, on: on !== false}); },
+                  setBlockTicks: function (on) { H({cmd: 'setBlockTicks', world: w, on: on !== false}); },
+                  setRandomTickSpeed: function (speed) { H({cmd: 'setRandomTickSpeed', world: w, speed: speed}); },
+                  setSimulationSeed: function (seed) { H({cmd: 'setSimulationSeed', world: w, seed: seed}); },
+                  getPower: function (x, y, z) { return H({cmd: 'getPower', world: w, x: x, y: y, z: z}); },
+                  interact: function (x, y, z) { return H({cmd: 'interact', world: w, x: x, y: y, z: z}); },
                   setFluidFlow: function (on) { H({cmd: 'setFluidFlow', world: w, on: on !== false}); },
                   setMuted: function (muted) { H({cmd: 'setMuted', world: w, muted: muted !== false}); },
                   setBiome: function (biome) { H({cmd: 'setBiome', world: w, biome: biome == null ? null : String(biome)}); },
@@ -152,6 +158,8 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   getCamera: function (sel) { return camera(w, sel); },
                   project: function (x, y, z, sel) { return H({cmd: 'project', world: w, viewer: viewerArg(sel), x: x, y: y, z: z}); },
                   raycast: function (sx, sy, sel) { return H({cmd: 'raycast', world: w, viewer: viewerArg(sel), x: sx, y: sy}); },
+                  pick: function (sx, sy, planeY, sel) { return H({cmd: 'pick', world: w, viewer: viewerArg(sel), x: sx, y: sy, planeY: planeY == null ? 0 : planeY}); },
+                  ray: function (sx, sy, sel) { return H({cmd: 'ray', world: w, viewer: viewerArg(sel), x: sx, y: sy}); },
                   setViewArea: function (x1, y1, z1, x2, y2, z2) { H({cmd: 'setViewArea', world: w, x1: x1, y1: y1, z1: z1, x2: x2, y2: y2, z2: z2}); },
                   clearViewArea: function () { H({cmd: 'clearViewArea', world: w}); },
                   setTickRate: function (rate) { H({cmd: 'setTickRate', world: w, rate: rate}); }

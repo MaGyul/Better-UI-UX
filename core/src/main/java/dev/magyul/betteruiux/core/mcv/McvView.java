@@ -125,6 +125,18 @@ public final class McvView {
         return new double[] {c[0] + p0[0] - d[0] * far, c[1] + p0[1] - d[1] * far, c[2] + p0[2] - d[2] * far, d[0], d[1], d[2]};
     }
 
+    /**
+     * 화면의 (sx, sy)를 지나는 광선이 수평면 {@code y = planeY} 와 만나는 점 {x, y, z}. 광선이 평면과 나란하거나 평면이 카메라 뒤에 있으면 null.
+     * 엔티티를 바닥 위에서 끌 때처럼 "화면의 점 → 월드의 점" 이 필요할 때 쓴다.
+     */
+    public static double[] planePoint(McvWorld w, McvViewer v, double sx, double sy, double planeY) {
+        double[] r = ray(w, v, sx, sy);
+        if (r == null || Math.abs(r[4]) < 1e-9) return null;
+        double t = (planeY - r[1]) / r[4];
+        if (t < 0) return null;
+        return new double[] {r[0] + r[3] * t, planeY, r[2] + r[5] * t};
+    }
+
     /** 광선이 처음 맞힌 블록. {@code face} 는 광선이 들어온 면(up/down/north/south/east/west, 마인크래프트 방향). */
     public record Hit(int x, int y, int z, String face, McvBlock block, McvEntity entity, double t) {
         /** 블록을 맞혔다. */

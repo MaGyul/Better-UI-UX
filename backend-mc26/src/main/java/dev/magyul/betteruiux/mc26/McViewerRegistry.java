@@ -15,6 +15,9 @@ final class McViewerRegistry {
         void tick(int world, long tick);
 
         void call(String fn, java.util.Map<String, Object> event);
+
+        /** 자주 오는 신호(포인터 이동, 휠): 스크립트가 아직 앞의 것을 처리하지 못했으면 쌓지 않고 최신 것으로 바꾼다({@code sumKeys} 는 더해서 넘긴다). */
+        default void callLatest(String fn, java.util.Map<String, Object> event, String... sumKeys) { call(fn, event); }
     }
 
     private static final Map<UiDocument, Entry> HOSTS = new WeakHashMap<>();

@@ -31,6 +31,21 @@ final class McViewerCollision implements McvCollisionShapes {
         return cached;
     }
 
+    private final Map<McvBlock, Boolean> conductors = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 레드스톤 신호를 전달하는 블록인지: 바닐라의 값 그대로(유리·잎·레드스톤 블록 등은 아니다). */
+    @Override
+    public boolean conductor(McvBlock block) {
+        return conductors.computeIfAbsent(block, b -> {
+            BlockState state = McViewerPip.toState(b);
+            try {
+                return state != null && state.isRedstoneConductor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+            } catch (RuntimeException e) {
+                return false;
+            }
+        });
+    }
+
     private static double[][] compute(McvBlock block) {
         BlockState state = McViewerPip.toState(block);
         if (state == null) return NONE;                                       // 모르는 블록은 그리지 않으므로 막지도 않는다

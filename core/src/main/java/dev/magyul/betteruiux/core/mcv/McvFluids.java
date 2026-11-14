@@ -25,6 +25,7 @@ final class McvFluids {
     private static final int WATER = 1, LAVA = 2;
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
+    private static final String[] HOLDS_BACK = {"sign", "_door", "ladder", "sugar_cane", "banner", "portal"};
     private static final McvBlock[] WATER_LEVELS = levels("minecraft:water"), LAVA_LEVELS = levels("minecraft:lava");
     private static final McvBlock OBSIDIAN = new McvBlock("minecraft:obsidian", Map.of(), null);
     private static final McvBlock COBBLESTONE = new McvBlock("minecraft:cobblestone", Map.of(), null);
@@ -128,6 +129,7 @@ final class McvFluids {
         McvBlock b = world.getBlock(x, y, z);
         if (b.isAir()) return true;
         if (isFluid(b) || waterlogged(b) || b.nbt() != null) return false;
+        for (String s : HOLDS_BACK) if (b.id().contains(s)) return false;   // 충돌 상자는 없어도 바닐라에서 유체를 막는 블록
         McvCollisionShapes shapes = world.collisionShapes();
         return shapes != null && shapes.boxes(b).length == 0;
     }

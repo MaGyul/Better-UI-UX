@@ -103,6 +103,43 @@ class ScriptHostThreadingTest {
     }
 
     @Test
+    void callLatestKeepsOnlyTheNewestEventWhileBusyAndSumsMovement() throws Exception {
+        UiDocument d = UiDocument.parse("<screen/>", new FixedMetrics());
+        CountDownLatch inside = new CountDownLatch(1), release = new CountDownLatch(1);
+        List<String> seen = new ArrayList<>();
+        ScriptRuntime rt = new ScriptRuntime() {
+            @Override public void load(String n, String s) { }
+
+            @Override public String call(String m) throws ScriptException {
+                synchronized (seen) { seen.add(m); }
+                inside.countDown();
+                try {
+                    release.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    throw new ScriptException("interrupted");
+                }
+                return "[]";
+            }
+
+            @Override public void close() { }
+        };
+        ScriptHost host = new ScriptHost(d, rt, CommandPolicy.denyAll(), null);
+        host.setThreading(scriptThread, mainQueue::add);
+        host.callLatest("onPointerMove", java.util.Map.of("clientX", 1, "movementX", 1.0), "movementX");
+        assertTrue(inside.await(5, TimeUnit.SECONDS));
+        for (int x = 2; x <= 6; x++) host.callLatest("onPointerMove", java.util.Map.of("clientX", x, "movementX", 1.0), "movementX");   // 처리 중에 다섯 번 더
+        host.callFunction("onPointerUp", java.util.Map.of("clientX", 6));                 // 합치지 않는 이벤트는 순서대로 다 간다
+        release.countDown();
+        awaitScript();
+        synchronized (seen) {
+            assertEquals(3, seen.size(), "이동 2번(처음 + 합쳐진 마지막) + 뗌 1번: " + seen);
+            assertTrue(seen.get(0).contains("\"clientX\":1"), seen.toString());
+            assertTrue(seen.get(1).contains("\"clientX\":6") && seen.get(1).contains("\"movementX\":5"), "가장 최근 위치와 이동량의 합: " + seen.get(1));
+            assertTrue(seen.get(2).contains("onPointerUp"), seen.toString());
+        }
+    }
+
+    @Test
     void closeStopsFurtherCallsWithoutBlocking() throws Exception {
         UiDocument d = UiDocument.parse("<screen/>", new FixedMetrics());
         List<String> seen = new ArrayList<>();
