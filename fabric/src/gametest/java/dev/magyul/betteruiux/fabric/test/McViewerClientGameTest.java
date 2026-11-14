@@ -390,17 +390,20 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             for (String[] v : new String[][] {{"gt_mcv39", "  m.setLimb('rightArm', 0, 0, 90);\n  m.setLimb('leftArm', 0, 0, -90);\n  m.setLimb('head', -35, 0, 0);\n"
                     + "  m.setLimb('rightLeg', -40, 0, 0);\n"}, {"gt_mcv39b", ""}}) {
                 Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
-                        + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"2\"><label id=\"q\" text=\"q\"/><label id=\"mp\" text=\"mp\"/></column>"
+                        + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"2\"><label id=\"q\" text=\"q\"/><label id=\"mp\" text=\"mp\"/><label id=\"cs\" text=\"cs\"/></column>"
                         + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
                 Files.writeString(base.resolve("ui/" + v[0] + ".uijs"), "var w, m, cart, cow, item;\nfunction onInit() {\n"
                         + "  w = mcv.createWorld(9, 3, 5);\n  w.fill(0, 0, 0, 8, 0, 4, 'white_concrete');\n"
                         + "  m = w.spawnEntity(1.5, 1, 1.5, 'mannequin');\n  m.setRotation(200, 0);\n" + v[1]
                         + "  m.setEquipment('chest', 'leather_chestplate', {enchanted: true, color: 0xFF3366});\n"
-                        + "  w.fill(1, 1, 3, 7, 1, 3, 'rail[shape=east_west]');\n  cart = w.spawnEntity(1.5, 1, 3.5, 'minecart');\n  cart.setVelocity(0.2, 0, 0);\n"
+                        + "  w.fill(1, 1, 3, 7, 1, 3, 'rail');\n  cart = w.spawnEntity(1.5, 1, 3.5, 'minecart');\n  cart.setVelocity(0.2, 0, 0);\n"   // 모양을 안 준 레일(자동)
+                        + "  var rider = w.spawnEntity(8.5, 1, 4.5, 'mannequin');\n  rider.ride(cart);\n"
+                        + "  w.setBlock(4, 1, 0, 'rail');\n  w.setBlock(5, 1, 0, 'white_concrete');\n  w.setBlock(5, 2, 0, 'rail');\n  w.spawnEntity(4.5, 1, 0.5, 'minecart');\n"   // 오르막에 선 수레
                         + "  cow = w.spawnEntity(5.5, 1, 1.5, 'cow');\n  item = w.dropItem(3.5, 2, 1.5, 'diamond', 1);\n"
                         + "  w.on('tick', function (e) {\n    if (e.tick % 8 == 0) cow.hurt();\n    var p = w.project(1.5, 2, 1.5);\n"
                         + "    if (p) ui.setText('#mp', Math.round(p.x) + ',' + Math.round(p.y));\n"
-                        + "    ui.setText('#q', Math.round(cart.x) + ' ' + typeof m.setLimb + ' ' + typeof cow.setLimb + ' ' + item.y);\n  });\n}\n");
+                        + "    ui.setText('#q', Math.round(cart.x) + ' ' + typeof m.setLimb + ' ' + typeof cow.setLimb + ' ' + item.y);\n"
+                        + "    ui.setText('#cs', cart.yaw + ' ' + w.getBlock(3, 1, 3).block + ' ' + w.getBlock(4, 1, 0).block + ' ' + Math.round(rider.x));\n  });\n}\n");
             }
             // 따라가기: 늑대가 멀리 있는 소에게 걸어가 가까이 선다. 틱마다 블록 바꾸기(증분 메시): 그려진 뒤에 빨간 블록을 놓고 돌 하나를 뺀다.
             Files.writeString(base.resolve("ui/gt_mcv34.uiml"), "<screen><script src=\"gt_mcv34.uijs\"/>"
@@ -412,6 +415,15 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                     + "function onTick() {\n  n++;\n  var dx = wolf.x - cow.x, dz = wolf.z - cow.z;\n"
                     + "  ui.setText('#d', (Math.sqrt(dx * dx + dz * dz) <= 2.6 ? 'near' : 'far'));\n"
                     + "  if (n == 30) { w.fill(5, 1, 5, 6, 1, 6, 'red_concrete'); w.setBlock(0, 0, 11, 'air'); ui.setText('#m', 'placed'); }\n}\n");
+            // 성능 측정용 지형: 96x96 칸, 높이가 물결치는 언덕(기둥 9216개). (a) 정사영, (b) 원근.
+            for (String[] v : new String[][] {{"gt_mcv40a", ""}, {"gt_mcv40b", "  w.getCamera().setProjection('perspective');\n"}}) {
+                Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
+                        + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
+                Files.writeString(base.resolve("ui/" + v[0] + ".uijs"), "function onInit() {\n  var w = mcv.createWorld(96, 12, 96);\n"
+                        + "  for (var x = 0; x < 96; x++) for (var z = 0; z < 96; z++) {\n"
+                        + "    var h = Math.floor(4 + 2.5 * Math.sin(x * 0.3) + 2.5 * Math.cos(z * 0.25));\n"
+                        + "    w.fill(x, 0, z, x, h - 1, z, 'stone');\n    w.setBlock(x, h, z, 'grass_block');\n  }\n" + v[1] + "}\n");
+            }
             // 면 컬링·메시 캐시: 속이 꽉 찬 큰 덩어리(32x16x32 = 16384칸, 겉면만 보인다) 위에 빨간 블록 하나.
             Files.writeString(base.resolve("ui/gt_mcv32.uiml"), "<screen><script src=\"gt_mcv32.uijs\"/>"
                     + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
@@ -962,6 +974,10 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             System.out.println("[mc-viewer test] limbs [" + limbText + "] dyed-armor pixels=" + limbPixels);
             check(limbText.equals("8 function object 1"), "수레가 레일 끝 칸(중심 x=7.5)에 서고, setLimb 은 마네킹에만 있고, 아이템은 바닥에: " + limbText);
             check(limbPixels > 40, "염색한 가죽 갑옷이 그려져야 한다(분홍 픽셀 " + limbPixels + ")");
+            // 수레: 동서 레일 위에서 yaw 0(레일과 나란히), 모양을 안 준 레일은 자동으로 이어지고(동서, 오르막), 탄 마네킹이 수레와 함께 끝까지 갔다.
+            String cartText = text(ctx, "#cs");
+            System.out.println("[mc-viewer test] cart [" + cartText + "]");
+            check(cartText.equals("0 minecraft:rail[shape=east_west] minecraft:rail[shape=ascending_east] 8"), "수레 방향·자동 레일·타기: " + cartText);
             // 관절 각도: 같은 장면에서 setLimb 만 뺀 것과 마네킹 둘레(가로세로 60)를 비교한다. 팔을 옆으로 벌리고 다리를 든 만큼 달라져야 한다.
             String[] mannequinAt = text(ctx, "#mp").split(",");
             BufferedImage noLimbs = openAndShoot(ctx, "gt_mcv39b", "mc-viewer-mannequin-nolimbs", 100);
@@ -985,6 +1001,18 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             System.out.println("[mc-viewer test] big solid world red=" + bigRed + " fps=" + bigFps);
             check(bigRed > 150, "큰 덩어리 위의 빨간 블록이 보여야 한다(" + bigRed + ")");
             check(bigFps >= 20, "속이 찬 16384칸 월드에서 프레임이 유지되어야 한다(fps " + bigFps + ")");
+            // 성능 측정(참고용 기록): 프레임 상한과 수직 동기를 풀고, 울퉁불퉁한 96x96 지형(보이는 블록 약 2만 개)을 정사영·원근으로 그릴 때의 fps.
+            ctx.runOnClient(mc -> {
+                mc.options.framerateLimit().set(net.minecraft.client.Options.UNLIMITED_FRAMERATE_CUTOFF);
+                mc.options.enableVsync().set(false);
+            });
+            for (String id : new String[] {"gt_mcv32", "gt_mcv40a", "gt_mcv40b"}) {
+                ctx.runOnClient(mc -> UiOpener.open(id, base, false));
+                ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen scr && scr.uiId().equals(id));
+                inp.setCursorPos(7, 7 + id.length());
+                ctx.waitTicks(100);
+                System.out.println("[PERF] mc-viewer " + id + " uncapped fps = " + ctx.computeOnClient(mc -> mc.getFps()));
+            }
 
             // 기본 제공 데모(mc-viewer.uiml/.uijs)가 경고 없이 열리고 그려진다.
             ctx.runOnClient(mc -> UiOpener.open("mc-viewer", base, false));

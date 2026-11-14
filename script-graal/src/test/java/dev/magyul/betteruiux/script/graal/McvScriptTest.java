@@ -521,6 +521,42 @@ class McvScriptTest {
     }
 
     @Test
+    void ridingHealthArrowsAndAutoRailsAreExposedToScripts() throws Exception {
+        rt.load("t.uijs", """
+                var w, cart, rider, cow;
+                function go() {
+                  w = mcv.createWorld(12, 4, 6);
+                  w.fill(0, 0, 0, 11, 0, 5, 'stone');
+                  w.fill(1, 1, 3, 9, 1, 3, 'rail');
+                  ui.log('shape:' + w.getBlock(4, 1, 3).block);
+                  cart = w.spawnEntity(1.5, 1, 3.5, 'minecart');
+                  rider = w.spawnEntity(5.5, 1, 1.5, 'mannequin');
+                  rider.ride(cart);
+                  cart.setVelocity(0.3, 0, 0);
+                  cow = w.spawnEntity(8.5, 1, 1.5, 'cow');
+                  cow.health = 3;
+                  cow.hurt(null, 2);
+                  var arrow = w.shootArrow(2.5, 1.8, 1.5, 1, 0);
+                  ui.log('riding:' + rider.riding + ' health:' + cow.health + ' dead:' + cow.dead + ' arrow:' + arrow.type);
+                }
+                function after() {
+                  ui.log('rider:' + (Math.abs(rider.x - cart.x) < 0.5) + ' cartYaw:' + cart.yaw + ' cowDead:' + cow.dead);
+                  rider.dismount();
+                  ui.log('off:' + rider.riding);
+                }
+                """);
+        String out = call("go");
+        assertTrue(out.contains("shape:minecraft:rail[shape=east_west]"), out);
+        assertTrue(out.contains("riding:true health:1 dead:false arrow:minecraft:arrow"), out);
+        var w = host.world(1);
+        w.advance(0, 100);
+        for (int i = 1; i <= 12; i++) w.advance(i * 50_000_000L, 100);
+        out = call("after");
+        assertTrue(out.contains("rider:true cartYaw:0 cowDead:true"), "탄 마네킹이 수레를 따라가고, 수레는 레일과 나란하고, 화살에 맞은 소는 죽는다: " + out);
+        assertTrue(out.contains("off:false"), out);
+    }
+
+    @Test
     void tickMessageCallsOnTick() throws Exception {
         rt.load("t.uijs", "function onTick(n, w) { ui.log('tick ' + n + ' world ' + w); }");
         assertTrue(rt.call("{\"type\":\"tick\",\"tick\":7,\"world\":2}").contains("tick 7 world 2"));

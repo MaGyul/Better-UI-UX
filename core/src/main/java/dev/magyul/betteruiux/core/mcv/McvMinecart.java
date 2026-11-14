@@ -12,7 +12,7 @@ package dev.magyul.betteruiux.core.mcv;
  *   <li>다음 칸에 이어지는 레일이 없으면 그 칸의 끝에서 멈춘다(탈선해서 굴러가지 않는다).</li>
  * </ul>
  *
- * 레일의 모양은 스크립트가 블록 상태로 준다(이웃에 맞춰 자동으로 굽지 않는다). 수레에 타는 것, 화로·상자 수레의 고유 동작은 없다.
+ * 레일의 모양은 블록 상태로 줄 수도 있고, {@code shape} 을 생략하면 이웃 레일에 맞춰 정해진다({@link #autoShape}). 화로·상자 수레의 고유 동작은 없다.
  */
 final class McvMinecart {
     static final double MAX_SPEED = 0.4, BOOST = 0.04, FRICTION = 0.997, SLOPE = 0.0078;
@@ -82,9 +82,21 @@ final class McvMinecart {
         if (wantX != 0 || wantZ != 0) {                                // 스크립트가 민다: 레일이 뻗은 두 방향 중 가까운 쪽으로
             int[][] ends = ends(rail);
             double a = DX[ends[0][0]] * wantX + DZ[ends[0][0]] * wantZ, b = DX[ends[1][0]] * wantX + DZ[ends[1][0]] * wantZ;
-            if (!s.hasNext || s.t == 0) s.heading = a >= b ? ends[0][0] : ends[1][0];
+            if (!s.hasNext || s.t == 0) {
+                s.heading = a >= b ? ends[0][0] : ends[1][0];
+                s.hasNext = false;
+            } else if (DX[s.heading] * wantX + DZ[s.heading] * wantZ < 0) {   // 칸 사이를 달리는 중에 반대로 밀었다: 온 칸 쪽으로 되돌아간다
+                int tx = s.cx, ty = s.cy, tz = s.cz;
+                s.cx = s.nx;
+                s.cy = s.ny;
+                s.cz = s.nz;
+                s.nx = tx;
+                s.ny = ty;
+                s.nz = tz;
+                s.t = 1 - s.t;
+                s.heading ^= 1;
+            }
             s.speed = Math.min(MAX_SPEED, Math.hypot(wantX, wantZ));
-            if (s.t == 0) s.hasNext = false;
         }
         boolean powered = rail.id().endsWith("powered_rail");
         if (powered) {
@@ -126,20 +138,49 @@ final class McvMinecart {
                 s.hasNext = false;
             }
         }
-        double fx = s.cx + 0.5, fy = height(w, s.cx, s.cy, s.cz), fz = s.cz + 0.5;
+        double fx = s.cx + 0.5, fy = height(w, s.cx, s.cy, s.cz), fz = s.cz + 0.5, rise = 0;
         if (s.hasNext) {
+            rise = height(w, s.nx, s.ny, s.nz) - fy;
             fx += (s.nx - s.cx) * s.t;
             fz += (s.nz - s.cz) * s.t;
-            fy += (height(w, s.nx, s.ny, s.nz) - fy) * s.t;
+            fy += rise * s.t;
+        } else if (shape(rail).startsWith("ascending_")) {
+            rise = ends(rail)[0][0] == s.heading ? 1 : -1;              // 오르막 칸에 서 있을 때도 경사(45도)만큼 기울어 있다
         }
+        // 수레 모델은 길이 방향이 x 축이다: 바닐라는 수레의 yaw 를 atan2(dz, dx) 로 둔다(동 0, 남 90, 서 180, 북 −90).
+        // 보통 엔티티의 yaw(남 0, 서 90 ...)를 그대로 쓰면 수레가 레일에 가로로 놓인다.
         float yaw = switch (s.heading) {
-            case 0 -> 180f;
-            case 1 -> 0f;
-            case 2 -> 90f;
-            default -> -90f;
+            case 0 -> -90f;
+            case 1 -> 90f;
+            case 2 -> 180f;
+            default -> 0f;
         };
-        e.rideTo(fx, fy, fz, yaw);
+        e.rideTo(fx, fy, fz, yaw, (float) Math.toDegrees(Math.atan(rise)));
         return true;
+    }
+
+    // ---- 레일의 자동 모양 ----
+
+    /**
+     * 모양({@code shape})을 주지 않은 레일이 가져야 할 모양: 이웃 레일(같은 높이, 한 칸 위, 한 칸 아래)이 있는 방향으로 이어지게 한다.
+     * 맞은편 둘이면 곧게, 직각 둘이면 굽게(동력·감지 레일은 굽지 않는다), 한 칸 위의 레일로 이어지면 오르막. 이웃이 없으면 남북.
+     */
+    static String autoShape(McvWorld w, int x, int y, int z, McvBlock rail) {
+        boolean[] at = new boolean[4], up = new boolean[4];
+        for (int d = 0; d < 4; d++) {
+            int nx = x + DX[d], nz = z + DZ[d];
+            up[d] = isRail(w.getBlock(nx, y + 1, nz));
+            at[d] = up[d] || isRail(w.getBlock(nx, y, nz)) || isRail(w.getBlock(nx, y - 1, nz));
+        }
+        boolean curves = rail.id().equals("minecraft:rail");
+        boolean ns = at[0] || at[1], ew = at[2] || at[3];
+        if (curves && ns && ew && !(at[0] && at[1]) && !(at[2] && at[3])) {      // 직각으로 두 방향: 굽은 레일
+            return NAMES[at[0] ? 0 : 1] + "_" + NAMES[at[3] ? 3 : 2];
+        }
+        int countX = (at[2] ? 1 : 0) + (at[3] ? 1 : 0), countZ = (at[0] ? 1 : 0) + (at[1] ? 1 : 0);
+        boolean alongX = countX > 0 && countX >= countZ;               // 양쪽 축에 다 이웃이 있으면 이웃이 많은 축으로(같으면 동서)
+        if (alongX) return up[3] ? "ascending_east" : up[2] ? "ascending_west" : "east_west";
+        return up[0] ? "ascending_north" : up[1] ? "ascending_south" : "north_south";
     }
 
     /** 수레가 그 레일 칸의 중심에 있을 때의 높이(오르막 레일은 칸의 가운데가 반 칸 높다). */
