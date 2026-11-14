@@ -69,6 +69,11 @@ public final class McvEntity {
     /** 스크립트가 요청한 NBT 병합(SNBT 글자)을 하나 꺼낸다(백엔드가 렌더 스레드에서 적용). 없으면 null. */
     public String pollPendingNbt() { return pendingNbt.poll(); }
 
+    /** 밀려 있는 요청이 많으면 버린다(시뮬레이션이 넣는 요청: 스크립트 오류로 만들지 않는다). */
+    void queueNbtQuietly(String snbt) {
+        if (pendingNbt.size() < MAX_PENDING_NBT) pendingNbt.add(snbt);
+    }
+
     void queueNbt(String snbt) {
         if (pendingNbt.size() >= MAX_PENDING_NBT) throw new IllegalArgumentException("NBT 요청이 너무 많이 밀렸습니다(" + MAX_PENDING_NBT + ")");
         pendingNbt.add(snbt);
@@ -91,17 +96,41 @@ public final class McvEntity {
     private McvMinecart.State cart;                                  // 광산 수레의 레일 위 상태(수레가 아니면 null)
 
     /** 레일을 따라 옮긴다(직전 틱 값은 그대로 두어 그리기가 보간한다). */
-    synchronized void rideTo(double nx, double ny, double nz, float nyaw) {
+    synchronized void rideTo(double nx, double ny, double nz, float nyaw, float npitch) {
         x = nx;
         y = ny;
         z = nz;
         yaw = nyaw;
+        pitch = npitch;
         onGround = true;
         fallSpeed = 0;
     }
 
     /** 수레가 레일 위에서 달리는 속도(블록/틱). 수레가 아니거나 레일 밖이면 0. */
     public synchronized double railSpeed() { return cart == null || cart.heading < 0 ? 0 : cart.speed; }
+
+    // 탈것
+    private volatile int vehicleId;                                  // 타고 있는 엔티티(0 = 안 탔다)
+
+    void setVehicle(int id) { this.vehicleId = id; }
+
+    /** 탈것에 타고 있는지(백엔드가 플레이어 모양을 앉은 자세로 그린다). */
+    public boolean riding() { return vehicleId != 0; }
+
+    // 죽음
+    private volatile long deathTick = -1;
+
+    void die(long tick) {
+        if (deathTick < 0) deathTick = tick;
+        path = null;
+        followId = 0;
+    }
+
+    /** 죽은 뒤 지난 틱 수(살아 있으면 -1). 백엔드가 쓰러지는 모습으로 그린다. */
+    public long deadFor(long tick) { return deathTick < 0 ? -1 : tick - deathTick; }
+
+    // 투사체(화살): 날아가다 무언가에 닿으면 멈춘다
+    int shooterId;
 
     // 피격(빨갛게 번쩍임)
     private volatile long hurtUntil = -1;
@@ -237,7 +266,7 @@ public final class McvEntity {
 
     /** 다른 엔티티와 서로 밀리는 몸인지(물리가 켜져 있고 {@code pushable} 을 끄지 않았다). */
     boolean solidBody() {
-        return physicsActive() && !Boolean.FALSE.equals(fields.get("pushable"));
+        return deathTick < 0 && vehicleId == 0 && physicsActive() && !Boolean.FALSE.equals(fields.get("pushable"));
     }
 
     private boolean physicsActive() {
@@ -340,6 +369,25 @@ public final class McvEntity {
         prevYaw = yaw;
         prevPitch = pitch;
         prevHeadYaw = headYaw;
+        if (deathTick >= 0) {                                          // 죽었다: 쓰러지는 동안 움직이지 않는다
+            stepSpeed = 0;
+            return;
+        }
+        if (vehicleId != 0) {                                          // 탈것에 탔다: 탈것을 따라간다
+            McvEntity vehicle = world.entityOrNull(vehicleId);
+            if (vehicle == null || vehicle.deathTick >= 0) {
+                vehicleId = 0;
+            } else {
+                x = vehicle.x();
+                y = vehicle.y() + (McvMinecart.isCart(vehicle) ? 0.1 : vehicle.bodyHeight() * 0.75);
+                z = vehicle.z();
+                yaw = McvMinecart.isCart(vehicle) ? vehicle.yaw() - 90f : vehicle.yaw();   // 수레의 yaw 는 기준이 90도 다르다
+                stepSpeed = 0;
+                onGround = true;
+                fallSpeed = 0;
+                return;
+            }
+        }
         if (McvMinecart.isCart(this)) {                                // 광산 수레: 레일 위에 있으면 레일을 따라간다
             if (cart == null) cart = new McvMinecart.State();
             double wantX = vx, wantZ = vz;
@@ -385,6 +433,7 @@ public final class McvEntity {
             fallSpeed = 0;
             driftX = driftZ = 0;
         }
+        if (Boolean.TRUE.equals(fields.get("projectile"))) world.projectileStep(this, Math.hypot(x - prevX, z - prevZ));
         double ax = x - prevX, az = z - prevZ;                          // 실제로 움직인 만큼(막히면 줄어든다)
         double flat = Math.sqrt(ax * ax + az * az);
         stepSpeed = (float) flat;
@@ -451,6 +500,8 @@ public final class McvEntity {
             case "moving" -> moving();
             case "onGround" -> onGround();
             case "inFluid" -> inFluid();
+            case "riding" -> riding();
+            case "dead" -> deathTick >= 0;
             case "railSpeed" -> railSpeed();
             case "onLadder" -> onLadder();
             case "navigating" -> navigating();

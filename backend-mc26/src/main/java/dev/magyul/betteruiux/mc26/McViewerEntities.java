@@ -101,9 +101,12 @@ final class McViewerEntities {
                 poseMannequin(avatar, le, mannequin, w);
                 poseLimbs(avatar, e, mannequin, dispatcher);
             }
-            if (state instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState living && me.hurting(w.tickCount())) {
-                living.hasRedOverlay = true;                            // 맞았다: 잠깐 빨갛게
+            if (state instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState living) {
+                long dead = me.deadFor(w.tickCount());
+                if (dead >= 0) living.deathTime = dead + w.partialTick();   // 쓰러지는 모습(바닐라의 죽는 애니메이션)
+                if (dead >= 0 || me.hurting(w.tickCount())) living.hasRedOverlay = true;   // 맞았다: 잠깐 빨갛게
             }
+            if (me.riding() && state instanceof net.minecraft.client.renderer.entity.state.HumanoidRenderState humanoid) humanoid.isPassenger = true;   // 탄 자세
             // 블록 그림자 안에 선 엔티티는 어둡게(조명 값을 낮춘다). 몸 가운데 높이에서 본다
             state.lightCoords = shade != null && shade.shaded(rx, ry + e.getBbHeight() * 0.5, rz) ? SHADED_LIGHT : LightCoordsUtil.FULL_BRIGHT;
             showNameTag(e, state);
@@ -145,11 +148,41 @@ final class McViewerEntities {
                     modelField.setAccessible(true);
                 }
                 modelField.set(avatar, model);
+                swapArmorModels(avatar, slim);
             }
             McViewerPosablePlayerModel.pose(s, angles);
         } catch (ReflectiveOperationException | RuntimeException ex) {
             modelSwapFailed = true;                                     // 다시 시도하지 않는다(관절 각도만 무시되고 나머지는 그대로 그려진다)
             warnOnce("마네킹의 관절 각도를 적용하지 못했습니다: " + ex);
+        }
+    }
+
+    private static java.lang.reflect.Field layersField, armorModelsField, babyArmorModelsField;
+
+    /**
+     * 갑옷 레이어의 모델도 각도를 덮어쓸 수 있는 것으로 바꾼다(갑옷은 자기 모델을 같은 렌더 상태로 따로 계산하므로, 안 바꾸면 갑옷만 제자리에 남는다).
+     * 실패해도 몸의 관절 각도는 그대로 동작하므로 경고만 남긴다.
+     */
+    private void swapArmorModels(net.minecraft.client.renderer.entity.player.AvatarRenderer<?> avatar, boolean slim) {
+        try {
+            if (layersField == null) {
+                layersField = net.minecraft.client.renderer.entity.LivingEntityRenderer.class.getDeclaredField("layers");
+                layersField.setAccessible(true);
+                armorModelsField = net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer.class.getDeclaredField("modelSet");
+                armorModelsField.setAccessible(true);
+                babyArmorModelsField = net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer.class.getDeclaredField("babyModelSet");
+                babyArmorModelsField.setAccessible(true);
+            }
+            var layer = slim ? net.minecraft.client.model.geom.ModelLayers.PLAYER_SLIM_ARMOR : net.minecraft.client.model.geom.ModelLayers.PLAYER_ARMOR;
+            for (Object l : (java.util.List<?>) layersField.get(avatar)) {
+                if (!(l instanceof net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer<?, ?, ?>)) continue;
+                var models = net.minecraft.client.renderer.entity.ArmorModelSet.bake(layer, Minecraft.getInstance().getEntityModels(),
+                        part -> new McViewerPosablePlayerModel(part, slim));
+                armorModelsField.set(l, models);
+                babyArmorModelsField.set(l, models);
+            }
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            warnOnce("마네킹의 갑옷이 관절 각도를 따라가게 하지 못했습니다(몸만 움직인다): " + ex);
         }
     }
 

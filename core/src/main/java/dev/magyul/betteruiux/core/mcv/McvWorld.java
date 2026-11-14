@@ -138,6 +138,10 @@ public final class McvWorld {
             aiSearches = 0;
             for (McvEntity e : entities.values()) e.tick(this);          // 이동 모션·물리·AI
             pushApart();
+            for (McvEntity e : entities.values()) {                      // 쓰러진 뒤 1초가 지난 엔티티는 사라진다
+                if (e.deadFor(tickCount) >= DEATH_TICKS) entities.remove(e.id());
+            }
+            if (tickCount % 20 == 0) mergeItems();
         }
         return n;
     }
@@ -234,6 +238,13 @@ public final class McvWorld {
                     + " (크기 " + sizeX + "x" + sizeY + "x" + sizeZ + ")");
         }
         long k = key(x, y, z);
+        boolean rail = McvMinecart.isRail(block);
+        if (rail && !block.state().containsKey("shape")) {             // 모양을 안 준 레일: 이웃에 맞춰 정하고, 이웃이 바뀌면 다시 정한다
+            autoRails.add(k);
+            block = block.with("shape", McvMinecart.autoShape(this, x, y, z, block));
+        } else if (!reshaping) {
+            autoRails.remove(k);
+        }
         if (block.isAir()) {
             if (blocks.remove(k) == null) return;
         } else {
@@ -247,6 +258,33 @@ public final class McvWorld {
         containers.blockChanged(x, y, z);
         if (redstone) redstoneSim.blockChanged(x, y, z);
         if (blockTicks) blockTickSim.blockChanged(x, y, z);
+        if (!reshaping && !autoRails.isEmpty()) reshapeRails(x, y, z);
+    }
+
+    private final java.util.Set<Long> autoRails = ConcurrentHashMap.newKeySet();   // 모양을 자동으로 정하는 레일 칸
+    private boolean reshaping;
+
+    /** (x,y,z) 의 블록이 바뀌었다: 옆(같은 높이와 위아래 한 칸)의 자동 모양 레일을 다시 맞춘다. */
+    private void reshapeRails(int x, int y, int z) {
+        reshaping = true;
+        try {
+            int[][] sides = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+            for (int[] s : sides) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    int nx = x + s[0], ny = y + dy, nz = z + s[1];
+                    if (!inBounds(nx, ny, nz) || !autoRails.contains(key(nx, ny, nz))) continue;
+                    McvBlock n = getBlock(nx, ny, nz);
+                    if (!McvMinecart.isRail(n)) {
+                        autoRails.remove(key(nx, ny, nz));
+                        continue;
+                    }
+                    String shape = McvMinecart.autoShape(this, nx, ny, nz, n);
+                    if (!shape.equals(n.state().get("shape"))) setBlock(nx, ny, nz, n.with("shape", shape));
+                }
+            }
+        } finally {
+            reshaping = false;
+        }
     }
 
     // ---- 블록 이동 애니메이션(떨어지는 블록, 피스톤이 미는 블록) ----
@@ -630,9 +668,26 @@ public final class McvWorld {
     }
 
     /** 엔티티를 때린 것처럼: 10틱 동안 빨갛게 번쩍이고, {@code source} 엔티티가 있으면 그 반대쪽으로 밀려난다(물리를 켠 엔티티만 밀린다). */
-    public void hurtEntity(int id, int source) {
+    public void hurtEntity(int id, int source) { hurtEntity(id, source, 1); }
+
+    public static final int DEATH_TICKS = 20;
+
+    /**
+     * 때린다. 엔티티에 {@code health} 필드(숫자)를 줬다면 {@code damage} 만큼 줄고, 0 이하가 되면 죽는다(쓰러져서 1초 뒤 사라진다).
+     * {@code health} 를 주지 않은 엔티티는 번쩍이고 밀려나기만 한다.
+     */
+    public void hurtEntity(int id, int source, double damage) {
         McvEntity e = entity(id);
+        if (e.deadFor(tickCount) >= 0) return;
         e.hurtUntil(tickCount + 10);
+        if (e.getField("health") instanceof Number health && damage > 0) {
+            double left = health.doubleValue() - damage;
+            e.setField("health", Math.max(0, left));
+            if (left <= 0) {
+                e.die(tickCount);
+                return;
+            }
+        }
         McvEntity from = source > 0 ? entities.get(source) : null;
         if (from == null || !e.solidBody()) return;
         double dx = e.x() - from.x(), dz = e.z() - from.z(), d = Math.max(1e-6, Math.hypot(dx, dz));
@@ -652,6 +707,79 @@ public final class McvWorld {
         if (!McvMannequin.TYPE.equals(entity(target).type())) throw new IllegalArgumentException("먹이를 드는 쪽은 마네킹이어야 합니다");
         entityFollow(follower, target, blocksPerSecond, distance, false);
         entity(follower).temptItem = id;
+    }
+
+    /** {@code rider} 를 {@code vehicle} 에 태운다(탈것을 따라다니고, 플레이어 모양은 앉은 자세가 된다). {@code vehicle} 이 0 이하면 내린다. */
+    public void rideEntity(int rider, int vehicle) {
+        McvEntity e = entity(rider);
+        if (vehicle <= 0) {
+            e.setVehicle(0);
+            return;
+        }
+        if (vehicle == rider) throw new IllegalArgumentException("자기 자신에는 탈 수 없습니다");
+        entity(vehicle);
+        e.stopMoving();
+        e.setVehicle(vehicle);
+    }
+
+    /** 화살을 쏜다: (dx, dz) 방향으로 틱당 {@code speed} 블록, 포물선으로 날아가 땅이나 벽에 박히고, 엔티티에 맞으면 때리고 사라진다. */
+    public McvEntity shootArrow(double x, double y, double z, double dx, double dz, double speed, int shooter) {
+        double len = Math.hypot(dx, dz);
+        if (len < 1e-9 || !(speed > 0) || speed > McvEntity.MAX_VELOCITY) throw new IllegalArgumentException("화살의 방향·속도가 올바르지 않습니다");
+        McvEntity e = spawnEntity(x, y, z, "minecraft:arrow");
+        e.setField("physics", true);
+        e.setField("pushable", false);
+        e.setField("projectile", true);
+        e.shooterId = shooter;
+        e.setVelocity(dx / len * speed, 0, dz / len * speed);
+        e.setRotation((float) Math.toDegrees(Math.atan2(-dx, dz)), 0);
+        e.launch(0.12);
+        return e;
+    }
+
+    /** 투사체의 한 틱: 엔티티에 맞았는지, 막혔는지(땅·벽) 본다. */
+    void projectileStep(McvEntity p, double moved) {
+        for (McvEntity o : entities.values()) {
+            if (o == p || o.id() == p.shooterId || o.deadFor(tickCount) >= 0 || Boolean.TRUE.equals(o.getField("projectile"))
+                    || o.type().equals("minecraft:item")) continue;
+            double half = o.bodyWidth() / 2 + 0.1;
+            if (Math.abs(o.x() - p.x()) <= half && Math.abs(o.z() - p.z()) <= half && p.y() >= o.y() - 0.1 && p.y() <= o.y() + o.bodyHeight() + 0.1) {
+                hurtEntity(o.id(), p.id(), 2);
+                entities.remove(p.id());
+                return;
+            }
+        }
+        if (moved < 0.02 || p.onGround()) {                             // 박혔다: 그 자리에 남는다
+            p.stopMoving();
+            p.setField("projectile", null);
+            p.setField("physics", null);
+        }
+    }
+
+    /** 가까이(0.75블록) 떨어져 있는 같은 아이템을 한 묶음으로 합친다. */
+    private void mergeItems() {
+        List<McvEntity> items = null;
+        for (McvEntity e : entities.values()) {
+            if (!e.type().equals("minecraft:item") || !(e.getField("item") instanceof String)) continue;
+            if (items == null) items = new ArrayList<>();
+            items.add(e);
+        }
+        if (items == null || items.size() < 2 || items.size() > 256) return;
+        items.sort(java.util.Comparator.comparingInt(McvEntity::id));
+        for (int i = 0; i < items.size(); i++) {
+            McvEntity a = items.get(i);
+            if (!entities.containsKey(a.id())) continue;
+            for (int j = i + 1; j < items.size(); j++) {
+                McvEntity b = items.get(j);
+                if (!entities.containsKey(b.id()) || !a.getField("item").equals(b.getField("item"))) continue;
+                if (Math.abs(a.x() - b.x()) > 0.75 || Math.abs(a.y() - b.y()) > 0.75 || Math.abs(a.z() - b.z()) > 0.75) continue;
+                int ca = a.getField("count") instanceof Number n ? n.intValue() : 1, cb = b.getField("count") instanceof Number n ? n.intValue() : 1;
+                if (ca + cb > McvContainers.MAX_STACK) continue;
+                a.setField("count", ca + cb);
+                a.queueNbtQuietly("{Item:{id:\"" + a.getField("item") + "\",count:" + (ca + cb) + "}}");
+                entities.remove(b.id());
+            }
+        }
     }
 
     /** 아이템을 떨어뜨린다: 아이템 엔티티가 생겨 바닥으로 떨어지고, 호퍼 위에 있으면 호퍼가 줍는다. */

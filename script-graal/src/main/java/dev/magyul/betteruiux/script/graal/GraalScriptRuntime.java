@@ -168,7 +168,9 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   pathTo: function (x, y, z, blocksPerSecond) { return call('pathTo', blocksPerSecond == null ? [x, y, z] : [x, y, z, blocksPerSecond]); },
                   follow: function (other, blocksPerSecond, distance) { return call('follow', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]); },
                   avoid: function (other, distance, blocksPerSecond) { return call('avoid', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]); },
-                  hurt: function (from) { return call('hurt', [from == null ? null : targetId(from)]); },
+                  hurt: function (from, damage) { return call('hurt', [from == null ? null : targetId(from), damage == null ? null : damage]); },
+                  ride: function (vehicle) { return call('ride', [vehicle == null ? null : targetId(vehicle)]); },
+                  dismount: function () { return call('ride', [null]); },
                   attack: function (other, blocksPerSecond, reach) { return call('attack', [targetId(other), blocksPerSecond == null ? null : blocksPerSecond, reach == null ? null : reach]); },
                   tempt: function (other, item, blocksPerSecond, distance) {
                     return call('tempt', [targetId(other), String(item), blocksPerSecond == null ? null : blocksPerSecond, distance == null ? null : distance]);
@@ -241,6 +243,11 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                   setFillLight: function (x, y, z) { H({cmd: 'setFillLight', world: w, x: x == null ? null : x, y: y, z: z}); },
                   clearSun: function () { H({cmd: 'clearSun', world: w}); },
                   getSun: function () { return H({cmd: 'getSun', world: w}); },
+                  shootArrow: function (x, y, z, dx, dz, speed) {
+                    var a = H({cmd: 'shootArrow', world: w, x: x, y: y, z: z, dx: dx, dz: dz, speed: speed == null ? null : speed});
+                    entityTypes[w + ':' + a] = 'minecraft:arrow';
+                    return entity(w, a);
+                  },
                   dropItem: function (x, y, z, id, count) {
                     var e = H({cmd: 'dropItem', world: w, x: x, y: y, z: z, id: String(id), count: count == null ? 1 : count});
                     entityTypes[w + ':' + e] = 'minecraft:item';

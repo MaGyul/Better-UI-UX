@@ -822,6 +822,12 @@ final class McvRedstone {
                 else return true;
                 if (item.equals("minecraft:fire_charge")) c.takeOne(x, y, z);
             }
+            case "minecraft:arrow" -> {
+                int f = facing(at(x, y, z));
+                if (f < 2 || !empty) return true;                       // 위아래로는 쏘지 않는다
+                world.shootArrow(tx + 0.5, ty + 0.4, tz + 0.5, DX[f], DZ[f], 0.9, 0);
+                c.takeOne(x, y, z);
+            }
             case "minecraft:tnt" -> {
                 if (!empty) return true;
                 world.setBlock(tx, ty, tz, new McvBlock("minecraft:tnt", Map.of(), null));

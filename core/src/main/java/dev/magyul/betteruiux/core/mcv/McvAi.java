@@ -163,7 +163,11 @@ final class McvAi {
             lookTicks = 0;
             if (e.attack && attackCooldown-- <= 0) {                   // 닿았다: 1초에 한 번 때린다
                 attackCooldown = 20;
-                w.hurtEntity(target.id(), e.id());
+                w.hurtEntity(target.id(), e.id(), e.getField("attackDamage") instanceof Number n ? n.doubleValue() : 1);
+                if (target.deadFor(w.tickCount()) >= 0) {              // 쓰러뜨렸다: 그만 쫓는다
+                    e.followId = 0;
+                    return;
+                }
                 if (McvMannequin.TYPE.equals(e.type())) {              // 마네킹은 팔을 휘두른다
                     e.mannequinState().put("swingHand", "main");
                     e.mannequinState().put("swingStart", (double) w.tickCount());
