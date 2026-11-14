@@ -244,6 +244,28 @@ public final class McvHost {
                 double[] s = w.sun();
                 return s == null ? null : List.of(s[0], s[1], s[2]);
             }
+            case "setRedstone" -> {
+                w.setRedstone(!Boolean.FALSE.equals(r.get("on")));
+                return null;
+            }
+            case "setBlockTicks" -> {
+                w.setBlockTicks(!Boolean.FALSE.equals(r.get("on")));
+                return null;
+            }
+            case "setRandomTickSpeed" -> {
+                w.setRandomTickSpeed(integer(r, "speed"));
+                return null;
+            }
+            case "setSimulationSeed" -> {
+                w.setSimulationSeed(integer(r, "seed"));
+                return null;
+            }
+            case "getPower" -> {
+                return w.powerAt(integer(r, "x"), integer(r, "y"), integer(r, "z"));
+            }
+            case "interact" -> {
+                return w.interact(integer(r, "x"), integer(r, "y"), integer(r, "z"));
+            }
             case "setFluidFlow" -> {
                 w.setFluidFlow(!Boolean.FALSE.equals(r.get("on")));
                 return null;
@@ -314,6 +336,21 @@ public final class McvHost {
                 McvViewer v = viewerFor(w, r.get("viewer") instanceof String s ? s : null);
                 return v == null ? null : hitToMap(McvView.raycast(w, v, num(r, "x"), num(r, "y")));
             }
+            case "pick" -> {
+                McvViewer v = viewerFor(w, r.get("viewer") instanceof String s ? s : null);
+                double[] q = v == null ? null : McvView.planePoint(w, v, num(r, "x"), num(r, "y"), num(r, "planeY"));
+                if (q == null) return null;
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("x", q[0]);
+                m.put("y", q[1]);
+                m.put("z", q[2]);
+                return m;
+            }
+            case "ray" -> {
+                McvViewer v = viewerFor(w, r.get("viewer") instanceof String s ? s : null);
+                double[] q = v == null ? null : McvView.ray(w, v, num(r, "x"), num(r, "y"));
+                return q == null ? null : rayToMap(q);
+            }
             case "camera" -> {
                 return camera(cameraFor(w, r.get("viewer") instanceof String s ? s : null), str(r, "op"), r.get("args"));
             }
@@ -340,6 +377,18 @@ public final class McvHost {
         m.put("size", List.of(res.sizeX(), res.sizeY(), res.sizeZ()));
         m.put("blocks", res.blocks());
         m.put("droppedNbt", res.droppedNbt());
+        return m;
+    }
+
+    /** 광선 {원점, 방향} 을 스크립트에 줄 모양으로. */
+    public static Map<String, Object> rayToMap(double[] q) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("x", q[0]);
+        m.put("y", q[1]);
+        m.put("z", q[2]);
+        m.put("dx", q[3]);
+        m.put("dy", q[4]);
+        m.put("dz", q[5]);
         return m;
     }
 
@@ -444,6 +493,20 @@ public final class McvHost {
                 need(a, 1);
                 c.setFov((float) toDouble(a.get(0)));
             }
+            case "setControls" -> {
+                need(a, 1);
+                String p = String.valueOf(a.get(0)).toLowerCase(java.util.Locale.ROOT);
+                c.setControls(switch (p) {
+                    case "orbit" -> McvCamera.Controls.ORBIT;
+                    case "background" -> McvCamera.Controls.BACKGROUND;
+                    case "none" -> McvCamera.Controls.NONE;
+                    default -> throw new IllegalArgumentException("조작 방식은 orbit, background, none 중 하나입니다");
+                });
+            }
+            case "setWheelZoom" -> {
+                need(a, 1);
+                c.setWheelZoom(!Boolean.FALSE.equals(a.get(0)));
+            }
             case "setProjection" -> {
                 need(a, 1);
                 String p = String.valueOf(a.get(0)).toLowerCase(java.util.Locale.ROOT);
@@ -461,6 +524,8 @@ public final class McvHost {
                 m.put("zoom", (double) c.zoom());
                 m.put("fov", (double) c.fov());
                 m.put("projection", c.projection() == McvCamera.Projection.ORTHO ? "ortho" : "perspective");
+                m.put("controls", c.controls().name().toLowerCase(java.util.Locale.ROOT));
+                m.put("wheelZoom", c.wheelZoom());
                 return m;
             }
             default -> throw new IllegalArgumentException("알 수 없는 카메라 연산: " + op);

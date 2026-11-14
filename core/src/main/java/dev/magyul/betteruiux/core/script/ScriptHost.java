@@ -114,6 +114,38 @@ public final class ScriptHost {
         send(msg);
     }
 
+    private final Map<String, Map<String, Object>> latestCalls = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * {@link #callFunction} 과 같지만, 같은 함수의 호출이 아직 실행되지 않고 기다리는 중이면 <b>새로 쌓지 않고 그 호출의 이벤트를 바꿔치기</b>한다
+     * (포인터 이동·휠처럼 자주 오는 신호: 스크립트가 느려도 밀린 이벤트가 쌓이지 않고 가장 최근 것만 받는다).
+     * {@code sumKeys} 의 숫자 필드(movementX, deltaY ...)는 버려진 이벤트의 값을 더해 넘겨서 합이 유지된다.
+     */
+    public void callLatest(String fn, Map<String, Object> event, String... sumKeys) {
+        if (broken || fn == null || !fn.matches("[A-Za-z_$][A-Za-z0-9_$]{0,63}")) return;
+        Map<String, Object> fresh = new LinkedHashMap<>(event == null ? Map.of() : event);
+        boolean[] queued = {false};
+        latestCalls.compute(fn, (k, old) -> {
+            if (old == null) return fresh;
+            queued[0] = true;
+            for (String key : sumKeys) {
+                if (old.get(key) instanceof Number a && fresh.get(key) instanceof Number b) fresh.put(key, a.doubleValue() + b.doubleValue());
+            }
+            return fresh;
+        });
+        if (queued[0]) return;
+        scriptThread.execute(() -> {
+            Map<String, Object> e = latestCalls.remove(fn);
+            if (e == null || broken) return;
+            Map<String, Object> msg = new LinkedHashMap<>();
+            msg.put("type", "call");
+            msg.put("fn", fn);
+            msg.put("event", e);
+            msg.put("state", Map.of());
+            invoke(Json.write(msg));
+        });
+    }
+
     /**
      * 월드 틱 같은 주기적 신호를 스크립트의 {@code onTick(tick)} 으로 보낸다. 스크립트가 아직 이전 틱을 처리 중이면
      * 이번 틱은 버린다(밀린 틱을 쌓지 않는다).

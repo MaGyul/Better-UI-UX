@@ -31,6 +31,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  *       엔티티가 블록보다 가까우면 엔티티 이벤트가 오고 블록 이벤트는 "블록 없음"이다.</li>
  * </ul>
  * 이벤트의 {@code viewer} 는 뷰어 요소의 id(id 가 없으면 null)다.
+ *
+ * <p><b>포인터 이벤트</b>(브라우저의 PointerEvent 와 같은 이름·필드): {@code onPointerDown/Move/Up/Enter/Leave(e)}, {@code onWheel(e)}.
+ * 누른 채 움직이면 뷰어 밖으로 나가도 move/up 이 계속 온다(포인터 캡처). 드래그로 카메라를 돌릴지는 카메라의 {@code setControls} 로 정한다.
  */
 final class McViewerWidget implements UiWidget {
     private static final int MAX_TICKS_PER_FRAME = 5, CLICK_SLOP = 4;
@@ -41,6 +44,9 @@ final class McViewerWidget implements UiWidget {
     private int lastX, lastY, pressX, pressY, pressButton;
     private boolean dragging, moved;
     private String hoverKey = "", hoverEntityKey = "";   // 직전에 알려 준 마우스 아래 블록/엔티티(같으면 다시 알리지 않는다)
+    private int buttons;                                 // 눌린 버튼(브라우저와 같은 비트: 왼쪽 1, 오른쪽 2, 가운데 4)
+    private boolean pointerInside, pressOnThing;         // 포인터가 뷰어 안에 있는지 / 누르기 시작한 곳에 블록·엔티티가 있었는지
+    private int pointerX = Integer.MIN_VALUE, pointerY, dragX, dragY;   // 마지막으로 알린 위치 / 누른 동안의 최신 위치
     private String warned = "";                          // 마지막으로 문서에 알린 "연결 없음" 경고(같은 경고를 되풀이하지 않는다)
 
     McViewerWidget(UiElement el) { this.el = el; }
@@ -103,6 +109,7 @@ final class McViewerWidget implements UiWidget {
         viewer.setViewport(new McvViewer.Viewport(x, y, w, h, scale));  // project/raycast 가 이 사각형을 기준으로 계산한다
         advanceTicks(world);
         updateHover(world, viewer, frame);
+        updatePointer(world, viewer, frame);
         if (!(gfx.unwrapped() instanceof McGfx mc)) return;        // filter 가 걸린 가지에서는 색을 바꾸는 프록시가 온다
         McViewerRenderState.Perspective persp = null;
         if (cam.projection() == McvCamera.Projection.PERSPECTIVE) {
@@ -175,16 +182,93 @@ final class McViewerWidget implements UiWidget {
         }
     }
 
+    // ---- 포인터 이벤트 ----
+
+    /** 위젯이 받는 버튼 번호는 이미 브라우저와 같다(0 왼쪽, 1 가운데, 2 오른쪽: {@code UiScreen} 이 게임 번호를 바꿔 준다). */
+    private static int jsButton(int button) { return button; }
+
+    /** {@code buttons} 비트(브라우저와 같다: 왼쪽 1, 오른쪽 2, 가운데 4). */
+    private static int buttonBit(int button) { return button == 0 ? 1 : button == 1 ? 4 : button == 2 ? 2 : 0; }
+
+    /**
+     * 브라우저의 PointerEvent 와 같은 모양의 이벤트. 좌표는 GUI 좌표(uiml 요소와 같은 좌표계)이고 {@code offsetX/Y} 는 뷰어의 왼쪽 위 기준이다.
+     * {@code hit} 은 그 점에 보이는 블록/엔티티({@code world.raycast} 결과와 같고 맞은 지점 {@code point} 가 더 있다), 없으면 null.
+     */
+    private Map<String, Object> pointer(String type, McvWorld world, McvViewer viewer, int x, int y, int button, double moveX, double moveY, boolean withHit) {
+        McvHost host = host();
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        McvViewer.Viewport vp = viewer.viewport();
+        Map<String, Object> e = new LinkedHashMap<>();
+        e.put("type", type);
+        e.put("world", host == null ? -1 : host.handleOf(world));
+        e.put("viewer", anonymous() ? null : key());
+        e.put("pointerId", 1);
+        e.put("pointerType", "mouse");
+        e.put("isPrimary", true);
+        e.put("button", button);
+        e.put("buttons", buttons);
+        e.put("clientX", x);
+        e.put("clientY", y);
+        e.put("offsetX", vp == null ? x : x - vp.x());
+        e.put("offsetY", vp == null ? y : y - vp.y());
+        e.put("movementX", moveX);
+        e.put("movementY", moveY);
+        e.put("shiftKey", mc.hasShiftDown());
+        e.put("ctrlKey", mc.hasControlDown());
+        e.put("altKey", mc.hasAltDown());
+        Map<String, Object> hit = null;
+        if (withHit) {
+            McvView.Hit h = McvView.raycast(world, viewer, x, y);
+            hit = McvHost.hitToMap(h);
+            double[] r = h == null ? null : McvView.ray(world, viewer, x, y);
+            if (hit != null && r != null) hit.put("point", java.util.List.of(r[0] + r[3] * h.t(), r[1] + r[4] * h.t(), r[2] + r[5] * h.t()));
+        }
+        e.put("hit", hit);
+        return e;
+    }
+
+    /** 프레임마다: 들어옴/나감, 그리고 위치가 바뀌었으면 이동을 알린다(한 프레임에 한 번, 누른 동안은 뷰어 밖에서도). */
+    private void updatePointer(McvWorld world, McvViewer viewer, Frame frame) {
+        McViewerRegistry.ScriptEvents events = McViewerRegistry.events(el.document());
+        if (events == null) return;
+        boolean inside = frame.hovered();
+        int x = buttons != 0 ? dragX : frame.mouseX(), y = buttons != 0 ? dragY : frame.mouseY();
+        if (inside != pointerInside) {
+            pointerInside = inside;
+            if (inside) {
+                pointerX = x;
+                pointerY = y;
+            }
+            events.call(inside ? "onPointerEnter" : "onPointerLeave", pointer(inside ? "pointerenter" : "pointerleave", world, viewer, x, y, -1, 0, 0, inside));
+        }
+        if (!inside && buttons == 0) return;
+        if (pointerX == Integer.MIN_VALUE) {
+            pointerX = x;
+            pointerY = y;
+        }
+        if (x == pointerX && y == pointerY) return;
+        Map<String, Object> e = pointer("pointermove", world, viewer, x, y, -1, x - pointerX, y - pointerY, true);
+        pointerX = x;
+        pointerY = y;
+        events.callLatest("onPointerMove", e, "movementX", "movementY");
+    }
+
     // ---- 입력: 드래그로 돌리고 휠로 확대, 제자리에서 뗴면 클릭 ----
 
     @Override
     public boolean mousePressed(UiElement element, int x, int y, int button) {
-        if (world() == null) return false;
+        McvWorld w = world();
+        if (w == null) return false;
         dragging = button == 0;
         moved = false;
-        pressX = lastX = x;
-        pressY = lastY = y;
+        pressX = lastX = dragX = x;
+        pressY = lastY = dragY = y;
         pressButton = button;
+        buttons |= buttonBit(button);
+        McvViewer v = viewer();
+        McViewerRegistry.ScriptEvents events = McViewerRegistry.events(el.document());
+        pressOnThing = v != null && McvView.raycast(w, v, x, y) != null;
+        if (v != null && events != null) events.call("onPointerDown", pointer("pointerdown", w, v, x, y, jsButton(button), 0, 0, true));
         return true;
     }
 
@@ -192,9 +276,17 @@ final class McViewerWidget implements UiWidget {
     public void mouseDragged(UiElement element, int x, int y) {
         McvViewer v = viewer();
         if (v == null || world() == null) return;
+        dragX = x;                                           // 이동 이벤트는 다음 프레임에 모아서 보낸다(updatePointer)
+        dragY = y;
         if (Math.abs(x - pressX) > CLICK_SLOP || Math.abs(y - pressY) > CLICK_SLOP) moved = true;
         if (!dragging || !moved) return;
         McvCamera c = v.camera();
+        McvCamera.Controls controls = c.controls();
+        if (controls == McvCamera.Controls.NONE || controls == McvCamera.Controls.BACKGROUND && pressOnThing) {
+            lastX = x;                                       // 스크립트가 쓰는 드래그: 카메라는 돌리지 않는다
+            lastY = y;
+            return;
+        }
         c.setYaw(c.yaw() + (x - lastX) * 0.6f);
         c.setPitch(c.pitch() + (y - lastY) * 0.6f);
         lastX = x;
@@ -204,9 +296,11 @@ final class McViewerWidget implements UiWidget {
     @Override
     public void mouseReleased(UiElement element, int x, int y, int button) {
         dragging = false;
+        buttons &= ~buttonBit(button);
         McvWorld w = world();
         McvViewer v = viewer();
         McViewerRegistry.ScriptEvents events = McViewerRegistry.events(el.document());
+        if (w != null && v != null && events != null) events.call("onPointerUp", pointer("pointerup", w, v, x, y, jsButton(button), 0, 0, true));
         if (w == null || v == null || events == null || moved || button != pressButton) return;
         McvView.Hit hit = McvView.raycast(w, v, x, y);
         if (hit != null && hit.isEntity()) events.call("onEntityClick", event(w, hit, button, true));
@@ -216,9 +310,18 @@ final class McViewerWidget implements UiWidget {
     @Override
     public boolean mouseScrolled(UiElement element, int x, int y, double amount) {
         McvViewer v = viewer();
-        if (v == null || world() == null) return false;
+        McvWorld w = world();
+        if (v == null || w == null) return false;
+        McViewerRegistry.ScriptEvents events = McViewerRegistry.events(el.document());
+        if (events != null) {                                // 브라우저와 같게: 아래로 굴리면 deltaY 가 양수(한 칸 = 100)
+            Map<String, Object> e = pointer("wheel", w, v, x, y, -1, 0, 0, true);
+            e.put("deltaX", 0.0);
+            e.put("deltaY", -amount * 100.0);
+            e.put("deltaMode", 0);
+            events.callLatest("onWheel", e, "deltaY");
+        }
         McvCamera c = v.camera();
-        c.setZoom((float) (c.zoom() * Math.pow(1.1, amount)));
+        if (c.wheelZoom()) c.setZoom((float) (c.zoom() * Math.pow(1.1, amount)));
         return true;
     }
 }

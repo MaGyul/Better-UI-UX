@@ -371,6 +371,71 @@ class McvScriptTest {
     }
 
     @Test
+    void redstoneAndBlockTicksAreExposedToScripts() throws Exception {
+        rt.load("t.uijs", """
+                var w;
+                function go() {
+                  w = mcv.createWorld(8, 6, 3);
+                  w.fill(0, 0, 0, 7, 0, 2, 'stone');
+                  w.setBlock(1, 1, 1, 'lever[face=floor,facing=north]');
+                  w.fill(2, 1, 1, 4, 1, 1, 'redstone_wire');
+                  w.setBlock(5, 1, 1, 'redstone_lamp');
+                  w.setBlock(7, 4, 1, 'sand');
+                  w.setRedstone(true);
+                  w.setBlockTicks(true);
+                  w.setRandomTickSpeed(0);
+                  w.setSimulationSeed(1);
+                  ui.log('lever:' + w.interact(1, 1, 1) + ' nothing:' + w.interact(0, 0, 0));
+                  try { w.setRandomTickSpeed(-1); } catch (e) { ui.log('err:' + e.message); }
+                }
+                function after() {
+                  ui.log('lamp:' + w.getBlock(5, 1, 1).block + ' power:' + w.getPower(5, 1, 1) + ' wire:' + w.getBlock(4, 1, 1).block.indexOf('power=13')
+                      + ' sand:' + w.getBlock(7, 1, 1).id);
+                }
+                """);
+        String out = call("go");
+        assertTrue(out.contains("lever:true nothing:false"), out);
+        assertTrue(out.contains("err:"), out);
+        var w = host.world(1);
+        w.advance(0, 100);
+        for (int i = 1; i <= 20; i++) w.advance(i * 50_000_000L, 100);
+        out = call("after");
+        assertTrue(out.contains("lamp:minecraft:redstone_lamp[lit=true] power:13"), out);
+        assertTrue(out.contains("sand:minecraft:sand"), out);
+        assertTrue(!out.contains("wire:-1"), out);
+    }
+
+    @Test
+    void pointerEventHandlersPickRayAndCameraControlsWorkFromScripts() throws Exception {
+        rt.load("t.uijs", """
+                var w;
+                function go() {
+                  w = mcv.createWorld(8, 4, 8);
+                  w.attach('#v');
+                  var cam = w.getCamera();
+                  cam.setControls('none');
+                  cam.setWheelZoom(false);
+                  ui.log('controls:' + cam.get().controls + ' wheel:' + cam.get().wheelZoom);
+                  try { cam.setControls('spin'); } catch (e) { ui.log('err:' + e.message); }
+                }
+                function probe() {
+                  var s = w.project(2.5, 1, 5.5), p = w.pick(s.x, s.y, 1), r = w.ray(s.x, s.y);
+                  ui.log('pick:' + p.x.toFixed(2) + ',' + p.y + ',' + p.z.toFixed(2) + ' ray:' + (typeof r.dx));
+                }
+                function onPointerMove(e) { ui.log('move:' + e.type + ' ' + e.clientX + ' ' + e.buttons + ' ' + (e.hit ? e.hit.kind : 'none')); }
+                """);
+        String out = call("go");
+        assertTrue(out.contains("controls:none wheel:false"), out);
+        assertTrue(out.contains("err:"), out);
+        host.viewer("v").show(host.world(1));
+        host.viewer("v").setViewport(new dev.magyul.betteruiux.core.mcv.McvViewer.Viewport(0, 0, 200, 200, 12));
+        assertTrue(call("probe").contains("pick:2.50,1,5.50 ray:number"));
+        String moved = rt.call("{\"type\":\"call\",\"fn\":\"onPointerMove\",\"event\":{\"type\":\"pointermove\",\"clientX\":40,\"buttons\":1,\"hit\":null},\"state\":{}}");
+        assertTrue(moved.contains("move:pointermove 40 1 none"), moved);
+        assertTrue(!rt.call("{\"type\":\"call\",\"fn\":\"onPointerDown\",\"event\":{},\"state\":{}}").contains("warn"), "핸들러가 없으면 아무 일도 없다");
+    }
+
+    @Test
     void tickMessageCallsOnTick() throws Exception {
         rt.load("t.uijs", "function onTick(n, w) { ui.log('tick ' + n + ' world ' + w); }");
         assertTrue(rt.call("{\"type\":\"tick\",\"tick\":7,\"world\":2}").contains("tick 7 world 2"));

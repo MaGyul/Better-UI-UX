@@ -81,6 +81,11 @@ final class ScriptBridge {
             ScriptHost h = host;
             if (h != null) h.tick(tick, world);
         }
+
+        void callLatest(String fn, java.util.Map<String, Object> event, String... sumKeys) {
+            ScriptHost h = host;
+            if (h != null) h.callLatest(fn, event, sumKeys);
+        }
     }
 
     // mc-viewer 문서의 스크립트 한도: 큰 월드를 만들 수 있게 기본(300ms/50만 문장)보다 넉넉하게. 전용 스레드라 프레임은 멈추지 않는다.
@@ -136,6 +141,8 @@ final class ScriptBridge {
             @Override public void tick(int world, long tick) { handle.tick(world, tick); }
 
             @Override public void call(String fn, java.util.Map<String, Object> event) { handle.call(fn, event); }
+
+            @Override public void callLatest(String fn, java.util.Map<String, Object> event, String... sumKeys) { handle.callLatest(fn, event, sumKeys); }
         });
         LOADER.execute(() -> {
             ScriptRuntime runtime;

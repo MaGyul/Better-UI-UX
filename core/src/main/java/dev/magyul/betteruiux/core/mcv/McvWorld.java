@@ -70,6 +70,10 @@ public final class McvWorld {
     private volatile long publishedRevision;
     private final McvFluids fluids = new McvFluids(this);
     private volatile boolean fluidFlow;
+    private final McvRedstone redstoneSim = new McvRedstone(this);
+    private final McvBlockTicks blockTickSim = new McvBlockTicks(this);
+    private volatile boolean redstone, blockTicks;
+    private volatile int randomTickSpeed = 3;
     private final McvCamera camera = new McvCamera();
     private volatile int[] viewArea;               // null 이면 월드 전체
     private volatile float tickRate = 20f;
@@ -123,6 +127,8 @@ public final class McvWorld {
         if (n > maxTicks) n = Math.max(0, maxTicks);
         for (int i = 0; i < n; i++) {
             tickCount++;
+            if (redstone) redstoneSim.tick(tickCount);                   // 레드스톤
+            if (blockTicks) blockTickSim.tick(tickCount, randomTickSpeed);   // 떨어지는 블록, 무작위 틱
             if (fluidFlow) fluids.tick(tickCount);                       // 유체 흐름
             aiSearches = 0;
             for (McvEntity e : entities.values()) e.tick(this);          // 이동 모션·물리·AI
@@ -233,7 +239,57 @@ public final class McvWorld {
         blockEvents.remove(k);                                         // 다른 블록이 되면 옛 블록의 이벤트 기록은 버린다
         recordChange(k);
         if (fluidFlow) fluids.blockChanged(x, y, z);
+        if (redstone) redstoneSim.blockChanged(x, y, z);
+        if (blockTicks) blockTickSim.blockChanged(x, y, z);
     }
+
+    // ---- 레드스톤 · 블록 틱 ----
+
+    public static final int MAX_RANDOM_TICK_SPEED = 4096;
+
+    /**
+     * 레드스톤 회로가 동작하게 한다(기본은 꺼짐: 블록은 놓은 상태 그대로다). 켜면 이미 놓인 부품부터 계산하고 월드 시계에 맞춰 진행한다
+     * ({@link McvRedstone}). 끄면 그 상태로 멈춘다.
+     */
+    public void setRedstone(boolean on) {
+        redstone = on;
+        if (on) redstoneSim.scheduleAll();
+        else redstoneSim.clear();
+    }
+
+    public boolean redstone() { return redstone; }
+
+    /** 블록 틱(떨어지는 블록, 작물 성장·잔디 번짐 같은 무작위 틱)을 켠다({@link McvBlockTicks}). 기본은 꺼짐. */
+    public void setBlockTicks(boolean on) {
+        blockTicks = on;
+        if (on) blockTickSim.scheduleAll();
+        else blockTickSim.clear();
+    }
+
+    public boolean blockTicks() { return blockTicks; }
+
+    /** 무작위 틱 속도(바닐라의 randomTickSpeed: 4096칸마다 틱당 몇 칸을 고르는지, 기본 3). 0 이면 성장·번짐이 멈춘다(떨어지는 블록은 그대로). */
+    public void setRandomTickSpeed(int speed) {
+        if (speed < 0 || speed > MAX_RANDOM_TICK_SPEED) throw new IllegalArgumentException("무작위 틱 속도는 0~" + MAX_RANDOM_TICK_SPEED + " 이어야 합니다");
+        randomTickSpeed = speed;
+    }
+
+    public int randomTickSpeed() { return randomTickSpeed; }
+
+    /** 무작위 틱의 씨앗(같은 씨앗이면 같은 순서로 자란다). */
+    public void setSimulationSeed(long seed) { blockTickSim.seed(seed); }
+
+    /** 이 칸이 이웃에게서 받는 레드스톤 신호(0~15). 레드스톤을 켜지 않아도 지금 블록 상태로 계산한다. */
+    public int powerAt(int x, int y, int z) { return inBounds(x, y, z) ? redstoneSim.received(x, y, z) : 0; }
+
+    /** 손으로 누른 것처럼: 레버 토글, 버튼 누르기, 문·다락문·울타리 문 여닫기, 리피터 지연 바꾸기. 한 일이 있으면 true. */
+    public boolean interact(int x, int y, int z) { return inBounds(x, y, z) && redstoneSim.interact(x, y, z); }
+
+    /** 아직 진행할 레드스톤·블록 틱 예약 수(0 이면 멎었다). */
+    public int pendingSimulation() { return redstoneSim.pending() + blockTickSim.pending(); }
+
+    /** 엔티티 목록(복사하지 않는다, 시뮬레이션용). */
+    Collection<McvEntity> entityValues() { return entities.values(); }
 
     // ---- 유체 흐름 ----
 

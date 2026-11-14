@@ -24,6 +24,14 @@ public record McvBlock(String id, Map<String, String> state, String nbt) {
         return id.equals("minecraft:air") || id.equals("minecraft:cave_air") || id.equals("minecraft:void_air");
     }
 
+    /** 상태 하나만 바꾼 블록(값이 같으면 자기 자신). */
+    public McvBlock with(String key, String value) {
+        if (value.equals(state.get(key))) return this;
+        Map<String, String> next = new TreeMap<>(state);
+        next.put(key, value);
+        return new McvBlock(id, next, nbt);
+    }
+
     /** 글자에서 블록을 읽는다. 잘못되면 {@link IllegalArgumentException}. */
     public static McvBlock parse(String text, String nbt) {
         if (text == null || text.isBlank() || text.length() > 256) throw new IllegalArgumentException("블록 id 가 없거나 너무 깁니다");
