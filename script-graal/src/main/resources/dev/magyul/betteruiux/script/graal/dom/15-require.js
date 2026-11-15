@@ -239,9 +239,37 @@
     return module.exports;
   }
 
-  /** dir: 팩 루트 기준 폴더(null = 문서 폴더). */
+  /**
+   * 전역 require 를 부른 문서 스크립트 파일의 폴더(브라우저 모듈처럼 파일 기준). 호출 스택에서 처음 만나는 파일 스크립트를 쓰므로,
+   * 처음 실행할 때뿐 아니라 onInit·이벤트 처리 중에 부른 require 도 그 함수가 적힌 파일을 기준으로 한다. 인라인 스크립트면 null.
+   */
+  function callerDir() {
+    const prev = Error.prepareStackTrace;
+    try {
+      Error.prepareStackTrace = (e, sites) => sites;
+      const sites = new Error().stack;
+      if (!Array.isArray(sites)) return null;
+      for (const site of sites) {
+        const file = site && typeof site.getFileName === 'function' ? site.getFileName() : null;
+        if (file == null) continue;
+        const dir = D.scriptDir(String(file));
+        if (dir != null) return String(dir);
+      }
+    } catch (e) {
+      // 스택을 읽지 못하면 문서 폴더
+    } finally {
+      Error.prepareStackTrace = prev;
+    }
+    return null;
+  }
+
+  /** dir: 팩 루트 기준 폴더(null = 부른 문서 스크립트 파일의 폴더, 인라인이면 문서 폴더). */
   function makeRequire(dir) {
-    function here() { return dir === null ? String(D.moduleCwd()) : dir; }
+    function here() {
+      if (dir !== null) return dir;
+      const fromFile = callerDir();
+      return fromFile !== null ? fromFile : String(D.moduleCwd());
+    }
     function require(spec) {
       if (typeof spec !== 'string') throw new TypeError('The "id" argument must be of type string. Received ' + typeof spec);
       if (MODULE_NAME.test(spec)) return builtin(spec);

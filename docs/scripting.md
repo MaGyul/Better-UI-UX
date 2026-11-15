@@ -183,7 +183,7 @@ window.addEventListener('storage', (e) => console.log(e.key, e.oldValue, e.newVa
 ## 모듈(`require`)과 Worker
 
 ```js
-const math = require('./lib/math.js');       // 팩 안의 파일만(.js .cjs .uijs .json), 기준은 문서 폴더
+const math = require('./lib/math.js');       // 팩 안의 파일만(.js .cjs .uijs .json), 기준은 이 스크립트 파일의 폴더
 const greet = require('greet');               // 팩 안의 node_modules/greet
 const w = new Worker('worker.js');            // 또는 new Worker('onmessage = ...', {type: 'string'})
 w.onmessage = (e) => console.log(e.data);
@@ -191,6 +191,9 @@ w.postMessage(21);
 ```
 
 - `require` 는 팩 전용 읽기 전용 파일 시스템으로만 읽는다: 팩 밖 경로(`..`, 절대 경로), Node 코어 모듈(`fs` ...), 1MB 넘는 파일, 256개 넘는 모듈은 거부된다.
+- 상대 경로의 기준은 브라우저 모듈(`<script type="module">` 의 `import`)과 같다: `<script src="assets/js/page.uijs">` 안에서는 **그 파일의 폴더**
+  (`assets/js/`), 문서 안에 직접 쓴 인라인 `<script>` 는 문서 폴더, 불러온 모듈 안에서는 그 모듈 파일의 폴더다. 함수 안에서 나중에 부른 `require`
+  (onInit, 이벤트 처리)도 그 함수가 적힌 파일을 기준으로 한다. 실행 방식은 그대로다(맨 위의 함수·변수는 전역이라 `script:fn` 과 `onInit` 이 찾는다).
 - 상대 경로, 확장자 생략(`.js .cjs .uijs .json`), 폴더의 `package.json` `main` / `index.js`, 위쪽 폴더의 `node_modules`, 순환 참조, `require.resolve` 는 Node 와 같다.
 - `require('uiux:player')` 처럼 `이름공간:이름` 은 **내장 모듈**이다: 게임 API 를 전역에 두지 않고 화면마다 필요한 것만 불러 쓴다. 목록과 권한은 [script-modules.md](script-modules.md).
 - Worker 는 문서마다 동시에 4개까지다(`[scripting] maxWorkers` 로 0~64, 0 이면 금지). 워커 안에는 `document`·저장소가 없고 `postMessage` / `onmessage` 만 쓴다. 문서를 닫으면 함께 끝난다.

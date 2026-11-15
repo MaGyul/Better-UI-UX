@@ -22,8 +22,8 @@ player.on('change', (p) => { /* ... */ });
 (`assets/js/<페이지>.uijs` 가 그 페이지의 예제, `assets/js/lib/demo.js` 가 공통 도우미, 문구는 팩의 `lang/`).
 게임테스트 `ApiDemoClientGameTest` 가 모든 페이지를 열고, 화면을 바꾸지 않는 버튼을 눌러 결과를 확인한다.
 
-> 문서의 `<script>` 안에서 `require('./...')` 는 그 **문서** 위치 기준이다(스크립트 파일 기준이 아니다).
-> 그래서 팩 루트의 문서가 `assets/js/page.uijs` 를 쓰면 그 안의 `require` 는 `./assets/js/lib/x.js` 처럼 적는다. 불러온 모듈 안의 `require` 는 그 모듈 파일 기준이다.
+> `require('./...')` 의 기준은 브라우저 모듈과 같다: `<script src>` 파일 안에서는 그 파일의 폴더, 인라인 `<script>` 는 문서 폴더, 모듈 안에서는 그 모듈 파일의 폴더.
+> 그래서 `assets/js/page.uijs` 는 같은 폴더의 도우미를 `require('./lib/demo.js')` 로 부른다([scripting.md](scripting.md#모듈require과-worker)).
 
 ## 이름과 불러오기
 

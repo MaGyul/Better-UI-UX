@@ -226,8 +226,16 @@ public final class GraalDomBridge {
         /** 모듈 래퍼 소스 → 함수(exports, require, module, host). 이름마다 한 번만 컴파일한다. */
         org.graalvm.polyglot.Value wrapper(String name, String source);
 
-        /** 문서 폴더(팩 루트 기준, "" = 루트). 문서 스크립트의 require 가 이 폴더를 기준으로 찾는다. */
+        /** 문서 폴더(팩 루트 기준, "" = 루트). 인라인 문서 스크립트의 require 가 이 폴더를 기준으로 찾는다. */
         String cwd();
+
+        /** 파일 문서 스크립트(소스 이름)의 폴더. 그 스크립트의 require 기준. 파일 스크립트가 아니면 null. */
+        String scriptDir(String fileName);
+    }
+
+    @HostAccess.Export public String scriptDir(String fileName) {
+        ModuleCompiler c = compiler;
+        return c == null ? null : c.scriptDir(fileName);
     }
 
     @HostAccess.Export public String moduleCwd() {

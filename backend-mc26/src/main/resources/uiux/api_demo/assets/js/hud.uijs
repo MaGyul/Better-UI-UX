@@ -2,7 +2,7 @@
 const hud = require('uiux:hud');
 const chat = require('uiux:chat');
 const advancements = require('uiux:advancements');
-const demo = require('./assets/js/lib/demo.js');   // 문서 스크립트의 require 는 문서(팩 루트) 기준
+const demo = require('./lib/demo.js');   // 이 파일(assets/js/) 기준
 
 function onInit() {
   demo.ready();

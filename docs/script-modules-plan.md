@@ -24,6 +24,10 @@ M1~M5 의 예시 화면(`better_uiux:vanilla`)은 API 와 구조를 검증하는
 - 단계를 마치면 `docs/script-modules.md`(사용자 가이드)에도 반영한다.
 
 ### 변경 기록
+- **require 기준 폴더**(2026-11-15 결정): 브라우저 `type="module"` 의 경로 규칙만 따른다. `<script src>` 파일 안의 `require('./x')` 는 그 파일의 폴더 기준
+  (예전에는 문서 폴더), 인라인 `<script>` 는 문서 폴더, 모듈 안은 모듈 파일 기준. 실행 방식(전역 범위, `script:fn`/`onInit` 이 전역 함수를 찾는 것)은 바꾸지 않는다.
+  전역 `require` 하나를 모두가 쓰므로, 부른 곳은 호출 스택(`Error.prepareStackTrace` 의 CallSite 파일 이름)에서 처음 만나는 파일 스크립트로 찾는다
+  (`ScriptRuntime.loadFile`, 브리지 `scriptDir`). 그래서 onInit·이벤트 처리 중에 부른 require 도 그 함수가 적힌 파일을 기준으로 한다.
 - **M6 / 방식**(2026-11-15 결정): 요소를 원래(그림자) 화면의 바닐라 위젯에 묶는다(`vanilla="..."`, `screen/VanillaBinding`). 자리·크기·활성·툴팁·글자는 위젯을 따르고
   입력은 위젯이 바닐라 그대로 처리한다. 화면 묶음마다 커밋하고, 게임테스트가 묶인 요소의 사각형 = 바닐라 위젯 사각형을 확인하며 바닐라/대체 스크린샷을 나란히 남긴다.
   - 덤: `ShadowScreen` 의 바닐라 버튼 판정이 `Button.Plain` 을 놓치던 것(`getClass() ==`)을 `instanceof` 로 고쳤다. 배경 토큰 `vanilla`, `panorama` 를 더했다.

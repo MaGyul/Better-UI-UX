@@ -228,6 +228,29 @@ class ScriptModulesTest {
         }
     }
 
+    /** 파일 스크립트(<script src>)의 require 는 그 파일의 폴더 기준(브라우저 모듈처럼), 인라인 스크립트는 문서 폴더 기준. */
+    @Test
+    void fileScriptsRequireRelativeToTheirOwnFile() throws Exception {
+        Map<String, String> files = Map.of(
+                "screens/shop/assets/js/lib/x.js", "exports.v = 'js-lib';",
+                "screens/shop/lib/x.js", "exports.v = 'doc-lib';",
+                "screens/common/y.js", "exports.v = 'common';");
+        GraalScriptRuntime rt = new GraalScriptRuntime();
+        rt.setModules(files::get, "screens/shop");
+        try (Harness h = new Harness("<screen/>", rt).start()) {
+            rt.loadFile("assets/js/page.uijs", "const atLoad = require('./lib/x.js').v;"
+                    + " function fromPage() { return atLoad + '|' + require('./lib/x.js').v + '|' + require.resolve('./lib/x.js'); }");
+            assertEquals("js-lib|js-lib|/screens/shop/assets/js/lib/x.js", String.valueOf(h.call("fromPage")),
+                    "처음 실행할 때도, 나중에 부른 함수 안에서도 그 파일의 폴더 기준");
+            rt.loadFile("../common/page2.uijs", "function fromSibling() { return require('./y.js').v; }");
+            assertEquals("common", String.valueOf(h.call("fromSibling")), "문서 폴더 밖(팩 안)의 스크립트 파일");
+            h.load("function fromInline() { return require('./lib/x.js').v; }");
+            assertEquals("doc-lib", String.valueOf(h.call("fromInline")), "인라인 스크립트는 문서 폴더 기준");
+            rt.loadFile("../../../evil.uijs", "function fromOutside() { return require('./lib/x.js').v; }");
+            assertEquals("doc-lib", String.valueOf(h.call("fromOutside")), "팩 밖 경로의 스크립트는 문서 폴더로 돌아간다");
+        }
+    }
+
     @Test
     void translateArgumentsArePlainStrings() throws Exception {
         try (Harness h = new Harness("<screen/>").start()) {

@@ -12,6 +12,14 @@ public interface ScriptRuntime extends AutoCloseable {
     void load(String name, String source) throws ScriptException;
 
     /**
+     * 파일({@code <script src="...">})에서 읽은 스크립트를 불러온다. 그 안의 {@code require('./x')} 는 브라우저 모듈처럼
+     * <b>그 파일의 폴더</b>를 기준으로 찾는다({@link #load} 로 불러온 인라인 스크립트는 문서 폴더 기준).
+     *
+     * @param path 문서 폴더 기준 경로(src 그대로, "assets/js/page.uijs")
+     */
+    default void loadFile(String path, String source) throws ScriptException { load(path, source); }
+
+    /**
      * 부트스트랩의 진입점을 부른다. 진입점: {@code init}, {@code inline(fn, targetUid, event)}, {@code event(...)},
      * {@code mcvCall(fn, event)}, {@code tick(tick, world)}, {@code timers()}, {@code frame(now)}.
      * 인자는 null, Boolean, Number, String, Map, List, int[] 만 쓴다.
