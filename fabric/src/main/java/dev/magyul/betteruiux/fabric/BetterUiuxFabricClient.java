@@ -65,6 +65,8 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> ClientSync.tick());
         ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.script.module.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
+        dev.magyul.betteruiux.mc26.render.MediaSoundInstance.setFactory(FabricMediaSound::new);   // <video>/<audio> 소리
+        ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.render.MediaPlayers.tick());   // 안 그려지는 문서의 소리 정리
         FabricHudLayers.install();                                     // 바닐라 HUD 레이어 숨기기(<hud hide>, uiux:hud.hide)
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 dispatcher.register(ClientCommands.literal("uiux")

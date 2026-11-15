@@ -118,6 +118,11 @@ public final class UiPainter {
      */
     public void setTextureSizer(Function<String, int[]> sizer) { this.textureSizer = sizer == null ? src -> null : sizer; }
 
+    /** {@code <video>} 요소를 그릴 텍스처 이름(요소별 재생기). null 이면 src 그대로. */
+    private java.util.function.BiFunction<dev.magyul.betteruiux.core.xml.UiNode, String, String> mediaTexture;
+
+    public void setMediaTexture(java.util.function.BiFunction<dev.magyul.betteruiux.core.xml.UiNode, String, String> f) { this.mediaTexture = f; }
+
     /** 전부 그린다(보이는 영역을 모를 때). */
     public void paint(LayoutBox root, UiGfx g, PaintState state) {
         stats = new Stats();
@@ -596,6 +601,7 @@ public final class UiPainter {
                 whole = false;
             }
         }
+        if (mediaTexture != null && "video".equals(b.tag())) src = mediaTexture.apply(b.node, src);   // 크기는 원래 src 로 재고, 그리기만 요소별 재생기로
         if (r.none()) {
             g.drawTexture(src, ix, iy, iw, ih, u, v, rw, rh, tw, th, tint);
             return;

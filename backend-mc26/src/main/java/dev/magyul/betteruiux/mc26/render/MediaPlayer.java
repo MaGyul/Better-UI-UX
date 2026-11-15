@@ -1,0 +1,382 @@
+package dev.magyul.betteruiux.mc26.render;
+
+import dev.magyul.betteruiux.core.media.JavaDecoders;
+import dev.magyul.betteruiux.core.media.MediaClock;
+import dev.magyul.betteruiux.core.media.MediaDecoder;
+import dev.magyul.betteruiux.core.media.MediaDecoders;
+import dev.magyul.betteruiux.core.media.MediaFormats;
+import dev.magyul.betteruiux.core.media.NativeFfmpeg;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 요소 하나({@code <video>} 또는 {@code <audio>})의 재생기. 문서마다, 요소마다 따로 있다({@link MediaPlayers}).
+ *
+ * <ul>
+ *   <li>시계: {@link MediaClock}(벽시계). 반복 재생이면 "몇 번째 회차인가"는 영상 스레드가 프레임 시각에 더해서 센다.</li>
+ *   <li>영상: 백그라운드 스레드가 영상만 해독해 대기열(4장)에 넣고, 렌더 스레드는 시계에 맞는 가장 최근 프레임만 텍스처에 올린다.
+ *       1초 넘게 그려지지 않으면(숨김, 화면 밖) 해독을 쉬었다가 다시 그려질 때 지금 위치로 맞춘다.</li>
+ *   <li>소리: 재생 중이고 음소거가 아니면 지금 위치에서 시작하는 {@link MediaSoundInstance}. 일시정지/시간 이동/음소거 해제마다 새로 시작한다
+ *       (엔진이 몇 초를 미리 채워 두므로 이어 붙이지 않는다).</li>
+ * </ul>
+ * 렌더 스레드에서만 쓴다(영상 스레드와는 volatile/대기열로만 주고받는다).
+ */
+final class MediaPlayer {
+    private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
+    static final int QUEUE = 4, MAX_VIDEO_THREADS = 3, MAX_SOUNDS = 4;
+    static final long IDLE_VIDEO_MS = 1000;
+    private static final AtomicInteger VIDEO_THREADS = new AtomicInteger();
+    private static final AtomicInteger SOUNDS = new AtomicInteger();
+    private static final AtomicInteger IDS = new AtomicInteger();
+
+    enum State { LOADING, READY, FAILED }
+
+    final String key;                                   // 텍스처 이름("media:<번호>")
+    final boolean video;                                // <video>(true) / <audio>(false)
+    final String src;
+    final String ext;
+
+    // 속성(렌더 스레드)
+    boolean loop, muted, autoplay;
+    float volume = 1;
+    SoundSource category = SoundSource.UI;
+
+    private final MediaClock clock = new MediaClock();
+    private volatile State state = State.LOADING;
+    private volatile MediaDecoder.Info info;
+    private volatile Path file;
+    private volatile String error;
+    private volatile boolean needsFfmpeg;
+    private boolean autoplayDone, ended, released;
+
+    // 영상
+    private record Timed(int[] argb, int w, int h, long ptsMs) {}
+
+    private final BlockingQueue<Timed> frames = new ArrayBlockingQueue<>(QUEUE);
+    private volatile boolean videoRunning, videoWanted, videoStop;
+    private final AtomicInteger seekGen = new AtomicInteger();
+    private volatile long seekTargetMs;
+    private volatile boolean videoEnded;
+    private DynamicTexture texture;
+    private Identifier textureId;
+    private int texW, texH;
+    private boolean uploaded;
+    private long lastPaintMs;
+
+    // 소리
+    private MediaSoundInstance sound;
+    private boolean soundCounted;
+    private long soundStartedMs;
+
+    MediaPlayer(boolean video, String src) {
+        this.key = "media:" + IDS.incrementAndGet();
+        this.video = video;
+        this.src = src.trim();
+        this.ext = MediaFormats.extension(this.src);
+        startLoading();
+    }
+
+    private void startLoading() {
+        state = State.LOADING;
+        error = null;
+        needsFfmpeg = false;
+        Minecraft mc = Minecraft.getInstance();
+        Thread t = new Thread(() -> {
+            try {
+                Path f = MediaSources.resolve(src);
+                MediaDecoder.Info i;
+                try (MediaDecoder d = MediaDecoders.open(f, ext, new MediaDecoder.Options(MediaSources.PLAYER_MAX_SIDE, video, true))) {
+                    i = d.info();
+                }
+                file = f;
+                info = i;
+                state = State.READY;
+            } catch (JavaDecoders.NeedsFfmpegException e) {
+                needsFfmpeg = true;
+                fail(e);
+            } catch (IOException | RuntimeException | LinkageError e) {
+                fail(e);
+            }
+        }, "better-uiux-media-open");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void fail(Throwable e) {
+        error = e.getMessage();
+        state = State.FAILED;
+        LOG.warn("[better-uiux] {} '{}' 을(를) 재생하지 못했습니다: {}", video ? "video" : "audio", src, e.getMessage());
+    }
+
+    // ---- 상태(스크립트 API 가 쓴다) ----
+
+    State state() { return state; }
+
+    String error() { return error; }
+
+    MediaDecoder.Info info() { return info; }
+
+    boolean paused() { return !clock.playing(); }
+
+    boolean ended() { return ended; }
+
+    double durationSec() {
+        MediaDecoder.Info i = info;
+        return i == null ? Double.NaN : i.durationSec();
+    }
+
+    private long durationMs() {
+        MediaDecoder.Info i = info;
+        return i == null ? 0 : Math.round(i.durationSec() * 1000);
+    }
+
+    /** 미디어 안의 위치(ms). 반복 재생이면 길이로 나눈 나머지. */
+    long currentMs() {
+        long p = clock.positionMs(), d = durationMs();
+        if (d <= 0) return p;
+        return loop ? p % d : Math.min(p, d);
+    }
+
+    // ---- 조작(렌더 스레드) ----
+
+    void play() {
+        if (released) return;
+        if (ended) {                                                   // 끝난 뒤 다시 재생하면 처음부터
+            ended = false;
+            seek(0);
+        }
+        clock.play();
+        restartSound();
+    }
+
+    void pause() {
+        clock.pause();
+        stopSound();
+    }
+
+    void seek(long ms) {
+        long target = Math.max(0, ms), d = durationMs();
+        if (d > 0 && !loop) target = Math.min(target, d);
+        ended = false;
+        clock.seek(target);
+        requestVideoSeek(target);
+        if (clock.playing()) restartSound();
+    }
+
+    void setMuted(boolean m) {
+        if (m == muted) return;
+        muted = m;
+        if (m) stopSound();
+        else if (clock.playing()) restartSound();
+    }
+
+    // ---- 프레임마다(렌더 스레드) ----
+
+    void frame() {
+        if (released) return;
+        long now = System.currentTimeMillis();
+        if (state == State.FAILED) {
+            if (needsFfmpeg && NativeFfmpeg.available()) startLoading();  // FFmpeg 가 준비되면 다시
+            return;
+        }
+        if (state != State.READY) return;
+        if (!autoplayDone) {
+            autoplayDone = true;
+            if (autoplay) play();
+        }
+        // 끝(반복 아님): 길이를 아는 경우 시계로, 모르는 경우 영상/소리 끝으로
+        if (clock.playing() && !loop) {
+            long d = durationMs();
+            boolean over = d > 0 ? clock.positionMs() >= d
+                    : (!info.hasVideo() || videoEnded && frames.isEmpty()) && (sound == null || sound.finished());
+            if (over) {
+                if (d > 0) clock.seek(d);
+                clock.pause();
+                ended = true;
+                // 소리는 멈추지 않는다: 엔진이 미리 채운 마지막 부분까지 들려주고 스스로 끝난다
+            }
+        }
+        if (clock.playing() && wantsSound()) {
+            boolean dropped = sound != null && now - soundStartedMs > 1000 && !sound.finished()
+                    && !Minecraft.getInstance().getSoundManager().isActive(sound);   // 엔진이 버렸으면(채널 부족, 장치 변경 등) 다시
+            if (sound == null || dropped) restartSound();
+        }
+        if (video && info.hasVideo()) {
+            videoWanted = now - lastPaintMs < IDLE_VIDEO_MS;
+            if (videoWanted && !videoRunning) startVideoThread();
+        }
+    }
+
+    private boolean wantsSound() {
+        MediaDecoder.Info i = info;
+        return i != null && i.hasAudio() && !muted && volume > 0;
+    }
+
+    // ---- 영상 ----
+
+    /** 이번 프레임에 보여 줄 텍스처(그릴 때 McGfx 가 부른다). 첫 프레임이 아직 없으면 null. */
+    ExternalImages.Frame texture() {
+        lastPaintMs = System.currentTimeMillis();
+        if (state != State.READY || !info.hasVideo()) return null;
+        if (!videoRunning && !videoStop) startVideoThread();
+        long playhead = clock.positionMs();
+        Timed latest = null;
+        for (Timed t = frames.peek(); t != null && t.ptsMs() <= playhead; t = frames.peek()) latest = frames.poll();
+        if (latest == null && !uploaded) latest = frames.peek() != null && !clock.playing() ? frames.poll() : null;   // 멈춘 채 시작: 첫 장은 보여 준다
+        if (latest != null) {
+            ensureTexture(latest.w(), latest.h());
+            ExternalImages.upload(texture, latest.w(), latest.h(), latest.argb());
+            uploaded = true;
+        }
+        return uploaded ? new ExternalImages.Frame(textureId, texW, texH) : null;
+    }
+
+    int[] size() {
+        MediaDecoder.Info i = info;
+        return i == null || !i.hasVideo() ? null : new int[] {i.width(), i.height()};
+    }
+
+    private void ensureTexture(int w, int h) {
+        if (texture != null && texW == w && texH == h) return;
+        releaseTexture();
+        texW = w;
+        texH = h;
+        texture = new DynamicTexture(() -> "better_uiux:" + key, w, h, false);
+        textureId = Identifier.fromNamespaceAndPath("better_uiux", "dyn/m" + key.substring("media:".length()));
+        Minecraft.getInstance().getTextureManager().register(textureId, texture);
+    }
+
+    private void releaseTexture() {
+        if (texture == null) return;
+        Minecraft.getInstance().getTextureManager().release(textureId);
+        texture.close();
+        texture = null;
+        uploaded = false;
+    }
+
+    private void requestVideoSeek(long targetMs) {
+        seekTargetMs = targetMs;
+        seekGen.incrementAndGet();
+        frames.clear();
+        videoEnded = false;
+    }
+
+    private void startVideoThread() {
+        if (videoRunning || released || file == null) return;
+        if (VIDEO_THREADS.get() >= MAX_VIDEO_THREADS) return;          // 동시에 너무 많이 해독하지 않는다(다음 프레임에 다시)
+        VIDEO_THREADS.incrementAndGet();
+        videoRunning = true;
+        videoStop = false;
+        requestVideoSeek(clock.positionMs());                          // 쉬었다 다시 시작하면 지금 위치부터
+        Thread t = new Thread(this::videoLoop, "better-uiux-video-" + key);
+        t.setDaemon(true);
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        t.start();
+    }
+
+    private void videoLoop() {
+        try (MediaDecoder d = MediaDecoders.open(file, ext, new MediaDecoder.Options(MediaSources.PLAYER_MAX_SIDE, true, false))) {
+            double frameMs = 1000.0 / Math.max(1.0, d.info().fps() > 0 ? d.info().fps() : 30);
+            long dur = Math.round(d.info().durationSec() * 1000);
+            int gen = -1;
+            long offset = 0, lastPts = 0;
+            while (!videoStop && videoWanted) {
+                int g = seekGen.get();
+                if (g != gen) {                                        // 시간 이동: 회차와 미디어 안 위치로 나눠 옮긴다
+                    gen = g;
+                    long target = seekTargetMs;
+                    long inMedia = loop && dur > 0 ? target % dur : target;
+                    offset = target - inMedia;
+                    d.seek(inMedia / 1000.0);
+                    videoEnded = false;
+                }
+                MediaDecoder.Packet p = d.next();
+                if (p == null) {
+                    if (loop) {
+                        offset += Math.max(dur, Math.round(lastPts + frameMs));
+                        d.seek(0);
+                        continue;
+                    }
+                    videoEnded = true;
+                    while (!videoStop && videoWanted && seekGen.get() == gen) TimeUnit.MILLISECONDS.sleep(50);   // 끝: 시간 이동을 기다린다
+                    continue;
+                }
+                if (!(p instanceof MediaDecoder.VideoFrame f)) continue;
+                lastPts = f.ptsMs();
+                Timed t = new Timed(f.argb(), f.width(), f.height(), offset + f.ptsMs());
+                while (!videoStop && videoWanted && seekGen.get() == gen && !frames.offer(t, 50, TimeUnit.MILLISECONDS)) { }
+            }
+        } catch (IOException | RuntimeException | LinkageError e) {
+            LOG.warn("[better-uiux] video '{}' 해독 중 오류: {}", src, e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            videoRunning = false;
+            VIDEO_THREADS.decrementAndGet();
+        }
+    }
+
+    // ---- 소리 ----
+
+    private void restartSound() {
+        stopSound();
+        if (!clock.playing() || !wantsSound() || file == null) return;
+        if (SOUNDS.get() >= MAX_SOUNDS) return;                        // 동시에 너무 많이 내지 않는다(다음 프레임에 다시)
+        MediaDecoder.Info i = info;
+        var stream = new MediaSoundInstance.PcmStream(file, src, currentMs() / 1000.0, loop, i.sampleRate());
+        MediaSoundInstance s = MediaSoundInstance.create(category, stream, () -> muted ? 0 : volume);
+        if (s == null) return;
+        sound = s;
+        soundStartedMs = System.currentTimeMillis();
+        SOUNDS.incrementAndGet();
+        soundCounted = true;
+        Minecraft.getInstance().getSoundManager().play(s);
+    }
+
+    private void stopSound() {
+        if (sound == null) return;
+        sound.halt();
+        Minecraft.getInstance().getSoundManager().stop(sound);
+        sound = null;
+        if (soundCounted) SOUNDS.decrementAndGet();
+        soundCounted = false;
+    }
+
+    // ---- 확인용 ----
+
+    /** 엔진이 이 재생기의 소리를 실제로 내고 있는가. */
+    boolean soundActive() { return sound != null && Minecraft.getInstance().getSoundManager().isActive(sound); }
+
+    boolean textureReady() { return uploaded; }
+
+    static int soundCount() { return SOUNDS.get(); }
+
+    // ---- 정리 ----
+
+    void release() {
+        if (released) return;
+        released = true;
+        videoStop = true;
+        stopSound();
+        releaseTexture();
+        frames.clear();
+    }
+
+    static SoundSource category(String name) {
+        if (name == null || name.isBlank()) return SoundSource.UI;
+        String n = name.trim().toLowerCase(Locale.ROOT);
+        for (SoundSource s : SoundSource.values()) if (s.getName().equals(n) || s.name().toLowerCase(Locale.ROOT).equals(n)) return s;
+        return SoundSource.UI;
+    }
+}

@@ -26,11 +26,11 @@ import java.util.stream.Stream;
  * https 로 이미지/영상을 받아 디스크 캐시에 둔다(마인크래프트 비의존). 이 클래스를 부르는 쪽은 백그라운드 스레드여야 한다(네트워크를 기다린다).
  *
  * <p>안전 규칙: https 와 기본 포트만, 도메인 이름만(IP 직접 입력 금지), 이름이 풀린 주소가 하나라도 사설/루프백/링크로컬이면 거부,
- * 리다이렉트는 직접 따라가며 매번 같은 검사(최대 {@value #MAX_REDIRECTS}회), 응답 형식(image/*, video/*)과 크기 상한, 핀(sha256) 확인.
+ * 리다이렉트는 직접 따라가며 매번 같은 검사(최대 {@value #MAX_REDIRECTS}회), 응답 형식(image/*, video/*, audio/*)과 크기 상한, 핀(sha256) 확인.
  * 핀이 있으면 받은 내용이 그 해시와 다를 때 버리고, 캐시된 내용도 읽을 때 다시 확인한다.
  */
 public final class RemoteMedia {
-    public enum Kind { IMAGE, VIDEO }
+    public enum Kind { IMAGE, VIDEO, AUDIO }
 
     /** 한 번의 GET(리다이렉트를 따라가지 않는다). */
     public interface Transport {
@@ -107,7 +107,7 @@ public final class RemoteMedia {
             }
             if (r.status() != 200) throw new RemoteException(I18n.tr("better_uiux.net.status", r.status()));
             String type = r.contentType() == null ? "" : r.contentType().toLowerCase(Locale.ROOT);
-            String want = kind == Kind.IMAGE ? "image/" : "video/";
+            String want = kind == Kind.IMAGE ? "image/" : kind == Kind.AUDIO ? "audio/" : "video/";
             if (!type.startsWith(want)) throw new RemoteException(type.isEmpty() ? I18n.tr("better_uiux.net.wrong_type_none", want) : I18n.tr("better_uiux.net.wrong_type", want, type));
             if (r.body() == null || r.body().length == 0) throw new RemoteException(I18n.tr("better_uiux.net.empty_response"));
             if (r.body().length > maxBytes) throw new RemoteException(I18n.tr("better_uiux.net.too_large"));

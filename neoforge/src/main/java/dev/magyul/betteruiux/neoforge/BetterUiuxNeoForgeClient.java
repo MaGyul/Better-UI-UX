@@ -72,6 +72,8 @@ public final class BetterUiuxNeoForgeClient {
         NeoSmoke.install(baseDir);                                  // -Dbetteruiux.smoke=true 일 때만 동작하는 개발용 스모크
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> ClientSync.tick());
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.script.module.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
+        dev.magyul.betteruiux.mc26.render.MediaSoundInstance.setFactory(NeoMediaSound::new);   // <video>/<audio> 소리
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.render.MediaPlayers.tick());   // 안 그려지는 문서의 소리 정리
         // 바닐라(와 모드) HUD 레이어 숨기기(<hud hide>, uiux:hud.hide)
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre e) -> {
             if (dev.magyul.betteruiux.mc26.hud.HudLayers.hidden(e.getName())) e.setCanceled(true);

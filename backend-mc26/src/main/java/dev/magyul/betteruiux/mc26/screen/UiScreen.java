@@ -142,6 +142,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
     public String uiId() { return id; }
 
     private void bind(UiDocument d) {
+        if (doc != null && doc != d) dev.magyul.betteruiux.mc26.render.MediaPlayers.release(doc);   // 문서가 바뀌면(핫리로드 등) 옛 문서의 소리를 바로 멈춘다
         if (shadow != null) {
             shadow.unbind(doc);
             shadow.bind(d);
@@ -224,6 +225,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
             shadow.unbind(doc);
         }
         if (options.serverUi()) ClientSync.screenClosed(id);
+        dev.magyul.betteruiux.mc26.render.MediaPlayers.release(doc);                                  // <video>/<audio> 소리를 바로 멈춘다
         if (scriptHost != null) {
             scriptHost.close();
             scriptHost = null;

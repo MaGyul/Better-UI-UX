@@ -299,6 +299,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             shadow.removed();
             shadow.unbind(doc);
         }
+        dev.magyul.betteruiux.mc26.render.MediaPlayers.release(doc);                                  // <video>/<audio> 소리를 바로 멈춘다
         if (scriptHost != null) {
             scriptHost.close();
             scriptHost = null;

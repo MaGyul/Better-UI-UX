@@ -75,6 +75,7 @@ public final class UiApi {
         RemoteAccess.init(configBaseDir);
         ExternalImages.init(configBaseDir);
         ExternalVideos.init(configBaseDir);
+        dev.magyul.betteruiux.mc26.render.MediaSources.init(configBaseDir);
         dev.magyul.betteruiux.mc26.render.MediaNatives.init(configBaseDir);   // FFmpeg 네이티브(필요하면 백그라운드에서 내려받는다)
         ScriptConsentClient.init(configBaseDir);
         BackendBuiltins.register();
@@ -229,10 +230,13 @@ public final class UiApi {
     public static void fireOpened(String id, UiDocument doc) {
         DataSources.bindTo(doc);
         ClientSync.bindState(doc);                                                         // {server.키}
-        doc.setImageSizer(src -> ExternalVideos.handles(src) ? ExternalVideos.size(src, doc::requestRelayout)
+        dev.magyul.betteruiux.mc26.render.MediaPlayers.attach(doc);                         // <video>/<audio> 재생(요소마다)
+        doc.setImageSizer(src -> dev.magyul.betteruiux.mc26.render.MediaSources.handles(src)
+                ? dev.magyul.betteruiux.mc26.render.MediaSources.size(src, doc::requestRelayout)
                 : ExternalImages.size(src, doc::requestRelayout));
         // 그리기 전용 크기(배경 이미지/object-fit/border-image): 파일 이미지는 위와 같고, 게임 텍스처는 올라가 있는 텍스처에서 읽는다
-        doc.setTextureSizer(src -> ExternalVideos.handles(src) ? ExternalVideos.size(src, doc::requestRelayout)
+        doc.setTextureSizer(src -> dev.magyul.betteruiux.mc26.render.MediaSources.handles(src)
+                ? dev.magyul.betteruiux.mc26.render.MediaSources.size(src, doc::requestRelayout)
                 : ExternalImages.handles(src) ? ExternalImages.size(src, doc::requestRelayout) : gameTextureSize(src));                        // file: 이미지/영상은 원래 크기로 놓는다                                     // 내장/등록된 데이터 소스 먼저(모드의 훅이 같은 이름을 덮어쓸 수 있다)
         for (BiConsumer<String, UiDocument> l : OPENED) {
             try {

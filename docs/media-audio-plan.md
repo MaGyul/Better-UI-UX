@@ -16,7 +16,7 @@
 |---|---|---|
 | 1 | FFmpeg 네이티브 다운로드·검증·해제·로딩 | **완료** (2026-11-15) — Windows 실측 통과, Linux/macOS 는 실제 기기 확인 필요 |
 | 2 | 해독 계층(FFmpeg + 순수 Java 대체) + MediaClock | **완료** (2026-11-15) |
-| 3 | MediaPlayers / MediaSound / 수명 주기 | 대기 |
+| 3 | MediaPlayers / MediaSound / 수명 주기 | **완료** (2026-11-15) — Fabric 실측, NeoForge 는 컴파일만 |
 | 4 | `<audio>`, 속성, controls, poster | 대기 |
 | 5 | 스크립트 API / 이벤트 | 대기 |
 | 6 | 원격·번들·에디터·문서·데모 | 대기 |
@@ -44,6 +44,17 @@
 - 픽스처: `core/src/test/resources/media/`(0.5초 440Hz, 64×36 12fps, 합계 132KB). 테스트는 영점 교차로 440Hz 를 확인한다.
 - 라이선스: JOrbis LGPL, jFLAC LGPL-2.1, Concentus BSD, JAAD 포크 Apache-2.0, FFmpeg(bytedeco) LGPL. NeoForge 는 클래스를 모드 jar 에 합치므로(LGPL 재링크 조건) 고지 문서에 적을 것.
 - 참고: `ScriptHostThreadingTest.renderThreadPaintsWhileTheScriptWritesWithoutErrors` 는 이번 작업과 무관하게 이 PC 에서 간헐적으로 실패한다(비공정 잠금에서 렌더 루프가 스크립트 스레드를 굶김. 1단계 커밋에서도 같은 조건으로 재현됨).
+
+3단계 결과 메모:
+- 코드: `backend-mc26/.../render/{MediaSources,MediaPlayer,MediaPlayers,MediaSoundInstance}.java`, 로더별 `FabricMediaSound`/`NeoMediaSound`, core `UiDocument.MediaHost` + `UiPainter.setMediaTexture`.
+- 그리기: `<video>` 는 지금처럼 이미지로 그리고(object-fit, 둥근 모서리 그대로) 텍스처 이름만 요소별 `media:<번호>` 로 바꾼다. CSS 배경 영상 등 요소가 아닌 곳은 `ExternalVideos`(src 공유, 무음)가 새 해독기로 맡는다(webm 배경도 됨).
+- 소리: MC 스트리밍 소리. **로더마다 훅이 다르다**: Fabric `FabricSoundInstance.getAudioStream(...)`, NeoForge `SoundInstance.getStream(...)` → 공통 추상 클래스 + 로더별 하위 클래스(팩토리). `getOrResolve` 를 덮어써 등록된 소리 이벤트 없이 스트리밍 `Sound` 로 바로 정한다. `canStartSilent=true`.
+- MC 는 1초 버퍼 4개를 미리 채운다 → 일시정지/이동/음소거 해제는 소리를 새로 시작한다. 스트림이 끝나도 인스턴스를 멈추지 않는다(미리 채운 꼬리가 잘리므로).
+- 기본 카테고리 `ui`: 바닐라는 일시정지 때 `pauseAllExcept(MUSIC, UI)` 라 UI 소리는 계속 난다(대체한 일시정지 화면의 영상이 끊기지 않음).
+- 수명: 화면 `removed()`, 문서 교체(핫리로드), HUD 교체/초기화에서 바로 정리 + 1.5초 넘게 안 그려진 문서는 틱마다 정리(안전망). 250ms 마다 `video, audio` 를 찾아 그려지지 않는 `<audio>` 도 재생, 빠진 요소는 정리. 1초 넘게 안 그려진 영상은 해독을 쉬고, 다시 그려지면 지금 위치로 맞춘다.
+- 상한: 영상 해독 스레드 3, 소리 4, 미디어 캐시 512MB(`config/better-uiux/cache/media`).
+- 게임 테스트 `MediaClientGameTest`(Fabric): 같은 파일 두 영상 따로 재생, `muted="false"` 만 소리, `<audio autoplay loop>` 소리, 음소거 속성 토글, 닫으면 2틱 안에 재생기/소리 0, FFmpeg 준비 후 webm(VP9+Opus) 재생. FFmpeg 를 받는 8초 동안은 순수 Java 로 재생됨(대체 경로 확인). webm 화면의 타임코드(01.583)와 플레이어 위치(1584ms)가 일치.
+- 아직: `<audio>` 는 아직 정식 태그가 아니다(4단계: 레이아웃/컨트롤). NeoForge 는 실제 실행 확인 전.
 
 ## 설계 개요
 ```
