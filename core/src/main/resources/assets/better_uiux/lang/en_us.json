@@ -868,5 +868,9 @@
   "better_uiux.script.module.servers.bad_index": "No server at index %s",
   "better_uiux.script.module.servers.bad_name": "Server name must be 1-128 characters",
   "better_uiux.script.module.worlds.bad_name": "World name must be 1-128 characters",
-  "better_uiux.script.module.worlds.unknown": "Unknown world: %s"
+  "better_uiux.script.module.worlds.unknown": "Unknown world: %s",
+  "better_uiux.script.module.inventory.bad_mode": "Unknown click mode: %s (pickup, quick_move, swap, clone, throw, pickup_all)",
+  "better_uiux.script.module.inventory.bad_slot": "No slot %s in this menu",
+  "better_uiux.script.module.inventory.no_menu": "No container is open",
+  "better_uiux.script.module.item.unknown": "Unknown item: %s"
 }

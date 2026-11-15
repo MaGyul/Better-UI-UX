@@ -67,7 +67,7 @@ final class ScreenModule implements ScriptModule {
         Session s = new Session(ctx);
         SESSIONS.add(s);
         ctx.onRenderLater(() -> {
-            UiScreen screen = s.screen();
+            UiHostScreen screen = s.screen();
             ShadowScreen sh = screen == null ? null : screen.shadow();
             if (sh != null) sh.setOnForeignChanged(() -> ctx.emit("foreign", foreignList(sh)));
         });
@@ -99,13 +99,13 @@ final class ScreenModule implements ScriptModule {
         Session(ModuleContext ctx) { this.ctx = ctx; }
 
         /** 이 문서를 보여 주는 화면(지금 열려 있지 않으면 null). 렌더 스레드에서. */
-        UiScreen screen() {
-            if (Minecraft.getInstance().gui.screen() instanceof UiScreen s && s.document() == ctx.document()) return s;
+        UiHostScreen screen() {
+            if (Minecraft.getInstance().gui.screen() instanceof UiHostScreen s && s.document() == ctx.document()) return s;
             return null;
         }
 
-        private UiScreen requireScreen() {
-            UiScreen s = screen();
+        private UiHostScreen requireScreen() {
+            UiHostScreen s = screen();
             if (s == null) throw new DomError("InvalidStateError", dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.script.module.screen_closed"));
             return s;
         }
@@ -114,13 +114,14 @@ final class ScreenModule implements ScriptModule {
         public Object call(String fn, List<Object> args) {
             return switch (fn) {
                 case "info" -> ctx.onRender(() -> {
-                    UiScreen s = screen();
+                    UiHostScreen s = screen();
+                    net.minecraft.client.gui.screens.Screen g = (net.minecraft.client.gui.screens.Screen) s;
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("id", s == null ? null : s.uiId());
                     m.put("replaces", s == null ? null : s.replacedScreenId());
-                    m.put("title", s == null ? "" : s.getTitle().getString());
-                    m.put("width", s == null ? 0 : s.width);
-                    m.put("height", s == null ? 0 : s.height);
+                    m.put("title", g == null ? "" : g.getTitle().getString());
+                    m.put("width", g == null ? 0 : g.width);
+                    m.put("height", g == null ? 0 : g.height);
                     m.put("pause", s != null && s.isPauseScreen());
                     m.put("open", s != null);
                     return m;
@@ -143,15 +144,15 @@ final class ScreenModule implements ScriptModule {
                 case "open" -> {
                     String ref = ModuleArgs.str(args, 0, "ref").trim();
                     ctx.onRender(() -> {
-                        UiScreen parent = requireScreen();
+                        UiHostScreen parent = requireScreen();
                         String id = ref.contains(":") ? ref : parent.location().resolve(ref).id();
-                        UiOpener.openChild(id, parent);
+                        UiOpener.openChild(id, (net.minecraft.client.gui.screens.Screen) parent);
                         return null;
                     });
                     yield null;
                 }
                 case "foreignWidgets" -> ctx.onRender(() -> {
-                    UiScreen s = screen();
+                    UiHostScreen s = screen();
                     ShadowScreen sh = s == null ? null : s.shadow();
                     return sh == null ? List.of() : foreignList(sh);
                 });

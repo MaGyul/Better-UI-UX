@@ -35,7 +35,7 @@ import org.slf4j.LoggerFactory;
  * 모든 입력은 {@link EditorController} 가 받고, 파일 변경 감시는 무시한다(편집 중인 내용을 덮어쓰지 않도록).
  * 에디터 클래스는 처음 켤 때에만 로드된다.
  */
-public final class UiScreen extends Screen {
+public final class UiScreen extends Screen implements UiHostScreen {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     private static final long RELOAD_QUIET_MS = 120;
     /** -Dbetteruiux.debug=true : 입력 이벤트를 로그로 남긴다(개발용). */
@@ -111,13 +111,13 @@ public final class UiScreen extends Screen {
     }
 
     /** 대신하고 있는 원래 화면의 그림자(대체 화면이 아니면 null). */
-    ShadowScreen shadow() { return shadow; }
+    @Override public ShadowScreen shadow() { return shadow; }
 
     /** 대신하고 있는 화면의 id({@code minecraft:title} ...). 대체 화면이 아니면 null. */
     public String replacedScreenId() { return shadow == null ? null : shadow.screenId; }
 
     /** 문서 파일의 위치. */
-    UiLocation location() { return loc; }
+    @Override public UiLocation location() { return loc; }
 
     /** 닫으면 돌아갈 화면(스크립트가 {@code uiux:screen.open} 으로 연 화면). */
     private net.minecraft.client.gui.screens.Screen parent;
@@ -185,6 +185,7 @@ public final class UiScreen extends Screen {
         super.tick();
         if (shadow != null) shadow.tick();
         ServersModule.tickAll();                                             // 서버 핑 연결, LAN 찾기(uiux:servers)
+        PlayerModule.tickAll();
         if (watcher != null && watcher.pollChanged(RELOAD_QUIET_MS) && editor == null) reload();
     }
 

@@ -99,11 +99,9 @@ public class ScriptDomClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             check("blocked".equals(text(ctx, "#guardState")), "await e.cancel() 로 막혔다: " + text(ctx, "#guardState"));
             click(ctx, "#armed");
-            ctx.waitTicks(5);
-            check("true".equals(attr(ctx, "#armed", "checked")), "체크박스 클릭은 막지 않았으니 켜진다");
+            waitFor(ctx, () -> "true".equals(attr(ctx, "#armed", "checked")), "체크박스 클릭은 막지 않았으니 켜진다");   // 부하가 있으면 몇 틱 더 걸린다
             click(ctx, "#guard");
-            ctx.waitTicks(10);
-            check("fired".equals(text(ctx, "#guardState")), "켜진 뒤에는 onClick 이 실행된다: " + text(ctx, "#guardState"));
+            waitFor(ctx, () -> "fired".equals(text(ctx, "#guardState")), "켜진 뒤에는 onClick 이 실행된다");
 
             // 키보드: 글자 칸에 포커스 → 글자 입력(beforeinput 에서 x 만 취소) + Enter 는 keydown
             click(ctx, "#tf");
@@ -147,6 +145,15 @@ public class ScriptDomClientGameTest implements FabricClientGameTest {
             UiElement e = el(mc, sel);
             return e == null ? "" : e.text();
         });
+    }
+
+    /** 조건이 맞을 때까지 기다린다(최대 5초). 고정 대기는 부하가 있으면 모자란다. */
+    private static void waitFor(ClientGameTestContext ctx, java.util.function.BooleanSupplier cond, String what) {
+        for (int i = 0; i < 100; i++) {
+            if (cond.getAsBoolean()) return;
+            ctx.waitTick();
+        }
+        throw new AssertionError(what);
     }
 
     private static String attr(ClientGameTestContext ctx, String sel, String name) {

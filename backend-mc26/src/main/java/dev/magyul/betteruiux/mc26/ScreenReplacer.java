@@ -149,6 +149,13 @@ public final class ScreenReplacer {
         // 화면 대체 팩은 사용자가 [screens] packs 에 직접 켠 것이라 [scripting] enabled 와 상관없이 스크립트를 켠다(명령 허용 목록은 그대로).
         UiScreen.Options base = UiOpener.options(config, false);
         UiScreen.Options options = new UiScreen.Options(base.hotReload(), base.editorEnabled(), false, true, base.scriptCommands());
+        if (original instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs && mc.player != null) {
+            // 컨테이너는 같은 메뉴를 쓰는 컨테이너 화면으로 바꾼다(슬롯 클릭·동기화는 바닐라 그대로)
+            UiContainerScreen screen = new UiContainerScreen(acs.getMenu(), mc.player.getInventory(), original.getTitle(), docId, r.location(), dir,
+                    metrics, doc, options);
+            screen.attachShadow(shadow);
+            return screen;
+        }
         UiScreen screen = new UiScreen(original.getTitle(), docId, r.location(), dir, metrics, doc, null, options);
         screen.attachShadow(shadow);
         return screen;

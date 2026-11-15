@@ -1,0 +1,11 @@
+<screen>
+  <!-- 상자류(minecraft:container/generic_9x1~9x6 대체, 근사 재현). 상자 칸 수는 메뉴 크기로 정한다(uiux:inventory.menu). -->
+  <script src="assets/js/chest.uijs" />
+  <column class="mc-panel" anchor="center" gap="4" container-area="true">
+    <label id="title" class="mc-label" text="" />
+    <item-grid id="chest" from="0" count="27" columns="9" />
+    <label class="mc-label" text="{t:container.inventory}" />
+    <item-grid id="main" from="27" count="27" columns="9" />
+    <item-grid id="hotbar" from="54" count="9" columns="9" />
+  </column>
+</screen>

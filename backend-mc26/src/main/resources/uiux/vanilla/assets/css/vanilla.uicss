@@ -22,3 +22,9 @@
 .dim { color: #808080FF; }
 .section { color: #A0A0A0FF; }
 .ping { color: #A0A0A0FF; }
+
+/* 컨테이너 화면 */
+.mc-panel { background: #C6C6C6FF; border: 1; border-color: #000000FF; padding: 7; border-radius: 3; }
+.mc-label { color: #404040FF; text-shadow: none; }
+.mc-arrow { width: 22; height: 15; }
+.progress-bar { height: 4; bar-color: #FFFFFFFF; }
