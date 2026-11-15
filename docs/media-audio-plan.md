@@ -15,7 +15,7 @@
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | 1 | FFmpeg 네이티브 다운로드·검증·해제·로딩 | **완료** (2026-11-15) — Windows 실측 통과, Linux/macOS 는 실제 기기 확인 필요 |
-| 2 | 해독 계층(FFmpeg + 순수 Java 대체) + MediaClock | 대기 |
+| 2 | 해독 계층(FFmpeg + 순수 Java 대체) + MediaClock | **완료** (2026-11-15) |
 | 3 | MediaPlayers / MediaSound / 수명 주기 | 대기 |
 | 4 | `<audio>`, 속성, controls, poster | 대기 |
 | 5 | 스크립트 API / 이벤트 | 대기 |
@@ -30,6 +30,20 @@
 - JDK 가 `System.load` 에 대해 "restricted method" 경고를 낸다(지금은 경고만). 나중 JDK 에서 막히면 실행 인자 `--enable-native-access` 가 필요할 수 있다.
 - 코드: `core/.../media/{FfmpegNatives,NativeFfmpeg,FfmpegLoader}.java`, `backend-mc26/.../render/MediaNatives.java`, 설정 `[media] ffmpeg = "auto" | "off"`.
 - 실제 네이티브 테스트: `./gradlew :core:test --tests '*NativeFfmpegRealTest' -PffmpegJars=<jar 폴더> -PffmpegMedia=<파일,...>`.
+
+2단계 결과 메모:
+- 코드: `core/.../media/{MediaDecoder,MediaFormats,FfmpegDecoder,JavaDecoders,JavaAudioTracks,MediaDecoders,MediaClock}.java`, 새 하위 프로젝트 `shaded-jaad`.
+- 출력 형식 통일: 영상 `0xAARRGGBB`(가장 긴 변 960 이하), 소리 16비트 스테레오 인터리브(원본 샘플레이트). 패킷은 pts 순으로 섞여 나온다.
+- FFmpeg: `protocol_whitelist=file`, `format_whitelist=mov,mp4,m4a,matroska,webm,avi,ogg,mp3,wav,flac,aac`(PNG 를 mp4 로 바꾼 파일도 거부 확인), 스레드 2.
+- **계획에서 바뀐 점(순수 Java 대체)**:
+  - webm/mkv 는 순수 Java 로 **불가**: JCodec 의 VP8 해독기는 키프레임만 풀고(나머지는 null), MKV 디먹서는 소리 트랙 메타가 없다(EBML 경고도 찍는다). → FFmpeg 필요(`NeedsFfmpegException`).
+  - AAC: JCodec 안의 옛 JAAD 는 **PNS** 를 쓰는 AAC(FFmpeg 기본 인코더)를 거의 무음으로 푼다. → `com.tianscar.javasound:jaad:0.9.4`(Apache-2.0)를 `shaded-jaad` 로 패키지를 옮겨 담아 쓴다(JCodec 의 같은 패키지와 충돌 방지). JCodec MP4 디먹서는 AAC 패킷 앞에 ADTS 머리를 붙여 주므로 떼고 넘긴다. FFmpeg 결과와 완전히 같지는 않다(PNS 대역이 약간 더 시끄럽다).
+  - 최종 순수 Java 표: mp4/m4v/mov(H.264 + AAC), m4a(AAC), mp3(JCodec), wav(직접 해석), ogg/oga/opus(JOrbis/Concentus, jogg 로 페이지 분리), flac(jFLAC). avi, raw aac(ADTS), webm, mkv 는 FFmpeg 전용.
+- 시간 이동: FFmpeg 는 `setTimestamp`, 순수 Java 는 처음부터 다시 열고 앞부분을 버린다(H.264 는 색 변환 없이 `VideoSource.skip()`).
+- MediaClock 은 벽시계 기준: MC 스트리밍 소리는 몇 초 앞까지 미리 읽으므로 "읽은 샘플 수"는 재생 위치가 아니다. 소리 시작/이동 때마다 같은 위치에서 다시 시작한다(3단계).
+- 픽스처: `core/src/test/resources/media/`(0.5초 440Hz, 64×36 12fps, 합계 132KB). 테스트는 영점 교차로 440Hz 를 확인한다.
+- 라이선스: JOrbis LGPL, jFLAC LGPL-2.1, Concentus BSD, JAAD 포크 Apache-2.0, FFmpeg(bytedeco) LGPL. NeoForge 는 클래스를 모드 jar 에 합치므로(LGPL 재링크 조건) 고지 문서에 적을 것.
+- 참고: `ScriptHostThreadingTest.renderThreadPaintsWhileTheScriptWritesWithoutErrors` 는 이번 작업과 무관하게 이 PC 에서 간헐적으로 실패한다(비공정 잠금에서 렌더 루프가 스크립트 스레드를 굶김. 1단계 커밋에서도 같은 조건으로 재현됨).
 
 ## 설계 개요
 ```
