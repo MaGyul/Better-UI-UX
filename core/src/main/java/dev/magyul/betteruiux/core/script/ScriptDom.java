@@ -1008,6 +1008,120 @@ public final class ScriptDom {
         onActivate.accept(doc.elementOf(n));
     }
 
+    // ---- <audio> / <video> ----
+
+    /** 미디어 상태 배열의 칸(스크립트 다리와 같이 쓴다). */
+    public static final int M_IS_MEDIA = 0, M_READY = 1, M_FAILED = 2, M_PLAYING = 3, M_STARTED = 4, M_ENDED = 5, M_POS_MS = 6,
+            M_DUR_MS = 7, M_MUTED = 8, M_VOLUME = 9, M_READY_STATE = 10, M_LEN = 11;
+
+    private final java.util.concurrent.atomic.AtomicLong mediaSeq = new java.util.concurrent.atomic.AtomicLong();
+    /** uid → {요청 번호, 멈춤(-1 모름/0/1), 이동 ms(-1 없음)}: 렌더 스레드가 아직 처리하지 않은 조작. */
+    private final Map<Integer, long[]> mediaPending = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Integer, Long> mediaApplied = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static boolean isMediaTag(String tag) { return "audio".equals(tag) || "video".equals(tag); }
+
+    /**
+     * {@code <audio>}/{@code <video>} 의 재생 상태({@code M_*} 칸). 미디어 요소가 아니면 {@code [0]}.
+     * 렌더 스레드가 아직 처리하지 않은 {@link #mediaControl} 은 결과를 미리 덧씌운다({@code el.play()} 바로 뒤의 {@code el.paused === false}).
+     */
+    public double[] media(int uid) {
+        UiNode n;
+        lock();
+        try {
+            n = elementNode(uid);
+        } finally {
+            unlock();
+        }
+        if (!isMediaTag(n.tag())) return new double[] {0};
+        UiDocument.MediaHost h = doc.mediaHost();
+        UiDocument.MediaState st = h == null ? null : h.state(n);
+        double[] r = new double[M_LEN];
+        r[M_IS_MEDIA] = 1;
+        boolean video = "video".equals(n.tag());
+        if (st == null) {
+            r[M_MUTED] = dev.magyul.betteruiux.core.doc.BuiltinWidgets.MediaAttrs.flag(n.attr("muted"), video) ? 1 : 0;
+            r[M_VOLUME] = dev.magyul.betteruiux.core.doc.BuiltinWidgets.MediaAttrs.volume(n.attr("volume"));
+            r[M_DUR_MS] = -1;
+        } else {
+            r[M_READY] = st.ready() ? 1 : 0;
+            r[M_FAILED] = st.failed() ? 1 : 0;
+            r[M_PLAYING] = st.playing() ? 1 : 0;
+            r[M_STARTED] = st.started() ? 1 : 0;
+            r[M_ENDED] = st.ended() ? 1 : 0;
+            r[M_POS_MS] = st.positionMs();
+            r[M_DUR_MS] = st.ready() && st.durationMs() > 0 ? st.durationMs() : -1;
+            r[M_MUTED] = st.muted() ? 1 : 0;
+            r[M_VOLUME] = st.volume();
+        }
+        long[] p = mediaPending.get(uid);
+        if (p != null && p[0] > mediaApplied.getOrDefault(uid, 0L)) {
+            if (p[1] >= 0) {
+                r[M_PLAYING] = p[1] == 0 ? 1 : 0;
+                if (p[1] == 0) {
+                    r[M_STARTED] = 1;
+                    r[M_ENDED] = 0;
+                }
+            }
+            if (p[2] >= 0) {
+                r[M_POS_MS] = p[2];
+                r[M_ENDED] = 0;
+            }
+        }
+        r[M_READY_STATE] = r[M_READY] == 1 ? 4 : 0;                      // HAVE_ENOUGH_DATA(파일을 통째로 갖고 있다) / HAVE_NOTHING
+        return r;
+    }
+
+    /** 재생 실패 사유(없으면 null). */
+    public String mediaError(int uid) {
+        UiNode n;
+        lock();
+        try {
+            n = elementNode(uid);
+        } finally {
+            unlock();
+        }
+        UiDocument.MediaHost h = doc.mediaHost();
+        UiDocument.MediaState st = h == null || !isMediaTag(n.tag()) ? null : h.state(n);
+        return st == null || !st.failed() ? null : st.error() == null ? "" : st.error();
+    }
+
+    /**
+     * 재생 조작({@code "play"}, {@code "pause"}, {@code "seek"} + ms). 렌더 스레드에서 실행된다(소리 엔진은 렌더 스레드에서만 쓴다).
+     * 음소거/볼륨/반복은 속성으로 바꾼다(스크립트의 {@code el.muted = true} 가 속성을 쓴다).
+     */
+    public void mediaControl(int uid, String action, double value) {
+        UiNode n;
+        lock();
+        try {
+            n = elementNode(uid);
+        } finally {
+            unlock();
+        }
+        if (!isMediaTag(n.tag())) throw err("NotSupportedError", I18n.tr("better_uiux.script.dom.not_media"));
+        long[] p;
+        switch (action == null ? "" : action) {
+            case "play" -> p = new long[] {0, 0, -1};
+            case "pause" -> p = new long[] {0, 1, -1};
+            case "seek" -> {
+                if (!Double.isFinite(value)) throw new IllegalArgumentException(I18n.tr("better_uiux.script.dom.bad_time"));
+                p = new long[] {0, -1, Math.max(0, Math.round(value))};
+            }
+            default -> throw err("NotSupportedError", I18n.tr("better_uiux.script.dom.not_media"));
+        }
+        long seq = mediaSeq.incrementAndGet();
+        p[0] = seq;
+        mediaPending.merge(uid, p, (old, add) -> new long[] {add[0], add[1] >= 0 ? add[1] : old[1], add[2] >= 0 ? add[2] : old[2]});
+        String a = action;
+        double v = Math.max(0, value);
+        renderThread.execute(() -> {
+            UiDocument.MediaHost h = doc.mediaHost();
+            if (h != null) h.control(n, a, v);
+            mediaApplied.merge(uid, seq, Math::max);
+            mediaPending.computeIfPresent(uid, (k, cur) -> cur[0] <= seq ? null : cur);
+        });
+    }
+
     // ---- 그 밖 ----
 
     public String translate(String key, String[] args) {

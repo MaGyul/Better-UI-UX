@@ -108,6 +108,13 @@ public final class GraalDomBridge {
 
     @HostAccess.Export public ProxyArray rect(int uid) { return doubles(d().rect(uid)); }
 
+    // <audio> / <video>
+    @HostAccess.Export public ProxyArray media(int uid) { return doubles(d().media(uid)); }
+
+    @HostAccess.Export public String mediaError(int uid) { return d().mediaError(uid); }
+
+    @HostAccess.Export public void mediaControl(int uid, String action, double value) { d().mediaControl(uid, action, value); }
+
     @HostAccess.Export public ProxyArray viewport() { return doubles(d().viewport()); }
 
     @HostAccess.Export public int create(String tag) { return d().create(tag); }

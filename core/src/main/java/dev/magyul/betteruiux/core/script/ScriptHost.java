@@ -124,7 +124,12 @@ public final class ScriptHost {
         }
 
         @Override public int resolve(int eventId, boolean expired) { return dom.resolve(eventId, expired); }
+
+        @Override public boolean ready() { return initialized || broken; }
     }
+
+    /** init(최상위 코드)이 끝났는가(재생 이벤트를 그때까지 문서가 모아 둔다). */
+    private volatile boolean initialized;
 
     private final java.util.concurrent.atomic.AtomicReference<Object[]> latestMove = new java.util.concurrent.atomic.AtomicReference<>();
 
@@ -268,7 +273,14 @@ public final class ScriptHost {
     }
 
     /** 스크립트에 {@code init} 을 보낸다(문서가 열린 직후 한 번): {@code onInit()} 과 window 의 {@code load} 이벤트. */
-    public void init() { send("init"); }
+    public void init() {
+        if (broken) return;
+        scriptThread.execute(() -> {
+            invoke("init");
+            initialized = true;
+            mainThread.execute(doc::flushMediaEvents);                // init 전에 난 재생 이벤트(loadedmetadata, canplay ...)를 이제 보낸다
+        });
+    }
 
     /** {@code script:fn} 액션이 눌렸을 때 문서가 부른다(렌더 스레드). */
     void dispatch(UiElement source, String fn) {

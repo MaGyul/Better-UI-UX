@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ul>
  */
 public final class MediaPlayers {
-    static final long SCAN_MS = 250, STALE_MS = 1500;
+    static final long SCAN_MS = 250, STALE_MS = 1500, TIMEUPDATE_MS = 250;
 
     private static final Map<UiDocument, Host> DOCS = java.util.Collections.synchronizedMap(new IdentityHashMap<>());
     private static final Map<String, MediaPlayer> BY_KEY = new ConcurrentHashMap<>();
@@ -100,7 +100,8 @@ public final class MediaPlayers {
         for (Map.Entry<Integer, MediaPlayer> e : h.players.entrySet()) {
             MediaPlayer p = e.getValue();
             var info = p.info();
-            out.add(new Debug(h.ids.get(e.getKey()), p.video, p.state().name(), !p.paused(), p.soundActive(), p.textureReady(),
+            UiNode n = h.nodes.get(e.getKey());
+            out.add(new Debug(n == null ? null : n.attr("id"), p.video, p.state().name(), !p.paused(), p.soundActive(), p.textureReady(),
                     p.currentMs(), info == null ? null : info.decoder(), p.error()));
         }
         return out;
@@ -110,7 +111,11 @@ public final class MediaPlayers {
 
     static final class Host implements UiDocument.MediaHost {
         final Map<Integer, MediaPlayer> players = new HashMap<>();
-        final Map<Integer, String> ids = new HashMap<>();             // 요소 id(확인용)
+        final Map<Integer, UiNode> nodes = new HashMap<>();
+        /** 스크립트 스레드가 읽는 상태(프레임마다, 조작 직후 갱신). */
+        final Map<Integer, UiDocument.MediaState> snapshots = new ConcurrentHashMap<>();
+        /** 이벤트를 낸 마지막 상태(렌더 스레드만): 프레임 사이에 바뀐 것(스크립트의 play() 등)도 이벤트가 나가게 따로 둔다. */
+        private final Map<Integer, UiDocument.MediaState> evented = new HashMap<>();
         volatile long lastFrameMs = System.currentTimeMillis();
         private long lastScanMs;
 
@@ -122,7 +127,14 @@ public final class MediaPlayers {
                 lastScanMs = now;
                 scan(doc);
             }
-            for (MediaPlayer p : players.values()) p.frame();
+            for (Map.Entry<Integer, MediaPlayer> e : players.entrySet()) {
+                MediaPlayer p = e.getValue();
+                p.frame();
+                UiDocument.MediaState st = p.mediaState();
+                snapshots.put(e.getKey(), st);
+                UiNode n = nodes.get(e.getKey());
+                if (n != null) events(doc, n, p, evented.put(e.getKey(), st), st, now);
+            }
         }
 
         private void scan(UiDocument doc) {
@@ -142,7 +154,9 @@ public final class MediaPlayers {
             }
             players.entrySet().removeIf(e -> {
                 if (seen.contains(e.getKey())) return false;
-                ids.remove(e.getKey());
+                nodes.remove(e.getKey());
+                snapshots.remove(e.getKey());
+                evented.remove(e.getKey());
                 BY_KEY.remove(e.getValue().key);
                 e.getValue().release();
                 return true;
@@ -150,10 +164,7 @@ public final class MediaPlayers {
         }
 
         @Override
-        public UiDocument.MediaState state(UiNode node) {
-            MediaPlayer p = players.get(node.uid());
-            return p == null ? null : p.mediaState();
-        }
+        public UiDocument.MediaState state(UiNode node) { return snapshots.get(node.uid()); }   // 어느 스레드에서든 읽을 수 있다
 
         @Override
         public void control(UiNode node, String action, double value) {
@@ -165,6 +176,7 @@ public final class MediaPlayers {
                 case "seek" -> p.seek(Math.round(value));
                 default -> { }
             }
+            snapshots.put(node.uid(), p.mediaState());
         }
 
         @Override
@@ -183,7 +195,9 @@ public final class MediaPlayers {
             p = new MediaPlayer(video, src);
             applyAttributes(p, n);
             players.put(n.uid(), p);
-            ids.put(n.uid(), n.attr("id"));
+            nodes.put(n.uid(), n);
+            snapshots.put(n.uid(), p.mediaState());
+            evented.remove(n.uid());
             BY_KEY.put(p.key, p);
             return p;
         }
@@ -194,7 +208,35 @@ public final class MediaPlayers {
                 p.release();
             }
             players.clear();
-            ids.clear();
+            nodes.clear();
+            snapshots.clear();
+            evented.clear();
+        }
+
+        /**
+         * 상태 변화 → 스크립트 이벤트(리스너가 있을 때만 실제로 나간다). 순서는 HTML 과 같게:
+         * 준비 {@code loadedmetadata → canplay}, 실패 {@code error}, 재생 {@code play}, 멈춤 {@code pause}(끝이면 이어서 {@code ended}),
+         * 시간 이동 {@code seeked → timeupdate}, 재생 중 {@code timeupdate}(250ms 마다), 음소거/볼륨 {@code volumechange}.
+         */
+        private static void events(UiDocument doc, UiNode n, MediaPlayer p, UiDocument.MediaState a, UiDocument.MediaState b, long now) {
+            if (a == null) a = new UiDocument.MediaState(false, false, false, false, false, false, 0, 0, b.muted(), b.volume(), null);
+            if (!a.ready() && b.ready()) {
+                doc.fireMediaEvent(n, "loadedmetadata");
+                doc.fireMediaEvent(n, "canplay");
+            }
+            if (!a.failed() && b.failed()) doc.fireMediaEvent(n, "error");
+            if (!a.playing() && b.playing()) doc.fireMediaEvent(n, "play");
+            if (a.playing() && !b.playing()) doc.fireMediaEvent(n, "pause");
+            if (!a.ended() && b.ended()) doc.fireMediaEvent(n, "ended");
+            if (p.takeSeeked()) {
+                doc.fireMediaEvent(n, "seeked");
+                doc.fireMediaEvent(n, "timeupdate");
+                p.lastTimeupdateMs = now;
+            } else if (b.playing() && now - p.lastTimeupdateMs >= TIMEUPDATE_MS) {
+                doc.fireMediaEvent(n, "timeupdate");
+                p.lastTimeupdateMs = now;
+            }
+            if (a.muted() != b.muted() || a.volume() != b.volume()) doc.fireMediaEvent(n, "volumechange");
         }
     }
 

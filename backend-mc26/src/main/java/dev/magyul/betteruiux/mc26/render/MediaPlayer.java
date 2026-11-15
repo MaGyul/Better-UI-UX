@@ -58,7 +58,8 @@ final class MediaPlayer {
     private volatile Path file;
     private volatile String error;
     private volatile boolean needsFfmpeg;
-    private boolean autoplayDone, ended, released, started, playRequested;
+    private boolean autoplayDone, ended, released, started, playRequested, seeked;
+    long lastTimeupdateMs;                              // 스크립트 timeupdate 를 마지막으로 낸 시각(MediaPlayers)
 
     // 영상
     private record Timed(int[] argb, int w, int h, long ptsMs) {}
@@ -131,6 +132,13 @@ final class MediaPlayer {
 
     boolean ended() { return ended; }
 
+    /** 시간 이동이 있었으면 true 를 한 번 돌려준다(seeked 이벤트). */
+    boolean takeSeeked() {
+        boolean s = seeked;
+        seeked = false;
+        return s;
+    }
+
     /** 한 번이라도 재생했는가(poster 를 걷어 낸다). */
     boolean started() { return started; }
 
@@ -186,6 +194,7 @@ final class MediaPlayer {
         long target = Math.max(0, ms), d = durationMs();
         if (d > 0 && !loop) target = Math.min(target, d);
         ended = false;
+        seeked = true;
         clock.seek(target);
         requestVideoSeek(target);
         if (clock.playing()) restartSound();
