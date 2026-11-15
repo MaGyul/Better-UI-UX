@@ -1,6 +1,6 @@
 # 바닐라 UI를 uiml로 재작성하기 위한 JS 모듈 API 계획
 
-> 상태: **M0~M4 완료**(2026-11-15), 다음은 M5. 사용 안내는 [script-modules.md](script-modules.md). 관련 문서: [scripting.md](scripting.md), [script-dom-plan.md](script-dom-plan.md), [ui-packs.md](ui-packs.md).
+> 상태: **M0~M5 완료**(2026-11-15), 남은 단계는 M6(바닐라 화면 1대1 재현). 사용 안내는 [script-modules.md](script-modules.md). 관련 문서: [scripting.md](scripting.md), [script-dom-plan.md](script-dom-plan.md), [ui-packs.md](ui-packs.md).
 
 ## 진행 현황
 단계 하나를 마칠 때마다 이 표와 위 상태 줄을 갱신한다. 구현하면서 계획과 다르게 정한 것은 아래 "변경 기록"에 남긴다.
@@ -12,7 +12,7 @@
 | M2 | options/keybinds/clipboard → 옵션 화면들 | **완료** (2026-11-15) |
 | M3 | worlds/servers, 리치 텍스트 → 월드 선택·멀티플레이 | **완료** (2026-11-15) |
 | M4 | 컨테이너 브리지, `<item-slot>`, item/inventory/player → 인벤토리·상자·화로 | **완료** (2026-11-15) |
-| M5 | HUD 레이어 숨김과 HUD 스크립트, hud/chat/advancements → HUD·채팅·발전과제 | 대기 |
+| M5 | HUD 레이어 숨김과 HUD 스크립트, hud/chat/advancements → HUD·채팅·발전과제 | **완료** (2026-11-15) |
 | M6 | 바닐라 화면 1대1 재현(예시 팩을 픽셀·동작 단위로 바닐라와 같게, 나란히 비교하는 게임테스트) | 대기 |
 
 M1~M5 의 예시 화면(`better_uiux:vanilla`)은 API 와 구조를 검증하는 **근사 재현**이다. 바닐라와 똑같이 만드는 것은 M6 에서 마지막에 한다(2026-11-15 결정).
@@ -64,6 +64,11 @@ M1~M5 의 예시 화면(`better_uiux:vanilla`)은 API 와 구조를 검증하는
 - **M4 / 컨테이너 id**: `minecraft:inventory`, `<이름공간>:container/<메뉴>`. 바닐라 컨테이너 화면을 상속한 모드 화면은 메뉴 id 를 받지 않는다(일반 화면과 같은 규칙). 크리에이티브는 계획대로 후순위로 뺐다.
 - **M4 / ContainerData**: 일반 `ContainerData` 대신 화로류 진행도(`progress`)만 노출했다. 다른 메뉴의 값(양조기, 마법부여대 등)은 필요할 때 더한다.
 - **M4 / 잠금**: 렌더 스레드에서 문서를 조회하는 곳(`placeSlots`)은 문서 잠금을 잡는다(스크립트 스레드가 DOM 을 바꾸는 중일 수 있다). 게임테스트 조회도 같은 이유로 잠금을 잡는다.
+- **M5 / HUD 레이어**: 레이어 숨김은 주인(HUD 문서, 스크립트 세션)을 기억해 주인이 사라지면 다시 보인다(`HudLayers`). 스크립트 없이도 쓰도록 HUD 문서의 `<hud hide="...">` 를 더했다.
+  Fabric 은 바닐라 요소를 시작할 때 감싸고 모드 요소는 처음 숨길 때 감싼다(레이어 목록을 얻는 API 가 없어 `layers()` 는 "그려진 적 있는" 레이어다). NeoForge 는 `RenderGuiLayerEvent.Pre` 를 취소한다.
+- **M5 / HUD 스크립트**: HUD 문서도 `ScriptBridge.attach` 로 스크립트를 붙인다(`[scripting] enabled` 를 따른다). 모듈 이벤트를 위해 모듈 틱을 화면 틱이 아니라 클라이언트 틱(`BuiltinModules.tick`)에서 돌리도록 옮겼다.
+- **M5 / 채팅**: 명령어는 `[scripting] commands` 허용 목록을 따른다(계획대로). 대체한 채팅 화면이 열린 글(`/` 키)을 읽도록 `draft()` 를 더했다. 받은 메시지는 `ChatComponent.allMessages` 를 틱마다 비교해 알린다.
+- **M5 / 발전과제**: 좌표 대신 부모/깊이를 준다(바닐라 나무 배치 좌표는 화면이 계산한다). `stats()` 는 서버에 통계를 요청해야 해서 미뤘다.
 
 ## Context
 지금 스크립트가 쓸 수 있는 게임 API는 `mc.command()` 하나뿐이다. `mcv`는 가상 월드용이다. 전역은 부트스트랩 8개 파일(`GraalScriptRuntime.java:56` BOOT)에서 한꺼번에 설치된다.

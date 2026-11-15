@@ -11,7 +11,7 @@ const util = require('./lib/util.js');      // 그 밖은 지금처럼 팩 안�
 player.on('change', (p) => { /* ... */ });
 ```
 
-> 현재 상태: `uiux:screen`, `uiux:game`, `uiux:text`, `uiux:sound`(M1), `uiux:options`, `uiux:keybinds`, `uiux:clipboard`(M2), `uiux:worlds`, `uiux:servers`(M3), `uiux:player`, `uiux:item`, `uiux:inventory`(M4) 가 있다. 나머지 모듈은 단계별로 추가된다(아래 목록과 계획 문서의 진행 현황 참고).
+> 현재 상태: `uiux:screen`, `uiux:game`, `uiux:text`, `uiux:sound`(M1), `uiux:options`, `uiux:keybinds`, `uiux:clipboard`(M2), `uiux:worlds`, `uiux:servers`(M3), `uiux:player`, `uiux:item`, `uiux:inventory`(M4), `uiux:hud`, `uiux:chat`, `uiux:advancements`(M5) 가 있다. 나머지 모듈은 단계별로 추가된다(아래 목록과 계획 문서의 진행 현황 참고).
 > 다른 모드는 `UiApi.registerScriptModule` 로 자기 모듈을 추가할 수 있다. 바닐라 화면 대체는 [screen-replace.md](screen-replace.md).
 
 ## 이름과 불러오기
@@ -73,9 +73,9 @@ modules = "*"                 # 전부(기본)
 | `uiux:player` | READ | M4 | 있음 |
 | `uiux:item` | READ | M4 | 있음 |
 | `uiux:inventory` | WRITE | M4 | 있음 |
-| `uiux:hud` | READ (`hide`/`show` 는 WRITE) | M5 | 예정 |
-| `uiux:chat` | WRITE | M5 | 예정 |
-| `uiux:advancements` | READ | M5 | 예정 |
+| `uiux:hud` | READ (`hide`/`show` 는 WRITE) | M5 | 있음 |
+| `uiux:chat` | WRITE | M5 | 있음 |
+| `uiux:advancements` | READ | M5 | 있음 |
 
 ## `uiux:screen` (READ)
 
@@ -270,6 +270,43 @@ modules = "*"                 # 전부(기본)
 | `quickMove(index)` / `drop(index, all)` | Shift+클릭 / 버리기 |
 | `close()` | 컨테이너를 닫는다 |
 | 이벤트 `slot` / `carried` / `progress` | 바뀐 슬롯 `{index, item}` / 커서 아이템 `{item}` / 진행도 |
+
+## `uiux:hud` (READ, `hide`/`show` 는 WRITE)
+
+| 멤버 | 뜻 |
+|---|---|
+| `layers()` / `hidden()` | 그려진 적 있는 HUD 레이어 id / 지금 숨겨진 레이어 |
+| `hide(layer)` / `show(layer)` | 바닐라(또는 모드) HUD 레이어를 숨기거나 다시 보인다. 이 화면(세션)이 닫히면 저절로 다시 보인다. 로컬 팩만 |
+| `bossbars()` | `[{name, nameSpans, progress, color, overlay}]` |
+| `sidebar()` | 스코어보드 사이드바 `{title, titleSpans, entries: [{name, nameSpans, score}]}`(없으면 null) |
+| `tabList()` | `[{name, displayName, latency, gameMode}]` |
+| `hotbar()` | `{selected, slots: [아이템 또는 null] x9}` |
+| `title()` / `actionbar()` | 지금 제목 `{title, subtitle}` / 액션바 메시지(조각 목록, 없으면 null) |
+| 이벤트 `title` / `actionbar` | 바뀌면 |
+
+레이어 id 예: `minecraft:hotbar`, `minecraft:health_bar`, `minecraft:food_bar`, `minecraft:armor_bar`, `minecraft:experience_level`,
+`minecraft:crosshair`, `minecraft:chat`, `minecraft:boss_bar`, `minecraft:scoreboard`(Fabric `VanillaHudElements`, NeoForge `VanillaGuiLayers`).
+HUD 문서는 스크립트 없이 `<hud hide="minecraft:health_bar, minecraft:food_bar">` 로도 숨길 수 있다([hud-and-images.md](hud-and-images.md)).
+
+## `uiux:chat` (WRITE)
+
+| 멤버 | 뜻 |
+|---|---|
+| `history(limit)` | 받은 메시지(최근 것이 앞) `[{text, spans, json}]`. `json` 은 `<rich-text json>` 에 그대로 넣는다 |
+| `sent()` | 내가 보낸 글 기록 |
+| `send(text)` | 채팅을 보낸다(256자까지). `/` 로 시작하면 명령어이고, `[scripting] commands` 허용 목록을 따른다 |
+| `suggest(text, cursor)` | 명령어 자동 완성(Promise) `[{text, start, end, tooltip}]` |
+| `draft()` | 대체한 채팅 화면이 처음 가지고 열렸을 글(`/` 키로 열면 `/`) |
+| 이벤트 `message` | 새로 받은 메시지 `{text, spans, json}` |
+
+## `uiux:advancements` (READ)
+
+| 멤버 | 뜻 |
+|---|---|
+| `tabs()` | 탭(뿌리 발전과제) `[{id, title, icon, done, ...}]` |
+| `tree(tab)` | 탭 안의 발전과제(부모 다음에 자식) `[{id, parent, depth, title, description, icon, frame, done, percent, progressText}]` |
+
+서버가 보내 준 것만 보인다(숨김 발전과제는 이룰 때까지 빠진다). `icon` 은 `uiux:item` 과 같은 아이템 정보이고, `frame` 은 `task`/`challenge`/`goal`.
 
 ## 모드가 모듈 추가하기 (Java)
 

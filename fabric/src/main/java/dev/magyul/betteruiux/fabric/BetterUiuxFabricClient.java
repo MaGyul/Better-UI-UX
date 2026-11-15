@@ -64,6 +64,8 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
             }
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> ClientSync.tick());
+        ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
+        FabricHudLayers.install();                                     // 바닐라 HUD 레이어 숨기기(<hud hide>, uiux:hud.hide)
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 dispatcher.register(ClientCommands.literal("uiux")
                         .then(ClientCommands.literal("open")                         // 팩 화면 id 에는 : 와 / 가 들어가므로 word() 로는 받을 수 없다

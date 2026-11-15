@@ -29,7 +29,9 @@
     "minecraft:container/generic_9x6": "chest.uiml",
     "minecraft:container/furnace": "furnace.uiml",
     "minecraft:container/blast_furnace": "furnace.uiml",
-    "minecraft:container/smoker": "furnace.uiml"
+    "minecraft:container/smoker": "furnace.uiml",
+    "minecraft:chat": "chat.uiml",
+    "minecraft:advancements": "advancements.uiml"
   },
   "foreignWidgets": "overlay"
 }

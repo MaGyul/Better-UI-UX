@@ -1,0 +1,11 @@
+<screen>
+  <!-- 채팅(minecraft:chat 대체, 근사). 받은 메시지를 서식 그대로 보여 주고, Enter 로 보낸다. '/' 로 시작하면 명령어 자동 완성 후보를 보여 준다. -->
+  <script src="assets/js/chat.uijs" />
+  <column anchor="bottom-left" x="2" y="-2" gap="2" width="320">
+    <scroll id="scroll" class="chat-box" width="fill" height="180">
+      <column id="log" gap="1" width="fill" />
+    </scroll>
+    <label id="suggest" class="suggestion" text="" />
+    <textfield id="input" width="fill" maxlength="256" onSubmit="script:submit" />
+  </column>
+</screen>

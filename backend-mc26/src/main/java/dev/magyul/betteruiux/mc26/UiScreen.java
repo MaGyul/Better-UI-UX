@@ -184,8 +184,6 @@ public final class UiScreen extends Screen implements UiHostScreen {
     public void tick() {
         super.tick();
         if (shadow != null) shadow.tick();
-        ServersModule.tickAll();                                             // 서버 핑 연결, LAN 찾기(uiux:servers)
-        PlayerModule.tickAll();
         if (watcher != null && watcher.pollChanged(RELOAD_QUIET_MS) && editor == null) reload();
     }
 

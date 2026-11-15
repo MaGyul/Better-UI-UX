@@ -259,6 +259,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
             world.getConnection().waitForChunksRender();
             containers(ctx, world);
+            hudChatAdvancements(ctx, world);
             ctx.runOnClient(mc -> mc.gui.setScreen(new PauseScreen(true)));
             ctx.waitFor(mc -> "minecraft:pause".equals(replaced(mc)));
             ctx.waitFor(mc -> mc.gui.screen().isPauseScreen() && mc.isPaused());
@@ -329,6 +330,44 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> "minecraft:container/furnace".equals(replacedAny(mc)) && "GT Furnace".equals(text(mc, "#title")), "화로가 대체돼야 한다");
         settled(ctx);
         ctx.takeScreenshot("screens-11-furnace");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /** M5: HUD 문서의 hide 로 바닐라 레이어 숨기기, 채팅 화면(기록, 자동 완성, 보내기), 발전과제 화면. */
+    private void hudChatAdvancements(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        var health = net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.HEALTH_BAR;
+        config(Map.of("hud.ids", "\"better_uiux:vanilla/hud\""));
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        ctx.waitTicks(5);
+        check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.HudLayers.hidden(health)), "HUD 문서의 hide 로 체력 막대가 숨겨져야 한다");
+        ctx.takeScreenshot("screens-12-hud");
+        config(Map.of("hud.ids", "\"\""));
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        ctx.waitTicks(5);
+        check(!ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.HudLayers.hidden(health)), "HUD 를 끄면 체력 막대가 다시 보여야 한다");
+
+        world.getServer().runCommand("say hello gt");
+        ctx.waitTicks(5);
+        ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.ChatScreen("/hel", false)));
+        waitUntil(ctx, mc -> "minecraft:chat".equals(replaced(mc)), "채팅이 대체돼야 한다");
+        waitUntil(ctx, mc -> "/hel".equals(attr(mc, "#input", "value")), "처음 글(/hel)이 입력 칸에 들어가야 한다(chat.draft)");
+        waitUntil(ctx, mc -> text(mc, "#suggest").contains("help"), "명령어 자동 완성 후보가 보여야 한다(chat.suggest)");
+        waitUntil(ctx, mc -> doc(mc).queryAll("rich-text").stream().anyMatch(r -> String.valueOf(r.attr("json")).contains("hello gt")),
+                "받은 메시지가 기록에 있어야 한다(chat.history)");
+        settled(ctx);
+        ctx.takeScreenshot("screens-13-chat");
+        for (int i = 0; i < 4; i++) ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE);   // "/hel" 지우기
+        ctx.getInput().typeChars("hi from uiml");
+        waitUntil(ctx, mc -> "hi from uiml".equals(attr(mc, "#input", "value")), "입력 칸에 글이 들어가야 한다");
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN);
+        waitUntil(ctx, mc -> mc.gui.screen() == null && mc.gui.hud.getChat().getRecentChat().contains("hi from uiml"), "Enter 로 보내고 닫혀야 한다(chat.send)");
+
+        ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.advancements.AdvancementsScreen(mc.getConnection().getAdvancements(), null)));
+        waitUntil(ctx, mc -> "minecraft:advancements".equals(replaced(mc)) && doc(mc).query("#tabs").children().size() > 0
+                && doc(mc).query("#list").children().size() > 0, "발전과제 탭과 목록이 있어야 한다");
+        settled(ctx);
+        ctx.takeScreenshot("screens-14-advancements");
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
     }

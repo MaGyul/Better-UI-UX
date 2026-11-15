@@ -28,3 +28,16 @@
 .mc-label { color: #404040FF; text-shadow: none; }
 .mc-arrow { width: 22; height: 15; }
 .progress-bar { height: 4; bar-color: #FFFFFFFF; }
+
+/* HUD, 채팅, 발전과제 */
+.hud-stat { color: #FFFFFFFF; }
+.hud-stat.health { color: #FF5555FF; }
+.hud-stat.food { color: #FFAA00FF; }
+.chat-box { background: #00000080; padding: 2; }
+.suggestion { color: #A0A0A0FF; }
+.adv-row { width: fill; padding: 2; }
+.adv-row.done { background: #2050FF30; }
+.adv-title { color: #FFFFFFFF; }
+.adv-row.done .adv-title { color: #FFFF55FF; }
+.tab { width: 28; height: 28; padding: 4; background: #00000060; cursor: pointer; }
+.tab.selected { background: #FFFFFF40; }

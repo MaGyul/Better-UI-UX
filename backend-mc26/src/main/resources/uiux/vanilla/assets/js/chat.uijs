@@ -1,0 +1,50 @@
+// 채팅: uiux:chat 의 기록과 'message' 이벤트로 목록을 만들고, 입력 칸의 Enter 로 보낸다.
+const chat = require('uiux:chat');
+const screen = require('uiux:screen');
+
+function line(m) {
+  const r = document.createElement('rich-text');
+  if (m.json) r.setAttribute('json', m.json);
+  else r.setAttribute('text', m.text);
+  r.style.setProperty('width', '316');
+  return r;
+}
+
+async function updateSuggestions() {
+  const value = document.getElementById('input').getAttribute('value') || '';
+  const out = document.getElementById('suggest');
+  if (!value.startsWith('/')) {
+    out.textContent = '';
+    return;
+  }
+  try {
+    const list = await chat.suggest(value);
+    out.textContent = list.slice(0, 6).map(s => s.text).join('  ');
+  } catch (e) {
+    out.textContent = '';
+  }
+}
+
+function submit() {
+  const input = document.getElementById('input');
+  const text = (input.getAttribute('value') || '').trim();
+  if (text) {
+    try {
+      chat.send(text);
+    } catch (e) {
+      console.warn(e.message);
+    }
+  }
+  screen.close();
+}
+
+function onInit() {
+  const log = document.getElementById('log');
+  for (const m of chat.history(100).reverse()) log.append(line(m));   // 오래된 것부터
+  chat.on('message', (m) => log.append(line(m)));
+  const input = document.getElementById('input');
+  input.setAttribute('value', chat.draft());
+  input.addEventListener('input', updateSuggestions);
+  input.focus();
+  updateSuggestions();                   // '/' 로 열렸으면 바로 후보를 보여 준다
+}
