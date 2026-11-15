@@ -81,6 +81,19 @@ public final class VideoSource implements AutoCloseable {
         }
     }
 
+    /** 다음 프레임을 해독만 하고 색 변환은 하지 않는다(앞으로 감기). 끝이면 false. */
+    public boolean skip() throws IOException {
+        try {
+            Picture p = pending != null ? pending : grab.getNativeFrame();
+            pending = null;
+            return p != null;
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException(I18n.tr("better_uiux.render.video.decode_failed", e.getMessage()), e);
+        }
+    }
+
     /** YUV420 → ARGB(+정수 배율 축소). 가로 1280 이상이면 BT.709, 아니면 BT.601 (제한 범위). */
     private Frame convert(Picture p) {
         int sw = p.getCroppedWidth(), sh = p.getCroppedHeight();

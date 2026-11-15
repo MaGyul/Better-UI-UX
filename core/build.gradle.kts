@@ -17,6 +17,12 @@ dependencies {
     implementation("org.bytedeco:javacpp:1.5.14")
     implementation("org.bytedeco:ffmpeg:8.1.2-1.5.14") { isTransitive = false }
     implementation("org.bytedeco:javacv:1.5.14") { isTransitive = false }   // FFmpegFrameGrabber 만 쓴다(opencv 등 전이 의존성은 받지 않는다)
+    // FFmpeg 를 못 쓸 때(오프라인 등)의 순수 Java 소리 해독기: Ogg Vorbis(JOrbis, LGPL), Opus(Concentus, BSD), FLAC(jFLAC, LGPL).
+    implementation("org.jcraft:jorbis:0.0.17")
+    implementation("io.github.jaredmdobson:concentus:1.0.2")
+    implementation("org.jflac:jflac-codec:1.5.2")
+    // AAC: JCodec 에 들어 있는 옛 JAAD 대신 고쳐진 포크를 옮겨 담아 쓴다(shaded-jaad 참고)
+    implementation(project(":shaded-jaad"))
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

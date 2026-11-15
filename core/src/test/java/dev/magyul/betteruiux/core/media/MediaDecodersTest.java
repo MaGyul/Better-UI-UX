@@ -1,0 +1,54 @@
+package dev.magyul.betteruiux.core.media;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+class MediaDecodersTest {
+    final MediaDecoders.FfmpegGate original = MediaDecoders.gate;
+    final AtomicInteger requests = new AtomicInteger();
+
+    @AfterEach void restore() { MediaDecoders.gate = original; }
+
+    void gate(boolean available) {
+        MediaDecoders.gate = new MediaDecoders.FfmpegGate() {
+            @Override public boolean available() { return available; }
+
+            @Override public void request() { requests.incrementAndGet(); }
+        };
+    }
+
+    @Test void withoutFfmpegUsesJavaAndAsksForInstall() throws Exception {
+        gate(false);
+        try (MediaDecoder d = MediaDecoders.open(JavaDecodersTest.fixture("a.ogg"), "ogg", MediaDecoder.Options.DEFAULT)) {
+            assertTrue(d.info().decoder().startsWith("java:"));
+        }
+        assertEquals(1, requests.get(), "오프라인 재시도 차례면 다시 받게 한다");
+        assertThrows(JavaDecoders.NeedsFfmpegException.class,
+                () -> MediaDecoders.open(JavaDecodersTest.fixture("vp9_opus.webm"), "webm", MediaDecoder.Options.DEFAULT));
+    }
+
+    @Test void clockPlaysPausesAndSeeks() {
+        AtomicLong t = new AtomicLong();
+        MediaClock c = new MediaClock(t::get);
+        assertFalse(c.playing());
+        t.addAndGet(500_000_000L);
+        assertEquals(0, c.positionMs(), "정지 중에는 가지 않는다");
+        c.play();
+        t.addAndGet(250_000_000L);
+        assertEquals(250, c.positionMs());
+        c.pause();
+        t.addAndGet(1_000_000_000L);
+        assertEquals(250, c.positionMs());
+        c.seek(1000);
+        assertEquals(1000, c.positionMs());
+        c.play();
+        t.addAndGet(100_000_000L);
+        assertEquals(1100, c.positionMs());
+        c.seek(-5);
+        assertEquals(0, c.positionMs());
+    }
+}

@@ -41,6 +41,45 @@ class NativeFfmpegRealTest {
                 assertNotNull(g.grab(), f);
             }
         }
+
+        // FfmpegDecoder: 순수 Java 로는 안 되는 webm(VP8/VP9 + Opus/Vorbis) 포함, 모든 픽스처
+        for (String file : new String[] {"vp9_opus.webm", "vp8_opus.webm", "vp8_vorbis.webm", "h264_aac.mp4"}) {
+            try (MediaDecoder d = FfmpegDecoder.open(JavaDecodersTest.fixture(file), MediaDecoder.Options.DEFAULT)) {
+                JavaDecodersTest.Decoded r = JavaDecodersTest.decodeAll(d);
+                assertTrue(r.info().decoder().startsWith("ffmpeg:"), file);
+                assertEquals(64, r.info().width(), file);
+                assertEquals(36, r.info().height(), file);
+                assertEquals(6, r.video().size(), file);
+                assertEquals(0xFF, r.video().getFirst().argb()[0] >>> 24, file);
+                assertEquals(440, JavaDecodersTest.frequency(r.pcm(), r.info().sampleRate()), 15, file);
+            }
+        }
+        for (String file : new String[] {"a.wav", "a.mp3", "a.m4a", "a.ogg", "a.opus", "a.flac"}) {
+            try (MediaDecoder d = FfmpegDecoder.open(JavaDecodersTest.fixture(file), MediaDecoder.Options.DEFAULT)) {
+                JavaDecodersTest.Decoded r = JavaDecodersTest.decodeAll(d);
+                assertFalse(r.info().hasVideo(), file);
+                assertEquals(0.5, r.samples() / (double) r.info().sampleRate(), 0.08, file);
+                assertEquals(440, JavaDecodersTest.frequency(r.pcm(), r.info().sampleRate()), 15, file);
+            }
+        }
+        // 축소: 가장 긴 변 32 → 32×18
+        try (MediaDecoder d = FfmpegDecoder.open(JavaDecodersTest.fixture("vp9_opus.webm"), new MediaDecoder.Options(32, true, false))) {
+            MediaDecoder.Packet p = d.next();
+            assertInstanceOf(MediaDecoder.VideoFrame.class, p);
+            assertEquals(32, ((MediaDecoder.VideoFrame) p).width());
+            assertEquals(18, ((MediaDecoder.VideoFrame) p).height());
+            assertFalse(d.info().hasAudio());
+            d.seek(0.25);
+            MediaDecoder.Packet q = d.next();
+            assertTrue(q.ptsMs() >= 240 && q.ptsMs() <= 340, "seek: " + q.ptsMs());
+        }
+        // 허용하지 않은 형식(이미지 파일 등)은 열지 않는다
+        Path png = root.resolve("x.mp4");
+        Files.write(png, new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'});
+        assertThrows(java.io.IOException.class, () -> FfmpegDecoder.open(png, MediaDecoder.Options.DEFAULT));
+        // 선택기: FFmpeg 가 준비돼 있으면 webm 도 연다
+        NativeFfmpeg.Status st = n.status();
+        assertTrue(st.ready());
     }
 
     private static boolean isNonEmptyDir(Path p) {

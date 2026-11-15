@@ -23,6 +23,11 @@ dependencies {
     include("org.bytedeco:javacpp:1.5.14")
     include("org.bytedeco:ffmpeg:8.1.2-1.5.14") { isTransitive = false }
     include("org.bytedeco:javacv:1.5.14") { isTransitive = false }
+    // FFmpeg 를 못 쓸 때의 순수 Java 소리 해독기(Ogg Vorbis, Opus, FLAC, AAC)
+    include("org.jcraft:jorbis:0.0.17")
+    include("io.github.jaredmdobson:concentus:1.0.2")
+    include("org.jflac:jflac-codec:1.5.2")
+    include(project(":shaded-jaad"))
     // 개발 실행에서만 스크립트 런타임(GraalJS)을 함께 띄운다. 배포 jar 에는 넣지 않는다(선택 모듈).
 }
 

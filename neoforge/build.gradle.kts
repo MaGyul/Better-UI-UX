@@ -44,9 +44,9 @@ dependencies {
 // 배포 jar에 core 클래스를 합친다(M0 단순화; 추후 JarJar로 전환 가능).
 tasks.jar {
     from(project(":core").extensions.getByType<SourceSetContainer>()["main"].output)
-    // 영상/소리 해독 라이브러리(JCodec 순수 Java, FFmpeg 의 Java 바인딩 javacpp/ffmpeg/javacv)도 같은 jar 에 합친다.
+    // 영상/소리 해독 라이브러리(JCodec 순수 Java, FFmpeg 의 Java 바인딩 javacpp/ffmpeg/javacv, 순수 Java 소리 해독기)도 같은 jar 에 합친다.
     // FFmpeg 네이티브는 넣지 않는다(실행 중에 내려받는다). module-info 는 빼야 모드 jar 가 엉뚱한 이름의 모듈이 되지 않는다.
-    val bundled = listOf("jcodec", "javacpp-", "ffmpeg-", "javacv-")
+    val bundled = listOf("jcodec", "javacpp-", "ffmpeg-", "javacv-", "jorbis", "concentus", "jflac", "shaded-jaad")
     from(configurations.runtimeClasspath.map { cp -> cp.filter { f -> f.name.endsWith(".jar") && bundled.any { f.name.startsWith(it) } }.map { zipTree(it) } }) {
         exclude("META-INF/MANIFEST.MF", "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA", "module-info.class", "META-INF/versions/*/module-info.class")
     }
