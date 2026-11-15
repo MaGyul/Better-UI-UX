@@ -560,6 +560,7 @@
   "better_uiux.mcv.widget.no_world": "No world is attached to <mc-viewer id=\"%1$s\"> (call world.attach('#%1$s') from a script)",
   "better_uiux.mcv.world_not_of_host": "This world does not belong to this host",
   "better_uiux.mcv.world_size_out_of_range": "The world size must be 1 to %s on each axis",
+  "better_uiux.media.controls.error": "Cannot play",
   "better_uiux.media.bad_format": "Unsupported or damaged format (%s)",
   "better_uiux.media.cannot_open": "Cannot open the media file: %s",
   "better_uiux.media.decode_failed": "Could not decode the media: %s",

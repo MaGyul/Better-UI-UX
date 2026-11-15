@@ -433,7 +433,7 @@ public final class LayoutEngine {
     private int outerH(LayoutBox b) { return prefH(b) + margin(b).vertical(); }
 
     private int contentW(LayoutBox b) {
-        if (b.widget != null && !b.widget.container()) return b.widget.intrinsicWidth();
+        if (b.widget != null && !b.widget.container() && !b.tag().equals("video")) return b.widget.intrinsicWidth();   // <video> 는 컨트롤 위젯이 있어도 영상 크기
         switch (b.tag()) {
             case "label", "button": return TextStyle.of(b.style, text).maxWidth(textOf(b));
             case "image", "video": return naturalSize(b, 0);
@@ -455,7 +455,7 @@ public final class LayoutEngine {
     }
 
     private int contentH(LayoutBox b) {
-        if (b.widget != null && !b.widget.container()) return b.widget.intrinsicHeight();
+        if (b.widget != null && !b.widget.container() && !b.tag().equals("video")) return b.widget.intrinsicHeight();
         switch (b.tag()) {
             case "label", "button": {
                 TextStyle ts = TextStyle.of(b.style, text);

@@ -16,8 +16,8 @@
 |---|---|---|
 | 1 | FFmpeg 네이티브 다운로드·검증·해제·로딩 | **완료** (2026-11-15) — Windows 실측 통과, Linux/macOS 는 실제 기기 확인 필요 |
 | 2 | 해독 계층(FFmpeg + 순수 Java 대체) + MediaClock | **완료** (2026-11-15) |
-| 3 | MediaPlayers / MediaSound / 수명 주기 | **완료** (2026-11-15) — Fabric 실측, NeoForge 는 컴파일만 |
-| 4 | `<audio>`, 속성, controls, poster | 대기 |
+| 3 | MediaPlayers / MediaSound / 수명 주기 | **완료** (2026-11-15) — Fabric GameTest, NeoForge 스모크(4단계에서) |
+| 4 | `<audio>`, 속성, controls, poster | **완료** (2026-11-16) |
 | 5 | 스크립트 API / 이벤트 | 대기 |
 | 6 | 원격·번들·에디터·문서·데모 | 대기 |
 
@@ -55,6 +55,15 @@
 - 상한: 영상 해독 스레드 3, 소리 4, 미디어 캐시 512MB(`config/better-uiux/cache/media`).
 - 게임 테스트 `MediaClientGameTest`(Fabric): 같은 파일 두 영상 따로 재생, `muted="false"` 만 소리, `<audio autoplay loop>` 소리, 음소거 속성 토글, 닫으면 2틱 안에 재생기/소리 0, FFmpeg 준비 후 webm(VP9+Opus) 재생. FFmpeg 를 받는 8초 동안은 순수 Java 로 재생됨(대체 경로 확인). webm 화면의 타임코드(01.583)와 플레이어 위치(1584ms)가 일치.
 - 아직: `<audio>` 는 아직 정식 태그가 아니다(4단계: 레이아웃/컨트롤). NeoForge 는 실제 실행 확인 전.
+
+4단계 결과 메모:
+- `<audio>`/`<video>` 둘 다 core 내장 위젯 `BuiltinWidgets.MediaControls` 를 갖는다(그리기·입력 모두 core: DrawList 로 단위 테스트, 두 로더가 같은 모양). `controls` 가 없으면 아무것도 그리지 않고 입력도 받지 않는다.
+- `<audio>` 는 `controls` 가 없으면 `LayoutBox.visible()` 이 false(자리·간격·그리기·눌림 모두 없음). 있으면 160 × 막대 높이. `<video>` 는 위젯이 있어도 영상 크기(LayoutEngine 예외).
+- 컨트롤 바: ▶/❚❚, `0:12 / 1:30`(좁으면 시간 생략), 진행 바(끌기 중에는 미리보기만, 놓을 때 한 번 이동: 소리 재시작 비용), 음소거(휠로 볼륨 0.1 단위). `<video>` 는 아래쪽에 겹치고, 재생 중이면 마우스를 올렸을 때/포커스/끄는 중에만 보인다. 영상 위(막대 밖) 클릭 = 재생/멈춤. 키: Space/Enter, ←/→ 5초, Home/End, `m`, `k`.
+- 음소거·볼륨은 **요소 속성**을 바꾼다(재생기는 250ms 마다 속성을 따르므로 컨트롤과 스크립트가 서로 덮어쓰지 않게 한 군데로 모음). 재생/멈춤/이동은 `MediaHost.control`.
+- `poster`: 재생 시작 전에는 poster 만, 시작했는데 첫 프레임 전이면 poster 위에 영상(그 그리기 호출이 첫 프레임을 올린다), 프레임이 생기면 영상만. 여는 중에 누른 재생은 준비되면 실행(시계를 미리 돌리지 않음).
+- 확인: core `MediaControlsTest`(11), Fabric `MediaClientGameTest` 에 컨트롤/poster 시나리오(멈춘 audio 를 ▶ 로 재생, 진행 바 3/4 클릭 → 2~3초, poster → 클릭 재생 → 영상), NeoForge `./gradlew :neoforge:runSmokeMediaClient`(`NeoMediaSmoke`: NeoForge `getStream` 경로 소리, 막대 클릭으로 멈춤, 닫으면 정리) PASS.
+- 아직: 크기를 안 정한 `<video poster>` 는 영상 정보가 오기 전까지 poster 크기가 아니라 0 크기다(HTML 과 다름).
 
 ## 설계 개요
 ```

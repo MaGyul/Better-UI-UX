@@ -66,7 +66,11 @@ public final class LayoutBox {
     /** 선택되지 않은 탭의 내용(보이지 않지만 에디터의 구조 트리에는 나온다). */
     public boolean inactive;
 
-    public boolean visible() { return !inactive && style.bool("visible", true) && !"none".equals(style.get("display")); }
+    public boolean visible() {
+        if (inactive || !style.bool("visible", true) || "none".equals(style.get("display"))) return false;
+        // controls 가 없는 <audio> 는 HTML 처럼 자리를 차지하지 않고 그려지지도 않는다(소리는 재생기가 따로 낸다)
+        return !"audio".equals(node.tag()) || dev.magyul.betteruiux.core.doc.BuiltinWidgets.MediaAttrs.flag(node.attr("controls"), false);
+    }
 
     public boolean enabled() { return style.bool("enabled", true); }
 

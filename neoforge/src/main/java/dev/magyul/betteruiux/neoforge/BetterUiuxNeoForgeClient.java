@@ -70,6 +70,7 @@ public final class BetterUiuxNeoForgeClient {
             }
         });
         NeoSmoke.install(baseDir);                                  // -Dbetteruiux.smoke=true 일 때만 동작하는 개발용 스모크
+        NeoMediaSmoke.install(baseDir);                             // -Dbetteruiux.smoke.media=true 일 때만(미디어 재생 확인)
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> ClientSync.tick());
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.script.module.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
         dev.magyul.betteruiux.mc26.render.MediaSoundInstance.setFactory(NeoMediaSound::new);   // <video>/<audio> 소리

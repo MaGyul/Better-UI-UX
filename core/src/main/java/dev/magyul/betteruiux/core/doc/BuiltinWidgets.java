@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 내장 입력 태그: {@code checkbox radio slider progress textfield scroll tabs select}.
+ * 내장 입력 태그: {@code checkbox radio slider progress textfield scroll tabs select}, 그리고 {@code audio}/{@code video} 의 컨트롤 바.
  * 모두 {@link UiWidget} 이라 모드가 등록하는 커스텀 위젯과 같은 방식으로 그려지고 입력을 받는다.
  * 값은 XML 속성({@code checked value ...})에 그대로 저장되어 {@code query("#id").attr("value")} 로 읽을 수 있고,
  * 바뀌면 {@code onChange} 액션과 {@link UiEvent.Type#CHANGE} 이벤트가 발생한다.
@@ -20,7 +20,7 @@ public final class BuiltinWidgets {
     private BuiltinWidgets() {}
 
     /** 위젯으로 구현된 내장 태그. */
-    public static final Set<String> TAGS = Set.of("checkbox", "radio", "slider", "progress", "textfield", "scroll", "tabs", "select");
+    public static final Set<String> TAGS = Set.of("checkbox", "radio", "slider", "progress", "textfield", "scroll", "tabs", "select", "audio", "video");
 
     static boolean has(String tag) { return TAGS.contains(tag); }
 
@@ -34,6 +34,7 @@ public final class BuiltinWidgets {
             case "scroll" -> new Scroll(el, doc, tm);
             case "tabs" -> new Tabs(el, doc, tm);
             case "select" -> new Select(el, doc, tm);
+            case "audio", "video" -> new MediaControls(el, doc, tm);
             default -> null;
         };
     }
@@ -866,6 +867,265 @@ public final class BuiltinWidgets {
                 default -> { return false; }
             }
             return true;
+        }
+    }
+
+    // ---- audio / video 컨트롤 바 ----
+
+    /**
+     * {@code controls} 속성이 있는 {@code <audio>}/{@code <video>} 의 컨트롤 바: 재생/일시정지, 시간, 진행 바(눌러서/끌어서 이동), 음소거.
+     * {@code <audio>} 는 막대 자체가 요소이고, {@code <video>} 는 영상 아래쪽에 겹쳐(마우스를 올렸거나 멈췄을 때) 그린다.
+     * 재생 상태는 {@link UiDocument.MediaHost} 가 알려 주고, 음소거/볼륨은 요소 속성({@code muted}, {@code volume})으로 바꾼다.
+     *
+     * <p>키(포커스가 있을 때): Space/Enter 재생·멈춤, ←/→ 5초, Home/End 처음/끝, {@code m} 음소거, {@code k} 재생·멈춤. 휠(음소거 버튼 위) 볼륨.
+     */
+    public static final class MediaControls extends Base {
+        static final int BTN = 14, MIN_TRACK = 20;
+        private boolean dragging;
+        private double dragRatio = -1;
+
+        MediaControls(UiElement el, UiDocument doc, TextMetrics tm) { super(el, doc, tm); }
+
+        private boolean video() { return "video".equals(el.tag()); }
+
+        /** {@code controls} 가 있고 끄는 값이 아니다. */
+        boolean controls() { return MediaAttrs.flag(el.attr("controls"), false); }
+
+        int barH() { return Math.max(BTN, styledLine() + 5); }
+
+        @Override public int intrinsicWidth() { return video() ? 0 : 160; }
+
+        @Override public int intrinsicHeight() { return video() ? 0 : barH(); }
+
+        @Override public boolean focusable() { return controls() && enabled(); }
+
+        @Override public Cursor cursor() { return controls() ? Cursor.POINTER : null; }
+
+        private UiDocument.MediaState state() {
+            UiDocument.MediaHost h = doc.mediaHost();
+            return h == null ? null : h.state(el.node());
+        }
+
+        private void control(String action, double value) {
+            UiDocument.MediaHost h = doc.mediaHost();
+            if (h != null) h.control(el.node(), action, value);
+        }
+
+        /** 막대 영역 {x, y, w, h}. 영상이면 아래쪽. */
+        private int[] bar(int x, int y, int w, int h) {
+            int bh = Math.min(h, barH());
+            return video() ? new int[] {x, y + h - bh, w, bh} : new int[] {x, y, w, h};
+        }
+
+        private boolean barVisible(UiDocument.MediaState st, boolean hovered) {
+            if (!video()) return true;
+            return hovered || dragging || focused() || st == null || !st.playing();
+        }
+
+        static String time(long ms) {
+            long s = Math.max(0, ms) / 1000;
+            long h = s / 3600, m = s / 60 % 60, sec = s % 60;
+            return h > 0 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", h, m, sec) : String.format(java.util.Locale.ROOT, "%d:%02d", m, sec);
+        }
+
+        /** 막대 안의 구역: [재생 버튼][시간][진행 바][음소거 버튼]. 진행 바가 너무 좁으면 시간 글자를 뺀다. */
+        public record Layout(int playX, int timeX, String time, int trackX, int trackW, int muteX) {}
+
+        public Layout layout(int[] r, UiDocument.MediaState st) {
+            int pad = 2;
+            int playX = r[0] + pad, muteX = r[0] + r[2] - pad - BTN;
+            String t;
+            if (st == null) t = "";
+            else if (st.failed()) t = I18n.tr("better_uiux.media.controls.error");
+            else if (!st.ready()) t = "...";
+            else {
+                long pos = dragging && dragRatio >= 0 ? Math.round(dragRatio * st.durationMs()) : st.positionMs();
+                t = time(pos) + (st.durationMs() > 0 ? " / " + time(st.durationMs()) : "");
+            }
+            int timeX = playX + BTN + 4;
+            int tw = t.isEmpty() ? 0 : styledWidth(t) + 6;
+            int trackX = timeX + tw, trackW = muteX - 4 - trackX;
+            if (trackW < MIN_TRACK) {                                      // 좁다: 시간을 빼고 진행 바만
+                t = "";
+                trackX = timeX;
+                trackW = muteX - 4 - trackX;
+            }
+            return new Layout(playX, timeX, t, trackX, Math.max(0, trackW), muteX);
+        }
+
+        @Override
+        public void paint(UiGfx g, int x, int y, int w, int h, Frame f) {
+            if (!controls()) return;
+            UiDocument.MediaState st = state();
+            if (!barVisible(st, f.hovered())) return;
+            int[] r = bar(x, y, w, h);
+            if (r[2] < BTN * 2 + 8 || r[3] < 6) return;
+            boolean en = enabled() && st != null && st.ready() && !st.failed();
+            g.fillRect(r[0], r[1], r[2], r[3], video() ? 0xB0101018 : style("background", C_BG));
+            if (!video()) outline(g, r[0], r[1], r[2], r[3], f.hovered() || dragging ? C_BORDER_HOT : style("border-color", C_BORDER));
+            Layout l = layout(r, st);
+            int fg = en ? style("color", C_TEXT) : C_DIM;
+            int cy = r[1] + r[3] / 2;
+            if (st != null && st.playing()) {                               // 멈춤 ❚❚
+                g.fillRect(l.playX() + 3, cy - 4, 3, 9, fg);
+                g.fillRect(l.playX() + 8, cy - 4, 3, 9, fg);
+            } else {                                                        // 재생 ▶ (세로줄로)
+                for (int i = 0; i < 5; i++) g.fillRect(l.playX() + 4 + i, cy - 4 + i, 1, 9 - 2 * i, fg);
+            }
+            if (!l.time().isEmpty()) drawStyled(g, l.time(), l.timeX(), cy - styledLine() / 2 + 1, fg, true);
+            if (l.trackW() > 0) {
+                int ty = cy - 1;
+                g.fillRect(l.trackX(), ty, l.trackW(), 3, 0xFF3A3F55);
+                double ratio = dragging && dragRatio >= 0 ? dragRatio
+                        : st == null || st.durationMs() <= 0 ? 0 : Math.min(1, st.positionMs() / (double) st.durationMs());
+                int fillW = (int) Math.round(l.trackW() * ratio);
+                g.fillRect(l.trackX(), ty, fillW, 3, en ? accent("fill-color", C_FILL) : 0xFF444455);
+                int kx = l.trackX() + Math.max(0, Math.min(l.trackW() - 3, fillW - 1));
+                g.fillRect(kx, cy - 3, 3, 7, fg);
+            }
+            boolean muted = st != null ? st.muted() : MediaAttrs.flag(el.attr("muted"), video());
+            int mx = l.muteX();                                             // 스피커
+            g.fillRect(mx + 2, cy - 2, 3, 5, fg);
+            for (int i = 0; i < 4; i++) g.fillRect(mx + 5 + i, cy - 2 - i, 1, 5 + 2 * i, fg);
+            if (muted) {
+                for (int i = 0; i < 5; i++) {
+                    g.fillRect(mx + 10 + i, cy - 2 + i, 1, 1, 0xFFFF5555);
+                    g.fillRect(mx + 14 - i, cy - 2 + i, 1, 1, 0xFFFF5555);
+                }
+            } else {
+                float vol = st == null ? 1 : st.volume();
+                int bars = vol <= 0 ? 0 : vol < 0.34f ? 1 : vol < 0.67f ? 2 : 3;
+                for (int i = 0; i < bars; i++) g.fillRect(mx + 10 + 2 * i, cy - 1 - i, 1, 3 + 2 * i, fg);
+            }
+            if (focused()) outline(g, r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, C_FOCUS);
+        }
+
+        private int[] barOfBox() {
+            LayoutBox b = box();
+            return b == null ? null : bar(b.x, b.y, b.w, b.h);
+        }
+
+        @Override
+        public boolean mousePressed(UiElement e, int x, int y, int button) {
+            if (button != 0 || !controls() || !enabled()) return false;
+            UiDocument.MediaState st = state();
+            int[] r = barOfBox();
+            if (r == null) return false;
+            boolean inBar = y >= r[1] && y < r[1] + r[3] && x >= r[0] && x < r[0] + r[2];
+            if (!inBar) {                                                  // 영상 위를 누르면 재생/멈춤(브라우저와 같다)
+                if (video()) {
+                    toggle(st);
+                    return true;
+                }
+                return false;
+            }
+            Layout l = layout(r, st);
+            if (x < l.playX() + BTN) {
+                toggle(st);
+            } else if (x >= l.muteX()) {
+                toggleMute(st);
+            } else if (l.trackW() > 0 && x >= l.trackX() - 2 && x < l.trackX() + l.trackW() + 2 && st != null && st.durationMs() > 0) {
+                dragging = true;
+                dragRatio = ratioAt(l, x);
+            }
+            return true;
+        }
+
+        private static double ratioAt(Layout l, int x) { return Math.max(0, Math.min(1, (x - l.trackX()) / (double) Math.max(1, l.trackW()))); }
+
+        @Override
+        public void mouseDragged(UiElement e, int x, int y) {
+            if (!dragging) return;
+            int[] r = barOfBox();
+            if (r != null) dragRatio = ratioAt(layout(r, state()), x);
+        }
+
+        @Override
+        public void mouseReleased(UiElement e, int x, int y, int button) {
+            if (!dragging) return;
+            dragging = false;
+            UiDocument.MediaState st = state();
+            if (st != null && st.durationMs() > 0 && dragRatio >= 0) control("seek", dragRatio * st.durationMs());   // 끌기가 끝날 때 한 번만 옮긴다(소리 다시 시작 비용)
+            dragRatio = -1;
+        }
+
+        @Override
+        public boolean mouseScrolled(UiElement e, int x, int y, double amount) {
+            if (!controls() || !enabled()) return false;
+            int[] r = barOfBox();
+            if (r == null) return false;
+            Layout l = layout(r, state());
+            if (x < l.muteX() || y < r[1] || y >= r[1] + r[3]) return false;
+            double v = MediaAttrs.volume(el.attr("volume")) + (amount > 0 ? 0.1 : -0.1);
+            el.setAttr("volume", fmt(Math.round(Math.max(0, Math.min(1, v)) * 10) / 10.0));
+            return true;
+        }
+
+        @Override
+        public boolean keyPressed(UiElement e, UiKey key, boolean ctrl, boolean shift) {
+            if (!controls() || !enabled()) return false;
+            UiDocument.MediaState st = state();
+            switch (key) {
+                case SPACE, ENTER -> toggle(st);
+                case LEFT -> {
+                    if (st != null) control("seek", Math.max(0, st.positionMs() - 5000));
+                }
+                case RIGHT -> {
+                    if (st != null) control("seek", st.positionMs() + 5000);
+                }
+                case HOME -> control("seek", 0);
+                case END -> {
+                    if (st != null && st.durationMs() > 0) control("seek", st.durationMs());
+                }
+                default -> {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public boolean charTyped(UiElement e, char c) {
+            if (!controls() || !enabled()) return false;
+            UiDocument.MediaState st = state();
+            switch (Character.toLowerCase(c)) {
+                case 'k' -> toggle(st);
+                case 'm' -> toggleMute(st);
+                default -> {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private void toggle(UiDocument.MediaState st) { control(st != null && st.playing() ? "pause" : "play", 0); }
+
+        private void toggleMute(UiDocument.MediaState st) {
+            boolean muted = st != null ? st.muted() : MediaAttrs.flag(el.attr("muted"), video());
+            el.setAttr("muted", muted ? "false" : "true");
+        }
+    }
+
+    /** {@code <audio>}/{@code <video>} 속성 해석(백엔드 재생기와 같은 규칙). */
+    public static final class MediaAttrs {
+        private MediaAttrs() {}
+
+        /** 값 {@code false/0/off/no} 는 끔, 그 밖(빈 값 포함)은 켬, 없으면 {@code absentDefault}. */
+        public static boolean flag(String value, boolean absentDefault) {
+            if (value == null) return absentDefault;
+            String s = value.trim().toLowerCase(java.util.Locale.ROOT);
+            return !(s.equals("false") || s.equals("0") || s.equals("off") || s.equals("no"));
+        }
+
+        /** 0~1, 없거나 잘못되면 1. */
+        public static float volume(String value) {
+            if (value == null || value.isBlank()) return 1;
+            try {
+                float f = Float.parseFloat(value.trim());
+                return Float.isNaN(f) ? 1 : Math.max(0, Math.min(1, f));
+            } catch (NumberFormatException e) {
+                return 1;
+            }
         }
     }
 }
