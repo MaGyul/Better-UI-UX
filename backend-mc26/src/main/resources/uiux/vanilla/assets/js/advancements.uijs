@@ -1,56 +1,64 @@
-// 발전과제: uiux:advancements.tabs() 로 탭, tree(탭) 으로 목록.
-const advancements = require('uiux:advancements');
+// 발전과제 탭: 원래 화면의 탭(uiux:screen.vanillaValue)마다 바닐라와 같은 자리·모양의 탭을 만든다. 고른 탭 표시는 vanilla-same 이 정한다.
+// 탭이 하나뿐이면 바닐라처럼 탭을 그리지 않는다. 탭은 발전과제를 받는 대로 늘어나므로 수가 바뀌면 다시 만든다.
 const screen = require('uiux:screen');
-const sound = require('uiux:sound');
 
-function item(id) {
-  const i = document.createElement('item');
-  i.setAttribute('item', id);
-  return i;
+// AdvancementTabType: 폭, 높이, 한 줄 최대 수, 스프라이트 이름(처음/가운데/끝), 아이콘 위치
+const TYPES = {
+  ABOVE: {w: 28, h: 32, max: 8, parts: ['above_left', 'above_middle', 'above_right'], icon: [6, 9]},
+  BELOW: {w: 28, h: 32, max: 8, parts: ['below_left', 'below_middle', 'below_right'], icon: [6, 6]},
+  LEFT: {w: 32, h: 28, max: 5, parts: ['left_top', 'left_middle', 'left_bottom'], icon: [10, 5]},
+  RIGHT: {w: 32, h: 28, max: 5, parts: ['right_top', 'right_middle', 'right_bottom'], icon: [6, 5]}
+};
+
+/** AdvancementTabType.getX/getY(창 왼쪽 위 기준). */
+function tabX(type, t, i) {
+  if (type === 'LEFT') return 4 - t.w;
+  if (type === 'RIGHT') return 248;
+  return (t.w + 4) * i;
 }
 
-function show(tabId) {
-  for (const t of document.querySelectorAll('.tab')) t.classList.toggle('selected', t.dataset.id === tabId);
-  const list = document.getElementById('list');
-  list.replaceChildren();
-  for (const a of advancements.tree(tabId)) {
-    const row = document.createElement('row');
-    row.className = 'adv-row' + (a.done ? ' done' : '');
-    row.setAttribute('gap', '6');
-    row.style.setProperty('padding-left', String(2 + a.depth * 8));
-    if (a.icon) row.append(item(a.icon.id));
-    const col = document.createElement('column');
-    const title = document.createElement('label');
-    title.className = 'adv-title';
-    title.setAttribute('text', a.title + (a.progressText ? '  (' + a.progressText + ')' : ''));
-    const desc = document.createElement('label');
-    desc.className = 'dim';
-    desc.setAttribute('text', a.description);
-    col.append(title, desc);
-    row.append(col);
-    list.append(row);
+function tabY(type, t, i) {
+  if (type === 'ABOVE') return 4 - t.h;
+  if (type === 'BELOW') return 136;
+  return t.h * i;
+}
+
+function make(tag, attrs, children) {
+  const e = document.createElement(tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  for (const c of children || []) e.append(c);
+  return e;
+}
+
+let built = '';
+
+function build() {
+  const n = screen.vanillaValue('tabs.size') || 0;
+  const page = screen.vanillaValue('tabPage');            // NeoForge 의 탭 쪽(바닐라에는 없다)
+  const key = n + '/' + page;
+  if (key === built) return;
+  built = key;
+  const box = document.getElementById('tabs');
+  box.replaceChildren();
+  if (n <= 1) return;
+  for (let k = 0; k < n; k++) {
+    const path = 'tabs.' + k;
+    if (page != null && screen.vanillaValue(path + '.getPage') !== page) continue;
+    const type = screen.vanillaValue(path + '.type');
+    const index = Number(screen.vanillaValue(path + '.index'));
+    const t = TYPES[type];
+    if (!t) continue;
+    const x = tabX(type, t, index), y = tabY(type, t, index);
+    const part = index === 0 ? t.parts[0] : index === t.max - 1 ? t.parts[2] : t.parts[1];
+    box.append(make('stack', {class: 'adv-tab s-' + part, 'vanilla-field': path, 'vanilla-same': 'selectedTab',
+                              style: `left: ${x}px; top: ${y}px; width: ${t.w}px; height: ${t.h}px;`}, [
+      make('image', {class: 'bg'}),
+      make('item', {item: screen.vanillaValue(path + '.icon') || 'minecraft:air', style: `left: ${t.icon[0]}px; top: ${t.icon[1]}px;`})
+    ]));
   }
-}
-
-function done() {
-  sound.click();
-  screen.back();
 }
 
 function onInit() {
-  const tabs = document.getElementById('tabs');
-  const all = advancements.tabs();
-  for (const t of all) {
-    const b = document.createElement('stack');
-    b.className = 'tab';
-    b.dataset.id = t.id;
-    b.setAttribute('tooltip', t.title);
-    if (t.icon) b.append(item(t.icon.id));
-    b.addEventListener('click', () => {
-      sound.click();
-      show(t.id);
-    });
-    tabs.append(b);
-  }
-  if (all.length) show(all[0].id);
+  build();
+  setInterval(build, 250);
 }

@@ -110,15 +110,41 @@
 .gui > .burn-clip { left: 79px; top: 34px; height: 16; overflow: hidden; }
 .burn-sprite { position: absolute; left: 0px; top: 0px; width: 24; height: 16; }
 
-/* HUD, 채팅, 발전과제 */
+/* HUD(근사 재현) */
 .hud-stat { color: #FFFFFFFF; }
 .hud-stat.health { color: #FF5555FF; }
 .hud-stat.food { color: #FFAA00FF; }
-.chat-box { background: #00000080; padding: 2; }
-.suggestion { color: #A0A0A0FF; }
-.adv-row { width: fill; padding: 2; }
-.adv-row.done { background: #2050FF30; }
-.adv-title { color: #FFFFFFFF; }
-.adv-row.done .adv-title { color: #FFFF55FF; }
-.tab { width: 28; height: 28; padding: 4; background: #00000060; cursor: pointer; }
-.tab.selected { background: #FFFFFF40; }
+
+/* 발전과제(1대1): 창 틀(252x140)은 원래 화면의 leftPos/topPos 에, 제목은 #404040 그림자 없이. 탭은 바닐라 탭 스프라이트(고른 탭은 _selected) */
+.adv > .adv-window { position: absolute; width: 252; height: 140; }
+.adv-window > .frame { position: absolute; left: 0px; top: 0px; width: 252; height: 140; src: "minecraft:textures/gui/advancements/window.png"; uv: 0 0 252 140; tex: 256 256; }
+.adv-window > .adv-tabs { position: absolute; left: 0px; top: 0px; width: 252; height: 140; }
+.adv-window > .adv-title { position: absolute; left: 8px; top: 6px; color: #404040FF; text-shadow: none; }
+.adv-tab { position: absolute; cursor: pointer; }
+.adv-tab[vanilla-selected=true] { cursor: default; }
+.adv-tab > .bg { position: absolute; left: 0px; top: 0px; width: fill; height: fill; }
+.adv-tab > item { position: absolute; width: 16; height: 16; }
+.adv-tab.s-above_left > .bg { src: "sprite:minecraft:advancements/tab_above_left"; }
+.adv-tab.s-above_left[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_above_left_selected"; }
+.adv-tab.s-above_middle > .bg { src: "sprite:minecraft:advancements/tab_above_middle"; }
+.adv-tab.s-above_middle[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_above_middle_selected"; }
+.adv-tab.s-above_right > .bg { src: "sprite:minecraft:advancements/tab_above_right"; }
+.adv-tab.s-above_right[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_above_right_selected"; }
+.adv-tab.s-below_left > .bg { src: "sprite:minecraft:advancements/tab_below_left"; }
+.adv-tab.s-below_left[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_below_left_selected"; }
+.adv-tab.s-below_middle > .bg { src: "sprite:minecraft:advancements/tab_below_middle"; }
+.adv-tab.s-below_middle[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_below_middle_selected"; }
+.adv-tab.s-below_right > .bg { src: "sprite:minecraft:advancements/tab_below_right"; }
+.adv-tab.s-below_right[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_below_right_selected"; }
+.adv-tab.s-left_top > .bg { src: "sprite:minecraft:advancements/tab_left_top"; }
+.adv-tab.s-left_top[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_left_top_selected"; }
+.adv-tab.s-left_middle > .bg { src: "sprite:minecraft:advancements/tab_left_middle"; }
+.adv-tab.s-left_middle[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_left_middle_selected"; }
+.adv-tab.s-left_bottom > .bg { src: "sprite:minecraft:advancements/tab_left_bottom"; }
+.adv-tab.s-left_bottom[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_left_bottom_selected"; }
+.adv-tab.s-right_top > .bg { src: "sprite:minecraft:advancements/tab_right_top"; }
+.adv-tab.s-right_top[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_right_top_selected"; }
+.adv-tab.s-right_middle > .bg { src: "sprite:minecraft:advancements/tab_right_middle"; }
+.adv-tab.s-right_middle[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_right_middle_selected"; }
+.adv-tab.s-right_bottom > .bg { src: "sprite:minecraft:advancements/tab_right_bottom"; }
+.adv-tab.s-right_bottom[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_right_bottom_selected"; }

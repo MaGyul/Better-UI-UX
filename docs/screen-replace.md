@@ -152,6 +152,26 @@ foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 없
   원래 화면이 "맨 위 화면일 때만" 거는 블러(일시정지 화면)는 빠지므로 `use="blur, vanilla"` 처럼 앞에 적는다. 블러는 한 프레임에 한 번만 걸 수 있어,
   원래 화면이 스스로 블러를 거는 화면(옵션 등)에 `blur, vanilla` 를 쓰면 원래 배경은 건너뛰고 로그에 경고를 남긴다.
 
+### 원래 화면에 맡기기: `vanilla-input`, `vanilla-paint`
+
+바닐라 위젯으로 이루어지지 않은 화면(채팅, 발전과제)은 바닐라가 직접 그리고 받는 부분을 원래 화면에 맡긴다. 게임 버전이 바뀌어도 그 부분은 바닐라를 따라간다.
+
+```xml
+<screen use="none" vanilla-input="true">                                  <!-- 입력은 원래 화면이 먼저 받는다 -->
+  <stack vanilla="screen" vanilla-paint="chat" />                          <!-- 입력 줄 바탕과 채팅 기록 -->
+  <stack vanilla="kind:edit" vanilla-render="true" />                      <!-- 입력 칸 -->
+  <stack vanilla="screen" vanilla-paint="commandSuggestions.extractRenderState" />
+</screen>
+```
+
+- `<screen vanilla-input="true">`: 키, 글자, 마우스(누르기·떼기·끌기·스크롤)를 원래 화면이 먼저 받는다. 원래 화면이 쓰지 않은 입력만 문서로 간다.
+- `vanilla="screen"` 요소의 `vanilla-paint="메서드"`: 원래 화면의 그 메서드(첫 인자가 그리기 객체, 나머지 인자는 마우스 x·y와 프레임 시간)로 그 부분만 그린다.
+  `경로.메서드`(`commandSuggestions.extractRenderState`)도 된다. `vanilla-paint-layer="below"` 면 문서 아래, 아니면 문서 순서대로 문서 위에 그린다.
+  `vanilla-paint="chat"` 은 채팅 화면의 입력 줄 바탕과 채팅 기록이다.
+- 채팅 화면을 대체해도 채팅 기록은 "채팅 중" 모양(모든 줄, 스크롤)이 된다(`ChatComponent.isChatFocused` mixin, Fabric·NeoForge).
+- `vanilla-same="selectedTab"`: `vanilla-field` 값이 그 경로의 값과 같은 객체면 `vanilla-selected="true"`(고른 발전과제 탭). 경로는 목록·맵의 n 번째(`tabs.0`)와 정적 필드도 따라간다.
+- 스크립트는 `uiux:screen.vanillaValue('tabs.0.type')` 로 원래 화면의 값(글자, 숫자, 열거형 이름, 아이템 id, 목록)을 읽는다. 예시 팩의 발전과제 탭이 이것으로 만든다.
+
 ## 화면 동작
 
 - 닫기(Esc, `uiux:screen.back()`)는 원래 화면이 닫히던 대로 한다. 옵션이면 부모 화면으로, 일시정지면 게임으로 돌아간다.

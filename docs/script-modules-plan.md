@@ -1,6 +1,6 @@
 # 바닐라 UI를 uiml로 재작성하기 위한 JS 모듈 API 계획
 
-> 상태: **M0~M5 완료**(2026-11-15), 남은 단계는 M6(바닐라 화면 1대1 재현). 사용 안내는 [script-modules.md](script-modules.md). 관련 문서: [scripting.md](scripting.md), [script-dom-plan.md](script-dom-plan.md), [ui-packs.md](ui-packs.md).
+> 상태: **M0~M6 완료**(2026-11-15). 사용 안내는 [script-modules.md](script-modules.md). 관련 문서: [scripting.md](scripting.md), [script-dom-plan.md](script-dom-plan.md), [ui-packs.md](ui-packs.md).
 
 ## 진행 현황
 단계 하나를 마칠 때마다 이 표와 위 상태 줄을 갱신한다. 구현하면서 계획과 다르게 정한 것은 아래 "변경 기록"에 남긴다.
@@ -13,7 +13,7 @@
 | M3 | worlds/servers, 리치 텍스트 → 월드 선택·멀티플레이 | **완료** (2026-11-15) |
 | M4 | 컨테이너 브리지, `<item-slot>`, item/inventory/player → 인벤토리·상자·화로 | **완료** (2026-11-15) |
 | M5 | HUD 레이어 숨김과 HUD 스크립트, hud/chat/advancements → HUD·채팅·발전과제 | **완료** (2026-11-15) |
-| M6 | 바닐라 화면 1대1 재현(예시 팩을 픽셀·동작 단위로 바닐라와 같게, 나란히 비교하는 게임테스트) | 진행 중: 비교 기반, 타이틀·일시정지, 옵션류(옵션, 옵션 목록 6종, 조작, 키 설정), 월드 선택·멀티플레이, 컨테이너(인벤토리, 상자, 화로류) 완료. 남은 것: 채팅/HUD/발전과제 |
+| M6 | 바닐라 화면 1대1 재현(예시 팩을 픽셀·동작 단위로 바닐라와 같게, 나란히 비교하는 게임테스트) | 완료: 타이틀·일시정지, 옵션류(옵션, 옵션 목록 6종, 조작, 키 설정), 월드 선택·멀티플레이, 컨테이너(인벤토리, 상자, 화로류), 채팅, 발전과제. HUD 는 근사 재현으로 둔다(아래) |
 
 M1~M5 의 예시 화면(`better_uiux:vanilla`)은 API 와 구조를 검증하는 **근사 재현**이다. 바닐라와 똑같이 만드는 것은 M6 에서 마지막에 한다(2026-11-15 결정).
 
@@ -37,6 +37,13 @@ M1~M5 의 예시 화면(`better_uiux:vanilla`)은 API 와 구조를 검증하는
     레시피 책은 원래 화면의 RecipeBookComponent 에 그리기·입력·slotClicked·hasClickedOutside·틱·recipesUpdated/fillGhostRecipe 를 넘긴다
     (UiContainerScreen 이 RecipeUpdateListener 를 구현). 인벤토리 상태 효과 목록도 원래 화면의 것을 그린다.
     아직 게임테스트로 보지 않은 것: 화로가 타는 중의 불꽃·화살표 진행도 그림.
+  - 채팅·발전과제·HUD(2026-11-15 결정, "실용적인 방법"): 바닐라 위젯으로 이루어지지 않은 부분은 다시 그리지 않고 원래 화면에 맡긴다
+    (게임 버전이 오를 때마다 바닐라 UI 가 바뀌므로, 다시 구현한 그리기 규칙은 버전마다 깨진다).
+    채팅은 `vanilla-input` + `vanilla-paint`(채팅 기록, 자동 완성) + `ChatComponent.isChatFocused` mixin(Fabric, NeoForge 는 mixin 설정을 새로 둠).
+    발전과제는 창 틀·제목·탭을 문서가 그리고(탭은 `uiux:screen.vanillaValue` 로 스크립트가 만든다), 나무와 툴팁은 원래 화면이 그린다.
+    HUD 는 1대1 재작성을 하지 않고 예시 팩의 HUD 는 근사 재현으로 둔다.
+  - 발견: GraalJS 에서 `switch` 안에서 배열을 돌려주고 구조 분해하는 함수가 두 번째 호출에서 틀린 값을 냈다(같은 코드가 Node 에서는 맞다).
+    예시 팩은 if 문과 `Number()` 로 피했다. 원인은 아직 모른다.
   - 덤(코어): absolute/fixed 상자 안의 `position: fixed` 후손이 배치되지 않던 버그를 고쳤다. `anchor` 가로 가운데의 반올림을 게임의 가운데 정렬
     (가운데 - 폭/2)과 같게 했다(홀수 폭 글자가 바닐라보다 1px 왼쪽에 놓이던 것).
   - NeoForge 의 타이틀 화면은 브랜딩 줄(`BrandingControl`)을 따로 그리므로 `versionText` 와 다를 수 있다(아직 NeoForge 실행 확인 전).

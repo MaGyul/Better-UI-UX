@@ -63,6 +63,13 @@ import net.minecraft.network.chat.contents.TranslatableContents;
  *       텍스처 {@code src}, 위젯(StringWidget 등)은 그 자리·글자, 그 밖의 값은 {@code vanilla-value} 속성. null 이면 {@code vanilla-value="null"}.
  *       숫자 값에 {@code vanilla-scale="width 24"}(속성 배수 [더할 값])를 주면 그 속성을 {@code ceil(값×배수)+더할 값} px 로 둔다(화로 진행도, 상자 높이)</li>
  *   <li>{@code vanilla-left="titleLabelX"}, {@code vanilla-top="titleLabelY"}: 숫자 필드 값을 {@code left}/{@code top} px 로(컨테이너 제목 자리)</li>
+ *   <li>{@code vanilla-same="selectedTab"}: {@code vanilla-field} 값이 이 경로의 값과 같은 객체면 {@code vanilla-selected="true"}(고른 발전과제 탭)</li>
+ *   <li>경로는 목록·맵의 n 번째({@code tabs.0}, 맵은 값의 순서)와 정적 필드도 따라간다</li>
+ * </ul>
+ * {@code vanilla="screen"} 요소의 {@code vanilla-paint="extractInside"} 는 원래 화면의 그 메서드(첫 인자가 그리기 객체, 나머지는 마우스 x·y와 프레임 시간)로
+ * 그 부분만 바닐라가 그리게 한다({@code commandSuggestions.extractRenderState} 처럼 경로 뒤의 메서드도 된다). {@code vanilla-paint-layer="below"} 면 문서 아래에,
+ * 아니면 문서 위에 그린다. {@code vanilla-paint="chat"} 은 채팅 화면의 입력 줄 바탕과 채팅 기록(바닐라 채팅 화면과 같이).
+ * <ul>
  *   <li>{@code vanilla-handle}: 슬라이더 손잡이. 값에 맞춰 {@code left} 가 바뀐다(슬라이더 요소 기준, 손잡이 폭 8)</li>
  *   <li>목록(스크롤 영역)에 묶인 요소: {@code vanilla-list-background}(목록 배경 타일, 스크롤과 함께 움직인다), {@code vanilla-separator="top|bottom"},
  *       {@code vanilla-scroll-track}, {@code vanilla-scroller}. 목록 요소에는 {@code vanilla-in-world} 가 붙는다(월드 안/밖 텍스처 고르기)</li>
@@ -81,6 +88,12 @@ public final class VanillaBinding {
 
     private final ShadowScreen shadow;
     private List<Bound> bound = List.of();
+    /** vanilla-paint: {경로.메서드 또는 chat, 아래?}. 문서 순서. */
+    private record Paint(String spec, boolean below) {}
+
+    private List<Paint> paints = List.of();
+    /** 문서 위에 그릴 것(위쪽 vanilla-paint 와 vanilla-render 요소), 문서 순서. */
+    private List<Object> above = List.of();
     private final Map<UiNode, Map<String, String>> styles = new IdentityHashMap<>();
     private Map<Object, AbstractWidget> owners = Map.of();
     private AbstractWidget pressed, focused;
@@ -455,10 +468,18 @@ public final class VanillaBinding {
         lock.lock();
         try {
             List<Bound> out = new ArrayList<>();
+            List<Paint> ps = new ArrayList<>();
+            List<Object> ab = new ArrayList<>();
             for (UiElement e : doc.queryAll("[vanilla]")) {
                 String sel = String.valueOf(e.attr("vanilla")).trim();
                 if (sel.equals("screen")) {                                        // 원래 화면 자신(컨테이너의 GUI 영역)
                     applyScreen(e, shadow.original);
+                    String paint = e.attr("vanilla-paint");
+                    if (paint != null && !paint.isBlank()) {
+                        Paint p = new Paint(paint.trim(), "below".equalsIgnoreCase(String.valueOf(e.attr("vanilla-paint-layer")).trim()));
+                        ps.add(p);
+                        if (!p.below()) ab.add(p);
+                    }
                     continue;
                 }
                 Object t = findTarget(all, entries, sel);
@@ -473,9 +494,13 @@ public final class VanillaBinding {
                     if (row != null) entryFlags(row).forEach((k, v) -> attr(e, k, v));   // 줄의 상태(키 충돌 등)를 줄 안 위젯 요소에도
                 }
                 else applyEntry(e, (LayoutElement) t);
-                out.add(new Bound(e, t, render));
+                Bound b = new Bound(e, t, render);
+                out.add(b);
+                if (render) ab.add(b);
             }
             bound = out;
+            paints = ps;
+            above = ab;
         } finally {
             lock.unlock();
         }
@@ -516,15 +541,32 @@ public final class VanillaBinding {
     }
 
     /** {@code a.b.c}: 필드(조상 클래스까지) 또는 인자 없는 메서드를 차례로 따라간다. 못 찾으면 null. */
-    static Object path(Object o, String p) {
+    public static Object path(Object o, String p) {
         for (String seg : p.split("\\.")) {
             if (o == null) return null;
             String name = seg.trim();
             if (name.endsWith("()")) name = name.substring(0, name.length() - 2);
             Object next = MISSING;
+            if (name.matches("\\d+") && (o instanceof java.util.Collection<?> || o instanceof Map<?, ?>)) {   // 목록·맵의 n 번째
+                java.util.Collection<?> items = o instanceof Map<?, ?> m ? m.values() : (java.util.Collection<?>) o;
+                int i = Integer.parseInt(name), k = 0;
+                next = null;
+                for (Object it : items) {
+                    if (k++ == i) {
+                        next = it;
+                        break;
+                    }
+                }
+                o = next;
+                continue;
+            }
             for (Class<?> c = o.getClass(); c != null && c != Object.class && next == MISSING; c = c.getSuperclass()) {
                 Field f = field(c, name);
                 if (f != null && !Modifier.isStatic(f.getModifiers())) next = get(f, o);
+            }
+            for (Class<?> c = o.getClass(); c != null && c != Object.class && next == MISSING; c = c.getSuperclass()) {
+                Field f = field(c, name);
+                if (f != null) next = get(f, null);                                 // 정적 필드(NeoForge 의 발전과제 탭 쪽 등)
             }
             for (Class<?> c = o.getClass(); c != null && c != Object.class && next == MISSING; c = c.getSuperclass()) {
                 Method m = method(c, name);
@@ -562,6 +604,8 @@ public final class VanillaBinding {
         }
         for (UiElement f : e.queryAll("[vanilla-field]")) {
             Object v = path(target, f.attr("vanilla-field"));
+            String same = f.attr("vanilla-same");
+            if (same != null) attr(f, "vanilla-selected", String.valueOf(v != null && v == path(target, same)));
             String scale = f.attr("vanilla-scale");
             if (scale != null && v instanceof Number n) {                       // 진행도·칸 수 → 크기/자리
                 String[] parts = scale.trim().split("\\s+");
@@ -671,10 +715,87 @@ public final class VanillaBinding {
         }
     }
 
-    /** {@code vanilla-render} 요소: 바닐라 위젯 자체를 그린다(문서를 그린 뒤). */
+    /** {@code vanilla-paint-layer="below"} 부분: 문서보다 먼저(배경 다음에) 그린다. */
+    void paintBelow(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        for (Paint p : paints) if (p.below()) paintPart(g, p.spec(), mouseX, mouseY, delta);
+    }
+
+    private void paintPart(GuiGraphicsExtractor g, String spec, int mouseX, int mouseY, float delta) {
+        try {
+            if (spec.equals("chat") && shadow.original instanceof net.minecraft.client.gui.screens.ChatScreen chat) {
+                paintChat(g, chat, mouseX, mouseY);
+                return;
+            }
+            int dot = spec.lastIndexOf('.');
+            Object owner = dot < 0 ? shadow.original : path(shadow.original, spec.substring(0, dot));
+            String name = dot < 0 ? spec : spec.substring(dot + 1);
+            if (owner == null) return;
+            for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Method m : c.getDeclaredMethods()) {
+                    Class<?>[] ps = m.getParameterTypes();
+                    if (!m.getName().equals(name) || ps.length == 0 || ps[0] != GuiGraphicsExtractor.class) continue;
+                    Object[] args = new Object[ps.length];
+                    args[0] = g;
+                    int ints = 0;
+                    for (int i = 1; i < ps.length; i++) {
+                        if (ps[i] == int.class) args[i] = ints++ == 0 ? mouseX : ints == 2 ? mouseY : 0;
+                        else if (ps[i] == float.class) args[i] = delta;
+                        else if (ps[i] == boolean.class) args[i] = false;
+                        else args[i] = null;
+                    }
+                    m.setAccessible(true);
+                    m.invoke(owner, args);
+                    return;
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            if (!failed) {
+                failed = true;
+                org.slf4j.LoggerFactory.getLogger("better_uiux").warn("[better-uiux] vanilla-paint '{}' failed on {}", spec, shadow.screenId, e);
+            }
+        }
+    }
+
+    /** 바닐라 채팅 화면과 같이: 입력 줄 바탕, 채팅 기록(포커스된 모양, 기록 위 클릭할 수 있는 글자 표시). */
+    private static void paintChat(GuiGraphicsExtractor g, net.minecraft.client.gui.screens.ChatScreen chat, int mouseX, int mouseY) {
+        Minecraft mc = Minecraft.getInstance();
+        g.fill(2, chat.height - 14, chat.width - 2, chat.height - 2, mc.options.getBackgroundColor(Integer.MIN_VALUE));
+        Object mode = get(field(net.minecraft.client.gui.screens.ChatScreen.class, "displayMode"), chat);
+        mc.gui.hud.getChat().extractRenderState(g, mc.font, mc.gui.hud.getGuiTicks(), mouseX, mouseY,
+                mode instanceof net.minecraft.client.gui.components.ChatComponent.DisplayMode d ? d : net.minecraft.client.gui.components.ChatComponent.DisplayMode.FOREGROUND,
+                mc.hasShiftDown());
+    }
+
+    /** 대체한 채팅 화면이 열려 있는가(채팅 기록이 "채팅 중" 모양이 되게: ChatComponent.isChatFocused 훅). */
+    public static boolean replacedChatOpen() {
+        return Minecraft.getInstance().gui.screen() instanceof UiHostScreen h && h.shadow() != null
+                && h.shadow().original instanceof net.minecraft.client.gui.screens.ChatScreen;
+    }
+
+    /** 스크립트용 값({@code uiux:screen.vanillaValue}): 글자, 숫자, 참/거짓, 열거형 이름, 아이템 id, 목록(두 단계까지). 그 밖은 null. */
+    public static Object plain(Object v, int depth) {
+        if (v == null || v instanceof String || v instanceof Boolean) return v;
+        if (v instanceof Number n) return n instanceof Integer || n instanceof Long || n instanceof Short || n instanceof Byte ? (Object) n.longValue() : (Object) n.doubleValue();
+        if (v instanceof Component c) return c.getString();
+        if (v instanceof Enum<?> en) return en.name();
+        if (v instanceof net.minecraft.resources.Identifier id) return id.toString();
+        if (v instanceof net.minecraft.world.item.ItemStack st) return st.isEmpty() ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(st.getItem()).toString();
+        if (depth < 2 && (v instanceof java.util.Collection<?> || v instanceof Map<?, ?>)) {
+            List<Object> out = new ArrayList<>();
+            for (Object it : v instanceof Map<?, ?> m ? m.values() : (java.util.Collection<?>) v) out.add(plain(it, depth + 1));
+            return out;
+        }
+        return null;
+    }
+
+    /** {@code vanilla-render} 요소와 위쪽 {@code vanilla-paint} 부분을 그린다(문서를 그린 뒤). */
     void paint(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        for (Bound b : bound) {
-            if (!b.render()) continue;
+        for (Object o : above) {
+            if (o instanceof Paint p) {
+                paintPart(g, p.spec(), mouseX, mouseY, delta);
+                continue;
+            }
+            Bound b = (Bound) o;
             if (b.target() instanceof AbstractWidget w) {
                 if (w.visible) w.extractRenderState(g, mouseX, mouseY, delta);
             } else if (owners.get(b.target()) instanceof AbstractSelectionList<?> list) {
