@@ -44,6 +44,13 @@ public final class UiConfig {
             # 대체한 화면에 다른 모드가 붙인 버튼을 둘 곳이 화면(<mod-widgets>)에 없을 때:
             # overlay(원래 자리에 그린다) | vanilla(그런 버튼이 있으면 바닐라 화면을 쓴다) | hide(숨긴다)
             foreignWidgets = "overlay"
+
+            [media]
+            # https 이미지/영상: pinned(#sha256= 핀이 있는 주소만) | on(핀 없는 주소도) | off
+            remote = "pinned"
+            # 여러 형식의 영상/소리(webm, mkv, ogg, opus, flac ...)를 위한 FFmpeg. auto 면 처음 실행 때 이 OS 용 네이티브(약 20~30MB)를
+            # Maven Central 에서 받아 config/better-uiux/natives 에 둔다(고정 버전 + sha256 확인). off 면 받지 않고 순수 Java 해독기만 쓴다.
+            ffmpeg = "auto"
             """;
 
     private final Map<String, String> values;

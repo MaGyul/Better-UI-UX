@@ -75,6 +75,7 @@ public final class UiApi {
         RemoteAccess.init(configBaseDir);
         ExternalImages.init(configBaseDir);
         ExternalVideos.init(configBaseDir);
+        dev.magyul.betteruiux.mc26.render.MediaNatives.init(configBaseDir);   // FFmpeg 네이티브(필요하면 백그라운드에서 내려받는다)
         ScriptConsentClient.init(configBaseDir);
         BackendBuiltins.register();
         // @media (min-gui-scale: N): 게임의 GUI 배율
