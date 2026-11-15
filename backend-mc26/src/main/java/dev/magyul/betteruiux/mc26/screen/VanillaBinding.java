@@ -49,6 +49,8 @@ import net.minecraft.network.chat.contents.TranslatableContents;
  *   <li>{@code type:EditBox}: 위젯 클래스 이름(간단한 이름, {@code #n} 가능)</li>
  *   <li>{@code kind:list}: 위젯 종류(list, slider, edit, checkbox, cycle, icon, button, text, other. {@code #n} 가능)</li>
  *   <li>{@code entry:4}: 목록의 줄(모든 목록의 줄을 화면 순서로, 0부터). 줄의 안쪽 사각형을 따르고, {@code vanilla-message} 는 줄의 이름(키 설정의 동작 이름 등)</li>
+ *   <li>{@code screen}: 원래 화면 자신. 컨테이너 화면이면 GUI 영역(leftPos, topPos, imageWidth, imageHeight), 아니면 화면 전체.
+ *       안의 {@code vanilla-field} 는 화면의 값(제목, 메뉴의 진행도 등)을 읽는다</li>
  *   <li>{@code a|b}: 앞에서부터 처음 찾은 것(싱글/멀티에서 키가 다른 버튼: {@code menu.returnToMenu|menu.disconnect})</li>
  * </ul>
  * 묶인 요소 안의 특별한 자식:
@@ -58,7 +60,9 @@ import net.minecraft.network.chat.contents.TranslatableContents;
  *       줄 요소에는 {@code vanilla-selected}, {@code vanilla-focused}(목록에 포커스)도 붙는다</li>
  *   <li>{@code vanilla-field="serverData.motd"}: 묶인 줄·위젯의 필드(또는 인자 없는 메서드)를 점으로 따라간 값. 글자(Component, 문자열, 숫자)는
  *       {@code text}(rich-text 면 {@code json}), Identifier 는 {@code src}({@code vanilla-sprite} 가 있으면 {@code sprite:}), 서버·월드 아이콘(FaviconTexture)은
- *       텍스처 {@code src}, 위젯(StringWidget 등)은 그 자리·글자, 그 밖의 값은 {@code vanilla-value} 속성. null 이면 {@code vanilla-value="null"}</li>
+ *       텍스처 {@code src}, 위젯(StringWidget 등)은 그 자리·글자, 그 밖의 값은 {@code vanilla-value} 속성. null 이면 {@code vanilla-value="null"}.
+ *       숫자 값에 {@code vanilla-scale="width 24"}(속성 배수 [더할 값])를 주면 그 속성을 {@code ceil(값×배수)+더할 값} px 로 둔다(화로 진행도, 상자 높이)</li>
+ *   <li>{@code vanilla-left="titleLabelX"}, {@code vanilla-top="titleLabelY"}: 숫자 필드 값을 {@code left}/{@code top} px 로(컨테이너 제목 자리)</li>
  *   <li>{@code vanilla-handle}: 슬라이더 손잡이. 값에 맞춰 {@code left} 가 바뀐다(슬라이더 요소 기준, 손잡이 폭 8)</li>
  *   <li>목록(스크롤 영역)에 묶인 요소: {@code vanilla-list-background}(목록 배경 타일, 스크롤과 함께 움직인다), {@code vanilla-separator="top|bottom"},
  *       {@code vanilla-scroll-track}, {@code vanilla-scroller}. 목록 요소에는 {@code vanilla-in-world} 가 붙는다(월드 안/밖 텍스처 고르기)</li>
@@ -404,8 +408,21 @@ public final class VanillaBinding {
 
     private void visible(UiElement e, boolean v) { style(e, "visible", v ? null : "false"); }
 
-    /** 문서의 묶인 요소를 바닐라 위젯에 맞춘다(그리기 직전, 렌더 스레드에서). 바뀐 것만 고친다. */
+    private boolean failed;
+
+    /** 문서의 묶인 요소를 바닐라 위젯에 맞춘다(그리기 직전, 렌더 스레드에서). 바뀐 것만 고친다. 실패해도 게임을 멈추지 않는다(한 번 기록). */
     void apply(UiDocument doc, int mouseX, int mouseY, float delta) {
+        try {
+            doApply(doc, mouseX, mouseY, delta);
+        } catch (RuntimeException e) {
+            if (!failed) {
+                failed = true;
+                org.slf4j.LoggerFactory.getLogger("better_uiux").warn("[better-uiux] vanilla binding failed on {}", shadow.screenId, e);
+            }
+        }
+    }
+
+    private void doApply(UiDocument doc, int mouseX, int mouseY, float delta) {
         var lock = doc.lock();
         lock.lock();
         try {
@@ -439,7 +456,12 @@ public final class VanillaBinding {
         try {
             List<Bound> out = new ArrayList<>();
             for (UiElement e : doc.queryAll("[vanilla]")) {
-                Object t = findTarget(all, entries, e.attr("vanilla"));
+                String sel = String.valueOf(e.attr("vanilla")).trim();
+                if (sel.equals("screen")) {                                        // 원래 화면 자신(컨테이너의 GUI 영역)
+                    applyScreen(e, shadow.original);
+                    continue;
+                }
+                Object t = findTarget(all, entries, sel);
                 boolean render = "true".equalsIgnoreCase(String.valueOf(e.attr("vanilla-render")).trim());
                 if (t == null) {
                     visible(e, false);
@@ -520,9 +542,37 @@ public final class VanillaBinding {
         return o;
     }
 
+    private void applyScreen(UiElement e, net.minecraft.client.gui.screens.Screen s) {
+        if (s instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> c) {
+            int[] o = UiContainerScreen.origin(c);
+            Object w = path(c, "imageWidth"), h = path(c, "imageHeight");
+            rect(e, o[0], o[1], w instanceof Integer iw ? iw : 176, h instanceof Integer ih ? ih : 166);
+        } else {
+            rect(e, 0, 0, s.width, s.height);
+        }
+        visible(e, true);
+        applyFields(e, s);
+    }
+
     private void applyFields(UiElement e, Object target) {
+        for (String side : new String[] {"left", "top"}) {
+            for (UiElement f : e.queryAll("[vanilla-" + side + "]")) {
+                if (path(target, f.attr("vanilla-" + side)) instanceof Number n) style(f, side, n.intValue() + "px");
+            }
+        }
         for (UiElement f : e.queryAll("[vanilla-field]")) {
             Object v = path(target, f.attr("vanilla-field"));
+            String scale = f.attr("vanilla-scale");
+            if (scale != null && v instanceof Number n) {                       // 진행도·칸 수 → 크기/자리
+                String[] parts = scale.trim().split("\\s+");
+                try {
+                    double factor = parts.length > 1 ? Double.parseDouble(parts[1]) : 1;
+                    int add = parts.length > 2 ? Integer.parseInt(parts[2]) : 0;
+                    style(f, parts[0], ((int) Math.ceil(n.doubleValue() * factor) + add) + "px");
+                } catch (NumberFormatException ignored) {
+                    // 잘못 쓴 vanilla-scale 은 무시한다
+                }
+            }
             if (v instanceof AbstractWidget w) {
                 rect(f, w.getX(), w.getY(), w.getWidth(), w.getHeight());
                 visible(f, w.visible);

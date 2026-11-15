@@ -401,14 +401,32 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> !mc.player.containerMenu.getCarried().isEmpty(), "바닐라 클릭으로 아이템을 집어야 한다");
         clickGui(ctx, to[0], to[1]);
         waitUntil(ctx, mc -> mc.player.inventoryMenu.getSlot(9).getItem().is(net.minecraft.world.item.Items.DIAMOND), "가방 첫 칸에 놓여야 한다");
+        containerMatchesVanilla(ctx, "inventory");
         ctx.takeScreenshot("screens-9-inventory");
+        // 레시피 책: 버튼(원래 화면의 버튼)을 누르면 원래 화면의 레시피 책이 열리고 GUI 영역이 옆으로 간다
+        clickElement(ctx, "#recipe-book");
+        waitUntil(ctx, mc -> {
+            var c = (dev.magyul.betteruiux.mc26.screen.UiContainerScreen) mc.gui.screen();
+            return dev.magyul.betteruiux.mc26.screen.UiContainerScreen.origin(c)[0] > (c.width - 176) / 2;
+        }, "레시피 책을 열면 GUI 영역이 오른쪽으로 가야 한다");
+        containerMatchesVanilla(ctx, "inventory(recipe book)");
+        ctx.takeScreenshot("screens-9b-inventory-recipes");
+        clickElement(ctx, "#recipe-book");                                    // 닫아 둔다(설정이 남는다)
+        ctx.waitTicks(3);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(
+                new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("screens-9-inventory-vanilla");
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
 
         // 상자(3줄): 스크립트가 격자를 메뉴 크기에 맞추고, Shift+클릭으로 다이아몬드를 상자로 옮긴다
         world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
                 (id, inv, p) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inv), Component.literal("GT Chest"))));
-        waitUntil(ctx, mc -> "minecraft:container/generic_9x3".equals(replacedAny(mc)) && "GT Chest".equals(text(mc, "#title")), "상자가 대체되고 제목이 채워져야 한다");
+        waitUntil(ctx, mc -> "minecraft:container/generic_9x3".equals(replacedAny(mc)) && "GT Chest".equals(guiTitle(mc)), "상자가 대체되고 제목이 채워져야 한다");
+        containerMatchesVanilla(ctx, "chest");
         settled(ctx);
         ctx.waitTicks(2);
         int playerSlot = ctx.computeOnClient(mc -> {
@@ -434,16 +452,53 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         ctx.takeScreenshot("screens-10-chest");
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
+        vanillaContainerScreenshot(ctx, world, (id, inv, p) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inv), "GT Chest", "screens-10-chest-vanilla");
 
         // 화로
         world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
                 (id, inv, p) -> new net.minecraft.world.inventory.FurnaceMenu(id, inv), Component.literal("GT Furnace"))));
-        waitUntil(ctx, mc -> "minecraft:container/furnace".equals(replacedAny(mc)) && "GT Furnace".equals(text(mc, "#title")), "화로가 대체돼야 한다");
+        waitUntil(ctx, mc -> "minecraft:container/furnace".equals(replacedAny(mc)) && "GT Furnace".equals(guiTitle(mc)), "화로가 대체돼야 한다");
+        containerMatchesVanilla(ctx, "furnace");
         settled(ctx);
         ctx.takeScreenshot("screens-11-furnace");
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
+        vanillaContainerScreenshot(ctx, world, (id, inv, p) -> new net.minecraft.world.inventory.FurnaceMenu(id, inv), "GT Furnace", "screens-11-furnace-vanilla");
     }
+
+    /** 1대1 컨테이너: 이 화면의 GUI 영역과 문서의 .gui 가 원래 화면의 GUI 영역(leftPos, topPos, imageWidth, imageHeight)과 같아야 한다. */
+    private void containerMatchesVanilla(ClientGameTestContext ctx, String what) {
+        settled(ctx);
+        ctx.waitTicks(2);
+        String bad = ctx.computeOnClient(mc -> {
+            var c = (dev.magyul.betteruiux.mc26.screen.UiContainerScreen) mc.gui.screen();
+            var o = (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) c.shadow().original;
+            int[] mine = dev.magyul.betteruiux.mc26.screen.UiContainerScreen.origin(c), theirs = dev.magyul.betteruiux.mc26.screen.UiContainerScreen.origin(o);
+            UiElement gui = doc(mc).query(".gui");
+            String r = "";
+            if (mine[0] != theirs[0] || mine[1] != theirs[1]) r += " origin " + mine[0] + "," + mine[1] + " vs " + theirs[0] + "," + theirs[1];
+            if (gui == null || gui.x() != theirs[0] || gui.y() != theirs[1]) r += " .gui " + (gui == null ? "-" : gui.x() + "," + gui.y());
+            return r;
+        });
+        check(bad.isEmpty(), what + " 의 GUI 영역이 바닐라와 같아야 한다:" + bad);
+    }
+
+    /** 화면 대체를 잠시 끄고 같은 메뉴를 다시 열어 바닐라 화면 스크린샷을 남긴다(나란히 비교용). */
+    private void vanillaContainerScreenshot(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.world.inventory.MenuConstructor menu,
+                                            String title, String name) {
+        config(Map.of("screens.packs", "\"\""));
+        ctx.waitTicks(2);
+        world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(menu, Component.literal(title))));
+        ctx.waitFor(mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> s && !(s instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen));
+        ctx.waitTicks(3);
+        ctx.takeScreenshot(name);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        config(Map.of("screens.packs", "\"better_uiux:vanilla\""));
+        ctx.waitTicks(2);
+    }
+
+    private static String guiTitle(Minecraft mc) { return text(mc, ".gui > label[vanilla-field=title]"); }
 
     /** M5: HUD 문서의 hide 로 바닐라 레이어 숨기기, 채팅 화면(기록, 자동 완성, 보내기), 발전과제 화면. */
     private void hudChatAdvancements(ClientGameTestContext ctx, TestSingleplayerContext world) {
