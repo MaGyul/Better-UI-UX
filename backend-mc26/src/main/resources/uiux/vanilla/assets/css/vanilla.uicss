@@ -2,17 +2,26 @@
 
 .mc-btn { width: 200; height: 20; cursor: pointer; }
 .mc-btn.half { width: 98; }
-.mc-btn > image { width: fill; height: fill; src: "sprite:minecraft:widget/button"; }
-.mc-btn:hover > image { src: "sprite:minecraft:widget/button_highlighted"; }
-.mc-btn.disabled > image { src: "sprite:minecraft:widget/button_disabled"; }
-.mc-btn.disabled { cursor: default; }
-.mc-btn > label { anchor: center; color: #FFFFFFFF; }
-.mc-btn.disabled > label { color: #A0A0A0FF; }
+/* 버튼 바탕(첫 image). vanilla="..." 로 묶인 버튼은 바닐라 버튼의 활성 상태가 :disabled 로 온다. */
+.mc-btn > image:not([vanilla-icon]) { width: fill; height: fill; src: "sprite:minecraft:widget/button"; }
+.mc-btn:hover > image:not([vanilla-icon]) { src: "sprite:minecraft:widget/button_highlighted"; }
+.mc-btn.disabled > image:not([vanilla-icon]), .mc-btn:disabled > image:not([vanilla-icon]) { src: "sprite:minecraft:widget/button_disabled"; }
+.mc-btn.disabled, .mc-btn:disabled { cursor: default; }
+.mc-btn > label { anchor: center; translate: 0 1px; color: #FFFFFFFF; }   /* 바닐라 버튼 글자는 가운데보다 1px 아래 */
+.mc-btn.disabled > label, .mc-btn:disabled > label { color: #A0A0A0FF; }
+/* 아이콘 버튼의 아이콘: 스프라이트와 크기는 바닐라 버튼을 따른다(vanilla-icon) */
+.mc-btn > image[vanilla-icon] { anchor: center; }
 
-.title-logo { color: #FFFFFFFF; font-size: 3em; }
-.splash { color: #FFFF00FF; }
-.corner { color: #FFFFFFFF; }
+/* 타이틀 화면: 로고와 판(바닐라 LogoRenderer 와 같은 자리), 스플래시, 버전, 저작권 */
+.logo { position: fixed; left: calc(50% - 128px); top: 30px; width: 256; height: 44; uv: 0 0 256 44; tex: 256 64; }
+.edition { position: fixed; left: calc(50% - 64px); top: 67px; width: 128; height: 14; uv: 0 0 128 14; tex: 128 16; }
+.splash { position: fixed; color: #FFFF00FF; rotate: -20deg; animation: splash-pulse 250ms ease-out infinite alternate; }
+@keyframes splash-pulse { from { scale: 1; } to { scale: 0.94444; } }
+.version { position: fixed; left: 2px; top: calc(100% - 10px); color: #FFFFFFFF; }
+.credits { color: #FFFFFFFF; cursor: pointer; }
+.credits:hover { text-decoration: underline; }
 .pause-title { color: #FFFFFFFF; }
+.corner { color: #FFFFFFFF; }
 
 /* 목록 화면(월드, 서버) */
 .mc-btn.quarter { width: 48; }

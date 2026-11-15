@@ -285,8 +285,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         super.extractBackground(graphics, mouseX, mouseY, a);              // 게임 위의 흐림/어둡게
         McGfx gfx = new McGfx(graphics, this.font);
         doc.paintBackground(gfx);
-        if (shadow != null) shadow.beginFrame();
+        if (shadow != null) {
+            shadow.beginFrame();
+            shadow.binding.apply(doc);
+        }
         doc.paint(gfx, mouseX, mouseY);                                    // 슬롯·아이템은 이 위에 바닐라가 그린다
+        if (shadow != null) shadow.binding.paint(graphics, mouseX, mouseY, a);
         placeSlots();
     }
 
@@ -314,6 +318,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (KeybindsModule.capture(doc, InputConstants.Type.MOUSE.getOrCreate(event.button()))) return true;
         if (shadow != null && shadow.overlayPressed(event, doubleClick)) return true;
+        if (shadow != null && shadow.binding.mouseClicked(event, doubleClick)) return true;
         if (!slotAt(event.x(), event.y())) {
             doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);
             if (doc.mousePressed((int) event.x(), (int) event.y(), uiButton(event))) {
@@ -331,14 +336,14 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             doc.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
             return true;
         }
-        if (shadow != null && shadow.overlayReleased(event)) return true;
+        if (shadow != null && (shadow.overlayReleased(event) | shadow.binding.mouseReleased(event))) return true;
         return super.mouseReleased(event);
     }
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (docPressed) return doc.mouseDragged((int) event.x(), (int) event.y());
-        if (shadow != null && shadow.overlayDragged(event, dx, dy)) return true;
+        if (shadow != null && (shadow.overlayDragged(event, dx, dy) || shadow.binding.mouseDragged(event, dx, dy))) return true;
         return super.mouseDragged(event, dx, dy);
     }
 

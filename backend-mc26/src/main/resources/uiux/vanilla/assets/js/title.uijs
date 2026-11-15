@@ -1,29 +1,20 @@
-// 타이틀 화면: 버튼마다 바닐라 화면을 연다(대체 팩이 있으면 그 화면이 열린다).
+// 타이틀 화면: 버튼은 바닐라 버튼에 묶여 있어(vanilla="...") 누르면 바닐라가 처리한다. 여기서는 스플래시와 버전 글자만 채운다.
 const game = require('uiux:game');
-const sound = require('uiux:sound');
 const text = require('uiux:text');
 
-function go(id, button) {
-  if (button && button.classList.contains('disabled')) return;
-  sound.click();
-  game.openScreen(id);
-}
-
-function singleplayer() { go('minecraft:select_world', this); }
-function multiplayer() { go('minecraft:multiplayer', this); }
-function realms() { go('minecraft:realms', this); }
-function options() { go('minecraft:options', this); }
-function quit() {
-  sound.click();
-  game.quit();
-}
-
 function onInit() {
-  const info = game.info;
-  document.getElementById('version').textContent = 'Minecraft ' + info.version + (info.demo ? ' Demo' : '');
-  if (!info.multiplayerAllowed) {
-    for (const id of ['multiplayer', 'realms']) document.getElementById(id).classList.add('disabled');
+  document.getElementById('version').textContent = game.info.versionText;
+  const el = document.getElementById('splash');
+  const s = game.splash();
+  if (!s) {
+    el.style.display = 'none';
+    return;
   }
-  const splashes = [text.translate('menu.singleplayer') + '!', 'Better UI/UX!', 'uiml!'];
-  document.getElementById('splash').textContent = splashes[Math.floor(Math.random() * splashes.length)];
+  // 바닐라 SplashRenderer: (가로 가운데 + 123, 69) 를 중심으로 -20도 돌리고, 글자 폭에 맞춰 키운다. 글자는 그 점에서 (-폭/2, -8).
+  const w = text.width(s);
+  el.textContent = s;
+  el.style.left = 'calc(50% + ' + (123 - w / 2) + 'px)';
+  el.style.top = (69 - 8) + 'px';
+  el.style.transformOrigin = (w / 2) + 'px 8px';
+  el.style.transform = 'scale(' + (1.8 * 100 / (w + 32)) + ')';
 }

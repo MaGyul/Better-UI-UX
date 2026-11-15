@@ -97,7 +97,8 @@ modules = "*"                 # 전부(기본)
 
 | 멤버 | 뜻 |
 |---|---|
-| `info` | `{version, launchedVersion, inWorld, singleplayer, multiplayerServer, demo, multiplayerAllowed, paused}` |
+| `info` | `{version, launchedVersion, inWorld, singleplayer, multiplayerServer, demo, multiplayerAllowed, paused, versionText}`. `versionText` 는 타이틀 화면 왼쪽 아래 글자(`Minecraft 26.3 (Modded)` 처럼 바닐라와 같다) |
+| `splash()` | 타이틀 화면의 스플래시 문구. 대체한 원래 타이틀 화면이 고른 것과 같다. 옵션에서 껐으면 `null` |
 | `screens()` | 열 수 있는 바닐라 화면 id 목록 |
 | `openScreen(id)` | 화면을 연다. 바닐라 id(`minecraft:options` ...)면 대체 팩이 있을 때 그 화면이, 팩 화면 id(`packs:x`)면 그 화면이 열린다. 닫으면 지금 화면으로 돌아온다 |
 | `openVanilla(id)` | 대체하지 않은 원래 바닐라 화면을 연다(아직 다시 만들지 않은 하위 화면) |

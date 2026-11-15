@@ -54,9 +54,12 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         writeFixtures();
         ctx.runOnClient(mc -> UiApi.reloadPacks());
         try {
+            openTitle(ctx);
+            ctx.takeScreenshot("screens-0-title-vanilla");                     // 바닐라와 나란히 비교할 원본
             config(Map.of("screens.packs", "\"better_uiux:vanilla\"", "screens.foreignWidgets", "\"overlay\""));
             titleIsReplaced(ctx);
-            modButtonSitsInSlotAndWorks(ctx);
+            boundMatchVanilla(ctx, "title", 8);
+            modButtonStaysAtVanillaPlace(ctx);
             childScreenReturnsAndScriptsReattach(ctx);
             optionScreens(ctx);
             keybindScreen(ctx);
@@ -88,18 +91,43 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         ctx.takeScreenshot("screens-1-title");
     }
 
-    /** 다른 모드가 붙인 버튼은 <mod-widgets id="mods"> 안에 놓이고, 누르면 원래 버튼이 동작한다. */
-    private void modButtonSitsInSlotAndWorks(ClientGameTestContext ctx) {
-        int[] slot = ctx.computeOnClient(mc -> {
-            UiElement e = doc(mc).query("#mods");
-            return e == null ? null : new int[] {e.x(), e.y(), e.width(), e.height()};
+    /**
+     * 1대1 화면(M6): vanilla="..." 로 묶인 요소마다 자리·크기가 원래 화면의 바닐라 위젯과 똑같아야 한다. 적어도 {@code min} 개가 묶여 있어야 한다.
+     */
+    private void boundMatchVanilla(ClientGameTestContext ctx, String what, int min) {
+        settled(ctx);
+        ctx.waitTicks(2);
+        String bad = ctx.computeOnClient(mc -> {
+            UiScreen s = (UiScreen) mc.gui.screen();
+            var all = dev.magyul.betteruiux.mc26.screen.VanillaBinding.widgets(s.shadow().original);
+            StringBuilder out = new StringBuilder();
+            int n = 0;
+            UiDocument d = doc(mc);
+            d.lock().lock();
+            try {
+                for (UiElement e : d.queryAll("[vanilla]")) {
+                    var w = dev.magyul.betteruiux.mc26.screen.VanillaBinding.find(all, e.attr("vanilla"));
+                    if (w == null) continue;                                    // 이 판(싱글/멀티, 데모)에는 없는 버튼
+                    n++;
+                    if (e.x() != w.getX() || e.y() != w.getY() || e.width() != w.getWidth() || e.height() != w.getHeight()) {
+                        out.append(' ').append(e.attr("vanilla")).append(": ").append(e.x()).append(',').append(e.y()).append(' ').append(e.width()).append('x')
+                                .append(e.height()).append(" vs ").append(w.getX()).append(',').append(w.getY()).append(' ').append(w.getWidth()).append('x').append(w.getHeight());
+                    }
+                }
+            } finally {
+                d.lock().unlock();
+            }
+            return n < min ? "묶인 요소 " + n + "개(" + min + "개 이상이어야 한다)" + out : out.toString();
         });
+        check(bad.isEmpty(), what + " 의 묶인 요소가 바닐라 위젯과 같은 자리여야 한다:" + bad);
+    }
+
+    /** 1대1 화면에는 다른 모드의 버튼을 모을 자리가 없으므로, 다른 모드가 붙인 버튼은 원래 자리(10,10)에 그대로 나오고 누르면 동작한다. */
+    private void modButtonStaysAtVanillaPlace(ClientGameTestContext ctx) {
         Button b = modButton;
-        check(slot != null && b != null, "슬롯과 모드 버튼이 있어야 한다");
+        check(b != null, "모드 버튼이 있어야 한다");
         int[] at = ctx.computeOnClient(mc -> new int[] {b.getX(), b.getY(), b.getWidth()});
-        check(at[0] == slot[0] && at[1] >= slot[1] && at[1] < slot[1] + Math.max(1, slot[3]), "모드 버튼이 <mod-widgets> 자리에 있어야 한다: button="
-                + at[0] + "," + at[1] + " slot=" + slot[0] + "," + slot[1] + " " + slot[2] + "x" + slot[3]);
-        check(at[2] == slot[2], "fill=true 면 버튼 너비가 자리 너비와 같다: " + at[2] + " vs " + slot[2]);
+        check(at[0] == 10 && at[1] == 10 && at[2] == 80, "모드 버튼이 원래 자리에 있어야 한다: " + at[0] + "," + at[1] + " " + at[2]);
         int before = modClicks.get();
         clickGui(ctx, at[0] + 5, at[1] + 5);
         ctx.waitFor(mc -> modClicks.get() > before);
@@ -194,6 +222,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             list.load();
             list.add(new net.minecraft.client.multiplayer.ServerData("GT Server", "127.0.0.1:1", net.minecraft.client.multiplayer.ServerData.Type.OTHER), false);
             list.save();
+            mc.options.skipMultiplayerWarning = true;                       // 버튼은 바닐라 버튼이라 처음이면 경고 화면(SafetyScreen)부터 연다
         });
         openTitle(ctx);
         clickElement(ctx, "#multiplayer");
@@ -264,9 +293,15 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             ctx.waitFor(mc -> "minecraft:pause".equals(replaced(mc)));
             ctx.waitFor(mc -> mc.gui.screen().isPauseScreen() && mc.isPaused());
             waitUntil(ctx, mc -> text(mc, "#disconnect-label").equals(net.minecraft.network.chat.Component.translatable("menu.returnToMenu").getString()),
-                    "pause.uijs 가 싱글플레이 문구로 바꿔야 한다");
+                    "싱글플레이 문구(바닐라 버튼 글자를 따른다)여야 한다");
+            boundMatchVanilla(ctx, "pause", 8);
             check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), "경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
             ctx.takeScreenshot("screens-4-pause");
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(new PauseScreen(true)));
+            ctx.waitTicks(3);
+            ctx.takeScreenshot("screens-4-pause-vanilla");                     // 바닐라와 나란히 비교할 원본
+            ctx.runOnClient(mc -> mc.gui.setScreen(new PauseScreen(true)));
+            ctx.waitFor(mc -> "minecraft:pause".equals(replaced(mc)));
             ctx.getInput().pressKey(KEY_ESCAPE);
             ctx.waitFor(mc -> mc.gui.screen() == null);
         }

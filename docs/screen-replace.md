@@ -105,6 +105,35 @@ foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 없
 - mixin 으로 바닐라 `Button` 클래스를 그대로 붙이고 번역 키도 바닐라 키를 쓰면 바닐라 위젯으로 판정된다.
 - NeoForge 는 화면 단위 tick 이벤트가 없어 tick 은 넘기지 않는다. 위젯의 모드 id 는 Fabric 에서만 알 수 있다.
 
+## 바닐라 위젯에 묶기 (`vanilla="..."`)
+
+바닐라와 똑같은 화면을 만들 때는 요소를 원래 화면의 위젯에 묶는다. 묶인 요소는 그 위젯의 자리·크기(`position: fixed` 로), 보임, 활성 상태(`:disabled`),
+툴팁을 그대로 따르고, 누르기·끌기·스크롤·글자 입력은 **그 위젯이 바닐라 그대로 처리한다**. 그래서 창 크기, GUI 배율, 데모 모드, 싱글/멀티에 따라 바뀌는
+버튼, 다른 모드가 옮긴 버튼까지 바닐라와 같고, 팩은 모양만 정하면 된다. 예시 팩의 타이틀·일시정지 화면이 이 방식이다.
+
+```xml
+<stack class="mc-btn" vanilla="menu.singleplayer"><image /><label vanilla-message="" /></stack>
+<stack class="mc-btn" vanilla="options.language"><image /><image vanilla-icon="" /></stack>
+<stack class="mc-btn" vanilla="menu.returnToMenu|menu.disconnect"><image /><label vanilla-message="" /></stack>
+<stack vanilla="type:EditBox" vanilla-render="true" />
+```
+
+| 고르기 | 뜻 |
+|---|---|
+| `menu.options`, `key:menu.options` | 위젯 글자의 번역 키. 같은 키가 여럿이면 `key:menu.options#2` |
+| `text:...` | 보이는 글자 그대로 |
+| `index:3` | 화면의 위젯 순서(목록 안의 위젯 포함, 0부터) |
+| `type:EditBox` | 위젯 클래스의 간단한 이름(`#n` 가능) |
+| `a\|b` | 앞에서부터 처음 찾은 것 |
+
+- 안의 `vanilla-message` 요소는 위젯 글자를, `<image vanilla-icon>` 은 아이콘 버튼의 스프라이트(활성/비활성/호버)와 크기를 따른다.
+- `vanilla-render="true"` 면 요소를 그리지 않고 바닐라 위젯 자체를 그 자리에 그린다(입력 칸·목록처럼 따라 그리기 어려운 것).
+- 위젯을 찾지 못하면 요소를 숨긴다. 묶인 위젯은 외래 위젯 목록과 overlay 에서 빠진다.
+- 1대1 화면에는 보통 `<mod-widgets>` 를 두지 않는다. 그러면 다른 모드가 붙인 버튼은 overlay 정책으로 원래 자리에 그대로 나온다.
+- 배경도 바닐라와 같게 하려면 `<screen use="...">` 에 `vanilla`(원래 화면이 그리던 배경을 그 순서 자리에), `panorama`(월드 밖에서 파노라마만, 블러 없이)를 쓴다.
+  원래 화면이 "맨 위 화면일 때만" 거는 블러(일시정지 화면)는 빠지므로 `use="blur, vanilla"` 처럼 앞에 적는다. 블러는 한 프레임에 한 번만 걸 수 있어,
+  원래 화면이 스스로 블러를 거는 화면(옵션 등)에 `blur, vanilla` 를 쓰면 원래 배경은 건너뛰고 로그에 경고를 남긴다.
+
 ## 화면 동작
 
 - 닫기(Esc, `uiux:screen.back()`)는 원래 화면이 닫히던 대로 한다. 옵션이면 부모 화면으로, 일시정지면 게임으로 돌아간다.
