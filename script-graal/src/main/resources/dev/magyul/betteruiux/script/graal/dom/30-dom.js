@@ -7,7 +7,8 @@
   const wrappers = new Map();               // uid → Element / Text
   const EVENT_PROPS = ['click', 'dblclick', 'contextmenu', 'mousedown', 'mouseup', 'mousemove', 'mouseover', 'mouseout', 'mouseenter',
     'mouseleave', 'pointerdown', 'pointerup', 'pointermove', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave', 'wheel',
-    'keydown', 'keyup', 'beforeinput', 'focus', 'blur', 'focusin', 'focusout', 'input', 'change', 'submit', 'load', 'storage', 'message', 'error'];
+    'keydown', 'keyup', 'beforeinput', 'focus', 'blur', 'focusin', 'focusout', 'input', 'change', 'submit', 'load', 'storage', 'message', 'error',
+    'play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'canplay', 'seeked', 'volumechange'];
 
   function uidOf(n) {
     if (n == null || n[UID] === undefined) throw new TypeError("parameter is not of type 'Node'.");
@@ -606,6 +607,93 @@
         if (uid != null && had !== has) D.listen(uid, name, false, has ? 1 : -1);
       },
       configurable: true
+    });
+  }
+
+  // ---- <audio> / <video>: HTMLMediaElement 의 일부 ----
+  // 재생 상태는 렌더 스레드의 재생기가 갖고 있고, 여기서는 D.media 로 읽는다(재생/멈춤/이동 직후에는 결과가 미리 반영된다).
+  // 음소거/볼륨/반복/자동 재생/controls/src/poster 는 요소 속성이다(컨트롤 바와 같은 값을 본다).
+  const M_FAILED = 2, M_PLAYING = 3, M_ENDED = 5, M_POS = 6, M_DUR = 7, M_READY_STATE = 10;   // ScriptDom.M_* 와 같은 칸
+
+  function mediaState(el) {
+    const a = R.arr(D.media(el[UID]));
+    return a[0] === 1 ? a : null;
+  }
+
+  function flagAttr(el, name, absentDefault) {
+    const v = el.getAttribute(name);
+    if (v == null) return absentDefault;
+    const s = String(v).trim().toLowerCase();
+    return !(s === 'false' || s === '0' || s === 'off' || s === 'no');
+  }
+
+  function defineMedia(name, desc) { Object.defineProperty(Element.prototype, name, Object.assign({configurable: true}, desc)); }
+
+  /** 재생한다. 미디어 요소가 아니거나 재생할 수 없으면(형식 미지원, FFmpeg 필요 ...) NotSupportedError 로 거부된다. */
+  defineMedia('play', {value: function play() {
+    const self = this;
+    return new Promise(function (resolve, reject) {
+      try {
+        const st = mediaState(self);
+        if (!st) throw new R.DOMException("The element has no supported sources.", 'NotSupportedError');
+        if (st[M_FAILED] === 1) throw new R.DOMException(String(D.mediaError(self[UID]) || 'cannot play'), 'NotSupportedError');
+        D.mediaControl(self[UID], 'play', 0);
+        resolve(undefined);
+      } catch (e) {
+        reject(R.conv(e));
+      }
+    });
+  }, writable: true});
+  defineMedia('pause', {value: function pause() {
+    if (mediaState(this)) D.mediaControl(this[UID], 'pause', 0);
+  }, writable: true});
+  defineMedia('canPlayType', {value: function canPlayType(type) {
+    const t = String(type || '').toLowerCase();
+    return /^(audio|video)\/(mp4|webm|ogg|mpeg|mp3|wav|x-wav|flac|x-matroska|quicktime|aac)\b/.test(t) ? 'maybe' : '';
+  }, writable: true});
+  defineMedia('paused', {get: function () { const s = mediaState(this); return !s || s[M_PLAYING] !== 1; }});
+  defineMedia('ended', {get: function () { const s = mediaState(this); return !!s && s[M_ENDED] === 1; }});
+  defineMedia('readyState', {get: function () { const s = mediaState(this); return s ? s[M_READY_STATE] : 0; }});
+  defineMedia('duration', {get: function () { const s = mediaState(this); return s && s[M_DUR] >= 0 ? s[M_DUR] / 1000 : NaN; }});
+  defineMedia('currentTime', {
+    get: function () { const s = mediaState(this); return s ? s[M_POS] / 1000 : 0; },
+    set: function (v) {
+      const n = Number(v);
+      if (!isFinite(n)) throw new TypeError("Failed to set the 'currentTime' property: The provided double value is non-finite.");
+      if (mediaState(this)) D.mediaControl(this[UID], 'seek', Math.max(0, n) * 1000);
+    }
+  });
+  defineMedia('error', {get: function () {
+    const s = mediaState(this);
+    if (!s || s[M_FAILED] !== 1) return null;
+    return {code: 4, message: String(D.mediaError(this[UID]) || '')};   // MEDIA_ERR_SRC_NOT_SUPPORTED
+  }});
+  // 음소거/볼륨은 속성이 기준이다(재생기는 다음 찾기 때 따른다): 쓴 값을 바로 읽을 수 있게 속성에서 읽는다
+  defineMedia('muted', {
+    get: function () { return flagAttr(this, 'muted', this.tagName === 'video'); },
+    set: function (v) { this.setAttribute('muted', v ? 'true' : 'false'); }
+  });
+  defineMedia('volume', {
+    get: function () {
+      const n = parseFloat(this.getAttribute('volume'));
+      return isNaN(n) ? 1 : Math.max(0, Math.min(1, n));
+    },
+    set: function (v) {
+      const n = Number(v);
+      if (!(n >= 0 && n <= 1)) throw new R.DOMException("The volume provided (" + v + ") is outside the range [0, 1].", 'IndexSizeError');
+      this.setAttribute('volume', String(n));
+    }
+  });
+  for (const [prop, attr, absent] of [['loop', 'loop', null], ['autoplay', 'autoplay', null], ['controls', 'controls', false]]) {
+    defineMedia(prop, {
+      get: function () { return flagAttr(this, attr, absent === null ? this.tagName === 'video' : absent); },
+      set: function (v) { this.setAttribute(attr, v ? 'true' : 'false'); }
+    });
+  }
+  for (const prop of ['src', 'poster']) {
+    defineMedia(prop, {
+      get: function () { return this.getAttribute(prop) || ''; },
+      set: function (v) { this.setAttribute(prop, String(v)); }
     });
   }
 

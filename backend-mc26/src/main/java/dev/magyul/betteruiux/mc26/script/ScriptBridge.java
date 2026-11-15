@@ -159,6 +159,7 @@ public final class ScriptBridge {
         }
         Attached handle = new Attached();
         doc.setScriptDispatcher((el, fn) -> doc.warn(I18n.tr("better_uiux.script.host.preparing")));
+        doc.setScriptsPending(true);                                   // 런타임 준비 중에 난 재생 이벤트(canplay 등)는 init 뒤에 보낸다
         Minecraft mc = Minecraft.getInstance();
         CommandPolicy policy = options.scriptCommands().isEmpty() ? CommandPolicy.denyAll() : CommandPolicy.allowing(Set.copyOf(options.scriptCommands()));
         boolean hasViewer = !doc.queryAll("mc-viewer").isEmpty();
@@ -191,13 +192,17 @@ public final class ScriptBridge {
                 Throwable cause = e instanceof java.lang.reflect.InvocationTargetException && e.getCause() != null ? e.getCause() : e;
                 boolean missing = cause instanceof ClassNotFoundException || cause instanceof NoClassDefFoundError;
                 LOG.warn("[better-uiux] script runtime unavailable", cause);
-                mc.execute(() -> doc.warn(missing ? I18n.tr("better_uiux.script.host.no_runtime", "script-graal")
-                        : I18n.tr("better_uiux.script.host.start_failed", cause)));
+                mc.execute(() -> {
+                    doc.setScriptsPending(false);
+                    doc.warn(missing ? I18n.tr("better_uiux.script.host.no_runtime", "script-graal")
+                            : I18n.tr("better_uiux.script.host.start_failed", cause));
+                });
                 return;
             }
             ScriptRuntime rt = runtime;
             mc.execute(() -> {
                 if (handle.closed) {                                   // 준비되기 전에 화면이 닫혔다
+                    doc.setScriptsPending(false);
                     rt.close();
                     return;
                 }

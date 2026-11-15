@@ -500,6 +500,32 @@ public final class UiDocument {
 
         /** 보류한 기본 동작을 어떻게 할지: 0 = 아직 기다린다, 1 = 실행, 2 = 버린다(취소됨). expired 면 기다리지 않는다. */
         int resolve(int eventId, boolean expired);
+
+        /** 스크립트의 init(최상위 코드)이 끝났는가. 그 전에는 리스너가 아직 없으므로 재생 이벤트를 문서가 모아 둔다. */
+        default boolean ready() { return true; }
+    }
+
+    private static final int MAX_PENDING_MEDIA_EVENTS = 256;
+    private final java.util.ArrayDeque<Object[]> pendingMediaEvents = new java.util.ArrayDeque<>();
+    /** 스크립트 런타임을 준비하는 중(아직 {@link ScriptEvents} 가 없다): 재생 이벤트를 모아 둔다. */
+    private volatile boolean scriptsPending;
+
+    /**
+     * 이 문서에 스크립트가 붙을 예정이다(런타임을 백그라운드에서 준비하는 동안). true 인 동안 재생 이벤트를 모아 두었다가 init 뒤에 보낸다.
+     * 붙이지 못하게 되면 false 로 되돌린다(모아 둔 이벤트는 버린다: 받을 리스너가 없다). 렌더 스레드에서.
+     */
+    public void setScriptsPending(boolean pending) {
+        scriptsPending = pending;
+        if (!pending && scriptEvents == null) pendingMediaEvents.clear();
+    }
+
+    /** 스크립트 init 이 끝났다(렌더 스레드): 그동안 모아 둔 재생 이벤트를 순서대로 보낸다. */
+    public void flushMediaEvents() {
+        scriptsPending = false;
+        while (!pendingMediaEvents.isEmpty()) {
+            Object[] e = pendingMediaEvents.poll();
+            fireMediaEvent((UiNode) e[0], (String) e[1]);
+        }
     }
 
     private record Deferred(int id, Runnable action, long deadline) {}
@@ -512,6 +538,22 @@ public final class UiDocument {
 
     /** 기본 동작을 스크립트 응답을 위해 보류하는 최대 시간(ms). */
     public void setDefaultHoldMillis(long ms) { this.defaultHoldMillis = Math.max(0, ms); }
+
+    /**
+     * {@code <audio>}/{@code <video>} 의 재생 이벤트({@code play pause ended timeupdate loadedmetadata canplay seeked volumechange error})를
+     * 스크립트에 보낸다. HTML 처럼 버블링하지 않고 취소할 수 없다. 렌더 스레드에서(재생기가) 부른다. 리스너가 없으면 아무것도 하지 않는다.
+     */
+    public void fireMediaEvent(UiNode target, String type) {
+        ScriptEvents se = scriptEvents;
+        if (se == null ? scriptsPending : !se.ready()) {               // 스크립트가 아직 리스너를 달기 전(파일이 금방 열리면 흔하다): 모아 두었다 init 뒤에
+            if (pendingMediaEvents.size() >= MAX_PENDING_MEDIA_EVENTS) pendingMediaEvents.poll();
+            pendingMediaEvents.add(new Object[] {target, type});
+            return;
+        }
+        Map<String, Object> f = new LinkedHashMap<>();
+        f.put("bubbles", false);
+        fire(type, target, f, false, null);
+    }
 
     /**
      * 스크립트에 DOM 이벤트를 보낸다. 기본 동작(def)은 보류하지 않으면 바로(앞에 보류된 것이 있으면 그 뒤에) 실행한다.

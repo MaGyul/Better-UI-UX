@@ -18,7 +18,7 @@
 | 2 | 해독 계층(FFmpeg + 순수 Java 대체) + MediaClock | **완료** (2026-11-15) |
 | 3 | MediaPlayers / MediaSound / 수명 주기 | **완료** (2026-11-15) — Fabric GameTest, NeoForge 스모크(4단계에서) |
 | 4 | `<audio>`, 속성, controls, poster | **완료** (2026-11-16) |
-| 5 | 스크립트 API / 이벤트 | 대기 |
+| 5 | 스크립트 API / 이벤트 | **완료** (2026-11-16) |
 | 6 | 원격·번들·에디터·문서·데모 | 대기 |
 
 1단계 결과 메모:
@@ -64,6 +64,16 @@
 - `poster`: 재생 시작 전에는 poster 만, 시작했는데 첫 프레임 전이면 poster 위에 영상(그 그리기 호출이 첫 프레임을 올린다), 프레임이 생기면 영상만. 여는 중에 누른 재생은 준비되면 실행(시계를 미리 돌리지 않음).
 - 확인: core `MediaControlsTest`(11), Fabric `MediaClientGameTest` 에 컨트롤/poster 시나리오(멈춘 audio 를 ▶ 로 재생, 진행 바 3/4 클릭 → 2~3초, poster → 클릭 재생 → 영상), NeoForge `./gradlew :neoforge:runSmokeMediaClient`(`NeoMediaSmoke`: NeoForge `getStream` 경로 소리, 막대 클릭으로 멈춤, 닫으면 정리) PASS.
 - 아직: 크기를 안 정한 `<video poster>` 는 영상 정보가 오기 전까지 poster 크기가 아니라 0 크기다(HTML 과 다름).
+
+5단계 결과 메모:
+- JS(`30-dom.js`, `Element.prototype`): `play()`(Promise, 미디어가 아니거나 실패 상태면 `NotSupportedError` 로 거부), `pause()`, `canPlayType()`, `paused ended readyState duration currentTime(쓰기=이동) error{code,message}`,
+  속성 반영 `muted volume loop autoplay controls src poster`(`<video>` 의 muted/loop/autoplay 는 속성이 없으면 true — 예전 동작). 핸들러 속성 `onplay onpause onended ontimeupdate onloadedmetadata oncanplay onseeked onvolumechange`.
+- 다리: `ScriptDom.media/mediaError/mediaControl` → `GraalDomBridge` → JS 허용 목록(`00-prelude.js` 의 NAMES 에 더해야 보인다).
+- 스레드: 조작은 렌더 스레드로 넘긴다(소리 엔진). 아직 처리되지 않은 play/pause/이동은 `ScriptDom` 이 상태에 미리 덧씌운다(`el.play(); el.paused === false`). 상태 읽기는 백엔드가 프레임마다(그리고 조작 직후) 갱신하는 스냅숏(ConcurrentHashMap).
+- 이벤트(버블링 없음): 상태 변화로 낸다 — `loadedmetadata → canplay`, `error`, `play`, `pause`(끝이면 이어서 `ended`), `seeked → timeupdate`, 재생 중 `timeupdate` 250ms, `volumechange`. 프레임 사이 변화도 놓치지 않게 "이벤트를 낸 마지막 상태"를 따로 둔다.
+- **찾은 문제와 고침**: 파일이 금방 열리면 `loadedmetadata/canplay` 가 스크립트 init(리스너 달기) 전에 나서 사라졌다(게임에서 재현: init 때 이미 readyState 4). 런타임을 백그라운드에서 준비하는 동안 문서가 아예 ScriptEvents 가 없어서 버려졌다.
+  → `ScriptBridge` 가 붙이기 시작할 때 `doc.setScriptsPending(true)`, 그동안(+ init 전) 재생 이벤트를 문서가 최대 256개 모아 두었다가 init 이 끝나면 순서대로 보낸다(브라우저에서 인라인 스크립트가 미디어 이벤트보다 먼저 도는 것과 같은 보장). 붙이지 못하면 버린다.
+- 확인: core `ScriptDomMediaTest`(덧씌우기, 준비 중 이벤트 모으기), script-graal `MediaScriptTest`(7), Fabric `MediaClientGameTest` 스크립트 시나리오(`init:4,loadedmetadata,canplay,dur=3,play,timeupdate,seeked,pause`, 2초로 이동, `el.muted` → 속성).
 
 ## 설계 개요
 ```

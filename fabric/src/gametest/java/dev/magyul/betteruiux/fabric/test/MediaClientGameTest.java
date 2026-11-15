@@ -35,7 +35,34 @@ public class MediaClientGameTest implements FabricClientGameTest {
         perElementPlaybackAndSound(ctx);
         closingStopsSoundAtOnce(ctx);
         controlsAndPoster(ctx);
+        scriptApi(ctx);
         webmWithFfmpeg(ctx);
+    }
+
+    /**
+     * 스크립트(GraalJS)의 HTMLMediaElement API: canplay 에서 play(), 첫 timeupdate 에서 currentTime 이동, seeked 에서 pause().
+     * 받은 이벤트를 라벨에 적어 두고, 재생기 상태와 함께 확인한다.
+     */
+    private void scriptApi(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_script");
+        try {
+            ctx.waitFor(mc -> doc(mc).query("#log").text().contains("pause"), 200);
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] script timeout: log='{}' players={} warnings={}", ctx.computeOnClient(mc -> doc(mc).query("#log").text()),
+                    ctx.computeOnClient(mc -> MediaPlayers.debug(doc(mc))), ctx.computeOnClient(mc -> doc(mc).warnings()));
+            throw e;
+        }
+        String log = ctx.computeOnClient(mc -> doc(mc).query("#log").text());
+        LOG.info("[gt-media] script events: {}", log);
+        check(log.matches("init:[0-9],loadedmetadata,canplay,dur=3,play,timeupdate.*"), "이벤트 순서와 duration(초)(init 전에 열렸어도): " + log);
+        check(log.contains("seeked") && log.indexOf("seeked") < log.indexOf("pause"), "seeked 뒤 pause: " + log);
+        MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("s");
+        check(!d.playing() && !d.soundActive(), "스크립트 pause() 로 멈춤: " + d);
+        check(d.positionMs() >= 1900 && d.positionMs() <= 2300, "currentTime = 2 로 이동: " + d.positionMs());
+        String muted = ctx.computeOnClient(mc -> doc(mc).query("#s").attr("muted"));
+        check("true".equals(muted), "el.muted = true 가 속성으로: " + muted);
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
     }
 
     /** 컨트롤 바: 멈춘 채 열린 {@code <audio controls>} 를 ▶ 로 재생, 진행 바를 눌러 이동. {@code <video poster>} 는 시작 전 poster 만 그린다. */
@@ -190,6 +217,29 @@ public class MediaClientGameTest implements FabricClientGameTest {
                         <audio id="bar" src="file:gt_tone.ogg" controls="" loop="" width="220"/>
                         <video id="pv" src="file:gt_av.mp4" poster="file:demo.png" controls="" autoplay="false" muted="false" width="160" height="90"/>
                       </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("config.toml"), "[scripting]" + System.lineSeparator() + "enabled = true" + System.lineSeparator());
+            Files.writeString(base.resolve("ui/gt_media_script.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <audio id="s" src="file:gt_tone.ogg" controls="" width="220"/>
+                        <label id="log" text=""/>
+                      </column>
+                      <script>
+                        const s = document.getElementById('s'), log = document.getElementById('log');
+                        const seen = [];
+                        const note = (t) => { seen.push(t); log.textContent = seen.join(','); };
+                        note('init:' + s.readyState);
+                        let moved = false;
+                        for (const t of ['loadedmetadata', 'play', 'pause', 'seeked', 'ended']) s.addEventListener(t, () => note(t));
+                        s.addEventListener('canplay', () => { note('canplay'); note('dur=' + Math.round(s.duration)); s.play(); });
+                        s.addEventListener('timeupdate', () => {
+                          if (!seen.includes('timeupdate')) note('timeupdate');
+                          if (!moved) { moved = true; s.currentTime = 2; }
+                        });
+                        s.addEventListener('seeked', () => { s.muted = true; s.pause(); });
+                      </script>
                     </screen>
                     """);
             Files.writeString(base.resolve("ui/gt_media_webm.uiml"), """
