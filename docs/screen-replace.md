@@ -124,10 +124,20 @@ foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 없
 | `text:...` | 보이는 글자 그대로 |
 | `index:3` | 화면의 위젯 순서(목록 안의 위젯 포함, 0부터) |
 | `type:EditBox` | 위젯 클래스의 간단한 이름(`#n` 가능) |
+| `entry:4` | 목록의 줄(모든 목록의 줄을 화면 순서로). 줄의 안쪽 사각형을 따르고, `vanilla-message` 는 줄의 이름(키 설정의 동작 이름 등) |
 | `a\|b` | 앞에서부터 처음 찾은 것 |
 
 - 안의 `vanilla-message` 요소는 위젯 글자를, `<image vanilla-icon>` 은 아이콘 버튼의 스프라이트(활성/비활성/호버)와 크기를 따른다.
-- `vanilla-render="true"` 면 요소를 그리지 않고 바닐라 위젯 자체를 그 자리에 그린다(입력 칸·목록처럼 따라 그리기 어려운 것).
+- `<rich-text vanilla-message>` 면 글자를 서식째(색, 굵게, 밑줄) 따른다. 키 설정의 "> 키 <", 옵션 목록의 머리글에 쓴다.
+- 슬라이더에 묶인 요소 안의 `vanilla-handle` 은 값에 맞춰 `left` 가 바뀐다(손잡이 폭 8). 요소에는 `vanilla-value` 가 붙는다.
+- 목록(스크롤 영역)에 묶인 요소 안의 `vanilla-list-background`(스크롤과 함께 움직이는 배경 타일), `vanilla-separator="top|bottom"`,
+  `vanilla-scroll-track`, `vanilla-scroller` 는 바닐라 목록과 같은 자리·크기가 된다. 목록 요소에는 `vanilla-in-world`, `vanilla-scroll`, `vanilla-scroll-max` 가 붙는다.
+- 목록 줄과 그 안의 위젯 요소에는 줄의 boolean 필드가 `data-<이름>` 으로 붙는다(키 설정의 `data-has-collision`).
+- 목록의 줄은 바닐라가 목록을 그릴 때만 자리를 잡으므로, 그리기 전에 원래 목록을 버리는 렌더 상태에 그려 자리를 잡는다. 보이지 않는 줄의 위젯은 화면 밖으로 간다.
+  줄 요소들은 목록에 묶인 `overflow: hidden` 요소 안에 두면 목록 사각형으로 잘린다. 목록 안의 위젯에 대한 입력은 목록이 받아 나눠 준다(바닐라와 같은 경로).
+- 목록의 줄은 화면·모드마다 다르므로 스크립트가 `uiux:screen.vanilla()` 로 만든다. 예시 팩의 `assets/js/vanilla-list.uijs` 가 옵션 목록, 조작, 키 설정에 쓰는 범용 스크립트다.
+- 키 설정 화면이 다음 키를 기다리는 동안에는 키와 마우스를 원래 화면이 받는다.
+- `vanilla-render="true"` 면 요소를 그리지 않고 바닐라 위젯 자체를 그 자리에 그린다(입력 칸·체크박스처럼 따라 그리기 어려운 것).
 - 위젯을 찾지 못하면 요소를 숨긴다. 묶인 위젯은 외래 위젯 목록과 overlay 에서 빠진다.
 - 1대1 화면에는 보통 `<mod-widgets>` 를 두지 않는다. 그러면 다른 모드가 붙인 버튼은 overlay 정책으로 원래 자리에 그대로 나온다.
 - 배경도 바닐라와 같게 하려면 `<screen use="...">` 에 `vanilla`(원래 화면이 그리던 배경을 그 순서 자리에), `panorama`(월드 밖에서 파노라마만, 블러 없이)를 쓴다.

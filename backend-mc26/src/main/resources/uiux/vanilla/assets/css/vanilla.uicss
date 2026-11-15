@@ -23,6 +23,32 @@
 .pause-title { color: #FFFFFFFF; }
 .corner { color: #FFFFFFFF; }
 
+/* 바닐라 위젯에 묶인 화면의 공통 모양(옵션, 옵션 목록, 키 설정) */
+.screen-title > label { anchor: top-left; color: #FFFFFFFF; }
+.mc-btn > rich-text { anchor: center; translate: 0 1px; color: #FFFFFFFF; }
+.mc-btn:disabled > rich-text { color: #A0A0A0FF; }
+.mc-slider { cursor: pointer; }
+.mc-slider > image.track { width: fill; height: fill; src: "sprite:minecraft:widget/slider"; }
+.mc-slider > image.handle { src: "sprite:minecraft:widget/slider_handle"; }
+.mc-slider:hover > image.handle { src: "sprite:minecraft:widget/slider_handle_highlighted"; }
+.mc-slider > label { anchor: center; translate: 0 1px; color: #FFFFFFFF; }
+.mc-slider:disabled > label { color: #A0A0A0FF; }
+/* 목록: 배경 타일과 구분선(월드 안/밖 텍스처가 다르다), 줄은 목록 사각형으로 잘린다, 스크롤바 */
+.list-frame > image[vanilla-list-background] { src: "minecraft:textures/gui/menu_list_background.png"; }
+.list-frame[vanilla-in-world=true] > image[vanilla-list-background] { src: "minecraft:textures/gui/inworld_menu_list_background.png"; }
+.list-frame > image.sep-top { src: "minecraft:textures/gui/header_separator.png"; }
+.list-frame[vanilla-in-world=true] > image.sep-top { src: "minecraft:textures/gui/inworld_header_separator.png"; }
+.list-frame > image.sep-bottom { src: "minecraft:textures/gui/footer_separator.png"; }
+.list-frame[vanilla-in-world=true] > image.sep-bottom { src: "minecraft:textures/gui/inworld_footer_separator.png"; }
+.list-rows { overflow: hidden; }
+.list-scroll > image.track { src: "sprite:minecraft:widget/scroller_background"; }
+.list-scroll > image.scroller { src: "sprite:minecraft:widget/scroller"; }
+.list-text > rich-text { anchor: center; color: #FFFFFFFF; }
+/* 키 설정: 동작 이름(줄 왼쪽), 키가 겹치면 키 버튼 왼쪽의 노란 줄 */
+.entry-name > label { position: absolute; left: 0px; top: 4px; color: #FFFFFFFF; }
+.collision { position: absolute; left: -6px; top: 1px; width: 3; height: 17; background: #FFFF00FF; visible: false; }
+.mc-btn[data-has-collision=true] > .collision { visible: true; }
+
 /* 목록 화면(월드, 서버) */
 .mc-btn.quarter { width: 48; }
 .entry { width: fill; padding: 2; cursor: pointer; }

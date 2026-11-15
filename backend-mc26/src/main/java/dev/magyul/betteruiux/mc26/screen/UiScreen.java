@@ -374,7 +374,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
         } else {
             if (shadow != null) {
                 shadow.beginFrame();
-                shadow.binding.apply(doc);                                      // vanilla="..." 요소를 바닐라 위젯 자리에 맞춘다
+                shadow.binding.apply(doc, mouseX, mouseY, a);                                      // vanilla="..." 요소를 바닐라 위젯 자리에 맞춘다
             }
             doc.paint(gfx, mouseX, mouseY);
             if (shadow != null) {
@@ -434,13 +434,14 @@ public final class UiScreen extends Screen implements UiHostScreen {
             return true;   // 편집 중에는 게임 단축키(Esc 로 닫기 등)를 막는다. 나가려면 F8.
         }
         if (KeybindsModule.capture(doc, InputConstants.getKey(event))) return true;   // 스크립트가 다음 키를 기다린다(uiux:keybinds.capture)
-        if (shadow != null && shadow.binding.hasFocus() && event.key() != InputConstants.KEY_ESCAPE && shadow.binding.keyPressed(event)) return true;
+        if (shadow != null && shadow.binding.wantsKey(event) && shadow.binding.keyPressed(event)) return true;   // 묶인 입력 칸, 키 설정의 키 기다리기
         if (doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
         return super.keyPressed(event);
     }
 
     @Override
     public boolean keyReleased(KeyEvent event) {
+        if (editor == null && shadow != null && shadow.binding.keyReleased(event)) return true;
         if (editor == null && doc.keyReleased(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
         return super.keyReleased(event);
     }

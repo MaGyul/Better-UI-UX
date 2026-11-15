@@ -1,32 +1,24 @@
-<screen use="dim">
-  <!-- 옵션 화면(minecraft:options 대체, 근사 재현). 하위 화면은 uiux:game.openScreen 으로 열고, 대체 팩이 있으면 그 화면이 열린다. -->
-  <script src="assets/js/options.uijs" />
-  <column anchor="center" gap="4">
-    <label class="pause-title" text="{t:options.title}" />
-    <spacer height="6" />
-    <row gap="4">
-      <slider id="fov" width="98" height="20" min="0" max="1000" value="0" text="" show-value="false" />
-      <stack id="online" class="mc-btn half" onClick="script:online"><image /><label text="{t:options.online}" /></stack>
-    </row>
-    <spacer height="6" />
-    <row gap="4">
-      <stack class="mc-btn half" onClick="script:skin"><image /><label text="{t:options.skinCustomisation}" /></stack>
-      <stack class="mc-btn half" onClick="script:sounds"><image /><label text="{t:options.sounds}" /></stack>
-    </row>
-    <row gap="4">
-      <stack class="mc-btn half" onClick="script:video"><image /><label text="{t:options.video}" /></stack>
-      <stack class="mc-btn half" onClick="script:controls"><image /><label text="{t:options.controls}" /></stack>
-    </row>
-    <row gap="4">
-      <stack class="mc-btn half" onClick="script:language"><image /><label text="{t:options.language}" /></stack>
-      <stack class="mc-btn half" onClick="script:chat"><image /><label text="{t:options.chat}" /></stack>
-    </row>
-    <row gap="4">
-      <stack class="mc-btn half" onClick="script:accessibility"><image /><label text="{t:options.accessibility}" /></stack>
-      <stack class="mc-btn half" onClick="script:font"><image /><label text="{t:options.font}" /></stack>
-    </row>
-    <mod-widgets id="mods" width="fill" gap="4" fill="true" />
-    <spacer height="6" />
-    <stack id="done" class="mc-btn" onClick="script:done"><image /><label text="{t:gui.done}" /></stack>
-  </column>
+<screen use="vanilla">
+  <!--
+    옵션 화면(minecraft:options 대체), 바닐라와 1대1. 모든 버튼은 원래 화면의 버튼에 묶여 있다(vanilla="...").
+    월드 안에서는 온라인 버튼 자리에 난이도와 잠금 버튼이 나온다. 다른 모드가 붙인 버튼은 원래 자리에 그대로 나온다.
+  -->
+  <stack class="screen-title" vanilla="options.title"><label vanilla-message="" /></stack>
+  <stack id="fov" class="mc-slider" vanilla="type:OptionInstanceSliderButton">
+    <image class="track" /><image class="handle" vanilla-handle="" /><label vanilla-message="" />
+  </stack>
+  <stack id="online" class="mc-btn" vanilla="options.online"><image /><label vanilla-message="" /></stack>
+  <stack id="difficulty" class="mc-btn" vanilla="type:CycleButton"><image /><label vanilla-message="" /></stack>
+  <stack id="lock" vanilla="type:LockIconButton" vanilla-render="true" />
+  <stack class="mc-btn" vanilla="options.skinCustomisation"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.sounds"><image /><label vanilla-message="" /></stack>
+  <stack id="video" class="mc-btn" vanilla="options.video"><image /><label vanilla-message="" /></stack>
+  <stack id="controls" class="mc-btn" vanilla="options.controls"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.language"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.chat"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.resourcepack"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.accessibility"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.telemetry"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.credits_and_attribution"><image /><label vanilla-message="" /></stack>
+  <stack id="done" class="mc-btn" vanilla="gui.done"><image /><label vanilla-message="" /></stack>
 </screen>
