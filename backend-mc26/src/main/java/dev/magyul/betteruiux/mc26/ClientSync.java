@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.sync.Bundle;
 import dev.magyul.betteruiux.core.sync.ClientSyncCore;
 import dev.magyul.betteruiux.core.sync.SyncCodec;
@@ -88,16 +89,16 @@ public final class ClientSync {
                 int step = sent * 4 / total;
                 if (step == publishStep) return;
                 publishStep = step;
-                if (step < 4) UiOpener.say(Minecraft.getInstance(), "서버로 발행하는 중… " + step * 25 + "% (" + sent * 16 / 1024 + " / " + total * 16 / 1024 + "MB)");
+                if (step < 4) UiOpener.say(Minecraft.getInstance(), I18n.tr("better_uiux.client.publish.progress", step * 25, sent * 16 / 1024, total * 16 / 1024));
             }
             public void onOpenUi(String id, Map<String, Object> params) { openServerUi(id); }
             public void onCloseUi(String id) {
                 if (Minecraft.getInstance().gui.screen() instanceof UiScreen s && s.isServerUi() && s.uiId().equals(id)) Minecraft.getInstance().gui.setScreen(null);
             }
-            public void onPublishResult(int stage, boolean ok, String message) {
+            public void onPublishResult(int stage, boolean ok, dev.magyul.betteruiux.core.i18n.Msg message) {
                 if (stage == 0 && ok) return;                                                  // 승인: 조치 없음(조각을 보내는 중)
                 Minecraft mc = Minecraft.getInstance();
-                UiOpener.say(mc, ok ? "서버 발행 완료: " + message : "서버 발행 실패: " + message);
+                UiOpener.say(mc, I18n.tr(ok ? "better_uiux.client.publish.done" : "better_uiux.client.publish.failed", message.text()));
                 LOG.info("[better-uiux] publish stage={} ok={} {}", stage, ok, message);
             }
             public void onState(Map<String, Object> values) {
@@ -124,6 +125,7 @@ public final class ClientSync {
 
     /** 클라이언트 틱마다(렌더 스레드): 발행 중인 조각을 조금씩 보낸다. */
     public static void tick() {
+        McI18nClient.poll();
         ClientSyncCore c = core;
         if (c != null) c.tick();
     }
@@ -146,7 +148,7 @@ public final class ClientSync {
         Minecraft mc = Minecraft.getInstance();
         ClientSyncCore c = core;
         if (c == null || !c.active()) {
-            UiOpener.say(mc, "서버 기능이 켜져 있지 않아 발행할 수 없습니다(서버에도 이 모드가 필요합니다)");
+            UiOpener.say(mc, I18n.tr("better_uiux.client.publish.no_server"));
             return false;
         }
         Map<String, byte[]> files = new java.util.LinkedHashMap<>();
@@ -159,14 +161,14 @@ public final class ClientSync {
                 collect(baseDir.resolve("ui"), id + ".uiml", files, 0);
                 what = String.join(", ", files.keySet());
             } else {
-                UiOpener.say(mc, "잘못된 UI id: " + id);
+                UiOpener.say(mc, I18n.tr("better_uiux.ui.bad_id", id));
                 return false;
             }
             publishStep = 0;
-            if (c.publish(files)) UiOpener.say(mc, "서버로 발행하는 중: " + what);
+            if (c.publish(files)) UiOpener.say(mc, I18n.tr("better_uiux.client.publish.started", what));
             return true;
         } catch (dev.magyul.betteruiux.core.sync.SyncException | java.io.IOException e) {
-            UiOpener.say(mc, "발행할 수 없습니다: " + e.getMessage());
+            UiOpener.say(mc, I18n.tr("better_uiux.client.publish.cannot", e.getMessage()));
             return false;
         }
     }
@@ -175,9 +177,9 @@ public final class ClientSync {
     private static String collectPack(dev.magyul.betteruiux.core.doc.source.UiRef ref, Map<String, byte[]> out)
             throws java.io.IOException, dev.magyul.betteruiux.core.sync.SyncException {
         var pack = dev.magyul.betteruiux.core.doc.source.UiPacks.get(ref.packId());
-        if (pack == null) throw new dev.magyul.betteruiux.core.sync.SyncException("UI 팩 '" + ref.packId() + "' 이(가) 없습니다");
+        if (pack == null) throw new dev.magyul.betteruiux.core.sync.SyncException(I18n.msg("better_uiux.client.publish.no_pack", ref.packId()));
         if (pack.kind() != dev.magyul.betteruiux.core.doc.source.UiPack.Kind.FOLDER) {
-            throw new dev.magyul.betteruiux.core.sync.SyncException("폴더 팩(uiuxpacks/<폴더>)만 발행할 수 있습니다: " + ref.packId());
+            throw new dev.magyul.betteruiux.core.sync.SyncException(I18n.msg("better_uiux.client.publish.folder_only", ref.packId()));
         }
         java.util.List<String> skipped = new java.util.ArrayList<>();
         long bytes = 0;
@@ -192,15 +194,16 @@ public final class ClientSync {
             out.put(path, data);
             bytes += data.length;
         }
-        if (!out.containsKey(pack.name() + "/" + Bundle.PACK_MANIFEST)) throw new dev.magyul.betteruiux.core.sync.SyncException("manifest.json 을 읽을 수 없습니다");
-        return "팩 " + pack.id() + " (파일 " + out.size() + "개, " + (bytes + 1023) / 1024 + "KB)"
-                + (skipped.isEmpty() ? "" : ", 건너뜀: " + String.join(", ", skipped));
+        if (!out.containsKey(pack.name() + "/" + Bundle.PACK_MANIFEST)) throw new dev.magyul.betteruiux.core.sync.SyncException(I18n.msg("better_uiux.client.publish.no_manifest"));
+        return skipped.isEmpty()
+                ? I18n.tr("better_uiux.client.publish.pack_summary", pack.id(), out.size(), (bytes + 1023) / 1024)
+                : I18n.tr("better_uiux.client.publish.pack_summary_skipped", pack.id(), out.size(), (bytes + 1023) / 1024, String.join(", ", skipped));
     }
 
     private static void collect(Path ui, String file, Map<String, byte[]> out, int depth)
             throws java.io.IOException, dev.magyul.betteruiux.core.sync.SyncException {
         if (out.containsKey(file) || depth > 5) return;
-        if (!UiSources.validName(file)) throw new dev.magyul.betteruiux.core.sync.SyncException("파일 이름이 올바르지 않습니다: " + file);
+        if (!UiSources.validName(file)) throw new dev.magyul.betteruiux.core.sync.SyncException(I18n.msg("better_uiux.client.publish.bad_file_name", file));
         Path p = ui.resolve(file);
         if (!Files.isRegularFile(p)) {
             if (depth == 0) throw new java.io.FileNotFoundException(file + " (config/better-uiux/ui/)");
@@ -223,6 +226,7 @@ public final class ClientSync {
         diskCache = null;
         dev.magyul.betteruiux.core.doc.source.UiPacks.setServerRoot(null, java.util.Set.of());   // 서버가 보낸 팩은 접속 중에만 쓴다
         ScriptConsentClient.onDisconnect();
+        ScriptBridge.flushServerStorage();                                                  // 서버 팩의 저장소는 접속을 끝낼 때 바로 저장한다
         if (Minecraft.getInstance().gui.screen() instanceof UiScreen s && s.isServerUi()) Minecraft.getInstance().gui.setScreen(null);
     }
 
@@ -266,7 +270,7 @@ public final class ClientSync {
         ClientSyncCore c0 = core;
         boolean packId = dev.magyul.betteruiux.core.doc.source.UiRef.parse(id) != null;
         if (dir == null || c0 == null || !(packId || UiSources.validId(id))) {
-            UiOpener.say(mc, "서버가 잘못된 화면 id 를 보냈습니다: " + id);
+            UiOpener.say(mc, I18n.tr("better_uiux.client.server_bad_id", id));
             return;
         }
         // 정책: 같은 id 의 로컬 파일(config/better-uiux/ui/<id>.uiml, 팩이면 packs:<같은 이름>)이 있을 때 어느 쪽을 열까.
@@ -281,7 +285,7 @@ public final class ClientSync {
                 if (c0.receivingBundle()) {
                     pendOpen(id);
                 } else {
-                    UiOpener.say(mc, "서버가 연 화면 '" + id + "' 을(를) 찾을 수 없습니다(이 UI 팩이 클라이언트에 없습니다)");
+                    UiOpener.say(mc, I18n.tr("better_uiux.client.server_screen_missing", id));
                     c0.closedUi(id);                                              // 서버가 이 화면의 동작을 기다리지 않게
                 }
                 return;
@@ -307,7 +311,7 @@ public final class ClientSync {
             // 문서 id 는 서버가 보낸 그대로 둔다(정규화하지 않는다): 서버는 그 id 로 동작과 닫힘을 추적한다
             mc.gui.setScreen(new UiScreen(Component.literal(id), id, loc, baseDir, metrics, doc, null, options));
         } catch (java.io.IOException | UiParseException e) {
-            UiOpener.say(mc, "서버 화면 '" + id + "' 을(를) 열 수 없습니다: " + e.getMessage());
+            UiOpener.say(mc, I18n.tr("better_uiux.client.server_screen_failed", id, e.getMessage()));
             c0.closedUi(id);
         }
     }
@@ -346,7 +350,7 @@ public final class ClientSync {
             String k = e.getKey();
             if (k.length() > 4 && k.regionMatches(true, 0, "arg-", 0, 4)) args.put(k.substring(4), guess(e.getValue()));
         }
-        if (c == null || !c.sendAction(uiId, actionId, args)) el.document().warn("서버 동작을 보낼 수 없습니다: '" + actionId + "'");
+        if (c == null || !c.sendAction(uiId, actionId, args)) el.document().warn(I18n.tr("better_uiux.client.action_failed", actionId));
     }
 
     private static Object guess(String v) {

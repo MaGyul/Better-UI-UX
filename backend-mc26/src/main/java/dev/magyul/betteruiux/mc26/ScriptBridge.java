@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import dev.magyul.betteruiux.core.mcv.McvHost;
@@ -32,6 +33,7 @@ final class ScriptBridge {
      */
     static void prewarm(Path baseDir) {
         configBaseDir = baseDir;
+        installShutdownFlush();
         try {
             if (!dev.magyul.betteruiux.core.doc.UiConfig.load(baseDir.resolve("config.toml")).bool("scripting.enabled", false)) return;
             Class.forName(RUNTIME_CLASS, false, ScriptBridge.class.getClassLoader());   // 설치되어 있는지만 확인(초기화는 하지 않는다)
@@ -53,11 +55,14 @@ final class ScriptBridge {
     static final class Attached {
         private volatile boolean closed;
         private volatile ScriptHost host;
-        private final java.util.concurrent.ExecutorService scriptThread = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        /** 스크립트 전용 스레드. 타이머(setTimeout)도 이 스레드에서 깨운다. */
+        private final java.util.concurrent.ScheduledExecutorService scriptThread = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "better-uiux-script");
             t.setDaemon(true);
             return t;
         });
+        /** 이 문서가 쓰는 저장소 파일(닫을 때 바로 저장한다). */
+        volatile Path localStore, globalStore;
         /** {@code <mc-viewer>} 가 있는 문서에서만 만들어진다. 위젯이 이 월드들을 그린다. */
         volatile McvHost mcv;
         volatile UiDocument doc;
@@ -69,6 +74,10 @@ final class ScriptBridge {
             host = null;
             if (h != null) h.close();
             scriptThread.shutdown();
+            Path l = localStore, g = globalStore;
+            if (l != null || g != null) {
+                LOADER.execute(() -> dev.magyul.betteruiux.core.script.StorageRegistry.flush(p -> p.equals(l) || p.equals(g)));   // 디스크 쓰기는 렌더 스레드 밖에서
+            }
             if (mcv != null) mcv.clear();
         }
 
@@ -133,17 +142,18 @@ final class ScriptBridge {
     static Attached attach(UiDocument doc, UiLocation loc, UiScreen.Options options) {
         if (doc.queryAll("script").isEmpty()) return null;
         if (!options.scripting()) {
-            doc.warn("스크립트가 꺼져 있습니다(config.toml 의 [scripting] enabled = true)");
+            doc.warn(I18n.tr("better_uiux.script.host.disabled", "config.toml", "[scripting] enabled = true"));
             return null;
         }
         Attached handle = new Attached();
-        doc.setScriptDispatcher((el, fn) -> doc.warn("스크립트를 준비하는 중입니다… 잠시 뒤에 다시 눌러 주세요"));
+        doc.setScriptDispatcher((el, fn) -> doc.warn(I18n.tr("better_uiux.script.host.preparing")));
         Minecraft mc = Minecraft.getInstance();
         CommandPolicy policy = options.scriptCommands().isEmpty() ? CommandPolicy.denyAll() : CommandPolicy.allowing(Set.copyOf(options.scriptCommands()));
         boolean hasViewer = !doc.queryAll("mc-viewer").isEmpty();
         long mcvStatements = configNumber("scripting.maxStatements", DEFAULT_MCV_STATEMENTS, 10_000L, 100_000_000L);
         long mcvMillis = configNumber("scripting.maxCallMillis", DEFAULT_MCV_MILLIS, 100L, 30_000L);
         int mcvCalls = (int) configNumber("scripting.maxHostCalls", DEFAULT_MCV_HOST_CALLS, 100L, 5_000_000L);
+        int workers = (int) configNumber("scripting.maxWorkers", 4, 0, 64);
         McvHost mcvHost = hasViewer ? new McvHost(mcvCalls) : null;
         if (mcvHost != null) mcvHost.setStructureLoader(name -> readStructure(loc, name));   // 문서가 UI 팩 안에 있으면 그 팩의 파일부터
         handle.mcv = mcvHost;
@@ -162,13 +172,15 @@ final class ScriptBridge {
                 runtime = (ScriptRuntime) (hasViewer
                         ? cls.getDeclaredConstructor(long.class, long.class).newInstance(mcvStatements, mcvMillis)
                         : cls.getDeclaredConstructor().newInstance());
-                if (mcvHost != null) runtime.setHostCallback(mcvHost::invoke);
+                if (mcvHost != null) runtime.setMcv(mcvHost::call, mcvHost::beginCall);                            // mcv
+                runtime.setModules(rel -> readModule(loc, rel), folderOf(loc.path()));                               // require()
+                runtime.setMaxWorkers(workers);                                                                      // Worker 수
             } catch (ReflectiveOperationException | LinkageError e) {
                 Throwable cause = e instanceof java.lang.reflect.InvocationTargetException && e.getCause() != null ? e.getCause() : e;
                 boolean missing = cause instanceof ClassNotFoundException || cause instanceof NoClassDefFoundError;
                 LOG.warn("[better-uiux] script runtime unavailable", cause);
-                mc.execute(() -> doc.warn(missing ? "스크립트 런타임(script-graal)이 설치되어 있지 않습니다"
-                        : "스크립트 런타임을 시작하지 못했습니다: " + cause));
+                mc.execute(() -> doc.warn(missing ? I18n.tr("better_uiux.script.host.no_runtime", "script-graal")
+                        : I18n.tr("better_uiux.script.host.start_failed", cause)));
                 return;
             }
             ScriptRuntime rt = runtime;
@@ -179,7 +191,9 @@ final class ScriptBridge {
                 }
                 ScriptHost host = new ScriptHost(doc, rt, policy, ScriptBridge::runCommand);
                 host.setLogSink(line -> LOG.info("[better-uiux][script] {}", line));
-                host.setThreading(handle.scriptThread, mc);          // 스크립트는 전용 스레드, 문서 변경은 렌더 스레드(mc.execute)
+                host.setThreading(handle.scriptThread, mc);          // 스크립트는 전용 스레드, 명령/경고는 렌더 스레드(mc.execute)
+                doc.setDefaultHoldMillis(configNumber("scripting.defaultHoldMillis", 250, 0, 5_000));
+                attachStorage(handle, host, loc);
                 host.loadScripts(name -> read(loc, name));
                 host.init();
                 handle.host = host;
@@ -213,6 +227,70 @@ final class ScriptBridge {
         try (InputStream in = ScriptBridge.class.getResourceAsStream("/assets/better_uiux/structures/" + name + ".nbt")) {
             return in == null ? null : in.readNBytes(dev.magyul.betteruiux.core.mcv.McvNbt.MAX_COMPRESSED + 1);
         }
+    }
+
+    /** config 의 [scripting.storage] 값을 읽어 저장소 한도/주기를 맞추고, 이 문서의 storage / globalStorage 를 연결한다. */
+    private static void attachStorage(Attached handle, ScriptHost host, UiLocation loc) {
+        Path base = configBaseDir;
+        if (base == null) {
+            host.setStorage(null, null);                                         // 설정 폴더를 모르면 메모리에만 둔다
+            return;
+        }
+        long debounce = configNumber("scripting.storage.debounceMillis", 1000, 100, 60_000);
+        long maxWait = configNumber("scripting.storage.maxWaitMillis", 5000, debounce, 600_000);
+        int entries = (int) configNumber("scripting.storage.maxEntries", 10_000, 1, 1_000_000);
+        long maxBytes = configNumber("scripting.storage.maxBytes", 5L * 1024 * 1024, 4096, dev.magyul.betteruiux.core.script.UidatFormat.MAX_FILE);
+        long globalBytes = configNumber("scripting.storage.globalMaxBytes", 5L * 1024 * 1024, 4096, dev.magyul.betteruiux.core.script.UidatFormat.MAX_FILE);
+        dev.magyul.betteruiux.core.script.StorageRegistry.configure(
+                new dev.magyul.betteruiux.core.script.ScriptStorage.Limits(maxBytes, entries, debounce, maxWait),
+                new dev.magyul.betteruiux.core.script.ScriptStorage.Limits(globalBytes, entries, debounce, maxWait));
+        String server = serverKey();
+        Path local = dev.magyul.betteruiux.core.script.StorageLocations.local(loc.source(), base, server);
+        Path global = dev.magyul.betteruiux.core.script.StorageLocations.global(loc.source(), base, server);
+        handle.localStore = local.toAbsolutePath().normalize();
+        handle.globalStore = global.toAbsolutePath().normalize();
+        host.setStorage(dev.magyul.betteruiux.core.script.StorageRegistry.local(local), dev.magyul.betteruiux.core.script.StorageRegistry.global(global));
+    }
+
+    /** 서버 팩의 저장소({@code storage/server/...})를 지금 저장한다(저장 스레드에서). */
+    static void flushServerStorage() {
+        Path base = configBaseDir;
+        if (base == null) return;
+        Path server = base.resolve("storage").resolve("server").toAbsolutePath().normalize();
+        LOADER.execute(() -> dev.magyul.betteruiux.core.script.StorageRegistry.flush(p -> p.startsWith(server)));
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean SHUTDOWN_HOOK = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** 게임이 꺼질 때 모든 스크립트 저장소를 저장한다(한 번만 등록). */
+    static void installShutdownFlush() {
+        if (!SHUTDOWN_HOOK.compareAndSet(false, true)) return;
+        Runtime.getRuntime().addShutdownHook(new Thread(dev.magyul.betteruiux.core.script.StorageRegistry::flushAll, "better-uiux-storage-flush"));
+    }
+
+    /** 접속한 서버의 저장소 키(서버 목록에 적은 주소). 싱글플레이는 local. */
+    static String serverKey() {
+        Minecraft mc = Minecraft.getInstance();
+        var server = mc.getCurrentServer();
+        if (server == null || mc.isLocalServer() || server.ip == null) return "local";
+        return dev.magyul.betteruiux.core.script.StorageLocations.serverKey(server.ip);
+    }
+
+    /** require() 가 읽는 팩 파일(팩 루트 기준 상대 경로). 스크립트 스레드에서 불린다. */
+    private static String readModule(UiLocation loc, String rel) {
+        if (dev.magyul.betteruiux.core.script.StorageRegistry.isStorageFile(rel)) return null;
+        try {
+            return loc.source().readText(rel).orElse(null);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** 문서 경로의 폴더 부분("screens/shop.uiml" → "screens"). */
+    private static String folderOf(String path) {
+        if (path == null) return "";
+        int i = path.replace('\\', '/').lastIndexOf('/');
+        return i < 0 ? "" : path.substring(0, i);
     }
 
     /** 플레이어 본인 권한으로 명령어를 실행한다(월드 안에 있을 때만). */

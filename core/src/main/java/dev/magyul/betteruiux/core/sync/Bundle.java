@@ -1,5 +1,8 @@
 package dev.magyul.betteruiux.core.sync;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.i18n.Msg;
+
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleChunk;
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleManifest;
 import dev.magyul.betteruiux.core.sync.SyncMessage.FileEntry;
@@ -45,20 +48,33 @@ public final class Bundle {
 
     /** 번들 안의 상대 경로 검사. @return 거부 사유(올바르면 null) */
     public static String checkPath(String path) {
-        if (path == null || path.isEmpty()) return "경로가 비어 있습니다";
-        if (path.length() > SyncLimits.MAX_PATH) return "경로가 너무 깁니다";
-        if (path.startsWith("/") || path.contains("\\") || path.contains(":")) return "허용되지 않는 경로 문자: " + path;
+        Msg why = checkPathMsg(path);
+        return why == null ? null : why.text();
+    }
+
+    /** {@link #checkPath} 와 같지만 사유를 번역 전의 모양으로 돌려준다(다른 언어를 쓰는 상대에게 보낼 때). */
+    public static Msg checkPathMsg(String path) {
+        if (path == null || path.isEmpty()) return I18n.msg("better_uiux.sync.path.empty");
+        if (path.length() > SyncLimits.MAX_PATH) return I18n.msg("better_uiux.sync.path.too_long");
+        if (path.startsWith("/") || path.contains("\\") || path.contains(":")) return I18n.msg("better_uiux.sync.path.bad_char", path);
         String[] segments = path.split("/", -1);
         for (String s : segments) {
-            if (s.isEmpty() || s.equals(".") || s.equals("..")) return "허용되지 않는 경로: " + path;
-            if (!s.matches("[A-Za-z0-9_.\\- ]+")) return "허용되지 않는 경로 문자: " + path;
-            if (s.endsWith(".") || s.endsWith(" ")) return "허용되지 않는 경로: " + path;
+            if (s.isEmpty() || s.equals(".") || s.equals("..")) return I18n.msg("better_uiux.sync.path.bad", path);
+            if (!s.matches("[A-Za-z0-9_.\\- ]+")) return I18n.msg("better_uiux.sync.path.bad_char", path);
+            if (s.endsWith(".") || s.endsWith(" ")) return I18n.msg("better_uiux.sync.path.bad", path);
         }
         String last = segments[segments.length - 1];
         int dot = last.lastIndexOf('.');
         String ext = dot < 0 ? "" : last.substring(dot + 1).toLowerCase(Locale.ROOT);
-        if (!ALLOWED_EXTENSIONS.contains(ext) && !last.equals(PACK_MANIFEST)) return "허용되지 않는 파일 형식: " + path;
+        if (!ALLOWED_EXTENSIONS.contains(ext) && !last.equals(PACK_MANIFEST) && !isLangFile(segments)) return I18n.msg("better_uiux.sync.path.bad_type", path);
         return null;
+    }
+
+    /** 언어 파일인가: {@code lang} 폴더 바로 아래의 {@code <언어>.json}({@code lang/ko_kr.json}, {@code <팩>/lang/en_us.json} ...). */
+    private static boolean isLangFile(String[] segments) {
+        if (segments.length < 2 || !segments[segments.length - 2].equals("lang")) return false;
+        String last = segments[segments.length - 1];
+        return last.endsWith(".json") && dev.magyul.betteruiux.core.i18n.LangTable.validLocale(last.substring(0, last.length() - 5));
     }
 
     // ---- 해시 ----
@@ -97,19 +113,19 @@ public final class Bundle {
 
     /** 받은 매니페스트를 검증한다(클라이언트): 경로, 크기 상한, 파일 수, 중복, 선언한 번들 해시가 실제 내용과 같은지. */
     public static void validate(BundleManifest m) throws SyncException {
-        if (m.files().size() > SyncLimits.MAX_FILES) throw new SyncException("번들 파일이 너무 많습니다(" + m.files().size() + ")");
+        if (m.files().size() > SyncLimits.MAX_FILES) throw new SyncException(I18n.msg("better_uiux.sync.bundle.too_many_files", m.files().size()));
         Set<String> seen = new HashSet<>();
         long total = 0;
         for (FileEntry f : m.files()) {
             String why = checkPath(f.path());
             if (why != null) throw new SyncException(why);
-            if (!seen.add(f.path().toLowerCase(Locale.ROOT))) throw new SyncException("중복된 경로: " + f.path());
-            if (f.sha256().length != 32) throw new SyncException("해시 길이가 올바르지 않습니다: " + f.path());
-            if (f.size() < 0 || f.size() > SyncLimits.MAX_FILE_BYTES) throw new SyncException("파일이 너무 큽니다: " + f.path() + " (" + f.size() + ")");
+            if (!seen.add(f.path().toLowerCase(Locale.ROOT))) throw new SyncException(I18n.msg("better_uiux.sync.bundle.duplicate_path", f.path()));
+            if (f.sha256().length != 32) throw new SyncException(I18n.msg("better_uiux.sync.bundle.bad_hash_length", f.path()));
+            if (f.size() < 0 || f.size() > SyncLimits.MAX_FILE_BYTES) throw new SyncException(I18n.msg("better_uiux.sync.bundle.file_too_large", f.path(), f.size()));
             total += f.size();
-            if (total > SyncLimits.MAX_BUNDLE_BYTES) throw new SyncException("번들이 너무 큽니다(" + total + ")");
+            if (total > SyncLimits.MAX_BUNDLE_BYTES) throw new SyncException(I18n.msg("better_uiux.sync.bundle.too_large", total));
         }
-        if (!bundleHash(m.files()).equals(m.hash())) throw new SyncException("번들 해시가 내용과 맞지 않습니다");
+        if (!bundleHash(m.files()).equals(m.hash())) throw new SyncException(I18n.msg("better_uiux.sync.bundle.hash_mismatch"));
     }
 
     /**

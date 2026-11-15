@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.script;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -36,21 +37,21 @@ public final class CommandPolicy {
 
     /** 명령 한 줄을 검사한다. @return 거부 사유(허용이면 null). 허용되면 초당 한도에 한 번 센다. */
     public synchronized String check(String line) {
-        if (line == null || line.isBlank()) return "빈 명령";
-        if (line.length() > MAX_LINE) return "명령이 너무 깁니다(" + line.length() + ")";
+        if (line == null || line.isBlank()) return I18n.tr("better_uiux.script.cmd_empty");
+        if (line.length() > MAX_LINE) return I18n.tr("better_uiux.script.cmd_too_long", line.length());
         for (int k = 0; k < line.length(); k++) {
-            if (Character.isISOControl(line.charAt(k))) return "명령에 제어 문자가 있습니다";
+            if (Character.isISOControl(line.charAt(k))) return I18n.tr("better_uiux.script.cmd_control_char");
         }
         String t = line.strip();
         if (t.startsWith("/")) t = t.substring(1);
         String root = t.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
-        if (!allowed.contains(root)) return "허용되지 않은 명령: " + root;
+        if (!allowed.contains(root)) return I18n.tr("better_uiux.script.cmd_not_allowed", root);
         long now = nanoClock.getAsLong();
         if (now - windowStart >= 1_000_000_000L) {
             windowStart = now;
             windowCount = 0;
         }
-        if (windowCount >= maxPerSecond) return "명령을 너무 자주 실행합니다";
+        if (windowCount >= maxPerSecond) return I18n.tr("better_uiux.script.cmd_rate_limited");
         windowCount++;
         return null;
     }

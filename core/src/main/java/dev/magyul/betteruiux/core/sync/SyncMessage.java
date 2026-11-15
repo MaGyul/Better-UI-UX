@@ -51,5 +51,6 @@ public sealed interface SyncMessage {
     record PublishBegin(BundleManifest manifest) implements SyncMessage {}
 
     /** S2C: 발행 진행 결과. {@code stage} 0 = 시작 승인/거부(승인이면 조각을 보낸다), 1 = 저장 완료/실패. */
-    record PublishResult(int stage, boolean ok, String message) implements SyncMessage {}
+    /** @param message 받는 쪽의 언어로 보여 줄 문구(키와 인자). 없으면 빈 문구 */
+    record PublishResult(int stage, boolean ok, dev.magyul.betteruiux.core.i18n.Msg message) implements SyncMessage {}
 }

@@ -6,21 +6,21 @@
 
   <panel class="card" anchor="center" width="250" height="190">
     <column gap="6" width="fill" height="fill">
-      <label text="영상 데모 (file: mp4, H.264, 소리 없음)" />
+      <label text="{t:better_uiux.demo.video.title}" />
       <separator />
       <row gap="10" align="center">
         <column gap="2" align="center">
           <video src="file:demo.mp4" />                        <!-- 크기를 안 정하면 영상 원래 크기 -->
-          <label class="dim" text="원래 크기" />
+          <label class="dim" text="{t:better_uiux.demo.video.original}" />
         </column>
         <column gap="2" align="center">
           <video src="file:demo.mp4" width="64" height="36" />
           <label class="dim" text="64x36" />
         </column>
       </row>
-      <label class="dim" text="config/better-uiux/images/ 에 mp4(H.264) 를 넣고 file:이름.mp4 로 쓰세요." />
+      <label class="dim" text="{t:better_uiux.demo.video.hint}" />
       <spacer height="fill" />
-      <button text="닫기" onClick="close" />
+      <button text="{t:better_uiux.demo.close}" onClick="close" />
     </column>
   </panel>
 </screen>

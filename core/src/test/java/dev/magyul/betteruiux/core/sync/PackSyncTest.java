@@ -116,7 +116,7 @@ class PackSyncTest {
                 public void onCloseUi(String id) { rec.onCloseUi(id); }
                 public void onState(Map<String, Object> v) { rec.onState(v); }
                 public void onDisabled(String r) { rec.onDisabled(r); }
-                public void onPublishResult(int stage, boolean ok, String message) { rec.publishResults.add(stage + ":" + ok + (ok ? "" : ":" + message)); }
+                public void onPublishResult(int stage, boolean ok, dev.magyul.betteruiux.core.i18n.Msg message) { rec.publishResults.add(stage + ":" + ok + (ok ? "" : ":" + message)); }
             });
         }
 
@@ -308,7 +308,7 @@ class PackSyncTest {
 
         public boolean mayPublish(String playerId) { return true; }
 
-        public String checkPublish(String playerId, BundleManifest m) { return ServerBundleBuilder.checkPublish(core.bundle().files(), m); }
+        public dev.magyul.betteruiux.core.i18n.Msg checkPublish(String playerId, BundleManifest m) { return ServerBundleBuilder.checkPublish(core.bundle().files(), m); }
 
         public void publish(String playerId, Map<String, byte[]> files) throws SyncException {
             last = files;
@@ -425,8 +425,8 @@ class PackSyncTest {
         for (int reply = 0; reply <= 3; reply++) assertNull(ScriptConsent.refusal(opt, reply));
         assertNull(ScriptConsent.refusal(req, ScriptConsent.ACCEPTED));
         assertNotNull(ScriptConsent.refusal(req, ScriptConsent.DECLINED));
-        assertTrue(ScriptConsent.refusal(req, ScriptConsent.NO_RUNTIME).contains("런타임"));
-        assertTrue(ScriptConsent.refusal(req, ScriptConsent.DISABLED_BY_CONFIG).contains("allowScripts"));
+        assertTrue(ScriptConsent.refusal(req, ScriptConsent.NO_RUNTIME).text().contains("런타임"));
+        assertTrue(ScriptConsent.refusal(req, ScriptConsent.DISABLED_BY_CONFIG).text().contains("allowScripts"));
 
         ScriptConsent.Request r = ScriptConsent.decodeRequest(ScriptConsent.encodeRequest(new ScriptConsent.Request(req, "상점 UI 에 필요합니다§c!")));
         assertEquals(req, r.mode());

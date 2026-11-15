@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.sync.Bundle;
 import dev.magyul.betteruiux.core.sync.ServerSyncCore;
 import dev.magyul.betteruiux.core.sync.SyncCodec;
@@ -140,21 +141,21 @@ public final class ServerSync {
 
         /** 올리기 전에 목록만 보고 거절한다: 예약 폴더, 받은 뒤 번들 상한을 넘는 경우. */
         @Override
-        public String checkPublish(String playerId, dev.magyul.betteruiux.core.sync.SyncMessage.BundleManifest manifest) {
+        public dev.magyul.betteruiux.core.i18n.Msg checkPublish(String playerId, dev.magyul.betteruiux.core.sync.SyncMessage.BundleManifest manifest) {
             return dev.magyul.betteruiux.core.sync.ServerBundleBuilder.checkPublish(CORE.bundle().files(), manifest);
         }
 
         @Override
         public void publish(String playerId, Map<String, byte[]> files) throws SyncException {
             Path base = baseDir;
-            if (base == null) throw new SyncException("서버 UI 폴더를 알 수 없습니다");
+            if (base == null) throw new SyncException(I18n.msg("better_uiux.sync.publish.no_folder"));
             Path dir = base.toAbsolutePath().normalize().resolve("server-ui");   // 상대 경로면 startsWith 비교가 어긋나므로 절대 경로로
             Map<String, byte[]> all = new LinkedHashMap<>(CORE.bundle().files());
             try {
                 Files.createDirectories(dir);
                 for (var e : files.entrySet()) {
                     Path target = dir.resolve(e.getKey()).normalize();
-                    if (!target.startsWith(dir)) throw new SyncException("경로가 올바르지 않습니다: " + e.getKey());
+                    if (!target.startsWith(dir)) throw new SyncException(I18n.msg("better_uiux.sync.publish.bad_path", e.getKey()));
                     Files.createDirectories(target.getParent());
                     Path tmp = Files.createTempFile(target.getParent(), ".pub", ".tmp");
                     Files.write(tmp, e.getValue());
@@ -162,7 +163,7 @@ public final class ServerSync {
                     all.put(e.getKey(), e.getValue());
                 }
             } catch (IOException e) {
-                throw new SyncException("저장하지 못했습니다: " + e.getMessage());
+                throw new SyncException(I18n.msg("better_uiux.sync.publish.save_failed", e.getMessage()));
             }
             CORE.setBundle(all);
             ServerPlayer p = PLAYERS.get(UUID.fromString(playerId));

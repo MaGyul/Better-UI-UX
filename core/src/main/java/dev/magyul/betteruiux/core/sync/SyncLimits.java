@@ -5,7 +5,7 @@ public final class SyncLimits {
     private SyncLimits() {}
 
     /** 프로토콜 버전. 다르면 서버 기능을 끈다(연결은 유지). */
-    public static final int PROTOCOL = 1;
+    public static final int PROTOCOL = 2;
 
     /** 메시지 하나의 최대 바이트. 청크(16KB)와 매니페스트가 들어갈 만큼. */
     public static final int MAX_MESSAGE = 128 * 1024;
@@ -21,6 +21,8 @@ public final class SyncLimits {
     public static final int MAX_PATH = 256;
     public static final int MAX_PARAMS = 32;
     public static final int MAX_ARGS = 16;
+    /** 번역할 문구(Msg)의 상한: 키 길이, 인자 수, 인자 하나의 길이(UTF-8 바이트). */
+    public static final int MAX_MSG_KEY = 128, MAX_MSG_ARGS = 8, MAX_MSG_ARG = 512;
     public static final int MAX_NEED = MAX_FILES;
 
     /**

@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.doc.source;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
@@ -97,7 +98,7 @@ public final class UiPacks {
         for (UiPack p : next.values()) {
             for (String w : p.manifest().warnings()) problems.add(p.id() + ": " + w);
             for (String d : p.manifest().dependencies()) {
-                if (!next.containsKey(d)) problems.add(p.id() + ": 의존하는 팩 '" + d + "' 이(가) 없습니다");
+                if (!next.containsKey(d)) problems.add(I18n.tr("better_uiux.pack.dependency_missing", p.id(), d));
             }
         }
         packs = Collections.unmodifiableMap(next);
@@ -120,7 +121,7 @@ public final class UiPacks {
         }
         for (ModRoot r : roots) {
             if (!UiRef.validNs(r.modId()) || UiRef.reservedNs(r.modId())) {
-                problems.add("모드 '" + r.modId() + "' 의 UI 팩은 쓸 수 없습니다(이 id 는 팩 네임스페이스로 쓸 수 없습니다)");
+                problems.add(I18n.tr("better_uiux.pack.mod_namespace_reserved", r.modId()));
                 continue;
             }
             try {
@@ -177,7 +178,7 @@ public final class UiPacks {
     private static void add(Map<String, UiPack> next, UiPack p, List<String> problems) {
         if (p == null) return;
         if (next.putIfAbsent(p.id(), p) != null) {
-            problems.add(p.id() + ": 같은 이름의 팩이 이미 있어 " + p.origin().getFileName() + " 은(는) 건너뜁니다");
+            problems.add(I18n.tr("better_uiux.pack.duplicate", p.id(), p.origin().getFileName()));
             p.close();
         }
     }
@@ -186,13 +187,13 @@ public final class UiPacks {
         Path f = root.resolve(PackManifest.FILE);
         try {
             if (!Files.isRegularFile(f)) {
-                problems.add(label + ": manifest.json 이 없어 팩으로 불러오지 않습니다");
+                problems.add(I18n.tr("better_uiux.pack.manifest_missing", label));
                 return null;
             }
-            if (Files.size(f) > MAX_MANIFEST_BYTES) throw new IOException("manifest.json 이 너무 큽니다");
+            if (Files.size(f) > MAX_MANIFEST_BYTES) throw new IOException(I18n.tr("better_uiux.pack.manifest_too_large"));
             return PackManifest.parse(Files.readString(f, StandardCharsets.UTF_8));
         } catch (IOException | RuntimeException e) {
-            problems.add(label + ": manifest.json 을 읽을 수 없습니다: " + e.getMessage());
+            problems.add(I18n.tr("better_uiux.pack.manifest_unreadable", label, e.getMessage()));
             return null;
         }
     }
@@ -200,7 +201,7 @@ public final class UiPacks {
     private static UiPack folder(String ns, String name, UiPack.Kind kind, Path dir, List<String> problems) {
         String label = ns + ":" + name;
         if (!UiRef.validName(name)) {
-            problems.add(label + ": 팩 이름에는 영문/숫자/_/-/. 만 쓸 수 있습니다");
+            problems.add(I18n.tr("better_uiux.pack.invalid_name", label));
             return null;
         }
         PackManifest m = manifest(dir, label, problems);
@@ -210,7 +211,7 @@ public final class UiPacks {
     private static UiPack zip(String name, Path file, Map<String, UiPack> old, List<String> problems) {
         String label = UiRef.PACKS_NS + ":" + name;
         if (!UiRef.validName(name)) {
-            problems.add(label + ": 팩 이름에는 영문/숫자/_/-/. 만 쓸 수 있습니다");
+            problems.add(I18n.tr("better_uiux.pack.invalid_name", label));
             return null;
         }
         FileSystem fs = null;
@@ -227,7 +228,7 @@ public final class UiPacks {
             PackManifest m = manifest(root, label, problems);
             if (m != null) return new UiPack(UiRef.PACKS_NS, name, UiPack.Kind.ZIP, file, root, m, fs, stamp);
         } catch (IOException | RuntimeException e) {
-            problems.add(label + ": zip 을 열 수 없습니다: " + e.getMessage());
+            problems.add(I18n.tr("better_uiux.pack.zip_unopenable", label, e.getMessage()));
         }
         if (fs != null) {
             try {
@@ -297,7 +298,7 @@ public final class UiPacks {
     public static byte[] readAsset(String url, long maxBytes) throws IOException {
         Asset a = asset(url);
         byte[] bytes = a == null ? null : a.source().read(a.path(), maxBytes);
-        if (bytes == null) throw new IOException("파일을 찾을 수 없습니다");
+        if (bytes == null) throw new IOException(I18n.tr("better_uiux.pack.asset_not_found"));
         return bytes;
     }
 

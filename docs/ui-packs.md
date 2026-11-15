@@ -14,7 +14,12 @@ root/
     css/main.uicss
     js/main.uijs
     img/logo.png
+  lang/
+    en_us.json
+    ko_kr.json
 ```
+
+`lang/<언어>.json` 은 이 팩의 번역 문구다. 문서에서는 `{t:키}`, 스크립트에서는 `ui.t('키')` 로 쓴다([i18n.md](i18n.md)).
 
 ## 팩을 두는 곳과 id
 
@@ -65,7 +70,7 @@ Java: `UiApi.open("packs:shop/pages/buy.uiml")`. `UiApi.onDocumentOpened` 에 �
 | 키 | 뜻 |
 |---|---|
 | `format` | **필수.** 지금은 `1`. 다르면 팩을 불러오지 않는다 |
-| `name` `version` `description` | 표시용(`/uiux packs`) |
+| `name` `version` `description` | 표시용(`/uiux packs`). `name` 과 `description` 에는 `{t:키}` 를 쓸 수 있다 |
 | `entry` | `<ns>:<팩>` 만 썼을 때 여는 화면. 기본 `index.uiml` |
 | `styles` | 이 팩의 **모든 화면**에 깔리는 스타일시트(팩 루트 기준 경로). 문서의 `<link>`/`<style>` 보다 우선순위가 낮다 |
 | `hud` | HUD 로 켤 화면들. `config.toml` 의 `[hud] ids` 에 적은 것과 합쳐진다([hud-and-images.md](hud-and-images.md)) |

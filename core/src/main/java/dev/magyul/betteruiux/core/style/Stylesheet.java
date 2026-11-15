@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.style;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.anim.Keyframes;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -81,10 +82,10 @@ public final class Stylesheet {
         if (prop == null || prop.isBlank()) return null;
         String p = prop.trim();
         String hint = unknownHint(p);
-        if (hint == null) return "알 수 없는 속성 '" + p + "'";
-        if (!hint.isEmpty()) return "알 수 없는 속성 '" + p + "' (혹시 '" + hint + "'?)";
+        if (hint == null) return I18n.tr("better_uiux.style.unknown_property", p);
+        if (!hint.isEmpty()) return I18n.tr("better_uiux.style.unknown_property_hint", p, hint);
         String bad = PropValues.check(p, value);
-        return bad == null ? null : "'" + p + ": " + value.trim() + "' - " + bad;
+        return bad == null ? null : I18n.tr("better_uiux.style.bad_value", p, value.trim(), bad);
     }
 
     /** 모르는 속성이면 가장 비슷한 알려진 이름(편집 거리 2 이하), 없으면 null; 알려진 속성이면 빈 문자열. */
@@ -161,13 +162,13 @@ public final class Stylesheet {
             }
             int open = s.indexOf('{', i);
             if (open < 0) {
-                if (!s.substring(i).isBlank()) sheet.warnings.add("스타일: 닫히지 않은 규칙 '" + s.substring(i).trim() + "'");
+                if (!s.substring(i).isBlank()) sheet.warnings.add(I18n.tr("better_uiux.style.warn.unclosed_rule", s.substring(i).trim()));
                 break;
             }
             String selectorText = s.substring(i, open).trim();
             int close = matchingBrace(s, open);
             if (close < 0) {
-                sheet.warnings.add("스타일: '}' 가 없습니다 (" + selectorText + ")");
+                sheet.warnings.add(I18n.tr("better_uiux.style.warn.missing_brace", selectorText));
                 break;
             }
             String body = s.substring(open + 1, close);
@@ -181,20 +182,20 @@ public final class Stylesheet {
                 try {
                     List<MediaQuery> inner = new ArrayList<>(media);
                     inner.add(MediaQuery.parse(cond));
-                    if (depth >= MAX_NESTING) sheet.warnings.add("스타일: @media 가 너무 깊이 중첩됐습니다");
+                    if (depth >= MAX_NESTING) sheet.warnings.add(I18n.tr("better_uiux.style.warn.media_too_deep"));
                     else sheet.parseBlock(body, inner, depth + 1);
                 } catch (IllegalArgumentException e) {
-                    sheet.warnings.add("스타일: @media " + e.getMessage());
+                    sheet.warnings.add(I18n.tr("better_uiux.style.warn.media", e.getMessage()));
                 }
                 continue;
             }
             if (selectorText.toLowerCase().startsWith("@supports")) {
-                if (depth >= MAX_NESTING) sheet.warnings.add("스타일: @supports 가 너무 깊이 중첩됐습니다");
+                if (depth >= MAX_NESTING) sheet.warnings.add(I18n.tr("better_uiux.style.warn.supports_too_deep"));
                 else if (supports(selectorText.substring("@supports".length()))) sheet.parseBlock(body, media, depth + 1);
                 continue;
             }
             if (selectorText.startsWith("@")) {
-                sheet.warnings.add("스타일: '" + selectorText.split("[ \t\r\n]+")[0] + "' 은(는) 지원하지 않아 무시합니다");
+                sheet.warnings.add(I18n.tr("better_uiux.style.warn.unsupported_at_rule", selectorText.split("[ \t\r\n]+")[0]));
                 continue;
             }
             NestedCss.Split nestedSplit = NestedCss.split(body, 0);        // CSS 중첩: 본문 안의 규칙(&:hover { }, .child { }, @media { })은 따로 떼어 아래에서 평평하게 푼다
@@ -204,12 +205,12 @@ public final class Stylesheet {
                 if (hint != null && hint.isEmpty()) {                    // 알려진 속성: 값이 명백히 잘못됐으면 경고(값은 그대로 둔다)
                     String bad = PropValues.check(d.prop(), d.value());
                     if (bad != null && sheet.warnedValues.add(d.prop() + "=" + d.value())) {
-                        sheet.warnings.add("스타일: '" + d.prop() + ": " + d.value() + "' - " + bad);
+                        sheet.warnings.add(I18n.tr("better_uiux.style.warn.bad_value", d.prop(), d.value(), bad));
                     }
                     continue;
                 }
                 if (sheet.warnedProps.add(d.prop())) {
-                    sheet.warnings.add("스타일: 알 수 없는 속성 '" + d.prop() + "'" + (hint == null ? "" : " (혹시 '" + hint + "'?)"));
+                    sheet.warnings.add(hint == null ? I18n.tr("better_uiux.style.warn.unknown_property", d.prop()) : I18n.tr("better_uiux.style.warn.unknown_property_hint", d.prop(), hint));
                 }
             }
             if (!decls.isEmpty() || nestedSplit.nested().isEmpty()) {
@@ -217,13 +218,13 @@ public final class Stylesheet {
                     try {
                         sheet.rules.add(new Rule(Selector.parse(single.trim()), decls, media));
                     } catch (IllegalArgumentException e) {
-                        sheet.warnings.add("스타일: " + e.getMessage());
+                        sheet.warnings.add(I18n.tr("better_uiux.style.warn.selector", e.getMessage()));
                     }
                 }
             }
             for (NestedCss.Nested nst : nestedSplit.nested()) {
                 if (depth >= MAX_NESTING) {
-                    sheet.warnings.add("스타일: 규칙이 너무 깊이 중첩됐습니다 (" + selectorText + ")");
+                    sheet.warnings.add(I18n.tr("better_uiux.style.warn.rule_too_deep", selectorText));
                     break;
                 }
                 String pre = nst.prelude();
@@ -232,7 +233,7 @@ public final class Stylesheet {
                 if (low.startsWith("@media") || low.startsWith("@supports")) {            // 규칙 안의 조건 블록: 그 안의 선언은 부모 선택자에 적용
                     synthetic = pre + " { " + selectorText + " { " + nst.body() + " } }";
                 } else if (pre.startsWith("@")) {
-                    sheet.warnings.add("스타일: 규칙 안의 '" + pre.split("[ ]+")[0] + "' 은(는) 지원하지 않아 무시합니다");
+                    sheet.warnings.add(I18n.tr("better_uiux.style.warn.unsupported_nested_at_rule", pre.split("[ ]+")[0]));
                     continue;
                 } else if (pre.isEmpty()) {
                     continue;
@@ -253,16 +254,16 @@ public final class Stylesheet {
         int end;
         if (rest.toLowerCase().startsWith("url(")) {
             int close = rest.indexOf(')');
-            if (close < 0) { warnings.add("스타일: 잘못된 @import: " + text); return; }
+            if (close < 0) { warnings.add(I18n.tr("better_uiux.style.warn.bad_import", text)); return; }
             href = unquote(rest.substring(4, close).trim());
             end = close + 1;
         } else if (rest.startsWith("\"") || rest.startsWith("'")) {
             int close = rest.indexOf(rest.charAt(0), 1);
-            if (close < 0) { warnings.add("스타일: 잘못된 @import: " + text); return; }
+            if (close < 0) { warnings.add(I18n.tr("better_uiux.style.warn.bad_import", text)); return; }
             href = rest.substring(1, close);
             end = close + 1;
         } else {
-            warnings.add("스타일: 잘못된 @import: " + text);
+            warnings.add(I18n.tr("better_uiux.style.warn.bad_import", text));
             return;
         }
         List<MediaQuery> cond = new ArrayList<>(media);
@@ -271,7 +272,7 @@ public final class Stylesheet {
             try {
                 cond.add(MediaQuery.parse(cq));
             } catch (IllegalArgumentException e) {
-                warnings.add("스타일: @import " + e.getMessage());
+                warnings.add(I18n.tr("better_uiux.style.warn.import_media", e.getMessage()));
                 return;
             }
         }
@@ -343,7 +344,7 @@ public final class Stylesheet {
     /** {@code from {..} 50% {..} to {..}} 본문을 정지점 목록으로 읽는다. */
     private void parseKeyframes(String name, String body) {
         if (!name.matches("[A-Za-z_][A-Za-z0-9_-]*")) {
-            warnings.add("스타일: 잘못된 @keyframes 이름 '" + name + "'");
+            warnings.add(I18n.tr("better_uiux.style.warn.bad_keyframes_name", name));
             return;
         }
         List<Keyframes.Stop> stops = new ArrayList<>();
@@ -353,7 +354,7 @@ public final class Stylesheet {
             if (open < 0) break;
             int close = matchingBrace(body, open);
             if (close < 0) {
-                warnings.add("스타일: @keyframes " + name + " 의 '}' 가 없습니다");
+                warnings.add(I18n.tr("better_uiux.style.warn.keyframes_missing_brace", name));
                 break;
             }
             String stopList = body.substring(i, open).trim();
@@ -361,12 +362,12 @@ public final class Stylesheet {
             for (Declaration d : parseDeclarations(body.substring(open + 1, close))) props.put(d.prop(), d.value());
             for (String one : stopList.split(",")) {
                 Double offset = stopOffset(one.trim().toLowerCase());
-                if (offset == null) warnings.add("스타일: @keyframes " + name + " 의 잘못된 지점 '" + one.trim() + "'");
+                if (offset == null) warnings.add(I18n.tr("better_uiux.style.warn.keyframes_bad_stop", name, one.trim()));
                 else stops.add(new Keyframes.Stop(offset, props));
             }
             i = close + 1;
         }
-        if (stops.isEmpty()) warnings.add("스타일: @keyframes " + name + " 에 지점이 없습니다");
+        if (stops.isEmpty()) warnings.add(I18n.tr("better_uiux.style.warn.keyframes_no_stops", name));
         else keyframes.put(name, Keyframes.of(name, stops));
     }
 

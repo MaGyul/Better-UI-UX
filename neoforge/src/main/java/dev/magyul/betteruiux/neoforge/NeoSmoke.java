@@ -117,9 +117,9 @@ final class NeoSmoke {
                 + "  w.fill(5, 1, 0, 5, 2, 3, 'stone_bricks');\n  w.fill(8, 1, 0, 11, 1, 5, 'red_concrete');\n"
                 + "  w.fill(0, 1, 6, 11, 1, 6, 'stone_bricks');\n  w.setBlock(0, 1, 7, 'water');\n  w.setFluidFlow(true);\n  w.setSunAngle(-45, 60);\n"
                 + "  w.setBlock(3, 1, 0, 'chest[facing=south]');\n  w.spawnEntity(2.5, 1, 4.5, 'pig');\n"
-                + "  cow = w.spawnEntity(1.5, 1, 2.5, 'cow');\n  ui.setText('#r', 'path ' + cow.pathTo(9.5, 2, 2.5, 6));\n}\n"
-                + "function onTick() {\n  ui.setText('#a', (cow.navigating ? 'going ' : 'idle ') + Math.floor(cow.x) + ',' + cow.y + ',' + Math.floor(cow.z));\n"
-                + "  ui.setText('#f', w.getBlock(3, 1, 7).block);\n}\n");
+                + "  cow = w.spawnEntity(1.5, 1, 2.5, 'cow');\n  (document.querySelector('#r').textContent = 'path ' + cow.pathTo(9.5, 2, 2.5, 6));\n}\n"
+                + "function onTick() {\n  (document.querySelector('#a').textContent = (cow.navigating ? 'going ' : 'idle ') + Math.floor(cow.x) + ',' + cow.y + ',' + Math.floor(cow.z));\n"
+                + "  (document.querySelector('#f').textContent = w.getBlock(3, 1, 7).block);\n}\n");
         UiOpener.open("smoke_mcv", mcvDir, false);
         mcvOpenedAt = tick;
     }

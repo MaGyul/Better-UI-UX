@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.render;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.api.UiGfx;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,15 +70,15 @@ public final class ScreenBackground {
                     if (token.startsWith("block:")) {
                         String tex = blockTexture(raw.substring("block:".length()));
                         if (tex != null) layers.add(new Layer.Block(tex));
-                        else warnings.add("use: 잘못된 블록 id '" + raw + "'");
+                        else warnings.add(I18n.tr("better_uiux.render.use.bad_block", raw));
                     } else {
-                        warnings.add("use: 알 수 없는 값 '" + raw + "' (blur, dim, block:<id>, none)");
+                        warnings.add(I18n.tr("better_uiux.render.use.unknown", raw));
                     }
                 }
             }
         }
         if (sawNone && !layers.isEmpty()) {
-            warnings.add("use: 'none' 은 다른 값과 함께 쓸 수 없어 무시합니다");
+            warnings.add(I18n.tr("better_uiux.render.use.none_mixed"));
             sawNone = false;
         }
         return new ScreenBackground(layers, sawNone, warnings);

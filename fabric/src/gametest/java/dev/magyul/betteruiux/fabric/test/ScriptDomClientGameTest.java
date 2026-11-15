@@ -1,0 +1,174 @@
+package dev.magyul.betteruiux.fabric.test;
+
+import static com.mojang.blaze3d.platform.InputConstants.KEY_RETURN;
+import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
+
+import dev.magyul.betteruiux.core.doc.UiElement;
+import dev.magyul.betteruiux.mc26.UiOpener;
+import dev.magyul.betteruiux.mc26.UiScreen;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.loader.api.FabricLoader;
+
+/**
+ * 스크립트 DOM API 를 실제 게임에서 확인한다: 진짜 마우스/키보드 입력이 스크립트 스레드의 DOM 이벤트로 가고,
+ * {@code await event.cancel()} 이 기본 동작(onClick, 글자 입력)을 막고, 타이머가 돌고, 저장소가 디스크(.uidat)에 남는다.
+ */
+@SuppressWarnings("UnstableApiUsage")
+public class ScriptDomClientGameTest implements FabricClientGameTest {
+    private Path base;
+
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        base = FabricLoader.getInstance().getConfigDir().resolve("better-uiux");
+        Path store = base.resolve("ui").resolve("storage.uidat");
+        try {
+            Files.createDirectories(base.resolve("ui"));
+            Files.writeString(base.resolve("config.toml"), "[editor]\nenabled = true\n[scripting]\nenabled = true\n[scripting.storage]\ndebounceMillis = 200\n");
+            Files.deleteIfExists(store);
+            Files.writeString(base.resolve("ui/gt_dom.uiml"), """
+                    <screen>
+                      <script src="gt_dom.uijs"/>
+                      <column anchor="top-left" x="10" y="10" gap="4">
+                        <label id="init" text="-"/>
+                        <label id="opens" text="-"/>
+                        <label id="tick" text="0"/>
+                        <label id="count" text="0"/>
+                        <label id="ptr" text="-"/>
+                        <label id="guardState" text="-"/>
+                        <label id="keys" text="-"/>
+                        <label id="txt">Hi</label>
+                        <button id="inc" width="80" height="20" text="inc" onClick="script:inc"/>
+                        <checkbox id="armed" text="armed"/>
+                        <button id="guard" width="80" height="20" text="guard" onClick="script:fired"/>
+                        <textfield id="tf" width="120"/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_dom.uijs"), """
+                    const $ = (s) => document.querySelector(s);
+                    const set = (s, v) => { $(s).textContent = String(v); };
+                    let clicks = 0, ticks = 0, keys = [];
+                    function onInit() {
+                      storage.opens = (storage.opens ?? 0) + 1;
+                      set('#opens', storage.opens);
+                      setInterval(() => set('#tick', ++ticks), 50);
+                      document.addEventListener('pointerdown', (e) => set('#ptr', e.button + ':' + (e.target.id || e.target.tagName)));
+                      $('#guard').addEventListener('click', async (e) => {
+                        if (!$('#armed').checked) { await e.cancel(); set('#guardState', 'blocked'); }
+                      });
+                      $('#tf').addEventListener('keydown', (e) => { keys.push(e.key + '/' + e.code); set('#keys', keys.join(',')); });
+                      $('#tf').addEventListener('beforeinput', async (e) => { if (e.data === 'x') await e.cancel(); });
+                      $('#txt').firstChild.appendData('!');           // 텍스트 노드
+                      $('#txt').append(' there');
+                      set('#init', 'ready');                          // 마지막에: 테스트가 이것을 보고 다음으로 간다
+                    }
+                    function inc() { set('#count', ++clicks); }
+                    function fired() { set('#guardState', 'fired'); }
+                    """);
+        } catch (IOException e) {
+            throw new AssertionError("테스트 파일을 만들지 못했다: " + e, e);
+        }
+        try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+            world.getConnection().waitForChunksRender();
+            ctx.runOnClient(mc -> {
+                mc.options.guiScale().set(2);
+                mc.resizeGui();
+            });
+            ctx.waitTicks(3);
+            open(ctx);
+            check("ready".equals(text(ctx, "#init")), "onInit 이 문서를 바꿨다: " + text(ctx, "#init"));
+            check("1".equals(text(ctx, "#opens")), "처음 열었다: " + text(ctx, "#opens"));
+            check("Hi! there".equals(text(ctx, "#txt")), "텍스트 노드를 고치고 붙인 글자가 위젯에 보인다: " + text(ctx, "#txt"));
+            ctx.waitTicks(3);                                   // 다음 프레임에 다시 레이아웃된다
+            int txtWidth = ctx.computeOnClient(mc -> el(mc, "#txt").width());
+            check(txtWidth > 20, "바뀐 글자로 다시 레이아웃됐다: " + txtWidth);
+
+            // 진짜 마우스 클릭 → pointerdown(document 리스너) + 버튼의 onClick(script:inc)
+            click(ctx, "#inc");
+            ctx.waitTicks(5);
+            check("1".equals(text(ctx, "#count")), "onClick 이 실행됐다: " + text(ctx, "#count"));
+            check(text(ctx, "#ptr").startsWith("0:inc"), "pointerdown 이 대상과 버튼을 알려 준다: " + text(ctx, "#ptr"));
+
+            // 취소: 체크박스가 꺼져 있으면 click 의 기본 동작(onClick)이 막힌다
+            click(ctx, "#guard");
+            ctx.waitTicks(10);
+            check("blocked".equals(text(ctx, "#guardState")), "await e.cancel() 로 막혔다: " + text(ctx, "#guardState"));
+            click(ctx, "#armed");
+            ctx.waitTicks(5);
+            check("true".equals(attr(ctx, "#armed", "checked")), "체크박스 클릭은 막지 않았으니 켜진다");
+            click(ctx, "#guard");
+            ctx.waitTicks(10);
+            check("fired".equals(text(ctx, "#guardState")), "켜진 뒤에는 onClick 이 실행된다: " + text(ctx, "#guardState"));
+
+            // 키보드: 글자 칸에 포커스 → 글자 입력(beforeinput 에서 x 만 취소) + Enter 는 keydown
+            click(ctx, "#tf");
+            ctx.waitTicks(3);
+            ctx.getInput().typeChars("abxc");
+            ctx.waitTicks(10);
+            ctx.getInput().pressKey(KEY_RETURN);
+            ctx.waitTicks(10);
+            check("abc".equals(attr(ctx, "#tf", "value")), "x 만 취소되고 순서는 지켜진다: " + attr(ctx, "#tf", "value"));
+            check(text(ctx, "#keys").contains("Enter"), "keydown 이 key 이름과 함께 온다: " + text(ctx, "#keys"));
+
+            // 타이머
+            int before = Integer.parseInt(text(ctx, "#tick"));
+            ctx.waitTicks(20);
+            int after = Integer.parseInt(text(ctx, "#tick"));
+            check(after > before + 5, "setInterval 이 계속 돈다: " + before + " → " + after);
+
+            // 저장소: 닫으면 디스크에 쓰이고, 다시 열면 이어서 센다
+            ctx.runOnClient(mc -> mc.gui.setScreen(null));
+            ctx.waitTicks(20);
+            check(Files.isRegularFile(store), "닫으면 storage.uidat 가 저장된다: " + store);
+            open(ctx);
+            check("2".equals(text(ctx, "#opens")), "저장된 값을 이어서 쓴다: " + text(ctx, "#opens"));
+            ctx.runOnClient(mc -> mc.gui.setScreen(null));
+            ctx.waitTicks(5);
+        }
+    }
+
+    private void open(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> UiOpener.open("gt_dom", base, false));
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals("gt_dom"));
+        for (int i = 0; i < 200 && !"ready".equals(text(ctx, "#init")); i++) ctx.waitTicks(1);   // 스크립트 런타임은 비동기로 준비된다
+    }
+
+    private static UiElement el(net.minecraft.client.Minecraft mc, String sel) {
+        return mc.gui.screen() instanceof UiScreen s ? s.document().query(sel) : null;
+    }
+
+    private static String text(ClientGameTestContext ctx, String sel) {
+        return ctx.computeOnClient(mc -> {
+            UiElement e = el(mc, sel);
+            return e == null ? "" : e.text();
+        });
+    }
+
+    private static String attr(ClientGameTestContext ctx, String sel, String name) {
+        return ctx.computeOnClient(mc -> {
+            UiElement e = el(mc, sel);
+            return e == null ? null : e.attr(name);
+        });
+    }
+
+    /** 요소의 가운데를 진짜 마우스로 누른다(GUI 좌표 × GUI 배율 = 창 좌표). */
+    private static void click(ClientGameTestContext ctx, String sel) {
+        double[] at = ctx.computeOnClient(mc -> {
+            UiElement e = el(mc, sel);
+            double gs = mc.getWindow().getGuiScale();
+            return e == null ? new double[] {2, 2} : new double[] {(e.x() + e.width() / 2.0) * gs, (e.y() + e.height() / 2.0) * gs};
+        });
+        ctx.getInput().setCursorPos(at[0], at[1]);
+        ctx.waitTicks(2);
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+}

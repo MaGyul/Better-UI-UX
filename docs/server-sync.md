@@ -3,13 +3,13 @@
 서버가 클라이언트에 XML 화면을 내려보내고, 값을 바꾸고, 버튼 동작을 받는 기능. 설계 배경은 [server-sync-plan.md](server-sync-plan.md).
 
 - 이 모드가 **양쪽에 모두** 있으면 서버 기능이 켜지고, 한쪽에만 있으면 서버 기능만 꺼진다(접속과 로컬 기능은 그대로).
-- 채널: `better_uiux:sync`(NeoForge는 optional 채널이라 모드 없는 클라이언트도 접속 가능). 프로토콜 버전이 다르면 서버 기능을 끈다.
+- 채널: `better_uiux:sync`(NeoForge는 optional 채널이라 모드 없는 클라이언트도 접속 가능). 프로토콜 버전(지금 2)이 다르면 서버 기능을 끈다.
 
 ## 서버: 화면 배포
 
 `config/better-uiux/server-ui/` 에 `*.uiml`, `*.uicss`, 이미지 등을 둔다(서버 시작 시 읽음). 이 폴더가 **번들**이다.
 번들은 매니페스트(경로·sha256·크기)로 관리되고, 클라이언트는 **바뀐 파일만** 받아 `config/better-uiux/server-cache/<서버>/files/` 에 저장한다.
-허용 확장자: xml, uicss, png, jpg, jpeg, gif, mp4, m4v, mov, js. 경로에 `..`, 절대경로, 역슬래시는 불가.
+허용 확장자: uiml, uicss, uijs, png, jpg, jpeg, gif, mp4, m4v, mov. json 은 팩의 `manifest.json` 과 언어 파일(`lang/<언어>.json`, [i18n.md](i18n.md))만 된다. 경로에 `..`, 절대경로, 역슬래시는 불가.
 
 ## 서버: UI 팩 배포
 

@@ -1,5 +1,8 @@
 package dev.magyul.betteruiux.core.sync;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.i18n.Msg;
+
 import dev.magyul.betteruiux.core.doc.AtomicFiles;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -85,12 +88,12 @@ public final class ScriptConsent {
      * 서버: 답을 받고 접속을 끊어야 하면 그 사유(접속 끊김 화면에 보인다). 들여보내도 되면 null.
      * 필수가 아니면 어떤 답이든 들여보낸다(그 플레이어에게만 서버 스크립트가 꺼진다).
      */
-    public static String refusal(Mode mode, int reply) {
+    public static Msg refusal(Mode mode, int reply) {
         if (mode != Mode.REQUIRED || reply == ACCEPTED) return null;
         return switch (reply) {
-            case DISABLED_BY_CONFIG -> "이 서버는 스크립트 허용이 필수입니다. 설정(config/better-uiux/config.toml 의 [server] allowScripts)에서 서버 스크립트를 꺼 두어 접속할 수 없습니다.";
-            case NO_RUNTIME -> "이 서버는 스크립트 허용이 필수인데, 스크립트 런타임(better-uiux-script)이 설치되어 있지 않아 접속할 수 없습니다.";
-            default -> "이 서버는 스크립트 허용이 필수입니다. 스크립트를 허용해야 접속할 수 있습니다.";
+            case DISABLED_BY_CONFIG -> I18n.msg("better_uiux.consent.refusal.disabled_by_config", "config/better-uiux/config.toml", "[server] allowScripts");
+            case NO_RUNTIME -> I18n.msg("better_uiux.consent.refusal.no_runtime", "better-uiux-script");
+            default -> I18n.msg("better_uiux.consent.refusal.required");
         };
     }
 

@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.sync.ScriptConsent;
 import dev.magyul.betteruiux.core.sync.SyncException;
@@ -73,8 +74,9 @@ public final class ServerConsent {
         if (!hasChannel) {
             if (requireMod) {
                 LOG.info("[better-uiux] {} 의 접속을 끊습니다: 클라이언트에 Better UI/UX 가 없습니다(requireMod)", listener.getOwner().name());
-                listener.disconnect(Component.literal(requireModMessage.isBlank()
-                        ? "이 서버는 Better UI/UX 모드가 필요합니다. 모드를 설치한 뒤 다시 접속해 주세요." : requireModMessage));
+                // 이 문구를 보는 클라이언트에는 모드(번역 표)가 없다: 영어 예비 문구가 보인다
+                listener.disconnect(requireModMessage.isBlank()
+                        ? McI18n.component(I18n.msg("better_uiux.consent.require_mod")) : Component.literal(requireModMessage));
             }
             return null;
         }
@@ -94,11 +96,11 @@ public final class ServerConsent {
             reply = ScriptConsent.DECLINED;
         }
         ANSWERS.put(listener.getOwner().id(), reply);
-        String refusal = ScriptConsent.refusal(mode, reply);
+        dev.magyul.betteruiux.core.i18n.Msg refusal = ScriptConsent.refusal(mode, reply);
         LOG.info("[better-uiux] {} 의 스크립트 동의: {}{}", listener.getOwner().name(), reply == ScriptConsent.ACCEPTED ? "허용" : "거절(" + reply + ")",
                 refusal == null ? "" : " → 접속을 끊습니다");
         if (refusal == null) return true;
-        listener.disconnect(Component.literal(refusal));
+        listener.disconnect(McI18n.component(refusal));
         return false;
     }
 
@@ -128,7 +130,7 @@ public final class ServerConsent {
             if (timedOut || deadline == 0 || System.nanoTime() - deadline < 0) return false;
             timedOut = true;
             if (mode == ScriptConsent.Mode.REQUIRED) {
-                listener.disconnect(Component.literal("스크립트 허용 여부를 시간 안에 답하지 않아 접속이 끊겼습니다."));
+                listener.disconnect(McI18n.component(I18n.msg("better_uiux.consent.timeout")));
                 return false;
             }
             ANSWERS.put(listener.getOwner().id(), ScriptConsent.DECLINED);

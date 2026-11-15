@@ -31,6 +31,8 @@ tasks.processResources {
 sourceSets.main {
     java.srcDir("../backend-mc26/src/main/java")
     resources.srcDir("../backend-mc26/src/main/resources")
+    // 언어 파일은 core 에 있다(core 도 직접 읽는다). core 는 jar 안의 jar 라 게임의 리소스팩에 잡히지 않으므로 모드 리소스에도 넣는다.
+    resources.srcDir("../core/src/main/resources")
 }
 
 // 개발 실행(runClient)에서만 스크립트 런타임(GraalJS)을 클래스패스에 더한다. 배포 jar 에는 넣지 않는 선택 모듈이고,
@@ -62,6 +64,8 @@ fabricApi {
 // (개발용 run 폴더와 배포물에는 들어가지 않는다). 폴더가 비어 있으면 아무것도 하지 않는다.
 tasks.matching { it.name == "runClientGameTest" }.configureEach {
     (this as JavaExec).args("--width", "1920", "--height", "1080")
+    // GameTest 는 화면의 문구(한국어)를 단정한다: 게임 언어와 상관없이 모드의 문구를 한국어로 고정한다(-Plang=en_us 로 바꿀 수 있다).
+    (this as JavaExec).jvmArgs("-Dbetteruiux.lang=" + (project.findProperty("lang") ?: "ko_kr"))
     // -PgfxBackend=vulkan|opengl : 그래픽 백엔드를 실행 인자로 고정해서 같은 GameTest(픽셀 검사 포함)를 돌린다(없으면 게임 기본값).
     providers.gradleProperty("gfxBackend").orNull?.let { (this as JavaExec).args("--graphicsBackend", it) }   // 전체화면 모니터 크기: GUI 배율 3·4 까지 확인한다
     doFirst {

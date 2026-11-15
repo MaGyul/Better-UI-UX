@@ -42,9 +42,16 @@ public final class UiElement {
 
     /** @param value null 이면 속성을 제거한다. */
     public UiElement setAttr(String name, String value) {
-        if (value == null) node.attributes().remove(name);
-        else node.attributes().put(name, value);
-        doc.markDirty();
+        doc.lock().lock();
+        try {
+            String old = node.attr(name);
+            if (value == null) node.attributes().remove(name);
+            else node.attributes().put(name, value);
+            doc.markDirty();
+            if (!java.util.Objects.equals(old, value)) doc.notifyAttribute(node, name, old);
+        } finally {
+            doc.lock().unlock();
+        }
         return this;
     }
 
@@ -88,6 +95,22 @@ public final class UiElement {
 
     /** 인라인 스타일(가장 높은 우선순위)을 설정한다. @param value null 이면 해당 속성 제거. */
     public UiElement setStyle(String prop, String value) {
+        doc.lock().lock();
+        try {
+            return setStyleLocked(prop, value);
+        } finally {
+            doc.lock().unlock();
+        }
+    }
+
+    private UiElement setStyleLocked(String prop, String value) {
+        String old = node.attr("style");
+        setStyleRaw(prop, value);
+        if (!java.util.Objects.equals(old, node.attr("style"))) doc.notifyAttribute(node, "style", old);
+        return this;
+    }
+
+    private void setStyleRaw(String prop, String value) {
         Map<String, String> m = new LinkedHashMap<>();
         for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(node.attr("style"))) m.put(d.prop(), d.value());
         if (value == null) m.remove(prop.toLowerCase());
@@ -100,7 +123,7 @@ public final class UiElement {
             node.attributes().put("style", sb.toString().trim());
         }
         doc.markDirty();
-        return this;
+        
     }
 
     /** 해석된(computed) 스타일 값. 레이아웃 전이면 null. */
@@ -123,24 +146,23 @@ public final class UiElement {
         return r;
     }
 
-    public UiElement appendChild(UiElement child) {
-        node.append(child.node);
-        doc.markDirty();
+    public UiElement appendChild(UiElement child) { return insertBefore(child, null); }
+
+    /** {@code child} 를 {@code ref} 앞에 넣는다(ref 가 null 이면 맨 뒤). 다른 곳에 붙어 있던 요소는 옮겨진다. */
+    public UiElement insertBefore(UiElement child, UiElement ref) {
+        doc.insertNode(node, child.node, ref == null ? null : ref.node);
         return child;
     }
 
     /** XML 조각({@code <label text="x"/>})을 파싱해 자식으로 붙이고 새 요소를 돌려준다. */
     public UiElement appendChild(String xml) throws UiParseException {
         UiNode n = UiParser.parse(xml);
-        node.append(n);
-        doc.markDirty();
-        return doc.element(n);
+        return insertBefore(doc.element(n), null);
     }
 
     /** 문서에서 이 요소를 제거한다. */
     public void remove() {
-        node.detach();
-        doc.markDirty();
+        doc.removeNode(node);
     }
 
     public UiElement query(String selector) { return doc.queryFrom(node, selector, false).stream().findFirst().orElse(null); }

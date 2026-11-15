@@ -5,6 +5,7 @@ import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.api.UiGfx;
 import dev.magyul.betteruiux.core.anim.AnimationEngine;
 import dev.magyul.betteruiux.core.anim.Easing;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.layout.LayoutEngine;
 import dev.magyul.betteruiux.core.layout.StyleMap;
@@ -58,6 +59,11 @@ public final class UiDocument {
     private LayoutBox layout;
     private final Map<UiNode, LayoutBox> boxes = new IdentityHashMap<>();
     private final Map<UiNode, UiElement> elements = new IdentityHashMap<>();
+    /** 문서 락: 렌더 스레드(그리기/입력/레이아웃)와 스크립트 스레드(DOM 호출)가 문서를 동시에 만지지 않게 한다. 재진입 가능. */
+    private final java.util.concurrent.locks.ReentrantLock lock = new java.util.concurrent.locks.ReentrantLock();
+    /** 스크립트 작업(이벤트/타이머 하나)이 실행 중이면 true: 그동안 입력은 큐에 쌓이고 다시 레이아웃하지 않는다(실행 완료 보장). */
+    private volatile boolean scriptBusy;
+    private final java.util.concurrent.ConcurrentLinkedQueue<Runnable> deferredInput = new java.util.concurrent.ConcurrentLinkedQueue<>();
     private int viewW, viewH;
     private boolean dirty;
     private ScreenBackground background = ScreenBackground.defaults();
@@ -318,8 +324,10 @@ public final class UiDocument {
         List<String> all = new ArrayList<>(warnings);
         all.addAll(background.warnings());
         long now = clock.nowMillis();
-        runtimeWarnings.values().removeIf(t -> now - t > WARNING_TTL_MS);
-        all.addAll(runtimeWarnings.keySet());
+        synchronized (runtimeWarnings) {
+            runtimeWarnings.values().removeIf(t -> now - t > WARNING_TTL_MS);
+            all.addAll(runtimeWarnings.keySet());
+        }
         return all;
     }
 
@@ -347,7 +355,276 @@ public final class UiDocument {
 
     void markDirty() { dirty = true; }
 
-    private void addRuntimeWarning(String w) { runtimeWarnings.put(w, clock.nowMillis()); }
+    /** 스타일/레이아웃을 다음 프레임(또는 다음 강제 레이아웃)에 다시 계산하게 한다. */
+    public void invalidate() { dirty = true; }
+
+    /** 문서 락. 렌더 스레드 밖(스크립트 스레드)에서 문서를 읽고 쓸 때 잡는다. */
+    public java.util.concurrent.locks.ReentrantLock lock() { return lock; }
+
+    /** 스크립트 작업이 실행 중인지 알린다. 끝나면 쌓인 입력은 다음 렌더 스레드 호출에서 처리된다. */
+    public void setScriptBusy(boolean busy) { this.scriptBusy = busy; }
+
+    private volatile Runnable frameListener;
+
+    /** 문서 트리/속성 변경을 받는 곳(스크립트의 MutationObserver). 변경한 스레드에서, 문서 락을 잡은 채로 불린다. */
+    public interface MutationListener {
+        void attribute(UiNode node, String name, String oldValue);
+
+        /** added/removed 중 하나는 null 이다. 텍스트 노드일 수도 있다. */
+        void childList(UiNode parent, UiNode added, UiNode removed);
+
+        /** 텍스트 노드의 글자가 바뀌었다. */
+        default void characterData(UiNode text, String oldValue) { }
+    }
+
+    private volatile MutationListener mutationListener;
+
+    public void setMutationListener(MutationListener l) { this.mutationListener = l; }
+
+    void notifyAttribute(UiNode n, String name, String oldValue) {
+        MutationListener l = mutationListener;
+        if (l != null) l.attribute(n, name, oldValue);
+    }
+
+    void notifyChild(UiNode parent, UiNode added, UiNode removed) {
+        MutationListener l = mutationListener;
+        if (l != null && parent != null) l.childList(parent, added, removed);
+    }
+
+    // ---- 노드 단위 변경(텍스트 노드 포함) ----
+
+    /**
+     * {@code child}(요소 또는 텍스트 노드)를 {@code parent} 의 {@code ref}(자식 노드, null 이면 맨 뒤) 앞에 넣는다. 다른 곳에 있던 노드는 옮겨진다.
+     * @throws IllegalArgumentException 순환 구조, 텍스트 노드 아래에 넣기, ref 가 parent 의 자식이 아님
+     */
+    public void insertNode(UiNode parent, UiNode child, UiNode ref) {
+        lock.lock();
+        try {
+            if (ref == child) return;
+            UiNode oldParent = child.parent();
+            parent.insertBefore(child, ref);
+            markDirty();
+            if (oldParent != null) notifyChild(oldParent, null, child);
+            notifyChild(parent, child, null);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 노드(요소 또는 텍스트)를 부모에서 떼어낸다. */
+    public void removeNode(UiNode n) {
+        lock.lock();
+        try {
+            UiNode p = n.parent();
+            if (p == null) return;
+            n.detach();
+            markDirty();
+            notifyChild(p, null, n);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 텍스트 노드의 글자를 바꾼다(그 글자를 보여 주는 요소는 다음 레이아웃에 반영된다). */
+    public void setTextData(UiNode text, String data) {
+        if (!text.isText()) throw new IllegalArgumentException("not a text node");
+        lock.lock();
+        try {
+            String old = text.text();
+            String v = data == null ? "" : data;
+            if (old.equals(v)) return;
+            text.setText(v);
+            if (text.parent() != null) markDirty();
+            MutationListener l = mutationListener;
+            if (l != null) l.characterData(text, old);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * 스크립트 DOM 이벤트를 받는 곳(스크립트 호스트가 등록한다). 렌더 스레드에서 불린다.
+     * 기본 동작이 있는 취소 가능한 이벤트에 passive 가 아닌 리스너가 있으면, 문서는 기본 동작을 바로 하지 않고 보류한다:
+     * 스크립트가 {@code await event.cancel()} 로 막거나, 디스패치가 끝나거나(settle), 기한이 지나면 {@link #pumpDefaults} 가 처리한다.
+     */
+    public interface ScriptEvents {
+        /** target 에서 루트까지의 경로(또는 document)에 이 종류의 리스너가 있는지. */
+        boolean wants(String type, UiNode target);
+
+        /** 경로에 passive 가 아닌 리스너가 있는지(기본 동작을 보류할지). */
+        boolean holds(String type, UiNode target);
+
+        /** 보류할 기본 동작의 번호를 새로 받는다(1 이상). */
+        int reserve();
+
+        /** 이벤트를 스크립트로 보낸다. @param eventId 보류한 기본 동작의 번호(없으면 0) */
+        void dispatch(String type, UiNode target, Map<String, Object> fields, int eventId);
+
+        /** 보류한 기본 동작을 어떻게 할지: 0 = 아직 기다린다, 1 = 실행, 2 = 버린다(취소됨). expired 면 기다리지 않는다. */
+        int resolve(int eventId, boolean expired);
+    }
+
+    private record Deferred(int id, Runnable action, long deadline) {}
+
+    private volatile ScriptEvents scriptEvents;
+    private final java.util.ArrayDeque<Deferred> defaults = new java.util.ArrayDeque<>();
+    private long defaultHoldMillis = 250;
+
+    public void setScriptEvents(ScriptEvents events) { this.scriptEvents = events; }
+
+    /** 기본 동작을 스크립트 응답을 위해 보류하는 최대 시간(ms). */
+    public void setDefaultHoldMillis(long ms) { this.defaultHoldMillis = Math.max(0, ms); }
+
+    /**
+     * 스크립트에 DOM 이벤트를 보낸다. 기본 동작(def)은 보류하지 않으면 바로(앞에 보류된 것이 있으면 그 뒤에) 실행한다.
+     *
+     * @return 스크립트에 보냈으면 true
+     */
+    private boolean fire(String type, UiNode target, Map<String, Object> fields, boolean cancelable, Runnable def) {
+        ScriptEvents se = scriptEvents;
+        if (se == null || target == null || !se.wants(type, target)) {
+            perform(def);
+            return false;
+        }
+        boolean hold = cancelable && def != null && se.holds(type, target);
+        int id = 0;
+        if (hold) {
+            id = se.reserve();
+            defaults.add(new Deferred(id, def, clock.nowMillis() + defaultHoldMillis));
+        } else {
+            perform(def);
+        }
+        fields.put("cancelable", cancelable);
+        se.dispatch(type, target, fields, id);
+        if (hold) pumpDefaults();
+        return true;
+    }
+
+    /** 기본 동작을 실행한다. 앞에 보류된 기본 동작이 있으면 순서를 지키려고 그 뒤에 줄을 세운다. */
+    private void perform(Runnable def) {
+        if (def == null) return;
+        if (defaults.isEmpty()) def.run();
+        else defaults.add(new Deferred(0, def, 0));
+    }
+
+    /** 보류된 기본 동작을 앞에서부터 처리한다(스크립트가 답했거나 기한이 지난 것). 렌더 스레드에서 부를 것. */
+    public void pumpDefaults() {
+        lock.lock();
+        try {
+            if (scriptBusy) return;
+            ScriptEvents se = scriptEvents;
+            long now = clock.nowMillis();
+            while (!defaults.isEmpty()) {
+                Deferred d = defaults.peek();
+                if (d.id() != 0) {
+                    int r = se == null ? 1 : se.resolve(d.id(), now >= d.deadline());
+                    if (r == 0) break;
+                    defaults.poll();
+                    if (r == 1) runDefault(d.action());
+                } else {
+                    defaults.poll();
+                    runDefault(d.action());
+                }
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 보류 중인 기본 동작이 있는지. */
+    public boolean hasPendingDefaults() { return !defaults.isEmpty(); }
+
+    private void runDefault(Runnable r) {
+        try {
+            r.run();
+        } catch (RuntimeException e) {
+            addRuntimeWarning(I18n.tr("better_uiux.doc.handler_error", "default", e));
+        }
+        applyDirty();
+    }
+
+    /** 이벤트 필드(좌표, 버튼, 수정키). */
+    private Map<String, Object> pointerFields(UiNode target, int x, int y, int button, int buttons) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("clientX", x);
+        m.put("clientY", y);
+        LayoutBox b = target == null ? null : boxes.get(target);
+        m.put("offsetX", b == null ? 0 : x - b.x);
+        m.put("offsetY", b == null ? 0 : y - b.y);
+        m.put("button", button);
+        m.put("buttons", buttons);
+        m.put("pointerType", "mouse");
+        modifierFields(m);
+        return m;
+    }
+
+    private void modifierFields(Map<String, Object> m) {
+        m.put("shiftKey", modShift);
+        m.put("ctrlKey", modCtrl);
+        m.put("altKey", modAlt);
+        m.put("metaKey", modMeta);
+    }
+
+    private boolean modShift, modCtrl, modAlt, modMeta;
+    private int buttonsDown;
+    private UiNode lastClickNode;
+    private long lastClickAt;
+    private int lastMoveX = Integer.MIN_VALUE, lastMoveY = Integer.MIN_VALUE;
+
+    /** 백엔드가 알려 주는 수정키 상태(포인터 이벤트의 shiftKey 등). */
+    public void setModifiers(boolean shift, boolean ctrl, boolean alt, boolean meta) {
+        modShift = shift;
+        modCtrl = ctrl;
+        modAlt = alt;
+        modMeta = meta;
+    }
+
+    /** 그릴 때마다(프레임 끝) 불릴 콜백(스크립트의 requestAnimationFrame). null 이면 해제. */
+    public void setFrameListener(Runnable r) { this.frameListener = r; }
+
+    public boolean scriptBusy() { return scriptBusy; }
+
+    /**
+     * 지금 바로 스타일/레이아웃을 다시 계산한다(스크립트의 getBoundingClientRect 같은 강제 레이아웃). 화면 크기를 아직 모르면 아무 일도 없다.
+     * 문서 락을 잡은 채로 부를 것.
+     */
+    public void forceLayout() {
+        if (viewW <= 0) return;
+        if (dirty || layout == null) relayout();
+        else if (placeDirty) replace();
+    }
+
+    /** 화면 크기(GUI 픽셀). 레이아웃 전이면 0. */
+    public int viewWidth() { return viewW; }
+
+    /** 다시 레이아웃해야 하는지(속성/스타일이 바뀌었거나 아직 레이아웃 전). */
+    public boolean layoutPending() { return viewW > 0 && (dirty || placeDirty || layout == null); }
+
+    /** 렌더 스레드의 입력/그리기 진입점: 스크립트 작업 중이면 입력을 큐에 넣고, 아니면 쌓인 입력부터 처리한 뒤 실행한다. */
+    private boolean input(java.util.function.BooleanSupplier action) {
+        if (scriptBusy) {
+            deferredInput.add(action::getAsBoolean);
+            return true;
+        }
+        lock.lock();
+        try {
+            drainInput();
+            pumpDefaults();
+            return action.getAsBoolean();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void drainInput() {
+        for (Runnable r; !scriptBusy && (r = deferredInput.poll()) != null; ) r.run();
+    }
+
+    private void addRuntimeWarning(String w) {
+        synchronized (runtimeWarnings) {                     // 스크립트 스레드에서도 경고를 남긴다
+            runtimeWarnings.put(w, clock.nowMillis());
+        }
+    }
 
     /** 실행 중 생긴 경고를 문서 경고 목록(오류 오버레이)에 추가한다. */
     public void warn(String message) { addRuntimeWarning(message); }
@@ -380,21 +657,77 @@ public final class UiDocument {
     }
 
     private void refreshBindings() {
+        refreshLang();
         for (Map.Entry<String, Supplier<?>> e : bindings.entrySet()) {
             String v;
             try {
                 v = String.valueOf(e.getValue().get());
             } catch (RuntimeException ex) {
                 v = "?";
-                addRuntimeWarning("바인딩 '" + e.getKey() + "' 오류: " + ex);
+                addRuntimeWarning(I18n.tr("better_uiux.doc.binding_error", e.getKey(), ex));
             }
             if (!v.equals(bindingValues.put(e.getKey(), v))) placeDirty = true;   // 글자만 달라진다: 스타일 해석은 그대로 쓴다
         }
     }
 
-    /** {@code {이름}} → 마지막으로 읽은 바인딩 값. 정의되지 않은 이름은 그대로 둔다. */
+    // ---- 번역: 텍스트의 {t:키} 를 지금 언어의 문구로 ----
+
+    private java.util.function.Function<String, Map<String, String>> langSource;
+    private volatile Map<String, String> langNow = Map.of(), langFallback = Map.of();
+    private int langGeneration = -1;
+
+    /**
+     * 이 문서가 속한 곳(UI 팩, ui 폴더)의 언어 파일을 읽는 방법: 언어 이름 → 키와 문구.
+     * {@code {t:키}} 는 여기서 먼저 찾고(지금 언어 → en_us), 없으면 모드의 문구에서 찾는다.
+     */
+    public void setLangSource(java.util.function.Function<String, Map<String, String>> source) {
+        this.langSource = source;
+        this.langGeneration = -1;
+        refreshLang();
+    }
+
+    /** 언어가 바뀌었으면(또는 처음이면) 언어 파일을 다시 읽고 글자를 다시 놓는다. */
+    private void refreshLang() {
+        int g = I18n.generation();
+        if (g == langGeneration) return;
+        langGeneration = g;
+        Map<String, String> now = Map.of(), fallback = Map.of();
+        if (langSource != null) {
+            try {
+                now = langSource.apply(I18n.locale());
+                fallback = I18n.locale().equals(I18n.FALLBACK) ? now : langSource.apply(I18n.FALLBACK);
+            } catch (RuntimeException e) {
+                now = Map.of();
+                fallback = Map.of();
+            }
+        }
+        langNow = now == null ? Map.of() : now;
+        langFallback = fallback == null ? Map.of() : fallback;
+        placeDirty = true;
+    }
+
+    /**
+     * 번역 키의 문구(서식 적용 전): 이 문서의 언어 파일 → 모드의 문구. 모르는 키면 null.
+     * 스크립트 스레드에서도 부른다({@code ui.t}).
+     */
+    public String translation(String key) {
+        if (key == null) return null;
+        String v = langNow.get(key);
+        if (v == null) v = langFallback.get(key);
+        return v != null ? v : I18n.lookup(key);
+    }
+
+    /** {@code ui.t(키, 인자...)}: 번역한 뒤 {@code %s} 자리에 인자를 넣는다. 모르는 키면 키 그대로. */
+    public String translate(String key, Object... args) {
+        String p = translation(key);
+        return p == null ? String.valueOf(key) : I18n.format(p, args);
+    }
+
+    /** {@code {t:키}} → 번역, {@code {이름}} → 마지막으로 읽은 바인딩 값. 정의되지 않은 이름은 그대로 둔다. */
     String interpolate(String s) {
-        if (s == null || s.indexOf('{') < 0 || bindingValues.isEmpty()) return s;
+        if (s == null || s.indexOf('{') < 0) return s;
+        s = I18n.expandTokens(s, this::translation);   // 문구 안의 {이름} 은 이어서 바인딩으로 풀린다
+        if (bindingValues.isEmpty() || s.indexOf('{') < 0) return s;
         StringBuilder out = new StringBuilder();
         int i = 0;
         while (i < s.length()) {
@@ -416,6 +749,15 @@ public final class UiDocument {
 
     /** 화면 크기(GUI 픽셀)에 맞춰 레이아웃을 다시 계산한다. 창 크기/GUI scale 변경 시 호출. */
     public void layout(int viewW, int viewH) {
+        lock.lock();
+        try {
+            doLayout(viewW, viewH);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void doLayout(int viewW, int viewH) {
         this.viewW = viewW;
         this.viewH = viewH;
         relayout();
@@ -454,6 +796,7 @@ public final class UiDocument {
 
     private void applyDirty() {
         if (viewW <= 0) return;
+        if (scriptBusy && layout != null) return;              // 스크립트 작업 중에는 이전 레이아웃으로 그린다(작업이 끝난 뒤 반영)
         if (dirty || layout == null) {
             if (dirty) relayout();
         } else if (placeDirty) {
@@ -477,11 +820,20 @@ public final class UiDocument {
 
     // ---- 그리기 ----
 
+    public void paintBackground(UiGfx gfx) {
+        lock.lock();
+        try {
+            doPaintBackground(gfx);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /**
      * 화면 배경(blur / dim / block:&lt;id&gt;)을 {@code use} 에 적힌 순서대로 그린다.
      * 문서 내용({@link #paint})보다 먼저, 게임의 배경 단계에서 호출해야 한다.
      */
-    public void paintBackground(UiGfx gfx) {
+    private void doPaintBackground(UiGfx gfx) {
         if (layout == null) return;
         background.paint(gfx, viewW, viewH,
                 layout.style.integer("block-size", ScreenBackground.DEFAULT_BLOCK_SIZE),
@@ -490,11 +842,22 @@ public final class UiDocument {
 
     public void paint(UiGfx gfx, int mouseX, int mouseY) { paint(gfx, mouseX, mouseY, 0, 0, viewW, viewH); }
 
+    public void paint(UiGfx gfx, int mouseX, int mouseY, int visX, int visY, int visW, int visH) {
+        lock.lock();
+        try {
+            drainInput();
+            pumpDefaults();
+            doPaint(gfx, mouseX, mouseY, visX, visY, visW, visH);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /**
      * 문서를 그리되 문서 좌표의 사각형 (visX, visY, visW, visH) 에 보이는 것만 그린다. 바깥에서 변환을 걸고 부를 때(에디터의 화면 이동)
      * 실제로 보이는 영역을 알려 주는 용도다.
      */
-    public void paint(UiGfx gfx, int mouseX, int mouseY, int visX, int visY, int visW, int visH) {
+    private void doPaint(UiGfx gfx, int mouseX, int mouseY, int visX, int visY, int visW, int visH) {
         if (layout == null) return;
         this.mouseX = mouseX;
         this.mouseY = mouseY;
@@ -517,6 +880,8 @@ public final class UiDocument {
         if (animationsEnabled) anim.finishDue(frameNow);     // 건너뛴 가지의 애니메이션도 제때 끝낸다
         paintPopupAndTooltip(gfx);
         gfx.requestCursor(cursorAtHover());
+        Runnable f = frameListener;
+        if (f != null) f.run();
     }
 
     /** 상태 규칙(:hover/:active/:focus)의 판정에 쓰이는 값들이 지난 프레임과 달라졌으면 번호를 올린다(상자가 매칭 결과를 다시 쓰는 기준). */
@@ -583,12 +948,34 @@ public final class UiDocument {
         LayoutBox hit = hitTest(mouseX, mouseY);
         UiNode now = hit == null ? null : hit.node;
         hoverButton = buttonNode(hit);
-        if (now == hoverNode) return;
+        boolean moved = mouseX != lastMoveX || mouseY != lastMoveY;
+        lastMoveX = mouseX;
+        lastMoveY = mouseY;
+        if (now == hoverNode) {
+            if (moved && now != null) fire("pointermove", now, pointerFields(now, mouseX, mouseY, 0, buttonsDown), false, null);
+            return;
+        }
         UiNode old = hoverNode;
         hoverNode = now;
         hoverSince = frameNow;
         if (old != null) dispatch(UiEvent.Type.HOVER_LEAVE, old, mouseX, mouseY, 0);
         if (now != null) dispatch(UiEvent.Type.HOVER_ENTER, now, mouseX, mouseY, 0);
+        if (scriptEvents == null) return;
+        if (old != null) fire("pointerout", old, pointerFields(old, mouseX, mouseY, 0, buttonsDown), false, null);
+        for (UiNode n = old; n != null && (now == null || !n.isAncestorOf(now)); n = n.parent()) {
+            Map<String, Object> f = pointerFields(n, mouseX, mouseY, 0, buttonsDown);
+            f.put("bubbles", false);
+            fire("pointerleave", n, f, false, null);
+        }
+        if (now != null) fire("pointerover", now, pointerFields(now, mouseX, mouseY, 0, buttonsDown), false, null);
+        List<UiNode> entered = new ArrayList<>();
+        for (UiNode n = now; n != null && (old == null || !n.isAncestorOf(old)); n = n.parent()) entered.add(0, n);
+        for (UiNode n : entered) {
+            Map<String, Object> f = pointerFields(n, mouseX, mouseY, 0, buttonsDown);
+            f.put("bubbles", false);
+            fire("pointerenter", n, f, false, null);
+        }
+        if (moved && now != null) fire("pointermove", now, pointerFields(now, mouseX, mouseY, 0, buttonsDown), false, null);
     }
 
     /** UiAnimation.play() 가 호출한다. */
@@ -681,6 +1068,9 @@ public final class UiDocument {
 
     UiElement element(UiNode node) { return elements.computeIfAbsent(node, n -> new UiElement(this, n)); }
 
+    /** 노드의 요소 핸들(이 문서에 붙지 않은 노드도 된다: 스크립트가 만든 분리된 노드). */
+    public UiElement elementOf(UiNode node) { return element(node); }
+
     /** 선택자에 맞는 첫 요소(없으면 null). 레이아웃 전에도 동작한다. @throws IllegalArgumentException 잘못된 선택자 */
     public UiElement query(String selector) { return queryAll(selector).stream().findFirst().orElse(null); }
 
@@ -730,7 +1120,7 @@ public final class UiDocument {
                 try {
                     r.handler().handle(ev);
                 } catch (RuntimeException ex) {
-                    addRuntimeWarning("이벤트 핸들러 오류(" + type + "): " + ex);
+                    addRuntimeWarning(I18n.tr("better_uiux.doc.handler_error", type, ex));
                 }
                 if (ev.isPropagationStopped()) break;
             }
@@ -748,6 +1138,19 @@ public final class UiDocument {
         focusNode = next;
         notifyFocus(old, false);
         notifyFocus(next, true);
+        if (scriptEvents == null) return;
+        if (old != null) {
+            Map<String, Object> f = new LinkedHashMap<>();
+            f.put("bubbles", false);
+            fire("blur", old, f, false, null);
+            fire("focusout", old, new LinkedHashMap<>(), false, null);
+        }
+        if (next != null) {
+            Map<String, Object> f = new LinkedHashMap<>();
+            f.put("bubbles", false);
+            fire("focus", next, f, false, null);
+            fire("focusin", next, new LinkedHashMap<>(), false, null);
+        }
     }
 
     private void notifyFocus(UiNode n, boolean focused) {
@@ -762,8 +1165,13 @@ public final class UiDocument {
 
     /** 글자 입력 칸에 포커스가 있으면 글자 커서의 화면 위치 {x, y, 높이}(IME 조합창 위치), 아니면 null. */
     public int[] caretScreen() {
-        LayoutBox b = focusNode == null ? null : boxes.get(focusNode);
-        return b != null && b.widget instanceof BuiltinWidgets.TextField t ? t.caret() : null;
+        lock.lock();
+        try {
+            LayoutBox b = focusNode == null ? null : boxes.get(focusNode);
+            return b != null && b.widget instanceof BuiltinWidgets.TextField t ? t.caret() : null;
+        } finally {
+            lock.unlock();
+        }
     }
 
     void openPopup(UiElement el) { popupNode = el.node(); }
@@ -792,12 +1200,14 @@ public final class UiDocument {
         return false;
     }
 
+    public boolean mousePressed(int x, int y, int button) { return input(() -> doMousePressed(x, y, button)); }
+
     /**
      * 마우스 버튼 번호는 DOM 관례를 따른다: 0=좌, 1=가운데, 2=우. 백엔드가 게임의 번호를 이 체계로 변환해서 넘긴다.
      *
      * @return 입력을 소비했으면 true (버튼 위 좌클릭이거나 핸들러가 처리함).
      */
-    public boolean mousePressed(int x, int y, int button) {
+    private boolean doMousePressed(int x, int y, int button) {
         if (layout == null) return false;
         if (popupNode != null) {                                   // 열린 드롭다운이 먼저 받는다(어디를 눌러도 닫힌다)
             LayoutBox pb = boxes.get(popupNode);
@@ -810,49 +1220,117 @@ public final class UiDocument {
         if (modal != null && (hit == null || !isInside(hit, modal))) return true;   // 대화상자 밖은 막는다
         pressNode = hit == null ? null : hit.node;
         pressButton = button == 0 ? buttonNode(hit) : null;
+        buttonsDown |= 1 << Math.min(button, 4);
         boolean handled = pressNode != null && dispatch(UiEvent.Type.PRESS, pressNode, x, y, button);
         pressWidget = null;
-        LayoutBox focusTarget = null;
-        for (LayoutBox b = hit; b != null; b = b.parent) {
-            if (b.widget == null) continue;
-            if (focusTarget == null && b.widget.focusable()) focusTarget = b;
-            int[] at = local(b, x, y);
-            if (b.enabled() && b.widget.mousePressed(element(b.node), at[0], at[1], button)) {
-                pressWidget = b;
-                break;
+        boolean[] pressed = {false};
+        Runnable def = () -> {                                     // 기본 동작: 위젯 누름 + 포커스 이동(pointerdown 을 취소하면 둘 다 없다)
+            LayoutBox focusTarget = null;
+            for (LayoutBox b = hit; b != null; b = b.parent) {
+                if (b.widget == null) continue;
+                if (focusTarget == null && b.widget.focusable()) focusTarget = b;
+                int[] at = local(b, x, y);
+                if (b.enabled() && b.widget.mousePressed(element(b.node), at[0], at[1], button)) {
+                    pressWidget = b;
+                    pressed[0] = true;
+                    break;
+                }
             }
-        }
-        if (pressWidget != null && pressWidget.widget.focusable()) focusTarget = pressWidget;
-        focusByKeyboard = false;
-        focus(focusTarget == null ? null : element(focusTarget.node));
+            if (pressWidget != null && pressWidget.widget.focusable()) focusTarget = pressWidget;
+            focusByKeyboard = false;
+            focus(focusTarget == null ? null : element(focusTarget.node));
+        };
+        boolean sent = fire("pointerdown", pressNode, pointerFields(pressNode, x, y, button, buttonsDown), true, def);
         applyDirty();
-        return pressButton != null || handled || pressWidget != null;
+        return pressButton != null || handled || pressed[0] || sent;
     }
 
-    public boolean mouseDragged(int x, int y) {
-        if (pressWidget == null) return false;
-        int[] at = local(pressWidget, x, y);
-        pressWidget.widget.mouseDragged(element(pressWidget.node), at[0], at[1]);
+    public boolean mouseDragged(int x, int y) { return input(() -> doMouseDragged(x, y)); }
+
+    private boolean doMouseDragged(int x, int y) {
+        if (pressWidget == null && defaults.isEmpty()) return false;
+        perform(() -> {                                          // 보류된 누름이 있으면 그 뒤에 처리한다
+            if (pressWidget == null) return;
+            int[] at = local(pressWidget, x, y);
+            pressWidget.widget.mouseDragged(element(pressWidget.node), at[0], at[1]);
+        });
         applyDirty();                                           // 같은 프레임의 다음 입력이 새 레이아웃을 보도록
         return true;
     }
 
+    public boolean mouseScrolled(int x, int y, double amount) { return input(() -> doMouseScrolled(x, y, amount)); }
+
     /** 휠(양수=위로). 마우스 아래에서 안쪽부터 바깥쪽으로 올라가며 처음 처리하는 위젯(예: scroll)이 받는다. */
-    public boolean mouseScrolled(int x, int y, double amount) {
+    private boolean doMouseScrolled(int x, int y, double amount) {
         if (layout == null || popupNode != null) return false;
-        for (LayoutBox b = hitTest(x, y); b != null; b = b.parent) {
-            if (b.widget == null || !b.enabled()) continue;
-            int[] at = local(b, x, y);
-            if (b.widget.mouseScrolled(element(b.node), at[0], at[1], amount)) {
-                applyDirty();
-                return true;
+        LayoutBox hit = hitTest(x, y);
+        boolean[] used = {false};
+        Runnable def = () -> {
+            for (LayoutBox b = hit; b != null; b = b.parent) {
+                if (b.widget == null || !b.enabled()) continue;
+                int[] at = local(b, x, y);
+                if (b.widget.mouseScrolled(element(b.node), at[0], at[1], amount)) {
+                    used[0] = true;
+                    return;
+                }
             }
-        }
-        return false;
+        };
+        UiNode target = hit == null ? null : hit.node;
+        Map<String, Object> f = pointerFields(target, x, y, 0, buttonsDown);
+        f.put("deltaX", 0.0);
+        f.put("deltaY", -amount * 100);                          // 브라우저처럼 아래로 굴리면 양수(픽셀 단위 근사)
+        f.put("deltaMode", 0);
+        boolean sent = fire("wheel", target, f, true, def);
+        if (used[0]) applyDirty();
+        return used[0] || sent;
+    }
+
+    public boolean keyPressed(UiKey key, boolean ctrl, boolean shift) { return keyPressed(key, ctrl, shift, null); }
+
+    /**
+     * 키 정보(DOM 의 {@code key}/{@code code}, Alt/Meta)를 함께 넘기는 키 입력. info 가 null 이면 UiKey 에서 만든다.
+     * 스크립트에 {@code keydown} 이 가고, 위젯 처리(글자 편집, 포커스 이동, 버튼 누름)는 그 기본 동작이다.
+     */
+    public boolean keyPressed(UiKey key, boolean ctrl, boolean shift, UiKeyInfo info) {
+        if (key == UiKey.ESCAPE && scriptBusy) return false;                 // 스크립트가 바빠도 Esc(화면 닫기)는 게임이 바로 처리한다
+        return input(() -> {
+            UiKeyInfo k = info != null ? info : UiKeyInfo.of(key);
+            setModifiers(shift, ctrl, k.alt(), k.meta());
+            boolean[] used = {false};
+            keyDefaultRan = false;
+            Runnable def = () -> {
+                keyDefaultRan = true;
+                used[0] = doKeyPressed(key, ctrl, shift);
+            };
+            boolean cancelable = key != UiKey.ESCAPE;                // Esc 는 막을 수 없다(화면 닫기가 게임 쪽 처리라서)
+            boolean sent = fire("keydown", keyTarget(), keyFields(k, false), cancelable, def);
+            return used[0] || sent && defaults.size() > 0;
+        });
+    }
+
+    /** 키를 뗐다: 스크립트에 {@code keyup}(기본 동작 없음). */
+    public boolean keyReleased(UiKey key, boolean ctrl, boolean shift, UiKeyInfo info) {
+        return input(() -> {
+            UiKeyInfo k = info != null ? info : UiKeyInfo.of(key);
+            setModifiers(shift, ctrl, k.alt(), k.meta());
+            return fire("keyup", keyTarget(), keyFields(k, false), false, null);
+        });
+    }
+
+    /** 키 이벤트를 받을 요소: 포커스가 있는 요소, 없으면 루트. */
+    private UiNode keyTarget() { return focusNode != null ? focusNode : root; }
+
+    private Map<String, Object> keyFields(UiKeyInfo k, boolean repeat) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("key", k.key());
+        m.put("code", k.code());
+        m.put("repeat", repeat);
+        modifierFields(m);
+        return m;
     }
 
     /** 포커스가 있는 위젯에 키를 준다. Tab/Shift+Tab 은 포커스 이동, Esc 는 포커스 해제. @return 처리했으면 true */
-    public boolean keyPressed(UiKey key, boolean ctrl, boolean shift) {
+    private boolean doKeyPressed(UiKey key, boolean ctrl, boolean shift) {
         if (layout == null) return false;
         if (popupNode != null) {
             LayoutBox pb = boxes.get(popupNode);
@@ -880,7 +1358,29 @@ public final class UiDocument {
         return false;
     }
 
+    /** 직전 keydown 의 기본 동작이 실행됐는지(취소됐으면 뒤따르는 글자도 넣지 않는다, 브라우저와 같다). */
+    private boolean keyDefaultRan = true;
+
+    /**
+     * 글자 입력: 스크립트에 {@code beforeinput}(inputType = insertText, data = 그 글자, 취소 가능)이 가고, 글자 넣기가 기본 동작이다.
+     * 같은 키의 keydown 이 취소됐으면 글자를 넣지 않는다.
+     */
     public boolean charTyped(char c) {
+        return input(() -> {
+            boolean[] used = {false};
+            Runnable def = () -> {
+                if (keyDefaultRan) used[0] = doCharTyped(c);
+            };
+            Map<String, Object> f = new LinkedHashMap<>();
+            f.put("data", String.valueOf(c));
+            f.put("inputType", "insertText");
+            f.put("isComposing", false);
+            boolean sent = fire("beforeinput", keyTarget(), f, true, def);
+            return used[0] || sent && defaults.size() > 0;
+        });
+    }
+
+    private boolean doCharTyped(char c) {
         LayoutBox fb = focusNode == null ? null : boxes.get(focusNode);
         boolean used = fb != null && fb.widget != null && fb.widget.charTyped(element(focusNode), c);
         if (used) applyDirty();
@@ -907,8 +1407,10 @@ public final class UiDocument {
         for (LayoutBox c : b.children) collectFocusable(c, out);
     }
 
+    public boolean mouseReleased(int x, int y, int button) { return input(() -> doMouseReleased(x, y, button)); }
+
     /** 누른 버튼 위에서 뗐을 때 {@code onClick} 액션을, 같은 요소에서 뗐을 때 CLICK 이벤트를 발생시킨다. */
-    public boolean mouseReleased(int x, int y, int button) {
+    private boolean doMouseReleased(int x, int y, int button) {
         if (layout == null) return false;
         UiNode downNode = pressNode, downButton = pressButton;
         LayoutBox widgetBox = pressWidget;
@@ -917,17 +1419,44 @@ public final class UiDocument {
         pressWidget = null;
         LayoutBox hit = hitTest(x, y);
         UiNode up = hit == null ? null : hit.node;
+        buttonsDown &= ~(1 << Math.min(button, 4));
         boolean handled = false;
         if (up != null) handled |= dispatch(UiEvent.Type.RELEASE, up, x, y, button);
-        if (downNode != null && up == downNode) handled |= dispatch(UiEvent.Type.CLICK, up, x, y, button);
-        if (downButton != null && buttonNode(hit) == downButton) fireAction(downButton);
-        if (widgetBox != null) {
-            int[] at = local(widgetBox, x, y);
-            widgetBox.widget.mouseReleased(element(widgetBox.node), at[0], at[1], button);
-            applyDirty();
-            handled = true;
+        boolean clicked = downNode != null && up == downNode;
+        if (clicked) handled |= dispatch(UiEvent.Type.CLICK, up, x, y, button);
+        boolean activates = downButton != null && buttonNode(hit) == downButton;
+        // 기본 동작(click 을 취소하면 없다): 위젯 뗌(체크박스 토글 등) + 버튼의 onClick 액션
+        Runnable def = () -> {
+            if (widgetBox != null) {
+                int[] at = local(widgetBox, x, y);
+                widgetBox.widget.mouseReleased(element(widgetBox.node), at[0], at[1], button);
+            }
+            if (activates) fireAction(downButton);
+        };
+        boolean sent = false;
+        if (up != null) sent |= fire("pointerup", up, pointerFields(up, x, y, button, buttonsDown), false, null);
+        if (clicked && button == 0) {
+            long now = clock.nowMillis();
+            boolean dbl = lastClickNode == up && now - lastClickAt < 500;
+            Map<String, Object> f = pointerFields(up, x, y, button, buttonsDown);
+            f.put("detail", dbl ? 2 : 1);
+            sent |= fire("click", up, f, true, def);
+            if (dbl) {
+                Map<String, Object> d = pointerFields(up, x, y, button, buttonsDown);
+                d.put("detail", 2);
+                sent |= fire("dblclick", up, d, false, null);
+                lastClickNode = null;
+            } else {
+                lastClickNode = up;
+                lastClickAt = now;
+            }
+        } else {
+            if (clicked && button == 2) sent |= fire("contextmenu", up, pointerFields(up, x, y, button, buttonsDown), true, null);
+            perform(def);                                        // 다른 곳에서 뗐다: 위젯 뗌은 언제나 한다
         }
-        return downButton != null || handled;
+        if (widgetBox != null) handled = true;
+        applyDirty();
+        return downButton != null || handled || sent;
     }
 
     private void fireAction(UiNode buttonNode) {
@@ -940,25 +1469,59 @@ public final class UiDocument {
     /** 요소의 값이 사용자 조작으로 바뀌었다: CHANGE 이벤트 + {@code onChange} 액션. */
     void fireChange(UiElement el) {
         dispatch(UiEvent.Type.CHANGE, el.node(), 0, 0, 0);
+        if (scriptEvents != null) {
+            fire("input", el.node(), new LinkedHashMap<>(), false, null);
+            fire("change", el.node(), new LinkedHashMap<>(), false, null);
+        }
         String action = el.attr("onChange");
         if (action == null) action = el.attr("onchange");
         if (action != null && !action.isBlank()) fireAction(el, action.trim());
     }
 
+    /** 글자 칸에서 Enter: 스크립트에 {@code submit}(취소 가능)이 가고, {@code onSubmit} 액션이 기본 동작이다. */
+    void fireSubmit(UiElement el) {
+        String action = el.attr("onSubmit");
+        if (action == null) action = el.attr("onsubmit");
+        String a = action == null || action.isBlank() ? null : action.trim();
+        fire("submit", el.node(), new LinkedHashMap<>(), true, a == null ? null : () -> fireAction(el, a));
+    }
+
+    /**
+     * 스크립트의 {@code el.click()} 기본 동작: 버튼이면 onClick 액션, 체크박스/라디오/탭 같은 위젯이면 Space 를 누른 것처럼 동작한다.
+     * 렌더 스레드에서 부를 것.
+     */
+    public void activate(UiElement el) {
+        lock.lock();
+        try {
+            UiNode n = el.node();
+            if (!root.isAncestorOf(n)) return;
+            forceLayout();                                         // 스크립트가 방금 바꾼 속성(onClick 등)을 본다
+            LayoutBox b = boxes.get(n);
+            if (b != null && b.widget != null) {
+                if (b.enabled()) b.widget.keyPressed(el, UiKey.SPACE, false, false);
+            } else if (n.tag().equals("button")) {
+                if (b == null || b.enabled()) fireAction(n);
+            }
+            applyDirty();
+        } finally {
+            lock.unlock();
+        }
+    }
+
     void fireAction(UiElement el, String action) {
         if (action.startsWith("script:")) {
             if (scriptDispatcher != null) scriptDispatcher.accept(el, action.substring(7).trim());
-            else addRuntimeWarning("스크립트가 꺼져 있습니다: '" + action + "'");
+            else addRuntimeWarning(I18n.tr("better_uiux.doc.scripts_disabled", action));
             return;
         }
         if (action.startsWith("server:")) {
             if (serverDispatcher != null) serverDispatcher.accept(el, action.substring(7).trim());
-            else addRuntimeWarning("서버 동작은 서버가 연 화면에서만 쓸 수 있습니다: '" + action + "'");
+            else addRuntimeWarning(I18n.tr("better_uiux.doc.server_action_unavailable", action));
             return;
         }
         if (UiActions.dispatch(new UiActions.Context(this, el, action))) return;
         LayoutBox box = boxes.get(el.node());
         if (actionHandler != null) actionHandler.onAction(action, box);
-        else addRuntimeWarning("등록되지 않은 액션 '" + action + "'");
+        else addRuntimeWarning(I18n.tr("better_uiux.doc.unknown_action", action));
     }
 }

@@ -1,5 +1,8 @@
 package dev.magyul.betteruiux.core.sync;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.i18n.Msg;
+
 import dev.magyul.betteruiux.core.sync.SyncMessage.Action;
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleChunk;
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleManifest;
@@ -54,7 +57,7 @@ public final class ClientSyncCore {
         void onState(Map<String, Object> values);
 
         /** 발행 결과(stage 0 = 시작 승인/거부, 1 = 저장 완료/실패). */
-        default void onPublishResult(int stage, boolean ok, String message) {}
+        default void onPublishResult(int stage, boolean ok, Msg message) {}
 
         /** 서버 기능이 꺼졌다(버전 불일치, 프로토콜 위반 등). */
         void onDisabled(String reason);
@@ -97,16 +100,16 @@ public final class ClientSyncCore {
      */
     public boolean publish(Map<String, byte[]> files) throws SyncException {
         if (!active()) return false;
-        if (publishWaiting || publishQueue != null) throw new SyncException("이미 발행 중입니다");
-        if (files.isEmpty() || files.size() > SyncLimits.MAX_PUBLISH_FILES) throw new SyncException("발행 파일 수가 올바르지 않습니다");
+        if (publishWaiting || publishQueue != null) throw new SyncException(I18n.msg("better_uiux.sync.publish.busy"));
+        if (files.isEmpty() || files.size() > SyncLimits.MAX_PUBLISH_FILES) throw new SyncException(I18n.msg("better_uiux.sync.publish.bad_file_count"));
         BundleManifest m = Bundle.manifestOf(files);
         long total = 0;
         for (var f : m.files()) total += f.size();
-        if (total > SyncLimits.MAX_PUBLISH_BYTES) throw new SyncException("발행 크기가 너무 큽니다(최대 " + SyncLimits.MAX_PUBLISH_BYTES / 1024 + "KB)");
+        if (total > SyncLimits.MAX_PUBLISH_BYTES) throw new SyncException(I18n.msg("better_uiux.sync.publish.too_large", SyncLimits.MAX_PUBLISH_BYTES / 1024));
         SyncMessage.PublishBegin begin = new SyncMessage.PublishBegin(m);
         // 파일 목록은 패킷 하나로 보낸다: 경로가 아주 길거나 많으면 클라이언트→서버 패킷 상한을 넘는다(넘으면 보내지 않는다)
         if (SyncCodec.encode(begin).length > SyncLimits.MAX_C2S) {
-            throw new SyncException("파일 목록이 너무 깁니다(경로를 줄이거나 파일 수를 줄여 주세요)");
+            throw new SyncException(I18n.msg("better_uiux.sync.publish.list_too_long"));
         }
         java.util.ArrayDeque<BundleChunk> q = new java.util.ArrayDeque<>();
         for (var f : m.files()) q.addAll(Bundle.chunks(f.path(), files.get(f.path())));

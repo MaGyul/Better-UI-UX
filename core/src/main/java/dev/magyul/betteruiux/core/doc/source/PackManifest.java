@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.doc.source;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.script.Json;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,14 +28,14 @@ public record PackManifest(String name, String version, String description, Stri
 
     /** @throws IllegalArgumentException JSON 이 아니거나 {@code format} 이 맞지 않을 때(이 팩은 불러오지 않는다) */
     public static PackManifest parse(String json) {
-        if (!(Json.parse(json) instanceof Map<?, ?> m)) throw new IllegalArgumentException("manifest.json 은 객체여야 합니다");
+        if (!(Json.parse(json) instanceof Map<?, ?> m)) throw new IllegalArgumentException(I18n.tr("better_uiux.pack.manifest_not_object"));
         if (!(m.get("format") instanceof Double f) || f != FORMAT) {
-            throw new IllegalArgumentException("지원하지 않는 format: " + m.get("format") + " (지원: " + FORMAT + ")");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.pack.manifest_unsupported_format", m.get("format"), FORMAT));
         }
         List<String> warnings = new ArrayList<>();
         String entry = PackSource.normalize("", str(m, "entry", DEFAULT_ENTRY, warnings));
         if (entry == null) {
-            warnings.add("entry 경로가 올바르지 않아 " + DEFAULT_ENTRY + " 를 씁니다");
+            warnings.add(I18n.tr("better_uiux.pack.manifest_bad_entry", DEFAULT_ENTRY));
             entry = DEFAULT_ENTRY;
         } else if (!entry.endsWith(".uiml")) {
             entry += ".uiml";
@@ -42,7 +43,7 @@ public record PackManifest(String name, String version, String description, Stri
         List<String> deps = new ArrayList<>();
         for (String d : list(m, "dependencies", warnings)) {
             UiRef r = UiRef.parse(d);
-            if (r == null || !r.path().isEmpty()) warnings.add("dependencies: '" + d + "' 는 <ns>:<팩> 형식이 아닙니다");
+            if (r == null || !r.path().isEmpty()) warnings.add(I18n.tr("better_uiux.pack.manifest_bad_dependency", d));
             else deps.add(r.packId());
         }
         return new PackManifest(str(m, "name", "", warnings), str(m, "version", "", warnings), str(m, "description", "", warnings), entry,
@@ -53,7 +54,7 @@ public record PackManifest(String name, String version, String description, Stri
         Object v = m.get(key);
         if (v == null) return def;
         if (v instanceof String s) return s;
-        warnings.add(key + ": 문자열이어야 합니다");
+        warnings.add(I18n.tr("better_uiux.pack.manifest_not_string", key));
         return def;
     }
 
@@ -61,17 +62,17 @@ public record PackManifest(String name, String version, String description, Stri
         Object v = m.get(key);
         if (v == null) return List.of();
         if (!(v instanceof List<?> l)) {
-            warnings.add(key + ": 배열이어야 합니다");
+            warnings.add(I18n.tr("better_uiux.pack.manifest_not_array", key));
             return List.of();
         }
         List<String> out = new ArrayList<>();
         for (Object o : l) {
             if (out.size() >= MAX_LIST) {
-                warnings.add(key + ": 항목이 너무 많습니다(최대 " + MAX_LIST + ")");
+                warnings.add(I18n.tr("better_uiux.pack.manifest_too_many", key, MAX_LIST));
                 break;
             }
             if (o instanceof String s && !s.isBlank()) out.add(s.trim());
-            else warnings.add(key + ": 문자열이 아닌 항목을 건너뜁니다");
+            else warnings.add(I18n.tr("better_uiux.pack.manifest_non_string_item", key));
         }
         return out;
     }
@@ -80,7 +81,7 @@ public record PackManifest(String name, String version, String description, Stri
         List<String> out = new ArrayList<>();
         for (String s : list(m, key, warnings)) {
             String p = PackSource.normalize("", s);
-            if (p == null) warnings.add(key + ": '" + s + "' 는 올바른 경로가 아닙니다");
+            if (p == null) warnings.add(I18n.tr("better_uiux.pack.manifest_bad_path", key, s));
             else out.add(ext.isEmpty() || p.endsWith(ext) ? p : p + ext);
         }
         return List.copyOf(out);

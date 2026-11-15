@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.style;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import java.util.ArrayList;
@@ -118,7 +119,7 @@ public final class Selector {
 
     private static Selector parse(String text, boolean nested) {
         String src = text.trim();
-        if (src.isEmpty()) throw new IllegalArgumentException("빈 선택자");
+        if (src.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.empty"));
         List<Step> steps = new ArrayList<>();
         Combinator comb = Combinator.DESCENDANT;
         boolean pendingExplicit = false;
@@ -128,8 +129,8 @@ public final class Selector {
             if (Character.isWhitespace(c)) {
                 i++;
             } else if (c == '>' || c == '+' || c == '~') {
-                if (steps.isEmpty()) throw new IllegalArgumentException("'" + c + "' 앞에 선택자가 없습니다: " + src);
-                if (pendingExplicit) throw new IllegalArgumentException("결합자가 연속됩니다: " + src);
+                if (steps.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.no_selector_before", c, src));
+                if (pendingExplicit) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.consecutive_combinators", src));
                 comb = c == '>' ? Combinator.CHILD : c == '+' ? Combinator.ADJACENT : Combinator.SIBLING;
                 pendingExplicit = true;
                 i++;
@@ -157,15 +158,15 @@ public final class Selector {
                 i = end;
             }
         }
-        if (steps.isEmpty() || pendingExplicit) throw new IllegalArgumentException("불완전한 선택자: " + src);
+        if (steps.isEmpty() || pendingExplicit) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.incomplete", src));
 
         for (int k = 0; k < steps.size() - 1; k++) {
             if (steps.get(k).compound().element() != null) {
-                throw new IllegalArgumentException("가상 요소는 선택자의 마지막에만 쓸 수 있습니다: " + src);
+                throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.pseudo_element_not_last", src));
             }
         }
         if (nested && steps.get(steps.size() - 1).compound().element() != null) {
-            throw new IllegalArgumentException("가상 요소는 :not()/:is() 안에서 쓸 수 없습니다: " + src);
+            throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.pseudo_element_in_not", src));
         }
         return new Selector(steps, src);
     }
@@ -194,7 +195,7 @@ public final class Selector {
                 int e = i + 1;
                 while (e < n && nameChar(s.charAt(e))) e++;
                 String name = s.substring(i + 1, e);
-                if (name.isEmpty()) throw new IllegalArgumentException("잘못된 선택자: " + whole);
+                if (name.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.invalid", whole));
                 if (c == '#') id = name;
                 else classes.add(name);
                 i = e;
@@ -210,31 +211,31 @@ public final class Selector {
                     continue;
                 }
                 if (doubleColon) {
-                    throw new IllegalArgumentException("지원하지 않는 가상 요소 '" + s.substring(i) + "' (" + whole + ")");
+                    throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.unsupported_pseudo_element", s.substring(i), whole));
                 }
                 e = i + 1;
                 while (e < n && nameChar(s.charAt(e))) e++;
                 String name = s.substring(i + 1, e).toLowerCase();
-                if (name.isEmpty()) throw new IllegalArgumentException("잘못된 선택자: " + whole);
+                if (name.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.invalid", whole));
                 if (e < n && s.charAt(e) == '(') {
                     int close = closingParen(s, e);
-                    if (close < 0) throw new IllegalArgumentException("')' 가 없습니다: " + whole);
+                    if (close < 0) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.missing_paren", whole));
                     pseudos.add(parseFunctional(name, s.substring(e + 1, close), whole));
                     i = close + 1;
                 } else {
                     if (!DYNAMIC.contains(name) && !STATIC.contains(name)) {
-                        throw new IllegalArgumentException("지원하지 않는 의사 클래스 ':" + name + "' (" + whole + ")");
+                        throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.unsupported_pseudo_class", name, whole));
                     }
                     pseudos.add(new Pseudo(name, 0, 0, List.of()));
                     i = e;
                 }
             } else if (c == '[') {
                 int e = s.indexOf(']', i);
-                if (e < 0) throw new IllegalArgumentException("']' 가 없습니다: " + whole);
+                if (e < 0) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.missing_bracket", whole));
                 attrs.add(parseAttr(s.substring(i + 1, e).trim(), whole));
                 i = e + 1;
             } else {
-                throw new IllegalArgumentException("잘못된 선택자: " + whole);
+                throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.invalid", whole));
             }
         }
         return new Compound(tag, id, classes, attrs, pseudos, element);
@@ -260,7 +261,7 @@ public final class Selector {
                 else if (t.startsWith("+")) comb = 2;
                 else if (t.startsWith("~")) comb = 3;
                 if (comb != 0) t = t.substring(1).trim();
-                if (t.isEmpty() || i >= 15) throw new IllegalArgumentException("잘못된 :has() 인자 (" + whole + ")");
+                if (t.isEmpty() || i >= 15) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.bad_has", whole));
                 list.add(parse(t, true));
                 packed |= comb << (2 * i++);
             }
@@ -284,7 +285,7 @@ public final class Selector {
             int[] ab = parseNth(formula.trim().toLowerCase().replaceAll("\\s+", ""), whole);
             return new Pseudo(name, ab[0], ab[1], of);
         }
-        throw new IllegalArgumentException("지원하지 않는 의사 클래스 ':" + name + "()' (" + whole + ")");
+        throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.unsupported_pseudo_function", name, whole));
     }
 
     private static final java.util.regex.Pattern OF = java.util.regex.Pattern.compile("\\s+of\\s+", java.util.regex.Pattern.CASE_INSENSITIVE);
@@ -302,7 +303,7 @@ public final class Selector {
             int b = bs.isEmpty() ? 0 : Integer.parseInt(bs.startsWith("+") ? bs.substring(1) : bs);
             return new int[] {a, b};
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("잘못된 an+b 식 '" + t + "' (" + whole + ")");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.bad_nth", t, whole));
         }
     }
 
@@ -322,7 +323,7 @@ public final class Selector {
                 return new AttrSel(body.substring(0, k).trim(), op, v, ci);
             }
         }
-        if (body.isEmpty()) throw new IllegalArgumentException("빈 속성 선택자: " + whole);
+        if (body.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.empty_attribute", whole));
         return new AttrSel(body, "", "", false);
     }
 

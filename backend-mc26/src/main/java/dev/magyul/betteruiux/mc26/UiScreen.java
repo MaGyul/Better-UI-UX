@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.core.doc.ErrorOverlay;
@@ -181,11 +182,11 @@ public final class UiScreen extends Screen {
             error = null;
             LOG.info("[better-uiux] reloaded '{}'", id);
         } catch (NoSuchFileException e) {
-            error = loc.path() + " 파일을 찾을 수 없습니다";
+            error = I18n.tr("better_uiux.ui.file_missing", loc.path());
         } catch (UiParseException e) {
-            error = "XML 오류 (줄 " + e.line() + "): " + e.getMessage();
+            error = I18n.tr("better_uiux.ui.xml_error", e.line(), e.getMessage());
         } catch (IOException e) {
-            error = "읽기 실패: " + e.getMessage();
+            error = I18n.tr("better_uiux.ui.read_failed", e.getMessage());
         }
         if (error != null) LOG.warn("[better-uiux] reload failed ('{}' 유지): {}", id, error);
     }
@@ -198,7 +199,7 @@ public final class UiScreen extends Screen {
             return;
         }
         if (!options.editorEnabled()) {
-            UiOpener.say(this.minecraft, "에디터가 꺼져 있습니다 (config/better-uiux/config.toml 의 [editor] enabled = true)");
+            UiOpener.say(this.minecraft, I18n.tr("better_uiux.host.editor.disabled", "config/better-uiux/config.toml", "[editor] enabled = true"));
             return;
         }
         try {
@@ -206,11 +207,11 @@ public final class UiScreen extends Screen {
             error = null;
             LOG.info("[better-uiux] editor on ('{}')", id);
         } catch (NoSuchFileException e) {
-            UiOpener.say(this.minecraft, "에디터: " + id + ".uiml 을 찾을 수 없습니다");
+            UiOpener.say(this.minecraft, I18n.tr("better_uiux.host.editor.open_missing", id));
         } catch (UiParseException e) {
-            error = "에디터: XML 오류 (줄 " + e.line() + "): " + e.getMessage();
+            error = I18n.tr("better_uiux.host.editor.open_xml_error", e.line(), e.getMessage());
         } catch (IOException e) {
-            UiOpener.say(this.minecraft, "에디터: 읽기 실패: " + e.getMessage());
+            UiOpener.say(this.minecraft, I18n.tr("better_uiux.host.editor.open_read_failed", e.getMessage()));
         }
     }
 
@@ -344,8 +345,14 @@ public final class UiScreen extends Screen {
             if (DEBUG) LOG.info("[better-uiux] editor key={} -> {} used={} editing={}", event.key(), mapped, used, editor.isEditingField());
             return true;   // 편집 중에는 게임 단축키(Esc 로 닫기 등)를 막는다. 나가려면 F8.
         }
-        if (doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown())) return true;
+        if (doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
         return super.keyPressed(event);
+    }
+
+    @Override
+    public boolean keyReleased(KeyEvent event) {
+        if (editor == null && doc.keyReleased(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
+        return super.keyReleased(event);
     }
 
     @Override
@@ -368,6 +375,7 @@ public final class UiScreen extends Screen {
                     uiButton(event), editor.selectedIndex(), editor.isEditingField(), editor.status());
             return used;
         }
+        doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);   // 포인터 이벤트의 shiftKey 등
         boolean used = doc.mousePressed((int) event.x(), (int) event.y(), uiButton(event));
         if (DEBUG) LOG.info("[better-uiux] press ({}, {}) mc-button={} -> consumed={}", event.x(), event.y(), event.button(), used);
         return used || super.mouseClicked(event, doubleClick);

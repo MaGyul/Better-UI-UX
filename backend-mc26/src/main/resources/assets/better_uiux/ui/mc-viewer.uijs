@@ -35,7 +35,7 @@ function onInit() {
   });
 
   world.on('blockhover', function (e) {
-    ui.setText('#info', e.block ? e.id + '  (' + e.x + ', ' + e.y + ', ' + e.z + ') ' + e.face : '블록 위에 마우스를 올려 보세요');
+    (document.querySelector('#info').textContent = e.block ? e.id + '  (' + e.x + ', ' + e.y + ', ' + e.z + ') ' + e.face : i18n.t('better_uiux.demo.mcviewer.hover_hint'));
   });
 
   world.on('blockclick', function (e) {
@@ -48,10 +48,10 @@ function onInit() {
         world.setBlock(e.x, e.y, e.z, 'air');
       }
     } catch (err) {
-      ui.setText('#info', String(err.message));          // 월드 밖 같은 오류는 JS 예외로 온다
+      (document.querySelector('#info').textContent = String(err.message));          // 월드 밖 같은 오류는 JS 예외로 온다
     }
   });
 
   // 엔티티에도 직접 건다(엔티티 → 월드 → mcv 순서로 전달된다).
-  pig.on('click', function () { ui.setText('#info', '꿀꿀!'); });
+  pig.on('click', function () { (document.querySelector('#info').textContent = i18n.t('better_uiux.demo.mcviewer.oink')); });
 }

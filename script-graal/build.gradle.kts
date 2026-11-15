@@ -8,7 +8,7 @@ java {
     toolchain { languageVersion = JavaLanguageVersion.of(25) }
 }
 
-val graalVersion = "25.0.5"
+val graalVersion = "25.5.5.0.3"
 
 dependencies {
     api(project(":core"))
@@ -19,7 +19,11 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-tasks.test { useJUnitPlatform() }
+tasks.test {
+    useJUnitPlatform()
+    // 문구를 단정하는 테스트는 한국어 기준이다(core 와 같다).
+    systemProperty("betteruiux.lang", (project.findProperty("lang") ?: "ko_kr").toString())
+}
 
 // ---- 배포용 묶음 ----
 // 선택 모듈을 "모드 jar 하나"로 묶는다: GraalJS 의존성 jar 들의 내용 + 우리 클래스 + 모드 메타데이터(Fabric/NeoForge 둘 다).

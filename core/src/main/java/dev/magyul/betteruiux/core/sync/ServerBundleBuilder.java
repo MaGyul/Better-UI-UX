@@ -1,5 +1,8 @@
 package dev.magyul.betteruiux.core.sync;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.i18n.Msg;
+
 import dev.magyul.betteruiux.core.doc.source.PackManifest;
 import dev.magyul.betteruiux.core.doc.source.UiPack;
 import dev.magyul.betteruiux.core.doc.source.UiPacks;
@@ -170,22 +173,22 @@ public final class ServerBundleBuilder {
      * @param current 지금 번들의 파일들
      * @return 거절 사유(받아도 되면 null)
      */
-    public static String checkPublish(Map<String, byte[]> current, BundleManifest incoming) {
+    public static Msg checkPublish(Map<String, byte[]> current, BundleManifest incoming) {
         long total = 0;
         int count = current.size();
         for (byte[] b : current.values()) total += b.length;
         for (FileEntry f : incoming.files()) {
             if (f.path().equals(Bundle.SHARED_PACKS) || f.path().startsWith(Bundle.SHARED_PACKS + "/")) {
-                return Bundle.SHARED_PACKS + " 폴더에는 발행할 수 없습니다";
+                return I18n.msg("better_uiux.sync.publish.reserved_folder", Bundle.SHARED_PACKS);
             }
             byte[] old = current.get(f.path());
             if (old == null) count++;
             else total -= old.length;
             total += f.size();
         }
-        if (count > SyncLimits.MAX_FILES) return "발행하면 서버 번들의 파일 수 상한(" + SyncLimits.MAX_FILES + "개)을 넘습니다";
+        if (count > SyncLimits.MAX_FILES) return I18n.msg("better_uiux.sync.publish.over_file_limit", SyncLimits.MAX_FILES);
         if (total > SyncLimits.MAX_BUNDLE_BYTES) {
-            return "발행하면 서버 번들의 크기 상한(" + SyncLimits.MAX_BUNDLE_BYTES / (1024 * 1024) + "MB)을 넘습니다";
+            return I18n.msg("better_uiux.sync.publish.over_size_limit", SyncLimits.MAX_BUNDLE_BYTES / (1024 * 1024));
         }
         return null;
     }

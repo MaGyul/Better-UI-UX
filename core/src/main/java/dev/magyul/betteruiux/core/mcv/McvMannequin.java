@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.mcv;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,17 +32,17 @@ final class McvMannequin {
     private McvMannequin() { }
 
     static Object call(McvWorld w, McvEntity e, String op, List<?> a) {
-        if (!TYPE.equals(e.type())) throw new IllegalArgumentException("마네킹(mannequin) 엔티티에서만 쓸 수 있습니다: " + e.type());
+        if (!TYPE.equals(e.type())) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.mannequin_only", e.type()));
         Map<String, Object> s = e.mannequinState();
         switch (op) {
             case "setSkin" -> {                                         // 플레이어 이름의 스킨(클라이언트가 내려받는다: 오프라인이면 기본 스킨)
                 String name = text(a, 0);
-                if (!PLAYER_NAME.matcher(name).matches()) throw new IllegalArgumentException("플레이어 이름이 올바르지 않습니다: " + name);
+                if (!PLAYER_NAME.matcher(name).matches()) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_player_name", name));
                 e.queueNbt("{profile:{name:\"" + name + "\"}}");
                 s.put("skin", name);
             }
             case "setPose" -> {
-                String pose = oneOf(text(a, 0), POSES, "자세");
+                String pose = oneOf(text(a, 0), POSES, "better_uiux.mcv.pose_one_of");
                 e.queueNbt("{pose:\"" + pose + "\"}");
                 s.put("pose", pose);
             }
@@ -53,7 +54,7 @@ final class McvMannequin {
             case "setHiddenLayers" -> {
                 List<String> layers = new ArrayList<>();
                 if (!a.isEmpty() && a.get(0) instanceof List<?> list) {
-                    for (Object o : list) layers.add(oneOf(String.valueOf(o), LAYERS, "옷 겹"));
+                    for (Object o : list) layers.add(oneOf(String.valueOf(o), LAYERS, "better_uiux.mcv.layer_one_of"));
                 }
                 StringBuilder sb = new StringBuilder("{hidden_layers:[");
                 for (int i = 0; i < layers.size(); i++) sb.append(i == 0 ? "" : ",").append('"').append(layers.get(i)).append('"');
@@ -67,20 +68,20 @@ final class McvMannequin {
                     s.remove("description");
                 } else {
                     String t = String.valueOf(v);
-                    if (t.length() > 128) throw new IllegalArgumentException("설명이 너무 깁니다(128자)");
+                    if (t.length() > 128) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.description_too_long"));
                     e.queueNbt("{hide_description:0b,description:\"" + t.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}");
                     s.put("description", t);
                 }
             }
             case "setEquipment" -> {
-                String slot = oneOf(text(a, 0), SLOTS, "장비 칸");
+                String slot = oneOf(text(a, 0), SLOTS, "better_uiux.mcv.slot_one_of");
                 Object v = a.size() > 1 ? a.get(1) : null;
                 if (v == null) {
                     s.put("equip." + slot, "");
                 } else {
                     String id = String.valueOf(v).trim();
                     if (!id.contains(":")) id = "minecraft:" + id;
-                    if (id.length() > 128 || !ITEM.matcher(id).matches()) throw new IllegalArgumentException("아이템 id 가 올바르지 않습니다: " + v);
+                    if (id.length() > 128 || !ITEM.matcher(id).matches()) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_item_id", v));
                     s.put("equip." + slot, id);
                 }
                 s.remove("equipGlint." + slot);
@@ -104,7 +105,7 @@ final class McvMannequin {
                 String hand = hand(a, 0);
                 Object v = a.size() > 1 ? a.get(1) : null;
                 if (v == null) s.remove("arm." + hand);
-                else s.put("arm." + hand, oneOf(String.valueOf(v), ARM_POSES, "팔 자세"));
+                else s.put("arm." + hand, oneOf(String.valueOf(v), ARM_POSES, "better_uiux.mcv.arm_pose_one_of"));
             }
             case "setSitting" -> flag(s, "sitting", a);
             case "setCrouching" -> flag(s, "crouching", a);
@@ -144,19 +145,20 @@ final class McvMannequin {
             case "get" -> {
                 return new LinkedHashMap<>(new java.util.TreeMap<>(s));
             }
-            default -> throw new IllegalArgumentException("알 수 없는 마네킹 연산: " + op);
+            default -> throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.unknown_mannequin_op", op));
         }
         return null;
     }
 
     private static String text(List<?> a, int i) {
-        if (a.size() <= i || !(a.get(i) instanceof String s)) throw new IllegalArgumentException("글자 인자가 필요합니다");
+        if (a.size() <= i || !(a.get(i) instanceof String s)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.string_argument_required"));
         return s.trim();
     }
 
-    private static String oneOf(String v, Set<String> allowed, String what) {
+    /** {@code key}: 고를 수 있는 값들(%1$s)과 받은 값(%2$s)을 끼우는 문장 키. */
+    private static String oneOf(String v, Set<String> allowed, String key) {
         String k = v.trim().toLowerCase(java.util.Locale.ROOT);
-        if (!allowed.contains(k)) throw new IllegalArgumentException(what + "은(는) " + new java.util.TreeSet<>(allowed) + " 중 하나입니다: " + v);
+        if (!allowed.contains(k)) throw new IllegalArgumentException(I18n.tr(key, new java.util.TreeSet<>(allowed), v));
         return k;
     }
 
@@ -166,16 +168,16 @@ final class McvMannequin {
 
     private static String limb(String v) {
         String part = LIMBS.get(v.trim().toLowerCase(java.util.Locale.ROOT));
-        if (part == null) throw new IllegalArgumentException("부위는 head, body, rightArm, leftArm, rightLeg, leftLeg 중 하나입니다: " + v);
+        if (part == null) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.limb_one_of", v));
         return part;
     }
 
-    private static String hand(List<?> a, int i) { return oneOf(text(a, i), Set.of("left", "right"), "손"); }
+    private static String hand(List<?> a, int i) { return oneOf(text(a, i), Set.of("left", "right"), "better_uiux.mcv.hand_one_of"); }
 
-    private static String swingHand(Object v) { return oneOf(String.valueOf(v), Set.of("main", "off"), "휘두르는 손"); }
+    private static String swingHand(Object v) { return oneOf(String.valueOf(v), Set.of("main", "off"), "better_uiux.mcv.swing_hand_one_of"); }
 
     private static double range(Object v, double min, double max) {
-        if (!(v instanceof Number n) || Double.isNaN(n.doubleValue())) throw new IllegalArgumentException("숫자가 필요합니다");
+        if (!(v instanceof Number n) || Double.isNaN(n.doubleValue())) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.number_required"));
         return Math.max(min, Math.min(max, n.doubleValue()));
     }
 

@@ -3,6 +3,7 @@ package dev.magyul.betteruiux.core.doc;
 import dev.magyul.betteruiux.api.Cursor;
 import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.api.UiGfx;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.layout.TextStyle;
 import java.util.ArrayList;
@@ -427,8 +428,7 @@ public final class BuiltinWidgets {
             switch (key) {
                 case ENTER -> {
                     commit();
-                    String action = el.attr("onSubmit");
-                    if (action != null && !action.isBlank()) doc.fireAction(el, action.trim());
+                    doc.fireSubmit(el);
                     return true;
                 }
                 case BACKSPACE -> edited = model.backspace(ctrl);
@@ -659,7 +659,7 @@ public final class BuiltinWidgets {
         private String title(UiElement tab, int i) {
             String t = tab.attr("title");
             if (t == null) t = tab.id();
-            return t == null ? "Tab " + (i + 1) : doc.interpolate(t);
+            return t == null ? I18n.tr("better_uiux.doc.tab_default", i + 1) : doc.interpolate(t);
         }
 
         private int[] slot(int i) {
@@ -718,17 +718,39 @@ public final class BuiltinWidgets {
 
         Select(UiElement el, UiDocument doc, TextMetrics tm) { super(el, doc, tm); }
 
-        private List<String> options() {
+        /** 보여 줄 문구들({@code options}). {@code {t:키}} 로 번역할 수 있다. */
+        private List<String> options() { return list("options"); }
+
+        /**
+         * 문구마다의 값({@code values}): {@code value} 속성에는 이 값이 들어간다. 문구를 번역해도 값(스크립트/서버가 읽는 것)은 그대로다.
+         * {@code values} 가 없거나 개수가 다르면 문구가 곧 값이다.
+         */
+        private List<String> values() {
+            List<String> labels = options();
+            if (el.attr("values") == null) return labels;
+            List<String> v = list("values");
+            return v.size() == labels.size() ? v : labels;
+        }
+
+        private List<String> list(String name) {
             List<String> r = new ArrayList<>();
-            for (String s : attr("options", "").split(",")) if (!s.isBlank()) r.add(s.trim());
+            for (String s : attr(name, "").split(",")) if (!s.isBlank()) r.add(s.trim());
             return r;
+        }
+
+        /** 지금 값에 해당하는 문구(값 목록에 없으면 값 그대로). */
+        private String display() {
+            String v = attr("value", "");
+            int i = values().indexOf(v);
+            List<String> labels = options();
+            return i >= 0 && i < labels.size() ? labels.get(i) : v;
         }
 
         private int rowH() { return styledLine() + 4; }
 
         @Override
         public int intrinsicWidth() {
-            int w = styledWidth(attr("value", ""));
+            int w = styledWidth(display());
             for (String o : options()) w = Math.max(w, styledWidth(o));
             return w + 22;
         }
@@ -744,7 +766,7 @@ public final class BuiltinWidgets {
             boolean en = enabled();
             g.fillRect(x, y, w, h, !en ? C_DIM : f.hovered() || open ? C_BORDER_HOT : style("border-color", C_BORDER));
             g.fillRect(x + 1, y + 1, w - 2, h - 2, style("background", 0xFF202230));
-            String v = attr("value", "");
+            String v = display();
             drawStyled(g, v.isEmpty() ? attr("placeholder", "") : v, x + 5, y + (h - styledLine()) / 2 + 1, v.isEmpty() || !en ? C_DIM : style("color", C_TEXT), false);
             g.drawText(open ? "^" : "v", x + w - 10, y + (h - tm.lineHeight()) / 2 + 1, C_DIM, false);
             if (focused()) outline(g, x - 1, y - 1, w + 2, h + 2, C_FOCUS);
@@ -764,7 +786,7 @@ public final class BuiltinWidgets {
         public void paintPopup(UiGfx g, Frame f) {
             if (!open) return;
             int[] r = popupRect();
-            List<String> opts = options();
+            List<String> opts = options(), vals = values();
             g.fillRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, C_BORDER_HOT);
             g.fillRect(r[0], r[1], r[2], r[3], 0xFF161820);
             hoverRow = -1;
@@ -773,7 +795,7 @@ public final class BuiltinWidgets {
                 boolean hot = f.mouseX() >= r[0] && f.mouseX() < r[0] + r[2] && f.mouseY() >= ry && f.mouseY() < ry + rowH();
                 if (hot) hoverRow = i;
                 if (hot || i == keyRow) g.fillRect(r[0], ry, r[2], rowH(), 0xFF3A4A80);
-                else if (opts.get(i).equals(attr("value", ""))) g.fillRect(r[0], ry, r[2], rowH(), 0xFF262A40);
+                else if (vals.get(i).equals(attr("value", ""))) g.fillRect(r[0], ry, r[2], rowH(), 0xFF262A40);
                 drawStyled(g, opts.get(i), r[0] + 5, ry + 2 + (rowH() - 4 - styledLine()) / 2 + 1, C_TEXT, false);
             }
         }
@@ -783,7 +805,7 @@ public final class BuiltinWidgets {
             int[] r = popupRect();
             if (x < r[0] || x >= r[0] + r[2] || y < r[1] || y >= r[1] + r[3]) return false;
             int row = (y - r[1] - 1) / rowH();
-            List<String> opts = options();
+            List<String> opts = values();
             if (row >= 0 && row < opts.size()) choose(opts.get(row));
             return true;
         }
@@ -792,7 +814,7 @@ public final class BuiltinWidgets {
 
         @Override
         public boolean popupKey(UiElement e, UiKey key) {
-            List<String> opts = options();
+            List<String> opts = values();
             if (opts.isEmpty()) {
                 open = false;
                 return true;
@@ -829,7 +851,7 @@ public final class BuiltinWidgets {
 
         @Override
         public boolean keyPressed(UiElement e, UiKey key, boolean ctrl, boolean shift) {
-            List<String> opts = options();
+            List<String> opts = values();
             if (opts.isEmpty()) return false;
             int cur = opts.indexOf(attr("value", ""));
             switch (key) {
