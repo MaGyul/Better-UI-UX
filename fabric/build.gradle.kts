@@ -19,6 +19,10 @@ dependencies {
     implementation(project(":core"))
     include(project(":core"))
     include("org.jcodec:jcodec:0.2.5")          // 영상(mp4/H.264) 해독 라이브러리(순수 Java)
+    // FFmpeg 의 Java 바인딩(네이티브는 넣지 않는다: 실행 중에 내려받는다, core 의 media/NativeFfmpeg). 버전은 core 와 같게.
+    include("org.bytedeco:javacpp:1.5.14")
+    include("org.bytedeco:ffmpeg:8.1.2-1.5.14") { isTransitive = false }
+    include("org.bytedeco:javacv:1.5.14") { isTransitive = false }
     // 개발 실행에서만 스크립트 런타임(GraalJS)을 함께 띄운다. 배포 jar 에는 넣지 않는다(선택 모듈).
 }
 

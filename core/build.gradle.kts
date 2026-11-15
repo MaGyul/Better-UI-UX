@@ -12,6 +12,11 @@ dependencies {
     api(project(":api"))
     // 영상(H.264/mp4) 해독: 순수 Java(JCodec), 네이티브 없음.
     implementation("org.jcodec:jcodec:0.2.5")
+    // 여러 형식의 영상/소리 해독: FFmpeg(bytedeco). 여기에는 Java 바인딩만 넣고, 네이티브는 실행 중에 내려받는다(media/NativeFfmpeg).
+    // 버전을 바꾸면 media/FfmpegNatives 의 고정 표(크기/sha256)도 같이 바꾼다.
+    implementation("org.bytedeco:javacpp:1.5.14")
+    implementation("org.bytedeco:ffmpeg:8.1.2-1.5.14") { isTransitive = false }
+    implementation("org.bytedeco:javacv:1.5.14") { isTransitive = false }   // FFmpegFrameGrabber 만 쓴다(opencv 등 전이 의존성은 받지 않는다)
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -23,4 +28,8 @@ tasks.test {
     systemProperty("golden.update", (project.findProperty("golden.update") ?: "false").toString())
     // 문구를 단정하는 테스트와 골든은 한국어 기준이다. 다른 언어로 돌려 보려면: ./gradlew :core:test -Plang=en_us
     systemProperty("betteruiux.lang", (project.findProperty("lang") ?: "ko_kr").toString())
+    // 실제 FFmpeg 네이티브 확인(NativeFfmpegRealTest): -PffmpegJars=<받아 둔 bytedeco 플랫폼 jar 폴더> [-PffmpegMedia=<파일,...>]
+    systemProperty("betteruiux.ffmpeg.jars", (project.findProperty("ffmpegJars") ?: "").toString())
+    systemProperty("betteruiux.ffmpeg.media", (project.findProperty("ffmpegMedia") ?: "").toString())
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
