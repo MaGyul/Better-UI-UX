@@ -840,6 +840,36 @@ public final class UiDocument {
                 layout.style.color("block-tint", ScreenBackground.DEFAULT_BLOCK_TINT));
     }
 
+    /**
+     * {@code use} 에 {@code vanilla} 가 있을 때: 그 앞의 레이어, {@code vanilla}(원래 화면의 배경을 그리는 백엔드 콜백), 뒤의 레이어 순서로 그린다.
+     * 콜백은 문서 잠금 밖에서 부른다(게임 코드를 잠금 안에서 돌리지 않게).
+     */
+    public void paintBackground(UiGfx gfx, Runnable vanilla) {
+        int at;
+        int[] style = new int[2];
+        lock.lock();
+        try {
+            if (layout == null) return;
+            at = background.vanillaAt();
+            if (at < 0) {
+                doPaintBackground(gfx);
+                return;
+            }
+            style[0] = layout.style.integer("block-size", ScreenBackground.DEFAULT_BLOCK_SIZE);
+            style[1] = layout.style.color("block-tint", ScreenBackground.DEFAULT_BLOCK_TINT);
+            background.paint(gfx, viewW, viewH, style[0], style[1], 0, at);
+        } finally {
+            lock.unlock();
+        }
+        vanilla.run();
+        lock.lock();
+        try {
+            if (layout != null) background.paint(gfx, viewW, viewH, style[0], style[1], at, Integer.MAX_VALUE);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public void paint(UiGfx gfx, int mouseX, int mouseY) { paint(gfx, mouseX, mouseY, 0, 0, viewW, viewH); }
 
     public void paint(UiGfx gfx, int mouseX, int mouseY, int visX, int visY, int visW, int visH) {

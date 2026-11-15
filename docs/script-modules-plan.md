@@ -13,7 +13,7 @@
 | M3 | worlds/servers, 리치 텍스트 → 월드 선택·멀티플레이 | **완료** (2026-11-15) |
 | M4 | 컨테이너 브리지, `<item-slot>`, item/inventory/player → 인벤토리·상자·화로 | **완료** (2026-11-15) |
 | M5 | HUD 레이어 숨김과 HUD 스크립트, hud/chat/advancements → HUD·채팅·발전과제 | **완료** (2026-11-15) |
-| M6 | 바닐라 화면 1대1 재현(예시 팩을 픽셀·동작 단위로 바닐라와 같게, 나란히 비교하는 게임테스트) | 대기 |
+| M6 | 바닐라 화면 1대1 재현(예시 팩을 픽셀·동작 단위로 바닐라와 같게, 나란히 비교하는 게임테스트) | 진행 중: 비교 기반 + 타이틀·일시정지 완료. 남은 것: 옵션류 → 월드/서버 → 컨테이너 → 채팅/HUD/발전과제 |
 
 M1~M5 의 예시 화면(`better_uiux:vanilla`)은 API 와 구조를 검증하는 **근사 재현**이다. 바닐라와 똑같이 만드는 것은 M6 에서 마지막에 한다(2026-11-15 결정).
 
@@ -24,6 +24,11 @@ M1~M5 의 예시 화면(`better_uiux:vanilla`)은 API 와 구조를 검증하는
 - 단계를 마치면 `docs/script-modules.md`(사용자 가이드)에도 반영한다.
 
 ### 변경 기록
+- **M6 / 방식**(2026-11-15 결정): 요소를 원래(그림자) 화면의 바닐라 위젯에 묶는다(`vanilla="..."`, `screen/VanillaBinding`). 자리·크기·활성·툴팁·글자는 위젯을 따르고
+  입력은 위젯이 바닐라 그대로 처리한다. 화면 묶음마다 커밋하고, 게임테스트가 묶인 요소의 사각형 = 바닐라 위젯 사각형을 확인하며 바닐라/대체 스크린샷을 나란히 남긴다.
+  - 덤: `ShadowScreen` 의 바닐라 버튼 판정이 `Button.Plain` 을 놓치던 것(`getClass() ==`)을 `instanceof` 로 고쳤다. 배경 토큰 `vanilla`, `panorama` 를 더했다.
+  - 버튼은 바닐라 버튼이라 동작도 바닐라와 같다(예: 처음 멀티플레이를 누르면 경고 화면부터).
+  - NeoForge 의 타이틀 화면은 브랜딩 줄(`BrandingControl`)을 따로 그리므로 `versionText` 와 다를 수 있다(아직 NeoForge 실행 확인 전).
 - **M0 / §0.3 require 해석**: 스파이크 결과 안 A, B 둘 다 쓸 수 없었다. GraalJS 기본 require 는 콜론이 든 이름을 파일 시스템에 묻기도 전에 거부하고(`core-modules-replacements` 도 콜론 이름은 안 됨), 중첩 모듈마다 별도의 네이티브 require 를 준다.
   그래서 메인 컨텍스트의 `require` 를 **직접 만든 CommonJS 로더**(`script-graal/.../dom/15-require.js`)로 바꿨다.
   - 파일 읽기와 컴파일은 Java 가 한다(`GraalDomBridge.module` → `PackFileSystem.source` → `context.eval`). 스크립트는 소스를 넘길 수 없다.

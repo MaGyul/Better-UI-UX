@@ -25,7 +25,7 @@ import net.minecraft.client.gui.screens.Screen;
  */
 public final class GameModule implements ScriptModule {
     static final String NAME = "uiux:game";
-    private static final List<String> FUNCTIONS = List.of("info", "screens", "openScreen", "openVanilla", "resume", "disconnect", "quit",
+    private static final List<String> FUNCTIONS = List.of("info", "splash", "screens", "openScreen", "openVanilla", "resume", "disconnect", "quit",
             "openLink", "openFolder");
     /** openFolder 로 열 수 있는 게임 폴더. */
     private static final List<String> FOLDERS = List.of("screenshots", "resourcepacks", "saves", "uiuxpacks", "shaderpacks", "logs");
@@ -42,6 +42,8 @@ public final class GameModule implements ScriptModule {
                 const out = {
                   /** {version, launchedVersion, inWorld, singleplayer, multiplayerServer, demo, multiplayerAllowed, paused}. */
                   get info() { return host.call('info'); },
+                  /** 타이틀 화면의 스플래시 문구(원래 타이틀 화면이 고른 것과 같다). 옵션에서 껐거나 타이틀 화면이 아니면 null. */
+                  splash() { return host.call('splash'); },
                   /** openScreen/openVanilla 로 열 수 있는 바닐라 화면 id. */
                   screens() { return host.call('screens'); },
                   /** 화면을 연다: 바닐라 id(minecraft:options ...)면 대체 팩이 있으면 그 화면이, 팩 화면 id(packs:x)면 그 화면이 열린다. 닫으면 지금 화면으로 돌아온다. */
@@ -69,6 +71,32 @@ public final class GameModule implements ScriptModule {
 
     private static Screen current() { return Minecraft.getInstance().gui.screen(); }
 
+    /** 이 문서가 대체한 원래 타이틀 화면이 고른 스플래시(없으면 null). */
+    private static String splashText(ModuleContext ctx) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.options.hideSplashTexts().get()) return null;
+        net.minecraft.client.gui.screens.TitleScreen title = null;
+        if (current() instanceof dev.magyul.betteruiux.mc26.screen.UiHostScreen h && h.document() == ctx.document() && h.shadow() != null
+                && h.shadow().original instanceof net.minecraft.client.gui.screens.TitleScreen t) {
+            title = t;
+        }
+        try {
+            Object renderer = null;
+            if (title != null) {
+                java.lang.reflect.Field f = net.minecraft.client.gui.screens.TitleScreen.class.getDeclaredField("splash");
+                f.setAccessible(true);
+                renderer = f.get(title);
+            }
+            if (renderer == null) renderer = mc.gui.splashManager().getSplash();
+            if (renderer == null) return null;
+            java.lang.reflect.Field c = net.minecraft.client.gui.components.SplashRenderer.class.getDeclaredField("splash");
+            c.setAccessible(true);
+            return ((net.minecraft.network.chat.Component) c.get(renderer)).getString();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
     private static Object call(ModuleContext ctx, String fn, List<Object> args) {
         Minecraft mc = Minecraft.getInstance();
         return switch (fn) {
@@ -82,8 +110,13 @@ public final class GameModule implements ScriptModule {
                 m.put("demo", mc.isDemo());
                 m.put("multiplayerAllowed", mc.allowsMultiplayer());
                 m.put("paused", mc.isPaused());
+                String vt = "Minecraft " + net.minecraft.SharedConstants.getCurrentVersion().name();   // 타이틀 화면 왼쪽 아래 글자(바닐라와 같다)
+                if (mc.isDemo()) vt += " Demo";
+                if (Minecraft.checkModStatus().shouldReportAsModified()) vt += net.minecraft.client.resources.language.I18n.get("menu.modded");
+                m.put("versionText", vt);
                 return m;
             });
+            case "splash" -> ctx.onRender(() -> splashText(ctx));
             case "screens" -> VanillaScreens.openable();
             case "openScreen", "openVanilla" -> {
                 String id = ModuleArgs.str(args, 0, "id").trim();

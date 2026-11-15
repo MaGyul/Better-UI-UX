@@ -333,9 +333,26 @@ public final class UiScreen extends Screen implements UiHostScreen {
      * 배경은 {@code <screen use="...">} 가 결정한다(vanilla 기본 배경을 쓰지 않는다).
      * 월드가 없을 때(타이틀 화면 등)는 vanilla 와 같이 파노라마를 먼저 깔아 배경이 비어 보이지 않게 한다(none 제외).
      */
+    private boolean blurClashLogged;
+
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         UiDocument d = activeDoc();
+        if (d.background().vanilla() && shadow != null && editor == null) {
+            McGfx gfx = new McGfx(graphics, this.font);
+            d.paintBackground(gfx, () -> {                                   // use="..., vanilla, ...": 그 자리에 원래 화면의 배경(메뉴 배경 텍스처 등)
+                graphics.nextStratum();                                      // 원래 화면이 블러를 걸면 "이 층 앞의 것" 에 걸린다
+                try {
+                    shadow.original.extractBackground(graphics, mouseX, mouseY, a);
+                } catch (IllegalStateException e) {                          // 앞의 blur 와 원래 화면의 블러가 겹쳤다("한 프레임에 한 번만")
+                    if (!blurClashLogged) {
+                        blurClashLogged = true;
+                        org.slf4j.LoggerFactory.getLogger("better_uiux").warn("[better-uiux] use=\"blur, vanilla\": {} blurs by itself; drop blur", shadow.screenId);
+                    }
+                }
+            });
+            return;
+        }
         if (this.minecraft.level == null && !d.background().isNone()) extractPanorama(graphics, a);
         d.paintBackground(new McGfx(graphics, this.font));
         this.minecraft.gui.hud.extractDeferredSubtitles();
@@ -355,9 +372,13 @@ public final class UiScreen extends Screen implements UiHostScreen {
                 runEditorSelfTest();
             }
         } else {
-            if (shadow != null) shadow.beginFrame();
+            if (shadow != null) {
+                shadow.beginFrame();
+                shadow.binding.apply(doc);                                      // vanilla="..." 요소를 바닐라 위젯 자리에 맞춘다
+            }
             doc.paint(gfx, mouseX, mouseY);
             if (shadow != null) {
+                shadow.binding.paint(graphics, mouseX, mouseY, a);
                 shadow.paintOverlay(graphics, mouseX, mouseY, a);              // <mod-widgets> 가 놓지 않은 다른 모드의 위젯
                 shadow.afterExtract(graphics, mouseX, mouseY, a);              // 다른 모드가 원래 화면 위에 그리던 것
             }
@@ -413,6 +434,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
             return true;   // 편집 중에는 게임 단축키(Esc 로 닫기 등)를 막는다. 나가려면 F8.
         }
         if (KeybindsModule.capture(doc, InputConstants.getKey(event))) return true;   // 스크립트가 다음 키를 기다린다(uiux:keybinds.capture)
+        if (shadow != null && shadow.binding.hasFocus() && event.key() != InputConstants.KEY_ESCAPE && shadow.binding.keyPressed(event)) return true;
         if (doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
         return super.keyPressed(event);
     }
@@ -430,6 +452,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
             if (DEBUG) LOG.info("[better-uiux] editor char U+{} used={} editing={}", Integer.toHexString(event.codepoint()), used, editor.isEditingField());
             return true;
         }
+        if (shadow != null && shadow.binding.charTyped(event)) return true;
         if (event.codepoint() <= 0xFFFF && doc.charTyped((char) event.codepoint())) return true;
         return super.charTyped(event);
     }
@@ -445,6 +468,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
         }
         if (KeybindsModule.capture(doc, InputConstants.Type.MOUSE.getOrCreate(event.button()))) return true;
         if (shadow != null && shadow.overlayPressed(event, doubleClick)) return true;   // 맨 위에 그린 다른 모드의 위젯이 먼저
+        if (shadow != null && shadow.binding.mouseClicked(event, doubleClick)) return true;   // 바닐라 위젯에 묶인 요소는 바닐라가 처리
         doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);   // 포인터 이벤트의 shiftKey 등
         boolean used = doc.mousePressed((int) event.x(), (int) event.y(), uiButton(event));
         if (DEBUG) LOG.info("[better-uiux] press ({}, {}) mc-button={} -> consumed={}", event.x(), event.y(), event.button(), used);
@@ -454,7 +478,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         if (editor != null) return editor.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
-        if (shadow != null && shadow.overlayReleased(event)) return true;
+        if (shadow != null && (shadow.overlayReleased(event) | shadow.binding.mouseReleased(event))) return true;
         boolean used = doc.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
         if (DEBUG) LOG.info("[better-uiux] release ({}, {}) mc-button={} -> consumed={}", event.x(), event.y(), event.button(), used);
         return used || super.mouseReleased(event);
@@ -463,13 +487,14 @@ public final class UiScreen extends Screen implements UiHostScreen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (editor != null) return editor.mouseDragged((int) event.x(), (int) event.y());
-        if (shadow != null && shadow.overlayDragged(event, dx, dy)) return true;
+        if (shadow != null && (shadow.overlayDragged(event, dx, dy) || shadow.binding.mouseDragged(event, dx, dy))) return true;
         return doc.mouseDragged((int) event.x(), (int) event.y()) || super.mouseDragged(event, dx, dy);
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
         if (editor != null) return editor.mouseScrolled((int) x, (int) y, scrollY);
+        if (shadow != null && shadow.binding.mouseScrolled(x, y, scrollX, scrollY)) return true;
         return doc.mouseScrolled((int) x, (int) y, scrollY) || super.mouseScrolled(x, y, scrollX, scrollY);
     }
 

@@ -76,6 +76,8 @@ public final class ShadowScreen {
      * {@code tick()}(컨테이너 틱)은 부르지 않고 모드 이벤트만 일으킨다.
      */
     final boolean container;
+    /** 문서 요소를 이 화면의 바닐라 위젯에 묶는다({@code vanilla="..."}). */
+    public final VanillaBinding binding = new VanillaBinding(this);
 
     ShadowScreen(Screen original) {
         this.original = original;
@@ -134,7 +136,7 @@ public final class ShadowScreen {
     private boolean isVanilla(AbstractWidget w, Set<GuiEventListener> base) {
         if (base != null && !base.contains(w)) return false;
         if (!minecraftClass(w.getClass())) return false;
-        if (entry != null && !entry.vanillaKeys().isEmpty() && w.getClass() == net.minecraft.client.gui.components.Button.class) {
+        if (entry != null && !entry.vanillaKeys().isEmpty() && w instanceof net.minecraft.client.gui.components.Button) {   // Button.Plain 등
             String key = keyOf(w);
             return key.isEmpty() || entry.vanillaKeys().contains(key);
         }
@@ -187,7 +189,7 @@ public final class ShadowScreen {
         if (!overlayEnabled()) return;
         for (Foreign f : foreign) {
             AbstractWidget w = f.widget();
-            if (claimed.contains(w)) continue;
+            if (claimed.contains(w) || binding.isBound(w)) continue;
             int[] at = home.get(w);
             if (at != null) {
                 w.setX(at[0]);
@@ -223,7 +225,7 @@ public final class ShadowScreen {
     private List<AbstractWidget> overlayTargets() {
         List<AbstractWidget> out = new ArrayList<>();
         if (!overlayEnabled()) return out;
-        for (Foreign f : foreign) if (!claimed.contains(f.widget()) && f.widget().visible) out.add(f.widget());
+        for (Foreign f : foreign) if (!claimed.contains(f.widget()) && !binding.isBound(f.widget()) && f.widget().visible) out.add(f.widget());
         return out;
     }
 

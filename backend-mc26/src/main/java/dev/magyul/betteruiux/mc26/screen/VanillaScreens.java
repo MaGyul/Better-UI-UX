@@ -35,12 +35,12 @@ public final class VanillaScreens {
     static {
         add("minecraft:title", net.minecraft.client.gui.screens.TitleScreen.class,
                 Set.of("menu.singleplayer", "menu.multiplayer", "menu.online", "menu.options", "menu.quit", "menu.playdemo", "menu.resetdemo",
-                        "options.language", "options.accessibility", "title.credits"),
+                        "options.language", "options.accessibility", "title.credits", "gui.friends.open"),
                 parent -> new net.minecraft.client.gui.screens.TitleScreen());
         add("minecraft:pause", net.minecraft.client.gui.screens.PauseScreen.class,
                 Set.of("menu.returnToGame", "gui.advancements", "gui.stats", "menu.sendFeedback", "menu.reportBugs", "menu.options",
                         "menu.shareToLan", "menu.playerReporting", "menu.disconnect", "menu.returnToMenu", "menu.server_links",
-                        "options.worldOptions.button", "menu.game", "menu.paused", "menu.feedback", "menu.custom_options"),
+                        "options.worldOptions.button", "menu.game", "menu.paused", "menu.feedback", "menu.custom_options", "gui.friends.open"),
                 parent -> new net.minecraft.client.gui.screens.PauseScreen(true));
         add("minecraft:options", net.minecraft.client.gui.screens.options.OptionsScreen.class, Set.of(),
                 parent -> new net.minecraft.client.gui.screens.options.OptionsScreen(parent, mc().options));
