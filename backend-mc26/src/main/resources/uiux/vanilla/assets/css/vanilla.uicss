@@ -13,3 +13,12 @@
 .splash { color: #FFFF00FF; }
 .corner { color: #FFFFFFFF; }
 .pause-title { color: #FFFFFFFF; }
+
+/* 목록 화면(월드, 서버) */
+.mc-btn.quarter { width: 48; }
+.entry { width: fill; padding: 2; cursor: pointer; }
+.entry:hover { background: #FFFFFF18; }
+.entry.selected { border: 1; border-color: #FFFFFFFF; background: #00000080; }
+.dim { color: #808080FF; }
+.section { color: #A0A0A0FF; }
+.ping { color: #A0A0A0FF; }

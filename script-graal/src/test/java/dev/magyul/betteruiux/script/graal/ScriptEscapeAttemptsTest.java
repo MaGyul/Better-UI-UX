@@ -79,6 +79,26 @@ class ScriptEscapeAttemptsTest {
         assertEquals("script:attack", h.doc.query("#b").attr("onClick"), "Java 액션으로 바꿀 수 없다");
     }
 
+    /** 이미지 주소는 게임 텍스처와 스프라이트만: 파일·네트워크·팩 주소는 속성, 스타일, 인라인 style, XML 조각 어디로도 넣을 수 없다. */
+    @Test
+    void imageSourcesAreLimitedToGameTexturesEverywhere() throws Exception {
+        start("function attack() { var b = document.getElementById('b'), out = [];"
+                + " var img = document.createElement('image'); b.append(img);"
+                + " function t(f) { try { f(); out.push('ok'); } catch (e) { out.push(e.name); } }"
+                + " t(() => img.setAttribute('src', 'minecraft:textures/misc/unknown_server.png'));"
+                + " t(() => img.setAttribute('src', 'sprite:minecraft:widget/button'));"
+                + " t(() => img.setAttribute('src', 'file:secret.png'));"
+                + " t(() => img.setAttribute('src', 'https://example.com/x.png'));"
+                + " t(() => img.style.setProperty('src', 'file:secret.png'));"
+                + " t(() => img.setAttribute('style', 'width: 4; src: uipack://packs/x/y.png'));"
+                + " t(() => { b.innerHTML = '<image src=\"file:secret.png\"/>'; });"
+                + " t(() => { b.innerHTML = '<image style=\"src: file:a.png\"/>'; });"
+                + " t(() => img.style.setProperty('src', 'minecraft:textures/item/apple.png'));"
+                + " console.log(out.join(',')); }");
+        h.click("#b");
+        assertEquals("ok,ok,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,ok", h.lastLog(), h.doc.warnings().toString());
+    }
+
     @Test
     void commandsFollowThePolicy() throws Exception {
         start("function attack() { var out = [];"

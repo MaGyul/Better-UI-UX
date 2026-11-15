@@ -17,7 +17,9 @@
     "minecraft:accessibility": "option-list.uiml",
     "minecraft:font_options": "option-list.uiml",
     "minecraft:controls": "controls.uiml",
-    "minecraft:keybinds": "keybinds.uiml"
+    "minecraft:keybinds": "keybinds.uiml",
+    "minecraft:select_world": "select-world.uiml",
+    "minecraft:multiplayer": "multiplayer.uiml"
   },
   "foreignWidgets": "overlay"
 }

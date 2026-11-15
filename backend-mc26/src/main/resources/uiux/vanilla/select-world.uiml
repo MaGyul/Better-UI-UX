@@ -1,0 +1,20 @@
+<screen use="dim">
+  <!-- 월드 선택(minecraft:select_world 대체, 근사 재현). uiux:worlds 로 목록을 만들고, 고른 월드로 들어가거나 고치고 지운다. -->
+  <script src="assets/js/select-world.uijs" />
+  <column anchor="center" gap="6" width="320" height="fill" padding="16 0 8 0">
+    <label class="pause-title" text="{t:selectWorld.title}" />
+    <scroll id="scroll" width="fill" height="fill">
+      <column id="list" gap="3" width="fill" />
+    </scroll>
+    <label id="empty" class="corner" text="" />
+    <row gap="4">
+      <stack id="play" class="mc-btn half disabled" onClick="script:play"><image /><label text="{t:selectWorld.select}" /></stack>
+      <stack id="create" class="mc-btn half" onClick="script:create"><image /><label text="{t:selectWorld.create}" /></stack>
+    </row>
+    <row gap="4">
+      <stack id="edit" class="mc-btn quarter disabled" onClick="script:edit"><image /><label text="{t:selectWorld.edit}" /></stack>
+      <stack id="delete" class="mc-btn quarter disabled" onClick="script:remove"><image /><label id="delete-label" text="{t:selectWorld.delete}" /></stack>
+      <stack id="cancel" class="mc-btn half" onClick="script:cancel"><image /><label text="{t:gui.cancel}" /></stack>
+    </row>
+  </column>
+</screen>

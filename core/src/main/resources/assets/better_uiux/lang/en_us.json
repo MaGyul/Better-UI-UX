@@ -863,5 +863,10 @@
   "better_uiux.script.module.options.unknown": "Unknown option: %s",
   "better_uiux.script.module.options.unknown_category": "Unknown option category: %s (one of %s)",
   "better_uiux.script.module.options.unknown_language": "Unknown language: %s",
-  "better_uiux.script.module.options.unknown_pack": "Unknown resource pack: %s"
+  "better_uiux.script.module.options.unknown_pack": "Unknown resource pack: %s",
+  "better_uiux.script.module.servers.bad_address": "Invalid server address: %s",
+  "better_uiux.script.module.servers.bad_index": "No server at index %s",
+  "better_uiux.script.module.servers.bad_name": "Server name must be 1-128 characters",
+  "better_uiux.script.module.worlds.bad_name": "World name must be 1-128 characters",
+  "better_uiux.script.module.worlds.unknown": "Unknown world: %s"
 }
