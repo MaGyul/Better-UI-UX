@@ -11,7 +11,7 @@ const util = require('./lib/util.js');      // 그 밖은 지금처럼 팩 안�
 player.on('change', (p) => { /* ... */ });
 ```
 
-> 현재 상태: `uiux:screen`, `uiux:game`, `uiux:text`, `uiux:sound`(M1), `uiux:options`, `uiux:keybinds`, `uiux:clipboard`(M2), `uiux:worlds`, `uiux:servers`(M3) 가 있다. 나머지 모듈은 단계별로 추가된다(아래 목록과 계획 문서의 진행 현황 참고).
+> 현재 상태: `uiux:screen`, `uiux:game`, `uiux:text`, `uiux:sound`(M1), `uiux:options`, `uiux:keybinds`, `uiux:clipboard`(M2), `uiux:worlds`, `uiux:servers`(M3), `uiux:player`, `uiux:item`, `uiux:inventory`(M4) 가 있다. 나머지 모듈은 단계별로 추가된다(아래 목록과 계획 문서의 진행 현황 참고).
 > 다른 모드는 `UiApi.registerScriptModule` 로 자기 모듈을 추가할 수 있다. 바닐라 화면 대체는 [screen-replace.md](screen-replace.md).
 
 ## 이름과 불러오기
@@ -70,9 +70,9 @@ modules = "*"                 # 전부(기본)
 | `uiux:clipboard` | WRITE | M2 | 있음 |
 | `uiux:worlds` | WRITE | M3 | 있음 |
 | `uiux:servers` | WRITE | M3 | 있음 |
-| `uiux:player` | READ | M4 | 예정 |
-| `uiux:item` | READ | M4 | 예정 |
-| `uiux:inventory` | WRITE | M4 | 예정 |
+| `uiux:player` | READ | M4 | 있음 |
+| `uiux:item` | READ | M4 | 있음 |
+| `uiux:inventory` | WRITE | M4 | 있음 |
 | `uiux:hud` | READ (`hide`/`show` 는 WRITE) | M5 | 예정 |
 | `uiux:chat` | WRITE | M5 | 예정 |
 | `uiux:advancements` | READ | M5 | 예정 |
@@ -226,6 +226,50 @@ modules = "*"                 # 전부(기본)
 | `online`, `max` | 접속 인원 / 최대 인원 |
 | `version`, `compatible` | 서버 버전, 프로토콜이 맞는지 |
 | `icon` | 서버 아이콘 텍스처 id(없으면 null) |
+
+## `uiux:player` (READ)
+
+| 멤버 | 뜻 |
+|---|---|
+| `info` | 지금 상태(월드 밖이면 null). 필드는 아래 표 |
+| 이벤트 `change` | 값이 바뀌면(틱마다 확인, 화면이 열려 있는 동안) `info` 와 같은 모양 |
+
+| 필드 | 뜻 |
+|---|---|
+| `name`, `uuid` | 이름, UUID |
+| `health`, `maxHealth` | 체력 |
+| `food`, `saturation` | 배고픔, 포화 |
+| `armor` | 방어력 |
+| `air`, `maxAir` | 산소 |
+| `level`, `xp` | 경험치 레벨, 다음 레벨까지 진행도(0~1) |
+| `gameMode` | 게임 모드 |
+| `selectedSlot` | 고른 핫바 칸 |
+| `x`, `y`, `z`, `yaw`, `pitch`, `dimension` | 위치와 방향, 차원 |
+| `effects` | `[{id, name, amplifier, duration, ambient}]` |
+
+## `uiux:item` (READ)
+
+| 멤버 | 뜻 |
+|---|---|
+| `describe(id, count)` | 아이템 id 의 기본 아이템 정보 |
+| `exists(id)` | 아이템 id 가 있는가 |
+
+아이템 정보: `{id, count, name, nameSpans, tooltip, damage, maxDamage, enchanted, rarity, maxStack}`.
+`tooltip` 은 줄마다 조각(span) 목록이다(바닐라 툴팁과 같은 줄). `uiux:inventory` 가 주는 아이템도 같은 모양이다.
+
+## `uiux:inventory` (WRITE)
+
+지금 열린 컨테이너(메뉴). 슬롯 클릭은 보통 바닐라가 처리하므로(`<item-slot>`, [screen-replace.md](screen-replace.md)) 스크립트는 표시와 단축 동작에 쓴다.
+
+| 멤버 | 뜻 |
+|---|---|
+| `menu()` | `{type, title, containerId, size, slots: [{index, container, containerSlot, active, item}]}`. `container` 는 `player`/`menu`. 메뉴가 없으면 null |
+| `slot(index)` / `carried()` | 슬롯 하나의 아이템 / 커서에 든 아이템(없으면 null) |
+| `progress()` | 화로류 `{lit, burn, fuel}`(0~1). 다른 메뉴는 null |
+| `click(index, button, mode)` | 슬롯을 누른다. `mode`: `pickup`, `quick_move`, `swap`(button = 핫바 번호), `clone`, `throw`, `pickup_all` |
+| `quickMove(index)` / `drop(index, all)` | Shift+클릭 / 버리기 |
+| `close()` | 컨테이너를 닫는다 |
+| 이벤트 `slot` / `carried` / `progress` | 바뀐 슬롯 `{index, item}` / 커서 아이템 `{item}` / 진행도 |
 
 ## 모드가 모듈 추가하기 (Java)
 

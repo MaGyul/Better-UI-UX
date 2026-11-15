@@ -1,0 +1,236 @@
+package dev.magyul.betteruiux.mc26;
+
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.script.api.ModuleArgs;
+import dev.magyul.betteruiux.core.script.api.ModuleContext;
+import dev.magyul.betteruiux.core.script.api.ScriptModule;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * {@code uiux:inventory} (WRITE): 지금 열린 컨테이너(메뉴). 슬롯 목록과 아이템, 손에 든 아이템, 화로 진행도 같은 값, 슬롯 누르기.
+ * 슬롯 클릭은 보통 바닐라가 처리하므로({@code <item-slot>}) 스크립트는 정보 표시와 단축 동작(모두 옮기기 등)에 쓴다.
+ * 틱마다 바뀐 슬롯은 이벤트 {@code slot}({index, item}), 손에 든 아이템은 {@code carried}, 진행도는 {@code progress} 로 온다.
+ */
+final class InventoryModule implements ScriptModule {
+    static final String NAME = "uiux:inventory";
+    private static final List<String> FUNCTIONS = List.of("menu", "slot", "carried", "progress", "click", "quickMove", "drop", "close");
+    private static final Set<Session> SESSIONS = new CopyOnWriteArraySet<>();
+
+    @Override public String name() { return NAME; }
+
+    @Override public Access access() { return Access.WRITE; }
+
+    @Override public List<String> functions() { return FUNCTIONS; }
+
+    @Override public String wrapper() {
+        return """
+                'use strict';
+                const out = {
+                  /** {type, title, containerId, size, slots: [{index, container, containerSlot, active, item}]}. container: player | menu. 메뉴가 없으면 null. */
+                  menu() { return host.call('menu'); },
+                  /** 슬롯 하나의 아이템(빈 칸이면 null). 항목 모양은 uiux:item 과 같다. */
+                  slot(index) { return host.call('slot', index); },
+                  /** 커서에 든 아이템(없으면 null). */
+                  carried() { return host.call('carried'); },
+                  /** 화로류: {lit, burn, fuel}(0~1). 다른 메뉴는 null. */
+                  progress() { return host.call('progress'); },
+                  /** 슬롯을 누른다: mode = pickup | quick_move | swap | clone | throw | pickup_all, button = 0(왼쪽)/1(오른쪽) 또는 swap 의 핫바 번호. */
+                  click(index, button, mode) { host.call('click', index, button || 0, mode || 'pickup'); },
+                  /** Shift+클릭처럼 옮긴다. */
+                  quickMove(index) { host.call('click', index, 0, 'quick_move'); },
+                  /** 슬롯의 아이템을 버린다(all 이면 한 묶음). */
+                  drop(index, all) { host.call('drop', index, !!all); },
+                  /** 컨테이너를 닫는다. */
+                  close() { host.call('close'); }
+                };
+                Object.assign(out, host.events);
+                module.exports = Object.freeze(out);
+                """;
+    }
+
+    /** 틱마다(UiContainerScreen 이 부른다): 바뀐 슬롯/손에 든 아이템/진행도를 알린다. 렌더 스레드에서. */
+    static void tickAll() {
+        for (Session s : SESSIONS) s.tick();
+    }
+
+    @Override
+    public ScriptModule.Session open(ModuleContext ctx) {
+        Session s = new Session(ctx);
+        SESSIONS.add(s);
+        return s;
+    }
+
+    private static AbstractContainerMenu menu() {
+        var p = Minecraft.getInstance().player;
+        return p == null ? null : p.containerMenu;
+    }
+
+    private static Map<String, Object> progressOf(AbstractContainerMenu m) {
+        if (!(m instanceof net.minecraft.world.inventory.AbstractFurnaceMenu f)) return null;
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("lit", f.isLit());
+        out.put("burn", (double) f.getBurnProgress());
+        out.put("fuel", (double) f.getLitProgress());
+        return out;
+    }
+
+    private static final class Session implements ScriptModule.Session {
+        private final ModuleContext ctx;
+        private AbstractContainerMenu watched;
+        private final List<ItemStack> last = new ArrayList<>();
+        private ItemStack lastCarried = ItemStack.EMPTY;
+        private Map<String, Object> lastProgress;
+
+        Session(ModuleContext ctx) { this.ctx = ctx; }
+
+        void tick() {
+            AbstractContainerMenu m = menu();
+            if (m == null) return;
+            if (m != watched) {                                            // 새 메뉴: 지금 상태를 기준으로 삼는다
+                watched = m;
+                last.clear();
+                for (Slot s : m.slots) last.add(s.getItem().copy());
+                lastCarried = m.getCarried().copy();
+                lastProgress = progressOf(m);
+                return;
+            }
+            for (int i = 0; i < m.slots.size() && i < last.size(); i++) {
+                ItemStack now = m.slots.get(i).getItem();
+                if (!ItemStack.matches(now, last.get(i))) {
+                    last.set(i, now.copy());
+                    Map<String, Object> e = new LinkedHashMap<>();
+                    e.put("index", i);
+                    e.put("item", ItemModule.describe(now));
+                    ctx.emit("slot", e);
+                }
+            }
+            if (!ItemStack.matches(m.getCarried(), lastCarried)) {
+                lastCarried = m.getCarried().copy();
+                Map<String, Object> e = new LinkedHashMap<>();
+                e.put("item", ItemModule.describe(lastCarried));
+                ctx.emit("carried", e);
+            }
+            Map<String, Object> p = progressOf(m);
+            if (p != null && !p.equals(lastProgress)) {
+                lastProgress = p;
+                ctx.emit("progress", p);
+            }
+        }
+
+        private static Slot slot(AbstractContainerMenu m, Object index) {
+            if (!(index instanceof Number n) || n.doubleValue() != Math.rint(n.doubleValue()) || n.intValue() < 0 || n.intValue() >= m.slots.size()) {
+                throw new IllegalArgumentException(I18n.tr("better_uiux.script.module.inventory.bad_slot", String.valueOf(index)));
+            }
+            return m.slots.get(n.intValue());
+        }
+
+        private static AbstractContainerMenu requireMenu() {
+            AbstractContainerMenu m = menu();
+            if (m == null) throw new dev.magyul.betteruiux.core.script.ScriptDom.DomError("InvalidStateError", I18n.tr("better_uiux.script.module.inventory.no_menu"));
+            return m;
+        }
+
+        @Override
+        public Object call(String fn, List<Object> args) {
+            Minecraft mc = Minecraft.getInstance();
+            return switch (fn) {
+                case "menu" -> ctx.onRender(() -> {
+                    AbstractContainerMenu m = menu();
+                    if (m == null) return null;
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    String type = m instanceof net.minecraft.world.inventory.InventoryMenu ? "minecraft:inventory" : null;
+                    if (type == null) {
+                        try {
+                            var key = net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(m.getType());
+                            type = key == null ? null : key.toString();
+                        } catch (RuntimeException e) {
+                            type = null;
+                        }
+                    }
+                    out.put("type", type);
+                    out.put("title", mc.gui.screen() == null ? "" : mc.gui.screen().getTitle().getString());
+                    out.put("containerId", m.containerId);
+                    out.put("size", m.slots.size());
+                    List<Object> slots = new ArrayList<>();
+                    var inv = mc.player.getInventory();
+                    for (int i = 0; i < m.slots.size(); i++) {
+                        Slot s = m.slots.get(i);
+                        Map<String, Object> d = new LinkedHashMap<>();
+                        d.put("index", i);
+                        d.put("container", s.container == inv ? "player" : "menu");
+                        d.put("containerSlot", s.getContainerSlot());
+                        d.put("active", s.isActive());
+                        d.put("item", ItemModule.describe(s.getItem()));
+                        slots.add(d);
+                    }
+                    out.put("slots", slots);
+                    return out;
+                });
+                case "slot" -> {
+                    Object index = ModuleArgs.at(args, 0);
+                    yield ctx.onRender(() -> ItemModule.describe(slot(requireMenu(), index).getItem()));
+                }
+                case "carried" -> ctx.onRender(() -> {
+                    AbstractContainerMenu m = menu();
+                    return m == null ? null : ItemModule.describe(m.getCarried());
+                });
+                case "progress" -> ctx.onRender(() -> {
+                    AbstractContainerMenu m = menu();
+                    return m == null ? null : progressOf(m);
+                });
+                case "click" -> {
+                    Object index = ModuleArgs.at(args, 0);
+                    int button = (int) ModuleArgs.num(args, 1, "button");
+                    String mode = ModuleArgs.optStr(args, 2, "pickup").toUpperCase(Locale.ROOT);
+                    ContainerInput input;
+                    try {
+                        input = ContainerInput.valueOf(mode);
+                    } catch (IllegalArgumentException e) {
+                        throw new IllegalArgumentException(I18n.tr("better_uiux.script.module.inventory.bad_mode", mode.toLowerCase(Locale.ROOT)));
+                    }
+                    if (input == ContainerInput.QUICK_CRAFT) throw new IllegalArgumentException(I18n.tr("better_uiux.script.module.inventory.bad_mode", "quick_craft"));
+                    ctx.onRender(() -> {
+                        AbstractContainerMenu m = requireMenu();
+                        Slot s = slot(m, index);
+                        mc.gameMode.handleContainerInput(m.containerId, s.index, button, input, mc.player);
+                        return null;
+                    });
+                    yield null;
+                }
+                case "drop" -> {
+                    Object index = ModuleArgs.at(args, 0);
+                    boolean all = Boolean.TRUE.equals(ModuleArgs.at(args, 1));
+                    ctx.onRender(() -> {
+                        AbstractContainerMenu m = requireMenu();
+                        mc.gameMode.handleContainerInput(m.containerId, slot(m, index).index, all ? 1 : 0, ContainerInput.THROW, mc.player);
+                        return null;
+                    });
+                    yield null;
+                }
+                case "close" -> {
+                    ctx.onRender(() -> {
+                        if (mc.player != null && mc.player.containerMenu != mc.player.inventoryMenu) mc.player.closeContainer();
+                        else mc.gui.setScreen(null);
+                        return null;
+                    });
+                    yield null;
+                }
+                default -> null;
+            };
+        }
+
+        @Override
+        public void close() { SESSIONS.remove(this); }
+    }
+}

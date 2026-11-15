@@ -19,7 +19,17 @@
     "minecraft:controls": "controls.uiml",
     "minecraft:keybinds": "keybinds.uiml",
     "minecraft:select_world": "select-world.uiml",
-    "minecraft:multiplayer": "multiplayer.uiml"
+    "minecraft:multiplayer": "multiplayer.uiml",
+    "minecraft:inventory": "inventory.uiml",
+    "minecraft:container/generic_9x1": "chest.uiml",
+    "minecraft:container/generic_9x2": "chest.uiml",
+    "minecraft:container/generic_9x3": "chest.uiml",
+    "minecraft:container/generic_9x4": "chest.uiml",
+    "minecraft:container/generic_9x5": "chest.uiml",
+    "minecraft:container/generic_9x6": "chest.uiml",
+    "minecraft:container/furnace": "furnace.uiml",
+    "minecraft:container/blast_furnace": "furnace.uiml",
+    "minecraft:container/smoker": "furnace.uiml"
   },
   "foreignWidgets": "overlay"
 }

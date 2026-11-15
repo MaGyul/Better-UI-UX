@@ -258,6 +258,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         addModButton = false;
         try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
             world.getConnection().waitForChunksRender();
+            containers(ctx, world);
             ctx.runOnClient(mc -> mc.gui.setScreen(new PauseScreen(true)));
             ctx.waitFor(mc -> "minecraft:pause".equals(replaced(mc)));
             ctx.waitFor(mc -> mc.gui.screen().isPauseScreen() && mc.isPaused());
@@ -270,13 +271,90 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         }
     }
 
+    /**
+     * 컨테이너(M4): 인벤토리·상자·화로가 uiml 화면으로 바뀌고, 슬롯은 문서 자리로 옮겨지며, 클릭은 바닐라가 처리해 실제로 아이템이 옮겨진다.
+     */
+    private void containers(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:diamond 5");
+        ctx.waitFor(mc -> mc.player.getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) == 5);
+        // 인벤토리: 핫바 첫 칸(슬롯 36)의 다이아몬드를 집어 가방 첫 칸(슬롯 9)에 놓는다
+        ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+        waitUntil(ctx, mc -> "minecraft:inventory".equals(replacedAny(mc)), "인벤토리가 대체돼야 한다");
+        settled(ctx);
+        ctx.waitTicks(2);
+        int[] from = slotCenter(ctx, 36), to = slotCenter(ctx, 9);
+        check(from[0] > 0 && to[0] > 0, "슬롯 36/9 가 화면 안에 있어야 한다: " + from[0] + "," + from[1] + " / " + to[0] + "," + to[1]);
+        clickGui(ctx, from[0], from[1]);
+        waitUntil(ctx, mc -> !mc.player.containerMenu.getCarried().isEmpty(), "바닐라 클릭으로 아이템을 집어야 한다");
+        clickGui(ctx, to[0], to[1]);
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getSlot(9).getItem().is(net.minecraft.world.item.Items.DIAMOND), "가방 첫 칸에 놓여야 한다");
+        ctx.takeScreenshot("screens-9-inventory");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
+        // 상자(3줄): 스크립트가 격자를 메뉴 크기에 맞추고, Shift+클릭으로 다이아몬드를 상자로 옮긴다
+        world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
+                (id, inv, p) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inv), Component.literal("GT Chest"))));
+        waitUntil(ctx, mc -> "minecraft:container/generic_9x3".equals(replacedAny(mc)) && "GT Chest".equals(text(mc, "#title")), "상자가 대체되고 제목이 채워져야 한다");
+        settled(ctx);
+        ctx.waitTicks(2);
+        int playerSlot = ctx.computeOnClient(mc -> {
+            var m = mc.player.containerMenu;
+            for (int i = 0; i < m.slots.size(); i++) if (m.slots.get(i).getItem().is(net.minecraft.world.item.Items.DIAMOND)) return i;
+            return -1;
+        });
+        check(playerSlot >= 27, "다이아몬드는 플레이어 칸(27 이상)에 있어야 한다: " + playerSlot);
+        int[] at = slotCenter(ctx, playerSlot);
+        ctx.takeScreenshot("screens-10a-chest-before");
+        String slotInfo = "slot " + playerSlot + " at " + at[0] + "," + at[1] + " chest0 at " + slotCenter(ctx, 0)[0] + "," + slotCenter(ctx, 0)[1];
+        // 게임테스트의 holdShift 는 마우스 이벤트의 수정 키로 가지 않아서, Shift 가 붙은 클릭 이벤트를 화면에 직접 보낸다(바닐라 Shift+클릭 경로)
+        ctx.runOnClient(mc -> {
+            var ev = new net.minecraft.client.input.MouseButtonEvent(at[0], at[1],
+                    new net.minecraft.client.input.MouseButtonInfo(MOUSE_BUTTON_LEFT, com.mojang.blaze3d.platform.InputConstants.MOD_SHIFT));
+            mc.gui.screen().mouseClicked(ev, false);
+            mc.gui.screen().mouseReleased(ev);
+        });
+        ctx.waitTicks(3);
+        String after = ctx.computeOnClient(mc -> " carried=" + mc.player.containerMenu.getCarried() + " slot27=" + mc.player.containerMenu.getSlot(27).getItem()
+                + " slot0=" + mc.player.containerMenu.getSlot(0).getItem() + " menu=" + mc.player.containerMenu.getClass().getSimpleName());
+        waitUntil(ctx, mc -> mc.player.containerMenu.getSlot(0).getItem().is(net.minecraft.world.item.Items.DIAMOND), "Shift+클릭으로 상자 첫 칸에 옮겨져야 한다(" + slotInfo + after + ")");
+        ctx.takeScreenshot("screens-10-chest");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
+        // 화로
+        world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
+                (id, inv, p) -> new net.minecraft.world.inventory.FurnaceMenu(id, inv), Component.literal("GT Furnace"))));
+        waitUntil(ctx, mc -> "minecraft:container/furnace".equals(replacedAny(mc)) && "GT Furnace".equals(text(mc, "#title")), "화로가 대체돼야 한다");
+        settled(ctx);
+        ctx.takeScreenshot("screens-11-furnace");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /** 대체한 화면(일반/컨테이너)의 원래 id. */
+    private static String replacedAny(Minecraft mc) {
+        return mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.UiContainerScreen c ? c.replacedScreenId() : replaced(mc);
+    }
+
+    /** 메뉴 슬롯의 화면 좌표(가운데). 화면 밖이면 음수. */
+    private static int[] slotCenter(ClientGameTestContext ctx, int index) {
+        return ctx.computeOnClient(mc -> {
+            var screen = (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) mc.gui.screen();
+            var slot = screen.getMenu().getSlot(index);
+            int[] origin = dev.magyul.betteruiux.mc26.UiContainerScreen.origin(screen);
+            return new int[] {origin[0] + slot.x + 8, origin[1] + slot.y + 8};
+        });
+    }
+
     // ---- 도우미 ----
 
     /** 조건을 기다린다(최대 10초). 못 맞추면 화면, 경고, 주요 글자를 함께 보여 준다. */
     private void waitUntil(ClientGameTestContext ctx, java.util.function.Predicate<Minecraft> cond, String what) {
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();             // 경고는 잠시 뒤 사라지므로 기다리는 동안 모은다
         for (int i = 0; i < 200; i++) {
-            if (ctx.computeOnClient(cond::test)) return;
+            if (ctx.computeOnClient(mc -> locked(mc, cond))) return;
             seen.addAll(ctx.computeOnClient(mc -> {
                 try {
                     return doc(mc) == null ? java.util.List.<String>of() : new java.util.ArrayList<>(doc(mc).warnings());
@@ -318,7 +396,10 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         return s == null ? "null" : s.getClass().getName() + (s instanceof UiScreen u ? " (" + u.uiId() + ")" : "");
     }
 
-    private static UiDocument doc(Minecraft mc) { return mc.gui.screen() instanceof UiScreen s ? s.document() : null; }
+    private static UiDocument doc(Minecraft mc) {
+        if (mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.UiContainerScreen c) return c.document();
+        return mc.gui.screen() instanceof UiScreen s ? s.document() : null;
+    }
 
     private static String text(Minecraft mc, String sel) {
         UiDocument d = doc(mc);
@@ -384,6 +465,18 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
                 .append(b.w).append('x').append(b.h).append(b.node.attr("text") == null ? "" : " '" + b.node.attr("text") + "'").append('\n');
         for (var c : b.children) dump(c, ind + "  ", out);
         return out;
+    }
+
+    /** 문서 잠금을 잡고 조건을 본다(스크립트 스레드가 DOM 을 바꾸는 중에 읽지 않게). */
+    private static boolean locked(Minecraft mc, java.util.function.Predicate<Minecraft> cond) {
+        UiDocument d = doc(mc);
+        if (d == null) return cond.test(mc);
+        d.lock().lock();
+        try {
+            return cond.test(mc);
+        } finally {
+            d.lock().unlock();
+        }
     }
 
     /** 스크립트 작업이 끝나고 바뀐 DOM 이 배치에 반영될 때까지(그 사이 그리기는 이전 배치를 쓴다). */

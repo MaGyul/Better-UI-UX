@@ -71,8 +71,15 @@ final class ShadowScreen {
     private Runnable onForeignChanged = () -> { };
     private String policy = "overlay";
 
+    /**
+     * 원래 화면이 컨테이너 화면인가. 그렇다면 메뉴를 대체 화면과 나눠 쓰므로 원래 화면의 {@code removed()}(메뉴를 닫는다)와
+     * {@code tick()}(컨테이너 틱)은 부르지 않고 모드 이벤트만 일으킨다.
+     */
+    final boolean container;
+
     ShadowScreen(Screen original) {
         this.original = original;
+        this.container = original instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>;
         this.screenId = VanillaScreens.id(original);
         this.entry = VanillaScreens.entry(original);
     }
@@ -199,15 +206,15 @@ final class ShadowScreen {
     void tick() {
         ScreenHooks.Impl h = ScreenHooks.get();
         h.beforeTick(original);
-        original.tick();
+        if (!container) original.tick();
         h.afterTick(original);
     }
 
     /** 대체 화면이 다시 열릴 때(하위 화면에서 돌아옴). */
-    void added() { original.added(); }
+    void added() { if (!container) original.added(); }
 
     void removed() {
-        original.removed();
+        if (!container) original.removed();
         ScreenHooks.get().removed(original);
     }
 

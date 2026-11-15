@@ -67,6 +67,7 @@ public final class UiApi {
         UiWidgets.register("mc-viewer", McViewerWidget::new);        // 가상 마인크래프트 월드 뷰어(스크립트의 mcv 로 만든 월드)
         UiWidgets.register("mod-widgets", ModWidgetsWidget::new);    // 대체한 화면에 다른 모드가 붙인 위젯을 놓을 자리
         UiWidgets.register("rich-text", RichTextWidget::new);        // 게임 서식 글자(§ 코드, JSON 텍스트 컴포넌트)
+        ContainerWidgets.register();                                 // <item-slot> <item-grid> <player-model>(컨테이너 화면)
         ScreenReplacer.init(configBaseDir);                          // 바닐라 화면 대체([screens] packs + 팩 manifest 의 replaces)
         BuiltinModules.register();                                   // require('uiux:...') 내장 모듈
         ScriptBridge.prewarm(configBaseDir);

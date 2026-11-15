@@ -83,11 +83,36 @@ public final class VanillaScreens {
                 parent -> new net.minecraft.client.gui.screens.options.FontOptionsScreen(parent, mc().options));
     }
 
-    /** 화면의 id: 표에 있으면 바닐라 id, 없으면 {@code class:<클래스 이름>}. null 이면 null. */
+    /** 화면의 id: 표에 있으면 바닐라 id, 컨테이너 화면이면 메뉴 종류로({@link #containerId}), 아니면 {@code class:<클래스 이름>}. null 이면 null. */
     public static String id(Screen screen) {
         if (screen == null) return null;
         Entry e = BY_CLASS.get(screen.getClass());
-        return e != null ? e.id() : "class:" + screen.getClass().getName();
+        if (e != null) return e.id();
+        String c = containerId(screen);
+        return c != null ? c : "class:" + screen.getClass().getName();
+    }
+
+    /**
+     * 컨테이너 화면의 id: 메뉴 종류의 레지스트리 id 로 {@code <이름공간>:container/<이름>}(예: {@code minecraft:container/generic_9x3},
+     * 모드 메뉴는 {@code mymod:container/backpack}). 플레이어 인벤토리는 {@code minecraft:inventory}.
+     * 바닐라 컨테이너 화면을 상속한 모드 화면은(그 모드가 화면을 바꾼 것이라) 메뉴 id 를 받지 않는다. 컨테이너 화면이 아니면 null.
+     */
+    static String containerId(Screen screen) {
+        if (!(screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs)) return null;
+        if (screen instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen) return null;   // 크리에이티브는 아직(후순위)
+        Class<?> c = screen.getClass();
+        boolean vanilla = c.getName().startsWith("net.minecraft.");
+        Class<?> sup = c.getSuperclass();
+        boolean directModScreen = sup == net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class
+                || sup == net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class;
+        if (!vanilla && !directModScreen) return null;
+        if (acs.getMenu() instanceof net.minecraft.world.inventory.InventoryMenu) return "minecraft:inventory";
+        try {
+            net.minecraft.resources.Identifier key = net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(acs.getMenu().getType());
+            return key == null ? null : key.getNamespace() + ":container/" + key.getPath();
+        } catch (RuntimeException ex) {                                    // 종류가 없는 메뉴
+            return null;
+        }
     }
 
     static Entry entry(Screen screen) { return screen == null ? null : BY_CLASS.get(screen.getClass()); }

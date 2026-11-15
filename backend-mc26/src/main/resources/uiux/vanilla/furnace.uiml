@@ -1,0 +1,19 @@
+<screen>
+  <!-- 화로류(minecraft:container/furnace, blast_furnace, smoker 대체, 근사 재현). 0 재료, 1 연료, 2 결과, 3~38 플레이어. 진행도는 uiux:inventory 의 'progress' 이벤트. -->
+  <script src="assets/js/furnace.uijs" />
+  <column class="mc-panel" anchor="center" gap="4" container-area="true">
+    <label id="title" class="mc-label" text="" />
+    <row gap="10" style="align-items: center;">
+      <column gap="2" style="align-items: center;">
+        <item-slot slot="0" />
+        <progress id="fuel" class="progress-bar" width="16" min="0" max="100" value="0" />
+        <item-slot slot="1" />
+      </column>
+      <progress id="burn" class="progress-bar" width="24" min="0" max="100" value="0" />
+      <item-slot slot="2" />
+    </row>
+    <label class="mc-label" text="{t:container.inventory}" />
+    <item-grid from="3" count="27" columns="9" />
+    <item-grid from="30" count="9" columns="9" />
+  </column>
+</screen>

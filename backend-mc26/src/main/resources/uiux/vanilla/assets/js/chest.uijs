@@ -1,0 +1,12 @@
+// 상자: 메뉴의 상자 칸 수(전체 - 플레이어 36칸)에 맞춰 격자를 맞춘다.
+const inventory = require('uiux:inventory');
+
+function onInit() {
+  const m = inventory.menu();
+  if (!m) return;
+  const own = m.slots.filter(s => s.container === 'menu').length;
+  document.getElementById('title').textContent = m.title;
+  document.getElementById('chest').setAttribute('count', String(own));
+  document.getElementById('main').setAttribute('from', String(own));
+  document.getElementById('hotbar').setAttribute('from', String(own + 27));
+}

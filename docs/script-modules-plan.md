@@ -1,6 +1,6 @@
 # 바닐라 UI를 uiml로 재작성하기 위한 JS 모듈 API 계획
 
-> 상태: **M0~M3 완료**(2026-11-15), 다음은 M4. 사용 안내는 [script-modules.md](script-modules.md). 관련 문서: [scripting.md](scripting.md), [script-dom-plan.md](script-dom-plan.md), [ui-packs.md](ui-packs.md).
+> 상태: **M0~M4 완료**(2026-11-15), 다음은 M5. 사용 안내는 [script-modules.md](script-modules.md). 관련 문서: [scripting.md](scripting.md), [script-dom-plan.md](script-dom-plan.md), [ui-packs.md](ui-packs.md).
 
 ## 진행 현황
 단계 하나를 마칠 때마다 이 표와 위 상태 줄을 갱신한다. 구현하면서 계획과 다르게 정한 것은 아래 "변경 기록"에 남긴다.
@@ -11,7 +11,7 @@
 | M1 | screen/game/text/sound, 화면 가로채기, 모드 요소 대비(§1.1), 부모/일시정지, 스프라이트 → 타이틀·일시정지 | **완료** (2026-11-15) |
 | M2 | options/keybinds/clipboard → 옵션 화면들 | **완료** (2026-11-15) |
 | M3 | worlds/servers, 리치 텍스트 → 월드 선택·멀티플레이 | **완료** (2026-11-15) |
-| M4 | 컨테이너 브리지, `<item-slot>`, item/inventory/player → 인벤토리·상자·화로 | 대기 |
+| M4 | 컨테이너 브리지, `<item-slot>`, item/inventory/player → 인벤토리·상자·화로 | **완료** (2026-11-15) |
 | M5 | HUD 레이어 숨김과 HUD 스크립트, hud/chat/advancements → HUD·채팅·발전과제 | 대기 |
 | M6 | 바닐라 화면 1대1 재현(예시 팩을 픽셀·동작 단위로 바닐라와 같게, 나란히 비교하는 게임테스트) | 대기 |
 
@@ -58,6 +58,12 @@ M1~M5 의 예시 화면(`better_uiux:vanilla`)은 API 와 구조를 검증하는
 - **M3 / 스크립트 src 규칙(보안)**: 스크립트가 아이콘을 넣으려면 `src` 를 바꿔야 해서, 막혀 있던 규칙을 "게임 텍스처 id 와 `sprite:` 만 허용"으로 바꿨다.
   기존 규칙은 `setAttribute('src')` 만 막고 `style.setProperty('src')`, 인라인 `style="src: ..."`, `innerHTML` 의 `<image src>` 로는 파일 주소를 넣을 수 있었다. 네 경로 모두 같은 검사(`ScriptDom.safeImageSource`)를 하도록 막았다.
 - **M3 / 비동기 작업 스레드**: 월드 목록·지우기·백업은 짧게 사는 데몬 스레드, 서버 핑은 고정 4개짜리 풀(바닐라처럼 DNS 에서 막힐 수 있어서)에서 돈다. 핑 연결 처리와 LAN 확인은 `UiScreen.tick` 에서 한다.
+- **M4 / 슬롯 옮기기**: 계획의 access widener/transformer 대신 리플렉션으로 `Slot.x/y`, `imageWidth/imageHeight`(final 필드)를 바꾼다(JDK 25 에서 동작, 로더별 설정이 필요 없다). 실패하면 경고하고 슬롯은 바닐라 자리에 남는다.
+- **M4 / 화면 구조**: `UiContainerScreen`(AbstractContainerScreen 상속)은 문서를 `extractBackground` 에서 그리고, 아이템·슬롯 강조·툴팁은 바닐라가 그 위에 그린다. 바닐라 라벨(`extractLabels`)은 끈다.
+  두 화면을 모듈이 같은 방식으로 찾도록 `UiHostScreen` 인터페이스를 두었다. 컨테이너의 그림자 화면은 메뉴를 같이 쓰므로 원래 화면의 `removed()`/`tick()` 을 부르지 않고 모드 이벤트만 일으킨다.
+- **M4 / 컨테이너 id**: `minecraft:inventory`, `<이름공간>:container/<메뉴>`. 바닐라 컨테이너 화면을 상속한 모드 화면은 메뉴 id 를 받지 않는다(일반 화면과 같은 규칙). 크리에이티브는 계획대로 후순위로 뺐다.
+- **M4 / ContainerData**: 일반 `ContainerData` 대신 화로류 진행도(`progress`)만 노출했다. 다른 메뉴의 값(양조기, 마법부여대 등)은 필요할 때 더한다.
+- **M4 / 잠금**: 렌더 스레드에서 문서를 조회하는 곳(`placeSlots`)은 문서 잠금을 잡는다(스크립트 스레드가 DOM 을 바꾸는 중일 수 있다). 게임테스트 조회도 같은 이유로 잠금을 잡는다.
 
 ## Context
 지금 스크립트가 쓸 수 있는 게임 API는 `mc.command()` 하나뿐이다. `mcv`는 가상 월드용이다. 전역은 부트스트랩 8개 파일(`GraalScriptRuntime.java:56` BOOT)에서 한꺼번에 설치된다.
