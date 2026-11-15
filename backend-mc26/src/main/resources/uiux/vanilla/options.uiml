@@ -1,0 +1,32 @@
+<screen use="dim">
+  <!-- 옵션 화면(minecraft:options 대체, 근사 재현). 하위 화면은 uiux:game.openScreen 으로 열고, 대체 팩이 있으면 그 화면이 열린다. -->
+  <script src="assets/js/options.uijs" />
+  <column anchor="center" gap="4">
+    <label class="pause-title" text="{t:options.title}" />
+    <spacer height="6" />
+    <row gap="4">
+      <slider id="fov" width="98" height="20" min="0" max="1000" value="0" text="" show-value="false" />
+      <stack id="online" class="mc-btn half" onClick="script:online"><image /><label text="{t:options.online}" /></stack>
+    </row>
+    <spacer height="6" />
+    <row gap="4">
+      <stack class="mc-btn half" onClick="script:skin"><image /><label text="{t:options.skinCustomisation}" /></stack>
+      <stack class="mc-btn half" onClick="script:sounds"><image /><label text="{t:options.sounds}" /></stack>
+    </row>
+    <row gap="4">
+      <stack class="mc-btn half" onClick="script:video"><image /><label text="{t:options.video}" /></stack>
+      <stack class="mc-btn half" onClick="script:controls"><image /><label text="{t:options.controls}" /></stack>
+    </row>
+    <row gap="4">
+      <stack class="mc-btn half" onClick="script:language"><image /><label text="{t:options.language}" /></stack>
+      <stack class="mc-btn half" onClick="script:chat"><image /><label text="{t:options.chat}" /></stack>
+    </row>
+    <row gap="4">
+      <stack class="mc-btn half" onClick="script:accessibility"><image /><label text="{t:options.accessibility}" /></stack>
+      <stack class="mc-btn half" onClick="script:font"><image /><label text="{t:options.font}" /></stack>
+    </row>
+    <mod-widgets id="mods" width="fill" gap="4" fill="true" />
+    <spacer height="6" />
+    <stack id="done" class="mc-btn" onClick="script:done"><image /><label text="{t:gui.done}" /></stack>
+  </column>
+</screen>

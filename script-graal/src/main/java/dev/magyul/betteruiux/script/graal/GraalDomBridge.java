@@ -140,7 +140,10 @@ public final class GraalDomBridge {
 
     @HostAccess.Export public String translate(String key, org.graalvm.polyglot.Value args) {
         String[] a = new String[args != null && args.hasArrayElements() ? (int) Math.min(16, args.getArraySize()) : 0];
-        for (int i = 0; i < a.length; i++) a[i] = args.getArrayElement(i).toString();
+        for (int i = 0; i < a.length; i++) {
+            org.graalvm.polyglot.Value e = args.getArrayElement(i);
+            a[i] = e.isString() ? e.asString() : e.toString();             // 문자열 Value 의 toString 은 내부 클래스 이름이 나올 수 있다
+        }
         return dom == null ? I18n.tr(key == null ? "" : key, (Object[]) a) : dom.translate(key, a);
     }
 
@@ -213,9 +216,78 @@ public final class GraalDomBridge {
         }
     }
 
+    // ---- 모듈(require) ----
+
+    /** 런타임이 주는 컴파일러: 팩 파일과 모듈 래퍼를 지금 컨텍스트의 함수로 만든다(소스는 Java 쪽에서만 온다). */
+    interface ModuleCompiler {
+        /** 팩 상대 경로 → ["js", 함수(exports, require, module, __filename, __dirname)] / ["json", 문자열] / null(없음). */
+        Object[] module(String rel);
+
+        /** 모듈 래퍼 소스 → 함수(exports, require, module, host). 이름마다 한 번만 컴파일한다. */
+        org.graalvm.polyglot.Value wrapper(String name, String source);
+
+        /** 문서 폴더(팩 루트 기준, "" = 루트). 문서 스크립트의 require 가 이 폴더를 기준으로 찾는다. */
+        String cwd();
+    }
+
+    @HostAccess.Export public String moduleCwd() {
+        ModuleCompiler c = compiler;
+        return c == null ? "" : c.cwd();
+    }
+
+    private volatile ModuleCompiler compiler;
+    private volatile dev.magyul.betteruiux.core.script.api.ModuleHost modules;
+
+    void setCompiler(ModuleCompiler c) { this.compiler = c; }
+
+    void setModuleHost(dev.magyul.betteruiux.core.script.api.ModuleHost host) { this.modules = host; }
+
+    /** 팩 파일 하나(직접 만든 require 로더가 부른다). */
+    @HostAccess.Export public ProxyArray module(String rel) {
+        ModuleCompiler c = compiler;
+        if (c == null || rel == null) return null;
+        Object[] r = c.module(rel);
+        return r == null ? null : ProxyArray.fromArray(r);
+    }
+
+    private dev.magyul.betteruiux.core.script.api.ModuleHost host() {
+        var h = modules;
+        if (h == null) throw new ScriptDom.DomError("NotFoundError", I18n.tr("better_uiux.script.module.not_found", ""));
+        return h;
+    }
+
+    /** 내장 모듈을 불러온다: [함수 이름 배열, 래퍼 함수 또는 null]. */
+    @HostAccess.Export public ProxyArray apiRequire(String name) {
+        var d = host().require(name);
+        org.graalvm.polyglot.Value fn = null;
+        if (d.wrapper() != null) {
+            ModuleCompiler c = compiler;
+            if (c == null) throw new ScriptDom.DomError("NotFoundError", I18n.tr("better_uiux.script.module.not_found", name));
+            fn = c.wrapper(d.name(), d.wrapper());
+        }
+        return ProxyArray.fromArray(strings(d.functions().toArray(new String[0])), fn);
+    }
+
+    /** 불러온 모듈의 함수를 부른다. args 는 스크립트 배열. */
+    @HostAccess.Export public Object apiCall(String name, String fn, org.graalvm.polyglot.Value args) {
+        Object a = args == null ? null : fromGuest(args, new int[] {0}, 0, "TypeError");
+        java.util.List<Object> list;
+        if (a == null) list = java.util.List.of();
+        else if (a instanceof java.util.List<?> l) list = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(l));
+        else list = java.util.List.of(a);
+        return GraalScriptRuntime.toGuest(host().call(name, fn, list), 0);
+    }
+
+    @HostAccess.Export public void apiRelease(String name, int id) {
+        var h = modules;
+        if (h != null) h.release(name, id);
+    }
+
     /** 스크립트 값 → Java(Map/List/String/Double/Long/Boolean/null). 요소 수 100,000, 깊이 32 까지. */
-    static Object fromGuest(org.graalvm.polyglot.Value v, int[] budget, int depth) {
-        if (++budget[0] > 100_000 || depth > 32) throw new ScriptDom.DomError("McvError", I18n.tr("better_uiux.mcv.request_too_large"));
+    static Object fromGuest(org.graalvm.polyglot.Value v, int[] budget, int depth) { return fromGuest(v, budget, depth, "McvError"); }
+
+    static Object fromGuest(org.graalvm.polyglot.Value v, int[] budget, int depth, String errName) {
+        if (++budget[0] > 100_000 || depth > 32) throw new ScriptDom.DomError(errName, I18n.tr("better_uiux.mcv.request_too_large"));
         if (v == null || v.isNull()) return null;
         if (v.isBoolean()) return v.asBoolean();
         if (v.isNumber()) return v.fitsInLong() ? (Object) v.asLong() : (Object) v.asDouble();
@@ -223,7 +295,7 @@ public final class GraalDomBridge {
         if (v.hasArrayElements()) {
             long n = v.getArraySize();
             java.util.List<Object> out = new java.util.ArrayList<>((int) Math.min(n, 1024));
-            for (long i = 0; i < n; i++) out.add(fromGuest(v.getArrayElement(i), budget, depth + 1));
+            for (long i = 0; i < n; i++) out.add(fromGuest(v.getArrayElement(i), budget, depth + 1, errName));
             return out;
         }
         if (v.hasMembers()) {
@@ -231,7 +303,7 @@ public final class GraalDomBridge {
             for (String k : v.getMemberKeys()) {
                 org.graalvm.polyglot.Value m = v.getMember(k);
                 if (m != null && m.canExecute()) continue;                // 함수는 넘기지 않는다
-                out.put(k, fromGuest(m, budget, depth + 1));
+                out.put(k, fromGuest(m, budget, depth + 1, errName));
             }
             return out;
         }

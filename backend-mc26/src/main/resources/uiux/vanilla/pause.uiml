@@ -1,0 +1,16 @@
+<screen use="dim" pause="true">
+  <!-- 일시정지 화면(minecraft:pause 대체). 원래 화면처럼 Esc 로 게임에 돌아간다. 다른 모드가 붙인 버튼은 <mod-widgets> 에 모인다. -->
+  <script src="assets/js/pause.uijs" />
+  <column anchor="center" gap="4">
+    <label class="pause-title" text="{t:menu.game}" />
+    <spacer height="8" />
+    <stack id="resume" class="mc-btn" onClick="script:resume"><image /><label text="{t:menu.returnToGame}" /></stack>
+    <row gap="4">
+      <stack id="advancements" class="mc-btn half" onClick="script:advancements"><image /><label text="{t:gui.advancements}" /></stack>
+      <stack id="stats" class="mc-btn half" onClick="script:stats"><image /><label text="{t:gui.stats}" /></stack>
+    </row>
+    <mod-widgets id="mods" width="fill" gap="4" fill="true" />
+    <stack id="options" class="mc-btn" onClick="script:options"><image /><label text="{t:menu.options}" /></stack>
+    <stack id="disconnect" class="mc-btn" onClick="script:disconnect"><image /><label id="disconnect-label" text="{t:menu.disconnect}" /></stack>
+  </column>
+</screen>

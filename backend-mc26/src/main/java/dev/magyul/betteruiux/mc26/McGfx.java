@@ -26,6 +26,21 @@ public final class McGfx implements UiGfx {
         this.font = font;
     }
 
+    /** 게임의 그리기 객체(바닐라 위젯을 그대로 그릴 때). */
+    GuiGraphicsExtractor graphics() { return g; }
+
+    /** {@code sprite:<id>} 이미지: GUI 아틀라스의 스프라이트(버튼, 슬롯 ...). 스프라이트의 늘이기 방식(nine-slice/tile)을 따른다. */
+    static boolean isSprite(String src) { return src != null && src.startsWith("sprite:"); }
+
+    private void drawSprite(String src, int x, int y, int w, int h, int argb) {
+        Identifier id = Identifier.tryParse(src.substring("sprite:".length()));
+        if (id == null) {
+            LOG.warn("[better-uiux] invalid sprite id '{}'", src);
+            return;
+        }
+        g.blitSprite(RenderPipelines.GUI_TEXTURED, id, x, y, w, h, argb);
+    }
+
     private static java.lang.reflect.Field renderStateField;
     private static boolean renderStateFieldFailed;
 
@@ -61,6 +76,10 @@ public final class McGfx implements UiGfx {
     @Override
     public void drawTexture(String texture, int x, int y, int w, int h,
                             float u, float v, int regionW, int regionH, int texW, int texH, int argb) {
+        if (isSprite(texture)) {
+            drawSprite(texture, x, y, w, h, argb);
+            return;
+        }
         if (ExternalImages.handles(texture)) {                       // file:이름.png / .gif / .mp4 — 외부 이미지·영상(동적 텍스처)
             ExternalImages.Frame f = ExternalVideos.handles(texture) ? ExternalVideos.texture(texture) : ExternalImages.texture(texture);
             if (f == null) return;                                   // 아직 불러오는 중이거나 실패: 그 자리는 비워 둔다
@@ -83,6 +102,10 @@ public final class McGfx implements UiGfx {
     @Override
     public void drawTextureFiltered(String texture, int x, int y, int w, int h, float u, float v, int regionW, int regionH, int texW, int texH,
                                     int argb, float[] colorMatrix) {
+        if (isSprite(texture)) {                                     // 스프라이트는 아틀라스 좌표가 따로라 필터 파이프라인을 쓰지 않는다(틴트만)
+            drawSprite(texture, x, y, w, h, argb);
+            return;
+        }
         com.mojang.renderpearl.api.pipeline.RenderPipeline p = FilterPipelines.get(colorMatrix);
         if (p == null) {
             UiGfx.super.drawTextureFiltered(texture, x, y, w, h, u, v, regionW, regionH, texW, texH, argb, colorMatrix);
@@ -103,6 +126,10 @@ public final class McGfx implements UiGfx {
 
     @Override
     public boolean drawRoundTexture(String texture, int x, int y, int w, int h, int tl, int tr, int br, int bl, int argb) {
+        if (isSprite(texture)) {                                     // 스프라이트는 모서리를 깎지 않고 통째로 그린다
+            drawSprite(texture, x, y, w, h, argb);
+            return true;
+        }
         com.mojang.renderpearl.api.pipeline.RenderPipeline p = RoundPipelines.get(tl, tr, br, bl, 0, 0);
         if (p == null || w <= 0 || h <= 0) return false;
         Identifier id;

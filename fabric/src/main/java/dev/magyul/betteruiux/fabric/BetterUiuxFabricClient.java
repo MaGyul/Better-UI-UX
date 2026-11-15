@@ -49,6 +49,12 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientSync.onDisconnect());
         // XML HUD: 설정(config.toml 의 [hud] ids)에 적은 문서를 인게임 HUD 맨 위에 그린다.
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "hud"), HudManager::render);
+        // 바닐라 화면 대체(Gui.setScreen mixin): 원래 화면(그림자)의 모드 이벤트를 대신 일으키고, init 직후 바닐라 위젯 목록을 다른 모드보다 먼저 찍는다.
+        dev.magyul.betteruiux.mc26.ScreenHooks.install(new FabricScreenHooks());
+        Identifier early = Identifier.fromNamespaceAndPath(MOD_ID, "shadow_snapshot");
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register(early,
+                (client, screen, w, h) -> dev.magyul.betteruiux.mc26.ScreenReplacer.earlyPostInit(screen));
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.addPhaseOrdering(early, net.fabricmc.fabric.api.event.Event.DEFAULT_PHASE);
         // 개발용 자동 열기: 타이틀 화면이 뜬 뒤 한 번만 연다(시작 시점에 열면 타이틀 화면이 덮어쓴다).
         boolean[] opened = {false};
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
@@ -67,6 +73,8 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
                                             UiApi.open(StringArgumentType.getString(ctx, "id").trim());
                                             return 1;
                                         })))
+                        .then(ClientCommands.literal("screens")                      // 지금 화면 id, 대체 여부, 다른 모드가 붙인 위젯
+                                .executes(ctx -> dev.magyul.betteruiux.mc26.ScreenReplacer.command()))
                         .then(ClientCommands.literal("packs")                        // 불러온 UI 팩 목록 / 다시 찾기
                                 .executes(ctx -> UiApi.packsCommand(false))
                                 .then(ClientCommands.literal("reload").executes(ctx -> UiApi.packsCommand(true))))

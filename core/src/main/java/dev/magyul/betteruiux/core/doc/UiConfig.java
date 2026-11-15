@@ -33,6 +33,17 @@ public final class UiConfig {
             enabled = false
             # 스크립트가 실행할 수 있는 마인크래프트 명령어의 첫 단어(쉼표로 구분). 비워 두면 명령은 모두 거부됩니다.
             commands = ""
+            # 스크립트가 require('uiux:player') 처럼 불러 쓸 수 있는 내장 모듈(쉼표로 구분). * 는 전부, uiux:* 는 그 이름공간 전부,
+            # 앞에 - 를 붙이면 막는다(예: "*, -uiux:chat"). 서버가 연 화면은 이 설정과 상관없이 읽기 전용 모듈만 쓸 수 있다.
+            modules = "*"
+
+            [screens]
+            # 바닐라 화면을 대신할 UI 팩(쉼표로 구분, 앞의 팩이 우선). 팩 manifest.json 의 "replaces" 가 적용된다.
+            # 예: packs = "better_uiux:vanilla"  (타이틀·일시정지 화면 예시). 대체 화면은 [scripting] enabled 와 상관없이 스크립트가 켜진다.
+            packs = ""
+            # 대체한 화면에 다른 모드가 붙인 버튼을 둘 곳이 화면(<mod-widgets>)에 없을 때:
+            # overlay(원래 자리에 그린다) | vanilla(그런 버튼이 있으면 바닐라 화면을 쓴다) | hide(숨긴다)
+            foreignWidgets = "overlay"
             """;
 
     private final Map<String, String> values;

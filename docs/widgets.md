@@ -11,10 +11,14 @@
 |---|---|---|
 | `checkbox` | `text` `checked` `enabled` `onChange` | 체크박스. 클릭 / Enter / Space |
 | `radio` | `text` `checked` `group` `enabled` `onChange` | 같은 `group` 안에서 하나만 켜진다 |
-| `slider` | `min` `max` `step` `value` `text` `enabled` `onChange` | 끌어서 조절. 포커스 시 ←/→(Shift ×10), Home/End, 휠 |
+| `slider` | `min` `max` `step` `value` `text` `show-value` `enabled` `onChange` | 끌어서 조절. 포커스 시 ←/→(Shift ×10), Home/End, 휠. 글자는 `text: 값` 이고, `show-value="false"` 면 `text` 만 보인다(값이 든 문구를 직접 넣을 때) |
 | `textfield` | `value` `placeholder` `maxlength` `enabled` `onChange` `onSubmit` | 한 줄 입력. 채팅창과 같은 선택/복사/붙여넣기, IME 조합 지원. `onSubmit` 은 Enter |
 | `select` | `options`(쉼표로 구분) `values` `value` `placeholder` `enabled` `onChange` | 드롭다운. ↑/↓ 로 바로 변경. `values` 를 주면 `options` 는 보여 줄 문구이고 값은 `values` 의 것이다(문구를 `{t:키}` 로 번역해도 값이 그대로, [i18n.md](i18n.md)) |
 | `progress` | `value` `min` `max` `text` | 진행 막대. `value="{health}"` 처럼 바인딩 가능 |
+
+`onClick` 은 `button` 이 아닌 요소(`stack`, `panel` 등)에도 붙일 수 있다. 자식 위에서 눌러도 onClick 이 붙은 가장 가까운 조상이 받는다
+(예: `<stack onClick="script:go"><image src="sprite:minecraft:widget/button"/><label text="Go"/></stack>`). `enabled="false"` 면 받지 않는다.
+`<mod-widgets>` 는 대체한 바닐라 화면에 다른 모드가 붙인 위젯을 놓는 자리다([screen-replace.md](screen-replace.md)).
 
 공통: Tab / Shift+Tab 으로 포커스 이동(버튼도 Tab 으로 고르고 Enter/Space 로 누름), Esc 로 포커스 해제. 색은 스타일로 바꾼다
 (`fill-color`(slider), `bar-color`(progress), `check-color`(checkbox/radio), `border-color`, `background-color`, `color`).

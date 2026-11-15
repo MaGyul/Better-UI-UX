@@ -45,6 +45,22 @@ public final class BetterUiuxNeoForgeClient {
         // XML HUD: 설정(config.toml 의 [hud] ids)에 적은 문서를 인게임 HUD 맨 위에 그린다.
         modBus.addListener((RegisterGuiLayersEvent e) ->
                 e.registerAboveAll(Identifier.fromNamespaceAndPath(MOD_ID, "hud"), HudManager::render));
+        // 바닐라 화면 대체: 다른 모드가 화면을 바꾼 뒤(LOW)에 보고 바닐라 클래스일 때만 바꾼다. init 직후(HIGHEST) 바닐라 위젯 목록을 찍는다.
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOW, (net.neoforged.neoforge.client.event.ScreenEvent.Opening e) -> {
+            net.minecraft.client.gui.screens.Screen next = dev.magyul.betteruiux.mc26.ScreenReplacer.intercept(e.getNewScreen());
+            if (next != e.getNewScreen()) e.setNewScreen(next);
+        });
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, (net.neoforged.neoforge.client.event.ScreenEvent.Init.Post e) ->
+                dev.magyul.betteruiux.mc26.ScreenReplacer.earlyPostInit(e.getScreen()));
+        dev.magyul.betteruiux.mc26.ScreenHooks.install(new dev.magyul.betteruiux.mc26.ScreenHooks.Impl() {
+            @Override public void afterExtract(net.minecraft.client.gui.screens.Screen s, net.minecraft.client.gui.GuiGraphicsExtractor g, int mx, int my, float d) {
+                NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.client.event.ScreenEvent.Render.Post(s, g, mx, my, d));
+            }
+
+            @Override public void removed(net.minecraft.client.gui.screens.Screen s) {
+                NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.client.event.ScreenEvent.Closing(s));
+            }
+        });
         // 개발용 자동 열기: 타이틀 화면이 뜬 뒤 한 번만 연다.
         boolean[] opened = {false};
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
@@ -64,6 +80,8 @@ public final class BetterUiuxNeoForgeClient {
                                             UiApi.open(StringArgumentType.getString(ctx, "id").trim());
                                             return 1;
                                         })))
+                        .then(Commands.literal("screens")                      // 지금 화면 id, 대체 여부, 다른 모드가 붙인 위젯
+                                .executes(ctx -> dev.magyul.betteruiux.mc26.ScreenReplacer.command()))
                         .then(Commands.literal("packs")                        // 불러온 UI 팩 목록 / 다시 찾기
                                 .executes(ctx -> UiApi.packsCommand(false))
                                 .then(Commands.literal("reload").executes(ctx -> UiApi.packsCommand(true))))

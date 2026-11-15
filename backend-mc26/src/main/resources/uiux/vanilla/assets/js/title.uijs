@@ -1,0 +1,29 @@
+// 타이틀 화면: 버튼마다 바닐라 화면을 연다(대체 팩이 있으면 그 화면이 열린다).
+const game = require('uiux:game');
+const sound = require('uiux:sound');
+const text = require('uiux:text');
+
+function go(id, button) {
+  if (button && button.classList.contains('disabled')) return;
+  sound.click();
+  game.openScreen(id);
+}
+
+function singleplayer() { go('minecraft:select_world', this); }
+function multiplayer() { go('minecraft:multiplayer', this); }
+function realms() { go('minecraft:realms', this); }
+function options() { go('minecraft:options', this); }
+function quit() {
+  sound.click();
+  game.quit();
+}
+
+function onInit() {
+  const info = game.info;
+  document.getElementById('version').textContent = 'Minecraft ' + info.version + (info.demo ? ' Demo' : '');
+  if (!info.multiplayerAllowed) {
+    for (const id of ['multiplayer', 'realms']) document.getElementById(id).classList.add('disabled');
+  }
+  const splashes = [text.translate('menu.singleplayer') + '!', 'Better UI/UX!', 'uiml!'];
+  document.getElementById('splash').textContent = splashes[Math.floor(Math.random() * splashes.length)];
+}

@@ -279,6 +279,34 @@ public final class UiPacks {
         return out;
     }
 
+    /** 화면 하나를 대신할 팩 화면. {@code foreignWidgets} 는 manifest 값(비어 있으면 설정을 따른다). */
+    public record Replacement(UiPack pack, UiLocation location, String foreignWidgets) {}
+
+    /**
+     * 화면 id({@code minecraft:title}, {@code class:...})를 대신할 화면을 켜진 팩에서 찾는다. 팩 순서({@code active})가 우선순위다.
+     * 서버 팩은 화면을 대체할 수 없다(접속만으로 사용자의 화면을 바꾸지 않는다).
+     *
+     * @param active 사용자가 켠 팩 id 목록({@code "*"} 는 전부, 찾은 순서)
+     */
+    public static Replacement replacement(String screenId, List<String> active) {
+        if (screenId == null || active == null || active.isEmpty()) return null;
+        List<UiPack> order = new ArrayList<>();
+        for (String id : active) {
+            if (id.equals("*")) {
+                for (UiPack p : packs.values()) if (!order.contains(p)) order.add(p);
+            } else {
+                UiPack p = packs.get(id);
+                if (p != null && !order.contains(p)) order.add(p);
+            }
+        }
+        for (UiPack p : order) {
+            if (p.kind() == UiPack.Kind.SERVER) continue;
+            String path = p.manifest().replaces().get(screenId);
+            if (path != null) return new Replacement(p, new UiLocation(p.source(), path), p.manifest().foreignWidgets());
+        }
+        return null;
+    }
+
     // ---- 이미지/영상 ----
 
     public static boolean isAsset(String src) { return src != null && src.startsWith(SCHEME); }

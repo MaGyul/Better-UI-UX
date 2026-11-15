@@ -103,6 +103,8 @@
       const name = R.MCV_EVENTS[fn];
       if (name && event) R.mcvEmit(name, event);
     },
+    /** 내장 모듈(require('uiux:...'))이 보낸 이벤트. */
+    apiEvent: function (name, type, payload) { R.apiEmit(String(name), String(type), R.plain(payload)); },
     /** 테스트/도구용: 전역 함수를 이름으로 부른다. */
     call: function (fn) {
       const f = globalThis[fn];

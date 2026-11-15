@@ -8,6 +8,8 @@ import dev.magyul.betteruiux.core.doc.UiWidget;
 import dev.magyul.betteruiux.core.doc.UiWidgets;
 import dev.magyul.betteruiux.core.doc.source.UiPack;
 import dev.magyul.betteruiux.core.doc.source.UiPacks;
+import dev.magyul.betteruiux.core.script.api.ScriptModule;
+import dev.magyul.betteruiux.core.script.api.ScriptModules;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -40,6 +42,9 @@ public final class UiApi {
     /** 로더 진입점이 설정 폴더({@code config/better-uiux})를 알려준다. UI 팩 없이 기존 폴더만 쓴다. */
     public static void init(Path configBaseDir) { init(configBaseDir, null, List.of()); }
 
+    /** 설정 폴더(초기화 전이면 null). */
+    static Path baseDirOrNull() { return baseDir; }
+
     /**
      * @param packsDir UI 팩 폴더({@code <게임 폴더>/uiuxpacks}: 폴더/zip 팩 → {@code packs:<이름>})
      * @param modRoots 모드들의 {@code uiux} 리소스 폴더(→ {@code <modid>:<폴더>})
@@ -60,6 +65,9 @@ public final class UiApi {
         // @media (min-gui-scale: N): 게임의 GUI 배율
         dev.magyul.betteruiux.core.style.MediaQuery.setGuiScale(() -> net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
         UiWidgets.register("mc-viewer", McViewerWidget::new);        // 가상 마인크래프트 월드 뷰어(스크립트의 mcv 로 만든 월드)
+        UiWidgets.register("mod-widgets", ModWidgetsWidget::new);    // 대체한 화면에 다른 모드가 붙인 위젯을 놓을 자리
+        ScreenReplacer.init(configBaseDir);                          // 바닐라 화면 대체([screens] packs + 팩 manifest 의 replaces)
+        BuiltinModules.register();                                   // require('uiux:...') 내장 모듈
         ScriptBridge.prewarm(configBaseDir);
     }
 
@@ -152,6 +160,19 @@ public final class UiApi {
     public static void registerAction(String id, Consumer<UiActions.Context> handler) { UiActions.register(id, handler); }
 
     public static void registerWidget(String tag, Function<UiElement, UiWidget> factory) { UiWidgets.register(tag, factory); }
+
+    /**
+     * 스크립트가 {@code require('모드id:이름')} 으로 불러 쓸 모듈을 등록한다. 모듈은 문서가 처음 불러올 때 세션을 열고 문서가 닫히면 닫는다.
+     * {@code uiux:} 이름공간은 Better UI/UX 전용이라 쓸 수 없다. 서버가 연 화면은 {@link ScriptModule.Access#READ} 모듈과 함수만 쓴다.
+     *
+     * @throws IllegalArgumentException 이름이 규칙({@code 이름공간:이름})에 맞지 않거나, uiux: 이거나, 이미 등록됐을 때
+     */
+    public static void registerScriptModule(ScriptModule module) {
+        if (module.name() != null && module.name().startsWith("uiux:")) {
+            throw new IllegalArgumentException("the uiux: namespace is reserved for Better UI/UX: " + module.name());
+        }
+        ScriptModules.global().register(module);
+    }
 
     /** 문서가 만들어질 때마다(처음 열 때와 핫리로드 때) 호출된다. 바인딩/이벤트 핸들러 설정에 쓴다. */
     public static void onDocumentOpened(BiConsumer<String, UiDocument> listener) { OPENED.add(listener); }

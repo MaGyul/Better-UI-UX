@@ -1,0 +1,20 @@
+<screen>
+  <!-- 타이틀 화면(minecraft:title 대체). 버튼은 uiux:game 으로 바닐라 화면을 연다. 다른 모드가 붙인 버튼은 <mod-widgets> 에 모인다. -->
+  <script src="assets/js/title.uijs" />
+  <column anchor="center" gap="4" y="10">
+    <label class="title-logo" text="MINECRAFT" />
+    <label id="splash" class="splash" text="" />
+    <spacer height="8" />
+    <stack id="singleplayer" class="mc-btn" onClick="script:singleplayer"><image /><label text="{t:menu.singleplayer}" /></stack>
+    <stack id="multiplayer" class="mc-btn" onClick="script:multiplayer"><image /><label text="{t:menu.multiplayer}" /></stack>
+    <stack id="realms" class="mc-btn" onClick="script:realms"><image /><label text="{t:menu.online}" /></stack>
+    <mod-widgets id="mods" width="fill" gap="4" fill="true" />
+    <spacer height="8" />
+    <row gap="4">
+      <stack id="options" class="mc-btn half" onClick="script:options"><image /><label text="{t:menu.options}" /></stack>
+      <stack id="quit" class="mc-btn half" onClick="script:quit"><image /><label text="{t:menu.quit}" /></stack>
+    </row>
+  </column>
+  <label id="version" class="corner" anchor="bottom-left" x="2" y="-2" text="" />
+  <label class="corner" anchor="bottom-right" x="-2" y="-2" text="{t:title.credits}" />
+</screen>

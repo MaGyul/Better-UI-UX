@@ -1,0 +1,122 @@
+# 바닐라 화면 대체
+
+UI 팩이 마인크래프트의 기존 화면(타이틀, 일시정지 ...)을 uiml 화면으로 바꿔 끼운다. 다른 모드가 그 화면에 붙인 버튼과 오버레이는 사라지지 않는다.
+구현 계획과 진행 상황은 [script-modules-plan.md](script-modules-plan.md), 스크립트 모듈은 [script-modules.md](script-modules.md).
+
+## 켜기
+
+사용자가 `config.toml` 에서 직접 켠 팩만 화면을 바꾼다(기본은 아무것도 바꾸지 않는다).
+
+```toml
+[screens]
+packs = "better_uiux:vanilla"     # 쉼표로 여러 개, 앞의 팩이 우선. 서버 팩은 화면을 바꿀 수 없다
+foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 없을 때: overlay | vanilla | hide
+```
+
+- 대체 화면은 `[scripting] enabled` 와 상관없이 스크립트가 켜진다(사용자가 팩을 직접 켰으므로). 명령 허용 목록(`[scripting] commands`)은 그대로다.
+- 스크립트가 있는 대체 화면인데 스크립트 런타임(script-graal)이 없으면 바닐라 화면을 그대로 쓴다.
+- 팩 화면을 읽지 못하면(파일 없음, XML 오류) 바닐라 화면을 그대로 쓴다.
+- 예시 팩 `better_uiux:vanilla` 는 타이틀, 일시정지, 옵션(비디오, 소리, 채팅, 마우스, 접근성, 글꼴, 조작, 키 설정) 화면을 다시 만든 것이다(모드에 들어 있다).
+  API 를 검증하는 근사 재현이고, 바닐라와 똑같이 맞추는 일은 마지막 단계(M6)에서 한다.
+
+## 팩에서 정하기 (`manifest.json`)
+
+```json
+{
+  "format": 1,
+  "replaces": {
+    "minecraft:title": "title.uiml",
+    "minecraft:pause": "pause.uiml"
+  },
+  "foreignWidgets": "overlay"
+}
+```
+
+- 키는 화면 id, 값은 팩 안의 `.uiml` 경로다.
+- `foreignWidgets` 를 쓰면 설정 값보다 우선한다.
+
+### 화면 id
+
+| id | 화면 |
+|---|---|
+| `minecraft:title` | 타이틀 |
+| `minecraft:pause` | 일시정지(게임 메뉴) |
+| `minecraft:options` | 옵션 |
+| `minecraft:select_world` | 월드 선택 |
+| `minecraft:multiplayer` | 멀티플레이 |
+| `minecraft:realms` | Realms |
+| `minecraft:language` | 언어 |
+| `minecraft:accessibility` | 접근성 |
+| `minecraft:credits` | 제작진 |
+| `minecraft:advancements` | 발전과제 |
+| `minecraft:stats` | 통계 |
+| `minecraft:chat` | 채팅 |
+| `minecraft:video_settings` | 비디오 설정 |
+| `minecraft:sound_options` | 소리 |
+| `minecraft:controls` | 조작 |
+| `minecraft:keybinds` | 키 설정 |
+| `minecraft:mouse_settings` | 마우스 설정 |
+| `minecraft:chat_options` | 채팅 설정 |
+| `minecraft:skin_customization` | 스킨 사용자 지정 |
+| `minecraft:online_options` | 온라인 |
+| `minecraft:font_options` | 글꼴 |
+| `class:<클래스 이름>` | 그 밖의 화면(다른 모드의 화면 포함) |
+
+- id 는 **정확한 클래스**로 정한다. 다른 모드가 바닐라 화면을 상속해 바꾼 화면은 바닐라 id 를 받지 않아서 기본으로는 건드리지 않는다.
+  그 화면도 바꾸려면 `class:com.example.FancyTitleScreen` 처럼 적는다.
+- 지금 화면의 id 는 `/uiux screens` 로 볼 수 있다.
+
+## 다른 모드가 붙인 버튼
+
+대체할 때 원래 화면을 보이지 않게 만들어 `init` 까지 돌린다(그림자 화면). 그동안 다른 모드의 init 훅이 모두 돌아서, 그 모드들이 붙인 위젯을 모을 수 있다.
+이렇게 모은 것을 **외래 위젯**이라고 부른다. 판정은 다음 순서로 한다.
+
+1. 로더의 가장 이른 init 후 훅(Fabric `AFTER_INIT` 의 이른 단계, NeoForge `Init.Post` HIGHEST)에서 찍은 목록에 없다 → 외래
+2. 위젯 클래스가 마인크래프트 패키지 밖이다(mixin 으로 붙인 모드 위젯) → 외래
+3. 아는 화면에서 일반 `Button` 인데 번역 키가 그 화면의 바닐라 키가 아니다 → 외래
+
+외래 위젯은 `<mod-widgets>` 자리에 놓인다.
+
+```xml
+<mod-widgets direction="column" gap="4" fill="true" mod="modmenu" exclude="otherkey"/>
+```
+
+| 속성 | 뜻 |
+|---|---|
+| `direction` | `column`(기본, 위에서 아래로) 또는 `row`(넘치면 다음 줄) |
+| `gap` | 위젯 사이 간격(px, 기본 4) |
+| `fill` | `true` 면 column 에서 위젯 너비를 자리 너비에 맞춘다 |
+| `mod` / `exclude` | 모드 id 나 번역 키(쉼표로 구분)로 고르거나 뺀다 |
+
+- 위젯은 원래 모양 그대로 그려지고, 마우스 입력도 원래 위젯이 받는다.
+- 화면에 `<mod-widgets>` 가 없으면 `foreignWidgets` 정책을 따른다.
+  - `overlay`(기본): 원래 화면이 정한 좌표에 그대로 그리고 입력도 받는다.
+  - `vanilla`: 외래 위젯이 하나라도 있으면 대체하지 않고 바닐라 화면을 연다.
+  - `hide`: 그리지 않는다(로그에 경고).
+- 다른 모드가 원래 화면 위에 그리는 것(Fabric `ScreenEvents.afterExtract`, NeoForge `ScreenEvent.Render.Post`)과 tick, 닫기 이벤트도 원래 화면으로 계속 일으킨다.
+- 스크립트에서는 `require('uiux:screen').foreignWidgets()` 로 목록을 읽고 `press(id)` 로 누를 수 있다(로컬 팩만). 그러면 모드 버튼을 자기 스타일로 다시 그릴 수 있다.
+
+### 알려진 한계
+
+- 외래 위젯은 마우스 입력만 받는다(포커스가 있는 입력 칸의 키보드 입력은 아직 넘기지 않는다).
+- 위젯이 아닌 그리기 전용 요소(`addRenderableOnly`)는 모으지 않는다.
+- mixin 으로 바닐라 `Button` 클래스를 그대로 붙이고 번역 키도 바닐라 키를 쓰면 바닐라 위젯으로 판정된다.
+- NeoForge 는 화면 단위 tick 이벤트가 없어 tick 은 넘기지 않는다. 위젯의 모드 id 는 Fabric 에서만 알 수 있다.
+
+## 화면 동작
+
+- 닫기(Esc, `uiux:screen.back()`)는 원래 화면이 닫히던 대로 한다. 옵션이면 부모 화면으로, 일시정지면 게임으로 돌아간다.
+- `<screen pause="true|false">` 로 싱글플레이에서 게임을 멈출지 정한다. 없으면 원래 화면을 따른다.
+- 하위 화면(옵션 등)을 열었다가 돌아오면 같은 대체 화면이 다시 열리고 스크립트가 처음부터 다시 시작된다.
+
+## 바닐라 GUI 스프라이트
+
+`<image src="sprite:minecraft:widget/button"/>` 는 게임의 GUI 아틀라스 스프라이트를 그린다. 스프라이트의 늘이기 방식(nine-slice, tile)을 따른다.
+CSS 로도 바꿀 수 있어서 상태마다 다른 스프라이트를 쓸 수 있다.
+
+```css
+.mc-btn > image { width: fill; height: fill; src: "sprite:minecraft:widget/button"; }
+.mc-btn:hover > image { src: "sprite:minecraft:widget/button_highlighted"; }
+```
+
+스프라이트는 둥근 모서리와 색 필터를 적용하지 않고 상자 전체에 한 번에 그린다(`tint` 는 적용된다).

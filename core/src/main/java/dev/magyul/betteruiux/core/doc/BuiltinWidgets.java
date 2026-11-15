@@ -229,7 +229,8 @@ public final class BuiltinWidgets {
             int tx = x + 1 + Math.max(0, Math.min(w - 5, fillW - 2));
             g.fillRect(tx, y, 4, h, en ? 0xFFFFFFFF : C_DIM);
             String label = attr("text", "");
-            String shown = (label.isEmpty() ? "" : label + ": ") + fmt(value());
+            // show-value="false": 글자에 값이 이미 들어 있을 때(바닐라 옵션 슬라이더처럼 "시야: 70") 숫자를 덧붙이지 않는다
+            String shown = "false".equalsIgnoreCase(attr("show-value", "true").trim()) ? label : (label.isEmpty() ? "" : label + ": ") + fmt(value());
             drawStyled(g, shown, x + (w - styledWidth(shown)) / 2, y + (h - styledLine()) / 2 + 1, en ? style("color", C_TEXT) : C_DIM, true);
             if (focused()) outline(g, x - 1, y - 1, w + 2, h + 2, C_FOCUS);
         }

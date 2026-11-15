@@ -56,6 +56,12 @@ public interface ScriptRuntime extends AutoCloseable {
      */
     default void setMcv(java.util.function.Function<java.util.Map<String, Object>, Object> call, Runnable beginCall) { }
 
+    /**
+     * 내장 모듈({@code require('uiux:player')} 같은 이름공간 모듈)을 찾고 부를 곳을 연결한다. 스크립트를 불러오기 전에 부를 것.
+     * null 이면 내장 모듈을 불러오면 NotFoundError.
+     */
+    default void setModuleHost(dev.magyul.betteruiux.core.script.api.ModuleHost host) { }
+
     /** 문서 하나가 동시에 만들 수 있는 Worker 수(0 이면 Worker 를 막는다). 다음 {@code new Worker} 부터 적용된다. */
     default void setMaxWorkers(int max) { }
 

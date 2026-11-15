@@ -1050,7 +1050,8 @@ public final class UiDocument {
 
     private UiNode buttonNode(LayoutBox from) {
         for (LayoutBox b = from; b != null; b = b.parent) {
-            if (b.tag().equals("button") && b.enabled()) return b.node;
+            // button, 그리고 onClick 이 붙은 다른 요소(웹처럼): 자식 위에서 눌러도 가장 가까운 조상이 받는다
+            if ((b.tag().equals("button") || b.style.get("onclick") != null) && b.enabled()) return b.node;
         }
         return null;
     }

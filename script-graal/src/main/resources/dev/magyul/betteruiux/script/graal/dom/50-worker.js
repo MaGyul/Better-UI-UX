@@ -15,6 +15,13 @@
   const WORKER_PRELUDE = `(function () {
     var post = globalThis.postMessage, counter = null, handler = null, queue = [], listeners = [];
     delete globalThis.Graal;
+    var nativeRequire = globalThis.require, moduleMsg = __UIUX_MODULE_MSG__;
+    if (typeof nativeRequire === 'function') {
+      globalThis.require = function require(id) {
+        if (typeof id === 'string' && /^[a-z0-9_.-]{1,32}:[a-z0-9_.\\/-]{1,64}$/.test(id)) throw new Error(moduleMsg.replace('%ID%', id));
+        return nativeRequire(id);
+      };
+    }
     globalThis.self = globalThis;
     var outbox = [];                                   // 카운터를 받기 전에 보낸 메시지(시작하자마자 보내는 워커)
     function send(m) { post(m); Atomics.add(counter, 0, 1); }
@@ -61,7 +68,9 @@
         const isFile = !(options && options.type === 'string') && /\.(c?js|uijs)$/.test(s);
         code = isFile ? 'require(' + JSON.stringify(s) + ');' : s;
       }
-      this._native = new Native(WORKER_PRELUDE + code, {type: 'string'});
+      let msg;
+      try { msg = i18n.t('better_uiux.script.module.worker_unavailable', '%ID%'); } catch (e) { msg = 'Built-in modules cannot be used inside a Worker: %ID%'; }
+      this._native = new Native(WORKER_PRELUDE.replace('__UIUX_MODULE_MSG__', JSON.stringify(msg)) + code, {type: 'string'});
       this._sab = new SharedArrayBuffer(4);
       this._counter = new Int32Array(this._sab);
       this._taken = 0;
