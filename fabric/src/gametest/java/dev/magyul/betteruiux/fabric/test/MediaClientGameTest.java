@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.fabric.test;
 
+import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.media.NativeFfmpeg;
 import dev.magyul.betteruiux.mc26.UiOpener;
 import dev.magyul.betteruiux.mc26.render.MediaPlayers;
@@ -33,7 +34,71 @@ public class MediaClientGameTest implements FabricClientGameTest {
         writeFixtures();
         perElementPlaybackAndSound(ctx);
         closingStopsSoundAtOnce(ctx);
+        controlsAndPoster(ctx);
         webmWithFfmpeg(ctx);
+    }
+
+    /** 컨트롤 바: 멈춘 채 열린 {@code <audio controls>} 를 ▶ 로 재생, 진행 바를 눌러 이동. {@code <video poster>} 는 시작 전 poster 만 그린다. */
+    private void controlsAndPoster(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_controls");
+        ctx.waitFor(mc -> byId(mc).size() == 2 && byId(mc).values().stream().allMatch(d -> d.state().equals("READY")), 400);
+        ctx.waitTicks(5);
+        Map<String, MediaPlayers.Debug> m = ctx.computeOnClient(MediaClientGameTest::byId);
+        check(!m.get("bar").playing() && !m.get("bar").soundActive(), "autoplay 없는 audio 는 멈춘 채: " + m.get("bar"));
+        check(!m.get("pv").playing(), "autoplay=false 인 video 는 멈춘 채: " + m.get("pv"));
+        List<String> before = ctx.computeOnClient(mc -> textures(mc));
+        check(before.contains("file:demo.png") && before.stream().noneMatch(t -> t.startsWith("media:")), "시작 전에는 poster 만: " + before);
+        ctx.takeScreenshot("media-3-controls-paused");
+
+        clickPlay(ctx, "bar");                                        // ▶
+        ctx.waitFor(mc -> byId(mc).get("bar").playing() && byId(mc).get("bar").soundActive(), 100);
+        clickTrack(ctx, "bar", 0.75);                                 // 진행 바 3/4 지점(길이 3초)
+        ctx.waitTicks(2);
+        long pos = ctx.computeOnClient(mc -> byId(mc).get("bar").positionMs());
+        check(pos >= 2000 && pos < 3000, "진행 바로 이동: " + pos);
+        check(ctx.computeOnClient(mc -> byId(mc).get("bar").soundActive()), "이동 뒤에도 소리");
+
+        ctx.runOnClient(mc -> {                                       // 영상 위를 눌러 재생
+            LayoutBox b = doc(mc).findById("pv");
+            doc(mc).mousePressed(b.x + b.w / 2, b.y + 10, 0);
+            doc(mc).mouseReleased(b.x + b.w / 2, b.y + 10, 0);
+        });
+        ctx.waitFor(mc -> byId(mc).get("pv").playing() && byId(mc).get("pv").textureReady(), 100);
+        ctx.waitTicks(5);
+        List<String> after = ctx.computeOnClient(mc -> textures(mc));
+        check(after.stream().anyMatch(t -> t.startsWith("media:")) && !after.contains("file:demo.png"), "재생하면 영상(poster 걷힘): " + after);
+        ctx.takeScreenshot("media-4-controls-playing");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0, "닫으면 소리 0");
+    }
+
+    private static void clickPlay(ClientGameTestContext ctx, String id) {
+        ctx.runOnClient(mc -> {
+            LayoutBox b = doc(mc).findById(id);
+            int x = b.x + 6, y = b.y + b.h / 2;
+            doc(mc).mousePressed(x, y, 0);
+            doc(mc).mouseReleased(x, y, 0);
+        });
+    }
+
+    private static void clickTrack(ClientGameTestContext ctx, String id, double ratio) {
+        ctx.runOnClient(mc -> {
+            LayoutBox b = doc(mc).findById(id);
+            var w = (dev.magyul.betteruiux.core.doc.BuiltinWidgets.MediaControls) b.widget;
+            var l = w.layout(new int[] {b.x, b.y, b.w, b.h}, doc(mc).mediaHost().state(doc(mc).query("#" + id).node()));
+            int x = l.trackX() + (int) Math.round(l.trackW() * ratio), y = b.y + b.h / 2;
+            doc(mc).mousePressed(x, y, 0);
+            doc(mc).mouseReleased(x, y, 0);
+        });
+    }
+
+    /** 문서를 DrawList 로 그려 텍스처 이름들을 모은다. */
+    private static List<String> textures(net.minecraft.client.Minecraft mc) {
+        dev.magyul.betteruiux.api.DrawList l = new dev.magyul.betteruiux.api.DrawList();
+        doc(mc).paint(l, 0, 0);
+        return l.commands().stream().filter(c -> c instanceof dev.magyul.betteruiux.api.DrawCommand.DrawTexture)
+                .map(c -> ((dev.magyul.betteruiux.api.DrawCommand.DrawTexture) c).texture()).toList();
     }
 
     /** 같은 파일을 둔 두 영상이 따로 재생되고, 음소거를 끈 쪽과 {@code <audio autoplay>} 만 소리가 난다. */
@@ -116,6 +181,14 @@ public class MediaClientGameTest implements FabricClientGameTest {
                         <video id="loud" src="file:gt_av.mp4" muted="false" width="160" height="90"/>
                         <video id="quiet" src="file:gt_av.mp4" width="80" height="45"/>
                         <audio id="tone" src="file:gt_tone.ogg" autoplay="" loop=""/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_controls.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <audio id="bar" src="file:gt_tone.ogg" controls="" loop="" width="220"/>
+                        <video id="pv" src="file:gt_av.mp4" poster="file:demo.png" controls="" autoplay="false" muted="false" width="160" height="90"/>
                       </column>
                     </screen>
                     """);

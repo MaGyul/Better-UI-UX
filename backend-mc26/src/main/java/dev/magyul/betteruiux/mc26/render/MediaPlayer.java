@@ -58,7 +58,7 @@ final class MediaPlayer {
     private volatile Path file;
     private volatile String error;
     private volatile boolean needsFfmpeg;
-    private boolean autoplayDone, ended, released;
+    private boolean autoplayDone, ended, released, started, playRequested;
 
     // 영상
     private record Timed(int[] argb, int w, int h, long ptsMs) {}
@@ -131,6 +131,16 @@ final class MediaPlayer {
 
     boolean ended() { return ended; }
 
+    /** 한 번이라도 재생했는가(poster 를 걷어 낸다). */
+    boolean started() { return started; }
+
+    /** 컨트롤 바/poster/스크립트에 줄 상태. */
+    dev.magyul.betteruiux.core.doc.UiDocument.MediaState mediaState() {
+        State s = state;
+        return new dev.magyul.betteruiux.core.doc.UiDocument.MediaState(s == State.READY, s == State.FAILED, !paused(), started, ended,
+                uploaded, currentMs(), durationMs(), muted, volume, error);
+    }
+
     double durationSec() {
         MediaDecoder.Info i = info;
         return i == null ? Double.NaN : i.durationSec();
@@ -152,15 +162,22 @@ final class MediaPlayer {
 
     void play() {
         if (released) return;
+        if (state != State.READY) {                                    // 아직 여는 중: 준비되면 재생한다(시계를 미리 돌리지 않는다)
+            playRequested = true;
+            return;
+        }
         if (ended) {                                                   // 끝난 뒤 다시 재생하면 처음부터
             ended = false;
             seek(0);
         }
+        started = true;
         clock.play();
         restartSound();
     }
 
     void pause() {
+        playRequested = false;
+        autoplayDone = true;                                           // 여는 중에 멈추면 autoplay 도 하지 않는다
         clock.pause();
         stopSound();
     }
@@ -193,7 +210,11 @@ final class MediaPlayer {
         if (state != State.READY) return;
         if (!autoplayDone) {
             autoplayDone = true;
-            if (autoplay) play();
+            if (autoplay) playRequested = true;
+        }
+        if (playRequested) {                                           // autoplay, 또는 여는 동안 누른 재생
+            playRequested = false;
+            play();
         }
         // 끝(반복 아님): 길이를 아는 경우 시계로, 모르는 경우 영상/소리 끝으로
         if (clock.playing() && !loop) {

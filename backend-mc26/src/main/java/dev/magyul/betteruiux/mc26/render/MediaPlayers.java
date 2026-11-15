@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26.render;
 
+import dev.magyul.betteruiux.core.doc.BuiltinWidgets;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.xml.UiNode;
@@ -8,7 +9,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -150,6 +150,24 @@ public final class MediaPlayers {
         }
 
         @Override
+        public UiDocument.MediaState state(UiNode node) {
+            MediaPlayer p = players.get(node.uid());
+            return p == null ? null : p.mediaState();
+        }
+
+        @Override
+        public void control(UiNode node, String action, double value) {
+            MediaPlayer p = players.get(node.uid());
+            if (p == null) return;
+            switch (action) {
+                case "play" -> p.play();
+                case "pause" -> p.pause();
+                case "seek" -> p.seek(Math.round(value));
+                default -> { }
+            }
+        }
+
+        @Override
         public String texture(UiNode node, String src) {
             MediaPlayer p = ensure(node, true, src);
             return p.key;
@@ -190,19 +208,7 @@ public final class MediaPlayers {
         p.category = MediaPlayer.category(n.attr("category"));
     }
 
-    static boolean flag(String value, boolean absentDefault) {
-        if (value == null) return absentDefault;
-        String s = value.trim().toLowerCase(Locale.ROOT);
-        return !(s.equals("false") || s.equals("0") || s.equals("off") || s.equals("no"));
-    }
+    static boolean flag(String value, boolean absentDefault) { return BuiltinWidgets.MediaAttrs.flag(value, absentDefault); }   // 컨트롤 바와 같은 규칙
 
-    static float volume(String value) {
-        if (value == null || value.isBlank()) return 1;
-        try {
-            float f = Float.parseFloat(value.trim());
-            return Float.isNaN(f) ? 1 : Math.max(0, Math.min(1, f));
-        } catch (NumberFormatException e) {
-            return 1;
-        }
-    }
+    static float volume(String value) { return BuiltinWidgets.MediaAttrs.volume(value); }
 }

@@ -123,6 +123,13 @@ public final class UiPainter {
 
     public void setMediaTexture(java.util.function.BiFunction<dev.magyul.betteruiux.core.xml.UiNode, String, String> f) { this.mediaTexture = f; }
 
+    /** {@code <video poster>} 를 언제 보일지 정하는 재생 상태(없으면 poster 를 늘 보인다). */
+    private Function<dev.magyul.betteruiux.core.xml.UiNode, dev.magyul.betteruiux.core.doc.UiDocument.MediaState> mediaState = n -> null;
+
+    public void setMediaState(Function<dev.magyul.betteruiux.core.xml.UiNode, dev.magyul.betteruiux.core.doc.UiDocument.MediaState> f) {
+        this.mediaState = f == null ? n -> null : f;
+    }
+
     /** 전부 그린다(보이는 영역을 모를 때). */
     public void paint(LayoutBox root, UiGfx g, PaintState state) {
         stats = new Stats();
@@ -553,9 +560,34 @@ public final class UiPainter {
         String src = s.get("src");
         if (src == null || src.isBlank()) return;
         src = src.trim();
-        if (src.length() >= 2 && (src.charAt(0) == '"' || src.charAt(0) == '\'') && src.charAt(src.length() - 1) == src.charAt(0)) {
-            src = src.substring(1, src.length() - 1);                    // CSS 에서 src: "..." 로 쓴 값
+        src = unquote(src);
+        if ("video".equals(b.tag())) {
+            // poster: 재생을 시작하기 전, 또는 첫 프레임이 올라오기 전까지 보인다. 시작한 뒤에는 영상도 그려야 첫 프레임이 올라온다
+            String poster = b.node.attr("poster");
+            dev.magyul.betteruiux.core.doc.UiDocument.MediaState st = mediaTexture == null ? null : mediaState.apply(b.node);
+            boolean started = st != null && st.started();
+            if (poster != null && !poster.isBlank() && (!started || !st.hasFrame())) {
+                paintImageSrc(b, s, g, opacity, unquote(poster.trim()), false);
+                if (!started) {
+                    if (mediaTexture != null) mediaTexture.apply(b.node, src);   // 재생기는 살려 둔다(그리지는 않는다)
+                    return;
+                }
+            }
+            paintImageSrc(b, s, g, opacity, src, true);
+            return;
         }
+        paintImageSrc(b, s, g, opacity, src, false);
+    }
+
+    private static String unquote(String src) {
+        if (src.length() >= 2 && (src.charAt(0) == '"' || src.charAt(0) == '\'') && src.charAt(src.length() - 1) == src.charAt(0)) {
+            return src.substring(1, src.length() - 1);                   // CSS 에서 src: "..." 로 쓴 값
+        }
+        return src;
+    }
+
+    /** @param media true 면 요소별 재생기 텍스처로 그린다({@code <video>} 의 영상) */
+    private void paintImageSrc(LayoutBox b, StyleMap s, UiGfx g, float opacity, String src, boolean media) {
         boolean sprite = src.startsWith("sprite:");                       // GUI 아틀라스 스프라이트: 늘이기 방식이 따로 있어 통째로만 그린다
         float u = 0, v = 0;
         int rw = b.w, rh = b.h, tw = b.w, th = b.h;
@@ -601,7 +633,7 @@ public final class UiPainter {
                 whole = false;
             }
         }
-        if (mediaTexture != null && "video".equals(b.tag())) src = mediaTexture.apply(b.node, src);   // 크기는 원래 src 로 재고, 그리기만 요소별 재생기로
+        if (media && mediaTexture != null) src = mediaTexture.apply(b.node, src);   // 크기는 원래 src 로 재고, 그리기만 요소별 재생기로
         if (r.none()) {
             g.drawTexture(src, ix, iy, iw, ih, u, v, rw, rh, tw, th, tint);
             return;

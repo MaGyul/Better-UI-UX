@@ -265,13 +265,30 @@ public final class UiDocument {
 
         /** 이 요소를 그릴 텍스처 이름. 그대로 {@code src} 를 쓰려면 {@code src} 를 돌려준다. */
         String texture(UiNode node, String src);
+
+        /** 이 요소의 재생 상태(컨트롤 바, poster, 스크립트). 재생기가 아직 없으면 null. */
+        default MediaState state(UiNode node) { return null; }
+
+        /** 재생 조작: {@code "play"}, {@code "pause"}, {@code "seek"}(value = ms). 음소거/볼륨은 요소 속성으로 바꾼다. */
+        default void control(UiNode node, String action, double value) { }
     }
+
+    /**
+     * 재생 상태.
+     *
+     * @param started  한 번이라도 재생했는가(poster 를 걷어 낸다)
+     * @param hasFrame 보여 줄 영상 프레임이 올라가 있는가
+     * @param durationMs 길이(모르면 0), positionMs 미디어 안의 위치
+     */
+    public record MediaState(boolean ready, boolean failed, boolean playing, boolean started, boolean ended, boolean hasFrame,
+                             long positionMs, long durationMs, boolean muted, float volume, String error) {}
 
     private MediaHost mediaHost;
 
     public void setMediaHost(MediaHost host) {
         this.mediaHost = host;
         painter.setMediaTexture(host == null ? null : host::texture);
+        painter.setMediaState(host == null ? null : host::state);
     }
 
     public MediaHost mediaHost() { return mediaHost; }

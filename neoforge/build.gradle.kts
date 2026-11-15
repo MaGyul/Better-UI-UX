@@ -22,6 +22,11 @@ neoForge {
             client()
             systemProperty("betteruiux.smoke", "true")
         }
+        // 미디어 스모크(./gradlew :neoforge:runSmokeMediaClient): <audio>/<video> 재생, 소리, 컨트롤 바, 정리를 확인하고 종료한다(NeoMediaSmoke).
+        register("smokeMediaClient") {
+            client()
+            systemProperty("betteruiux.smoke.media", "true")
+        }
         register("server") {
             server()
             programArgument("--nogui")
