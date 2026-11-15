@@ -1,0 +1,61 @@
+package dev.magyul.betteruiux.mc26.render;
+
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.resources.Identifier;
+
+/**
+ * 색 필터용 렌더 파이프라인(셰이더 {@code better_uiux:core/filter}): 텍스처 색에 3x4 색 행렬을 적용한다. 행렬 값은 셰이더 정의(천분율 정수)라서
+ * 서로 다른 필터마다 파이프라인이 하나 필요하고 처음 쓸 때 만든다. 값은 1/50 단위로 반올림해 조합 수를 줄인다(움직이는 필터가 파이프라인을 끝없이 만들지 않게).
+ * 만들기에 실패하거나 조합이 너무 많으면 null(호출자는 필터 없이 그린다).
+ */
+public final class FilterPipelines {
+    private FilterPipelines() {}
+
+    private static final int MAX = 48;
+    private static final Map<String, RenderPipeline> CACHE = new HashMap<>();
+    private static boolean broken;
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("better-uiux");
+    private static final Identifier VERTEX = Identifier.parse("better_uiux:core/round");
+    private static final Identifier FRAGMENT = Identifier.parse("better_uiux:core/filter");
+
+    static RenderPipeline get(float[] matrix) {
+        if (broken || matrix == null || matrix.length != 12) return null;
+        int[] q = new int[12];
+        StringBuilder key = new StringBuilder();
+        for (int i = 0; i < 12; i++) {
+            q[i] = Math.round(Math.max(-8f, Math.min(8f, matrix[i])) * 50f) * 20;      // 천분율, 20 단위
+            key.append(i == 0 ? "" : "_").append(q[i] < 0 ? "m" + -q[i] : Integer.toString(q[i]));
+        }
+        RenderPipeline p = CACHE.get(key.toString());
+        if (p != null) return p;
+        if (CACHE.size() >= MAX) return null;
+        try {
+            RenderPipeline.Builder b = RenderPipeline.builder()
+                    .withLocation(Identifier.parse("better_uiux:filter_" + key))
+                    .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+                    .withVertexShader(VERTEX)
+                    .withFragmentShader(FRAGMENT);
+            for (int i = 0; i < 12; i++) b = b.withShaderDefine("M" + i, q[i]);
+            p = b.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+                    .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                    .build();
+        } catch (RuntimeException e) {
+            broken = true;
+            LOGGER.warn("[better-uiux] 색 필터 파이프라인을 만들지 못해 이미지는 필터 없이 그립니다", e);
+            return null;
+        }
+        CACHE.put(key.toString(), p);
+        LOGGER.info("[better-uiux] 색 필터 파이프라인 생성: {}", key);
+        return p;
+    }
+}

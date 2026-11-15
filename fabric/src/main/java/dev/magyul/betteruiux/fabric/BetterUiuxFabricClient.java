@@ -1,9 +1,9 @@
 package dev.magyul.betteruiux.fabric;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
-import dev.magyul.betteruiux.mc26.ClientSync;
-import dev.magyul.betteruiux.mc26.HudManager;
-import dev.magyul.betteruiux.mc26.SyncPayload;
+import dev.magyul.betteruiux.mc26.sync.ClientSync;
+import dev.magyul.betteruiux.mc26.hud.HudManager;
+import dev.magyul.betteruiux.mc26.sync.SyncPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import dev.magyul.betteruiux.mc26.UiApi;
@@ -30,12 +30,12 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
         // 스크립트 동의: 서버가 설정 단계에서 물으면 확인 창을 띄우고(또는 기억한 선택으로) 답한다.
         // (개발용 -Dbetteruiux.noclientsync=true 는 이 채널도 받지 않는다: 이 모드가 없는 클라이언트 흉내)
         if (!Boolean.getBoolean("betteruiux.noclientsync")) {
-            net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking.registerGlobalReceiver(dev.magyul.betteruiux.mc26.ConsentPayload.TYPE,
-                    (payload, context) -> dev.magyul.betteruiux.mc26.ScriptConsentClient.onRequest(payload.data(), context.packetListener(), null,
-                            reply -> context.responseSender().sendPacket(new dev.magyul.betteruiux.mc26.ConsentPayload(reply))));
+            net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationNetworking.registerGlobalReceiver(dev.magyul.betteruiux.mc26.sync.ConsentPayload.TYPE,
+                    (payload, context) -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.onRequest(payload.data(), context.packetListener(), null,
+                            reply -> context.responseSender().sendPacket(new dev.magyul.betteruiux.mc26.sync.ConsentPayload(reply))));
         }
         // <mc-viewer>: 가상 월드를 GUI Picture-in-Picture 로 그리는 렌더러를 등록한다.
-        net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(ctx -> new dev.magyul.betteruiux.mc26.McViewerPip());
+        net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(ctx -> new dev.magyul.betteruiux.mc26.viewer.McViewerPip());
         // 서버 동기화(채널은 공통 진입점이 등록): 접속하면 인사를 보내고, 서버 메시지는 렌더 스레드에서 처리한다.
         ClientSync.init(baseDir);
         ClientSync.setSender(ClientPlayNetworking::send);
@@ -50,10 +50,10 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
         // XML HUD: 설정(config.toml 의 [hud] ids)에 적은 문서를 인게임 HUD 맨 위에 그린다.
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "hud"), HudManager::render);
         // 바닐라 화면 대체(Gui.setScreen mixin): 원래 화면(그림자)의 모드 이벤트를 대신 일으키고, init 직후 바닐라 위젯 목록을 다른 모드보다 먼저 찍는다.
-        dev.magyul.betteruiux.mc26.ScreenHooks.install(new FabricScreenHooks());
+        dev.magyul.betteruiux.mc26.screen.ScreenHooks.install(new FabricScreenHooks());
         Identifier early = Identifier.fromNamespaceAndPath(MOD_ID, "shadow_snapshot");
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register(early,
-                (client, screen, w, h) -> dev.magyul.betteruiux.mc26.ScreenReplacer.earlyPostInit(screen));
+                (client, screen, w, h) -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.earlyPostInit(screen));
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.addPhaseOrdering(early, net.fabricmc.fabric.api.event.Event.DEFAULT_PHASE);
         // 개발용 자동 열기: 타이틀 화면이 뜬 뒤 한 번만 연다(시작 시점에 열면 타이틀 화면이 덮어쓴다).
         boolean[] opened = {false};
@@ -64,7 +64,7 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
             }
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> ClientSync.tick());
-        ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
+        ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.script.module.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
         FabricHudLayers.install();                                     // 바닐라 HUD 레이어 숨기기(<hud hide>, uiux:hud.hide)
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 dispatcher.register(ClientCommands.literal("uiux")
@@ -76,7 +76,7 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
                                             return 1;
                                         })))
                         .then(ClientCommands.literal("screens")                      // 지금 화면 id, 대체 여부, 다른 모드가 붙인 위젯
-                                .executes(ctx -> dev.magyul.betteruiux.mc26.ScreenReplacer.command()))
+                                .executes(ctx -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.command()))
                         .then(ClientCommands.literal("packs")                        // 불러온 UI 팩 목록 / 다시 찾기
                                 .executes(ctx -> UiApi.packsCommand(false))
                                 .then(ClientCommands.literal("reload").executes(ctx -> UiApi.packsCommand(true))))
@@ -85,13 +85,13 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
                                         .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(UiApi.screenIds(), builder))
                                         .executes(ctx -> ClientSync.publishUi(StringArgumentType.getString(ctx, "id").trim()) ? 1 : 0)))
                         .then(ClientCommands.literal("consent")                      // 서버 스크립트 동의: 기억한 서버 목록 / 지우기
-                                .executes(ctx -> dev.magyul.betteruiux.mc26.ScriptConsentClient.command(false, null))
+                                .executes(ctx -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.command(false, null))
                                 .then(ClientCommands.literal("reset")
-                                        .executes(ctx -> dev.magyul.betteruiux.mc26.ScriptConsentClient.command(true, null))
+                                        .executes(ctx -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.command(true, null))
                                         .then(ClientCommands.argument("server", StringArgumentType.greedyString())
                                                 .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
-                                                        dev.magyul.betteruiux.mc26.ScriptConsentClient.rememberedServers(), builder))
-                                                .executes(ctx -> dev.magyul.betteruiux.mc26.ScriptConsentClient.command(true, StringArgumentType.getString(ctx, "server"))))))
+                                                        dev.magyul.betteruiux.mc26.script.ScriptConsentClient.rememberedServers(), builder))
+                                                .executes(ctx -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.command(true, StringArgumentType.getString(ctx, "server"))))))
                         .then(ClientCommands.literal("editor")                       // 열린 화면 없는 빈 에디터: 안에서 편집할 화면을 고른다
                                 .executes(ctx -> {
                                     UiApi.editor();

@@ -7,7 +7,7 @@ import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.mc26.UiApi;
-import dev.magyul.betteruiux.mc26.UiScreen;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -340,12 +340,12 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         config(Map.of("hud.ids", "\"better_uiux:vanilla/hud\""));
         ctx.runOnClient(mc -> UiApi.reloadPacks());
         ctx.waitTicks(5);
-        check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.HudLayers.hidden(health)), "HUD 문서의 hide 로 체력 막대가 숨겨져야 한다");
+        check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.hud.HudLayers.hidden(health)), "HUD 문서의 hide 로 체력 막대가 숨겨져야 한다");
         ctx.takeScreenshot("screens-12-hud");
         config(Map.of("hud.ids", "\"\""));
         ctx.runOnClient(mc -> UiApi.reloadPacks());
         ctx.waitTicks(5);
-        check(!ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.HudLayers.hidden(health)), "HUD 를 끄면 체력 막대가 다시 보여야 한다");
+        check(!ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.hud.HudLayers.hidden(health)), "HUD 를 끄면 체력 막대가 다시 보여야 한다");
 
         world.getServer().runCommand("say hello gt");
         ctx.waitTicks(5);
@@ -374,7 +374,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
 
     /** 대체한 화면(일반/컨테이너)의 원래 id. */
     private static String replacedAny(Minecraft mc) {
-        return mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.UiContainerScreen c ? c.replacedScreenId() : replaced(mc);
+        return mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen c ? c.replacedScreenId() : replaced(mc);
     }
 
     /** 메뉴 슬롯의 화면 좌표(가운데). 화면 밖이면 음수. */
@@ -382,7 +382,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         return ctx.computeOnClient(mc -> {
             var screen = (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) mc.gui.screen();
             var slot = screen.getMenu().getSlot(index);
-            int[] origin = dev.magyul.betteruiux.mc26.UiContainerScreen.origin(screen);
+            int[] origin = dev.magyul.betteruiux.mc26.screen.UiContainerScreen.origin(screen);
             return new int[] {origin[0] + slot.x + 8, origin[1] + slot.y + 8};
         });
     }
@@ -436,7 +436,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
     }
 
     private static UiDocument doc(Minecraft mc) {
-        if (mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.UiContainerScreen c) return c.document();
+        if (mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen c) return c.document();
         return mc.gui.screen() instanceof UiScreen s ? s.document() : null;
     }
 

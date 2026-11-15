@@ -69,6 +69,9 @@ M1~M5 의 예시 화면(`better_uiux:vanilla`)은 API 와 구조를 검증하는
 - **M5 / HUD 스크립트**: HUD 문서도 `ScriptBridge.attach` 로 스크립트를 붙인다(`[scripting] enabled` 를 따른다). 모듈 이벤트를 위해 모듈 틱을 화면 틱이 아니라 클라이언트 틱(`BuiltinModules.tick`)에서 돌리도록 옮겼다.
 - **M5 / 채팅**: 명령어는 `[scripting] commands` 허용 목록을 따른다(계획대로). 대체한 채팅 화면이 열린 글(`/` 키)을 읽도록 `draft()` 를 더했다. 받은 메시지는 `ChatComponent.allMessages` 를 틱마다 비교해 알린다.
 - **M5 / 발전과제**: 좌표 대신 부모/깊이를 준다(바닐라 나무 배치 좌표는 화면이 계산한다). `stats()` 는 서버에 통계를 요청해야 해서 미뤘다.
+- **정리(M5 뒤)**: `backend-mc26` 의 평평한 `mc26` 패키지(71개 파일)를 기능별 하위 패키지로 나눴다: `screen`, `script`, `script.module`, `hud`, `render`, `widget`,
+  `viewer`, `sync`, `input`, `i18n`, `editor`, `devtest`(진입점 `UiApi`, `UiOpener` 등은 `mc26` 에 남음). 동작은 그대로이고, 패키지를 넘어 쓰는 멤버만 public 으로 올렸다.
+  이 문서의 이전 기록에 나오는 파일 경로(`backend-mc26/.../UiScreen.java` 등)는 옮기기 전 위치다.
 
 ## Context
 지금 스크립트가 쓸 수 있는 게임 API는 `mc.command()` 하나뿐이다. `mcv`는 가상 월드용이다. 전역은 부트스트랩 8개 파일(`GraalScriptRuntime.java:56` BOOT)에서 한꺼번에 설치된다.

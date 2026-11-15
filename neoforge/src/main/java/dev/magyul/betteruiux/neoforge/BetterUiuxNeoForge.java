@@ -1,17 +1,17 @@
 package dev.magyul.betteruiux.neoforge;
 
-import dev.magyul.betteruiux.mc26.Perms;
-import dev.magyul.betteruiux.mc26.ServerCommands;
+import dev.magyul.betteruiux.mc26.sync.Perms;
+import dev.magyul.betteruiux.mc26.sync.ServerCommands;
 import net.neoforged.neoforge.server.permission.PermissionAPI;
 import net.neoforged.neoforge.server.permission.events.PermissionGatherEvent;
 import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
 import net.neoforged.neoforge.server.permission.nodes.PermissionTypes;
-import dev.magyul.betteruiux.mc26.ConsentPayload;
-import dev.magyul.betteruiux.mc26.ServerConsent;
-import dev.magyul.betteruiux.mc26.ServerSync;
+import dev.magyul.betteruiux.mc26.sync.ConsentPayload;
+import dev.magyul.betteruiux.mc26.sync.ServerConsent;
+import dev.magyul.betteruiux.mc26.sync.ServerSync;
 import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import net.neoforged.neoforge.network.event.RegisterConfigurationTasksEvent;
-import dev.magyul.betteruiux.mc26.SyncPayload;
+import dev.magyul.betteruiux.mc26.sync.SyncPayload;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;

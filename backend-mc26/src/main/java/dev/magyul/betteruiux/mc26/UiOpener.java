@@ -1,5 +1,8 @@
 package dev.magyul.betteruiux.mc26;
 
+
+import dev.magyul.betteruiux.mc26.render.McTextMetrics;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.doc.UiDocument;
@@ -29,7 +32,7 @@ public final class UiOpener {
         if (id != null && !id.isBlank()) open(id, baseDir, Boolean.getBoolean("betteruiux.autoedit"));
     }
 
-    static java.util.List<String> commaList(String s) {
+    public static java.util.List<String> commaList(String s) {
         if (s == null || s.isBlank()) return java.util.List.of();
         java.util.List<String> out = new java.util.ArrayList<>();
         for (String part : s.split(",")) if (!part.isBlank()) out.add(part.trim());
@@ -37,7 +40,7 @@ public final class UiOpener {
     }
 
     /** 설정 파일로 화면 옵션을 만든다. */
-    static UiScreen.Options options(UiConfig config, boolean editor) {
+    public static UiScreen.Options options(UiConfig config, boolean editor) {
         return new UiScreen.Options(config.bool("hotReload.enabled", true), config.bool("editor.enabled", false), editor,
                 config.bool("scripting.enabled", false), commaList(config.get("scripting.commands")));
     }
@@ -49,7 +52,7 @@ public final class UiOpener {
     public static void open(String id, Path baseDir, boolean editor) { open(id, baseDir, editor, null); }
 
     /** 스크립트가 연 하위 화면: 닫으면 {@code parent} 로 돌아간다. 렌더 스레드에서. */
-    static void openChild(String id, net.minecraft.client.gui.screens.Screen parent) {
+    public static void openChild(String id, net.minecraft.client.gui.screens.Screen parent) {
         Path dir = UiApi.baseDirOrNull();
         if (dir != null) open(id, dir, false, parent);
     }
@@ -132,7 +135,7 @@ public final class UiOpener {
         });
     }
 
-    static void say(Minecraft mc, String msg) {
+    public static void say(Minecraft mc, String msg) {
         LOG.warn("[better-uiux] {}", msg);
         mc.gui.hud.getChat().addClientSystemMessage(Component.literal("[better-uiux] " + msg));
     }

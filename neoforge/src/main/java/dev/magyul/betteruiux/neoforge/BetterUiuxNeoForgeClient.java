@@ -1,9 +1,9 @@
 package dev.magyul.betteruiux.neoforge;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
-import dev.magyul.betteruiux.mc26.ClientSync;
-import dev.magyul.betteruiux.mc26.HudManager;
-import dev.magyul.betteruiux.mc26.SyncPayload;
+import dev.magyul.betteruiux.mc26.sync.ClientSync;
+import dev.magyul.betteruiux.mc26.hud.HudManager;
+import dev.magyul.betteruiux.mc26.sync.SyncPayload;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import dev.magyul.betteruiux.mc26.UiApi;
@@ -33,7 +33,7 @@ public final class BetterUiuxNeoForgeClient {
         UiApi.init(baseDir, FMLPaths.GAMEDIR.get().resolve("uiuxpacks"), BetterUiuxNeoForge.modRoots());
         // <mc-viewer>: 가상 월드를 GUI Picture-in-Picture 로 그리는 렌더러를 등록한다.
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent e) ->
-                e.register(dev.magyul.betteruiux.mc26.McViewerRenderState.class, dev.magyul.betteruiux.mc26.McViewerPip::new));
+                e.register(dev.magyul.betteruiux.mc26.viewer.McViewerRenderState.class, dev.magyul.betteruiux.mc26.viewer.McViewerPip::new));
         // 서버 동기화(채널은 공통 진입점이 등록): 접속하면 인사를 보내고, 서버가 보낸 것은 렌더 스레드에서 처리한다.
         ClientSync.init(baseDir);
         ClientSync.setSender(p -> ClientPacketDistributor.sendToServer(p));
@@ -47,12 +47,12 @@ public final class BetterUiuxNeoForgeClient {
                 e.registerAboveAll(Identifier.fromNamespaceAndPath(MOD_ID, "hud"), HudManager::render));
         // 바닐라 화면 대체: 다른 모드가 화면을 바꾼 뒤(LOW)에 보고 바닐라 클래스일 때만 바꾼다. init 직후(HIGHEST) 바닐라 위젯 목록을 찍는다.
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOW, (net.neoforged.neoforge.client.event.ScreenEvent.Opening e) -> {
-            net.minecraft.client.gui.screens.Screen next = dev.magyul.betteruiux.mc26.ScreenReplacer.intercept(e.getNewScreen());
+            net.minecraft.client.gui.screens.Screen next = dev.magyul.betteruiux.mc26.screen.ScreenReplacer.intercept(e.getNewScreen());
             if (next != e.getNewScreen()) e.setNewScreen(next);
         });
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, (net.neoforged.neoforge.client.event.ScreenEvent.Init.Post e) ->
-                dev.magyul.betteruiux.mc26.ScreenReplacer.earlyPostInit(e.getScreen()));
-        dev.magyul.betteruiux.mc26.ScreenHooks.install(new dev.magyul.betteruiux.mc26.ScreenHooks.Impl() {
+                dev.magyul.betteruiux.mc26.screen.ScreenReplacer.earlyPostInit(e.getScreen()));
+        dev.magyul.betteruiux.mc26.screen.ScreenHooks.install(new dev.magyul.betteruiux.mc26.screen.ScreenHooks.Impl() {
             @Override public void afterExtract(net.minecraft.client.gui.screens.Screen s, net.minecraft.client.gui.GuiGraphicsExtractor g, int mx, int my, float d) {
                 NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.client.event.ScreenEvent.Render.Post(s, g, mx, my, d));
             }
@@ -71,10 +71,10 @@ public final class BetterUiuxNeoForgeClient {
         });
         NeoSmoke.install(baseDir);                                  // -Dbetteruiux.smoke=true 일 때만 동작하는 개발용 스모크
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> ClientSync.tick());
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.script.module.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
         // 바닐라(와 모드) HUD 레이어 숨기기(<hud hide>, uiux:hud.hide)
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre e) -> {
-            if (dev.magyul.betteruiux.mc26.HudLayers.hidden(e.getName())) e.setCanceled(true);
+            if (dev.magyul.betteruiux.mc26.hud.HudLayers.hidden(e.getName())) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) ->
                 e.getDispatcher().register(Commands.literal("uiux")
@@ -86,7 +86,7 @@ public final class BetterUiuxNeoForgeClient {
                                             return 1;
                                         })))
                         .then(Commands.literal("screens")                      // 지금 화면 id, 대체 여부, 다른 모드가 붙인 위젯
-                                .executes(ctx -> dev.magyul.betteruiux.mc26.ScreenReplacer.command()))
+                                .executes(ctx -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.command()))
                         .then(Commands.literal("packs")                        // 불러온 UI 팩 목록 / 다시 찾기
                                 .executes(ctx -> UiApi.packsCommand(false))
                                 .then(Commands.literal("reload").executes(ctx -> UiApi.packsCommand(true))))
@@ -95,13 +95,13 @@ public final class BetterUiuxNeoForgeClient {
                                         .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(UiApi.screenIds(), builder))
                                         .executes(ctx -> ClientSync.publishUi(StringArgumentType.getString(ctx, "id").trim()) ? 1 : 0)))
                         .then(Commands.literal("consent")                      // 서버 스크립트 동의: 기억한 서버 목록 / 지우기
-                                .executes(ctx -> dev.magyul.betteruiux.mc26.ScriptConsentClient.command(false, null))
+                                .executes(ctx -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.command(false, null))
                                 .then(Commands.literal("reset")
-                                        .executes(ctx -> dev.magyul.betteruiux.mc26.ScriptConsentClient.command(true, null))
+                                        .executes(ctx -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.command(true, null))
                                         .then(Commands.argument("server", StringArgumentType.greedyString())
                                                 .suggests((ctx, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(
-                                                        dev.magyul.betteruiux.mc26.ScriptConsentClient.rememberedServers(), builder))
-                                                .executes(ctx -> dev.magyul.betteruiux.mc26.ScriptConsentClient.command(true, StringArgumentType.getString(ctx, "server"))))))
+                                                        dev.magyul.betteruiux.mc26.script.ScriptConsentClient.rememberedServers(), builder))
+                                                .executes(ctx -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.command(true, StringArgumentType.getString(ctx, "server"))))))
                         .then(Commands.literal("editor")                       // 열린 화면 없는 빈 에디터: 안에서 편집할 화면을 고른다
                                 .executes(ctx -> {
                                     UiApi.editor();

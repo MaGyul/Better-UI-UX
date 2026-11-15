@@ -7,7 +7,7 @@ import dev.magyul.betteruiux.core.edit.EditorController;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.mc26.UiApi;
 import dev.magyul.betteruiux.mc26.UiOpener;
-import dev.magyul.betteruiux.mc26.UiScreen;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -159,7 +159,7 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
      * 싱글플레이는 패킷을 메모리로 넘기므로 패킷 크기/수신 제한은 여기서 확인되지 않는다(전용 서버 자동 시험 PackSelfTest 가 본다).
      */
     private void serverOpensPackScreens(ClientGameTestContext ctx) {
-        ctx.waitFor(mc -> dev.magyul.betteruiux.mc26.ClientSync.active());
+        ctx.waitFor(mc -> dev.magyul.betteruiux.mc26.sync.ClientSync.active());
         ctx.waitFor(mc -> dev.magyul.betteruiux.core.doc.source.UiPacks.get("server:gt_srvpack") != null);
         UiPack srv = ctx.computeOnClient(mc -> dev.magyul.betteruiux.core.doc.source.UiPacks.get("server:gt_srvpack"));
         check(srv.kind() == UiPack.Kind.SERVER && !srv.writable(), "서버가 보낸 팩은 읽기 전용이다");
@@ -182,7 +182,7 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         check("index".equals(ctx.computeOnClient(mc -> text(mc, "#title"))), "로컬 팩 화면이 서버 화면으로 열려야 한다");
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
-        check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.ClientSync.active()), "서버 기능이 유지된다");
+        check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.sync.ClientSync.active()), "서버 기능이 유지된다");
     }
 
     private void serverOpen(ClientGameTestContext ctx, String id) {
@@ -190,7 +190,7 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
             var server = mc.getSingleplayerServer();
             server.execute(() -> {
                 try {
-                    dev.magyul.betteruiux.mc26.ServerSync.open(server.getPlayerList().getPlayers().get(0), id, Map.of());
+                    dev.magyul.betteruiux.mc26.sync.ServerSync.open(server.getPlayerList().getPlayers().get(0), id, Map.of());
                 } catch (dev.magyul.betteruiux.core.sync.SyncException e) {
                     throw new AssertionError(e);
                 }
@@ -204,9 +204,9 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
     private void consentWindow(ClientGameTestContext ctx) {
         java.util.List<Integer> replies = new java.util.concurrent.CopyOnWriteArrayList<>();
         var required = new dev.magyul.betteruiux.core.sync.ScriptConsent.Request(dev.magyul.betteruiux.core.sync.ScriptConsent.Mode.REQUIRED, "상점 화면에 필요합니다");
-        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.ScriptConsentClient.onRequest(
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.onRequest(
                 dev.magyul.betteruiux.core.sync.ScriptConsent.encodeRequest(required), b -> replies.add((int) b[0])));
-        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals(dev.magyul.betteruiux.mc26.ScriptConsentClient.SCREEN_ID));
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals(dev.magyul.betteruiux.mc26.script.ScriptConsentClient.SCREEN_ID));
         ctx.waitTicks(3);
         check(warnings(ctx).isEmpty(), "동의 창에 경고가 없어야 한다: " + warnings(ctx));
         String mode = ctx.computeOnClient(mc -> text(mc, "#mode"));
@@ -221,9 +221,9 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         check(ctx.computeOnClient(mc -> !(mc.gui.screen() instanceof UiScreen)), "답한 뒤 창이 닫히고 이전 화면으로 돌아간다");
 
         var optional = new dev.magyul.betteruiux.core.sync.ScriptConsent.Request(dev.magyul.betteruiux.core.sync.ScriptConsent.Mode.OPTIONAL, "");
-        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.ScriptConsentClient.onRequest(
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.onRequest(
                 dev.magyul.betteruiux.core.sync.ScriptConsent.encodeRequest(optional), b -> replies.add((int) b[0])));
-        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals(dev.magyul.betteruiux.mc26.ScriptConsentClient.SCREEN_ID));
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals(dev.magyul.betteruiux.mc26.script.ScriptConsentClient.SCREEN_ID));
         ctx.waitTicks(3);
         check(ctx.computeOnClient(mc -> text(mc, "#mode")).contains("거절해도 접속"), "선택 서버 안내");
         check("거절".equals(ctx.computeOnClient(mc -> text(mc, "#deny"))), "선택 서버의 거절 버튼 글자");

@@ -1,0 +1,368 @@
+package dev.magyul.betteruiux.mc26.screen;
+
+
+import dev.magyul.betteruiux.mc26.input.McUiKeys;
+import dev.magyul.betteruiux.mc26.render.McGfx;
+import dev.magyul.betteruiux.mc26.script.ScriptBridge;
+import dev.magyul.betteruiux.mc26.script.module.KeybindsModule;
+import dev.magyul.betteruiux.mc26.script.module.ScreenModule;
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.magyul.betteruiux.api.TextMetrics;
+import dev.magyul.betteruiux.core.doc.ErrorOverlay;
+import dev.magyul.betteruiux.core.doc.UiDocument;
+import dev.magyul.betteruiux.core.doc.UiElement;
+import dev.magyul.betteruiux.core.doc.source.UiLocation;
+import java.lang.reflect.Field;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 컨테이너(인벤토리, 상자, 화로 ...)를 uiml 로 보여 주는 화면. 바닐라 {@link AbstractContainerScreen} 을 그대로 상속해서
+ * 슬롯 클릭/드래그 분배/더블클릭 모으기/숫자키/버리기, 아이템·툴팁·손에 든 아이템 그리기는 모두 바닐라가 한다.
+ * 이 화면은 문서를 그리고, 레이아웃이 끝날 때마다 메뉴의 각 {@link Slot} 좌표를 문서의 {@code <item-slot>}/{@code <item-grid>} 자리로 옮긴다.
+ * 그래서 이 메서드들에 붙는 다른 모드(JEI/REI/EMI 오버레이, 정렬 버튼, Mouse Tweaks)도 그대로 동작한다.
+ *
+ * <p>문서에 자리가 없는 슬롯은 화면 밖으로 보낸다(보이지도 눌리지도 않는다).
+ * {@code leftPos/topPos/imageWidth/imageHeight}(다른 모드가 GUI 영역으로 쓰는 값)는 {@code container-area="true"} 요소들,
+ * 없으면 슬롯 자리들을 감싼 사각형이다.
+ */
+public final class UiContainerScreen extends AbstractContainerScreen<AbstractContainerMenu> implements UiHostScreen {
+    private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
+    private static final int OFFSCREEN = -10_000;
+
+    private final String id;
+    private final UiLocation loc;
+    private final TextMetrics metrics;
+    private final UiScreen.Options options;
+    private final UiDocument doc;
+    private ShadowScreen shadow;
+    private ScriptBridge.Attached scriptHost;
+    private boolean docPressed, wasRemoved;
+    private Object placedFor;                                             // 이 레이아웃으로 슬롯을 놓았다(같으면 다시 놓지 않는다)
+
+    UiContainerScreen(AbstractContainerMenu menu, Inventory inventory, Component title, String id, UiLocation loc, Path baseDir,
+                      TextMetrics metrics, UiDocument doc, UiScreen.Options options) {
+        super(menu, inventory, title, 176, 166);
+        this.id = id;
+        this.loc = loc;
+        this.metrics = metrics;
+        this.options = options;
+        this.doc = doc;
+        bind();
+    }
+
+    void attachShadow(ShadowScreen s) {
+        this.shadow = s;
+        if (s != null) s.bind(doc);
+    }
+
+    private static Field leftField, topField;
+
+    /** 컨테이너 화면의 GUI 원점 {leftPos, topPos}(슬롯 좌표의 기준). 테스트·도구용. */
+    public static int[] origin(AbstractContainerScreen<?> screen) {
+        try {
+            if (leftField == null) {
+                leftField = field(AbstractContainerScreen.class, "leftPos");
+                topField = field(AbstractContainerScreen.class, "topPos");
+            }
+            return new int[] {leftField.getInt(screen), topField.getInt(screen)};
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return new int[] {0, 0};
+        }
+    }
+
+    // ---- UiHostScreen ----
+
+    @Override public UiDocument document() { return doc; }
+
+    @Override public String uiId() { return id; }
+
+    @Override public String replacedScreenId() { return shadow == null ? null : shadow.screenId; }
+
+    @Override public ShadowScreen shadow() { return shadow; }
+
+    @Override public UiLocation location() { return loc; }
+
+    private void bind() {
+        doc.setOnClose(this::onClose);
+        if (scriptHost != null) scriptHost.close();
+        scriptHost = ScriptBridge.attach(doc, loc, options);
+        doc.setClipboardHandler(() -> net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard(),
+                s -> net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(s));
+        doc.setTextInputHandler((on, x, y, w, h) -> {
+            var manager = net.minecraft.client.Minecraft.getInstance().textInputManager();
+            if (on) {
+                manager.setTextInputArea(x, y, x + w, y + h);
+                manager.startTextInput(this);
+            } else {
+                manager.stopTextInput(this);
+            }
+        });
+    }
+
+    // ---- 슬롯 배치 ----
+
+    private static Field field(Class<?> c, String name) throws NoSuchFieldException {
+        Field f = c.getDeclaredField(name);
+        f.setAccessible(true);
+        return f;
+    }
+
+    private static Field slotX, slotY, imageW, imageH;
+    private static boolean reflectFailed;
+
+    /** 슬롯/영역 좌표는 final 필드라 리플렉션으로 바꾼다(26.x 는 이름이 고정이다). */
+    private static boolean reflect() {
+        if (reflectFailed) return false;
+        if (slotX != null) return true;
+        try {
+            slotX = field(Slot.class, "x");
+            slotY = field(Slot.class, "y");
+            imageW = field(AbstractContainerScreen.class, "imageWidth");
+            imageH = field(AbstractContainerScreen.class, "imageHeight");
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            reflectFailed = true;
+            LOG.warn("[better-uiux] cannot move container slots (Slot.x/y): {}", e.toString());
+            return false;
+        }
+    }
+
+    private static int attrInt(UiElement e, String name, int def) {
+        try {
+            String v = e.attr(name);
+            return v == null ? def : Integer.parseInt(v.trim());
+        } catch (NumberFormatException ex) {
+            return def;
+        }
+    }
+
+    /** 문서의 자리에서 슬롯 번호 → 화면 좌표(아이템 왼쪽 위, 16x16). */
+    private Map<Integer, int[]> slotPositions() {
+        Map<Integer, int[]> out = new HashMap<>();
+        for (UiElement e : doc.queryAll("item-slot")) {
+            if (e.width() <= 0) continue;
+            int i = attrInt(e, "slot", -1);
+            if (i >= 0) out.put(i, new int[] {e.x() + (e.width() - 16) / 2, e.y() + (e.height() - 16) / 2});
+        }
+        for (UiElement e : doc.queryAll("item-grid")) {
+            if (e.width() <= 0) continue;
+            int from = attrInt(e, "from", 0), count = attrInt(e, "count", 0), cols = Math.max(1, attrInt(e, "columns", 9));
+            for (int k = 0; k < count; k++) out.put(from + k, new int[] {e.x() + (k % cols) * 18 + 1, e.y() + (k / cols) * 18 + 1});
+        }
+        return out;
+    }
+
+    /** 레이아웃이 바뀌었으면 슬롯과 GUI 영역을 다시 놓는다. 렌더 스레드에서. */
+    void placeSlots() {
+        var lock = doc.lock();
+        lock.lock();                                                       // 스크립트 스레드가 DOM 을 바꾸는 중일 수 있다
+        try {
+            doPlaceSlots();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void doPlaceSlots() {
+        Object layout = doc.layout();
+        if (layout == null || layout == placedFor || !reflect()) return;
+        placedFor = layout;
+        Map<Integer, int[]> pos = slotPositions();
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+        List<UiElement> areas = doc.queryAll("[container-area=true]");
+        for (UiElement a : areas) {
+            minX = Math.min(minX, a.x());
+            minY = Math.min(minY, a.y());
+            maxX = Math.max(maxX, a.x() + a.width());
+            maxY = Math.max(maxY, a.y() + a.height());
+        }
+        if (areas.isEmpty()) {
+            for (int[] p : pos.values()) {
+                minX = Math.min(minX, p[0] - 8);
+                minY = Math.min(minY, p[1] - 8);
+                maxX = Math.max(maxX, p[0] + 24);
+                maxY = Math.max(maxY, p[1] + 24);
+            }
+        }
+        if (minX == Integer.MAX_VALUE) {
+            minX = 0;
+            minY = 0;
+            maxX = width;
+            maxY = height;
+        }
+        try {
+            leftPos = minX;
+            topPos = minY;
+            imageW.setInt(this, maxX - minX);
+            imageH.setInt(this, maxY - minY);
+            List<Slot> slots = menu.slots;
+            for (int i = 0; i < slots.size(); i++) {
+                int[] p = pos.get(i);
+                slotX.setInt(slots.get(i), p == null ? OFFSCREEN : p[0] - leftPos);
+                slotY.setInt(slots.get(i), p == null ? OFFSCREEN : p[1] - topPos);
+            }
+        } catch (IllegalAccessException | RuntimeException e) {
+            reflectFailed = true;
+            LOG.warn("[better-uiux] cannot move container slots: {}", e.toString());
+        }
+    }
+
+    /** 이 화면 좌표에 (보이는) 슬롯이 있는가. */
+    private boolean slotAt(double x, double y) {
+        for (Slot s : menu.slots) {
+            int sx = leftPos + s.x, sy = topPos + s.y;
+            if (s.isActive() && x >= sx - 1 && y >= sy - 1 && x < sx + 17 && y < sy + 17) return true;
+        }
+        return false;
+    }
+
+    // ---- 화면 ----
+
+    @Override
+    protected void init() {
+        super.init();
+        doc.layout(this.width, this.height);
+        placedFor = null;
+        placeSlots();
+    }
+
+    @Override
+    protected void repositionElements() {
+        if (shadow != null) shadow.init(this.width, this.height);
+        super.repositionElements();
+        ScreenModule.resized(doc, this.width, this.height);
+    }
+
+    @Override
+    public void added() {
+        super.added();
+        if (!wasRemoved) return;
+        wasRemoved = false;
+        if (shadow != null) {
+            shadow.bind(doc);
+            shadow.added();
+        }
+        bind();
+    }
+
+    @Override
+    public void removed() {
+        super.removed();                                                   // 메뉴를 닫는다(바닐라 컨테이너 화면과 같다)
+        wasRemoved = true;
+        if (shadow != null) {
+            shadow.removed();
+            shadow.unbind(doc);
+        }
+        if (scriptHost != null) {
+            scriptHost.close();
+            scriptHost = null;
+        }
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        if (shadow != null) shadow.tick();
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+        super.extractBackground(graphics, mouseX, mouseY, a);              // 게임 위의 흐림/어둡게
+        McGfx gfx = new McGfx(graphics, this.font);
+        doc.paintBackground(gfx);
+        if (shadow != null) shadow.beginFrame();
+        doc.paint(gfx, mouseX, mouseY);                                    // 슬롯·아이템은 이 위에 바닐라가 그린다
+        placeSlots();
+    }
+
+    /** 제목/"인벤토리" 글자는 문서가 그린다. */
+    @Override
+    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) { }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+        super.extractRenderState(graphics, mouseX, mouseY, a);
+        if (shadow != null) {
+            shadow.paintOverlay(graphics, mouseX, mouseY, a);
+            shadow.afterExtract(graphics, mouseX, mouseY, a);
+        }
+        List<ErrorOverlay.Message> messages = new ArrayList<>();
+        for (String w : doc.warnings()) messages.add(new ErrorOverlay.Message(false, w));
+        if (!messages.isEmpty()) ErrorOverlay.paint(new McGfx(graphics, this.font), metrics, this.width, messages);
+    }
+
+    // ---- 입력: 슬롯 위는 바닐라, 그 밖은 문서가 먼저 ----
+
+    private static int uiButton(MouseButtonEvent event) { return event.button() - InputConstants.MOUSE_BUTTON_LEFT; }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (KeybindsModule.capture(doc, InputConstants.Type.MOUSE.getOrCreate(event.button()))) return true;
+        if (shadow != null && shadow.overlayPressed(event, doubleClick)) return true;
+        if (!slotAt(event.x(), event.y())) {
+            doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);
+            if (doc.mousePressed((int) event.x(), (int) event.y(), uiButton(event))) {
+                docPressed = true;
+                return true;
+            }
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (docPressed) {
+            docPressed = false;
+            doc.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
+            return true;
+        }
+        if (shadow != null && shadow.overlayReleased(event)) return true;
+        return super.mouseReleased(event);
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (docPressed) return doc.mouseDragged((int) event.x(), (int) event.y());
+        if (shadow != null && shadow.overlayDragged(event, dx, dy)) return true;
+        return super.mouseDragged(event, dx, dy);
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        if (!slotAt(x, y) && doc.mouseScrolled((int) x, (int) y, scrollY)) return true;
+        return super.mouseScrolled(x, y, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (KeybindsModule.capture(doc, InputConstants.getKey(event))) return true;
+        // 입력 칸에 포커스가 있을 때만 문서가 먼저(그 밖의 키 E/Q/숫자키/Esc 는 바닐라 컨테이너 동작)
+        if (doc.focusedElement() != null && doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
+        if (doc.focusedElement() != null && event.key() != InputConstants.KEY_ESCAPE) return true;
+        return super.keyPressed(event);
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        if (event.codepoint() <= 0xFFFF && doc.charTyped((char) event.codepoint())) return true;
+        return super.charTyped(event);
+    }
+
+    @Override
+    public boolean shouldCloseOnEsc() { return doc.focusedElement() == null; }
+}

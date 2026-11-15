@@ -1,5 +1,20 @@
 package dev.magyul.betteruiux.mc26;
 
+
+import dev.magyul.betteruiux.mc26.hud.HudManager;
+import dev.magyul.betteruiux.mc26.i18n.McI18nClient;
+import dev.magyul.betteruiux.mc26.render.ExternalImages;
+import dev.magyul.betteruiux.mc26.render.ExternalVideos;
+import dev.magyul.betteruiux.mc26.screen.ScreenReplacer;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
+import dev.magyul.betteruiux.mc26.script.ScriptBridge;
+import dev.magyul.betteruiux.mc26.script.ScriptConsentClient;
+import dev.magyul.betteruiux.mc26.script.module.BuiltinModules;
+import dev.magyul.betteruiux.mc26.sync.ClientSync;
+import dev.magyul.betteruiux.mc26.viewer.McViewerWidget;
+import dev.magyul.betteruiux.mc26.widget.ContainerWidgets;
+import dev.magyul.betteruiux.mc26.widget.ModWidgetsWidget;
+import dev.magyul.betteruiux.mc26.widget.RichTextWidget;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.doc.UiActions;
 import dev.magyul.betteruiux.core.doc.UiDocument;
@@ -210,7 +225,7 @@ public final class UiApi {
         return size.length == 0 ? null : size;
     }
 
-    static void fireOpened(String id, UiDocument doc) {
+    public static void fireOpened(String id, UiDocument doc) {
         DataSources.bindTo(doc);
         ClientSync.bindState(doc);                                                         // {server.키}
         doc.setImageSizer(src -> ExternalVideos.handles(src) ? ExternalVideos.size(src, doc::requestRelayout)

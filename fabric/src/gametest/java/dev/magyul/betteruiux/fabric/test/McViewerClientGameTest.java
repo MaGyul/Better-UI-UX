@@ -2,7 +2,7 @@ package dev.magyul.betteruiux.fabric.test;
 
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.mc26.UiOpener;
-import dev.magyul.betteruiux.mc26.UiScreen;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -747,16 +747,16 @@ public class McViewerClientGameTest implements FabricClientGameTest {
 
             // 소리: 종/상자/엔더상자/셜커 상자 이벤트는 각각 소리를 정확히 한 번 낸다(여러 번 그려도, 렌더러가 여럿이어도). 음소거하면 나지 않는다.
             net.minecraft.client.sounds.SoundEventListener noop = (sound, events, range) -> { };
-            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.McViewerSounds.clearRecent());
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.viewer.McViewerSounds.clearRecent());
             openAndShoot(ctx, "gt_mcv18a", "mc-viewer-sounds", 60);
-            java.util.List<String> played = dev.magyul.betteruiux.mc26.McViewerSounds.recent();
+            java.util.List<String> played = dev.magyul.betteruiux.mc26.viewer.McViewerSounds.recent();
             System.out.println("[mc-viewer test] sounds=" + played);
             for (String id : new String[] {"minecraft:block.bell.use", "minecraft:block.chest.open", "minecraft:block.ender_chest.open", "minecraft:block.shulker_box.open"}) {
                 check(java.util.Collections.frequency(played, id) == 1, "소리 " + id + " 는 정확히 한 번 나야 한다: " + played);
             }
-            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.McViewerSounds.clearRecent());
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.viewer.McViewerSounds.clearRecent());
             openAndShoot(ctx, "gt_mcv18b", "mc-viewer-sounds-muted", 60);
-            java.util.List<String> mutedPlayed = dev.magyul.betteruiux.mc26.McViewerSounds.recent();
+            java.util.List<String> mutedPlayed = dev.magyul.betteruiux.mc26.viewer.McViewerSounds.recent();
             System.out.println("[mc-viewer test] muted sounds=" + mutedPlayed);
             check(mutedPlayed.isEmpty(), "world.setMuted(true) 이면 소리가 나면 안 된다: " + mutedPlayed);
 

@@ -1,6 +1,6 @@
 package dev.magyul.betteruiux.fabric;
 
-import dev.magyul.betteruiux.mc26.HudLayers;
+import dev.magyul.betteruiux.mc26.hud.HudLayers;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Set;
