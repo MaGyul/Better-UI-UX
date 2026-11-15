@@ -117,6 +117,11 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             } finally {
                 d.lock().unlock();
             }
+            if (out.length() > 0) {
+                UiElement r = d.query("#rows");
+                out.append(" | rows=").append(r == null ? "-" : r.attr("style") + " box=" + r.box()).append(" first=");
+                if (r != null && !r.children().isEmpty()) out.append(r.children().get(0).node().tag()).append(' ').append(r.children().get(0).node().attributes()).append(" box=").append(r.children().get(0).box());
+            }
             return n < min ? "묶인 요소 " + n + "개(" + min + "개 이상이어야 한다)" + out : out.toString();
         });
         check(bad.isEmpty(), what + " 의 묶인 요소가 바닐라 위젯과 같은 자리여야 한다:" + bad);
@@ -151,13 +156,20 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
     private void optionScreens(ClientGameTestContext ctx) {
         openTitle(ctx);
         clickElement(ctx, "#options");
-        waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)) && !attr(mc, "#fov", "text").isEmpty(), "옵션 화면의 FOV 슬라이더(uiux:options.get)");
+        waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)) && !text(mc, "#fov label").isEmpty(), "옵션 화면의 FOV 슬라이더 글자(바닐라 슬라이더를 따른다)");
+        boundMatchVanilla(ctx, "options", 12);
+        ctx.takeScreenshot("screens-5a-options");
+        vanillaScreenshot(ctx, "minecraft:options", "screens-5a-options-vanilla");
         clickLabel(ctx, Component.translatable("options.video").getString());
-        waitUntil(ctx, mc -> "minecraft:video_settings".equals(replaced(mc)) && doc(mc).query("#list").children().size() > 5,
-                "비디오 설정 목록이 만들어져야 한다");
-        settled(ctx);
+        waitUntil(ctx, mc -> "minecraft:video_settings".equals(replaced(mc)) && doc(mc).query("#rows").children().size() > 5,
+                "비디오 설정 목록의 줄이 만들어져야 한다(uiux:screen.vanilla)");
+        boundMatchVanilla(ctx, "video", 10);
         ctx.takeScreenshot("screens-5-video");
+        vanillaScreenshot(ctx, "minecraft:video_settings", "screens-5-video-vanilla");
         String caption = Component.translatable("options.entityShadows").getString();
+        scrollToLabel(ctx, caption);
+        boundMatchVanilla(ctx, "video(scrolled)", 10);
+        ctx.takeScreenshot("screens-5b-video-scrolled");
         boolean before = ctx.computeOnClient(mc -> mc.options.entityShadows().get());
         clickLabelStartingWith(ctx, caption);
         waitUntil(ctx, mc -> mc.options.entityShadows().get() != before, "엔티티 그림자 버튼을 누르면 게임 설정이 바뀌어야 한다");
@@ -167,32 +179,76 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)), "Esc 로 (대체한) 옵션 화면에 돌아와야 한다");
     }
 
-    /** 조작 → 키 설정: 키 버튼을 누르고 새 키를 누르면 바뀌고, 되돌리기로 기본값으로 돌아온다. */
+    /** 목록을 스크롤해 글자가 그 글자로 시작하는 label 이 목록 안(머리·바닥 사이)에 보이게 한다. */
+    private void scrollToLabel(ClientGameTestContext ctx, String prefix) {
+        for (int i = 0; i < 40; i++) {
+            settled(ctx);
+            boolean shown = ctx.computeOnClient(mc -> {
+                UiElement rows = doc(mc).query("#rows");
+                for (UiElement l : doc(mc).queryAll("#rows label")) {
+                    if (l.text().startsWith(prefix)) return l.y() >= rows.y() && l.y() + l.height() <= rows.y() + rows.height();
+                }
+                return false;
+            });
+            if (shown) return;
+            double gs = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+            int[] mid = ctx.computeOnClient(mc -> {
+                UiElement rows = doc(mc).query("#rows");
+                return new int[] {rows.x() + rows.width() / 2, rows.y() + rows.height() / 2};
+            });
+            ctx.getInput().setCursorPos(mid[0] * gs, mid[1] * gs);
+            ctx.getInput().scroll(-1);
+            ctx.waitTicks(2);
+        }
+        throw new AssertionError("스크롤해도 '" + prefix + "' 줄이 보이지 않는다");
+    }
+
+    /** 같은 화면을 대체하지 않고 바닐라로 열어 스크린샷을 남긴 뒤, 대체 화면으로 돌아온다(나란히 비교용). */
+    private void vanillaScreenshot(ClientGameTestContext ctx, String id, String name) {
+        ctx.runOnClient(mc -> {
+            Screen back = mc.gui.screen();
+            Screen parent = back instanceof UiScreen u && u.shadow() != null ? u.shadow().original : back;
+            dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(dev.magyul.betteruiux.mc26.screen.VanillaScreens.create(id, parent));
+            vanillaReturn = back;
+        });
+        ctx.waitTicks(3);
+        ctx.takeScreenshot(name);
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(vanillaReturn));
+        ctx.waitTicks(3);
+        settled(ctx);
+    }
+
+    private static Screen vanillaReturn;
+
+    /** 조작 → 키 설정: 키 버튼을 누르고 새 키를 누르면 바뀌고(바닐라 키 설정 화면이 키를 받는다), 모두 되돌리기로 기본값으로 돌아온다. */
     private void keybindScreen(ClientGameTestContext ctx) {
         clickLabel(ctx, Component.translatable("options.controls").getString());
-        waitUntil(ctx, mc -> "minecraft:controls".equals(replaced(mc)), "조작 화면");
+        waitUntil(ctx, mc -> "minecraft:controls".equals(replaced(mc)) && doc(mc).query("#rows").children().size() > 2, "조작 화면");
+        boundMatchVanilla(ctx, "controls", 6);
         clickLabel(ctx, Component.translatable("controls.keybinds").getString());
-        waitUntil(ctx, mc -> "minecraft:keybinds".equals(replaced(mc)) && doc(mc).queryAll("#list row").size() > 10, "키 설정 목록");
+        waitUntil(ctx, mc -> "minecraft:keybinds".equals(replaced(mc)) && doc(mc).queryAll("#rows .entry-name").size() > 10, "키 설정 목록");
+        boundMatchVanilla(ctx, "keybinds", 10);
         settled(ctx);
         String jumpKey = ctx.computeOnClient(mc -> mc.options.keyJump.getTranslatedKeyMessage().getString());
         int[] keyButton = ctx.computeOnClient(mc -> {
-            for (UiElement row : doc(mc).queryAll("#list row")) {
-                java.util.List<UiElement> kids = row.children();
-                if (kids.size() == 3 && kids.get(0).text().equals(Component.translatable("key.jump").getString())) {
-                    UiElement k = kids.get(1);
-                    return new int[] {k.x() + k.width() / 2, k.y() + k.height() / 2};
+            String jump = Component.translatable("key.jump").getString();
+            for (UiElement name : doc(mc).queryAll("#rows .entry-name")) {
+                if (name.query("label") == null || !jump.equals(name.query("label").text())) continue;
+                for (UiElement b : doc(mc).queryAll("#rows .mc-btn")) {
+                    if (b.y() == name.y() - 2) return new int[] {b.x() + b.width() / 2, b.y() + b.height() / 2};   // 줄의 첫 버튼 = 키 버튼
                 }
             }
             return null;
         });
-        check(keyButton != null, "점프 줄이 있어야 한다");
+        check(keyButton != null, "점프 줄과 키 버튼이 있어야 한다");
         clickGui(ctx, keyButton[0], keyButton[1]);
-        settled(ctx);                                                           // 버튼이 "> 키 <" 로 바뀌고 capture 를 기다린다
         ctx.waitTicks(3);
+        ctx.takeScreenshot("screens-6a-keybinds-waiting");
         ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_J);
         waitUntil(ctx, mc -> mc.options.keyJump.saveString().equals("key.keyboard.j"), "점프 키가 J 로 바뀌어야 한다");
         settled(ctx);
         ctx.takeScreenshot("screens-6-keybinds");
+        vanillaScreenshot(ctx, "minecraft:keybinds", "screens-6-keybinds-vanilla");
         clickLabel(ctx, Component.translatable("controls.resetAll").getString());
         waitUntil(ctx, mc -> mc.options.keyJump.isDefault(), "모두 되돌리기로 기본 키(" + jumpKey + ")가 돌아와야 한다");
         ctx.getInput().pressKey(KEY_ESCAPE);

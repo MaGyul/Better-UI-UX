@@ -22,7 +22,7 @@ import net.minecraft.client.Minecraft;
  */
 public final class ScreenModule implements ScriptModule {
     static final String NAME = "uiux:screen";
-    private static final List<String> FUNCTIONS = List.of("info", "back", "close", "open", "foreignWidgets", "press");
+    private static final List<String> FUNCTIONS = List.of("info", "back", "close", "open", "foreignWidgets", "press", "vanilla");
     /** 열린 세션들(화면 크기 변화를 알린다). */
     private static final List<Session> SESSIONS = new CopyOnWriteArrayList<>();
 
@@ -53,6 +53,13 @@ public final class ScreenModule implements ScriptModule {
                   open(ref) { host.call('open', String(ref)); },
                   /** 다른 모드가 원래 화면에 붙인 위젯: [{id, mod, kind, text, key, active, x, y, width, height}]. */
                   foreignWidgets() { return host.call('foreignWidgets'); },
+                  /**
+                   * 대체한 원래 화면의 위젯과 목록 줄(vanilla="index:n" / "entry:n" 으로 묶을 때 쓴다):
+                   * {widgets: [{index, type, kind, key, text, active, visible, x, y, width, height, list, entry, value}],
+                   *  entries: [{index, type, list, label, x, y, width, height}]}. kind: list, slider, edit, checkbox, cycle, icon, button, text, other.
+                   * 대체 화면이 아니면 null.
+                   */
+                  vanilla() { return host.call('vanilla'); },
                   /** 외래 위젯 하나를 누른다(로컬 팩만). 눌렀으면 true. */
                   press(id) { return host.call('press', id); }
                 };
@@ -159,6 +166,10 @@ public final class ScreenModule implements ScriptModule {
                     UiHostScreen s = screen();
                     ShadowScreen sh = s == null ? null : s.shadow();
                     return sh == null ? List.of() : foreignList(sh);
+                });
+                case "vanilla" -> ctx.onRender(() -> {
+                    ShadowScreen sh = ShadowScreen.of(ctx.document());
+                    return sh == null ? null : dev.magyul.betteruiux.mc26.screen.VanillaBinding.describe(sh.original);
                 });
                 case "press" -> {
                     int id = ModuleArgs.integer(args, 0, "id");

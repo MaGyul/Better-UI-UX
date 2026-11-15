@@ -1,0 +1,51 @@
+// 바닐라 목록 화면(옵션 목록, 조작, 키 설정)의 줄: 원래 화면의 목록에 든 위젯과 줄마다 vanilla="index:n" / "entry:n" 요소를 만든다.
+// 자리·값·글자·입력은 바닐라 위젯을 따르고(VanillaBinding), 모양은 vanilla.uicss 가 정한다. 다른 모드가 목록에 넣은 줄도 같은 방식으로 나온다.
+const screen = require('uiux:screen');
+
+function make(tag, attrs, children) {
+  const e = document.createElement(tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  for (const c of children || []) e.append(c);
+  return e;
+}
+
+/** 줄 안의 위젯 하나. named: 이름이 있는 줄(키 설정)이면 글자를 서식째(rich-text) 그린다(선택·충돌 색). */
+function widget(w, named) {
+  const sel = 'index:' + w.index;
+  const message = () => named ? make('rich-text', {'vanilla-message': ''}) : make('label', {'vanilla-message': ''});
+  switch (w.kind) {
+    case 'slider':
+      return make('stack', {class: 'mc-slider', vanilla: sel}, [
+        make('image', {class: 'track'}), make('image', {class: 'handle', 'vanilla-handle': ''}), make('label', {'vanilla-message': ''})]);
+    case 'text':
+      return make('stack', {class: 'list-text', vanilla: sel}, [make('rich-text', {'vanilla-message': ''})]);   // 머리글은 굵게·밑줄(서식째)
+    case 'icon':
+      return make('stack', {class: 'mc-btn', vanilla: sel}, [make('image'), make('image', {'vanilla-icon': ''})]);
+    case 'button':
+    case 'cycle': {
+      const b = make('stack', {class: 'mc-btn', vanilla: sel}, [make('image'), message()]);
+      if (named && w.key !== 'controls.reset') b.append(make('stack', {class: 'collision'}));   // 키가 겹치면 바닐라처럼 왼쪽에 노란 줄
+      return b;
+    }
+    default:
+      return make('stack', {vanilla: sel, 'vanilla-render': 'true'});   // 입력 칸, 체크박스, 모드 위젯: 바닐라가 그린다
+  }
+}
+
+function build() {
+  const v = screen.vanilla();
+  const rows = document.getElementById('rows');
+  if (!v || !rows) return;
+  rows.replaceChildren();                       // 하위 화면에서 돌아와 스크립트가 다시 돌 때
+  const named = new Set();
+  for (const e of v.entries) {
+    if (!e.label) continue;
+    named.add(e.index);
+    rows.append(make('stack', {class: 'entry-name', vanilla: 'entry:' + e.index}, [make('label', {'vanilla-message': ''})]));
+  }
+  for (const w of v.widgets) {
+    if (w.list >= 0) rows.append(widget(w, named.has(w.entry)));
+  }
+}
+
+function onInit() { build(); }

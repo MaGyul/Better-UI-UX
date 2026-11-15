@@ -287,7 +287,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         doc.paintBackground(gfx);
         if (shadow != null) {
             shadow.beginFrame();
-            shadow.binding.apply(doc);
+            shadow.binding.apply(doc, mouseX, mouseY, a);
         }
         doc.paint(gfx, mouseX, mouseY);                                    // 슬롯·아이템은 이 위에 바닐라가 그린다
         if (shadow != null) shadow.binding.paint(graphics, mouseX, mouseY, a);

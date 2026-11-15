@@ -263,9 +263,19 @@ public final class LayoutEngine {
             if (!c.visible()) continue;
             if (isAbsolute(c)) {
                 if (containingBlock(c) == cb) out.add(c);
+                if (cb.parent == null) collectFixed(c, out);             // absolute/fixed 상자 안의 fixed 후손도 기준은 화면(최상위)
             } else {
                 collectAbsolutes(cb, c, out);
             }
+        }
+    }
+
+    /** absolute/fixed 상자 {@code at} 안의 모든 fixed 후손(더 깊은 것까지). 기준이 화면이라 최상위 상자가 배치한다. */
+    private static void collectFixed(LayoutBox at, List<LayoutBox> out) {
+        for (LayoutBox c : at.children) {
+            if (!c.visible()) continue;
+            if (c.style.get("position", "").equalsIgnoreCase("fixed")) out.add(c);
+            collectFixed(c, out);
         }
     }
 
@@ -1287,7 +1297,8 @@ public final class LayoutEngine {
         String a = anchor == null ? "top-left" : anchor.toLowerCase();
         boolean left = a.contains("left"), right = a.contains("right");
         boolean top = a.contains("top"), bottom = a.contains("bottom");
-        int px = left ? cx + m.left() : right ? cx + cw - w - m.right() : cx + (cw - w) / 2;
+        // 가로 가운데는 게임의 가운데 정렬(drawCenteredString, 버튼 글자)과 같은 반올림: 가운데 - 폭/2. 홀수 폭이 1px 어긋나지 않게
+        int px = left ? cx + m.left() : right ? cx + cw - w - m.right() : cx + cw / 2 - w / 2;
         int py = top ? cy + m.top() : bottom ? cy + ch - h - m.bottom() : cy + (ch - h) / 2;
         return new int[] {px, py};
     }
