@@ -23,7 +23,7 @@ import net.minecraft.client.Minecraft;
  */
 public final class ScreenModule implements ScriptModule {
     static final String NAME = "uiux:screen";
-    private static final List<String> FUNCTIONS = List.of("info", "back", "close", "open", "foreignWidgets", "press", "vanilla");
+    private static final List<String> FUNCTIONS = List.of("info", "back", "close", "open", "foreignWidgets", "press", "vanilla", "vanillaValue");
     /** 열린 세션들(화면 크기 변화를 알린다). */
     private static final List<Session> SESSIONS = new CopyOnWriteArrayList<>();
 
@@ -61,6 +61,8 @@ public final class ScreenModule implements ScriptModule {
                    * 대체 화면이 아니면 null.
                    */
                   vanilla() { return host.call('vanilla'); },
+                  /** 원래 화면의 값 하나(경로: 'tabs.size', 'tabs.0.type', 'selectedTab.title'): 글자, 숫자, 참/거짓, 열거형 이름, 아이템 id, 목록. 그 밖은 null. */
+                  vanillaValue(path) { return host.call('vanillaValue', String(path)); },
                   /** 외래 위젯 하나를 누른다(로컬 팩만). 눌렀으면 true. */
                   press(id) { return host.call('press', id); }
                 };
@@ -170,6 +172,14 @@ public final class ScreenModule implements ScriptModule {
                     ShadowScreen sh = s == null ? null : s.shadow();
                     return sh == null ? List.of() : foreignList(sh);
                 });
+                case "vanillaValue" -> {
+                    String p = ModuleArgs.str(args, 0, "path");
+                    yield ctx.onRender(() -> {
+                        ShadowScreen sh = ShadowScreen.of(ctx.document());
+                        return sh == null ? null : dev.magyul.betteruiux.mc26.screen.VanillaBinding.plain(
+                                dev.magyul.betteruiux.mc26.screen.VanillaBinding.path(sh.original, p), 0);
+                    });
+                }
                 case "vanilla" -> ctx.onRender(() -> {
                     ShadowScreen sh = ShadowScreen.of(ctx.document());
                     return sh == null ? null : dev.magyul.betteruiux.mc26.screen.VanillaBinding.describe(sh.original);

@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "dev.magyul.betteruiux.neoforge.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ChatComponentMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

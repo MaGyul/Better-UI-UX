@@ -498,6 +498,12 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(2);
     }
 
+    private static String chatInput(Minecraft mc) {
+        if (!(mc.gui.screen() instanceof UiScreen u) || u.shadow() == null) return null;
+        Object v = dev.magyul.betteruiux.mc26.screen.VanillaBinding.path(u.shadow().original, "input.getValue");
+        return v == null ? null : v.toString();
+    }
+
     private static String guiTitle(Minecraft mc) { return text(mc, ".gui > label[vanilla-field=title]"); }
 
     /** M5: HUD 문서의 hide 로 바닐라 레이어 숨기기, 채팅 화면(기록, 자동 완성, 보내기), 발전과제 화면. */
@@ -517,23 +523,52 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(5);
         ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.ChatScreen("/hel", false)));
         waitUntil(ctx, mc -> "minecraft:chat".equals(replaced(mc)), "채팅이 대체돼야 한다");
-        waitUntil(ctx, mc -> "/hel".equals(attr(mc, "#input", "value")), "처음 글(/hel)이 입력 칸에 들어가야 한다(chat.draft)");
-        waitUntil(ctx, mc -> text(mc, "#suggest").contains("help"), "명령어 자동 완성 후보가 보여야 한다(chat.suggest)");
-        waitUntil(ctx, mc -> doc(mc).queryAll("rich-text").stream().anyMatch(r -> String.valueOf(r.attr("json")).contains("hello gt")),
-                "받은 메시지가 기록에 있어야 한다(chat.history)");
+        waitUntil(ctx, mc -> "/hel".equals(chatInput(mc)), "처음 글(/hel)이 원래 채팅 화면의 입력 칸에 들어가야 한다");
+        check(ctx.computeOnClient(mc -> mc.gui.hud.getChat().isChatFocused()), "대체한 채팅 화면이 열려 있으면 채팅 기록이 '채팅 중' 모양이어야 한다(mixin)");
         settled(ctx);
+        ctx.waitTicks(5);
         ctx.takeScreenshot("screens-13-chat");
-        for (int i = 0; i < 4; i++) ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_BACKSPACE);   // "/hel" 지우기
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(new net.minecraft.client.gui.screens.ChatScreen("/hel", false)));
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("screens-13-chat-vanilla");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+        ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.ChatScreen("", false)));
+        waitUntil(ctx, mc -> "minecraft:chat".equals(replaced(mc)), "채팅이 다시 대체돼야 한다");
         ctx.getInput().typeChars("hi from uiml");
-        waitUntil(ctx, mc -> "hi from uiml".equals(attr(mc, "#input", "value")), "입력 칸에 글이 들어가야 한다");
+        waitUntil(ctx, mc -> "hi from uiml".equals(chatInput(mc)), "입력이 원래 채팅 화면으로 가야 한다(vanilla-input)");
         ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN);
-        waitUntil(ctx, mc -> mc.gui.screen() == null && mc.gui.hud.getChat().getRecentChat().contains("hi from uiml"), "Enter 로 보내고 닫혀야 한다(chat.send)");
+        waitUntil(ctx, mc -> mc.gui.screen() == null && mc.gui.hud.getChat().getRecentChat().contains("hi from uiml"), "Enter 로 보내고 닫혀야 한다(바닐라 그대로)");
 
+        world.getServer().runCommand("advancement grant @a only minecraft:adventure/root");   // 탭이 둘 이상이어야 바닐라가 탭을 그린다
+        world.getServer().runCommand("advancement grant @a only minecraft:husbandry/root");
+        ctx.waitTicks(10);
         ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.advancements.AdvancementsScreen(mc.getConnection().getAdvancements(), null)));
-        waitUntil(ctx, mc -> "minecraft:advancements".equals(replaced(mc)) && doc(mc).query("#tabs").children().size() > 0
-                && doc(mc).query("#list").children().size() > 0, "발전과제 탭과 목록이 있어야 한다");
+        waitUntil(ctx, mc -> "minecraft:advancements".equals(replaced(mc)) && doc(mc).queryAll("#tabs .adv-tab").size() > 1
+                && doc(mc).queryAll(".adv-tab[vanilla-selected=true]").size() == 1, "발전과제 탭(원래 화면의 탭마다)과 고른 탭 표시가 있어야 한다");
+        String window = ctx.computeOnClient(mc -> {
+            var o = ((UiScreen) mc.gui.screen()).shadow().original;
+            UiElement w = doc(mc).query("#window");
+            Object left = dev.magyul.betteruiux.mc26.screen.VanillaBinding.path(o, "leftPos"), top = dev.magyul.betteruiux.mc26.screen.VanillaBinding.path(o, "topPos");
+            return w.x() == ((Integer) left) && w.y() == ((Integer) top) ? "" : " window " + w.x() + "," + w.y() + " vs " + left + "," + top;
+        });
+        check(window.isEmpty(), "발전과제 창이 바닐라 자리여야 한다:" + window);
+        boundMatchVanilla(ctx, "advancements", 2);
+        // 두 번째 탭을 누르면 원래 화면의 탭이 바뀌고(vanilla-input), 고른 탭 표시도 따라온다
+        int[] second = ctx.computeOnClient(mc -> {
+            UiElement t = doc(mc).queryAll("#tabs .adv-tab").get(1);
+            return new int[] {t.x() + t.width() / 2, t.y() + t.height() / 2};
+        });
+        clickGui(ctx, second[0], second[1]);
+        waitUntil(ctx, mc -> "true".equals(doc(mc).queryAll("#tabs .adv-tab").get(1).attr("vanilla-selected")), "누른 탭이 골라져야 한다");
         settled(ctx);
         ctx.takeScreenshot("screens-14-advancements");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(
+                new net.minecraft.client.gui.screens.advancements.AdvancementsScreen(mc.getConnection().getAdvancements(), null)));
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("screens-14-advancements-vanilla");
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
     }
