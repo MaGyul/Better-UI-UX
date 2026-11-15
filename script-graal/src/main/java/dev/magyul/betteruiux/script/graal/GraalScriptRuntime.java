@@ -212,6 +212,9 @@ public final class GraalScriptRuntime implements ScriptRuntime {
 
         @Override
         public String cwd() { return moduleCwd; }
+
+        @Override
+        public String scriptDir(String fileName) { return GraalScriptRuntime.this.scriptDir(fileName); }
     }
 
     @Override
@@ -317,6 +320,34 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                 throw new ScriptException(describe(e, src[0]), e);
             }
         }
+    }
+
+    /** 파일에서 읽은 문서 스크립트의 이름(소스 이름 = src). require 가 부른 곳의 파일 폴더를 찾을 때 쓴다. */
+    private final java.util.Set<String> fileScripts = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    @Override
+    public synchronized void loadFile(String path, String source) throws ScriptException {
+        fileScripts.add(path);
+        load(path, source);
+    }
+
+    /** 파일 스크립트의 폴더(팩 루트 기준, "" = 루트). 파일 스크립트가 아니거나 팩 밖이면 null. */
+    String scriptDir(String fileName) {
+        if (fileName == null || !fileScripts.contains(fileName)) return null;
+        String rel = fileName.replace('\\', '/');
+        int slash = rel.lastIndexOf('/');
+        String dir = (moduleCwd.isEmpty() ? "" : moduleCwd + "/") + (slash < 0 ? "" : rel.substring(0, slash));
+        java.util.Deque<String> out = new java.util.ArrayDeque<>();
+        for (String part : dir.split("/")) {
+            if (part.isEmpty() || part.equals(".")) continue;
+            if (part.equals("..")) {
+                if (out.isEmpty()) return null;                                  // 팩 밖
+                out.removeLast();
+            } else {
+                out.addLast(part);
+            }
+        }
+        return String.join("/", out);
     }
 
     @Override

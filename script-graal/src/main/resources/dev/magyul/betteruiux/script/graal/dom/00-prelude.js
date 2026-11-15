@@ -52,7 +52,7 @@
     'storageGet', 'storageHas', 'storageSet', 'storageRemove', 'storageClear', 'storageSize', 'storageKey', 'storageKeys', 'storageBytes',
     'storageLimit', 'storagePersistent', 'mcv', 'maxWorkers',
     'siblingNode', 'childNodes', 'nodeType', 'createText', 'data', 'setData',
-    'module', 'moduleCwd', 'apiRequire', 'apiCall', 'apiRelease'];
+    'module', 'moduleCwd', 'scriptDir', 'apiRequire', 'apiCall', 'apiRelease'];
   const D = Object.create(null);
   for (const n of NAMES) {
     D[n] = function () {

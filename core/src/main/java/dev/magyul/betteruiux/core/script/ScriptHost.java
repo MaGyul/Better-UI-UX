@@ -255,7 +255,8 @@ public final class ScriptHost {
                 doc.setScriptBusy(true);
                 dom.beginTask();
                 try {
-                    runtime.load(n, t);
+                    if (inline) runtime.load(n, t);
+                    else runtime.loadFile(n, t);                     // require('./x') 는 이 파일의 폴더 기준
                 } catch (ScriptRuntime.ScriptException e) {
                     broken = true;
                     mainThread.execute(() -> doc.warn(inline ? I18n.tr("better_uiux.script.inline_load_failed", e.getMessage()) : I18n.tr("better_uiux.script.load_failed", n, e.getMessage())));
