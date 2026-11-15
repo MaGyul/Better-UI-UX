@@ -394,10 +394,38 @@ public final class ScriptDom {
         }
     }
 
+    /** 스크립트가 넣을 수 있는 이미지 주소: 게임 리소스 id({@code minecraft:textures/...})와 GUI 스프라이트({@code sprite:minecraft:widget/button}). */
+    private static final Pattern SAFE_IMAGE = Pattern.compile("(sprite:)?[a-z0-9_.-]{1,64}:[a-z0-9_./-]{1,256}");
+    /** 리소스 id 처럼 보이지만 파일·네트워크·팩 주소인 이름공간. */
+    private static final Set<String> UNSAFE_NAMESPACES = Set.of("file", "http", "https", "uipack", "data", "ftp", "jar");
+
+    /** 스크립트가 src 로 넣어도 되는 값인가(지우기 = null 은 된다). */
+    static boolean safeImageSource(String value) {
+        if (value == null) return true;
+        String v = value.trim();
+        if (v.length() >= 2 && (v.charAt(0) == '"' || v.charAt(0) == '\'') && v.charAt(v.length() - 1) == v.charAt(0)) v = v.substring(1, v.length() - 1);
+        if (!SAFE_IMAGE.matcher(v).matches() || v.contains("//") || v.contains("..")) return false;
+        String rest = v.startsWith("sprite:") ? v.substring(7) : v;
+        return !UNSAFE_NAMESPACES.contains(rest.substring(0, rest.indexOf(':')));
+    }
+
+    private static final Pattern STYLE_SRC = Pattern.compile("(?i)(?:^|;)\\s*src\\s*:\\s*([^;]*)");
+
+    /** 인라인 style 값 안의 src 선언이 모두 안전한가. */
+    static boolean safeInlineStyle(String style) {
+        if (style == null || !style.toLowerCase(Locale.ROOT).contains("src")) return true;
+        java.util.regex.Matcher m = STYLE_SRC.matcher(style);
+        while (m.find()) if (!safeImageSource(m.group(1).replace("!important", "").trim())) return false;
+        return true;
+    }
+
     private static void checkAttr(String name, String value) {
         if (name == null || !ATTR_NAME.matcher(name).matches()) throw err("InvalidCharacterError", I18n.tr("better_uiux.script.bad_attr_name"));
         String lower = name.toLowerCase(Locale.ROOT);
-        if (lower.equals("src") || lower.equals("template")) throw err("SecurityError", I18n.tr("better_uiux.script.attr_protected", name));
+        if (lower.equals("template")) throw err("SecurityError", I18n.tr("better_uiux.script.attr_protected", name));
+        // src 는 게임 텍스처와 스프라이트만(파일·네트워크·팩 주소는 문서에만 쓸 수 있다)
+        if (lower.equals("src") && !safeImageSource(value)) throw err("SecurityError", I18n.tr("better_uiux.script.attr_protected", name));
+        if (lower.equals("style") && !safeInlineStyle(value)) throw err("SecurityError", I18n.tr("better_uiux.script.attr_protected", "style src"));
         if (value != null && EVENT_ATTRS.contains(lower) && !value.startsWith("script:")) {
             throw err("SecurityError", I18n.tr("better_uiux.script.event_attr_value"));
         }
@@ -540,6 +568,9 @@ public final class ScriptDom {
             checkString(value, MAX_STRING);
             if (value != null && (value.indexOf(';') >= 0 || value.indexOf('{') >= 0 || value.indexOf('}') >= 0)) {
                 throw err("SyntaxError", I18n.tr("better_uiux.script.dom.bad_style_value"));
+            }
+            if (prop.equalsIgnoreCase("src") && !safeImageSource(value)) {          // 속성과 같은 규칙(스타일로 돌아가지 못하게)
+                throw err("SecurityError", I18n.tr("better_uiux.script.attr_protected", prop));
             }
             UiNode n = elementNode(uid);
             String old = n.attr("style");
@@ -754,6 +785,8 @@ public final class ScriptDom {
                 for (Map.Entry<String, String> a : n.attributes().entrySet()) {
                     String k = a.getKey().toLowerCase(Locale.ROOT);
                     if (EVENT_ATTRS.contains(k) && !a.getValue().startsWith("script:")) return I18n.tr("better_uiux.script.event_attr_prefix");
+                    if (k.equals("src") && !safeImageSource(a.getValue())) return I18n.tr("better_uiux.script.attr_protected", "src");
+                    if (k.equals("style") && !safeInlineStyle(a.getValue())) return I18n.tr("better_uiux.script.attr_protected", "style src");
                 }
             }
             stack.addAll(n.children());

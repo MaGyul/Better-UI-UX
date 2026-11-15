@@ -1,0 +1,30 @@
+<screen use="dim">
+  <!-- 멀티플레이(minecraft:multiplayer 대체, 근사 재현). uiux:servers 로 목록·핑·LAN·접속. MOTD 는 <rich-text> 로 서식 그대로 그린다. -->
+  <script src="assets/js/multiplayer.uijs" />
+  <column anchor="center" gap="5" width="340" height="fill" padding="16 0 8 0">
+    <label class="pause-title" text="{t:multiplayer.title}" />
+    <scroll id="scroll" width="fill" height="fill">
+      <column gap="3" width="fill">
+        <column id="list" gap="3" width="fill" />
+        <label class="section" text="{t:lanServer.scanning}" />
+        <column id="lan" gap="3" width="fill" />
+      </column>
+    </scroll>
+    <row id="form" gap="4" visible="false">
+      <textfield id="name" width="100" placeholder="{t:addServer.enterName}" />
+      <textfield id="ip" width="160" placeholder="{t:addServer.enterIp}" />
+      <stack id="save" class="mc-btn quarter" onClick="script:saveForm"><image /><label text="{t:gui.done}" /></stack>
+    </row>
+    <row gap="4">
+      <stack id="join" class="mc-btn half disabled" onClick="script:join"><image /><label text="{t:selectServer.select}" /></stack>
+      <stack id="direct" class="mc-btn half" onClick="script:direct"><image /><label text="{t:selectServer.direct}" /></stack>
+      <stack id="add" class="mc-btn half" onClick="script:add"><image /><label text="{t:selectServer.add}" /></stack>
+    </row>
+    <row gap="4">
+      <stack id="edit" class="mc-btn quarter disabled" onClick="script:edit"><image /><label text="{t:selectServer.edit}" /></stack>
+      <stack id="delete" class="mc-btn quarter disabled" onClick="script:remove"><image /><label id="delete-label" text="{t:selectServer.delete}" /></stack>
+      <stack id="refresh" class="mc-btn half" onClick="script:refresh"><image /><label text="{t:selectServer.refresh}" /></stack>
+      <stack id="back" class="mc-btn half" onClick="script:back"><image /><label text="{t:gui.back}" /></stack>
+    </row>
+  </column>
+</screen>

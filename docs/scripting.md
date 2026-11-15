@@ -455,7 +455,8 @@ cam.setPosition(2.5, 4, -6);   // 눈 위치를 직접 정한다(1인칭): 이�
 
 - **샌드박스**: 자바 클래스 조회, 디스크(팩 전용 `require` 읽기 외), 네트워크, 프로세스, 환경 변수에 접근할 수 없다. 스크립트가 부를 수 있는 Java 메서드는
   문서 API 다리(`@HostAccess.Export`)뿐이고, `getClass` 같은 리플렉션은 보이지 않는다. `eval`/`new Function` 도 막혀 있다.
-- **보호 규칙**: `src`/`template` 속성은 바꿀 수 없고, `onClick` 같은 이벤트 속성에는 `script:` 값만 넣을 수 있다. `innerHTML` 등으로 `<script>` `<include>`
+- **보호 규칙**: `template` 속성은 바꿀 수 없다. `src` 는 게임 텍스처 id(`minecraft:textures/...`)와 GUI 스프라이트(`sprite:...`)만 넣을 수 있다
+  (속성, `style`, 인라인 style, XML 조각 모두 같은 규칙. 파일·네트워크·팩 주소는 문서에만 쓸 수 있다). `onClick` 같은 이벤트 속성에는 `script:` 값만 넣을 수 있다. `innerHTML` 등으로 `<script>` `<include>`
   `<use>` `<template>` `<link>` 를 넣을 수 없고, 루트는 지우거나 옮길 수 없다(`DOMException`).
 - **상한**: 호출 한 번에 문장 500,000개 / 300ms(`<mc-viewer>` 문서는 위 설정값), 문자열 길이 1,000,000, 문서 변경 20,000번, 명령 8개(초당 20개, 한 줄 256자),
   XML 조각 256KB(노드 5,000개), 콘솔 500줄. 초과하면 그 호출이 중단되거나 `QuotaExceededError` 가 나고 경고가 잠깐 표시된다(시간/문장 초과면 스크립트 상태는 초기화된다).

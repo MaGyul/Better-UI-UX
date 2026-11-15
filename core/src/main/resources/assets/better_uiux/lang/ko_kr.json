@@ -863,5 +863,10 @@
   "better_uiux.script.module.options.unknown": "알 수 없는 옵션입니다: %s",
   "better_uiux.script.module.options.unknown_category": "알 수 없는 옵션 범주입니다: %s(가능: %s)",
   "better_uiux.script.module.options.unknown_language": "알 수 없는 언어입니다: %s",
-  "better_uiux.script.module.options.unknown_pack": "알 수 없는 리소스 팩입니다: %s"
+  "better_uiux.script.module.options.unknown_pack": "알 수 없는 리소스 팩입니다: %s",
+  "better_uiux.script.module.servers.bad_address": "서버 주소가 올바르지 않습니다: %s",
+  "better_uiux.script.module.servers.bad_index": "%s 번 서버가 없습니다",
+  "better_uiux.script.module.servers.bad_name": "서버 이름은 1~128자여야 합니다",
+  "better_uiux.script.module.worlds.bad_name": "월드 이름은 1~128자여야 합니다",
+  "better_uiux.script.module.worlds.unknown": "알 수 없는 월드입니다: %s"
 }

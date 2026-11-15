@@ -1,6 +1,6 @@
 # 바닐라 UI를 uiml로 재작성하기 위한 JS 모듈 API 계획
 
-> 상태: **M0, M1, M2 완료**(2026-11-15), 다음은 M3. 사용 안내는 [script-modules.md](script-modules.md). 관련 문서: [scripting.md](scripting.md), [script-dom-plan.md](script-dom-plan.md), [ui-packs.md](ui-packs.md).
+> 상태: **M0~M3 완료**(2026-11-15), 다음은 M4. 사용 안내는 [script-modules.md](script-modules.md). 관련 문서: [scripting.md](scripting.md), [script-dom-plan.md](script-dom-plan.md), [ui-packs.md](ui-packs.md).
 
 ## 진행 현황
 단계 하나를 마칠 때마다 이 표와 위 상태 줄을 갱신한다. 구현하면서 계획과 다르게 정한 것은 아래 "변경 기록"에 남긴다.
@@ -10,7 +10,7 @@
 | M0 | 모듈 시스템, `require('uiux:x')` 해석 방식 시험(§0.3 안 A/B) | **완료** (2026-11-15) |
 | M1 | screen/game/text/sound, 화면 가로채기, 모드 요소 대비(§1.1), 부모/일시정지, 스프라이트 → 타이틀·일시정지 | **완료** (2026-11-15) |
 | M2 | options/keybinds/clipboard → 옵션 화면들 | **완료** (2026-11-15) |
-| M3 | worlds/servers, 리치 텍스트 → 월드 선택·멀티플레이 | 대기 |
+| M3 | worlds/servers, 리치 텍스트 → 월드 선택·멀티플레이 | **완료** (2026-11-15) |
 | M4 | 컨테이너 브리지, `<item-slot>`, item/inventory/player → 인벤토리·상자·화로 | 대기 |
 | M5 | HUD 레이어 숨김과 HUD 스크립트, hud/chat/advancements → HUD·채팅·발전과제 | 대기 |
 | M6 | 바닐라 화면 1대1 재현(예시 팩을 픽셀·동작 단위로 바닐라와 같게, 나란히 비교하는 게임테스트) | 대기 |
@@ -54,6 +54,10 @@ M1~M5 의 예시 화면(`better_uiux:vanilla`)은 API 와 구조를 검증하는
 - **M2 / 화면 id**: 옵션 하위 화면 id(video_settings, sound_options, controls, keybinds, mouse_settings, chat_options, skin_customization, online_options, font_options)를 `VanillaScreens` 에 더했다.
 - **M2 덤(core)**: `slider` 에 `show-value="false"`(글자에 값을 덧붙이지 않음)를 더했다. 바닐라 옵션 슬라이더처럼 "시야: 70" 을 글자로 직접 넣을 때 쓴다.
 - **M2 / 게임테스트**: 스크립트가 DOM 을 바꾸는 동안에는 이전 배치로 그리므로, 배치 좌표를 읽기 전에 `scriptBusy` 와 `layoutPending` 이 풀릴 때까지 기다린다.
+- **M3 / 리치 텍스트**: label 을 고치는 대신 백엔드 위젯 `<rich-text text|json>` 을 더했다(게임 글꼴로 Component 를 그대로 그린다: 색·서식·줄바꿈). label 의 리치 텍스트는 필요해지면 다시 본다.
+- **M3 / 스크립트 src 규칙(보안)**: 스크립트가 아이콘을 넣으려면 `src` 를 바꿔야 해서, 막혀 있던 규칙을 "게임 텍스처 id 와 `sprite:` 만 허용"으로 바꿨다.
+  기존 규칙은 `setAttribute('src')` 만 막고 `style.setProperty('src')`, 인라인 `style="src: ..."`, `innerHTML` 의 `<image src>` 로는 파일 주소를 넣을 수 있었다. 네 경로 모두 같은 검사(`ScriptDom.safeImageSource`)를 하도록 막았다.
+- **M3 / 비동기 작업 스레드**: 월드 목록·지우기·백업은 짧게 사는 데몬 스레드, 서버 핑은 고정 4개짜리 풀(바닐라처럼 DNS 에서 막힐 수 있어서)에서 돈다. 핑 연결 처리와 LAN 확인은 `UiScreen.tick` 에서 한다.
 
 ## Context
 지금 스크립트가 쓸 수 있는 게임 API는 `mc.command()` 하나뿐이다. `mcv`는 가상 월드용이다. 전역은 부트스트랩 8개 파일(`GraalScriptRuntime.java:56` BOOT)에서 한꺼번에 설치된다.

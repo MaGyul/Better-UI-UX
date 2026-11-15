@@ -60,6 +60,8 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             childScreenReturnsAndScriptsReattach(ctx);
             optionScreens(ctx);
             keybindScreen(ctx);
+            worldSelect(ctx);
+            multiplayer(ctx);
             subclassIsLeftAlone(ctx);
             vanillaPolicyKeepsVanillaScreen(ctx);
             overlayPolicyDrawsAtOriginalPlace(ctx);
@@ -173,6 +175,47 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> "minecraft:title".equals(replaced(mc)), "Esc 로 타이틀에");
     }
 
+    /** 타이틀 → 싱글플레이: uiux:worlds.list(Promise)로 줄이 생기거나, 월드가 없으면 빈 목록 문구가 나온다. */
+    private void worldSelect(ClientGameTestContext ctx) {
+        openTitle(ctx);
+        clickElement(ctx, "#singleplayer");
+        waitUntil(ctx, mc -> "minecraft:select_world".equals(replaced(mc))
+                && (doc(mc).query("#list").children().size() > 0 || !doc(mc).query("#empty").text().isEmpty()), "월드 목록(Promise)이 채워져야 한다");
+        settled(ctx);
+        ctx.takeScreenshot("screens-7-worlds");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        waitUntil(ctx, mc -> "minecraft:title".equals(replaced(mc)), "Esc 로 타이틀에");
+    }
+
+    /** 타이틀 → 멀티플레이: servers.dat 의 서버가 줄로 나오고, 핑 결과(연결 불가)가 이벤트로 들어오며, 지우기(두 번)로 목록에서 빠진다. */
+    private void multiplayer(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> {
+            var list = new net.minecraft.client.multiplayer.ServerList(mc);
+            list.load();
+            list.add(new net.minecraft.client.multiplayer.ServerData("GT Server", "127.0.0.1:1", net.minecraft.client.multiplayer.ServerData.Type.OTHER), false);
+            list.save();
+        });
+        openTitle(ctx);
+        clickElement(ctx, "#multiplayer");
+        waitUntil(ctx, mc -> "minecraft:multiplayer".equals(replaced(mc)) && doc(mc).query("#list").children().stream()
+                .anyMatch(r -> r.queryAll("label").stream().anyMatch(l -> l.text().equals("GT Server"))), "추가한 서버 줄이 있어야 한다");
+        waitUntil(ctx, mc -> doc(mc).queryAll("rich-text").stream().anyMatch(r -> r.attr("json") != null), "핑 결과(MOTD)가 rich-text 로 들어와야 한다");
+        settled(ctx);
+        ctx.takeScreenshot("screens-8-multiplayer");
+        clickLabel(ctx, "GT Server");
+        settled(ctx);
+        clickElement(ctx, "#delete");
+        settled(ctx);
+        clickElement(ctx, "#delete");
+        waitUntil(ctx, mc -> {
+            var list = new net.minecraft.client.multiplayer.ServerList(mc);
+            list.load();
+            return list.get("127.0.0.1:1") == null;
+        }, "지우기를 두 번 누르면 servers.dat 에서 빠져야 한다");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        waitUntil(ctx, mc -> "minecraft:title".equals(replaced(mc)), "Esc 로 타이틀에");
+    }
+
     /** 다른 모드가 상속해 바꾼 타이틀 화면은 바닐라 id 를 받지 않으므로 대체하지 않는다. */
     private void subclassIsLeftAlone(ClientGameTestContext ctx) {
         ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen() { }));
@@ -231,13 +274,23 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
 
     /** 조건을 기다린다(최대 10초). 못 맞추면 화면, 경고, 주요 글자를 함께 보여 준다. */
     private void waitUntil(ClientGameTestContext ctx, java.util.function.Predicate<Minecraft> cond, String what) {
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();             // 경고는 잠시 뒤 사라지므로 기다리는 동안 모은다
         for (int i = 0; i < 200; i++) {
             if (ctx.computeOnClient(cond::test)) return;
+            seen.addAll(ctx.computeOnClient(mc -> {
+                try {
+                    return doc(mc) == null ? java.util.List.<String>of() : new java.util.ArrayList<>(doc(mc).warnings());
+                } catch (java.util.ConcurrentModificationException e) {          // 스크립트 스레드가 경고를 더하는 중
+                    return java.util.List.<String>of();
+                }
+            }));
             ctx.waitTick();
         }
-        String state = ctx.computeOnClient(mc -> describe(mc) + " warnings=" + (doc(mc) == null ? "-" : doc(mc).warnings())
-                + " version='" + text(mc, "#version") + "' disconnect='" + text(mc, "#disconnect-label") + "'");
-        throw new AssertionError(what + ": " + state);
+        String state = ctx.computeOnClient(mc -> describe(mc) + " warnings=" + seen
+                + " version='" + text(mc, "#version") + "' disconnect='" + text(mc, "#disconnect-label") + "'"
+                + " busy=" + (doc(mc) != null && doc(mc).scriptBusy())
+                + " labels=" + (doc(mc) == null ? "-" : doc(mc).queryAll("label").stream().limit(30).map(UiElement::text).toList()));
+        throw new AssertionError(what + ": " + state + scriptThreads());
     }
 
     private void writeFixtures() {

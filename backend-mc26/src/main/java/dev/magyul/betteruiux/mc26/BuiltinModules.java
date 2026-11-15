@@ -13,7 +13,7 @@ final class BuiltinModules {
         if (done) return;
         done = true;
         for (ScriptModule m : new ScriptModule[] {new ScreenModule(), new GameModule(), new TextModule(), new SoundModule(),
-                new OptionsModule(), new KeybindsModule(), new ClipboardModule()}) {
+                new OptionsModule(), new KeybindsModule(), new ClipboardModule(), new WorldsModule(), new ServersModule()}) {
             ScriptModules.global().replace(m);
         }
     }

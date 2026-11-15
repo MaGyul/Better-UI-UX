@@ -11,7 +11,7 @@ const util = require('./lib/util.js');      // 그 밖은 지금처럼 팩 안�
 player.on('change', (p) => { /* ... */ });
 ```
 
-> 현재 상태: `uiux:screen`, `uiux:game`, `uiux:text`, `uiux:sound`(M1), `uiux:options`, `uiux:keybinds`, `uiux:clipboard`(M2) 가 있다. 나머지 모듈은 단계별로 추가된다(아래 목록과 계획 문서의 진행 현황 참고).
+> 현재 상태: `uiux:screen`, `uiux:game`, `uiux:text`, `uiux:sound`(M1), `uiux:options`, `uiux:keybinds`, `uiux:clipboard`(M2), `uiux:worlds`, `uiux:servers`(M3) 가 있다. 나머지 모듈은 단계별로 추가된다(아래 목록과 계획 문서의 진행 현황 참고).
 > 다른 모드는 `UiApi.registerScriptModule` 로 자기 모듈을 추가할 수 있다. 바닐라 화면 대체는 [screen-replace.md](screen-replace.md).
 
 ## 이름과 불러오기
@@ -68,8 +68,8 @@ modules = "*"                 # 전부(기본)
 | `uiux:options` | WRITE | M2 | 있음 |
 | `uiux:keybinds` | WRITE | M2 | 있음 |
 | `uiux:clipboard` | WRITE | M2 | 있음 |
-| `uiux:worlds` | WRITE | M3 | 예정 |
-| `uiux:servers` | WRITE | M3 | 예정 |
+| `uiux:worlds` | WRITE | M3 | 있음 |
+| `uiux:servers` | WRITE | M3 | 있음 |
 | `uiux:player` | READ | M4 | 예정 |
 | `uiux:item` | READ | M4 | 예정 |
 | `uiux:inventory` | WRITE | M4 | 예정 |
@@ -171,6 +171,61 @@ modules = "*"                 # 전부(기본)
 |---|---|
 | `read()` | 클립보드의 글자(최대 32,768자) |
 | `write(text)` | 클립보드에 글자를 넣는다(최대 32,768자) |
+
+## `uiux:worlds` (WRITE)
+
+싱글플레이 월드. 지우기는 확인 창을 띄우지 않으므로 화면이 먼저 물어봐야 한다.
+
+| 멤버 | 뜻 |
+|---|---|
+| `list()` | 월드 목록(Promise, 최근에 한 것 먼저). 항목은 아래 표 |
+| `play(id)` | 월드에 들어간다 |
+| `create()` | 바닐라 월드 생성 화면을 연다(닫으면 지금 화면으로) |
+| `edit(id)` | 바닐라 월드 편집 화면을 연다 |
+| `rename(id, name)` | 표시 이름을 바꾼다(Promise) |
+| `backup(id)` | 백업을 만든다(Promise: 백업 크기 바이트) |
+| `delete(id)` | 월드를 지운다(Promise). 되돌릴 수 없다 |
+
+`list()` 항목의 필드:
+
+| 필드 | 뜻 |
+|---|---|
+| `id` | 월드 폴더 이름 |
+| `name` | 표시 이름 |
+| `lastPlayed` | 마지막으로 플레이한 시각(ms) |
+| `gameMode` / `gameModeLabel` | 게임 모드 id / 표시 문구 |
+| `hardcore`, `commands` | 하드코어인지, 명령어를 쓸 수 있는지 |
+| `version` | 월드 버전 |
+| `info` | 바닐라 목록에 보이는 설명 줄 |
+| `locked`, `compatible`, `experimental`, `needsConversion` | 상태 |
+| `canEdit`, `canDelete` | 편집·삭제 가능 여부 |
+| `icon` | `<image src>` 에 쓸 텍스처 id(없으면 null) |
+
+## `uiux:servers` (WRITE)
+
+멀티플레이 서버 목록(servers.dat).
+
+| 멤버 | 뜻 |
+|---|---|
+| `list()` | 서버 목록. 항목은 아래 표 |
+| `add(name, ip)` / `edit(index, name, ip)` / `remove(index)` / `move(from, to)` | 목록 고치기(바로 저장) |
+| `ping(index)` / `pingAll()` | 핑. 결과는 `ping` 이벤트(항목 하나) |
+| `lan(on)` | LAN 월드 찾기 켜기/끄기. 찾으면 `lan` 이벤트(`[{motd, address}]`). 네트워크가 막혀 있으면 오류가 날 수 있다 |
+| `join(index)` | 목록의 서버에 접속 |
+| `connect(address)` | 주소로 바로 접속(직접 연결, LAN 월드) |
+
+`list()` 항목의 필드:
+
+| 필드 | 뜻 |
+|---|---|
+| `index`, `name`, `ip` | 목록 번호, 이름, 주소 |
+| `state` | `initial`, `pinging`, `unreachable`, `incompatible`, `successful` |
+| `motd` / `motdJson` | 조각(span) 목록 / JSON 텍스트 컴포넌트 문자열(`<rich-text json>` 에 그대로 넣는다) |
+| `status` | 상태 문구 |
+| `ping` | 지연(ms) |
+| `online`, `max` | 접속 인원 / 최대 인원 |
+| `version`, `compatible` | 서버 버전, 프로토콜이 맞는지 |
+| `icon` | 서버 아이콘 텍스처 id(없으면 null) |
 
 ## 모드가 모듈 추가하기 (Java)
 

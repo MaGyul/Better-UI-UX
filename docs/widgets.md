@@ -19,6 +19,8 @@
 `onClick` 은 `button` 이 아닌 요소(`stack`, `panel` 등)에도 붙일 수 있다. 자식 위에서 눌러도 onClick 이 붙은 가장 가까운 조상이 받는다
 (예: `<stack onClick="script:go"><image src="sprite:minecraft:widget/button"/><label text="Go"/></stack>`). `enabled="false"` 면 받지 않는다.
 `<mod-widgets>` 는 대체한 바닐라 화면에 다른 모드가 붙인 위젯을 놓는 자리다([screen-replace.md](screen-replace.md)).
+`<rich-text text="§a초록 §l굵게" />` / `<rich-text json='{"text":"Hi","color":"gold"}' />` 는 게임 서식 글자(색, 굵게, 기울임, 밑줄, 취소선, 난독화, 글꼴)를
+그대로 그린다(서버 MOTD, 채팅). 서식이 없는 부분의 색은 CSS `color`, 상자 너비에서 줄을 바꾸고 `max-lines` 로 줄 수를 제한한다. `shadow="false"` 면 그림자가 없다.
 
 공통: Tab / Shift+Tab 으로 포커스 이동(버튼도 Tab 으로 고르고 Enter/Space 로 누름), Esc 로 포커스 해제. 색은 스타일로 바꾼다
 (`fill-color`(slider), `bar-color`(progress), `check-color`(checkbox/radio), `border-color`, `background-color`, `color`).
