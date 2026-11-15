@@ -27,7 +27,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 영상({@code <video src="file:이름.mp4"/>}, H.264 mp4)을 재생한다. 소리는 지원하지 않는다.
+ * 요소가 아닌 곳의 영상(CSS {@code background-image: url(x.webm)}, {@code <image src="x.mp4">} 등)을 src 단위로 공유해 소리 없이 반복 재생한다.
+ * {@code <video>} 요소는 {@link MediaPlayers}(요소마다 따로, 소리 포함)가 맡는다. 형식/위치는 {@link MediaSources}.
  *
  * <ul>
  *   <li>파일 위치: {@code config/better-uiux/images/<이름>}(없으면 기본 제공). 폴더 밖 경로는 거부한다.</li>
@@ -52,15 +53,7 @@ public final class ExternalVideos {
         return RemoteUrl.looksRemote(src) || UiPacks.isAsset(src) ? src.trim() : src.substring(PREFIX.length()).trim();
     }
 
-    public static boolean handles(String src) {
-        if (src == null || !(src.startsWith(PREFIX) || UiPacks.isAsset(src) || RemoteUrl.looksRemote(src))) return false;
-        String s = src.toLowerCase(Locale.ROOT);
-        int cut = s.indexOf('#');                                    // https 주소의 #sha256=... 핀과 ?쿼리는 확장자 판단에서 뗀다
-        if (cut >= 0) s = s.substring(0, cut);
-        cut = s.indexOf('?');
-        if (cut >= 0) s = s.substring(0, cut);
-        return s.endsWith(".mp4") || s.endsWith(".m4v") || s.endsWith(".mov");
-    }
+    public static boolean handles(String src) { return MediaSources.handles(src) && dev.magyul.betteruiux.core.media.MediaFormats.isVideo(src); }
 
     private record Timed(int[] argb, long ptsMs) {}
 
@@ -69,7 +62,7 @@ public final class ExternalVideos {
     private static final class Entry {
         final String name;
         volatile State state = State.OPENING;
-        volatile VideoSource.Info info;
+        volatile dev.magyul.betteruiux.core.media.MediaDecoder.Info info;
         volatile long lastUse = System.currentTimeMillis();
         volatile boolean running, stop;
         final BlockingQueue<Timed> queue = new ArrayBlockingQueue<>(QUEUE);
@@ -176,8 +169,12 @@ public final class ExternalVideos {
     }
 
     private static void decodeLoop(Entry e, Minecraft mc) {
-        try (VideoSource src = VideoSource.open(readBytes(e.name), MAX_SIDE)) {
-            VideoSource.Info info = e.info == null ? src.info() : e.info;
+        String src = e.name.startsWith("file:") || RemoteUrl.looksRemote(e.name) || UiPacks.isAsset(e.name) ? e.name : PREFIX + e.name;
+        var opts = new dev.magyul.betteruiux.core.media.MediaDecoder.Options(MAX_SIDE, true, false);   // 배경 영상은 소리 없이
+        try (var dec = dev.magyul.betteruiux.core.media.MediaDecoders.open(MediaSources.resolve(src),
+                dev.magyul.betteruiux.core.media.MediaFormats.extension(src), opts)) {
+            var info = e.info == null ? dec.info() : e.info;
+            if (!info.hasVideo()) throw new IOException("영상 트랙이 없습니다");
             if (e.info == null) {
                 e.info = info;
                 e.state = State.READY;
@@ -187,24 +184,23 @@ public final class ExternalVideos {
                     for (Runnable r : callbacks) r.run();
                 });
             }
-            double frameMs = 1000.0 / Math.max(1.0, info.fps());
-            long loopOffsetMs = 0;
-            int index = 0;
+            double frameMs = 1000.0 / Math.max(1.0, info.fps() > 0 ? info.fps() : 30);
+            long loopOffsetMs = 0, lastPts = 0;
             while (!e.stop && System.currentTimeMillis() - e.lastUse < IDLE_STOP_MS) {
-                VideoSource.Frame f = src.next();
-                if (f == null) {                                     // 끝: 처음부터 반복
-                    loopOffsetMs += Math.round(index * frameMs);
-                    index = 0;
-                    src.rewind();
+                var p = dec.next();
+                if (p == null) {                                     // 끝: 처음부터 반복
+                    loopOffsetMs += Math.max(Math.round(info.durationSec() * 1000), Math.round(lastPts + frameMs));
+                    dec.seek(0);
                     continue;
                 }
-                Timed timed = new Timed(f.argb(), loopOffsetMs + Math.round(index * frameMs));
-                index++;
+                if (!(p instanceof dev.magyul.betteruiux.core.media.MediaDecoder.VideoFrame f)) continue;
+                lastPts = f.ptsMs();
+                Timed timed = new Timed(f.argb(), loopOffsetMs + f.ptsMs());
                 while (!e.stop && !e.queue.offer(timed, 50, TimeUnit.MILLISECONDS)) {
                     if (System.currentTimeMillis() - e.lastUse >= IDLE_STOP_MS) break;   // 소비자가 없다(안 그리는 중)
                 }
             }
-        } catch (IOException | RuntimeException ex) {
+        } catch (IOException | RuntimeException | LinkageError ex) {
             LOG.warn("[better-uiux] video '{}' 을(를) 재생하지 못했습니다: {}", e.name, ex.getMessage());
             e.state = State.FAILED;
             mc.execute(() -> {
@@ -216,29 +212,6 @@ public final class ExternalVideos {
             Thread.currentThread().interrupt();
         } finally {
             e.running = false;
-        }
-    }
-
-    // ---- 파일 ----
-
-    private static boolean safe(String name) {
-        return !name.isBlank() && name.length() <= 160 && !name.contains("..") && !name.startsWith("/") && !name.startsWith("\\")
-                && name.matches("[A-Za-z0-9_./ -]+");
-    }
-
-    private static byte[] readBytes(String name) throws IOException {
-        if (RemoteUrl.looksRemote(name)) return RemoteAccess.fetch(name, dev.magyul.betteruiux.core.net.RemoteMedia.Kind.VIDEO);
-        if (UiPacks.isAsset(name)) return UiPacks.readAsset(name, VideoSource.MAX_BYTES);           // UI 팩 안의 영상
-        if (!safe(name)) throw new IOException("허용되지 않는 영상 이름");
-        Path images = baseDir == null ? null : baseDir.resolve("images").normalize();
-        Path f = images == null ? null : images.resolve(name).normalize();
-        if (f != null && f.startsWith(images) && Files.isRegularFile(f)) {
-            if (Files.size(f) > VideoSource.MAX_BYTES) throw new IOException("영상 파일이 너무 큽니다");
-            return Files.readAllBytes(f);
-        }
-        try (InputStream in = ExternalVideos.class.getResourceAsStream("/assets/better_uiux/images/" + name)) {
-            if (in == null) throw new IOException("파일을 찾을 수 없습니다");
-            return in.readNBytes(VideoSource.MAX_BYTES + 1);
         }
     }
 

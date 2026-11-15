@@ -54,7 +54,10 @@ public final class HudManager {
         Minecraft.getInstance().execute(() -> {
             for (UiFileWatcher w : WATCHERS) w.close();
             WATCHERS.clear();
-            for (UiDocument d : DOCS.values()) HudLayers.release(d);
+            for (UiDocument d : DOCS.values()) {
+                HudLayers.release(d);
+                dev.magyul.betteruiux.mc26.render.MediaPlayers.release(d);
+            }
             DOCS.clear();
             SCRIPTS.values().forEach(ScriptBridge.Attached::close);
             SCRIPTS.clear();
@@ -112,7 +115,10 @@ public final class HudManager {
                 UiApi.fireOpened(id, doc);                       // 데이터 소스 바인딩과 모드의 훅을 적용한다
                 doc.layout(lastW, lastH);
                 UiDocument old = DOCS.put(id, doc);
-                if (old != null) HudLayers.release(old);
+                if (old != null) {
+                    HudLayers.release(old);
+                    dev.magyul.betteruiux.mc26.render.MediaPlayers.release(old);                      // 옛 HUD 문서의 소리를 바로 멈춘다
+                }
                 // <hud hide="minecraft:hotbar, minecraft:health_bar">: 이 HUD 가 켜져 있는 동안 바닐라 레이어를 숨긴다
                 String hide = doc.root().attr("hide");
                 if (hide != null) for (String layer : hide.split("[,\\s]+")) if (!layer.isBlank()) HudLayers.hide(doc, layer.trim());

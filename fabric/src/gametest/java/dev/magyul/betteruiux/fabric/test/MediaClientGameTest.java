@@ -1,0 +1,150 @@
+package dev.magyul.betteruiux.fabric.test;
+
+import dev.magyul.betteruiux.core.media.NativeFfmpeg;
+import dev.magyul.betteruiux.mc26.UiOpener;
+import dev.magyul.betteruiux.mc26.render.MediaPlayers;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 실제 게임에서 {@code <video>}/{@code <audio>} 재생: 요소마다 따로 재생, 소리가 엔진에서 실제로 나는지, 화면을 닫으면 바로 멈추는지,
+ * FFmpeg 가 준비되면 webm(VP9 + Opus)도 재생되는지. 실행: {@code ./gradlew :fabric:runClientGameTest}.
+ */
+@SuppressWarnings("UnstableApiUsage")
+public class MediaClientGameTest implements FabricClientGameTest {
+    private static final Logger LOG = LoggerFactory.getLogger("better_uiux-test");
+    private Path base;
+
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        base = FabricLoader.getInstance().getConfigDir().resolve("better-uiux");
+        writeFixtures();
+        perElementPlaybackAndSound(ctx);
+        closingStopsSoundAtOnce(ctx);
+        webmWithFfmpeg(ctx);
+    }
+
+    /** 같은 파일을 둔 두 영상이 따로 재생되고, 음소거를 끈 쪽과 {@code <audio autoplay>} 만 소리가 난다. */
+    private void perElementPlaybackAndSound(ClientGameTestContext ctx) {
+        open(ctx, "gt_media");
+        ctx.waitFor(mc -> byId(mc).values().stream().allMatch(d -> !d.state().equals("LOADING")) && byId(mc).size() == 3, 400);
+        ctx.waitTicks(30);                                             // 1.5초 재생
+        Map<String, MediaPlayers.Debug> m = ctx.computeOnClient(MediaClientGameTest::byId);
+        LOG.info("[gt-media] {}", m.values());
+        MediaPlayers.Debug loud = m.get("loud"), quiet = m.get("quiet"), tone = m.get("tone");
+        check(loud != null && quiet != null && tone != null, "재생기 3개: " + m.keySet());
+        for (MediaPlayers.Debug d : m.values()) check(d.state().equals("READY"), "열림: " + d);
+        check(loud.playing() && quiet.playing() && tone.playing(), "셋 다 자동 재생: " + m.values());
+        check(loud.soundActive(), "muted=false 인 영상은 소리가 난다: " + loud);
+        check(!quiet.soundActive(), "속성이 없는 영상은 예전처럼 음소거: " + quiet);
+        check(tone.soundActive(), "<audio autoplay> 는 소리가 난다: " + tone);
+        check(loud.textureReady() && quiet.textureReady(), "영상 프레임이 올라갔다: " + m.values());
+        check(loud.positionMs() > 800, "재생 위치가 흐른다: " + loud.positionMs());
+        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 2, "엔진에 넘긴 소리 2개");
+        ctx.takeScreenshot("media-1-playing");
+
+        // 일시정지 상태의 위치는 멈춰 있다(스크립트 API 전이라 재생기를 직접은 못 건드리므로, 속성 변경으로 음소거만 확인)
+        ctx.runOnClient(mc -> doc(mc).query("#loud").setAttr("muted", "true"));
+        ctx.waitTicks(10);
+        check(!ctx.computeOnClient(MediaClientGameTest::byId).get("loud").soundActive(), "muted 속성을 켜면 소리가 멈춘다");
+        ctx.runOnClient(mc -> doc(mc).query("#loud").setAttr("muted", "false"));
+        ctx.waitFor(mc -> byId(mc).get("loud").soundActive(), 100);
+    }
+
+    /** 화면을 닫으면 다음 틱 안에 재생기와 소리가 모두 사라진다(2.5초 기다리지 않는다). */
+    private void closingStopsSoundAtOnce(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+        int players = ctx.computeOnClient(mc -> MediaPlayers.activeCount());
+        int sounds = ctx.computeOnClient(mc -> MediaPlayers.soundCount());
+        check(players == 0 && sounds == 0, "닫으면 바로 정리: 재생기 " + players + ", 소리 " + sounds);
+    }
+
+    /** FFmpeg 가 준비되면(최대 3분) webm(VP9 + Opus)을 FFmpeg 로 재생한다. 오프라인이면 건너뛴다. */
+    private void webmWithFfmpeg(ClientGameTestContext ctx) {
+        ctx.waitFor(mc -> {
+            NativeFfmpeg n = NativeFfmpeg.get();
+            return n == null || n.status().state() != NativeFfmpeg.State.DOWNLOADING && n.status().state() != NativeFfmpeg.State.LOADING
+                    && n.status().state() != NativeFfmpeg.State.MISSING;
+        }, 20 * 180);
+        NativeFfmpeg.Status st = ctx.computeOnClient(mc -> NativeFfmpeg.get().status());
+        LOG.info("[gt-media] FFmpeg: {}", st);
+        if (!st.ready()) {
+            LOG.warn("[gt-media] FFmpeg 를 쓸 수 없어 webm 확인을 건너뜀: {}", st.reason());
+            return;
+        }
+        open(ctx, "gt_media_webm");
+        ctx.waitFor(mc -> byId(mc).containsKey("webm") && !byId(mc).get("webm").state().equals("LOADING"), 400);
+        ctx.waitTicks(30);
+        MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("webm");
+        LOG.info("[gt-media] {}", d);
+        check(d.state().equals("READY") && d.decoder().startsWith("ffmpeg:"), "FFmpeg 로 열림: " + d);
+        check(d.textureReady() && d.soundActive(), "VP9 프레임과 Opus 소리: " + d);
+        ctx.takeScreenshot("media-2-webm");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0, "닫으면 소리 0");
+    }
+
+    // ---- 준비/도우미 ----
+
+    private void writeFixtures() {
+        try {
+            Files.createDirectories(base.resolve("ui"));
+            Files.createDirectories(base.resolve("images"));
+            for (String f : List.of("gt_av.mp4", "gt_tone.ogg", "gt_vp9.webm")) {
+                try (InputStream in = MediaClientGameTest.class.getResourceAsStream("/gt-media/" + f)) {
+                    if (in == null) throw new IOException("테스트 리소스 없음: " + f);
+                    Files.copy(in, base.resolve("images").resolve(f), StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+            Files.writeString(base.resolve("ui/gt_media.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <video id="loud" src="file:gt_av.mp4" muted="false" width="160" height="90"/>
+                        <video id="quiet" src="file:gt_av.mp4" width="80" height="45"/>
+                        <audio id="tone" src="file:gt_tone.ogg" autoplay="" loop=""/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_webm.uiml"), """
+                    <screen>
+                      <video id="webm" src="file:gt_vp9.webm" muted="false" anchor="center" width="160" height="90"/>
+                    </screen>
+                    """);
+        } catch (IOException e) {
+            throw new AssertionError("테스트 파일을 만들지 못했다: " + e, e);
+        }
+    }
+
+    private void open(ClientGameTestContext ctx, String id) {
+        ctx.runOnClient(mc -> UiOpener.open(id, base, false));
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals(id));
+        ctx.waitTicks(2);
+    }
+
+    private static dev.magyul.betteruiux.core.doc.UiDocument doc(net.minecraft.client.Minecraft mc) {
+        return ((UiScreen) mc.gui.screen()).document();
+    }
+
+    private static Map<String, MediaPlayers.Debug> byId(net.minecraft.client.Minecraft mc) {
+        if (!(mc.gui.screen() instanceof UiScreen)) return Map.of();
+        return MediaPlayers.debug(doc(mc)).stream().filter(d -> d.id() != null).collect(Collectors.toMap(MediaPlayers.Debug::id, d -> d, (a, b) -> a));
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+}

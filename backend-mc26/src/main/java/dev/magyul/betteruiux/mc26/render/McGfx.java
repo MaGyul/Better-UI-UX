@@ -73,6 +73,14 @@ public final class McGfx implements UiGfx {
         g.fillGradient(x, y, x + w, y + h, topArgb, bottomArgb);
     }
 
+    /** 외부 이미지/영상(file:, UI 팩, https) 또는 요소별 재생기({@code media:번호})의 동적 텍스처인가. */
+    private static boolean isExternal(String texture) { return MediaPlayers.handles(texture) || ExternalImages.handles(texture); }
+
+    private static ExternalImages.Frame externalFrame(String texture) {
+        if (MediaPlayers.handles(texture)) return MediaPlayers.frame(texture);       // <video> 요소(요소마다 따로 재생)
+        return ExternalVideos.handles(texture) ? ExternalVideos.texture(texture) : ExternalImages.texture(texture);   // 배경 영상 등(src 공유, 무음)
+    }
+
     @Override
     public void drawTexture(String texture, int x, int y, int w, int h,
                             float u, float v, int regionW, int regionH, int texW, int texH, int argb) {
@@ -80,8 +88,8 @@ public final class McGfx implements UiGfx {
             drawSprite(texture, x, y, w, h, argb);
             return;
         }
-        if (ExternalImages.handles(texture)) {                       // file:이름.png / .gif / .mp4 — 외부 이미지·영상(동적 텍스처)
-            ExternalImages.Frame f = ExternalVideos.handles(texture) ? ExternalVideos.texture(texture) : ExternalImages.texture(texture);
+        if (isExternal(texture)) {                       // file:이름.png / .gif / .mp4 — 외부 이미지·영상(동적 텍스처)
+            ExternalImages.Frame f = externalFrame(texture);
             if (f == null) return;                                   // 아직 불러오는 중이거나 실패: 그 자리는 비워 둔다
             boolean fitWhole = u == 0 && v == 0 && regionW == w && regionH == h && texW == w && texH == h;   // uv/tex 를 따로 안 줬으면 이미지 전체를 상자에 맞춘다
             if (fitWhole) g.blit(RenderPipelines.GUI_TEXTURED, f.id(), x, y, 0, 0, w, h, f.width(), f.height(), f.width(), f.height(), argb);
@@ -111,8 +119,8 @@ public final class McGfx implements UiGfx {
             UiGfx.super.drawTextureFiltered(texture, x, y, w, h, u, v, regionW, regionH, texW, texH, argb, colorMatrix);
             return;
         }
-        if (ExternalImages.handles(texture)) {
-            ExternalImages.Frame f = ExternalVideos.handles(texture) ? ExternalVideos.texture(texture) : ExternalImages.texture(texture);
+        if (isExternal(texture)) {
+            ExternalImages.Frame f = externalFrame(texture);
             if (f == null) return;
             boolean fitWhole = u == 0 && v == 0 && regionW == w && regionH == h && texW == w && texH == h;
             if (fitWhole) g.blit(p, f.id(), x, y, 0, 0, w, h, f.width(), f.height(), f.width(), f.height(), argb);
@@ -133,8 +141,8 @@ public final class McGfx implements UiGfx {
         com.mojang.renderpearl.api.pipeline.RenderPipeline p = RoundPipelines.get(tl, tr, br, bl, 0, 0);
         if (p == null || w <= 0 || h <= 0) return false;
         Identifier id;
-        if (ExternalImages.handles(texture)) {
-            ExternalImages.Frame f = ExternalVideos.handles(texture) ? ExternalVideos.texture(texture) : ExternalImages.texture(texture);
+        if (isExternal(texture)) {
+            ExternalImages.Frame f = externalFrame(texture);
             if (f == null) return true;                              // 아직 불러오는 중: 그 자리는 비워 둔다(근사로 그려도 비어 있다)
             id = f.id();
         } else {

@@ -255,6 +255,27 @@ public final class UiDocument {
 
     private java.util.function.Function<String, int[]> textureSizer;
 
+    /**
+     * {@code <video>}/{@code <audio>} 재생을 맡는 쪽(백엔드). 문서는 재생을 모르고, 그리기 직전마다 {@link #frame} 을 부르고
+     * {@code <video>} 를 그릴 때 요소별 텍스처 이름을 묻기만 한다(같은 영상을 둔 두 요소가 따로 재생/소리 조절되도록).
+     */
+    public interface MediaHost {
+        /** 그리기 직전, 프레임마다(렌더 스레드, 문서 잠금 안). 재생 상태 갱신, 사라진 요소 정리. */
+        void frame(UiDocument doc);
+
+        /** 이 요소를 그릴 텍스처 이름. 그대로 {@code src} 를 쓰려면 {@code src} 를 돌려준다. */
+        String texture(UiNode node, String src);
+    }
+
+    private MediaHost mediaHost;
+
+    public void setMediaHost(MediaHost host) {
+        this.mediaHost = host;
+        painter.setMediaTexture(host == null ? null : host::texture);
+    }
+
+    public MediaHost mediaHost() { return mediaHost; }
+
     /** 다음 프레임에 레이아웃을 다시 계산하게 한다(백그라운드에서 이미지가 준비되었을 때 등). 렌더 스레드에서 불러야 한다. */
     public void requestRelayout() { placeDirty = true; }
 
@@ -892,6 +913,13 @@ public final class UiDocument {
         this.mouseX = mouseX;
         this.mouseY = mouseY;
         this.frameNow = clock.nowMillis();   // 한 프레임 안에서는 같은 시각을 쓴다
+        if (mediaHost != null) {
+            try {
+                mediaHost.frame(this);
+            } catch (RuntimeException e) {
+                // 재생 오류가 그리기를 막지 않게 한다(백엔드가 로그를 남긴다)
+            }
+        }
         refreshBindings();   // 값이 바뀌었으면 dirty 가 켜져 아래에서 다시 레이아웃된다
         if (layoutAnimating) dirty = true;
         applyDirty();
