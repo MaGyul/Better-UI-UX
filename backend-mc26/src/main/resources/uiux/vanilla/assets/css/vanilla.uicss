@@ -93,11 +93,22 @@
 .dim { color: #808080FF; }
 .section { color: #A0A0A0FF; }
 
-/* 컨테이너 화면 */
-.mc-panel { background: #C6C6C6FF; border: 1; border-color: #000000FF; padding: 7; border-radius: 3; }
+/* 컨테이너 화면(1대1): .gui = 원래 화면의 GUI 영역(vanilla="screen"). 안의 것은 그 영역 기준 자리. 글자는 #404040, 그림자 없음 */
+.gui > * { position: absolute; }
 .mc-label { color: #404040FF; text-shadow: none; }
-.mc-arrow { width: 22; height: 15; }
-.progress-bar { height: 4; bar-color: #FFFFFFFF; }
+.chest-top { left: 0px; top: 0px; width: 176; overflow: hidden; }
+.chest-top > image { position: absolute; left: 0px; top: 0px; width: 176; height: 222; src: "minecraft:textures/gui/container/generic_54.png"; uv: 0 0 176 222; tex: 256 256; }
+.chest-bottom { left: 0px; width: 176; height: 96; }
+.chest-bottom > image { width: 176; height: 96; src: "minecraft:textures/gui/container/generic_54.png"; uv: 0 126 176 96; tex: 256 256; }
+.gui > .bg, .gui > .inv-bg { left: 0px; top: 0px; width: 176; height: 166; uv: 0 0 176 166; tex: 256 256; }
+.gui > .inv-bg { src: "minecraft:textures/gui/container/inventory.png"; }
+.gui > .inv-player { left: 26px; top: 8px; width: 49; height: 70; }
+.gui > .lit { left: 56px; top: 36px; width: 14; height: 14; }
+.gui > .lit[vanilla-value=false] { visible: false; }
+.lit-clip { position: absolute; left: 0px; bottom: 0px; width: 14; overflow: hidden; }
+.lit-sprite { position: absolute; left: 0px; bottom: 0px; width: 14; height: 14; }
+.gui > .burn-clip { left: 79px; top: 34px; height: 16; overflow: hidden; }
+.burn-sprite { position: absolute; left: 0px; top: 0px; width: 24; height: 16; }
 
 /* HUD, 채팅, 발전과제 */
 .hud-stat { color: #FFFFFFFF; }

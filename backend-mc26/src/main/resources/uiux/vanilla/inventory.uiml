@@ -1,29 +1,12 @@
-<screen>
-  <!-- 플레이어 인벤토리(minecraft:inventory 대체, 근사 재현). 슬롯 번호는 InventoryMenu: 0 결과, 1~4 조합, 5~8 갑옷, 9~35 가방, 36~44 핫바, 45 보조손.
-       아이템과 클릭은 바닐라가 처리한다(<item-slot>/<item-grid> 는 자리만 정한다). -->
-  <column class="mc-panel" anchor="center" gap="4" container-area="true">
-    <row gap="4">
-      <column gap="0">
-        <item-slot slot="5" />
-        <item-slot slot="6" />
-        <item-slot slot="7" />
-        <item-slot slot="8" />
-      </column>
-      <stack style="width: 52; height: 72; background: #000000FF;"><player-model width="fill" height="fill" scale="30" /></stack>
-      <column gap="0" style="justify-content: end;">
-        <item-slot slot="45" />
-      </column>
-      <column gap="2">
-        <label class="mc-label" text="{t:container.crafting}" />
-        <row gap="4" style="align-items: center;">
-          <item-grid from="1" count="4" columns="2" />
-          <label class="mc-label" text="→" />
-          <item-slot slot="0" />
-        </row>
-      </column>
-    </row>
-    <label class="mc-label" text="{t:container.inventory}" />
-    <item-grid from="9" count="27" columns="9" />
-    <item-grid from="36" count="9" columns="9" />
-  </column>
+<screen vanilla-slots="true" use="none">
+  <!--
+    플레이어 인벤토리(minecraft:inventory 대체), 바닐라와 1대1. 슬롯은 바닐라 자리 그대로, GUI 영역은 원래 화면을 따른다(레시피 책을 열면 옆으로 간다).
+    플레이어 모델은 바닐라와 같은 자리·크기로 마우스를 따라 본다. 레시피 책과 상태 효과 목록은 원래 화면의 것이다.
+  -->
+  <stack class="gui" vanilla="screen">
+    <image class="inv-bg" />
+    <player-model class="inv-player" scale="30" />
+    <label class="mc-label" vanilla-field="title" vanilla-left="titleLabelX" vanilla-top="titleLabelY" />
+  </stack>
+  <stack id="recipe-book" vanilla="type:ImageButton" vanilla-render="true" />
 </screen>

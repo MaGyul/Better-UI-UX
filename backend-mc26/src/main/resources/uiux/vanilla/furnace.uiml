@@ -1,19 +1,20 @@
-<screen>
-  <!-- 화로류(minecraft:container/furnace, blast_furnace, smoker 대체, 근사 재현). 0 재료, 1 연료, 2 결과, 3~38 플레이어. 진행도는 uiux:inventory 의 'progress' 이벤트. -->
-  <script src="assets/js/furnace.uijs" />
-  <column class="mc-panel" anchor="center" gap="4" container-area="true">
-    <label id="title" class="mc-label" text="" />
-    <row gap="10" style="align-items: center;">
-      <column gap="2" style="align-items: center;">
-        <item-slot slot="0" />
-        <progress id="fuel" class="progress-bar" width="16" min="0" max="100" value="0" />
-        <item-slot slot="1" />
-      </column>
-      <progress id="burn" class="progress-bar" width="24" min="0" max="100" value="0" />
-      <item-slot slot="2" />
-    </row>
-    <label class="mc-label" text="{t:container.inventory}" />
-    <item-grid from="3" count="27" columns="9" />
-    <item-grid from="30" count="9" columns="9" />
-  </column>
+<screen vanilla-slots="true" use="none">
+  <!--
+    화로류(minecraft:container/furnace, blast_furnace, smoker 대체), 바닐라와 1대1. 배경과 진행도 스프라이트는 원래 화면의 것(화로 종류마다 다르다),
+    불꽃 높이와 화살표 폭은 메뉴의 진행도(menu.getLitProgress, menu.getBurnProgress)를 따른다. 레시피 책 버튼과 레시피 책은 원래 화면의 것이다.
+  -->
+  <stack class="gui" vanilla="screen">
+    <image class="bg" vanilla-field="texture" />
+    <stack class="lit" vanilla-field="menu.isLit">
+      <stack class="lit-clip" vanilla-field="menu.getLitProgress" vanilla-scale="height 13 1">
+        <image class="lit-sprite" vanilla-field="litProgressSprite" vanilla-sprite="" />
+      </stack>
+    </stack>
+    <stack class="burn-clip" vanilla-field="menu.getBurnProgress" vanilla-scale="width 24">
+      <image class="burn-sprite" vanilla-field="burnProgressSprite" vanilla-sprite="" />
+    </stack>
+    <label class="mc-label" vanilla-field="title" vanilla-left="titleLabelX" vanilla-top="titleLabelY" />
+    <label class="mc-label" vanilla-field="playerInventoryTitle" vanilla-left="inventoryLabelX" vanilla-top="inventoryLabelY" />
+  </stack>
+  <stack id="recipe-book" vanilla="type:ImageButton" vanilla-render="true" />
 </screen>

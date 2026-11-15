@@ -177,6 +177,28 @@ foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 없
 - 슬롯 위의 입력은 바닐라가, 그 밖은 문서가 먼저 받는다. 입력 칸에 포커스가 없으면 E/Q/숫자키/Esc 는 바닐라 컨테이너 동작이다.
 - 크리에이티브 인벤토리는 아직 대체하지 않는다.
 
+### 바닐라와 똑같이(1대1): `<screen vanilla-slots="true">`
+
+슬롯을 옮기지 않고 바닐라 자리에 두며, GUI 영역(`leftPos/topPos/imageWidth/imageHeight`)은 원래 화면을 매 프레임 따른다. 문서는 그림만 정한다.
+
+```xml
+<screen vanilla-slots="true" use="none">
+  <stack class="gui" vanilla="screen">                          <!-- 원래 화면의 GUI 영역 -->
+    <image class="bg" vanilla-field="texture" />                 <!-- 화로 종류마다 다른 배경 -->
+    <stack class="burn" vanilla-field="menu.getBurnProgress" vanilla-scale="width 24"><image .../></stack>
+    <label vanilla-field="title" vanilla-left="titleLabelX" vanilla-top="titleLabelY" />
+  </stack>
+  <stack vanilla="type:ImageButton" vanilla-render="true" />     <!-- 레시피 책 버튼 -->
+</screen>
+```
+
+- `vanilla="screen"` 은 원래 화면 자신이다(컨테이너면 GUI 영역). 안의 `vanilla-field` 는 화면의 값(제목, `menu.isLit`, `containerRows` ...)을 읽는다.
+- `vanilla-scale="속성 배수 [더할 값]"` 은 숫자 값을 `ceil(값×배수)+더할 값` px 로 바꿔 그 속성에 둔다(진행도 막대, 상자 칸 수만큼의 높이).
+  `overflow: hidden` 상자 안에 스프라이트를 두면 일부만 보이게 그릴 수 있다(화로 불꽃, 화살표).
+- `vanilla-left`/`vanilla-top` 은 숫자 필드(`titleLabelX` 등)를 자리로 쓴다.
+- 원래 화면에 레시피 책이 있으면(인벤토리, 화로, 제작대) 그리기·입력·고스트 레시피·서버의 레시피 갱신을 원래 화면의 레시피 책이 처리하고,
+  인벤토리의 상태 효과 목록도 원래 화면이 그린다. 예시 팩의 inventory/chest/furnace 가 이 방식이다.
+
 ## 바닐라 GUI 스프라이트
 
 `<image src="sprite:minecraft:widget/button"/>` 는 게임의 GUI 아틀라스 스프라이트를 그린다. 스프라이트의 늘이기 방식(nine-slice, tile)을 따른다.

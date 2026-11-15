@@ -39,8 +39,13 @@ import org.slf4j.LoggerFactory;
  * <p>문서에 자리가 없는 슬롯은 화면 밖으로 보낸다(보이지도 눌리지도 않는다).
  * {@code leftPos/topPos/imageWidth/imageHeight}(다른 모드가 GUI 영역으로 쓰는 값)는 {@code container-area="true"} 요소들,
  * 없으면 슬롯 자리들을 감싼 사각형이다.
+ *
+ * <p>1대1 모드({@code <screen vanilla-slots="true">}): 슬롯을 옮기지 않고(바닐라 자리), GUI 영역은 원래(그림자) 화면을 매 프레임 따른다.
+ * 원래 화면에 레시피 책이 있으면(인벤토리, 화로, 제작대) 그리기·입력·고스트 레시피·서버의 레시피 갱신을 원래 화면의 레시피 책에 넘기고,
+ * 인벤토리의 상태 효과 목록도 원래 화면이 그린다. 문서는 {@code vanilla="screen"} 요소로 GUI 영역과 원래 화면의 값(제목, 진행도)을 쓴다.
  */
-public final class UiContainerScreen extends AbstractContainerScreen<AbstractContainerMenu> implements UiHostScreen {
+public final class UiContainerScreen extends AbstractContainerScreen<AbstractContainerMenu>
+        implements UiHostScreen, net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     private static final int OFFSCREEN = -10_000;
 
@@ -178,7 +183,33 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
     }
 
+    /** 1대1 모드인가({@code <screen vanilla-slots="true">}, 원래 화면이 컨테이너 화면). */
+    private boolean vanillaSlots() {
+        if (shadow == null || !(shadow.original instanceof AbstractContainerScreen<?>)) return false;
+        UiElement root = doc.query("screen");
+        return root != null && "true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-slots")).trim());
+    }
+
+    /** 1대1 모드: GUI 영역을 원래 화면과 같게(레시피 책을 열면 원래 화면의 leftPos 가 바뀐다). 슬롯은 옮기지 않는다. */
+    private void followShadow() {
+        if (!reflect()) return;
+        AbstractContainerScreen<?> o = (AbstractContainerScreen<?>) shadow.original;
+        try {
+            int[] p = origin(o);
+            leftPos = p[0];
+            topPos = p[1];
+            imageW.setInt(this, imageW.getInt(o));
+            imageH.setInt(this, imageH.getInt(o));
+        } catch (IllegalAccessException | RuntimeException e) {
+            reflectFailed = true;
+        }
+    }
+
     private void doPlaceSlots() {
+        if (vanillaSlots()) {
+            followShadow();
+            return;
+        }
         Object layout = doc.layout();
         if (layout == null || layout == placedFor || !reflect()) return;
         placedFor = layout;
@@ -277,6 +308,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     protected void containerTick() {
         super.containerTick();
+        var rb = recipeBook();
+        if (rb != null) rb.tick();
         if (shadow != null) shadow.tick();
     }
 
@@ -298,9 +331,128 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) { }
 
+    // ---- 1대1 모드: 원래 화면의 레시피 책·상태 효과 ----
+
+    private static final java.util.Map<String, Object> REFLECT = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static Object reflectGet(Object o, Class<?> owner, String name) {
+        Object f = REFLECT.computeIfAbsent(owner.getName() + "#" + name, k -> {
+            try {
+                Field x = owner.getDeclaredField(name);
+                x.setAccessible(true);
+                return x;
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return Boolean.FALSE;
+            }
+        });
+        try {
+            return f instanceof Field x ? x.get(o) : null;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** 원래 화면의 레시피 책(1대1 모드이고 원래 화면이 레시피 책 화면일 때만). */
+    private net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?> recipeBook() {
+        if (!vanillaSlots() || !(shadow.original instanceof net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen<?> r)) return null;
+        return reflectGet(r, net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class, "recipeBookComponent")
+                instanceof net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?> c ? c : null;
+    }
+
+    private boolean recipeNarrow() {
+        return Boolean.TRUE.equals(reflectGet(shadow.original, net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class, "widthTooNarrow"));
+    }
+
+    private boolean biggerResultSlot() {
+        for (Class<?> c = shadow.original.getClass(); c != null; c = c.getSuperclass()) {
+            try {
+                java.lang.reflect.Method m = c.getDeclaredMethod("isBiggerResultSlot");
+                m.setAccessible(true);
+                return (Boolean) m.invoke(shadow.original);
+            } catch (NoSuchMethodException e) {
+                // 조상에서 찾는다
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return true;
+            }
+        }
+        return true;
+    }
+
+    /** 인벤토리의 상태 효과 목록(원래 화면의 것)을 그린다. */
+    private void paintEffects(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        if (!vanillaSlots() || !(shadow.original instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen inv)) return;
+        Object effects = reflectGet(inv, net.minecraft.client.gui.screens.inventory.InventoryScreen.class, "effects");
+        if (effects == null) return;
+        try {
+            java.lang.reflect.Method m = effects.getClass().getDeclaredMethod("extractRenderState", GuiGraphicsExtractor.class, int.class, int.class);
+            m.setAccessible(true);
+            m.invoke(effects, graphics, mouseX, mouseY);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // 효과 목록을 그리지 못하면 비워 둔다
+        }
+    }
+
+    @Override
+    protected void extractSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        super.extractSlots(graphics, mouseX, mouseY);
+        var rb = recipeBook();
+        if (rb != null) rb.extractGhostRecipe(graphics, biggerResultSlot());   // 레시피 책에서 고른 레시피의 고스트 아이템
+    }
+
+    @Override
+    public void recipesUpdated() {
+        var rb = recipeBook();
+        if (rb != null) rb.recipesUpdated();
+    }
+
+    @Override
+    public void fillGhostRecipe(net.minecraft.world.item.crafting.display.RecipeDisplay display) {
+        var rb = recipeBook();
+        if (rb != null) rb.fillGhostRecipe(display);
+    }
+
+    @Override
+    protected boolean hasClickedOutside(double mx, double my, int xo, int yo) {
+        var rb = recipeBook();
+        boolean outside = super.hasClickedOutside(mx, my, xo, yo);
+        return rb == null ? outside : rb.hasClickedOutside(mx, my, leftPos, topPos, imageWidth, imageHeight) && outside;
+    }
+
+    @Override
+    protected boolean isHovering(int left, int top, int w, int h, double xm, double ym) {
+        var rb = recipeBook();
+        return (rb == null || !recipeNarrow() || !rb.isVisible()) && super.isHovering(left, top, w, h, xm, ym);
+    }
+
+    @Override
+    protected void slotClicked(Slot slot, int slotId, int buttonNum, net.minecraft.world.inventory.ContainerInput containerInput) {
+        super.slotClicked(slot, slotId, buttonNum, containerInput);
+        var rb = recipeBook();
+        if (rb != null) rb.slotClicked(slot);
+    }
+
+    @Override
+    public boolean isInputCaptured() {
+        var rb = recipeBook();
+        return super.isInputCaptured() || (rb != null && rb.capturesInput());
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-        super.extractRenderState(graphics, mouseX, mouseY, a);
+        paintEffects(graphics, mouseX, mouseY);
+        var rb = recipeBook();
+        if (rb == null) {
+            super.extractRenderState(graphics, mouseX, mouseY, a);
+        } else {                                                           // AbstractRecipeBookScreen 과 같은 순서
+            if (rb.isVisible() && recipeNarrow()) this.extractBackground(graphics, mouseX, mouseY, a);
+            else this.extractContents(graphics, mouseX, mouseY, a);
+            graphics.nextStratum();
+            rb.extractRenderState(graphics, mouseX, mouseY, a);
+            graphics.nextStratum();
+            this.extractCarriedItem(graphics, mouseX, mouseY);
+            this.extractTooltip(graphics, mouseX, mouseY);
+            rb.extractTooltip(graphics, mouseX, mouseY, this.hoveredSlot);
+        }
         if (shadow != null) {
             shadow.paintOverlay(graphics, mouseX, mouseY, a);
             shadow.afterExtract(graphics, mouseX, mouseY, a);
@@ -318,6 +470,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (KeybindsModule.capture(doc, InputConstants.Type.MOUSE.getOrCreate(event.button()))) return true;
         if (shadow != null && shadow.overlayPressed(event, doubleClick)) return true;
+        var rb = recipeBook();
+        if (rb != null && rb.mouseClicked(event, doubleClick)) {              // 레시피 책이 먼저(바닐라와 같다)
+            setFocused(rb);
+            return true;
+        }
+        if (rb != null && recipeNarrow() && rb.isVisible()) return true;   // 좁은 창에서 책이 열려 있으면 화면을 가린다(바닐라와 같다)
         if (shadow != null && shadow.binding.mouseClicked(event, doubleClick)) return true;
         if (!slotAt(event.x(), event.y())) {
             doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);
@@ -343,6 +501,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (docPressed) return doc.mouseDragged((int) event.x(), (int) event.y());
+        var rb = recipeBook();
+        if (rb != null && rb.mouseDragged(event, dx, dy)) return true;
         if (shadow != null && (shadow.overlayDragged(event, dx, dy) || shadow.binding.mouseDragged(event, dx, dy))) return true;
         return super.mouseDragged(event, dx, dy);
     }
@@ -356,6 +516,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (KeybindsModule.capture(doc, InputConstants.getKey(event))) return true;
+        var rb = recipeBook();
+        if (rb != null && rb.keyPressed(event)) return true;                 // 레시피 책 검색 칸
         // 입력 칸에 포커스가 있을 때만 문서가 먼저(그 밖의 키 E/Q/숫자키/Esc 는 바닐라 컨테이너 동작)
         if (doc.focusedElement() != null && doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
         if (doc.focusedElement() != null && event.key() != InputConstants.KEY_ESCAPE) return true;
@@ -364,6 +526,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        var rb = recipeBook();
+        if (rb != null && rb.charTyped(event)) return true;
         if (event.codepoint() <= 0xFFFF && doc.charTyped((char) event.codepoint())) return true;
         return super.charTyped(event);
     }

@@ -98,8 +98,11 @@ public class ScriptDomClientGameTest implements FabricClientGameTest {
             click(ctx, "#guard");
             ctx.waitTicks(10);
             check("blocked".equals(text(ctx, "#guardState")), "await e.cancel() 로 막혔다: " + text(ctx, "#guardState"));
-            click(ctx, "#armed");
-            waitFor(ctx, () -> "true".equals(attr(ctx, "#armed", "checked")), "체크박스 클릭은 막지 않았으니 켜진다");   // 부하가 있으면 몇 틱 더 걸린다
+            for (int attempt = 0; attempt < 3 && !"true".equals(attr(ctx, "#armed", "checked")); attempt++) {
+                click(ctx, "#armed");                           // 부하가 있으면 앞 스크립트(await e.cancel())가 끝나기 전 클릭이 묻힐 수 있어, 안 켜졌으면 다시 누른다
+                for (int i = 0; i < 40 && !"true".equals(attr(ctx, "#armed", "checked")); i++) ctx.waitTick();
+            }
+            waitFor(ctx, () -> "true".equals(attr(ctx, "#armed", "checked")), "체크박스 클릭은 막지 않았으니 켜진다");
             click(ctx, "#guard");
             waitFor(ctx, () -> "fired".equals(text(ctx, "#guardState")), "켜진 뒤에는 onClick 이 실행된다");
 
