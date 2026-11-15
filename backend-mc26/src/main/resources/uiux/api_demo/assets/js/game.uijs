@@ -1,0 +1,17 @@
+// uiux:game (WRITE) — 게임 정보, 바닐라 화면 열기, 링크·폴더 열기. 게임 끄기(quit)·나가기(disconnect)는 데모에서 누르지 않게 뺐다.
+const game = require('uiux:game');
+const demo = require('./assets/js/lib/demo.js');   // 문서 스크립트의 require 는 문서(팩 루트) 기준
+
+function onInit() {
+  demo.ready();
+  const body = document.getElementById('body');
+  demo.section(body, 'uiux:game', 'demo.game.note');
+  demo.call(body, 'game.info', () => game.info);
+  demo.call(body, 'game.splash()', () => game.splash());
+  demo.call(body, 'game.screens()', () => game.screens());
+  demo.call(body, "game.openScreen('minecraft:options')", () => game.openScreen('minecraft:options'));   // 대체 팩이 켜져 있으면 그 화면
+  demo.call(body, "game.openVanilla('minecraft:options')", () => game.openVanilla('minecraft:options'));
+  demo.call(body, "game.openLink('https://www.minecraft.net')", () => game.openLink('https://www.minecraft.net'));
+  demo.call(body, "game.openFolder('screenshots')", () => game.openFolder('screenshots'));
+  demo.call(body, "game.openFolder('nope')", () => game.openFolder('nope'));                // 오류: 정해진 폴더만
+}

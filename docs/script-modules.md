@@ -14,6 +14,17 @@ player.on('change', (p) => { /* ... */ });
 > 현재 상태: `uiux:screen`, `uiux:game`, `uiux:text`, `uiux:sound`(M1), `uiux:options`, `uiux:keybinds`, `uiux:clipboard`(M2), `uiux:worlds`, `uiux:servers`(M3), `uiux:player`, `uiux:item`, `uiux:inventory`(M4), `uiux:hud`, `uiux:chat`, `uiux:advancements`(M5) 가 있다. 나머지 모듈은 단계별로 추가된다(아래 목록과 계획 문서의 진행 현황 참고).
 > 다른 모드는 `UiApi.registerScriptModule` 로 자기 모듈을 추가할 수 있다. 바닐라 화면 대체는 [screen-replace.md](screen-replace.md).
 
+## 데모
+
+`/uiux open better_uiux:api_demo` 로 모든 모듈을 직접 불러 보는 데모 팩을 연다(`config.toml` 의 `[scripting] enabled = true` 가 필요하다).
+페이지마다 필요한 모듈만 `require` 하고, 버튼에 적힌 코드를 누르면 결과가 나온다. 실시간 값(`player` 의 `change`, `servers` 의 `ping`,
+`chat` 의 `message`, `screen` 의 `resize`)은 이벤트로 바뀐다. 소스는 `backend-mc26/src/main/resources/uiux/api_demo/` 에 있다
+(`assets/js/<페이지>.uijs` 가 그 페이지의 예제, `assets/js/lib/demo.js` 가 공통 도우미, 문구는 팩의 `lang/`).
+게임테스트 `ApiDemoClientGameTest` 가 모든 페이지를 열고, 화면을 바꾸지 않는 버튼을 눌러 결과를 확인한다.
+
+> 문서의 `<script>` 안에서 `require('./...')` 는 그 **문서** 위치 기준이다(스크립트 파일 기준이 아니다).
+> 그래서 팩 루트의 문서가 `assets/js/page.uijs` 를 쓰면 그 안의 `require` 는 `./assets/js/lib/x.js` 처럼 적는다. 불러온 모듈 안의 `require` 는 그 모듈 파일 기준이다.
+
 ## 이름과 불러오기
 
 - 이름은 `이름공간:이름`이다. 이름공간은 소문자·숫자·`_ . -`(최대 32자)이고, 이름은 그에 더해 `/`(최대 64자)를 쓸 수 있다.

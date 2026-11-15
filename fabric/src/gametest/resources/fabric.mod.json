@@ -14,7 +14,8 @@
       "dev.magyul.betteruiux.fabric.test.McViewerClientGameTest",
       "dev.magyul.betteruiux.fabric.test.UiPacksClientGameTest",
       "dev.magyul.betteruiux.fabric.test.ScriptDomClientGameTest",
-      "dev.magyul.betteruiux.fabric.test.ScreenReplaceClientGameTest"
+      "dev.magyul.betteruiux.fabric.test.ScreenReplaceClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ApiDemoClientGameTest"
     ]
   },
   "depends": {

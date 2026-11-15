@@ -1,0 +1,12 @@
+<screen use="blur,dim">
+  <!-- MC API 데모: game 페이지. 내용(부를 코드 버튼과 결과)은 assets/js/game.uijs 가 만든다. Esc 로 목록에 돌아간다. -->
+  <script src="assets/js/game.uijs" />
+  <column class="page" anchor="center" width="400" height="fill" padding="10 8 10 8" gap="4">
+    <row class="head" gap="8">
+      <label class="h1" text="{t:demo.game.title}" />
+      <label class="dim" text="{t:demo.back_hint}" />
+    </row>
+    <label id="noscript" class="warn" text="{t:demo.noscript}" />
+    <scroll id="body" width="fill" height="fill" gap="6" />
+  </column>
+</screen>
