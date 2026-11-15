@@ -1,6 +1,6 @@
 package dev.magyul.betteruiux.fabric.mixin;
 
-import dev.magyul.betteruiux.mc26.ScreenReplacer;
+import dev.magyul.betteruiux.mc26.screen.ScreenReplacer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;

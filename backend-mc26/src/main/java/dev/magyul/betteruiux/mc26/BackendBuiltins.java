@@ -6,7 +6,7 @@ import dev.magyul.betteruiux.core.doc.UiActions;
  * 모드가 기본으로 제공하는 데모 동작. 같은 일을 다른 모드가 하려면 {@link UiApi} 의 공개 API 만으로 충분하다는 예시이기도 하다:
  * 액션 등록, 바인딩, 요소 애니메이션.
  */
-final class BackendBuiltins {
+public final class BackendBuiltins {
     private static boolean registered;
     private static int clicks;
 

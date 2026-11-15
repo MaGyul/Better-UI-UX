@@ -15,7 +15,7 @@ import net.minecraft.client.player.LocalPlayer;
  * <p>내장 값: fps, player.{health,maxHealth,food,saturation,air,maxAir,armor,xpLevel,xpProgress,slot,x,y,z,yaw,pitch,name,gamemode},
  * world.{time,day,dimension}.
  */
-final class DataSources {
+public final class DataSources {
     private static final Map<String, Supplier<Object>> SOURCES = new ConcurrentHashMap<>();
 
     static {

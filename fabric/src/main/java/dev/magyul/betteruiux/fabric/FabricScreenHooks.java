@@ -1,6 +1,6 @@
 package dev.magyul.betteruiux.fabric;
 
-import dev.magyul.betteruiux.mc26.ScreenHooks;
+import dev.magyul.betteruiux.mc26.screen.ScreenHooks;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.util.Map;

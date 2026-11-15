@@ -1,19 +1,19 @@
 package dev.magyul.betteruiux.fabric;
 
 import dev.magyul.betteruiux.core.sync.SyncLimits;
-import dev.magyul.betteruiux.mc26.Perms;
-import dev.magyul.betteruiux.mc26.ServerCommands;
+import dev.magyul.betteruiux.mc26.sync.Perms;
+import dev.magyul.betteruiux.mc26.sync.ServerCommands;
 import net.fabricmc.fabric.api.permission.v1.PermissionContext;
 import net.fabricmc.fabric.api.permission.v1.PermissionContextOwner;
 import net.fabricmc.fabric.api.permission.v1.PermissionEvents;
 import net.fabricmc.fabric.api.permission.v1.PermissionNode;
-import dev.magyul.betteruiux.mc26.ConsentPayload;
-import dev.magyul.betteruiux.mc26.ServerConsent;
-import dev.magyul.betteruiux.mc26.ServerSync;
+import dev.magyul.betteruiux.mc26.sync.ConsentPayload;
+import dev.magyul.betteruiux.mc26.sync.ServerConsent;
+import dev.magyul.betteruiux.mc26.sync.ServerSync;
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import dev.magyul.betteruiux.mc26.SyncPayload;
+import dev.magyul.betteruiux.mc26.sync.SyncPayload;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
