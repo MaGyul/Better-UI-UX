@@ -47,13 +47,18 @@ import net.minecraft.network.chat.contents.TranslatableContents;
  *   <li>{@code text:Copyright Mojang AB...}: 보이는 글자 그대로</li>
  *   <li>{@code index:3}: 화면의 위젯 순서(목록 안의 위젯 포함, 0부터)</li>
  *   <li>{@code type:EditBox}: 위젯 클래스 이름(간단한 이름, {@code #n} 가능)</li>
+ *   <li>{@code kind:list}: 위젯 종류(list, slider, edit, checkbox, cycle, icon, button, text, other. {@code #n} 가능)</li>
  *   <li>{@code entry:4}: 목록의 줄(모든 목록의 줄을 화면 순서로, 0부터). 줄의 안쪽 사각형을 따르고, {@code vanilla-message} 는 줄의 이름(키 설정의 동작 이름 등)</li>
  *   <li>{@code a|b}: 앞에서부터 처음 찾은 것(싱글/멀티에서 키가 다른 버튼: {@code menu.returnToMenu|menu.disconnect})</li>
  * </ul>
  * 묶인 요소 안의 특별한 자식:
  * <ul>
  *   <li>{@code <image vanilla-icon/>}: 아이콘 버튼의 스프라이트(활성/비활성/호버)와 크기</li>
- *   <li>목록 줄과 그 안의 위젯 요소에는 줄의 boolean 필드가 {@code data-<이름>} 으로 붙는다(키 설정의 {@code data-has-collision})</li>
+ *   <li>목록 줄과 그 안의 위젯 요소에는 줄의 boolean 필드가 {@code data-<이름>} 으로 붙는다(키 설정의 {@code data-has-collision}).
+ *       줄 요소에는 {@code vanilla-selected}, {@code vanilla-focused}(목록에 포커스)도 붙는다</li>
+ *   <li>{@code vanilla-field="serverData.motd"}: 묶인 줄·위젯의 필드(또는 인자 없는 메서드)를 점으로 따라간 값. 글자(Component, 문자열, 숫자)는
+ *       {@code text}(rich-text 면 {@code json}), Identifier 는 {@code src}({@code vanilla-sprite} 가 있으면 {@code sprite:}), 서버·월드 아이콘(FaviconTexture)은
+ *       텍스처 {@code src}, 위젯(StringWidget 등)은 그 자리·글자, 그 밖의 값은 {@code vanilla-value} 속성. null 이면 {@code vanilla-value="null"}</li>
  *   <li>{@code vanilla-handle}: 슬라이더 손잡이. 값에 맞춰 {@code left} 가 바뀐다(슬라이더 요소 기준, 손잡이 폭 8)</li>
  *   <li>목록(스크롤 영역)에 묶인 요소: {@code vanilla-list-background}(목록 배경 타일, 스크롤과 함께 움직인다), {@code vanilla-separator="top|bottom"},
  *       {@code vanilla-scroll-track}, {@code vanilla-scroller}. 목록 요소에는 {@code vanilla-in-world} 가 붙는다(월드 안/밖 텍스처 고르기)</li>
@@ -75,8 +80,14 @@ public final class VanillaBinding {
     private final Map<UiNode, Map<String, String>> styles = new IdentityHashMap<>();
     private Map<Object, AbstractWidget> owners = Map.of();
     private AbstractWidget pressed, focused;
+    private String structure = "";
+    private boolean initialFocus;
+    private Runnable onStructureChanged = () -> { };
 
     VanillaBinding(ShadowScreen shadow) { this.shadow = shadow; }
+
+    /** 원래 화면의 위젯·목록 줄 구성(개수와 종류)이 바뀔 때(월드 목록을 다 읽음, 서버 추가 등). 스크립트가 줄을 다시 만든다. */
+    public void setOnStructureChanged(Runnable r) { this.onStructureChanged = r == null ? () -> { } : r; }
 
     // ---- 원래 화면 훑기 ----
 
@@ -148,7 +159,7 @@ public final class VanillaBinding {
         String s = selector.trim();
         String kind = "key";
         int colon = s.indexOf(':');
-        if (colon > 0 && s.substring(0, colon).matches("key|text|index|type|entry")) {
+        if (colon > 0 && s.substring(0, colon).matches("key|text|index|type|kind|entry")) {
             kind = s.substring(0, colon);
             s = s.substring(colon + 1);
         }
@@ -172,6 +183,7 @@ public final class VanillaBinding {
             boolean match = switch (kind) {
                 case "text" -> w.getMessage().getString().equals(s);
                 case "type" -> w.getClass().getSimpleName().equals(s);
+                case "kind" -> kindOf(w).equals(s);
                 default -> keyOf(w).equals(s);
             };
             if (match && ++seen == nth) return w;
@@ -363,6 +375,7 @@ public final class VanillaBinding {
         for (AbstractWidget list : lists) {
             walk(list, (l, owner, entry) -> {
                 if (entry != null && l != entry && l instanceof AbstractWidget w) w.setY(OFFSCREEN);
+                if (l == entry) for (AbstractWidget w : widgetFields(l)) w.setY(OFFSCREEN);   // 줄이 필드로 가진 위젯(월드 이름 글자 등)
             });
             list.extractRenderState(scratch, mouseX, mouseY, delta);
         }
@@ -413,6 +426,14 @@ public final class VanillaBinding {
             if (entry != null && l != entry) rowOf.put(l, entry);
         });
         owners = own;
+        StringBuilder sig = new StringBuilder();
+        for (AbstractWidget w : all) sig.append(w.getClass().getSimpleName()).append(',');
+        for (LayoutElement en : entries) sig.append(en.getClass().getSimpleName()).append(';');
+        if (!sig.toString().equals(structure)) {
+            boolean first = structure.isEmpty();
+            structure = sig.toString();
+            if (!first) onStructureChanged.run();
+        }
         boolean inWorld = Minecraft.getInstance().level != null;
         lock.lock();
         try {
@@ -436,6 +457,13 @@ public final class VanillaBinding {
         } finally {
             lock.unlock();
         }
+        if (!initialFocus) {                                                      // 원래 화면이 처음 포커스를 준 입력 칸(월드 검색 등)을 그대로
+            initialFocus = true;
+            if (leaf(shadow.original) instanceof EditBox box && isBound(box)) {
+                box.setFocused(true);
+                focused = route(box);
+            }
+        }
     }
 
     private void applyEntry(UiElement e, LayoutElement en) {
@@ -443,21 +471,94 @@ public final class VanillaBinding {
         visible(e, true);
         message(e, entryLabel(en));
         entryFlags(en).forEach((k, v) -> attr(e, k, v));
+        if (owners.get(en) instanceof AbstractSelectionList<?> list) {
+            attr(e, "vanilla-selected", String.valueOf(list.getSelected() == en));
+            attr(e, "vanilla-focused", String.valueOf(list.isFocused()));
+        }
+        applyFields(e, en);
+    }
+
+    // ---- vanilla-field ----
+
+    /** 줄이 필드로 가진 위젯들(컨테이너가 아닌 줄이 직접 그리는 StringWidget 등). */
+    private static List<AbstractWidget> widgetFields(Object entry) {
+        List<AbstractWidget> out = new ArrayList<>();
+        for (Class<?> c = entry.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || f.isSynthetic() || !AbstractWidget.class.isAssignableFrom(f.getType())) continue;
+                // 줄이 가리키는 자기 목록(Entry.list, 바깥 클래스)은 빼고, 줄이 그리는 작은 위젯만
+                if (get(field(c, f.getName()), entry) instanceof AbstractWidget w && !(w instanceof AbstractScrollArea) && !(w instanceof ContainerEventHandler)) out.add(w);
+            }
+        }
+        return out;
+    }
+
+    /** {@code a.b.c}: 필드(조상 클래스까지) 또는 인자 없는 메서드를 차례로 따라간다. 못 찾으면 null. */
+    static Object path(Object o, String p) {
+        for (String seg : p.split("\\.")) {
+            if (o == null) return null;
+            String name = seg.trim();
+            if (name.endsWith("()")) name = name.substring(0, name.length() - 2);
+            Object next = MISSING;
+            for (Class<?> c = o.getClass(); c != null && c != Object.class && next == MISSING; c = c.getSuperclass()) {
+                Field f = field(c, name);
+                if (f != null && !Modifier.isStatic(f.getModifiers())) next = get(f, o);
+            }
+            for (Class<?> c = o.getClass(); c != null && c != Object.class && next == MISSING; c = c.getSuperclass()) {
+                Method m = method(c, name);
+                if (m != null && !Modifier.isStatic(m.getModifiers())) {
+                    try {
+                        next = m.invoke(o);
+                    } catch (ReflectiveOperationException | RuntimeException e) {
+                        next = null;
+                    }
+                }
+            }
+            if (next == MISSING) return null;
+            o = next;
+        }
+        return o;
+    }
+
+    private void applyFields(UiElement e, Object target) {
+        for (UiElement f : e.queryAll("[vanilla-field]")) {
+            Object v = path(target, f.attr("vanilla-field"));
+            if (v instanceof AbstractWidget w) {
+                rect(f, w.getX(), w.getY(), w.getWidth(), w.getHeight());
+                visible(f, w.visible);
+                setMessage(f, w.getMessage());
+            } else if (v instanceof Component c) {
+                setMessage(f, c);
+            } else if (v instanceof net.minecraft.resources.Identifier id) {
+                attr(f, "src", (f.attr("vanilla-sprite") != null ? "sprite:" : "") + id);
+                visible(f, true);
+            } else if (v instanceof net.minecraft.client.gui.screens.FaviconTexture t) {
+                attr(f, "src", t.textureLocation().toString());
+                visible(f, true);
+            } else if (v instanceof String || v instanceof Number) {
+                if (f.tag().equals("label") || f.tag().equals("rich-text")) attr(f, "text", String.valueOf(v));
+                attr(f, "vanilla-value", String.valueOf(v));
+            } else {
+                attr(f, "vanilla-value", String.valueOf(v));
+                if (v == null && f.tag().equals("image")) visible(f, false);
+            }
+        }
+    }
+
+    private void setMessage(UiElement l, Component msg) {
+        if (l.tag().equals("rich-text")) {
+            String j = json(msg);
+            if (j != null) attr(l, "json", j);
+        } else {
+            attr(l, "text", msg.getString());
+        }
     }
 
     private void message(UiElement e, Component msg) {
         if (msg == null) return;
-        String text = msg.getString();
         List<UiElement> targets = new ArrayList<>(e.queryAll("[vanilla-message]"));
         if (e.attr("vanilla-message") != null) targets.add(e);
-        for (UiElement l : targets) {
-            if (l.tag().equals("rich-text")) {
-                String j = json(msg);
-                if (j != null) attr(l, "json", j);
-            } else {
-                attr(l, "text", text);
-            }
-        }
+        for (UiElement l : targets) setMessage(l, msg);
     }
 
     private void applyWidget(UiElement e, AbstractWidget w, boolean inWorld) {
@@ -488,6 +589,7 @@ public final class VanillaBinding {
             }
         }
         if (w instanceof AbstractScrollArea area) applyScrollArea(e, area, inWorld);
+        applyFields(e, w);
     }
 
     private void applyScrollArea(UiElement e, AbstractScrollArea a, boolean inWorld) {
@@ -522,7 +624,37 @@ public final class VanillaBinding {
     /** {@code vanilla-render} 요소: 바닐라 위젯 자체를 그린다(문서를 그린 뒤). */
     void paint(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         for (Bound b : bound) {
-            if (b.render() && b.target() instanceof AbstractWidget w && w.visible) w.extractRenderState(g, mouseX, mouseY, delta);
+            if (!b.render()) continue;
+            if (b.target() instanceof AbstractWidget w) {
+                if (w.visible) w.extractRenderState(g, mouseX, mouseY, delta);
+            } else if (owners.get(b.target()) instanceof AbstractSelectionList<?> list) {
+                paintEntry(g, list, b.target(), mouseX, mouseY, delta);          // 줄을 바닐라가 그린다(목록 사각형으로 잘라)
+            }
+        }
+    }
+
+    private static void paintEntry(GuiGraphicsExtractor g, AbstractSelectionList<?> list, Object entry, int mouseX, int mouseY, float delta) {
+        Method m = null;
+        for (Class<?> c = entry.getClass(); c != null && m == null; c = c.getSuperclass()) {
+            for (Method x : c.getDeclaredMethods()) {
+                if (x.getName().equals("extractContent") && x.getParameterCount() == 5) {
+                    m = x;
+                    break;
+                }
+            }
+        }
+        if (m == null) return;
+        try {
+            m.setAccessible(true);
+            boolean hovered = list.isMouseOver(mouseX, mouseY) && ((GuiEventListener) entry).isMouseOver(mouseX, mouseY);
+            g.enableScissor(list.getX(), list.getY(), list.getRight(), list.getBottom());
+            try {
+                m.invoke(entry, g, mouseX, mouseY, hovered, delta);
+            } finally {
+                g.disableScissor();
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // 그리지 못한 줄은 비워 둔다
         }
     }
 

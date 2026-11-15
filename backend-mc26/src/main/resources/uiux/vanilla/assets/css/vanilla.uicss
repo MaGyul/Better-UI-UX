@@ -49,14 +49,49 @@
 .collision { position: absolute; left: -6px; top: 1px; width: 3; height: 17; background: #FFFF00FF; visible: false; }
 .mc-btn[data-has-collision=true] > .collision { visible: true; }
 
-/* 목록 화면(월드, 서버) */
+/* 월드·서버 목록 줄(줄 요소 = 줄의 안쪽 사각형). 고른 줄: 바깥 2px 까지 검은 바탕 + 테두리(목록에 포커스면 흰색, 아니면 회색) */
+.world-row > .sel, .server-row > .sel { position: absolute; left: -2px; top: -2px; width: calc(100% + 4px); height: calc(100% + 4px);
+  background: #000000FF; border: 1; border-color: #808080FF; visible: false; }
+.world-row[vanilla-selected=true] > .sel, .server-row[vanilla-selected=true] > .sel { visible: true; }
+.world-row[vanilla-focused=true] > .sel, .server-row[vanilla-focused=true] > .sel { border-color: #FFFFFFFF; }
+.world-row > .icon, .server-row > .icon { position: absolute; left: 0px; top: 0px; width: 32; height: 32; }
+.world-row > .flag { visible: false; }
+.world-row > .hover, .server-row > .hover { position: absolute; left: 0px; top: 0px; width: 32; height: 32; visible: false; }
+.world-row:hover > .hover, .server-row:hover > .hover { visible: true; }
+.hover > .shade { position: absolute; left: 0px; top: 0px; width: 32; height: 32; background: #909090A0; }
+.hover > image { position: absolute; left: 0px; top: 0px; width: 32; height: 32; }
+/* 월드: 들어가기(아이콘 위면 밝게). 백업이 필요한 월드는 표시가 붙은 들어가기, 열 수 없는 월드는 오류 표시 */
+.world-row > .hover > .join { src: "sprite:minecraft:world_list/join"; }
+.world-row > .hover:hover > .join { src: "sprite:minecraft:world_list/join_highlighted"; }
+.world-row > .hover > .mark { visible: false; }
+.world-row:has(> .backup[vanilla-value=true]) > .hover > .join { src: "sprite:minecraft:world_list/marked_join"; }
+.world-row:has(> .backup[vanilla-value=true]) > .hover:hover > .join { src: "sprite:minecraft:world_list/marked_join_highlighted"; }
+.world-row:has(> .downgrade[vanilla-value=true]) > .hover > .mark { visible: true; src: "sprite:minecraft:world_list/error"; }
+.world-row:has(> .downgrade[vanilla-value=true]) > .hover:hover > .mark { src: "sprite:minecraft:world_list/error_highlighted"; }
+.world-row:has(> .locked[vanilla-value=true]) > .hover > .join, .world-row:has(> .compatible[vanilla-value=false]) > .hover > .join,
+.world-row:has(> .convert[vanilla-value=true]) > .hover > .join { src: "sprite:minecraft:world_list/error"; }
+.world-row:has(> .locked[vanilla-value=true]) > .hover:hover > .join, .world-row:has(> .compatible[vanilla-value=false]) > .hover:hover > .join,
+.world-row:has(> .convert[vanilla-value=true]) > .hover:hover > .join { src: "sprite:minecraft:world_list/error_highlighted"; }
+/* 서버: 이름, MOTD 두 줄(회색), 오른쪽에 인원과 핑. 마우스를 올리면 오른쪽 반 = 들어가기, 왼쪽 위·아래 = 옮기기 */
+.server-row > .name { position: absolute; left: 35px; top: 1px; color: #FFFFFFFF; }
+.server-row > .motd { position: absolute; left: 35px; top: 12px; width: calc(100% - 34px); height: 18; overflow: hidden; color: #808080FF; }
+.server-row > .status { position: absolute; right: 20px; top: 1px; color: #808080FF; }
+.server-row > .ping { position: absolute; right: 5px; top: 0px; width: 10; height: 8; }
+.server-row > .hover > .join { src: "sprite:minecraft:server_list/join"; }
+.server-row > .hover > .up { src: "sprite:minecraft:server_list/move_up"; }
+.server-row > .hover > .down { src: "sprite:minecraft:server_list/move_down"; }
+.server-row.first > .hover > .up, .server-row.last > .hover > .down { visible: false; }
+.server-row > .hover:has(> .hot-right:hover) > .join { src: "sprite:minecraft:server_list/join_highlighted"; }
+.server-row > .hover:has(> .hot-up:hover) > .up { src: "sprite:minecraft:server_list/move_up_highlighted"; }
+.server-row > .hover:has(> .hot-down:hover) > .down { src: "sprite:minecraft:server_list/move_down_highlighted"; }
+.hover > .hot-right { position: absolute; left: 16px; top: 0px; width: 16; height: 32; }
+.hover > .hot-up { position: absolute; left: 0px; top: 0px; width: 16; height: 16; }
+.hover > .hot-down { position: absolute; left: 0px; top: 16px; width: 16; height: 16; }
+
+/* 근사 재현 화면(컨테이너 등)이 쓰는 것 */
 .mc-btn.quarter { width: 48; }
-.entry { width: fill; padding: 2; cursor: pointer; }
-.entry:hover { background: #FFFFFF18; }
-.entry.selected { border: 1; border-color: #FFFFFFFF; background: #00000080; }
 .dim { color: #808080FF; }
 .section { color: #A0A0A0FF; }
-.ping { color: #A0A0A0FF; }
 
 /* 컨테이너 화면 */
 .mc-panel { background: #C6C6C6FF; border: 1; border-color: #000000FF; padding: 7; border-radius: 3; }

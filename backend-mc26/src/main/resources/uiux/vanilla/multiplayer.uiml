@@ -1,30 +1,28 @@
-<screen use="dim">
-  <!-- 멀티플레이(minecraft:multiplayer 대체, 근사 재현). uiux:servers 로 목록·핑·LAN·접속. MOTD 는 <rich-text> 로 서식 그대로 그린다. -->
-  <script src="assets/js/multiplayer.uijs" />
-  <column anchor="center" gap="5" width="340" height="fill" padding="16 0 8 0">
-    <label class="pause-title" text="{t:multiplayer.title}" />
-    <scroll id="scroll" width="fill" height="fill">
-      <column gap="3" width="fill">
-        <column id="list" gap="3" width="fill" />
-        <label class="section" text="{t:lanServer.scanning}" />
-        <column id="lan" gap="3" width="fill" />
-      </column>
-    </scroll>
-    <row id="form" gap="4" visible="false">
-      <textfield id="name" width="100" placeholder="{t:addServer.enterName}" />
-      <textfield id="ip" width="160" placeholder="{t:addServer.enterIp}" />
-      <stack id="save" class="mc-btn quarter" onClick="script:saveForm"><image /><label text="{t:gui.done}" /></stack>
-    </row>
-    <row gap="4">
-      <stack id="join" class="mc-btn half disabled" onClick="script:join"><image /><label text="{t:selectServer.select}" /></stack>
-      <stack id="direct" class="mc-btn half" onClick="script:direct"><image /><label text="{t:selectServer.direct}" /></stack>
-      <stack id="add" class="mc-btn half" onClick="script:add"><image /><label text="{t:selectServer.add}" /></stack>
-    </row>
-    <row gap="4">
-      <stack id="edit" class="mc-btn quarter disabled" onClick="script:edit"><image /><label text="{t:selectServer.edit}" /></stack>
-      <stack id="delete" class="mc-btn quarter disabled" onClick="script:remove"><image /><label id="delete-label" text="{t:selectServer.delete}" /></stack>
-      <stack id="refresh" class="mc-btn half" onClick="script:refresh"><image /><label text="{t:selectServer.refresh}" /></stack>
-      <stack id="back" class="mc-btn half" onClick="script:back"><image /><label text="{t:gui.back}" /></stack>
-    </row>
-  </column>
+<screen use="vanilla">
+  <!--
+    멀티플레이(minecraft:multiplayer 대체), 바닐라와 1대1. 목록·버튼은 원래 화면의 위젯에 묶여 있고(vanilla="..."),
+    서버 줄(아이콘, 이름, MOTD, 인원, 핑, 마우스를 올리면 들어가기·위아래로 옮기기)은 vanilla-list.uijs 가 원래 목록의 줄마다 만든다.
+    핑과 LAN 찾기는 원래 화면이 그대로 한다.
+  -->
+  <script src="assets/js/vanilla-list.uijs" />
+  <stack class="screen-title" vanilla="multiplayer.title"><label vanilla-message="" /></stack>
+
+  <stack class="list-frame" vanilla="kind:list">
+    <image vanilla-list-background="" />
+    <image class="sep-top" vanilla-separator="top" />
+    <image class="sep-bottom" vanilla-separator="bottom" />
+  </stack>
+  <stack id="rows" class="list-rows" vanilla="kind:list" />
+  <stack class="list-scroll" vanilla="kind:list">
+    <image class="track" vanilla-scroll-track="" />
+    <image class="scroller" vanilla-scroller="" />
+  </stack>
+
+  <stack id="join" class="mc-btn" vanilla="selectServer.select"><image /><label vanilla-message="" /></stack>
+  <stack id="direct" class="mc-btn" vanilla="selectServer.direct"><image /><label vanilla-message="" /></stack>
+  <stack id="add" class="mc-btn" vanilla="selectServer.add"><image /><label vanilla-message="" /></stack>
+  <stack id="edit" class="mc-btn" vanilla="selectServer.edit"><image /><label vanilla-message="" /></stack>
+  <stack id="delete" class="mc-btn" vanilla="selectServer.delete"><image /><label vanilla-message="" /></stack>
+  <stack id="refresh" class="mc-btn" vanilla="selectServer.refresh"><image /><label vanilla-message="" /></stack>
+  <stack id="back" class="mc-btn" vanilla="gui.back"><image /><label vanilla-message="" /></stack>
 </screen>

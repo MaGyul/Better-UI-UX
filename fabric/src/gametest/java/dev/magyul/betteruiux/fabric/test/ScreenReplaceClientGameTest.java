@@ -63,12 +63,12 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             childScreenReturnsAndScriptsReattach(ctx);
             optionScreens(ctx);
             keybindScreen(ctx);
-            worldSelect(ctx);
             multiplayer(ctx);
             subclassIsLeftAlone(ctx);
             vanillaPolicyKeepsVanillaScreen(ctx);
             overlayPolicyDrawsAtOriginalPlace(ctx);
             pauseIsReplaced(ctx);
+            worldSelect(ctx);                                                   // 월드가 있어야 목록이 나온다(일시정지 시험이 만든 월드)
         } finally {
             addModButton = false;
             config(Map.of("screens.packs", "\"\"", "screens.foreignWidgets", "\"overlay\""));
@@ -261,17 +261,23 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
 
     /** 타이틀 → 싱글플레이: uiux:worlds.list(Promise)로 줄이 생기거나, 월드가 없으면 빈 목록 문구가 나온다. */
     private void worldSelect(ClientGameTestContext ctx) {
-        openTitle(ctx);
-        clickElement(ctx, "#singleplayer");
-        waitUntil(ctx, mc -> "minecraft:select_world".equals(replaced(mc))
-                && (doc(mc).query("#list").children().size() > 0 || !doc(mc).query("#empty").text().isEmpty()), "월드 목록(Promise)이 채워져야 한다");
+        ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.worldselection.SelectWorldScreen(new TitleScreen())));   // 월드가 없으면 싱글플레이 버튼은 바로 월드 만들기를 연다(바닐라)
+        waitUntil(ctx, mc -> "minecraft:select_world".equals(replaced(mc)) && doc(mc).query("#rows") != null, "월드 선택 화면");
+        ctx.waitTicks(20);                                                      // 바닐라가 월드 목록을 다 읽고 줄을 다시 만든다(uiux:screen 'vanilla' 이벤트)
         settled(ctx);
+        int worlds = ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.screen.VanillaBinding.entries(((UiScreen) mc.gui.screen()).shadow().original).size());
+        waitUntil(ctx, mc -> doc(mc).queryAll("#rows > *").size() >= worlds, "원래 목록의 줄마다 요소가 있어야 한다(" + worlds + ")");
+        boundMatchVanilla(ctx, "select_world", 7);
         ctx.takeScreenshot("screens-7-worlds");
+        vanillaScreenshot(ctx, "minecraft:select_world", "screens-7-worlds-vanilla");
         ctx.getInput().pressKey(KEY_ESCAPE);
         waitUntil(ctx, mc -> "minecraft:title".equals(replaced(mc)), "Esc 로 타이틀에");
     }
 
-    /** 타이틀 → 멀티플레이: servers.dat 의 서버가 줄로 나오고, 핑 결과(연결 불가)가 이벤트로 들어오며, 지우기(두 번)로 목록에서 빠진다. */
+    /**
+     * 타이틀 → 멀티플레이: servers.dat 의 서버가 줄로 나오고, 핑(원래 화면이 한다) 결과 MOTD 가 rich-text 로 들어오며,
+     * 줄을 골라 지우기 → 바닐라 확인 창 → 지우기로 목록에서 빠진다.
+     */
     private void multiplayer(ClientGameTestContext ctx) {
         ctx.runOnClient(mc -> {
             var list = new net.minecraft.client.multiplayer.ServerList(mc);
@@ -282,21 +288,35 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         });
         openTitle(ctx);
         clickElement(ctx, "#multiplayer");
-        waitUntil(ctx, mc -> "minecraft:multiplayer".equals(replaced(mc)) && doc(mc).query("#list").children().stream()
-                .anyMatch(r -> r.queryAll("label").stream().anyMatch(l -> l.text().equals("GT Server"))), "추가한 서버 줄이 있어야 한다");
-        waitUntil(ctx, mc -> doc(mc).queryAll("rich-text").stream().anyMatch(r -> r.attr("json") != null), "핑 결과(MOTD)가 rich-text 로 들어와야 한다");
+        waitUntil(ctx, mc -> "minecraft:multiplayer".equals(replaced(mc)) && doc(mc).queryAll(".server-row .name").stream()
+                .anyMatch(l -> "GT Server".equals(l.text())), "추가한 서버 줄이 있어야 한다");
+        waitUntil(ctx, mc -> doc(mc).queryAll(".server-row .motd").stream().anyMatch(r -> r.attr("json") != null && r.attr("json").length() > 4),
+                "핑 결과(MOTD)가 rich-text 로 들어와야 한다");
+        boundMatchVanilla(ctx, "multiplayer", 8);
+        clickLabel(ctx, "GT Server");                                           // 줄 고르기(목록이 받는다)
+        waitUntil(ctx, mc -> doc(mc).queryAll(".server-row[vanilla-selected=true]").size() == 1, "고른 줄 표시");
         settled(ctx);
         ctx.takeScreenshot("screens-8-multiplayer");
+        vanillaScreenshot(ctx, "minecraft:multiplayer", "screens-8-multiplayer-vanilla");
         clickLabel(ctx, "GT Server");
         settled(ctx);
         clickElement(ctx, "#delete");
-        settled(ctx);
-        clickElement(ctx, "#delete");
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmScreen, "바닐라 지우기 확인 창");
+        int[] yes = ctx.computeOnClient(mc -> {
+            for (var w : dev.magyul.betteruiux.mc26.screen.VanillaBinding.widgets(mc.gui.screen())) {
+                if (w.getMessage().getString().equals(Component.translatable("selectServer.deleteButton").getString())) return new int[] {w.getX() + 5, w.getY() + 5};
+            }
+            return null;
+        });
+        check(yes != null, "확인 창의 지우기 버튼");
+        clickGui(ctx, yes[0], yes[1]);
         waitUntil(ctx, mc -> {
             var list = new net.minecraft.client.multiplayer.ServerList(mc);
             list.load();
             return list.get("127.0.0.1:1") == null;
-        }, "지우기를 두 번 누르면 servers.dat 에서 빠져야 한다");
+        }, "확인 창에서 지우면 servers.dat 에서 빠져야 한다");
+        waitUntil(ctx, mc -> "minecraft:multiplayer".equals(replaced(mc)) && doc(mc).queryAll(".server-row .name").stream()
+                .noneMatch(l -> "GT Server".equals(l.text())), "줄이 사라져야 한다(목록이 바뀌면 다시 만든다)");
         ctx.getInput().pressKey(KEY_ESCAPE);
         waitUntil(ctx, mc -> "minecraft:title".equals(replaced(mc)), "Esc 로 타이틀에");
     }

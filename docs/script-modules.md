@@ -88,6 +88,7 @@ modules = "*"                 # 전부(기본)
 | `back()` | 원래 화면이 닫히던 대로 닫는다(부모 화면으로, 게임으로) |
 | `close()` | 화면을 닫는다(월드 밖이면 타이틀 화면이 다시 열린다) |
 | `open(ref)` | 다른 화면을 연다: 팩 화면 id(`packs:x/y`) 또는 이 문서 기준 상대 경로(`./other.uiml`). 닫으면 이 화면으로 돌아온다 |
+| `on('vanilla', f)` | 원래 화면의 위젯·목록 줄 구성이 바뀔 때(월드 목록을 다 읽음, 서버 추가·삭제). `vanilla()` 로 다시 읽어 줄을 만든다 |
 | `vanilla()` | 대체한 원래 화면의 위젯과 목록 줄: `{widgets: [{index, type, kind, key, text, active, visible, x, y, width, height, list, entry, value}], entries: [{index, type, list, label, x, y, width, height}]}`. 목록의 줄을 `vanilla="index:n"` / `vanilla="entry:n"` 요소로 만들 때 쓴다(`kind`: list, slider, edit, checkbox, cycle, icon, button, text, other). 대체 화면이 아니면 `null` |
 | `foreignWidgets()` | 다른 모드가 원래 화면에 붙인 위젯 `[{id, mod, kind, text, key, active, x, y, width, height}]`. `kind` 는 button, checkbox, slider, edit, other |
 | `press(id)` | 외래 위젯 하나를 누른다. 눌렀으면 true. **WRITE**: 서버가 연 화면에서는 SecurityError |
