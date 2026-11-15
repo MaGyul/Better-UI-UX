@@ -1,5 +1,8 @@
 package dev.magyul.betteruiux.core.sync;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.i18n.Msg;
+
 import dev.magyul.betteruiux.core.sync.SyncMessage.Action;
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleChunk;
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleManifest;
@@ -70,7 +73,7 @@ public final class ServerSyncCore {
          * 발행을 받기 전에 파일 목록만 보고 거절할 이유가 있는지 본다(예: 받고 나면 번들 상한을 넘는다). 다 올린 뒤에 실패하지 않게 한다.
          * @return 거절 사유(받아도 되면 null)
          */
-        default String checkPublish(String playerId, BundleManifest manifest) { return null; }
+        default Msg checkPublish(String playerId, BundleManifest manifest) { return null; }
 
         /** 검증과 조립이 끝난 파일을 저장하고 번들에 적용한다. 실패하면 {@link SyncException}. */
         void publish(String playerId, Map<String, byte[]> files) throws SyncException;
@@ -188,24 +191,24 @@ public final class ServerSyncCore {
             publishAssembler = null;
             if (p == null || !p.mayPublish(playerId)) {
                 violation("발행 권한이 없습니다");
-                out.send(new SyncMessage.PublishResult(0, false, "발행 권한이 없습니다"));
+                out.send(new SyncMessage.PublishResult(0, false, I18n.msg("better_uiux.sync.publish.no_permission")));
                 return;
             }
             try {
-                if (m.files().isEmpty() || m.files().size() > SyncLimits.MAX_PUBLISH_FILES) throw new SyncException("발행 파일 수가 올바르지 않습니다");
+                if (m.files().isEmpty() || m.files().size() > SyncLimits.MAX_PUBLISH_FILES) throw new SyncException(I18n.msg("better_uiux.sync.publish.bad_file_count"));
                 Bundle.validate(m);
                 long total = 0;
                 for (var f : m.files()) total += f.size();
-                if (total > SyncLimits.MAX_PUBLISH_BYTES) throw new SyncException("발행 크기가 너무 큽니다(최대 " + SyncLimits.MAX_PUBLISH_BYTES / 1024 + "KB)");
-                String why = p.checkPublish(playerId, m);
+                if (total > SyncLimits.MAX_PUBLISH_BYTES) throw new SyncException(I18n.msg("better_uiux.sync.publish.too_large", SyncLimits.MAX_PUBLISH_BYTES / 1024));
+                Msg why = p.checkPublish(playerId, m);
                 if (why != null) throw new SyncException(why);
                 List<String> all = new java.util.ArrayList<>();
                 for (var f : m.files()) all.add(f.path());
                 publishAssembler = new BundleAssembler(m, all);
-                out.send(new SyncMessage.PublishResult(0, true, ""));
+                out.send(new SyncMessage.PublishResult(0, true, new Msg("", List.of())));
             } catch (SyncException e) {
                 violation("발행 목록 오류: " + e.getMessage());
-                out.send(new SyncMessage.PublishResult(0, false, e.getMessage()));
+                out.send(new SyncMessage.PublishResult(0, false, e.msg()));
             }
         }
 
@@ -220,13 +223,13 @@ public final class ServerSyncCore {
                 if (!publishAssembler.complete()) return;
                 Map<String, byte[]> files = publishAssembler.files();
                 publishAssembler = null;
-                if (p == null || !p.mayPublish(playerId)) throw new SyncException("발행 권한이 없습니다");   // 전송 중 권한이 바뀐 경우
+                if (p == null || !p.mayPublish(playerId)) throw new SyncException(I18n.msg("better_uiux.sync.publish.no_permission"));   // 전송 중 권한이 바뀐 경우
                 p.publish(playerId, files);
-                out.send(new SyncMessage.PublishResult(1, true, files.size() + "개 파일을 발행했습니다"));
+                out.send(new SyncMessage.PublishResult(1, true, I18n.msg("better_uiux.sync.publish.done", files.size())));
             } catch (SyncException e) {
                 publishAssembler = null;
                 violation("발행 실패: " + e.getMessage());
-                out.send(new SyncMessage.PublishResult(1, false, e.getMessage()));
+                out.send(new SyncMessage.PublishResult(1, false, e.msg()));
             }
         }
 
@@ -287,7 +290,7 @@ public final class ServerSyncCore {
 
         /** 화면을 연다(클라이언트가 서버 기능을 켠 경우에만). */
         public boolean open(String id, Map<String, Object> params) throws SyncException {
-            if (!UiIds.valid(id)) throw new SyncException("UI id 가 올바르지 않습니다: " + id);
+            if (!UiIds.valid(id)) throw new SyncException(I18n.msg("better_uiux.sync.ui_id_invalid", id));
             if (!active()) return false;
             openUis.add(id);
             out.send(new OpenUi(id, params));
@@ -306,7 +309,7 @@ public final class ServerSyncCore {
 
         /** 값을 설정한다. 키 수/값 크기 상한은 인코딩에서 강제된다. */
         public void set(String key, Object value) throws SyncException {
-            if (!state.containsKey(key) && state.size() >= SyncLimits.MAX_STATE_KEYS) throw new SyncException("상태 키가 너무 많습니다");
+            if (!state.containsKey(key) && state.size() >= SyncLimits.MAX_STATE_KEYS) throw new SyncException(I18n.msg("better_uiux.sync.too_many_state_keys"));
             StateSet msg = new StateSet(key, value);
             SyncCodec.encode(msg);                                              // 형식/길이 검증(예외면 상태를 바꾸지 않는다)
             state.put(key, value);

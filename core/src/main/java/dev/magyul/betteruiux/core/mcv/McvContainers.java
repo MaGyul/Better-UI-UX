@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.mcv;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -35,16 +36,16 @@ final class McvContainers {
     }
 
     static String normalizeItem(String raw) {
-        if (raw == null || raw.isBlank() || raw.length() > 128) throw new IllegalArgumentException("아이템 id 가 없거나 너무 깁니다");
+        if (raw == null || raw.isBlank() || raw.length() > 128) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.item_id_missing_or_too_long"));
         String id = raw.trim();
         if (!id.contains(":")) id = "minecraft:" + id;
-        if (!ITEM.matcher(id).matches()) throw new IllegalArgumentException("아이템 id 가 올바르지 않습니다: " + raw);
+        if (!ITEM.matcher(id).matches()) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_item_id", raw));
         return id;
     }
 
     private int slotsAt(int x, int y, int z) {
         int s = slots(world.getBlock(x, y, z));
-        if (s == 0) throw new IllegalArgumentException("보관함이 아닙니다: " + x + "," + y + "," + z);
+        if (s == 0) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.not_a_container", x, y, z));
         return s;
     }
 
@@ -58,10 +59,10 @@ final class McvContainers {
     /** 내용물을 통째로 바꾼다. 칸 수를 넘거나 개수가 1~64 를 벗어나면 거부한다. */
     void set(int x, int y, int z, List<Stack> stacks) {
         int slots = slotsAt(x, y, z);
-        if (stacks.size() > slots) throw new IllegalArgumentException("칸이 모자랍니다(" + slots + "칸)");
+        if (stacks.size() > slots) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.not_enough_slots", slots));
         List<Stack> out = new ArrayList<>();
         for (Stack s : stacks) {
-            if (s.count() < 1 || s.count() > MAX_STACK) throw new IllegalArgumentException("개수는 1~" + MAX_STACK + " 이어야 합니다");
+            if (s.count() < 1 || s.count() > MAX_STACK) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.count_out_of_range", MAX_STACK));
             out.add(new Stack(normalizeItem(s.id()), s.count()));
         }
         store(x, y, z, out);
@@ -77,7 +78,7 @@ final class McvContainers {
     /** 아이템을 넣는다(같은 아이템 묶음에 먼저 채우고 남으면 빈 칸에). 실제로 들어간 개수를 돌려준다. */
     int add(int x, int y, int z, String rawId, int count) {
         int slots = slotsAt(x, y, z);
-        if (count < 1 || count > 64 * 27) throw new IllegalArgumentException("개수가 올바르지 않습니다");
+        if (count < 1 || count > 64 * 27) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_count"));
         String id = normalizeItem(rawId);
         List<Stack> next = new ArrayList<>(get(x, y, z));
         int left = count;

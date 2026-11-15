@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.core.doc;
 
 import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.api.UiGfx;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.List;
 
 /** 로드 오류/경고를 화면 위쪽에 띠로 표시한다(핫리로드 중 깨진 XML/CSS 를 바로 알 수 있게). */
@@ -18,7 +19,7 @@ public final class ErrorOverlay {
         int shown = Math.min(messages.size(), MAX_LINES);
         for (int i = 0; i < shown; i++) {
             Message m = messages.get(i);
-            String text = (m.error() ? "[오류] " : "[경고] ") + m.text().replace('\n', ' ');
+            String text = I18n.tr(m.error() ? "better_uiux.doc.overlay_error" : "better_uiux.doc.overlay_warning", m.text().replace('\n', ' '));
             g.fillRect(0, y, viewW, lineH, m.error() ? 0xE0801010 : 0xE0806010);
             g.drawText(fit(tm, text, viewW - 8), 4, y + 2, 0xFFFFFFFF, false);
             y += lineH;

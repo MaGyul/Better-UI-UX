@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.doc.UiActions;
 import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.doc.UiDocument;
@@ -152,7 +153,7 @@ public final class ScriptConsentClient {
         }
         fill(doc, request, server == null ? null : server.name, server == null ? address : server.ip);
         UiApi.fireOpened(SCREEN_ID, doc);
-        UiScreen screen = new UiScreen(Component.literal("스크립트 허용"), SCREEN_ID, loc, baseDir, metrics, doc, null,
+        UiScreen screen = new UiScreen(Component.literal(I18n.tr("better_uiux.consent.screen_title")), SCREEN_ID, loc, baseDir, metrics, doc, null,
                 new UiScreen.Options(false, false, false, false, List.of()));
         screen.setCloseOverride(() -> answer(false));                      // Esc: 거절과 같다
         pending = new Pending(request, reply, mc.gui.screen(), key, doc);
@@ -176,10 +177,9 @@ public final class ScriptConsentClient {
         String server = serverAddress == null ? "" : serverName == null || serverName.isBlank() || serverName.equals(serverAddress)
                 ? serverAddress : serverName + " (" + serverAddress + ")";
         set(doc, "#server", server);
-        set(doc, "#message", request.message().isEmpty() ? "" : "서버의 안내: " + request.message());
-        set(doc, "#mode", required ? "이 서버는 스크립트 허용이 필수입니다. 거절하면 접속할 수 없습니다."
-                : "거절해도 접속되지만, 스크립트를 쓰는 화면 일부가 동작하지 않을 수 있습니다.");
-        set(doc, "#deny", required ? "거절하고 나가기" : "거절");
+        set(doc, "#message", request.message().isEmpty() ? "" : I18n.tr("better_uiux.consent.server_note", request.message()));
+        set(doc, "#mode", I18n.tr(required ? "better_uiux.consent.mode.required" : "better_uiux.consent.mode.optional"));
+        set(doc, "#deny", I18n.tr(required ? "better_uiux.consent.deny_and_leave" : "better_uiux.consent.deny"));
         UiElement mode = doc.query("#mode");
         if (mode != null) mode.toggleClass("required", required);
         UiElement message = doc.query("#message");
@@ -230,22 +230,22 @@ public final class ScriptConsentClient {
                 if (reset) {
                     if (server == null || server.isBlank()) {
                         store().clear();
-                        say.accept("[better-uiux] 서버 스크립트 동의를 모두 지웠습니다. 다음 접속 때 다시 묻습니다.");
+                        say.accept("[better-uiux] " + I18n.tr("better_uiux.consent.cmd.cleared_all"));
                     } else {
                         boolean removed = store().remove(ClientSync.sanitize(server.trim()));
-                        say.accept("[better-uiux] " + (removed ? "'" + server.trim() + "' 의 동의를 지웠습니다." : "'" + server.trim() + "' 에 대해 기억한 동의가 없습니다."));
+                        say.accept("[better-uiux] " + I18n.tr(removed ? "better_uiux.consent.cmd.cleared" : "better_uiux.consent.cmd.none", server.trim()));
                     }
                     return;
                 }
                 Map<String, Boolean> all = store().all();
-                say.accept("[better-uiux] 서버 스크립트 설정: " + switch (setting()) {
-                    case ASK -> "서버마다 묻기";
-                    case ALWAYS -> "항상 허용";
-                    case NEVER -> "항상 거절";
-                } + " / 기억한 서버 " + all.size() + "개");
-                all.forEach((k, v) -> say.accept("  " + k + " : " + (v ? "허용" : "거절")));
+                say.accept("[better-uiux] " + I18n.tr("better_uiux.consent.cmd.summary", I18n.tr(switch (setting()) {
+                    case ASK -> "better_uiux.consent.setting.ask";
+                    case ALWAYS -> "better_uiux.consent.setting.always";
+                    case NEVER -> "better_uiux.consent.setting.never";
+                }), all.size()));
+                all.forEach((k, v) -> say.accept("  " + k + " : " + I18n.tr(v ? "better_uiux.consent.allowed" : "better_uiux.consent.denied")));
             } catch (IOException e) {
-                say.accept("[better-uiux] 동의 파일을 고칠 수 없습니다: " + e.getMessage());
+                say.accept("[better-uiux] " + I18n.tr("better_uiux.consent.cmd.cannot_write", e.getMessage()));
             }
         });
         return 1;

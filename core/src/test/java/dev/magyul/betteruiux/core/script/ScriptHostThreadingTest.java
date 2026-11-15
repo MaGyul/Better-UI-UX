@@ -8,154 +8,253 @@ import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-/** 스크립트 전용 스레드 모드: 스크립트는 다른 스레드에서 돌고, 문서 변경은 "메인" 큐를 비울 때만 일어난다. */
-@Timeout(value = 20, unit = TimeUnit.SECONDS)
+/** 스크립트 전용 스레드: 실행 완료 보장(입력 미루기), 틱 버리기, 최신 이벤트만, 타이머 깨우기, 렌더 스레드와 동시 접근. */
+@Timeout(value = 30, unit = TimeUnit.SECONDS)
 class ScriptHostThreadingTest {
-    private final ExecutorService scriptThread = Executors.newSingleThreadExecutor(r -> new Thread(r, "test-script"));
+    private final ScheduledExecutorService scriptThread = Executors.newSingleThreadScheduledExecutor(r -> new Thread(r, "test-script"));
     private final Queue<Runnable> mainQueue = new ConcurrentLinkedQueue<>();
-    private final List<String> threads = new ArrayList<>();
 
     @AfterEach
     void stop() { scriptThread.shutdownNow(); }
 
     private void drainMain() {
-        Runnable r;
-        while ((r = mainQueue.poll()) != null) r.run();
+        for (Runnable r; (r = mainQueue.poll()) != null; ) r.run();
     }
 
     private void awaitScript() throws Exception { scriptThread.submit(() -> { }).get(5, TimeUnit.SECONDS); }
 
-    private ScriptRuntime runtime(java.util.function.Function<String, String> responder) {
-        return new ScriptRuntime() {
-            @Override public void load(String name, String source) { synchronized (threads) { threads.add(Thread.currentThread().getName()); } }
-
-            @Override public String call(String m) {
-                synchronized (threads) { threads.add(Thread.currentThread().getName()); }
-                return responder.apply(m);
-            }
-
-            @Override public void close() { }
-        };
-    }
-
-    @Test
-    void scriptsRunOffThreadAndTheirRequestsApplyOnlyWhenTheMainQueueDrains() throws Exception {
-        UiDocument d = UiDocument.parse("<screen><script>x</script><label id=\"out\" text=\"-\"/></screen>", new FixedMetrics());
+    private UiDocument doc() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><button id=\"b\" x=\"10\" y=\"10\" text=\"go\" onClick=\"script:go\"/><label id=\"t\" text=\"-\"/></screen>",
+                new FixedMetrics());
         d.layout(400, 300);
-        ScriptHost host = new ScriptHost(d, runtime(m -> "[{\"op\":\"setText\",\"target\":\"#out\",\"value\":\"done\"}]"), CommandPolicy.denyAll(), null);
-        host.setThreading(scriptThread, mainQueue::add);
-        host.loadScripts(n -> null);
-        host.init();
-        awaitScript();
-        assertEquals("-", d.query("#out").text(), "메인 큐를 비우기 전에는 문서가 바뀌지 않는다");
-        drainMain();
-        assertEquals("done", d.query("#out").text());
-        synchronized (threads) {
-            assertTrue(threads.stream().allMatch("test-script"::equals), "로드와 호출 모두 스크립트 스레드: " + threads);
-        }
+        return d;
+    }
+
+    /** 진입점마다 주어진 일을 하는 가짜 런타임(스크립트 스레드에서 불린다). */
+    private abstract static class Fake implements ScriptRuntime {
+        ScriptDom dom;
+
+        @Override public void load(String name, String source) { }
+
+        @Override public void setDom(ScriptDom d) { this.dom = d; }
+
+        @Override public void close() { }
     }
 
     @Test
-    void ticksAreDroppedWhileTheScriptIsStillBusy() throws Exception {
-        UiDocument d = UiDocument.parse("<screen/>", new FixedMetrics());
-        CountDownLatch inside = new CountDownLatch(1), release = new CountDownLatch(1);
-        List<String> seen = new ArrayList<>();
-        ScriptRuntime rt = new ScriptRuntime() {
-            @Override public void load(String n, String s) { }
-
-            @Override public String call(String m) throws ScriptException {
-                synchronized (seen) { seen.add(m); }
-                inside.countDown();
+    void inputWaitsUntilTheScriptTaskFinishes() throws Exception {
+        UiDocument d = doc();
+        CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
+        List<String> threads = new ArrayList<>();
+        Fake rt = new Fake() {
+            @Override public Object invoke(String entry, Object... args) throws ScriptException {
+                threads.add(Thread.currentThread().getName());
+                entered.countDown();
                 try {
                     release.await(5, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     throw new ScriptException("interrupted");
                 }
-                return "[]";
+                dom.setText(dom.byId("t"), "done");
+                return -1.0;
             }
+        };
+        ScriptHost host = new ScriptHost(d, rt, CommandPolicy.denyAll(), null);
+        host.setThreading(scriptThread, mainQueue::add);
+        host.init();
+        assertTrue(entered.await(5, TimeUnit.SECONDS));
+        assertTrue(d.scriptBusy());
+        var b = d.query("#b");
+        assertTrue(d.mousePressed(b.x() + 1, b.y() + 1, 0), "작업 중의 입력은 큐에 들어간다(소비됨으로 답한다)");
+        release.countDown();
+        awaitScript();
+        assertFalse(d.scriptBusy());
+        assertEquals("done", d.query("#t").text());
+        assertEquals(List.of("test-script"), threads);
+        d.mouseReleased(b.x() + 1, b.y() + 1, 0);                    // 쌓인 누름이 먼저 처리되고 이어서 뗌 → onClick
+        awaitScript();
+        assertEquals(2, threads.size(), "미뤄 둔 누름과 이번 뗌으로 클릭이 완성된다");
+    }
 
-            @Override public void close() { }
+    @Test
+    void ticksAreDroppedWhileTheScriptIsStillBusy() throws Exception {
+        UiDocument d = doc();
+        CountDownLatch release = new CountDownLatch(1);
+        List<Object> ticks = new ArrayList<>();
+        Fake rt = new Fake() {
+            @Override public Object invoke(String entry, Object... args) {
+                if (entry.equals("tick")) {
+                    synchronized (ticks) { ticks.add(args[0]); }
+                    try {
+                        release.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                        // 테스트 끝
+                    }
+                }
+                return -1.0;
+            }
         };
         ScriptHost host = new ScriptHost(d, rt, CommandPolicy.denyAll(), null);
         host.setThreading(scriptThread, mainQueue::add);
         host.tick(1);
-        assertTrue(inside.await(5, TimeUnit.SECONDS));
+        Thread.sleep(50);
         host.tick(2);
-        host.tick(3);                                                  // 아직 1번 틱 처리 중이라 버려진다
+        host.tick(3);
         release.countDown();
         awaitScript();
         host.tick(4);
         awaitScript();
-        synchronized (seen) {
-            assertEquals(2, seen.size(), seen.toString());
-            assertTrue(seen.get(0).contains("\"tick\":1") && seen.get(1).contains("\"tick\":4"), seen.toString());
+        synchronized (ticks) {
+            assertEquals(List.of(1.0, 4.0), ticks, "처리 중에 온 틱은 버린다");
         }
     }
 
     @Test
     void callLatestKeepsOnlyTheNewestEventWhileBusyAndSumsMovement() throws Exception {
-        UiDocument d = UiDocument.parse("<screen/>", new FixedMetrics());
-        CountDownLatch inside = new CountDownLatch(1), release = new CountDownLatch(1);
-        List<String> seen = new ArrayList<>();
-        ScriptRuntime rt = new ScriptRuntime() {
-            @Override public void load(String n, String s) { }
-
-            @Override public String call(String m) throws ScriptException {
-                synchronized (seen) { seen.add(m); }
-                inside.countDown();
-                try {
-                    release.await(5, TimeUnit.SECONDS);
-                } catch (InterruptedException e) {
-                    throw new ScriptException("interrupted");
+        UiDocument d = doc();
+        CountDownLatch block = new CountDownLatch(1);
+        List<Object> seen = new ArrayList<>();
+        Fake rt = new Fake() {
+            @Override public Object invoke(String entry, Object... args) {
+                if (args.length > 0 && "block".equals(args[0])) {
+                    try {
+                        block.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                        // 끝
+                    }
+                } else if (entry.equals("mcvCall")) {
+                    synchronized (seen) { seen.add(((Map<?, ?>) args[1]).get("movementX")); }
                 }
-                return "[]";
+                return -1.0;
             }
-
-            @Override public void close() { }
         };
         ScriptHost host = new ScriptHost(d, rt, CommandPolicy.denyAll(), null);
         host.setThreading(scriptThread, mainQueue::add);
-        host.callLatest("onPointerMove", java.util.Map.of("clientX", 1, "movementX", 1.0), "movementX");
-        assertTrue(inside.await(5, TimeUnit.SECONDS));
-        for (int x = 2; x <= 6; x++) host.callLatest("onPointerMove", java.util.Map.of("clientX", x, "movementX", 1.0), "movementX");   // 처리 중에 다섯 번 더
-        host.callFunction("onPointerUp", java.util.Map.of("clientX", 6));                 // 합치지 않는 이벤트는 순서대로 다 간다
-        release.countDown();
+        host.callFunction("block", Map.of());
+        for (int i = 1; i <= 5; i++) host.callLatest("onPointerMove", Map.of("movementX", (double) i), "movementX");
+        block.countDown();
         awaitScript();
         synchronized (seen) {
-            assertEquals(3, seen.size(), "이동 2번(처음 + 합쳐진 마지막) + 뗌 1번: " + seen);
-            assertTrue(seen.get(0).contains("\"clientX\":1"), seen.toString());
-            assertTrue(seen.get(1).contains("\"clientX\":6") && seen.get(1).contains("\"movementX\":5"), "가장 최근 위치와 이동량의 합: " + seen.get(1));
-            assertTrue(seen.get(2).contains("onPointerUp"), seen.toString());
+            assertEquals(List.of(15.0), seen, "밀린 이동은 하나로 합쳐지고 이동량은 더해진다");
         }
     }
 
     @Test
+    void timersWakeTheScriptThreadAtTheRequestedDelay() throws Exception {
+        UiDocument d = doc();
+        CountDownLatch woke = new CountDownLatch(1);
+        Fake rt = new Fake() {
+            @Override public Object invoke(String entry, Object... args) {
+                if (entry.equals("timers")) {
+                    woke.countDown();
+                    return -1.0;
+                }
+                return 30.0;                                              // 30ms 뒤 타이머
+            }
+        };
+        ScriptHost host = new ScriptHost(d, rt, CommandPolicy.denyAll(), null);
+        host.setThreading(scriptThread, mainQueue::add);
+        host.init();
+        assertTrue(woke.await(5, TimeUnit.SECONDS), "타이머 진입점이 불렸다");
+    }
+
+    @Test
+    void timerWakeUpsKeepChainingFromInsideTheTimerEntry() throws Exception {
+        UiDocument d = doc();
+        CountDownLatch five = new CountDownLatch(5);
+        Fake rt = new Fake() {
+            @Override public Object invoke(String entry, Object... args) {
+                if (entry.equals("timers")) five.countDown();
+                return 10.0;                                              // setInterval(…, 10) 처럼 늘 다음 타이머가 있다
+            }
+        };
+        ScriptHost host = new ScriptHost(d, rt, CommandPolicy.denyAll(), null);
+        host.setThreading(scriptThread, mainQueue::add);
+        host.init();
+        assertTrue(five.await(5, TimeUnit.SECONDS), "타이머 진입점 안에서 다음 깨우기가 다시 걸린다");
+        host.close();
+    }
+
+    @Test
     void closeStopsFurtherCallsWithoutBlocking() throws Exception {
-        UiDocument d = UiDocument.parse("<screen/>", new FixedMetrics());
-        List<String> seen = new ArrayList<>();
-        ScriptRuntime rt = new ScriptRuntime() {
-            @Override public void load(String n, String s) { }
-
-            @Override public String call(String m) { synchronized (seen) { seen.add(m); } return "[]"; }
-
-            @Override public void close() { }
+        UiDocument d = doc();
+        List<String> calls = new ArrayList<>();
+        Fake rt = new Fake() {
+            @Override public Object invoke(String entry, Object... args) {
+                synchronized (calls) { calls.add(entry); }
+                return -1.0;
+            }
         };
         ScriptHost host = new ScriptHost(d, rt, CommandPolicy.denyAll(), null);
         host.setThreading(scriptThread, mainQueue::add);
         host.close();
-        host.tick(1);
         host.init();
+        host.tick(1);
         awaitScript();
-        synchronized (seen) { assertFalse(!seen.isEmpty(), "닫은 뒤에는 호출하지 않는다"); }
+        synchronized (calls) {
+            assertEquals(List.of(), calls);
+        }
+    }
+
+    @Test
+    void renderThreadPaintsWhileTheScriptWritesWithoutErrors() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><panel id=\"p\"/></screen>", new FixedMetrics());
+        d.layout(400, 300);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Fake rt = new Fake() {
+            @Override public Object invoke(String entry, Object... args) {
+                try {
+                    int p = dom.byId("p");
+                    for (int i = 0; i < 300; i++) {
+                        int c = dom.create("label");
+                        dom.setText(c, "x" + i);
+                        dom.insertBefore(p, c, 0);
+                        dom.rect(c);
+                        if (i % 3 == 0) dom.remove(c);
+                    }
+                } catch (Throwable t) {
+                    failure.set(t);
+                }
+                return -1.0;
+            }
+        };
+        ScriptHost host = new ScriptHost(d, rt, CommandPolicy.denyAll(), null);
+        host.setThreading(scriptThread, mainQueue::add);
+        for (int round = 0; round < 5; round++) host.init();
+        dev.magyul.betteruiux.api.UiGfx gfx = (dev.magyul.betteruiux.api.UiGfx) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {dev.magyul.betteruiux.api.UiGfx.class}, (px, m, a) -> {
+                    if (m.isDefault()) return java.lang.reflect.InvocationHandler.invokeDefault(px, m, a);
+                    Class<?> r = m.getReturnType();
+                    if (r == boolean.class) return false;
+                    if (r == int.class) return 0;
+                    if (r == long.class) return 0L;
+                    if (r == float.class) return 0f;
+                    if (r == double.class) return 0.0;
+                    return null;
+                });
+        var finished = scriptThread.submit(() -> { });                // 위의 init 다섯 개가 끝나면 끝난다(단일 스레드, 순서대로)
+        long end = System.currentTimeMillis() + 20_000;
+        while (!finished.isDone() && System.currentTimeMillis() < end) {
+            drainMain();                                              // 스크립트가 맡긴 강제 레이아웃을 렌더 스레드로서 처리한다
+            d.paint(gfx, 5, 5);
+            d.mouseScrolled(5, 5, 1);
+        }
+        awaitScript();
+        drainMain();
+        d.paint(gfx, 5, 5);
+        assertEquals(null, failure.get());
+        assertEquals(1000, d.query("#p").children().size(), "300 x 5 중 1/3 은 지웠다");
     }
 }

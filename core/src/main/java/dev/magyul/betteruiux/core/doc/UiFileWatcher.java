@@ -102,7 +102,9 @@ public final class UiFileWatcher implements AutoCloseable {
     private static boolean relevant(Object ctx) {
         if (!(ctx instanceof Path p)) return true;
         String n = p.getFileName().toString().toLowerCase();
-        return n.endsWith(".uiml") || n.endsWith(".uicss") || n.endsWith(".uijs");
+        if (dev.magyul.betteruiux.core.script.StorageRegistry.isStorageFile(n)) return false;   // 스크립트 저장소(storage.uidat)는 팩 파일이 아니다
+        return n.endsWith(".uiml") || n.endsWith(".uicss") || n.endsWith(".uijs") || n.endsWith(".json")   // json: manifest, lang/<언어>.json
+                || n.endsWith(".js") || n.endsWith(".cjs");                                               // require() 모듈
     }
 
     /**

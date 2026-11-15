@@ -13,7 +13,7 @@
 | `radio` | `text` `checked` `group` `enabled` `onChange` | 같은 `group` 안에서 하나만 켜진다 |
 | `slider` | `min` `max` `step` `value` `text` `enabled` `onChange` | 끌어서 조절. 포커스 시 ←/→(Shift ×10), Home/End, 휠 |
 | `textfield` | `value` `placeholder` `maxlength` `enabled` `onChange` `onSubmit` | 한 줄 입력. 채팅창과 같은 선택/복사/붙여넣기, IME 조합 지원. `onSubmit` 은 Enter |
-| `select` | `options`(쉼표로 구분) `value` `placeholder` `enabled` `onChange` | 드롭다운. ↑/↓ 로 바로 변경 |
+| `select` | `options`(쉼표로 구분) `values` `value` `placeholder` `enabled` `onChange` | 드롭다운. ↑/↓ 로 바로 변경. `values` 를 주면 `options` 는 보여 줄 문구이고 값은 `values` 의 것이다(문구를 `{t:키}` 로 번역해도 값이 그대로, [i18n.md](i18n.md)) |
 | `progress` | `value` `min` `max` `text` | 진행 막대. `value="{health}"` 처럼 바인딩 가능 |
 
 공통: Tab / Shift+Tab 으로 포커스 이동(버튼도 Tab 으로 고르고 Enter/Space 로 누름), Esc 로 포커스 해제. 색은 스타일로 바꾼다

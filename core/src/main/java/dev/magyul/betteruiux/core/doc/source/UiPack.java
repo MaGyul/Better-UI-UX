@@ -61,6 +61,22 @@ public final class UiPack {
 
     public PackSource source() { return source; }
 
+    /**
+     * manifest 의 표시용 글자({@code name}, {@code description})에 든 {@code {t:키}} 를 지금 언어로 바꾼다:
+     * 이 팩의 {@code lang/<언어>.json} → (없으면 en_us) → 모드의 문구.
+     */
+    public String localized(String text) {
+        if (text == null || !text.contains(dev.magyul.betteruiux.core.i18n.I18n.TOKEN_OPEN)) return text;
+        String locale = dev.magyul.betteruiux.core.i18n.I18n.locale();
+        java.util.Map<String, String> now = source.lang(locale);
+        java.util.Map<String, String> fallback = locale.equals(dev.magyul.betteruiux.core.i18n.I18n.FALLBACK) ? now : source.lang(dev.magyul.betteruiux.core.i18n.I18n.FALLBACK);
+        return dev.magyul.betteruiux.core.i18n.I18n.expandTokens(text, key -> {
+            String v = now.get(key);
+            if (v == null) v = fallback.get(key);
+            return v != null ? v : dev.magyul.betteruiux.core.i18n.I18n.lookup(key);
+        });
+    }
+
     long stamp() { return stamp; }
 
     void close() {

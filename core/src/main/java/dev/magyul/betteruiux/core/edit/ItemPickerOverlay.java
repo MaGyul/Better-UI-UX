@@ -8,6 +8,7 @@ import static dev.magyul.betteruiux.core.edit.EditorColors.C_TEXT;
 import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.api.UiGfx;
 import dev.magyul.betteruiux.core.edit.Geometry.Rect;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -88,8 +89,9 @@ final class ItemPickerOverlay {
         scrollRow = Math.max(0, Math.min(scrollRow, Math.max(0, totalRows - rows)));
         String q = filter.toString();
         g.fillRect(x + 4, y + 4, w - 8, 11, C_FIELD);
-        g.drawText(q.isEmpty() ? "검색... (글자를 입력)" : q + "_", x + 7, y + 6, q.isEmpty() ? C_DIM : C_TEXT, false);
-        g.drawText(items.size() + "개", x + w - 6 - tm.width(items.size() + "개"), y + 6, C_DIM, false);
+        g.drawText(q.isEmpty() ? I18n.tr("better_uiux.editor.picker.search_hint") : q + "_", x + 7, y + 6, q.isEmpty() ? C_DIM : C_TEXT, false);
+        String count = I18n.tr("better_uiux.editor.picker.count", items.size());
+        g.drawText(count, x + w - 6 - tm.width(count), y + 6, C_DIM, false);
         int gx = x + 5, gy = y + 20;
         String hoverId = null;
         g.pushClip(gx, gy, cols * cell, rows * cellH);
@@ -109,10 +111,11 @@ final class ItemPickerOverlay {
         }
         g.popClip();
         if (textMode && ids.isEmpty()) {                                                     // 파일이 하나도 없을 때 이유를 알려 준다
-            String[] hint = {"파일이 없어요.", "config/better-uiux/", "images 폴더에 png·gif·mp4", "파일을 넣어 주세요."};
+            String[] hint = new String[4];                                                  // 좁은 상자에 맞춰 네 줄로 나눈 안내
+            for (int i = 0; i < hint.length; i++) hint[i] = I18n.tr("better_uiux.editor.picker.no_files.line" + (i + 1));
             for (int i = 0; i < hint.length; i++) g.drawText(hint[i], gx + 4, gy + 4 + i * (tm.lineHeight() + 2), C_DIM, false);
         } else if (items.isEmpty()) {
-            g.drawText("검색 결과가 없어요.", gx + 4, gy + 4, C_DIM, false);
+            g.drawText(I18n.tr("better_uiux.editor.picker.no_results"), gx + 4, gy + 4, C_DIM, false);
         }
         if (totalRows > rows) {                                                              // 스크롤 막대
             int trackH = rows * cellH, thumbH = Math.max(8, trackH * rows / totalRows);

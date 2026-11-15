@@ -52,7 +52,7 @@ class SyncIntegrationTest {
         public void onState(Map<String, Object> v) { state = v; }
         public void onDisabled(String r) { disabled++; disabledReason = r; }
         final List<String> publishResults = new ArrayList<>();
-        public void onPublishResult(int stage, boolean ok, String message) { publishResults.add(stage + ":" + ok); }
+        public void onPublishResult(int stage, boolean ok, dev.magyul.betteruiux.core.i18n.Msg message) { publishResults.add(stage + ":" + ok); }
     }
 
     /** 한 연결: 양쪽 메시지를 인코딩→디코딩해서 큐로 전달한다. */

@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.core.doc.AtomicFiles;
 import dev.magyul.betteruiux.core.doc.UiDocument;
@@ -68,20 +69,22 @@ final class EditorBackend {
                     if (!blank) UiApi.fireOpened(id, d);   // 모드의 바인딩/이벤트 설정도 편집 화면에 똑같이 적용한다
                     return d;
                 } catch (IOException e) {
-                    throw new UiParseException("읽기 실패: " + e.getMessage(), -1);
+                    throw new UiParseException(I18n.tr("better_uiux.ui.read_failed", e.getMessage()), -1);
                 }
             }
 
             @Override public void save(String xml) throws IOException {
-                if (blank) throw new IOException("저장할 화면이 없습니다");
+                if (blank) throw new IOException(I18n.tr("better_uiux.host.editor.nothing_to_save"));
                 loc.source().write(loc.path(), xml);              // 읽기 전용 팩(zip/jar)이면 여기서 거절된다
                 NewDocs.remove(loc);                              // 새 화면은 처음 저장할 때 비로소 파일이 된다
             }
 
             @Override public String title() {
-                if (blank) return "(열린 화면 없음)";
+                if (blank) return I18n.tr("better_uiux.host.editor.title.blank");
                 boolean unsavedNew = NewDocs.has(loc) && !loc.onDisk();
-                return id + ".uiml" + (unsavedNew ? " (새 파일 - 저장 전)" : "") + (loc.source().writable() ? "" : " (읽기 전용)");
+                boolean readOnly = !loc.source().writable();
+                return I18n.tr(unsavedNew ? (readOnly ? "better_uiux.host.editor.title.unsaved_readonly" : "better_uiux.host.editor.title.unsaved")
+                        : readOnly ? "better_uiux.host.editor.title.readonly" : "better_uiux.host.editor.title.file", id);
             }
 
             /** 팩 화면은 폴더 팩(uiuxpacks/<폴더>)만 발행할 수 있다: 팩 전체가 서버의 server-ui/<팩>/ 으로 올라간다. */
@@ -144,7 +147,7 @@ final class EditorBackend {
 
             @Override public void writeFile(String name, String text) throws IOException {
                 UiLocation target = loc.resolve(name);
-                if (target == null) throw new IOException("올바르지 않은 파일 이름: " + name);
+                if (target == null) throw new IOException(I18n.tr("better_uiux.host.editor.bad_file_name", name));
                 target.source().write(target.path(), text);
             }
 
@@ -153,16 +156,16 @@ final class EditorBackend {
                         <screen use="blur,dim">
                           <panel anchor="center" width="200" height="100" padding="8" background="#181A24E0">
                             <column gap="6" width="fill" height="fill">
-                              <label text="제목" />
-                              <button text="닫기" onClick="close" />
+                              <label text="%s" />
+                              <button text="%s" onClick="close" />
                             </column>
                           </panel>
                         </screen>
-                        """ : """
+                        """.formatted(xmlAttr(I18n.tr("better_uiux.host.editor.template.title")), xmlAttr(I18n.tr("better_uiux.host.editor.template.close"))) : """
                         <screen>
                         </screen>
                         """;
-                if (!loc.source().writable()) throw new IOException("읽기 전용 팩에는 새 화면을 만들 수 없습니다");
+                if (!loc.source().writable()) throw new IOException(I18n.tr("better_uiux.host.editor.readonly_pack"));
                 for (int n = 1; n < 1000; n++) {
                     UiLocation fresh = new UiLocation(loc.source(), "new_" + n + ".uiml");   // 같은 폴더/팩의 루트에 만든다
                     if (fresh.onDisk()) continue;
@@ -171,7 +174,7 @@ final class EditorBackend {
                     java.nio.file.Files.deleteIfExists(EditorBackend.autosaveFile(baseDir, nid));   // 지난번 새 화면의 임시 저장본이 복구 대화상자로 뜨지 않게
                     return nid;
                 }
-                throw new IOException("new_1..new_999 가 모두 사용 중입니다");
+                throw new IOException(I18n.tr("better_uiux.host.editor.no_free_name"));
             }
 
             /** 채팅창과 같은 시스템 클립보드(Ctrl+C/X/V). */
@@ -261,5 +264,10 @@ final class EditorBackend {
             }
         };
         return new EditorController(host, metrics, text, width, height);
+    }
+
+    /** 번역한 문구를 XML 속성 값에 넣을 수 있게 바꾼다. */
+    private static String xmlAttr(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;");
     }
 }

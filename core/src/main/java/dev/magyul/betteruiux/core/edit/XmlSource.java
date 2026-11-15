@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.edit;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -93,7 +94,7 @@ public final class XmlSource {
     public List<Element> all() { return all; }
 
     public Element element(int index) {
-        if (index < 0 || index >= all.size()) throw new IllegalArgumentException("요소 번호 범위 밖: " + index);
+        if (index < 0 || index >= all.size()) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.index_out_of_range", index));
         return all.get(index);
     }
 
@@ -124,10 +125,10 @@ public final class XmlSource {
                 i = after(t, ">", i + 2);
             } else if (t.startsWith("</", i)) {
                 int close = t.indexOf('>', i);
-                if (close < 0) throw new IllegalArgumentException("닫는 태그가 끝나지 않음");
+                if (close < 0) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.close_tag_unterminated"));
                 String name = t.substring(i + 2, close).trim();
                 Element top = stack.peek();
-                if (top == null || !top.tag.equals(name)) throw new IllegalArgumentException("태그가 맞지 않음: </" + name + ">");
+                if (top == null || !top.tag.equals(name)) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.tag_mismatch", name));
                 top.endTagStart = i;
                 top.end = close + 1;
                 stack.pop();
@@ -142,14 +143,14 @@ public final class XmlSource {
                 i = el.startTagEnd;
             }
         }
-        if (root == null) throw new IllegalArgumentException("루트 요소가 없음");
-        if (!stack.isEmpty()) throw new IllegalArgumentException("닫히지 않은 태그: <" + stack.peek().tag + ">");
+        if (root == null) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.no_root"));
+        if (!stack.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.unclosed_tag", stack.peek().tag));
         return new XmlSource(t, root);
     }
 
     private static int after(String t, String token, int from) {
         int e = t.indexOf(token, from);
-        if (e < 0) throw new IllegalArgumentException("닫히지 않은 구문: " + token);
+        if (e < 0) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.unclosed_construct", token));
         return e + token.length();
     }
 
@@ -183,18 +184,18 @@ public final class XmlSource {
                     && !(t.charAt(j) == '/' && j + 1 < n && t.charAt(j + 1) == '>')) j++;
             String name = t.substring(nameStart, j);
             while (j < n && Character.isWhitespace(t.charAt(j))) j++;
-            if (j >= n || t.charAt(j) != '=') throw new IllegalArgumentException("속성에 '=' 가 없음: " + name);
+            if (j >= n || t.charAt(j) != '=') throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.attr_no_equals", name));
             j++;
             while (j < n && Character.isWhitespace(t.charAt(j))) j++;
-            if (j >= n || (t.charAt(j) != '"' && t.charAt(j) != '\'')) throw new IllegalArgumentException("속성 값에 따옴표가 없음: " + name);
+            if (j >= n || (t.charAt(j) != '"' && t.charAt(j) != '\'')) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.attr_no_quote", name));
             char quote = t.charAt(j);
             int valueEnd = t.indexOf(quote, j + 1);
-            if (valueEnd < 0) throw new IllegalArgumentException("속성 값이 닫히지 않음: " + name);
+            if (valueEnd < 0) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.attr_unterminated", name));
             el.attrs.add(new Attr(name, wsStart, valueEnd + 1, j + 1, valueEnd, quote));
             j = valueEnd + 1;
             wsStart = j;
         }
-        throw new IllegalArgumentException("시작 태그가 닫히지 않음: <" + el.tag + ">");
+        throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.start_tag_unclosed", el.tag));
     }
 
     // ---- 이스케이프 ----

@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.core.doc.source;
 
 import dev.magyul.betteruiux.core.doc.AtomicFiles;
 import dev.magyul.betteruiux.core.doc.UiSources;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,14 @@ public final class LegacyDirSource implements UiSource {
     @Override public String key() { return userDir == null ? "builtin" : "dir:" + userDir.toAbsolutePath().normalize(); }
 
     @Override public Optional<String> readText(String path) throws IOException { return UiSources.loadFile(userDir, path); }
+
+    /** 평면 폴더는 하위 폴더를 읽지 않지만 언어 파일만은 {@code <ui 폴더>/lang/<언어>.json} 에 둔다. */
+    @Override public Optional<String> readLang(String locale) throws IOException {
+        if (userDir == null) return Optional.empty();
+        java.nio.file.Path f = userDir.resolve("lang").resolve(locale + ".json");
+        if (!java.nio.file.Files.isRegularFile(f) || java.nio.file.Files.size(f) > 1_000_000) return Optional.empty();
+        return Optional.of(java.nio.file.Files.readString(f, java.nio.charset.StandardCharsets.UTF_8));
+    }
 
     @Override public UiLocation resolve(String fromPath, String ref) {
         return UiSources.validName(ref) ? new UiLocation(this, ref) : null;
@@ -58,7 +67,7 @@ public final class LegacyDirSource implements UiSource {
     @Override public boolean writable() { return userDir != null; }
 
     @Override public void write(String path, String text) throws IOException {
-        if (userDir == null || !UiSources.validName(path)) throw new IOException("올바르지 않은 파일 이름: " + path);
+        if (userDir == null || !UiSources.validName(path)) throw new IOException(I18n.tr("better_uiux.pack.invalid_file_name", path));
         AtomicFiles.write(userDir.resolve(path), text);
     }
 

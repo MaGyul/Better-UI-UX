@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.api.UiGfx;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.doc.UiWidget;
@@ -125,8 +126,7 @@ final class McViewerWidget implements UiWidget {
     private void warnIfUnbound() {
         McvHost host = host();
         if (host == null || !host.hasBindings()) return;
-        String msg = anonymous() ? "id 없는 <mc-viewer> 에는 월드를 연결할 수 없습니다(id 를 주고 world.attach('#id'))"
-                : "<mc-viewer id=\"" + key() + "\"> 에 연결된 월드가 없습니다(스크립트에서 world.attach('#" + key() + "'))";
+        String msg = anonymous() ? I18n.tr("better_uiux.mcv.widget.no_id") : I18n.tr("better_uiux.mcv.widget.no_world", key());
         if (msg.equals(warned)) return;
         warned = msg;
         el.document().warn(msg);

@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.style;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -92,7 +93,7 @@ public final class MediaQuery {
 
     private static Alt parseAlt(String one, String whole) {
         List<String> t = CssMath.tokens(one.trim());
-        if (t.isEmpty()) throw new IllegalArgumentException("빈 미디어 쿼리: " + whole);
+        if (t.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.media.empty", whole));
         int i = 0;
         boolean negate = false;
         String first = t.get(0).toLowerCase(Locale.ROOT);
@@ -114,10 +115,10 @@ public final class MediaQuery {
             } else if (i == (negate || first.equals("only") ? 1 : 0)) {
                 typeOk = low.equals("all") || low.equals("screen");
             } else {
-                throw new IllegalArgumentException("잘못된 미디어 쿼리: " + whole);
+                throw new IllegalArgumentException(I18n.tr("better_uiux.style.media.invalid", whole));
             }
         }
-        if (expectCond) throw new IllegalArgumentException("'and' 뒤에 조건이 없습니다: " + whole);
+        if (expectCond) throw new IllegalArgumentException(I18n.tr("better_uiux.style.media.and_without_condition", whole));
         return new Alt(negate, typeOk, features, known);
     }
 

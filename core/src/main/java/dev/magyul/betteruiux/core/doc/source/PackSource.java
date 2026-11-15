@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.core.doc.source;
 
 import dev.magyul.betteruiux.core.doc.AtomicFiles;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -78,13 +79,14 @@ public final class PackSource implements UiSource {
 
     /** @return 파일이 없으면 null @throws IOException {@code maxBytes} 보다 크거나 읽지 못할 때 */
     public byte[] read(String path, long maxBytes) throws IOException {
+        if (dev.magyul.betteruiux.core.script.StorageRegistry.isStorageFile(path)) return null;   // 저장소 파일은 팩의 자원으로 읽을 수 없다
         try {
             Path f = target(path);
             if (f == null || !Files.isRegularFile(f)) return null;
-            if (Files.size(f) > maxBytes) throw new IOException("파일이 너무 큽니다: " + path);
+            if (Files.size(f) > maxBytes) throw new IOException(I18n.tr("better_uiux.pack.file_too_large", path));
             return Files.readAllBytes(f);
         } catch (RuntimeException e) {                       // 다시 스캔하면서 닫힌 zip 등
-            throw new IOException("팩을 읽을 수 없습니다: " + e, e);
+            throw new IOException(I18n.tr("better_uiux.pack.unreadable", e), e);
         }
     }
 
@@ -150,6 +152,7 @@ public final class PackSource implements UiSource {
                 if (!Files.isRegularFile(p)) continue;
                 String rel = root.relativize(p).toString().replace('\\', '/');
                 if (normalize("", rel) == null || !nameFilter.test(rel.toLowerCase())) continue;
+                if (dev.magyul.betteruiux.core.script.StorageRegistry.isStorageFile(rel)) continue;   // 스크립트 저장소는 업로드/배포/목록에서 뺀다
                 out.add(rel);
                 if (out.size() >= MAX_LISTED) break;
             }
@@ -163,9 +166,9 @@ public final class PackSource implements UiSource {
     @Override public boolean writable() { return pack.writable(); }
 
     @Override public void write(String path, String text) throws IOException {
-        if (!pack.writable()) throw new IOException("읽기 전용 팩입니다: " + pack.id());
+        if (!pack.writable()) throw new IOException(I18n.tr("better_uiux.pack.read_only", pack.id()));
         String n = normalize("", path);
-        if (n == null) throw new IOException("올바르지 않은 파일 경로: " + path);
+        if (n == null) throw new IOException(I18n.tr("better_uiux.pack.invalid_file_path", path));
         AtomicFiles.write(pack.root().resolve(n), text);
     }
 

@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.style;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.anim.Keyframes;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.layout.StyleMap;
@@ -300,27 +301,27 @@ public final class StyleResolver {
         Hit best = hits.isEmpty() ? null : hits.get(hits.size() - 1);
         String origin;
         if (inlineHit != null && (inlineImportant || best == null || !best.decl().important())) {
-            origin = "인라인 style=\"" + inlineHit + "\"";
+            origin = I18n.tr("better_uiux.style.origin.inline", inlineHit);
         } else if (best != null) {
-            origin = "스타일 규칙 " + best.entry().selector() + " { " + best.decl().prop() + ": " + best.decl().value()
-                    + (best.decl().important() ? " !important" : "") + " }";
+            origin = I18n.tr("better_uiux.style.origin.rule", best.entry().selector(),
+                    best.decl().prop() + ": " + best.decl().value() + (best.decl().important() ? " !important" : ""));
         } else if (box.node.attributes().containsKey(key)) {
-            origin = "XML 속성 " + key + "=\"" + box.node.attr(key) + "\"";
+            origin = I18n.tr("better_uiux.style.origin.attribute", key, box.node.attr(key));
         } else {
             StyleMap defaults = new StyleMap();
             applyTagDefaults(box, defaults);
             if (defaults.has(key)) {
-                origin = "<" + box.tag() + "> 기본값";
+                origin = I18n.tr("better_uiux.style.origin.tag_default", box.tag());
             } else if (value != null && (INHERITED.contains(key) || key.startsWith("--")) && box.parent != null
                     && box.parent.style.has(key)) {
-                origin = "부모에서 상속 (<" + box.parent.tag() + ">)";
+                origin = I18n.tr("better_uiux.style.origin.inherited", box.parent.tag());
             } else {
-                origin = value == null ? "지정 없음 (기본 동작)" : "계산된 값";
+                origin = value == null ? I18n.tr("better_uiux.style.origin.unset") : I18n.tr("better_uiux.style.origin.computed");
             }
         }
         for (LayoutBox.DynRule r : box.dynRules) {
             if (r.normal().has(key) || r.important().has(key)) {
-                origin += "  · " + r.selector() + " 상태일 때 달라짐";
+                origin = I18n.tr("better_uiux.style.origin.with_state", origin, r.selector());
                 break;
             }
         }

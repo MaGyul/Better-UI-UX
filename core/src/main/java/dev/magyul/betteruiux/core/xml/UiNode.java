@@ -1,37 +1,94 @@
 package dev.magyul.betteruiux.core.xml;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * XML 요소 하나를 나타내는 UI 트리(DOM) 노드. 마인크래프트 클래스에 의존하지 않는다.
- * 구조를 바꿀 때는 {@link #append}, {@link #insert}, {@link #detach} 를 쓴다(부모 포인터를 함께 갱신한다).
+ * UI 트리(DOM) 노드 하나: XML 요소 또는 텍스트 노드({@link #TEXT}). 마인크래프트 클래스에 의존하지 않는다.
+ * <p>
+ * 자식은 두 가지로 볼 수 있다: {@link #childNodes()} 는 텍스트 노드까지 모두(문서 순서), {@link #children()} 는 요소만이다.
+ * 레이아웃, 선택자, 위젯은 요소만 보고, 요소의 글자({@link #text()})는 자식 텍스트 노드들을 이어 붙인 것이다.
+ * 구조를 바꿀 때는 {@link #append}, {@link #insert}, {@link #insertBefore}, {@link #detach} 를 쓴다(부모 포인터와 두 목록을 함께 갱신한다).
  */
 public final class UiNode {
+    /** 텍스트 노드의 tag. */
+    public static final String TEXT = "#text";
+    private static final java.util.concurrent.atomic.AtomicInteger NEXT_UID = new java.util.concurrent.atomic.AtomicInteger();
+    private final int uid = NEXT_UID.incrementAndGet();
     private final String tag;
     private final Map<String, String> attributes = new LinkedHashMap<>();
-    private final List<UiNode> children = new ArrayList<>();
+    private final List<UiNode> children = new ArrayList<>();          // 요소만
+    private final List<UiNode> nodes = new ArrayList<>();             // 텍스트 노드까지 모두
     private UiNode parent;
-    private String text = "";
+    private String text = "";                                          // 텍스트 노드의 글자
     private Object userData;
     private int sourceIndex = -1;
 
     public UiNode(String tag) { this.tag = tag; }
 
+    /** 새 텍스트 노드. */
+    public static UiNode textNode(String data) {
+        UiNode n = new UiNode(TEXT);
+        n.text = data == null ? "" : data;
+        return n;
+    }
+
     public String tag() { return tag; }
+
+    public boolean isText() { return TEXT.equals(tag); }
+
+    /** 프로세스 안에서 유일한 번호(1부터). 스크립트가 노드를 가리킬 때 쓴다. 복사본({@link #copy})은 새 번호를 받는다. */
+    public int uid() { return uid; }
 
     public Map<String, String> attributes() { return attributes; }
 
-    /** 자식 목록(읽기용으로 취급). 변경은 {@link #append}/{@link #insert}/{@link #detach} 로. */
+    /** 요소 자식 목록(읽기용으로 취급). 변경은 {@link #append}/{@link #insert}/{@link #detach} 로. */
     public List<UiNode> children() { return children; }
+
+    /** 텍스트 노드까지 포함한 모든 자식(읽기용으로 취급). */
+    public List<UiNode> childNodes() { return nodes; }
 
     public UiNode parent() { return parent; }
 
-    public String text() { return text; }
+    /** 텍스트 노드면 그 글자, 요소면 자식 텍스트 노드들의 글자를 이어 붙인 것(자손 요소의 글자는 들어가지 않는다). */
+    public String text() {
+        if (isText()) return text;
+        String only = null;
+        StringBuilder sb = null;
+        for (UiNode c : nodes) {
+            if (!c.isText()) continue;
+            if (only == null && sb == null) only = c.text;
+            else {
+                if (sb == null) sb = new StringBuilder(only);
+                sb.append(c.text);
+            }
+        }
+        return sb != null ? sb.toString() : only != null ? only : "";
+    }
 
-    public void setText(String text) { this.text = text; }
+    /**
+     * 텍스트 노드면 글자를 바꾼다. 요소면 자식 텍스트 노드를 모두 지우고 글자 하나(비어 있으면 없음)를 맨 앞에 둔다(요소 자식은 그대로).
+     */
+    public void setText(String text) {
+        String t = text == null ? "" : text;
+        if (isText()) {
+            this.text = t;
+            return;
+        }
+        for (UiNode c : new ArrayList<>(nodes)) if (c.isText()) c.detach();
+        if (!t.isEmpty()) insertBefore(textNode(t), nodes.isEmpty() ? null : nodes.get(0));
+    }
+
+    /** 끝에 글자를 덧붙인다(마지막 자식이 텍스트 노드면 거기에 잇는다). 파서가 쓴다. */
+    public void appendText(String t) {
+        if (t == null || t.isEmpty()) return;
+        UiNode last = nodes.isEmpty() ? null : nodes.get(nodes.size() - 1);
+        if (last != null && last.isText()) last.text = last.text + t;
+        else insertBefore(textNode(t), null);
+    }
 
     public String attr(String name) { return attributes.get(name); }
 
@@ -48,21 +105,51 @@ public final class UiNode {
 
     public void setSourceIndex(int i) { this.sourceIndex = i; }
 
-    public void append(UiNode child) { insert(children.size(), child); }
+    public void append(UiNode child) { insertBefore(child, null); }
 
+    /** {@code index} 번째 요소 자식 앞에 넣는다(요소 번호 기준. 텍스트 노드면 그 요소 바로 앞에 들어간다). */
     public void insert(int index, UiNode child) {
-        if (child.isAncestorOf(this)) throw new IllegalArgumentException("순환 구조는 만들 수 없습니다");
+        check(child);
         child.detach();
+        int at = Math.max(0, Math.min(index, children.size()));
+        insertBefore(child, at < children.size() ? children.get(at) : null);
+    }
+
+    /** {@code ref}(이 노드의 자식, 텍스트 노드여도 된다) 앞에 넣는다. ref 가 null 이면 맨 뒤. */
+    public void insertBefore(UiNode child, UiNode ref) {
+        check(child);
+        if (child == ref) return;
+        if (ref != null && ref.parent != this) throw new IllegalArgumentException("ref is not a child");
+        child.detach();
+        int pos = ref == null ? nodes.size() : nodes.indexOf(ref);
+        nodes.add(pos, child);
         child.parent = this;
-        children.add(Math.max(0, Math.min(index, children.size())), child);
+        if (!child.isText()) {
+            int ei = 0;                                                // 앞에 있는 요소 수 = 요소 목록에서의 자리
+            for (int i = 0; i < pos; i++) if (!nodes.get(i).isText()) ei++;
+            children.add(ei, child);
+        }
+    }
+
+    private void check(UiNode child) {
+        if (isText()) throw new IllegalArgumentException(I18n.tr("better_uiux.xml.text_children"));
+        if (child.isAncestorOf(this)) throw new IllegalArgumentException(I18n.tr("better_uiux.xml.cycle"));
     }
 
     /** 부모에서 떼어낸다. */
     public void detach() {
         if (parent != null) {
-            parent.children.remove(this);
+            parent.nodes.remove(this);
+            if (!isText()) parent.children.remove(this);
             parent = null;
         }
+    }
+
+    /** 다음(+1)/이전(-1) 형제 노드(텍스트 노드 포함). 없으면 null. */
+    public UiNode siblingNode(int offset) {
+        if (parent == null) return null;
+        int i = parent.nodes.indexOf(this) + offset;
+        return i < 0 || i >= parent.nodes.size() ? null : parent.nodes.get(i);
     }
 
     /** this 가 other 의 조상이거나 other 자신인지. */
@@ -73,10 +160,10 @@ public final class UiNode {
 
     /** 속성/텍스트/자식을 깊게 복사한다(부모와 userData 는 복사하지 않는다). */
     public UiNode copy() {
+        if (isText()) return textNode(text);
         UiNode c = new UiNode(tag);
         c.attributes.putAll(attributes);
-        c.text = text;
-        for (UiNode child : children) c.append(child.copy());
+        for (UiNode child : nodes) c.append(child.copy());
         return c;
     }
 }

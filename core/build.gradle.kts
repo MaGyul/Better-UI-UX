@@ -21,4 +21,6 @@ tasks.test {
     useJUnitPlatform()
     // 골든(스냅샷) 파일을 다시 만들 때: ./gradlew :core:test -Pgolden.update=true
     systemProperty("golden.update", (project.findProperty("golden.update") ?: "false").toString())
+    // 문구를 단정하는 테스트와 골든은 한국어 기준이다. 다른 언어로 돌려 보려면: ./gradlew :core:test -Plang=en_us
+    systemProperty("betteruiux.lang", (project.findProperty("lang") ?: "ko_kr").toString())
 }

@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.mcv;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -82,7 +83,7 @@ public final class McvWorld {
 
     public McvWorld(int sizeX, int sizeY, int sizeZ) {
         if (sizeX < 1 || sizeY < 1 || sizeZ < 1 || sizeX > MAX_AXIS || sizeY > MAX_AXIS || sizeZ > MAX_AXIS) {
-            throw new IllegalArgumentException("월드 크기는 각 축 1~" + MAX_AXIS + " 이어야 합니다");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.world_size_out_of_range", MAX_AXIS));
         }
         this.sizeX = sizeX;
         this.sizeY = sizeY;
@@ -236,8 +237,7 @@ public final class McvWorld {
     /** 범위 밖이면 거부(IllegalArgumentException), 공기는 블록을 지운다. */
     public void setBlock(int x, int y, int z, McvBlock block) {
         if (!inBounds(x, y, z)) {
-            throw new IllegalArgumentException("좌표가 월드 밖입니다: " + x + "," + y + "," + z
-                    + " (크기 " + sizeX + "x" + sizeY + "x" + sizeZ + ")");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.out_of_world", x, y, z, sizeX, sizeY, sizeZ));
         }
         long k = key(x, y, z);
         boolean rail = McvMinecart.isRail(block);
@@ -250,7 +250,7 @@ public final class McvWorld {
         if (block.isAir()) {
             if (blocks.remove(k) == null) return;
         } else {
-            if (!blocks.containsKey(k) && blocks.size() >= MAX_BLOCKS) throw new IllegalArgumentException("블록이 너무 많습니다(" + MAX_BLOCKS + ")");
+            if (!blocks.containsKey(k) && blocks.size() >= MAX_BLOCKS) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.too_many_blocks", MAX_BLOCKS));
             McvBlock old = blocks.put(k, block);
             if (block.equals(old)) return;
         }
@@ -379,7 +379,7 @@ public final class McvWorld {
 
     /** 무작위 틱 속도(바닐라의 randomTickSpeed: 4096칸마다 틱당 몇 칸을 고르는지, 기본 3). 0 이면 성장·번짐이 멈춘다(떨어지는 블록은 그대로). */
     public void setRandomTickSpeed(int speed) {
-        if (speed < 0 || speed > MAX_RANDOM_TICK_SPEED) throw new IllegalArgumentException("무작위 틱 속도는 0~" + MAX_RANDOM_TICK_SPEED + " 이어야 합니다");
+        if (speed < 0 || speed > MAX_RANDOM_TICK_SPEED) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.random_tick_speed_out_of_range", MAX_RANDOM_TICK_SPEED));
         randomTickSpeed = speed;
     }
 
@@ -399,8 +399,8 @@ public final class McvWorld {
 
     /** (x,y,z) 에서 폭발을 일으킨다(세기 1~8, TNT 는 4). 레드스톤을 켜지 않아도 된다. */
     public void explode(int x, int y, int z, double power) {
-        if (!inBounds(x, y, z)) throw new IllegalArgumentException("좌표가 월드 밖입니다");
-        if (!(power >= 1 && power <= 8)) throw new IllegalArgumentException("폭발 세기는 1~8 이어야 합니다");
+        if (!inBounds(x, y, z)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.position_out_of_world"));
+        if (!(power >= 1 && power <= 8)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.explosion_power_out_of_range"));
         redstoneSim.explode(x, y, z, power);
     }
 
@@ -432,9 +432,9 @@ public final class McvWorld {
         int minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
         int minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
         int minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
-        if (!inBounds(minX, minY, minZ) || !inBounds(maxX, maxY, maxZ)) throw new IllegalArgumentException("채울 영역이 월드 밖입니다");
+        if (!inBounds(minX, minY, minZ) || !inBounds(maxX, maxY, maxZ)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.fill_out_of_world"));
         long volume = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
-        if (!block.isAir() && volume + blocks.size() > MAX_BLOCKS) throw new IllegalArgumentException("블록이 너무 많습니다(" + MAX_BLOCKS + ")");
+        if (!block.isAir() && volume + blocks.size() > MAX_BLOCKS) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.too_many_blocks", MAX_BLOCKS));
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) setBlock(x, y, z, block);
@@ -455,7 +455,7 @@ public final class McvWorld {
 
     /** 방위각(도, 0 = +z(남), 90 = −x(동쪽에서 뜨는 해는 −90))과 고도(도, 90 = 바로 위)로 태양 방향을 정한다. 마인크래프트의 yaw 와 같은 방향 규칙이다. */
     public void setSunAngle(double azimuthDeg, double elevationDeg) {
-        if (!Double.isFinite(azimuthDeg) || !Double.isFinite(elevationDeg)) throw new IllegalArgumentException("각도가 올바르지 않습니다");
+        if (!Double.isFinite(azimuthDeg) || !Double.isFinite(elevationDeg)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_angle"));
         double az = Math.toRadians(azimuthDeg), el = Math.toRadians(elevationDeg);
         setSun(-Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
     }
@@ -484,7 +484,7 @@ public final class McvWorld {
 
     static double[] direction(double x, double y, double z) {
         double len = Math.sqrt(x * x + y * y + z * z);
-        if (!Double.isFinite(len) || len < 1e-9) throw new IllegalArgumentException("방향은 0 이 아닌 유한한 벡터여야 합니다");
+        if (!Double.isFinite(len) || len < 1e-9) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_direction"));
         return new double[] {x / len, y / len, z / len};
     }
 
@@ -514,10 +514,10 @@ public final class McvWorld {
 
     /** {@code plains} 나 {@code minecraft:plains} 를 {@code minecraft:plains} 로. 올바르지 않으면 {@link IllegalArgumentException}. */
     public static String normalizeBiome(String raw) {
-        if (raw == null || raw.isBlank() || raw.length() > 128) throw new IllegalArgumentException("바이옴 id 가 없거나 너무 깁니다");
+        if (raw == null || raw.isBlank() || raw.length() > 128) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.biome_id_missing_or_too_long"));
         String id = raw.trim();
         if (!id.contains(":")) id = "minecraft:" + id;
-        if (!BIOME_ID.matcher(id).matches()) throw new IllegalArgumentException("바이옴 id 가 올바르지 않습니다: " + raw);
+        if (!BIOME_ID.matcher(id).matches()) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_biome_id", raw));
         return id;
     }
 
@@ -532,7 +532,7 @@ public final class McvWorld {
         String id = normalizeBiome(biome);
         BiomeBox box = new BiomeBox(Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2), Math.max(x1, x2), Math.max(y1, y2), Math.max(z1, z2), id);
         if (box.x1() < 0 || box.y1() < 0 || box.z1() < 0 || box.x2() >= sizeX || box.y2() >= sizeY || box.z2() >= sizeZ) {
-            throw new IllegalArgumentException("바이옴 영역이 월드 밖입니다");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.biome_out_of_world"));
         }
         List<BiomeBox> next = new ArrayList<>(biomeBoxes);
         if (next.size() >= MAX_BIOME_BOXES) next.remove(0);        // 가장 오래된 것부터 밀어낸다
@@ -559,9 +559,9 @@ public final class McvWorld {
      */
     public void blockEvent(int x, int y, int z, int id, int param) {
         if (!inBounds(x, y, z) || !blocks.containsKey(key(x, y, z))) {
-            throw new IllegalArgumentException("블록이 없는 곳에는 이벤트를 보낼 수 없습니다: " + x + "," + y + "," + z);
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.block_event_no_block", x, y, z));
         }
-        if (Math.abs((long) id) > 1_000_000 || Math.abs((long) param) > 1_000_000) throw new IllegalArgumentException("이벤트 값이 너무 큽니다");
+        if (Math.abs((long) id) > 1_000_000 || Math.abs((long) param) > 1_000_000) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.event_value_too_large"));
         List<BlockEvent> list = blockEvents.computeIfAbsent(key(x, y, z), k -> java.util.Collections.synchronizedList(new ArrayList<>()));
         synchronized (list) {
             list.add(new BlockEvent(eventSeq.incrementAndGet(), id, param));
@@ -587,7 +587,7 @@ public final class McvWorld {
      * ({@link #mergeEntityNbt} 와 같은 규칙). NBT 가 올바르지 않으면 엔티티를 만들지 않고 거부한다.
      */
     public McvEntity spawnEntity(double x, double y, double z, String type, String nbt) {
-        if (entities.size() >= MAX_ENTITIES) throw new IllegalArgumentException("엔티티가 너무 많습니다(" + MAX_ENTITIES + ")");
+        if (entities.size() >= MAX_ENTITIES) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.too_many_entities", MAX_ENTITIES));
         String t = McvEntity.normalizeType(type);
         String checked = nbt == null || nbt.isBlank() ? null : checkNbt(nbt);
         McvEntity e = new McvEntity(nextEntity.getAndIncrement(), t, x, y, z);
@@ -598,7 +598,7 @@ public final class McvWorld {
 
     public McvEntity entity(int id) {
         McvEntity e = entities.get(id);
-        if (e == null) throw new IllegalArgumentException("없는 엔티티입니다: " + id);
+        if (e == null) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.unknown_entity", id));
         return e;
     }
 
@@ -613,7 +613,7 @@ public final class McvWorld {
 
     /** 초당 {@code blocksPerSecond} 블록 속도로 걷게 한다(현재 틱 속도 기준으로 틱 수를 계산). */
     public void walkEntityTo(int id, double x, double y, double z, double blocksPerSecond) {
-        if (!(blocksPerSecond > 0)) throw new IllegalArgumentException("걷는 속도는 0 보다 커야 합니다");
+        if (!(blocksPerSecond > 0)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.walk_speed_not_positive"));
         McvEntity e = entity(id);
         double dist = Math.sqrt(Math.pow(x - e.x(), 2) + Math.pow(y - e.y(), 2) + Math.pow(z - e.z(), 2));
         double perTick = blocksPerSecond / Math.max(1f, tickRate);
@@ -665,10 +665,10 @@ public final class McvWorld {
             e.setFollow(0, 0, 0, false);
             return;
         }
-        if (target == follower) throw new IllegalArgumentException("자기 자신은 따라갈 수 없습니다");
+        if (target == follower) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.follow_self"));
         entity(target);
-        if (!(blocksPerSecond > 0) || blocksPerSecond > 40) throw new IllegalArgumentException("걷는 속도는 0 보다 크고 40 이하여야 합니다");
-        if (!(distance > 0) || distance > 64) throw new IllegalArgumentException("거리는 0 보다 크고 64 이하여야 합니다");
+        if (!(blocksPerSecond > 0) || blocksPerSecond > 40) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.walk_speed_out_of_range"));
+        if (!(distance > 0) || distance > 64) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.distance_out_of_range"));
         e.setFollow(target, blocksPerSecond, distance, flee);
     }
 
@@ -709,7 +709,7 @@ public final class McvWorld {
     /** {@code follower} 가 마네킹 {@code target} 이 주 손에 {@code item} 을 들고 있는 동안만 따라가게 한다(바닐라의 먹이 따라가기). */
     public void entityTempt(int follower, int target, String item, double blocksPerSecond, double distance) {
         String id = McvContainers.normalizeItem(item);
-        if (!McvMannequin.TYPE.equals(entity(target).type())) throw new IllegalArgumentException("먹이를 드는 쪽은 마네킹이어야 합니다");
+        if (!McvMannequin.TYPE.equals(entity(target).type())) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.tempt_target_not_mannequin"));
         entityFollow(follower, target, blocksPerSecond, distance, false);
         entity(follower).temptItem = id;
     }
@@ -721,7 +721,7 @@ public final class McvWorld {
             e.setVehicle(0);
             return;
         }
-        if (vehicle == rider) throw new IllegalArgumentException("자기 자신에는 탈 수 없습니다");
+        if (vehicle == rider) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.ride_self"));
         entity(vehicle);
         e.stopMoving();
         e.setVehicle(vehicle);
@@ -753,11 +753,11 @@ public final class McvWorld {
     /** 위아래 성분({@code dy})까지 준 방향으로 쏜다(폭죽을 위로 쏘거나, 던지는 것을 높이 던질 때). */
     public McvEntity shoot(String type, double x, double y, double z, double dx, double dy, double dz, double speed, int shooter) {
         String kind = McvEntity.normalizeType(type);
-        if (!PROJECTILES.contains(kind)) throw new IllegalArgumentException("쏠 수 있는 것은 " + new java.util.TreeSet<>(PROJECTILES) + " 입니다: " + type);
+        if (!PROJECTILES.contains(kind)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.unknown_projectile", new java.util.TreeSet<>(PROJECTILES), type));
         double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
         boolean straight = straight(kind);
         if (len < 1e-9 || !(speed > 0) || speed > McvEntity.MAX_VELOCITY || !straight && Math.hypot(dx, dz) < 1e-9) {
-            throw new IllegalArgumentException("투사체의 방향·속도가 올바르지 않습니다");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_projectile_motion"));
         }
         McvEntity e = spawnEntity(x, y, z, kind);
         if (!straight) e.setField("physics", true);
@@ -932,7 +932,7 @@ public final class McvWorld {
 
     /** 엔티티(상자 수레·호퍼 수레)의 짐칸에 아이템을 싣고 실린 개수를 돌려준다. */
     public int addEntityItem(int id, String item, int count) {
-        if (count < 1 || count > 64 * 27) throw new IllegalArgumentException("개수가 올바르지 않습니다");
+        if (count < 1 || count > 64 * 27) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_count"));
         return entity(id).addCargo(item, count);
     }
 
@@ -975,7 +975,7 @@ public final class McvWorld {
     /** 아이템을 떨어뜨린다: 아이템 엔티티가 생겨 바닥으로 떨어지고, 호퍼 위에 있으면 호퍼가 줍는다. */
     public McvEntity dropItem(double x, double y, double z, String item, int count) {
         String id = McvContainers.normalizeItem(item);
-        if (count < 1 || count > McvContainers.MAX_STACK) throw new IllegalArgumentException("개수는 1~" + McvContainers.MAX_STACK + " 이어야 합니다");
+        if (count < 1 || count > McvContainers.MAX_STACK) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.count_out_of_range", McvContainers.MAX_STACK));
         McvEntity e = spawnEntity(x, y, z, "minecraft:item", "{Item:{id:\"" + id + "\",count:" + count + "}}");
         e.setField("item", id);
         e.setField("count", count);
@@ -990,10 +990,10 @@ public final class McvWorld {
      */
     public McvEntity breedEntities(int a, int b) {
         McvEntity p = entity(a), q = entity(b);
-        if (a == b) throw new IllegalArgumentException("서로 다른 두 엔티티가 필요합니다");
-        if (!p.type().equals(q.type())) throw new IllegalArgumentException("같은 종류끼리만 됩니다: " + p.type() + " / " + q.type());
+        if (a == b) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.two_entities_required"));
+        if (!p.type().equals(q.type())) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.same_type_required", p.type(), q.type()));
         double dist = Math.sqrt(Math.pow(p.x() - q.x(), 2) + Math.pow(p.y() - q.y(), 2) + Math.pow(p.z() - q.z(), 2));
-        if (dist > 4) throw new IllegalArgumentException("너무 멀리 있습니다(4블록 안)");
+        if (dist > 4) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.too_far"));
         p.lookAt(q.x(), q.y() + q.bodyHeight() * 0.85, q.z(), p.bodyHeight() * 0.85);
         q.lookAt(p.x(), p.y() + p.bodyHeight() * 0.85, p.z(), q.bodyHeight() * 0.85);
         return spawnEntity((p.x() + q.x()) / 2, Math.max(p.y(), q.y()), (p.z() + q.z()) / 2, p.type(), "{Age:-24000}");
@@ -1016,7 +1016,7 @@ public final class McvWorld {
      * 엔티티가 (x,y,z) 칸까지 <b>길을 찾아</b> 걸어가게 한다(물리를 켠다). 초당 {@code blocksPerSecond} 블록. 길이 없으면 false 를 돌려주고 움직이지 않는다.
      */
     public boolean pathEntityTo(int id, double x, double y, double z, double blocksPerSecond) {
-        if (!(blocksPerSecond > 0) || blocksPerSecond > 40) throw new IllegalArgumentException("걷는 속도는 0 보다 크고 40 이하여야 합니다");
+        if (!(blocksPerSecond > 0) || blocksPerSecond > 40) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.walk_speed_out_of_range"));
         McvEntity e = entity(id);
         return e.pathTo(this, x, y, z, blocksPerSecond / Math.max(1f, tickRate));
     }
@@ -1045,7 +1045,7 @@ public final class McvWorld {
     public void setEntityField(int id, String name, Object value) {
         McvEntity e = entity(id);
         if (java.util.Set.of("x", "y", "z", "yaw", "pitch", "type").contains(name)) {
-            throw new IllegalArgumentException("'" + name + "' 은(는) 필드로 바꿀 수 없습니다(setPosition/setRotation 사용)");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.field_reserved", name));
         }
         e.setField(name, value);
     }
@@ -1059,10 +1059,10 @@ public final class McvWorld {
     }
 
     private static String checkNbt(String snbt) {
-        if (snbt == null) throw new IllegalArgumentException("NBT 글자가 필요합니다");
+        if (snbt == null) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_string_required"));
         String t = snbt.trim();
-        if (t.length() > McvEntity.MAX_NBT) throw new IllegalArgumentException("NBT 가 너무 깁니다(" + McvEntity.MAX_NBT + "자)");
-        if (!t.startsWith("{") || !t.endsWith("}")) throw new IllegalArgumentException("NBT 는 {...} 형식이어야 합니다");
+        if (t.length() > McvEntity.MAX_NBT) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_too_long", McvEntity.MAX_NBT));
+        if (!t.startsWith("{") || !t.endsWith("}")) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_format"));
         return t;
     }
 
@@ -1092,7 +1092,7 @@ public final class McvWorld {
     /** 초당 틱 수. 0 이면 멈춤. */
     public void setTickRate(float ticksPerSecond) {
         if (!(ticksPerSecond >= 0f) || ticksPerSecond > MAX_TICK_RATE) {
-            throw new IllegalArgumentException("틱 속도는 0~" + (int) MAX_TICK_RATE + " 이어야 합니다");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.tick_rate_out_of_range", (int) MAX_TICK_RATE));
         }
         this.tickRate = ticksPerSecond;
     }

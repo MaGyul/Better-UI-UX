@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.doc.UiActions;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
@@ -45,6 +46,7 @@ public final class UiApi {
      */
     public static void init(Path configBaseDir, Path packsDir, List<UiPacks.ModRoot> modRoots) {
         baseDir = configBaseDir;
+        McI18nClient.install();
         // 개발용(-Dbetteruiux.packsdir=경로): 팩 폴더를 바꾼다. 서버와 같은 실행 폴더를 쓰는 개발 클라이언트가 "서버에만 있는 팩" 을 받는지 볼 때 쓴다.
         String override = System.getProperty("betteruiux.packsdir");
         if (override != null && !override.isBlank()) packsDir = Path.of(override);
@@ -87,12 +89,17 @@ public final class UiApi {
             List<String> problems = reload ? reloadPacks() : List.of();
             var chat = mc.gui.hud.getChat();
             java.util.function.Consumer<String> say = line -> chat.addClientSystemMessage(net.minecraft.network.chat.Component.literal(line));
-            say.accept("[better-uiux] UI 팩 " + UiPacks.all().size() + "개" + (reload ? " (다시 불러옴)" : ""));
+            say.accept("[better-uiux] " + I18n.tr(reload ? "better_uiux.packs.cmd.count_reloaded" : "better_uiux.packs.cmd.count", UiPacks.all().size()));
             for (UiPack p : UiPacks.all()) {
-                String kind = switch (p.kind()) { case FOLDER -> "폴더"; case ZIP -> "zip"; case MOD -> "모드"; case SERVER -> "서버"; };
-                String name = p.manifest().name().isEmpty() ? "" : " \"" + p.manifest().name() + "\"";
+                String kind = I18n.tr(switch (p.kind()) {
+                    case FOLDER -> "better_uiux.packs.kind.folder";
+                    case ZIP -> "better_uiux.packs.kind.zip";
+                    case MOD -> "better_uiux.packs.kind.mod";
+                    case SERVER -> "better_uiux.packs.kind.server";
+                });
+                String name = p.manifest().name().isEmpty() ? "" : " \"" + p.localized(p.manifest().name()) + "\"";
                 String version = p.manifest().version().isEmpty() ? "" : " " + p.manifest().version();
-                say.accept("  " + p.id() + name + version + " [" + kind + (p.writable() ? "" : ", 읽기 전용") + "] → " + p.manifest().entry());
+                say.accept("  " + p.id() + name + version + " [" + (p.writable() ? kind : I18n.tr("better_uiux.packs.cmd.kind_readonly", kind)) + "] → " + p.manifest().entry());
             }
             for (String problem : problems) say.accept("  ! " + problem);
         });

@@ -4,6 +4,7 @@ import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.core.doc.source.PackAssets;
 import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import dev.magyul.betteruiux.core.doc.source.UiSource;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.style.MediaQuery;
 import dev.magyul.betteruiux.core.style.Stylesheet;
 import dev.magyul.betteruiux.core.xml.UiNode;
@@ -61,11 +62,12 @@ public final class UiDocumentLoader {
             UiLocation at = new UiLocation(source, global);
             Optional<String> css = at.readText();
             if (css.isPresent()) addSheet(css.get(), List.of(), at, sheets, warnings, 0, new HashSet<>(Set.of(at.key())));
-            else warnings.add("스타일시트 '" + global + "' 를 찾을 수 없습니다 (manifest.json 의 styles)");
+            else warnings.add(I18n.tr("better_uiux.doc.global_stylesheet_not_found", global));
         }
         collect(root, loc, sheets, warnings);
         for (Stylesheet s : sheets) warnings.addAll(s.warnings());
         UiDocument doc = new UiDocument(root, text, sheets, warnings);
+        doc.setLangSource(source::lang);
         if (source.rewritesAssets()) doc.setInlineAssets((key, value) -> PackAssets.rewriteAttr(key, value, loc));
         return doc;
     }
@@ -84,12 +86,12 @@ public final class UiDocumentLoader {
             UiLocation target = at.resolve(imp.href());
             String key = target == null ? imp.href() : target.key();
             if (depth >= MAX_IMPORT_DEPTH || !chain.add(key)) {
-                warnings.add("스타일: @import '" + imp.href() + "' 가 순환하거나 너무 깊습니다");
+                warnings.add(I18n.tr("better_uiux.doc.import_cycle", imp.href()));
                 continue;
             }
             Optional<String> text = target == null ? Optional.empty() : target.readText();
             if (text.isPresent()) addSheet(text.get(), imp.media(), target, sheets, warnings, depth + 1, chain);
-            else warnings.add("스타일: @import '" + imp.href() + "' 를 찾을 수 없습니다");
+            else warnings.add(I18n.tr("better_uiux.doc.import_not_found", imp.href()));
             chain.remove(key);
         }
         sheets.add(sheet);
@@ -105,7 +107,7 @@ public final class UiDocumentLoader {
                     UiLocation target = loc.resolve(href);
                     Optional<String> css = target == null ? Optional.empty() : target.readText();
                     if (css.isPresent()) addSheet(css.get(), List.of(), target, sheets, warnings, 0, new HashSet<>());
-                    else warnings.add("스타일시트 '" + href + "' 를 찾을 수 없습니다");
+                    else warnings.add(I18n.tr("better_uiux.doc.stylesheet_not_found", href));
                 }
             }
             default -> { }

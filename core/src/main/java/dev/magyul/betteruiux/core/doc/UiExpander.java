@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.core.doc;
 
 import dev.magyul.betteruiux.core.doc.source.PackAssets;
 import dev.magyul.betteruiux.core.doc.source.UiLocation;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import dev.magyul.betteruiux.core.xml.UiParseException;
 import dev.magyul.betteruiux.core.xml.UiParser;
@@ -58,12 +59,12 @@ public final class UiExpander {
     private void expandIncludes(UiNode tree, UiLocation at, Deque<String> stack) {
         for (UiNode inc : find(tree, "include")) {
             if (inc.parent() == null) {
-                warnings.add("include: 문서의 루트 요소로는 쓸 수 없습니다");
+                warnings.add(I18n.tr("better_uiux.doc.include_root"));
                 continue;
             }
             String src = inc.attr("src");
             if (src == null || src.isBlank()) {
-                warnings.add("include: src 속성이 없습니다");
+                warnings.add(I18n.tr("better_uiux.doc.include_no_src"));
                 inc.detach();
                 continue;
             }
@@ -71,7 +72,7 @@ public final class UiExpander {
             UiLocation target = at.resolve(file);
             String key = target == null ? file : target.key();
             if (stack.contains(key) || stack.size() >= MAX_DEPTH) {
-                warnings.add("include '" + src + "': " + (stack.contains(key) ? "순환 참조" : "너무 깊게 중첩됨"));
+                warnings.add(I18n.tr(stack.contains(key) ? "better_uiux.doc.include_cycle" : "better_uiux.doc.include_too_deep", src));
                 inc.detach();
                 continue;
             }
@@ -88,8 +89,8 @@ public final class UiExpander {
             Map<String, String> params = new HashMap<>(inc.attributes());
             params.remove("src");
             substitute(holder, params, "include '" + src + "'");
-            fillSlots(holder, inc.children());
-            replace(inc, new ArrayList<>(holder.children()));
+            fillSlots(holder, inc.childNodes());
+            replace(inc, new ArrayList<>(holder.childNodes()));
         }
     }
 
@@ -97,7 +98,7 @@ public final class UiExpander {
         try {
             Optional<String> xml = target == null ? Optional.empty() : target.readText();
             if (xml.isEmpty()) {
-                warnings.add("include '" + src + "' 를 찾을 수 없습니다");
+                warnings.add(I18n.tr("better_uiux.doc.include_not_found", src));
                 return null;
             }
             UiNode parsed = UiParser.parse(xml.get());
@@ -105,9 +106,9 @@ public final class UiExpander {
             PackAssets.absolutize(parsed, target);   // 팩: 끼워 넣기 전에 이 파일 기준의 상대 주소를 풀어 둔다
             return parsed;
         } catch (UiParseException e) {
-            warnings.add("include '" + src + "' XML 오류 (줄 " + e.line() + ")");
+            warnings.add(I18n.tr("better_uiux.doc.include_xml_error", src, e.line()));
         } catch (IOException e) {
-            warnings.add("include '" + src + "' 읽기 실패: " + e.getMessage());
+            warnings.add(I18n.tr("better_uiux.doc.include_read_failed", src, e.getMessage()));
         }
         return null;
     }
@@ -133,9 +134,9 @@ public final class UiExpander {
             String id = t.attr("id");
             t.detach();
             if (id == null || id.isBlank()) {
-                warnings.add("template: id 속성이 없습니다");
+                warnings.add(I18n.tr("better_uiux.doc.template_no_id"));
             } else {
-                if (templates.put(id, t) != null) warnings.add("template '" + id + "' 이(가) 중복 정의되었습니다");
+                if (templates.put(id, t) != null) warnings.add(I18n.tr("better_uiux.doc.template_duplicate", id));
             }
         }
         for (int pass = 0; pass < MAX_DEPTH; pass++) {
@@ -144,7 +145,7 @@ public final class UiExpander {
             for (UiNode use : uses) expandUse(use, templates);
         }
         for (UiNode leftover : find(root, "use")) {
-            warnings.add("use: 템플릿이 너무 깊게 중첩되었거나 서로를 참조합니다");
+            warnings.add(I18n.tr("better_uiux.doc.use_too_deep"));
             leftover.detach();
         }
     }
@@ -153,22 +154,22 @@ public final class UiExpander {
         String id = use.attr("template");
         UiNode t = id == null ? null : templates.get(id);
         if (t == null) {
-            warnings.add("use: 템플릿 '" + id + "' 을(를) 찾을 수 없습니다");
+            warnings.add(I18n.tr("better_uiux.doc.use_template_not_found", id));
             use.detach();
             return;
         }
         UiNode holder = new UiNode("fragment");
-        for (UiNode c : t.children()) holder.append(c.copy());
+        for (UiNode c : t.childNodes()) holder.append(c.copy());
         Map<String, String> params = new HashMap<>(t.attributes());
         params.remove("id");
         for (Map.Entry<String, String> e : use.attributes().entrySet()) {
             if (!e.getKey().equals("template")) params.put(e.getKey(), e.getValue());
         }
         substitute(holder, params, "template '" + id + "'");
-        fillSlots(holder, use.children());
+        fillSlots(holder, use.childNodes());
         // 확장된 요소의 뿌리는 원본의 <use> 요소를 대표하게 한다: 에디터가 구조 트리에서 보여 주고 고를 수 있다(속성은 <use> 의 매개변수).
         if (use.sourceIndex() >= 0) for (UiNode root : holder.children()) root.setSourceIndex(use.sourceIndex());
-        replace(use, new ArrayList<>(holder.children()));
+        replace(use, new ArrayList<>(holder.childNodes()));
     }
 
     // ---- 공통 ----
@@ -190,9 +191,9 @@ public final class UiExpander {
     private static void replace(UiNode target, List<UiNode> replacements) {
         UiNode parent = target.parent();
         if (parent == null) return;
-        int idx = parent.children().indexOf(target);
+        UiNode next = target.siblingNode(1);                         // 텍스트 노드도 자리를 지킨다
         target.detach();
-        for (int i = 0; i < replacements.size(); i++) parent.insert(idx + i, replacements.get(i));
+        for (UiNode r : replacements) parent.insertBefore(r, next);
     }
 
     /**
@@ -201,9 +202,9 @@ public final class UiExpander {
      */
     private void substitute(UiNode n, Map<String, String> params, String where) {
         for (Map.Entry<String, String> e : n.attributes().entrySet()) e.setValue(subst(e.getValue(), params, where));
-        n.setText(subst(n.text(), params, where));
-        for (UiNode c : n.children()) {
-            if (!c.tag().equals("template")) substitute(c, params, where);
+        for (UiNode c : n.childNodes()) {
+            if (c.isText()) c.setText(subst(c.text(), params, where));          // 텍스트 노드마다(섞인 글자의 자리를 지킨다)
+            else if (!c.tag().equals("template")) substitute(c, params, where);
         }
     }
 
@@ -216,7 +217,7 @@ public final class UiExpander {
             if (v == null) v = m.group(2);
             if (v == null) {
                 if (reportedMissing.add(where + "/" + m.group(1))) {
-                    warnings.add(where + ": 매개변수 '" + m.group(1) + "' 이(가) 없습니다");
+                    warnings.add(I18n.tr("better_uiux.doc.param_missing", where, m.group(1)));
                 }
                 v = "";
             }
@@ -230,7 +231,7 @@ public final class UiExpander {
     private static void fillSlots(UiNode holder, List<UiNode> content) {
         for (UiNode slot : find(holder, "slot")) {
             List<UiNode> repl = new ArrayList<>();
-            List<UiNode> source = content.isEmpty() ? slot.children() : content;
+            List<UiNode> source = content.isEmpty() ? slot.childNodes() : content;
             for (UiNode c : source) repl.add(c.copy());
             replace(slot, repl);
         }

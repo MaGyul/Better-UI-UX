@@ -26,6 +26,23 @@ public interface UiSource {
         return l == null ? Optional.empty() : l.readText();
     }
 
+    /**
+     * 이 소스의 언어 파일({@code lang/<언어>.json}: 키 → 문구). 문서의 {@code {t:키}} 가 모드의 문구보다 먼저 여기서 찾는다.
+     * 파일이 없거나 읽을 수 없으면 빈 표.
+     */
+    default java.util.Map<String, String> lang(String locale) {
+        if (!dev.magyul.betteruiux.core.i18n.LangTable.validLocale(locale)) return java.util.Map.of();
+        try {
+            Optional<String> json = readLang(locale);
+            return json.isPresent() ? java.util.Map.copyOf(dev.magyul.betteruiux.core.i18n.LangTable.parse(json.get())) : java.util.Map.of();
+        } catch (IOException | RuntimeException e) {
+            return java.util.Map.of();
+        }
+    }
+
+    /** {@code lang/<언어>.json} 의 내용(없으면 빈 값). */
+    default Optional<String> readLang(String locale) throws IOException { return readText("lang/" + locale + ".json"); }
+
     /** 이 경로의 화면을 여는 id({@code UiOpener}/{@code /uiux open} 에 주는 값). */
     String idOf(String path);
 

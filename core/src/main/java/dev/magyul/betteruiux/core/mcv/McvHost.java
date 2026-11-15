@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.mcv;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.script.Json;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,7 +41,7 @@ public final class McvHost {
 
     public McvWorld world(int handle) {
         McvWorld w = worlds.get(handle);
-        if (w == null) throw new IllegalArgumentException("없는 월드입니다: " + handle);
+        if (w == null) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.unknown_world", handle));
         return w;
     }
 
@@ -58,10 +59,10 @@ public final class McvHost {
 
     /** 선택자({@code '#view'} 또는 {@code 'view'})에서 뷰어 id 를 꺼낸다. 올바르지 않으면 {@link IllegalArgumentException}. */
     public static String viewerId(String selector) {
-        if (selector == null) throw new IllegalArgumentException("뷰어 id 가 필요합니다");
+        if (selector == null) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.viewer_id_required"));
         String id = selector.trim();
         if (id.startsWith("#")) id = id.substring(1);
-        if (!VIEWER_ID.matcher(id).matches()) throw new IllegalArgumentException("뷰어 id 가 올바르지 않습니다(영문/숫자/_ . : - 64자 이하): " + selector);
+        if (!VIEWER_ID.matcher(id).matches()) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_viewer_id", selector));
         return id;
     }
 
@@ -70,7 +71,7 @@ public final class McvHost {
         synchronized (viewerLock) {
             McvViewer v = viewers.get(id);
             if (v == null) {
-                if (viewers.size() >= MAX_VIEWERS) throw new IllegalArgumentException("뷰어가 너무 많습니다(" + MAX_VIEWERS + ")");
+                if (viewers.size() >= MAX_VIEWERS) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.too_many_viewers", MAX_VIEWERS));
                 v = new McvViewer(id);
                 viewers.put(id, v);
             }
@@ -82,7 +83,7 @@ public final class McvHost {
     public void attach(McvWorld w, String selector) {
         String id = viewerId(selector);
         int handle = handleOf(w);
-        if (handle < 0) throw new IllegalArgumentException("이 호스트의 월드가 아닙니다");
+        if (handle < 0) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.world_not_of_host"));
         synchronized (viewerLock) {
             viewer(id);
             bindings.remove(id);                                       // 순서를 "마지막으로 붙인 것" 으로
@@ -157,6 +158,17 @@ public final class McvHost {
         }
     }
 
+    /**
+     * 스크립트의 요청 하나를 실행한다(JSON 을 거치지 않는다). 요청은 {@code {cmd: "setBlock", world: 1, x: 0, ...}} 모양의 Map,
+     * 결과는 Map/List/원시값/null. 잘못된 요청이면 {@link IllegalArgumentException}(스크립트에는 JS 오류로 보인다). 스크립트 스레드에서 불린다.
+     */
+    public Object call(Map<String, Object> req) {
+        if (++calls > maxCalls) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.too_many_calls", maxCalls));
+        if (req == null) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.request_not_object"));
+        return dispatch(req);
+    }
+
+    /** 예전 JSON 다리(도구/테스트용). 스크립트는 {@link #call} 을 쓴다. */
     public String invoke(String requestJson) {
         Map<String, Object> out = new LinkedHashMap<>();
         try {
@@ -164,9 +176,9 @@ public final class McvHost {
                 beginCall();
                 return "{\"ok\":true}";
             }
-            if (++calls > maxCalls) throw new IllegalArgumentException("한 번의 실행에서 mcv 호출을 너무 많이 했습니다(" + maxCalls + ")");
+            if (++calls > maxCalls) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.too_many_calls", maxCalls));
             Object parsed = Json.parse(requestJson);
-            if (!(parsed instanceof Map<?, ?> raw)) throw new IllegalArgumentException("요청은 객체여야 합니다");
+            if (!(parsed instanceof Map<?, ?> raw)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.request_not_object"));
             @SuppressWarnings("unchecked")
             Map<String, Object> req = (Map<String, Object>) raw;
             out.put("value", dispatch(req));
@@ -182,7 +194,7 @@ public final class McvHost {
     private Object dispatch(Map<String, Object> r) {
         String cmd = str(r, "cmd");
         if (cmd.equals("createWorld")) {
-            if (worlds.size() >= MAX_WORLDS) throw new IllegalArgumentException("월드를 너무 많이 만들었습니다(" + MAX_WORLDS + ")");
+            if (worlds.size() >= MAX_WORLDS) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.too_many_worlds", MAX_WORLDS));
             McvWorld w = new McvWorld(integer(r, "x"), integer(r, "y"), integer(r, "z"));
             int id = nextWorld.getAndIncrement();
             worlds.put(id, w);
@@ -210,10 +222,10 @@ public final class McvHost {
                         integer(r, "x2"), integer(r, "y2"), integer(r, "z2"), block(r));
             }
             case "setBlocks" -> {
-                if (!(r.get("blocks") instanceof List<?> list)) throw new IllegalArgumentException("blocks 는 배열이어야 합니다");
-                if (list.size() > MAX_BATCH) throw new IllegalArgumentException("한 번에 보낼 수 있는 블록 수를 넘었습니다(" + MAX_BATCH + ")");
+                if (!(r.get("blocks") instanceof List<?> list)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.blocks_not_array"));
+                if (list.size() > MAX_BATCH) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.batch_too_large", MAX_BATCH));
                 for (Object o : list) {
-                    if (!(o instanceof List<?> t) || t.size() < 4) throw new IllegalArgumentException("블록 항목은 [x,y,z,block,nbt?] 입니다");
+                    if (!(o instanceof List<?> t) || t.size() < 4) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_block_entry"));
                     w.setBlock(toInt(t.get(0)), toInt(t.get(1)), toInt(t.get(2)),
                             McvBlock.parse(t.get(3) instanceof String s ? s : null, t.size() > 4 && t.get(4) instanceof String n ? n : null));
                 }
@@ -264,7 +276,7 @@ public final class McvHost {
                 return null;
             }
             case "setItems" -> {
-                if (!(r.get("items") instanceof List<?> list)) throw new IllegalArgumentException("items 는 배열이어야 합니다");
+                if (!(r.get("items") instanceof List<?> list)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.items_not_array"));
                 List<Map.Entry<String, Integer>> stacks = new java.util.ArrayList<>();
                 for (Object o : list) stacks.add(stack(o));
                 w.setItems(integer(r, "x"), integer(r, "y"), integer(r, "z"), stacks);
@@ -393,25 +405,25 @@ public final class McvHost {
             case "camera" -> {
                 return camera(cameraFor(w, r.get("viewer") instanceof String s ? s : null), str(r, "op"), r.get("args"));
             }
-            default -> throw new IllegalArgumentException("알 수 없는 명령: " + cmd);
+            default -> throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.unknown_command", cmd));
         }
     }
 
     private Object loadStructure(McvWorld w, String name, int x, int y, int z) {
         StructureLoader loader = structureLoader;
-        if (loader == null) throw new IllegalArgumentException("구조물 파일을 읽을 수 없는 환경입니다");
+        if (loader == null) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.structure_files_unavailable"));
         // 글자만 본다: 경로가 어디까지 허용되는지는 읽는 쪽이 정한다(UI 팩은 팩 루트 기준 "/x", 다른 팩 "ns:pack/x", 상위 폴더 "../x" 를 쓰고,
         // 팩 밖으로 나가는 경로는 팩 소스가, 설정 폴더 밖으로 나가는 경로는 백엔드가 거부한다 → 그때는 "찾을 수 없습니다" 오류가 된다).
         if (name.isBlank() || name.length() > 128 || name.startsWith("\\") || !name.matches("[A-Za-z0-9_./:-]+")) {
-            throw new IllegalArgumentException("구조물 이름이 올바르지 않습니다(영문/숫자/_ . / : - 만): " + name);
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_structure_name", name));
         }
         byte[] bytes;
         try {
             bytes = loader.load(name);
         } catch (java.io.IOException e) {
-            throw new IllegalArgumentException("구조물 파일을 읽지 못했습니다: " + name);
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.structure_read_failed", name));
         }
-        if (bytes == null) throw new IllegalArgumentException("구조물 파일을 찾을 수 없습니다: " + name);
+        if (bytes == null) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.structure_not_found", name));
         McvStructure.Result res = McvStructure.place(w, McvStructure.parse(bytes), x, y, z);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("size", List.of(res.sizeX(), res.sizeY(), res.sizeZ()));
@@ -533,13 +545,13 @@ public final class McvHost {
             case "remove" -> w.removeEntity(id);
             case "mergeNbt" -> {
                 need(a, 1);
-                if (!(a.get(0) instanceof String snbt)) throw new IllegalArgumentException("mergeNbt 는 SNBT 글자를 받습니다");
+                if (!(a.get(0) instanceof String snbt)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.merge_nbt_needs_snbt"));
                 w.mergeEntityNbt(id, snbt);
             }
             case "getNbt" -> {
                 return w.entity(id).nbtSnapshot();
             }
-            default -> throw new IllegalArgumentException("허용되지 않은 엔티티 메서드: " + method);
+            default -> throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.entity_method_not_allowed", method));
         }
         return null;
     }
@@ -583,7 +595,7 @@ public final class McvHost {
                     case "orbit" -> McvCamera.Controls.ORBIT;
                     case "background" -> McvCamera.Controls.BACKGROUND;
                     case "none" -> McvCamera.Controls.NONE;
-                    default -> throw new IllegalArgumentException("조작 방식은 orbit, background, none 중 하나입니다");
+                    default -> throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.control_mode_one_of"));
                 });
             }
             case "setWheelZoom" -> {
@@ -595,7 +607,7 @@ public final class McvHost {
                 String p = String.valueOf(a.get(0)).toLowerCase(java.util.Locale.ROOT);
                 if (p.equals("ortho") || p.equals("orthographic")) c.setProjection(McvCamera.Projection.ORTHO);
                 else if (p.equals("perspective")) c.setProjection(McvCamera.Projection.PERSPECTIVE);
-                else throw new IllegalArgumentException("투영은 ortho 또는 perspective 입니다");
+                else throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.projection_one_of"));
             }
             case "get" -> {
                 Map<String, Object> m = new LinkedHashMap<>();
@@ -611,7 +623,7 @@ public final class McvHost {
                 m.put("wheelZoom", c.wheelZoom());
                 return m;
             }
-            default -> throw new IllegalArgumentException("알 수 없는 카메라 연산: " + op);
+            default -> throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.unknown_camera_op", op));
         }
         return null;
     }
@@ -627,16 +639,16 @@ public final class McvHost {
         if (o instanceof String s) return Map.entry(s, 1);
         if (o instanceof List<?> l && !l.isEmpty() && l.get(0) instanceof String s) return Map.entry(s, l.size() > 1 ? toInt(l.get(1)) : 1);
         if (o instanceof Map<?, ?> m && m.get("id") instanceof String s) return Map.entry(s, m.get("count") == null ? 1 : toInt(m.get("count")));
-        throw new IllegalArgumentException("아이템은 {id, count} 또는 [id, count] 입니다");
+        throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_item"));
     }
 
     private static void need(List<?> a, int n) {
-        if (a.size() < n) throw new IllegalArgumentException("인자가 " + n + "개 필요합니다");
+        if (a.size() < n) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.arguments_required", n));
     }
 
     private static String str(Map<String, Object> r, String k) {
         if (r.get(k) instanceof String s) return s;
-        throw new IllegalArgumentException("'" + k + "' 글자가 필요합니다");
+        throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.string_required", k));
     }
 
     private static double num(Map<String, Object> r, String k) {
@@ -649,12 +661,12 @@ public final class McvHost {
 
     private static double toDouble(Object o) {
         if (o instanceof Number n && !Double.isNaN(n.doubleValue()) && !Double.isInfinite(n.doubleValue())) return n.doubleValue();
-        throw new IllegalArgumentException("숫자가 필요합니다");
+        throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.number_required"));
     }
 
     private static int toInt(Object o) {
         double d = toDouble(o);
-        if (d != Math.rint(d) || Math.abs(d) > 1_000_000) throw new IllegalArgumentException("정수가 필요합니다(범위 ±1000000)");
+        if (d != Math.rint(d) || Math.abs(d) > 1_000_000) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.integer_required"));
         return (int) d;
     }
 }

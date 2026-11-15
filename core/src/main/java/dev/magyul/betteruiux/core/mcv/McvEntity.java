@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.mcv;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,10 +30,10 @@ public final class McvEntity {
     }
 
     static String normalizeType(String raw) {
-        if (raw == null || raw.isBlank() || raw.length() > 128) throw new IllegalArgumentException("엔티티 타입이 없거나 너무 깁니다");
+        if (raw == null || raw.isBlank() || raw.length() > 128) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.entity_type_missing_or_too_long"));
         String t = raw.trim();
         if (!t.contains(":")) t = "minecraft:" + t;
-        if (!TYPE.matcher(t).matches()) throw new IllegalArgumentException("엔티티 타입이 올바르지 않습니다: " + raw);
+        if (!TYPE.matcher(t).matches()) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_entity_type", raw));
         return t;
     }
 
@@ -76,7 +77,7 @@ public final class McvEntity {
     }
 
     void queueNbt(String snbt) {
-        if (pendingNbt.size() >= MAX_PENDING_NBT) throw new IllegalArgumentException("NBT 요청이 너무 많이 밀렸습니다(" + MAX_PENDING_NBT + ")");
+        if (pendingNbt.size() >= MAX_PENDING_NBT) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_requests_backlog", MAX_PENDING_NBT));
         pendingNbt.add(snbt);
     }
 
@@ -159,7 +160,7 @@ public final class McvEntity {
     public List<McvContainers.Stack> cargo() { return cargo; }
 
     synchronized int addCargo(String id, int count) {
-        if (cargoSlots() == 0) throw new IllegalArgumentException("짐을 실을 수 없는 엔티티입니다(상자 수레·호퍼 수레만): " + type);
+        if (cargoSlots() == 0) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.no_cargo", type));
         List<McvContainers.Stack> next = new java.util.ArrayList<>(cargo);
         int added = McvContainers.addTo(next, cargoSlots(), McvContainers.normalizeItem(id), count);
         if (added > 0) cargo = List.copyOf(next);
@@ -232,7 +233,7 @@ public final class McvEntity {
 
     /** {@code ticks} 틱 동안 일정한 속도로 목표까지 이동한다(이전 이동 계획·속도는 대체). 0 이하면 그 자리로 순간이동. */
     synchronized void moveTo(double tx, double ty, double tz, int ticks) {
-        if (ticks > MAX_MOVE_TICKS) throw new IllegalArgumentException("이동 틱이 너무 큽니다(" + MAX_MOVE_TICKS + ")");
+        if (ticks > MAX_MOVE_TICKS) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.move_ticks_too_large", MAX_MOVE_TICKS));
         vx = vy = vz = 0;
         if (ticks <= 0) {
             remaining = 0;
@@ -256,7 +257,7 @@ public final class McvEntity {
     /** 틱당 이동량(블록/틱). 이동 계획은 대체되고, 멈추려면 stop. 물리를 켜면 세로 성분은 무시된다(점프는 jump). */
     synchronized void setVelocity(double dx, double dy, double dz) {
         if (!(Math.abs(dx) <= MAX_VELOCITY && Math.abs(dy) <= MAX_VELOCITY && Math.abs(dz) <= MAX_VELOCITY)) {
-            throw new IllegalArgumentException("속도는 틱당 -" + MAX_VELOCITY + " ~ " + MAX_VELOCITY + " 블록이어야 합니다");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.velocity_out_of_range", MAX_VELOCITY, MAX_VELOCITY));
         }
         remaining = 0;
         vx = dx;
@@ -544,7 +545,7 @@ public final class McvEntity {
 
     /** 이름이 올바르고 값이 숫자/불리언/짧은 글자일 때만 저장한다. 위치·회전은 필드가 아니라 전용 메서드로 바꾼다. */
     void setField(String name, Object value) {
-        if (name == null || !FIELD.matcher(name).matches()) throw new IllegalArgumentException("필드 이름이 올바르지 않습니다");
+        if (name == null || !FIELD.matcher(name).matches()) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_field_name"));
         if (name.equals("ai")) {
             synchronized (this) {
                 path = null;                                           // 켜든 끄든 가던 길은 버리고, 켠 자리가 새 집이 된다
@@ -558,9 +559,9 @@ public final class McvEntity {
         }
         if (!(value instanceof Number || value instanceof Boolean
                 || value instanceof String s && s.length() <= MAX_STRING)) {
-            throw new IllegalArgumentException("필드 값은 숫자/불리언/짧은 글자만 가능합니다");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_field_value"));
         }
-        if (!fields.containsKey(name) && fields.size() >= MAX_FIELDS) throw new IllegalArgumentException("필드가 너무 많습니다");
+        if (!fields.containsKey(name) && fields.size() >= MAX_FIELDS) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.too_many_fields"));
         fields.put(name, value);
     }
 

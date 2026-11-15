@@ -65,4 +65,6 @@ tasks.processResources {
 sourceSets.main {
     java.srcDir("../backend-mc26/src/main/java")
     resources.srcDir("../backend-mc26/src/main/resources")
+    // 언어 파일(core 에 있다)이 게임의 리소스팩에도 잡히게 모드 리소스에 넣는다. jar 에서는 core 출력과 겹치지만 내용이 같다(EXCLUDE).
+    resources.srcDir("../core/src/main/resources")
 }

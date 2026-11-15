@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.xml;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.io.StringReader;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -55,16 +56,14 @@ public final class UiParser {
                         stack.push(n);
                     }
                     case XMLStreamConstants.CHARACTERS -> {
-                        if (!stack.isEmpty() && !r.isWhiteSpace()) {
-                            UiNode n = stack.peek();
-                            n.setText(n.text() + r.getText());
-                        }
+                        // 글자는 텍스트 노드가 된다. 공백뿐인 글자(들여쓰기)는 버린다(레이아웃에 영향이 없고 DOM 을 깔끔하게 둔다).
+                        if (!stack.isEmpty() && !r.isWhiteSpace()) stack.peek().appendText(r.getText());
                     }
                     case XMLStreamConstants.END_ELEMENT -> stack.pop();
                     default -> { }
                 }
             }
-            if (root == null) throw new UiParseException("빈 문서입니다", -1);
+            if (root == null) throw new UiParseException(I18n.tr("better_uiux.xml.empty_document"), -1);
             return root;
         } catch (XMLStreamException e) {
             int line = e.getLocation() != null ? e.getLocation().getLineNumber() : -1;

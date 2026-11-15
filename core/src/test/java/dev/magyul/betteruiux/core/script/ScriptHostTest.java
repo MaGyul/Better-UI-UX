@@ -10,27 +10,31 @@ import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
-/** JSON 경계, 요청 검증/실행, 명령어 정책. 런타임은 가짜(람다)라서 GraalJS 없이 호스트 쪽 규칙만 확인한다. */
+/** 스크립트 호스트(진입점, 이벤트 연결)와 문서 API({@link ScriptDom})의 보안 규칙. GraalJS 없이 돈다. */
 class ScriptHostTest {
-    /** 호스트가 보낸 메시지를 기록하고, 정해 둔 응답을 돌려주는 가짜 런타임. */
+    /** 호스트가 부른 진입점을 기록하는 가짜 런타임. */
     private static final class FakeRuntime implements ScriptRuntime {
-        final List<String> messages = new ArrayList<>();
+        final List<String> calls = new ArrayList<>();
         final List<String> loaded = new ArrayList<>();
-        Function<String, String> responder = m -> "[]";
+        ScriptDom dom;
         boolean closed;
+        java.util.function.Consumer<Object[]> onInvoke = a -> { };
 
         @Override public void load(String name, String source) { loaded.add(name + ":" + source.strip()); }
 
-        @Override public String call(String messageJson) throws ScriptException {
-            messages.add(messageJson);
-            return responder.apply(messageJson);
+        @Override public Object invoke(String entry, Object... args) {
+            calls.add(entry + Arrays.deepToString(args));
+            onInvoke.accept(args);
+            return -1.0;
         }
+
+        @Override public void setDom(ScriptDom d) { this.dom = d; }
 
         @Override public void close() { closed = true; }
     }
@@ -44,194 +48,193 @@ class ScriptHostTest {
         return d;
     }
 
-    private ScriptHost host(UiDocument d, CommandPolicy policy) {
-        return new ScriptHost(d, rt, policy, commands::add);
-    }
+    private ScriptHost host(UiDocument d, CommandPolicy policy) { return new ScriptHost(d, rt, policy, commands::add); }
 
     private static void click(UiDocument d, UiElement el) {
-        d.mousePressed(el.x() + 2, el.y() + 2, 0);
-        d.mouseReleased(el.x() + 2, el.y() + 2, 0);
+        d.mousePressed(el.x() + 1, el.y() + 1, 0);
+        d.mouseReleased(el.x() + 1, el.y() + 1, 0);
     }
 
-    // ---- JSON ----
-
-    @Test
-    void jsonRoundTripsDataTypesAndRejectsBadInput() {
-        Object v = Json.parse("{\"a\":[1,2.5,true,null,\"x\\n\\u0041\"],\"b\":{\"c\":\"d\"}}");
-        assertEquals("{\"a\":[1,2.5,true,null,\"x\\nA\"],\"b\":{\"c\":\"d\"}}", Json.write(v));
-        assertThrows(IllegalArgumentException.class, () -> Json.parse("{\"a\":}"));
-        assertThrows(IllegalArgumentException.class, () -> Json.parse("[1,2"));
-        assertThrows(IllegalArgumentException.class, () -> Json.parse("{} extra"));
-        assertThrows(IllegalArgumentException.class, () -> Json.parse("[".repeat(Json.MAX_DEPTH + 5)));
-        assertThrows(IllegalArgumentException.class, () -> Json.parse("\"" + "x".repeat(Json.MAX_LENGTH) + "\""));
-    }
-
-    // ---- 이벤트 → 스크립트 → 요청 ----
-
-    @Test
-    void buttonClickSendsACallMessageWithStateAndAppliesTheResponse() throws Exception {
-        UiDocument d = doc("<label id=\"out\" text=\"-\"/><textfield id=\"name\" value=\"Steve\" x=\"10\" y=\"60\" width=\"80\"/>"
-                + "<button id=\"b\" x=\"10\" y=\"100\" text=\"Go\" onClick=\"script:buy\"/>");
-        host(d, CommandPolicy.denyAll());
-        rt.responder = m -> "[{\"op\":\"setText\",\"target\":\"#out\",\"value\":\"bought\"}]";
-        click(d, d.query("#b"));
-        assertEquals(1, rt.messages.size());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> msg = (Map<String, Object>) Json.parse(rt.messages.get(0));
-        assertEquals("call", msg.get("type"));
-        assertEquals("buy", msg.get("fn"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> state = (Map<String, Object>) msg.get("state");
-        assertTrue(state.containsKey("name") && state.containsKey("out"), "id 가 있는 요소의 값이 상태로 간다");
-        assertEquals("bought", d.query("#out").text());
-    }
-
-    @Test
-    void changeEventsOfInputWidgetsReachTheScript() throws Exception {
-        UiDocument d = doc("<checkbox id=\"c\" x=\"10\" y=\"10\" text=\"S\" onChange=\"script:toggled\"/>");
-        host(d, CommandPolicy.denyAll());
-        click(d, d.query("#c"));
-        assertTrue(rt.messages.get(0).contains("\"fn\":\"toggled\""));
-        assertTrue(rt.messages.get(0).contains("\"checked\":true"));
-    }
+    // ---- 호스트 ----
 
     @Test
     void scriptsInTheDocumentAreLoadedAndInitIsSent() throws Exception {
-        UiDocument d = doc("<script src=\"shop.uijs\"/><script>var x = 1;</script><label id=\"l\" text=\"a\"/>");
+        UiDocument d = doc("<script src=\"a.uijs\"/><script>var inline = 1;</script>");
         ScriptHost h = host(d, CommandPolicy.denyAll());
-        h.loadScripts(name -> name.equals("shop.uijs") ? "function buy(){}" : null);
-        assertEquals(List.of("shop.uijs:function buy(){}", "(인라인):var x = 1;"), rt.loaded);
+        h.loadScripts(n -> n.equals("a.uijs") ? "var a = 1;" : null);
         h.init();
-        assertTrue(rt.messages.get(0).contains("\"type\":\"init\""));
+        assertEquals(2, rt.loaded.size());
+        assertTrue(rt.loaded.get(0).startsWith("a.uijs:"));
+        assertEquals(List.of("init[]"), rt.calls);
+        assertTrue(rt.dom != null, "문서 API 가 연결됐다");
     }
 
     @Test
     void missingScriptFilesBecomeWarnings() throws Exception {
         UiDocument d = doc("<script src=\"nope.uijs\"/>");
         host(d, CommandPolicy.denyAll()).loadScripts(n -> null);
-        assertTrue(d.warnings().stream().anyMatch(w -> w.contains("nope.uijs")));
-    }
-
-    // ---- 허용 연산 ----
-
-    @Test
-    void allowedElementOperationsWork() throws Exception {
-        UiDocument d = doc("<panel id=\"p\" x=\"10\" y=\"10\" width=\"50\" height=\"30\"/><label id=\"l\" text=\"a\"/>");
-        ScriptHost h = host(d, CommandPolicy.denyAll());
-        h.apply("[{\"op\":\"setAttr\",\"target\":\"#p\",\"name\":\"tooltip\",\"value\":\"hi\"},"
-                + "{\"op\":\"addClass\",\"target\":\"#p\",\"name\":\"hot\"},"
-                + "{\"op\":\"setStyle\",\"target\":\"#p\",\"name\":\"opacity\",\"value\":\"0.5\"},"
-                + "{\"op\":\"append\",\"target\":\"#p\",\"xml\":\"<label id=\\\"kid\\\" text=\\\"new\\\"/>\"},"
-                + "{\"op\":\"setVar\",\"name\":\"accent\",\"value\":\"#00FF00FF\"},"
-                + "{\"op\":\"remove\",\"target\":\"#l\"}]");
-        assertEquals("hi", d.query("#p").attr("tooltip"));
-        assertTrue(d.query("#p").hasClass("hot"));
-        assertEquals("0.5", d.query("#p").style("opacity") == null ? "0.5" : d.query("#p").attr("style").contains("0.5") ? "0.5" : "?");
-        assertEquals("new", d.query("#kid").text());
-        d.layout(400, 300);
-        assertEquals("#00FF00FF", d.variable("accent"));
-        assertNull(d.query("#l"));
-        assertEquals(List.of(), d.warnings());
-    }
-
-    // ---- 거부되는 요청(보안) ----
-
-    private List<String> warningsAfter(String body, String response) throws Exception {
-        UiDocument d = doc(body);
-        host(d, CommandPolicy.denyAll()).apply(response);
-        return d.warnings();
-    }
-
-    @Test
-    void unknownOperationsAndBadTargetsAreRejected() throws Exception {
-        List<String> w = warningsAfter("<label id=\"l\" text=\"a\"/>",
-                "[{\"op\":\"exec\",\"target\":\"#l\"},{\"op\":\"setText\",\"target\":\"##\",\"value\":\"x\"},{\"op\":\"setText\",\"value\":\"x\"},42]");
-        assertEquals(4, w.size(), w.toString());
-    }
-
-    @Test
-    void eventAttributesCanOnlyPointAtScripts() throws Exception {
-        UiDocument d = doc("<button id=\"b\" text=\"x\" onClick=\"script:ok\"/>");
-        ScriptHost h = host(d, CommandPolicy.denyAll());
-        h.apply("[{\"op\":\"setAttr\",\"target\":\"#b\",\"name\":\"onClick\",\"value\":\"close\"}]");
-        assertEquals("script:ok", d.query("#b").attr("onClick"), "등록된 Java 액션을 가리키게 바꿀 수 없다");
         assertEquals(1, d.warnings().size());
-        h.apply("[{\"op\":\"setAttr\",\"target\":\"#b\",\"name\":\"onClick\",\"value\":\"script:other\"}]");
-        assertEquals("script:other", d.query("#b").attr("onClick"));
     }
 
     @Test
-    void appendRejectsScriptsIncludesAndNonScriptEvents() throws Exception {
-        UiDocument d = doc("<panel id=\"p\"/>");
+    void buttonActionsCallTheInlineEntryWithTheTargetHandle() throws Exception {
+        UiDocument d = doc("<button id=\"b\" x=\"10\" y=\"10\" text=\"go\" onClick=\"script:buy\"/>");
         ScriptHost h = host(d, CommandPolicy.denyAll());
-        h.apply("[{\"op\":\"append\",\"target\":\"#p\",\"xml\":\"<script src=\\\"x.uijs\\\"/>\"},"
-                + "{\"op\":\"append\",\"target\":\"#p\",\"xml\":\"<include src=\\\"x\\\"/>\"},"
-                + "{\"op\":\"append\",\"target\":\"#p\",\"xml\":\"<column><button onClick=\\\"close\\\"/></column>\"},"
-                + "{\"op\":\"append\",\"target\":\"#p\",\"xml\":\"<column><button onClick=\\\"script:ok\\\"/></column>\"}]");
-        assertEquals(3, d.warnings().size(), d.warnings().toString());
-        assertEquals(1, d.query("#p").children().size());
-    }
-
-    @Test
-    void srcAndTemplateAttributesAreOffLimits() throws Exception {
-        List<String> w = warningsAfter("<image id=\"i\" src=\"a\"/>", "[{\"op\":\"setAttr\",\"target\":\"#i\",\"name\":\"src\",\"value\":\"b\"}]");
-        assertEquals(1, w.size());
-    }
-
-    @Test
-    void tooManyOperationsAreRejectedAsAWhole() throws Exception {
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i <= ScriptHost.MAX_OPS; i++) sb.append(i == 0 ? "" : ",").append("{\"op\":\"setVar\",\"name\":\"a\",\"value\":\"b\"}");
-        List<String> w = warningsAfter("<label/>", sb.append("]").toString());
-        assertEquals(1, w.size());
-        assertTrue(w.get(0).contains("너무 많이"));
-    }
-
-    @Test
-    void malformedResponsesAndRuntimeErrorsBecomeWarnings() throws Exception {
-        UiDocument d = doc("<button id=\"b\" x=\"10\" y=\"10\" text=\"x\" onClick=\"script:f\"/>");
-        host(d, CommandPolicy.denyAll());
-        rt.responder = m -> "not json";
         click(d, d.query("#b"));
-        rt.responder = m -> "{\"op\":\"x\"}";
-        click(d, d.query("#b"));
-        rt.responder = m -> { throw new RuntimeException("boom"); };
-        click(d, d.query("#b"));
-        assertEquals(3, d.warnings().size(), d.warnings().toString());
+        assertEquals(1, rt.calls.size());
+        assertTrue(rt.calls.get(0).startsWith("inline[buy, " + d.query("#b").node().uid() + ","), rt.calls.toString());
+        assertEquals("button", h.dom().tag(d.query("#b").node().uid()), "보낸 번호로 스크립트가 노드를 찾을 수 있다");
     }
 
     @Test
     void invalidFunctionNamesAreNotSentToTheRuntime() throws Exception {
-        UiDocument d = doc("<button id=\"b\" x=\"10\" y=\"10\" text=\"x\" onClick=\"script:a.b;evil()\"/>");
+        UiDocument d = doc("<button id=\"b\" x=\"10\" y=\"10\" text=\"go\" onClick=\"script:bad name()\"/>");
         host(d, CommandPolicy.denyAll());
         click(d, d.query("#b"));
-        assertTrue(rt.messages.isEmpty());
+        assertEquals(List.of(), rt.calls);
         assertEquals(1, d.warnings().size());
     }
 
     @Test
     void withoutAHostScriptActionsJustWarn() throws Exception {
-        UiDocument d = doc("<button id=\"b\" x=\"10\" y=\"10\" text=\"x\" onClick=\"script:f\"/>");
+        UiDocument d = doc("<button id=\"b\" x=\"10\" y=\"10\" text=\"go\" onClick=\"script:buy\"/>");
         click(d, d.query("#b"));
         assertEquals(1, d.warnings().size());
     }
 
-    // ---- 명령어 ----
+    @Test
+    void listenedEventsAreSentWithTheirPathAndFields() throws Exception {
+        UiDocument d = doc("<panel id=\"p\"><button id=\"b\" x=\"10\" y=\"10\" text=\"go\"/></panel>");
+        ScriptHost h = host(d, CommandPolicy.denyAll());
+        int b = h.dom().byId("b"), p = h.dom().byId("p");
+        click(d, d.query("#b"));
+        assertEquals(List.of(), rt.calls, "리스너가 없으면 보내지 않는다");
+        h.dom().listen(p, "click", true, 1);
+        click(d, d.query("#b"));
+        assertEquals(1, rt.calls.size(), rt.calls.toString());
+        String c = rt.calls.get(0);
+        assertTrue(c.startsWith("event[click, 0, [" + b + ", " + p + ", "), "경로는 대상 → 루트: " + c);
+        assertTrue(c.contains("clientX=11") && c.contains("button=0"), c);
+    }
+
+    @Test
+    void runtimeErrorsBecomeWarningsAndTheDocumentIsNotLeftBusy() throws Exception {
+        UiDocument d = doc("<label/>");
+        ScriptRuntime failing = new ScriptRuntime() {
+            @Override public void load(String name, String source) { }
+
+            @Override public Object invoke(String entry, Object... args) throws ScriptException { throw new ScriptException("boom"); }
+
+            @Override public void close() { }
+        };
+        ScriptHost h = new ScriptHost(d, failing, CommandPolicy.denyAll(), null);
+        h.init();
+        assertTrue(d.warnings().stream().anyMatch(w -> w.contains("boom")));
+        assertFalse(d.scriptBusy());
+    }
+
+    // ---- 문서 API 의 보안 규칙 ----
+
+    private ScriptDom dom(UiDocument d, CommandPolicy p) { return host(d, p).dom(); }
+
+    @Test
+    void attributesAndTextAreReadAndWritten() throws Exception {
+        UiDocument d = doc("<label id=\"t\" text=\"a\"/>");
+        ScriptDom s = dom(d, CommandPolicy.denyAll());
+        int t = s.byId("t");
+        s.setAttr(t, "title", "hi");
+        s.setText(t, "b");
+        s.setStyle(t, "color", "#FF0000FF");
+        assertEquals("hi", s.attr(t, "title"));
+        assertEquals("b", s.text(t));
+        assertEquals("#FF0000FF", s.computed(t, "color"));
+        s.setAttr(t, "title", null);
+        assertNull(d.query("#t").attr("title"));
+    }
+
+    @Test
+    void protectedAttributesAndEventValuesAreRefused() throws Exception {
+        UiDocument d = doc("<button id=\"b\" onClick=\"script:x\"/>");
+        ScriptDom s = dom(d, CommandPolicy.denyAll());
+        int b = s.byId("b");
+        assertEquals("SecurityError", assertThrows(ScriptDom.DomError.class, () -> s.setAttr(b, "src", "x.png")).domName());
+        assertEquals("SecurityError", assertThrows(ScriptDom.DomError.class, () -> s.setAttr(b, "TEMPLATE", "x")).domName());
+        assertEquals("SecurityError", assertThrows(ScriptDom.DomError.class, () -> s.setAttr(b, "onClick", "close")).domName());
+        assertEquals("InvalidCharacterError", assertThrows(ScriptDom.DomError.class, () -> s.setAttr(b, "bad name", "x")).domName());
+        s.setAttr(b, "onclick", "script:y");
+        assertEquals("script:y", d.query("#b").attr("onClick"), "대소문자만 다른 이름은 같은 속성을 고친다");
+    }
+
+    @Test
+    void xmlFragmentsAreCheckedForDangerousElements() throws Exception {
+        UiDocument d = doc("<panel id=\"p\"/>");
+        ScriptDom s = dom(d, CommandPolicy.denyAll());
+        int p = s.byId("p");
+        for (String bad : List.of("<script>x</script>", "<include src=\"a.uiml\"/>", "<use/>", "<template/>", "<link/>",
+                                  "<button onClick=\"close\"/>", "<panel><label onChange=\"server:x\"/></panel>")) {
+            assertEquals("SecurityError", assertThrows(ScriptDom.DomError.class, () -> s.setInnerXml(p, bad), bad).domName(), bad);
+        }
+        assertEquals("SyntaxError", assertThrows(ScriptDom.DomError.class, () -> s.setInnerXml(p, "<label")).domName());
+        s.setInnerXml(p, "<label id=\"x\"/><button id=\"y\" onClick=\"script:ok\"/>");
+        assertEquals(2, d.query("#p").children().size());
+        assertEquals("<label id=\"x\"/><button id=\"y\" onClick=\"script:ok\"/>", s.innerXml(p));
+        assertEquals("SecurityError", assertThrows(ScriptDom.DomError.class, () -> s.create("script")).domName());
+    }
+
+    @Test
+    void theRootCannotBeRemovedMovedOrReplaced() throws Exception {
+        UiDocument d = doc("<panel id=\"p\"/>");
+        ScriptDom s = dom(d, CommandPolicy.denyAll());
+        int root = s.root(), p = s.byId("p");
+        assertEquals("HierarchyRequestError", assertThrows(ScriptDom.DomError.class, () -> s.remove(root)).domName());
+        assertEquals("HierarchyRequestError", assertThrows(ScriptDom.DomError.class, () -> s.insertBefore(p, root, 0)).domName());
+        assertEquals("NoModificationAllowedError", assertThrows(ScriptDom.DomError.class, () -> s.setOuterXml(root, "<screen/>")).domName());
+    }
+
+    @Test
+    void unknownHandlesAreRefused() throws Exception {
+        UiDocument d = doc("<panel id=\"p\"/>");
+        UiDocument other = doc("<panel id=\"q\"/>");
+        ScriptDom s = dom(d, CommandPolicy.denyAll());
+        int foreign = other.query("#q").node().uid();
+        assertEquals("NotFoundError", assertThrows(ScriptDom.DomError.class, () -> s.remove(foreign)).domName(), "다른 문서의 노드");
+        assertEquals("NotFoundError", assertThrows(ScriptDom.DomError.class, () -> s.tag(123456789)).domName());
+    }
+
+    @Test
+    void mutationsPerTaskAreCapped() throws Exception {
+        UiDocument d = doc("<label id=\"t\"/>");
+        ScriptDom s = dom(d, CommandPolicy.denyAll());
+        int t = s.byId("t");
+        s.beginTask();
+        for (int i = 0; i < ScriptDom.MAX_MUTATIONS; i++) s.setAttr(t, "data-i", Integer.toString(i));
+        assertEquals("QuotaExceededError", assertThrows(ScriptDom.DomError.class, () -> s.setAttr(t, "data-i", "x")).domName());
+        s.beginTask();
+        s.setAttr(t, "data-i", "y");
+        assertEquals("y", d.query("#t").attr("data-i"), "새 작업은 예산을 다시 받는다");
+    }
+
+    @Test
+    void layoutReadsForceALayout() throws Exception {
+        UiDocument d = doc("<button id=\"b\" x=\"10\" y=\"20\" width=\"30\" height=\"40\"/>");
+        ScriptDom s = dom(d, CommandPolicy.denyAll());
+        int b = s.byId("b");
+        s.setStyle(b, "width", "70");
+        assertEquals(List.of(10.0, 20.0, 70.0, 40.0), Arrays.stream(s.rect(b)).boxed().toList());
+    }
+
+    // ---- 명령 ----
 
     @Test
     void commandsAreDeniedByDefaultAndFilteredByThePolicy() throws Exception {
-        UiDocument d = doc("<label/>");
-        ScriptHost denied = host(d, CommandPolicy.denyAll());
-        denied.apply("[{\"op\":\"command\",\"line\":\"say hi\"}]");
-        assertTrue(commands.isEmpty());
-        assertEquals(1, d.warnings().size());
-
-        UiDocument d2 = doc("<label/>");
-        ScriptHost h = host(d2, CommandPolicy.allowing(Set.of("say", "give")));
-        h.apply("[{\"op\":\"command\",\"line\":\"/say hi\"},{\"op\":\"command\",\"line\":\"give @s minecraft:apple 1\"},"
-                + "{\"op\":\"command\",\"line\":\"op Steve\"},{\"op\":\"command\",\"line\":\"say a\\nstop\"}]");
+        ScriptDom denied = dom(doc("<label/>"), CommandPolicy.denyAll());
+        assertEquals("NotAllowedError", assertThrows(ScriptDom.DomError.class, () -> denied.command("say hi")).domName());
+        ScriptDom s = dom(doc("<label/>"), CommandPolicy.allowing(Set.of("say", "give")));
+        s.command("/say hi");
+        s.command("give @s minecraft:apple 1");
+        assertThrows(ScriptDom.DomError.class, () -> s.command("op Steve"));
+        assertThrows(ScriptDom.DomError.class, () -> s.command("say a\nstop"));
         assertEquals(List.of("say hi", "give @s minecraft:apple 1"), commands, "허용된 것만, 앞의 / 는 뗀다");
-        assertEquals(2, d2.warnings().size(), "op 와 줄바꿈 명령은 거부");
     }
 
     @Test
@@ -249,11 +252,19 @@ class ScriptHostTest {
     }
 
     @Test
-    void perCallCommandLimitStopsExtraCommands() throws Exception {
-        UiDocument d = doc("<label/>");
-        ScriptHost h = new ScriptHost(d, rt, new CommandPolicy(Set.of("say"), 2, 100, System::nanoTime), commands::add);
-        h.apply("[{\"op\":\"command\",\"line\":\"say 1\"},{\"op\":\"command\",\"line\":\"say 2\"},{\"op\":\"command\",\"line\":\"say 3\"}]");
+    void perTaskCommandLimitStopsExtraCommands() throws Exception {
+        ScriptDom s = dom(doc("<label/>"), new CommandPolicy(Set.of("say"), 2, 100, System::nanoTime));
+        s.beginTask();
+        s.command("say 1");
+        s.command("say 2");
+        assertEquals("QuotaExceededError", assertThrows(ScriptDom.DomError.class, () -> s.command("say 3")).domName());
         assertEquals(List.of("say 1", "say 2"), commands);
-        assertEquals(1, d.warnings().size());
+    }
+
+    @Test
+    void jsonStillRoundTripsForTheMcvBridge() {
+        Object v = Json.parse("{\"a\":[1,2.5,\"x\",true,null],\"b\":{\"c\":\"\\u00e9\"}}");
+        assertEquals("{\"a\":[1,2.5,\"x\",true,null],\"b\":{\"c\":\"é\"}}", Json.write(v));
+        assertTrue(v instanceof Map<?, ?>);
     }
 }

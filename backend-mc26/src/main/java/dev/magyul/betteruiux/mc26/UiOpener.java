@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiDocumentLoader;
@@ -54,12 +55,12 @@ public final class UiOpener {
             if (pack) {
                 loc = UiPacks.locate(id);
                 if (loc == null) {
-                    say(mc, "UI 팩 화면 '" + id + "' 를 찾을 수 없습니다 (/uiux packs 로 불러온 팩을 확인하세요)");
+                    say(mc, I18n.tr("better_uiux.open.pack_screen_missing", id, "/uiux packs"));
                     return;
                 }
                 if (loc.source() instanceof dev.magyul.betteruiux.core.doc.source.PackSource ps
                         && ps.pack().kind() == dev.magyul.betteruiux.core.doc.source.UiPack.Kind.SERVER) {
-                    say(mc, "'" + id + "' 은(는) 서버가 보낸 팩이라 서버만 열 수 있습니다");   // 스크립트 동의·서버 동작이 서버 화면으로 열릴 때만 맞게 동작한다
+                    say(mc, I18n.tr("better_uiux.open.server_only", id));   // 스크립트 동의·서버 동작이 서버 화면으로 열릴 때만 맞게 동작한다
                     return;
                 }
                 docId = loc.id();
@@ -67,7 +68,7 @@ public final class UiOpener {
                 loc = UiLocation.legacy(userDir, id + ".uiml");
                 docId = id;
             } else {
-                say(mc, "잘못된 UI id: " + id);
+                say(mc, I18n.tr("better_uiux.ui.bad_id", id));
                 return;
             }
             try {
@@ -77,22 +78,22 @@ public final class UiOpener {
             } catch (NoSuchFileException e) {
                 String unsaved = NewDocs.get(loc);                // 에디터에서 새로 만들었지만 아직 저장하지 않은 화면
                 if (unsaved == null) {
-                    say(mc, "UI '" + id + "' 를 찾을 수 없습니다 (" + (pack ? "팩 안의 " + loc.path() : "config/better-uiux/ui/" + id + ".uiml") + ")");
+                    say(mc, pack ? I18n.tr("better_uiux.open.missing_in_pack", id, loc.path()) : I18n.tr("better_uiux.open.missing_file", id, "config/better-uiux/ui/" + id + ".uiml"));
                     return;
                 }
                 try {
                     UiDocument doc = UiDocumentLoader.loadText(loc, unsaved, metrics);
                     mc.gui.setScreen(new UiScreen(Component.literal(docId), docId, loc, baseDir, metrics, doc, null, options));
                 } catch (IOException | UiParseException ex) {
-                    say(mc, "UI '" + id + "' 읽기 실패: " + ex.getMessage());
+                    say(mc, I18n.tr("better_uiux.open.read_failed", id, ex.getMessage()));
                 }
             } catch (UiParseException e) {
                 // 문법 오류여도 화면은 열어 오류 띠를 보여준다. 파일을 고쳐 저장하면 핫리로드로 바로 나타난다.
-                String msg = "XML 오류 (줄 " + e.line() + "): " + e.getMessage();
+                String msg = I18n.tr("better_uiux.ui.xml_error", e.line(), e.getMessage());
                 LOG.warn("[better-uiux] '{}': {}", id, msg);
                 mc.gui.setScreen(new UiScreen(Component.literal(docId), docId, loc, baseDir, metrics, null, msg, options));
             } catch (IOException e) {
-                say(mc, "UI '" + id + "' 읽기 실패: " + e.getMessage());
+                say(mc, I18n.tr("better_uiux.open.read_failed", id, e.getMessage()));
             }
         });
     }
@@ -104,7 +105,7 @@ public final class UiOpener {
             Path userDir = baseDir.resolve("ui");
             UiConfig config = UiConfig.load(baseDir.resolve("config.toml"));
             if (!config.bool("editor.enabled", false)) {
-                say(mc, "에디터가 꺼져 있습니다 (config/better-uiux/config.toml 의 [editor] enabled = true)");
+                say(mc, I18n.tr("better_uiux.host.editor.disabled", "config/better-uiux/config.toml", "[editor] enabled = true"));
                 return;
             }
             UiScreen.Options options = new UiScreen.Options(

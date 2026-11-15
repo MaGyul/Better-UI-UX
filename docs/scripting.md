@@ -1,7 +1,8 @@
 # 스크립트 (JavaScript)
 
-UI 문서에 JavaScript 를 붙여 버튼/입력 위젯의 반응을 만들 수 있다. 스크립트는 **데이터(JSON)만** 호스트와 주고받고,
-할 수 있는 일은 **XML 요소 수정 · CSS 변수 · 허용된 마인크래프트 명령어**로 한정된다. `/uiux open scripting` 으로 데모를 볼 수 있다.
+UI 문서에 JavaScript 를 붙여 화면을 **브라우저와 같은 DOM API**(`document`, `Element`, `addEventListener` ...)로 읽고 바꿀 수 있다.
+스크립트는 샌드박스 안에서 돌고, 할 수 있는 일은 **문서 읽기/쓰기 · 이벤트 · 타이머 · 저장소 · 허용된 마인크래프트 명령어**로 한정된다.
+`/uiux open scripting` 으로 데모를 볼 수 있다. 설계는 [script-dom-plan.md](script-dom-plan.md).
 
 ## 켜기
 
@@ -11,14 +12,23 @@ UI 문서에 JavaScript 를 붙여 버튼/입력 위젯의 반응을 만들 수 
 # config/better-uiux/config.toml
 [scripting]
 enabled = true
-commands = "say"        # 스크립트가 실행할 수 있는 명령어의 첫 단어(쉼표로 구분). 비우면 모든 명령 거부
+commands = "say"          # 스크립트가 실행할 수 있는 명령어의 첫 단어(쉼표로 구분). 비우면 모든 명령 거부
+defaultHoldMillis = 250   # 취소 가능한 이벤트의 기본 동작을 스크립트 답을 위해 보류하는 최대 시간(ms). 0~5000
+maxWorkers = 4            # 문서 하나가 동시에 띄울 수 있는 Worker 수. 0 이면 Worker 금지. 0~64
 # 아래는 <mc-viewer> 가 있는 문서에만 적용된다(생략하면 기본값). 범위를 벗어난 값은 가까운 한계로 맞춰진다.
-maxCallMillis = 1500    # 호출 한 번의 최대 시간(ms). 100~30000
-maxStatements = 5000000 # 호출 한 번의 최대 문장 수. 10000~100000000
-maxHostCalls = 200000   # 호출 한 번에서 mcv 를 부를 수 있는 횟수. 100~5000000
+maxCallMillis = 1500      # 호출 한 번의 최대 시간(ms). 100~30000
+maxStatements = 5000000   # 호출 한 번의 최대 문장 수. 10000~100000000
+maxHostCalls = 200000     # 호출 한 번에서 mcv 를 부를 수 있는 횟수. 100~5000000
+
+[scripting.storage]
+maxBytes       = 5242880  # storage(팩마다) .uidat 전체 크기 상한(바이트). 4096 ~ 268435456
+globalMaxBytes = 5242880  # globalStorage .uidat 전체 크기 상한(바이트). 범위는 위와 같다
+maxEntries     = 10000    # 저장소 하나의 항목 수 상한. 1 ~ 1000000
+debounceMillis = 1000     # 마지막 변경 뒤 이만큼 조용하면 저장. 100 ~ 60000
+maxWaitMillis  = 5000     # 계속 바뀌어도 첫 변경 뒤 이만큼 지나면 저장. debounceMillis ~ 600000
 ```
 
-JavaScript 런타임(GraalJS)은 **선택 모듈 `script-graal`** 이다(약 37MB). 개발 실행(`runClient`)에는 자동으로 들어가고, 배포 jar 에는 들어 있지 않다.
+JavaScript 런타임(GraalJS 25.5)은 **선택 모듈 `script-graal`** 이다. 개발 실행(`runClient`)에는 자동으로 들어가고, 배포 jar 에는 들어 있지 않다.
 런타임이 없으면 `<script>` 는 무시되고 경고만 나온다.
 
 **배포/설치**: `./gradlew :script-graal:bundleJar` 가 `script-graal/build/libs/script-graal-<버전>-bundle.jar` 를 만든다
@@ -31,38 +41,166 @@ Better UI/UX 와 같이 `mods` 폴더에 넣으면 된다. 스크립트가 필�
 <screen>
   <script src="shop.uijs"/>                 <!-- config/better-uiux/ui/shop.uijs (없으면 기본 제공 리소스) -->
   <slider id="volume" onChange="script:volume"/>
-  <button text="Buy" onClick="script:buy"/>
+  <button id="buy" text="Buy" onClick="script:buy"/>
 </screen>
 ```
 
-`onClick`/`onChange`/`onSubmit` 값이 `script:함수이름` 이면 그 함수가 불린다. `<script>` 본문에 코드를 직접 쓸 수도 있다.
-에디터의 이벤트 칸은 문서가 불러오는 스크립트의 함수를 `script:이름` 으로 자동 완성한다.
-
-## 함수와 `ui` 객체
+`onClick`/`onChange`/`onSubmit` 값이 `script:함수이름` 이면 그 함수가 `fn.call(요소, event)` 로 불린다(`this` 가 그 요소).
+`<script>` 본문에 코드를 직접 쓸 수도 있다. 에디터의 이벤트 칸은 스크립트의 함수를 `script:이름` 으로 자동 완성한다.
 
 ```js
-function onInit(state) { }                 // 문서가 열린 직후 한 번(선택)
-function buy(event, state) {               // event: 누른 요소, state: id 가 있는 모든 요소의 현재 값
-  ui.setText('#status', state.name.value + ' 구매');   // event.id, event.tag, event.text, event.value, event.checked
-  ui.setVar('accent', '#55FF55FF');
-  ui.command('say hi');
+function onInit() {                         // 문서가 열린 직후 한 번(선택). window 의 'load' 이벤트도 온다
+  document.getElementById('buy').addEventListener('click', async (e) => {
+    if (!(await canBuy())) await e.cancel(); // 기본 동작(onClick 액션)을 막는다
+  });
+}
+function buy(event) {                        // onClick="script:buy"
+  document.querySelector('#status').textContent = document.getElementById('name').value + ' 구매';
+  document.documentElement.style.setProperty('--accent', '#55FF55FF');
+  mc.command('say hi');
 }
 ```
 
-`state` 는 `{ 요소id: {id, tag, text, value, checked} }` 모양의 순수 데이터다.
+## DOM API
 
-| 호출 | 설명 |
+스크립트는 **실제 문서를 직접(동기로)** 읽고 쓴다: 쓴 값은 바로 다시 읽히고, 같은 노드는 언제나 같은 객체(`===`)다.
+문서는 Java 쪽에 있고, 스크립트는 허용된 메서드만 부를 수 있다(JSON 을 거치지 않는다).
+
+**document**: `documentElement`(= `body`), `getElementById`, `querySelector` / `querySelectorAll`(정적 NodeList),
+`getElementsByClassName` / `getElementsByTagName`(볼 때마다 다시 질의하는 live 목록), `createElement`, `createTextNode`, `createDocumentFragment`, `activeElement`, `addEventListener`.
+
+**Element**
+
+| 분류 | API |
 |---|---|
-| `ui.setAttr(selector, name, value)` / `ui.removeAttr(selector, name)` | 속성 설정/삭제 (`src`, `template` 은 불가. `onClick` 류는 `script:` 값만) |
-| `ui.setText(selector, text)` | 글자 바꾸기 |
-| `ui.addClass` / `removeClass` / `toggleClass(selector, name[, on])` | 클래스 |
-| `ui.setStyle(selector, name, value)` | 인라인 스타일 (`null` 이면 삭제) |
-| `ui.setVar(name, value)` | CSS 변수 (`var(--name)` 를 쓰는 모든 요소에 반영) |
-| `ui.append(selector, xml)` / `ui.remove(selector)` | 요소 추가/삭제 (`<script>`, `<include>`, `<use>` 는 추가 불가) |
-| `ui.command(line)` | 마인크래프트 명령어(허용 목록에 있을 때만, 플레이어 본인 권한) |
-| `ui.log(...)` / `console.log(...)` | 게임 로그에 남기기 |
+| 탐색 | `parentElement` `parentNode` `children`(요소만) `childNodes`(텍스트 노드 포함, live) `firstChild` `lastChild` `nextSibling` `previousSibling` `firstElementChild` `lastElementChild` `nextElementSibling` `previousElementSibling` `childElementCount` `contains()` `isConnected` `compareDocumentPosition()` |
+| 변경 | `appendChild` `insertBefore` `removeChild` `replaceChild` `append` `prepend` `before` `after` `replaceWith` `replaceChildren` `remove` `cloneNode(deep)` `normalize()` — `append('글자')` 처럼 문자열을 넘기면 텍스트 노드가 된다 |
+| UIML | `innerHTML` / `outerHTML`(읽기·쓰기) `insertAdjacentHTML(위치, 조각)` `insertAdjacentElement` — 같은 기능의 별칭 `innerUIML` / `outerUIML` / `insertAdjacentUIML` |
+| 속성 | `getAttribute` `setAttribute` `removeAttribute` `hasAttribute` `toggleAttribute` `getAttributeNames` `id` `className` `classList` `dataset` |
+| 글자 | `textContent` / `innerText`: 읽으면 `text` 속성이 있으면 그 값, 없으면 자식 노드의 글자를 이은 것. 쓰면 자식이 텍스트 노드 하나가 되고 `text` 속성은 지워진다 |
+| 스타일 | `style.color = ...`, `style.setProperty('--x', v)`, `style.removeProperty`, `style.cssText`, `getComputedStyle(el)` |
+| 질의 | `querySelector` `querySelectorAll` `matches` `closest` |
+| 레이아웃 | `getBoundingClientRect()` `offsetLeft/Top/Width/Height` `clientWidth/Height` — 필요하면 그 자리에서 다시 레이아웃한다(강제 레이아웃) |
+| 폼 | `value` `checked` `disabled` `hidden` `focus()` `blur()` `click()` |
+| 이벤트 | `addEventListener(type, fn, {capture, once, passive, signal})` `removeEventListener` `dispatchEvent` `onclick = fn` 같은 속성 |
 
-`selector` 는 문서 선택자(`#id`, `.class`, `tag`, `a > b`)다. 맞는 요소가 여럿이면 모두에 적용된다(최대 200개).
+**텍스트 노드(`Text`)**: 요소 안의 글자(`<label>안녕</label>`, `<column>앞<label/>뒤</column>`)는 텍스트 노드다.
+`data` / `nodeValue` / `length`, `appendData` `insertData` `deleteData` `replaceData` `substringData`, `splitText(위치)`, `wholeText`,
+`before` `after` `replaceWith` `remove`, `nextElementSibling` 을 쓸 수 있고 `new Text('글자')` 로도 만든다.
+
+```js
+const label = document.getElementById('hp');      // <label id="hp">HP 20</label>
+label.firstChild.data = 'HP ' + hp;               // 글자만 바꾼다(요소와 속성은 그대로)
+label.append(' ⚠');                               // 텍스트 노드가 하나 더 붙는다
+label.normalize();                                // 이웃한 텍스트 노드를 하나로
+```
+
+- 위젯이 보여 주는 글자는 `text` 속성이 있으면 그 값, 없으면 **자기 자식 텍스트 노드들을 이은 것**(앞뒤 공백은 잘라 낸다)이다.
+  글자 사이의 요소는 따로 그려진다(인라인 배치는 없다). 글자를 바꾸면 다음 레이아웃(또는 강제 레이아웃)에 크기가 다시 계산된다.
+- 원본 XML 에서 **공백뿐인 글자(들여쓰기, 줄바꿈)는 텍스트 노드가 되지 않는다**(브라우저와 다른 점). 그래서 `childNodes` 에 빈 줄 노드가 끼지 않는다.
+- `innerHTML` 은 글자와 요소가 섞인 조각을 그대로 읽고 쓴다(`'a &amp; b<label/>c'`). MutationObserver 는 `characterData` / `characterDataOldValue` 로 글자 변경을 받는다.
+
+CSS 변수는 루트의 인라인 스타일이다: `document.documentElement.style.setProperty('--accent', '#55FF55FF')`.
+선택자는 스타일시트와 같은 문법이다(조합자, 속성, `:nth-child`, `:has`, `:is` ...). `window.innerWidth/innerHeight` 는 화면 크기(GUI 픽셀).
+
+`innerHTML`(= `innerUIML`)이 받는 글자는 HTML 이 아니라 **UIML(XML) 조각**이다: 태그는 `<br/>` 처럼 닫아야 하고, `&` 는 `&amp;` 로 쓰며,
+`&nbsp;` 같은 HTML 엔티티는 없다(숫자 엔티티 `&#160;` 는 된다). 잘못된 조각은 `SyntaxError` 다.
+
+오류는 **`DOMException`** 으로 던져진다(`e.name`: `SyntaxError` 잘못된 선택자, `NotFoundError`, `HierarchyRequestError`, `SecurityError` 막힌 속성/요소,
+`QuotaExceededError` 한도 ...). `try/catch` 로 잡을 수 있다.
+
+## 이벤트
+
+캡처 → 대상 → 버블 순서로 전달되고(`stopPropagation`, `stopImmediatePropagation`, `composedPath()`, `isTrusted`), 경로 끝에 `document` 와 `window` 가 있다.
+
+| 종류 | 이벤트 | 주요 필드 |
+|---|---|---|
+| 포인터 | `pointerdown/up/move/over/out/enter/leave`(= `mouse*`), `click`, `dblclick`, `contextmenu` | `clientX/Y` `offsetX/Y` `button` `buttons` `shiftKey` `ctrlKey` `altKey` `metaKey` |
+| 휠 | `wheel` | `deltaY`(아래로 굴리면 양수) |
+| 키보드 | `keydown`, `keyup`(포커스 요소, 없으면 루트) | `key`("Enter", "a", "ArrowLeft") `code`("KeyA") 수정키 |
+| 글자 | `beforeinput`(넣기 전, 취소 가능) | `data` `inputType`("insertText") |
+| 값 | `input`, `change`(위젯 값이 바뀌었을 때), `submit`(글자 칸에서 Enter) | |
+| 포커스 | `focus`, `blur`(버블 안 함), `focusin`, `focusout` | |
+| 창 | `load`, `DOMContentLoaded`, `storage` | |
+
+**기본 동작 취소: `await event.cancel()`** — 렌더 스레드는 스크립트를 기다리지 않는다. 대신 **passive 가 아닌 리스너가 있는 취소 가능한 이벤트**의
+기본 동작을 보류해 두고, 리스너(돌려준 Promise 까지)가 끝나면 실행하고, `cancel()` 하면 버린다. `defaultHoldMillis`(기본 250ms)가 지나면 그냥 실행한다.
+
+```js
+btn.addEventListener('click', async (e) => {
+  const ok = await askServer();             // 기다리는 동안 기본 동작은 보류된다(기한 안에서)
+  if (!ok) {
+    const canceled = await e.cancel();      // true = 막았다, false = 이미 실행됨/취소할 수 없는 이벤트/passive 리스너
+  }
+});
+```
+
+| 이벤트 | 막을 수 있는 기본 동작 |
+|---|---|
+| `click` | 버튼의 `onClick` 액션, 체크박스/라디오 토글, 위젯의 뗌 |
+| `pointerdown` | 위젯 누름(슬라이더 끌기 시작 등)과 포커스 이동 |
+| `keydown` | 위젯의 키 처리(Enter/Space 로 누르기, 글자 칸 편집, Tab 이동). Esc 는 막을 수 없다 |
+| `beforeinput` | 글자 넣기 |
+| `wheel` | 스크롤 |
+| `submit` | `onSubmit` 액션 |
+
+보류된 기본 동작은 들어온 순서대로 처리된다(연속 키 입력의 순서가 뒤바뀌지 않는다). `preventDefault()` 는 `cancel()` 과 같다(결과를 기다리지 않을 뿐).
+`el.click()` 은 합성 click(`isTrusted = false`)을 보내고, 취소되지 않았으면 기본 동작을 한다. `new CustomEvent(...)` + `dispatchEvent` 도 된다.
+
+## 타이머와 비동기
+
+Node 의 timers 와 같은 모양이다: `setTimeout(fn, ms, ...args)`, `setInterval`, `setImmediate`, `clearTimeout/Interval/Immediate`.
+돌려주는 `Timeout` 객체는 `ref()` `unref()` `hasRef()` `refresh()` `close()` 와 `[Symbol.toPrimitive]`(숫자 id 로 `clearTimeout` 가능), `[Symbol.dispose]` 를 가진다.
+`requestAnimationFrame(fn)` / `cancelAnimationFrame` 은 화면이 그려질 때마다, `await nextFrame()` 은 다음 프레임까지 기다린다.
+Promise / `async`·`await` / `queueMicrotask` 는 그대로 쓴다. 시각은 문서 시계를 쓴다(최소 간격 1ms, 동시에 타이머 1024개까지).
+
+## 저장소: `storage`(= `localStorage`) 와 `globalStorage`
+
+```js
+storage.visits = (storage.visits ?? 0) + 1;   // 숫자는 숫자 그대로 저장된다(브라우저처럼 문자열로 바꾸지 않는다)
+storage.setItem('best', 12345678901234567890n);
+globalStorage.theme = 'dark';                 // 모든 UI 가 같이 쓴다
+window.addEventListener('storage', (e) => console.log(e.key, e.oldValue, e.newValue));   // 다른 화면이 바꿨을 때
+```
+
+- 값은 **JS 원시값**만: 문자열, 숫자(`NaN`, `±Infinity`, `-0` 포함), 불리언, `null`, `undefined`, `bigint`. 꺼낼 때 같은 타입으로 돌아온다. 객체·함수는 `TypeError`.
+- 메서드: `getItem` `setItem` `removeItem` `clear` `key(i)` `length` `has(key)` `keys()`, 그리고 `bytesUsed` `bytesLimit` `persistent`. 속성 접근(`storage.x = 1`, `delete storage.x`, `'x' in storage`)도 된다.
+- 게임을 꺼도 남는다. 저장 위치는 UI 가 온 곳으로 정해진다(스크립트는 고를 수 없다):
+
+| UI | `storage` | `globalStorage` |
+|---|---|---|
+| 폴더 UI 팩 | `<팩 폴더>/storage.uidat` | `config/better-uiux/storage.uidat` |
+| `config/better-uiux/ui` | `config/better-uiux/ui/storage.uidat` | 같음 |
+| zip / 모드 jar 팩 | `config/better-uiux/storage/<팩 id>.uidat` | 같음 |
+| 서버가 보낸 팩 | `config/better-uiux/storage/server/<서버>/<팩 id>.uidat` | `.../storage/server/<서버>/global.uidat`(서버마다 따로) |
+
+- 데이터는 메모리에 있고, 디스크에는 **디바운스 + 최대 대기**로 묶어 쓴다(위 config). 화면을 닫을 때, 서버를 떠날 때, 게임이 꺼질 때는 바로 쓴다.
+- `.uidat` 는 체크섬(CRC32C)이 있는 바이너리 형식이다(사람이 읽을 수 없다). 임시 파일 → 디스크에 내림 → 교체 순서로 쓰고, 직전 파일을 `.bak` 으로 남긴다.
+  깨진 파일은 `.bak` 으로 복구하고, 둘 다 깨졌으면 `.broken-<시각>` 으로 옮기고 빈 저장소로 시작한다(경고 표시).
+- 크기 한도는 실제 파일 바이트로 센다. 넘으면 `QuotaExceededError`(맵은 바뀌지 않는다). 한도를 낮춰도 기존 파일은 그대로 불러온다(늘리는 쓰기만 막힌다).
+- `storage.uidat` 는 팩 파일이 아니다: 핫 리로드, 팩 업로드, 서버 배포, `require()` 에서 빠진다. 워커에는 저장소가 없다.
+
+## 모듈(`require`)과 Worker
+
+```js
+const math = require('./lib/math.js');       // 팩 안의 파일만(.js .cjs .uijs .json), 기준은 문서 폴더
+const greet = require('greet');               // 팩 안의 node_modules/greet
+const w = new Worker('worker.js');            // 또는 new Worker('onmessage = ...', {type: 'string'})
+w.onmessage = (e) => console.log(e.data);
+w.postMessage(21);
+```
+
+- `require` 는 팩 전용 읽기 전용 파일 시스템으로만 읽는다: 팩 밖 경로(`..`, 절대 경로), Node 코어 모듈(`fs` ...), 1MB 넘는 파일, 256개 넘는 모듈은 거부된다.
+- Worker 는 문서마다 동시에 4개까지다(`[scripting] maxWorkers` 로 0~64, 0 이면 금지). 워커 안에는 `document`·저장소가 없고 `postMessage` / `onmessage` 만 쓴다. 문서를 닫으면 함께 끝난다.
+
+## 기본 제공 기능
+
+GraalJS 가 기본으로 주는 것은 그대로 쓴다(직접 만들지 않았다): `console.*`(log/info/debug/warn/error/assert/time/group ...; warn/error 는 화면 경고로도 보인다),
+Promise, `Proxy`, `Reflect`, `WeakRef`, `Intl`, `Iterator` 헬퍼, `performance.now()`, `TextEncoder/TextDecoder`, `crypto.getRandomValues/randomUUID`,
+`DisposableStack`/`using`, 정규식 `v` 플래그, 클래스 필드, `global`. 처리되지 않은 Promise 거부는 콘솔 오류로 보인다.
+그 밖에 `structuredClone`, `queueMicrotask`, `MutationObserver`, `AbortController`, `i18n.t(키, 인자...)`(번역, [i18n.md](i18n.md)), `mc.command(줄)` 이 있다.
+
+`eval` / `new Function` 은 막혀 있다(`EvalError`).
 
 ## mc-viewer (가상 마인크래프트 월드)
 
@@ -154,7 +292,7 @@ w.on('tick', function (e) { /* e.tick, e.world */ });
 w.on('blockclick', function (e) { if (e.block) w.setBlock(e.x, e.y + 1, e.z, 'oak_planks'); });
 cow.on('click', function (e) { cow.jump(); });                 // 이 소를 눌렀을 때만
 
-function onMove(e) { ui.setText('#pos', e.clientX + ', ' + e.clientY); }
+function onMove(e) { (document.querySelector('#pos').textContent = e.clientX + ', ' + e.clientY); }
 w.on('pointermove', onMove);
 w.off('pointermove', onMove);                                   // 같은 함수를 넘겨 지운다
 ```
@@ -298,7 +436,7 @@ cam.setPosition(2.5, 4, -6);   // 눈 위치를 직접 정한다(1인칭): 이�
 - `raycast` 는 블록 칸 전체를 맞는 것으로 본다(계단도 한 칸). 엔티티는 **실제로 그려진 엔티티의 충돌 상자**로 맞힌다(아직 그려지지 않은 엔티티는 맞지 않는다).
 - 에디터 안에서는 스크립트가 실행되지 않으므로 `mc-viewer` 는 빈 상자로 보인다.
 - UI 팩의 화면에서는 `src` 가 그 문서 기준의 상대 경로다(`assets/js/shop.uijs`, `../assets/js/shop.uijs`, `/assets/js/shop.uijs`): [ui-packs.md](ui-packs.md).
-- 스크립트는 **전용 스레드**에서 돌고 문서 변경은 다음 프레임에 반영된다(한 프레임 늦게 바뀔 수 있다).
+- 스크립트는 **전용 스레드**에서 돈다. 문서 변경은 바로 다시 읽히고, 화면에는 그 작업이 끝난 다음 프레임에 그려진다.
 - 오류(범위 밖 좌표, 알 수 없는 블록 형식 등)는 JS 예외로 던져지니 `try/catch` 로 잡을 수 있다.
 
 ## 한계와 보안
@@ -313,9 +451,14 @@ cam.setPosition(2.5, 4, -6);   // 눈 위치를 직접 정한다(1인칭): 이�
 시작 속도: 런타임은 처음 켜는 데 1~2초 걸려서 **백그라운드에서 준비**한다. 화면은 바로 뜨고, 준비되는 동안 누른 스크립트 버튼은 "준비 중" 경고만 낸다.
 
 
-- **샌드박스**: 자바 클래스/객체, 파일, 네트워크, 프로세스, 스레드, 환경 변수에 접근할 수 없다.
-- **상한**: 호출 한 번에 문장 500,000개 / 300ms(`<mc-viewer>` 문서는 위 설정값), 문자열 길이 1,000,000, 요청 64개, 명령 8개(초당 20개), 한 줄 256자.
-  초과하면 그 호출만 거부/중단되고 경고가 잠깐 표시된다(스크립트 상태는 초기화될 수 있다).
+- **샌드박스**: 자바 클래스 조회, 디스크(팩 전용 `require` 읽기 외), 네트워크, 프로세스, 환경 변수에 접근할 수 없다. 스크립트가 부를 수 있는 Java 메서드는
+  문서 API 다리(`@HostAccess.Export`)뿐이고, `getClass` 같은 리플렉션은 보이지 않는다. `eval`/`new Function` 도 막혀 있다.
+- **보호 규칙**: `src`/`template` 속성은 바꿀 수 없고, `onClick` 같은 이벤트 속성에는 `script:` 값만 넣을 수 있다. `innerHTML` 등으로 `<script>` `<include>`
+  `<use>` `<template>` `<link>` 를 넣을 수 없고, 루트는 지우거나 옮길 수 없다(`DOMException`).
+- **상한**: 호출 한 번에 문장 500,000개 / 300ms(`<mc-viewer>` 문서는 위 설정값), 문자열 길이 1,000,000, 문서 변경 20,000번, 명령 8개(초당 20개, 한 줄 256자),
+  XML 조각 256KB(노드 5,000개), 콘솔 500줄. 초과하면 그 호출이 중단되거나 `QuotaExceededError` 가 나고 경고가 잠깐 표시된다(시간/문장 초과면 스크립트 상태는 초기화된다).
+- **실행 완료 보장**: 스크립트는 전용 스레드에서 돌지만, 작업 하나(이벤트, 타이머)가 도는 동안에는 입력이 큐에 쌓이고 다시 레이아웃하지 않는다.
+  그래서 스크립트가 실행되는 중에 사용자 입력이나 위젯이 값을 바꾸지 않는다(브라우저와 같다). 그리기는 이전 레이아웃으로 계속된다.
 - **메모리**: GraalVM Community 는 힙 상한을 지원하지 않는다. 악의적인 스크립트가 메모리를 많이 쓸 수 있으므로 **신뢰할 수 없는 UI 에는 켜지 마세요.**
 - 명령은 **기본 거부**다. 서버/모드팩이 허용 목록을 명시해야 한다.
 - 에디터 안에서는 스크립트가 실행되지 않는다(문서 구조만 편집).

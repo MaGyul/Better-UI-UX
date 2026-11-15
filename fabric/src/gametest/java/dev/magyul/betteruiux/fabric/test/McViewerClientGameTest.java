@@ -66,7 +66,7 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                       w.fill(0, 0, 0, 2, 0, 2, 'stone');
                       w.setTickRate(20);
                     }
-                    function onTick(n, worldId) { ui.setText('#t', String(n)); }
+                    function onTick(n, worldId) { (document.querySelector('#t').textContent = String(n)); }
                     """);
             Files.writeString(base.resolve("ui/gt_mcv4.uiml"), """
                     <screen>
@@ -88,10 +88,10 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                     }
                     function onTick() {
                       var p = w.project(2.5, 1.5, 2.5);
-                      if (p) ui.setText('#p', Math.round(p.x) + ',' + Math.round(p.y));
+                      if (p) (document.querySelector('#p').textContent = Math.round(p.x) + ',' + Math.round(p.y));
                     }
-                    function onBlockHover(e) { ui.setText('#h', e.block ? 'hover ' + e.x + ',' + e.y + ',' + e.z : 'hover none'); }
-                    function onBlockClick(e) { ui.setText('#c', e.block ? 'click ' + e.x + ',' + e.y + ',' + e.z + ',' + e.face : 'click none'); }
+                    function onBlockHover(e) { (document.querySelector('#h').textContent = e.block ? 'hover ' + e.x + ',' + e.y + ',' + e.z : 'hover none'); }
+                    function onBlockClick(e) { (document.querySelector('#c').textContent = e.block ? 'click ' + e.x + ',' + e.y + ',' + e.z + ',' + e.face : 'click none'); }
                     """);
             Files.writeString(base.resolve("ui/gt_mcv5.uiml"), """
                     <screen>
@@ -146,14 +146,14 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                     }
                     function onTick() {
                       var p = w.project(2.5, 1.5, 2.5);
-                      if (p) ui.setText('#p', Math.round(p.x) + ',' + Math.round(p.y));
+                      if (p) (document.querySelector('#p').textContent = Math.round(p.x) + ',' + Math.round(p.y));
                       var c = calf.getNbt();
-                      if (c) ui.setText('#s', c.indexOf('Age:-1') >= 0 ? 'calf' : 'adult');
+                      if (c) (document.querySelector('#s').textContent = c.indexOf('Age:-1') >= 0 ? 'calf' : 'adult');
                       var n = cow.getNbt();
-                      if (n) ui.setText('#n', n.indexOf('Age:-1') >= 0 && n.indexOf('Moo') >= 0 ? 'merged' : 'plain');
+                      if (n) (document.querySelector('#n').textContent = n.indexOf('Age:-1') >= 0 && n.indexOf('Moo') >= 0 ? 'merged' : 'plain');
                     }
-                    function onEntityHover(e) { ui.setText('#h', e.entity ? 'hover ' + e.type : 'hover none'); }
-                    function onEntityClick(e) { ui.setText('#c', 'click ' + e.entity + ' ' + e.type); cow.mergeNbt('{Age:-24000,CustomName:\"Moo\",CustomNameVisible:1b}'); }
+                    function onEntityHover(e) { (document.querySelector('#h').textContent = e.entity ? 'hover ' + e.type : 'hover none'); }
+                    function onEntityClick(e) { (document.querySelector('#c').textContent = 'click ' + e.entity + ' ' + e.type); cow.mergeNbt('{Age:-24000,CustomName:\"Moo\",CustomNameVisible:1b}'); }
                     """);
             for (String[] v : new String[][] {{"gt_mcv8a", "", ""}, {"gt_mcv8b", "cow.customName = 'Bessie';", ""}, {"gt_mcv8c", "", " light=\"flat\""}}) {
                 Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
@@ -191,10 +191,10 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                     }
                     function onTick() {
                       var pa = w.project(2.5, 1.5, 2.5, '#a'), pb = w.project(2.5, 1.5, 2.5, '#b');
-                      if (pa) ui.setText('#pa', Math.round(pa.x) + ',' + Math.round(pa.y));
-                      if (pb) ui.setText('#pb', Math.round(pb.x) + ',' + Math.round(pb.y));
+                      if (pa) (document.querySelector('#pa').textContent = Math.round(pa.x) + ',' + Math.round(pa.y));
+                      if (pb) (document.querySelector('#pb').textContent = Math.round(pb.x) + ',' + Math.round(pb.y));
                     }
-                    function onBlockClick(e) { ui.setText('#c', e.block ? 'click ' + e.viewer + ' ' + e.x + ',' + e.y + ',' + e.z + ',' + e.face : 'click ' + e.viewer + ' none'); }
+                    function onBlockClick(e) { (document.querySelector('#c').textContent = e.block ? 'click ' + e.viewer + ' ' + e.x + ',' + e.y + ',' + e.z + ',' + e.face : 'click ' + e.viewer + ' none'); }
                     """);
             for (String[] v : new String[][] {{"gt_mcv10a", ""}, {"gt_mcv10b", "w.setOpen(1, 1, 1, true);\n  w.setOpen(3, 1, 1, true);"}}) {
                 Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
@@ -244,11 +244,11 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                     }
                     function onTick() {
                       var p = w.project(2.5, 1.5, 2.5);
-                      if (p) ui.setText('#p', Math.round(p.x) + ',' + Math.round(p.y));
+                      if (p) (document.querySelector('#p').textContent = Math.round(p.x) + ',' + Math.round(p.y));
                       var q = w.project(0.5, 1.45, 0.5);                         // 돼지(중심에서 벗어난 점): 좌우/상하 반전을 잡아낸다
-                      if (q) ui.setText('#q', Math.round(q.x) + ',' + Math.round(q.y));
+                      if (q) (document.querySelector('#q').textContent = Math.round(q.x) + ',' + Math.round(q.y));
                     }
-                    function onBlockClick(e) { ui.setText('#c', e.block ? 'click ' + e.x + ',' + e.y + ',' + e.z : 'click none'); }
+                    function onBlockClick(e) { (document.querySelector('#c').textContent = e.block ? 'click ' + e.x + ',' + e.y + ',' + e.z : 'click none'); }
                     """);
             for (String[] v : new String[][] {
                     {"gt_mcv15a", ""},
@@ -301,10 +301,10 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                         + "  w = mcv.createWorld(11, 3, 11);\n  w.fill(0, 0, 0, 10, 0, 10, 'white_concrete');\n"
                         + "  w.fill(0, 1, 0, 10, 1, 10, 'stone_bricks');\n  w.fill(1, 1, 1, 9, 1, 9, 'air');\n"
                         + "  w.setBlock(5, 1, 5, 'water');\n  w.getCamera().setPitch(60);\n" + v[1] + "}\n"
-                        + "function onTick() { ui.setText('#f', w.getBlock(8, 1, 5).block); }\n");
+                        + "function onTick() { (document.querySelector('#f').textContent = w.getBlock(8, 1, 5).block); }\n");
             }
             // 길찾기: 소가 벽을 돌아 반대편의 한 칸 높은 단 위로 간다(a). (b)는 가만히 서 있다.
-            for (String[] v : new String[][] {{"gt_mcv31a", "  ui.setText('#r', 'path ' + cow.pathTo(9.5, 2, 2.5, 6));\n"}, {"gt_mcv31b", ""}}) {
+            for (String[] v : new String[][] {{"gt_mcv31a", "  (document.querySelector('#r').textContent = 'path ' + cow.pathTo(9.5, 2, 2.5, 6));\n"}, {"gt_mcv31b", ""}}) {
                 Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
                         + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"2\"><label id=\"r\" text=\"r\"/><label id=\"a\" text=\"a\"/></column>"
                         + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
@@ -312,7 +312,7 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                         + "  w = mcv.createWorld(12, 4, 6);\n  w.fill(0, 0, 0, 11, 0, 5, 'white_concrete');\n"
                         + "  w.fill(5, 1, 0, 5, 2, 3, 'stone_bricks');\n  w.fill(8, 1, 0, 11, 1, 5, 'red_concrete');\n"
                         + "  cow = w.spawnEntity(1.5, 1, 2.5, 'cow');\n" + v[1] + "}\n"
-                        + "function onTick() { ui.setText('#a', (cow.navigating ? 'going ' : 'idle ') + Math.floor(cow.x) + ',' + cow.y + ',' + Math.floor(cow.z)); }\n");
+                        + "function onTick() { (document.querySelector('#a').textContent = (cow.navigating ? 'going ' : 'idle ') + Math.floor(cow.x) + ',' + cow.y + ',' + Math.floor(cow.z)); }\n");
             }
             // 태양: 같은 흰 바닥을 위에서 비추면(a) 윗면이 밝고, 아래에서 비추면(b) 어둡다. (c)는 옆에서 비추고 카메라만 반 바퀴 돌린 두 장면(c, d).
             for (String[] v : new String[][] {{"gt_mcv33a", "  w.setSun(0, 1, 0);\n"}, {"gt_mcv33b", "  w.setSun(0, -1, 0);\n"},
@@ -335,7 +335,7 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                         + "  w.setBlock(3, 1, 4, 'piston[facing=east]');\n  w.setBlock(4, 1, 4, 'red_concrete');\n  w.setBlock(7, 3, 0, 'sand');\n"
                         + "  w.setRedstone(true);\n  w.setBlockTicks(true);\n  w.setRandomTickSpeed(0);\n}\n"
                         + "function onTick() {\n  n++;\n" + v[1]
-                        + "  ui.setText('#r', w.getBlock(6, 1, 2).block + ' ' + w.getPower(6, 1, 2) + ' ' + w.getBlock(5, 1, 4).id + ' ' + w.getBlock(7, 1, 0).id);\n}\n");
+                        + "  (document.querySelector('#r').textContent = w.getBlock(6, 1, 2).block + ' ' + w.getPower(6, 1, 2) + ' ' + w.getBlock(5, 1, 4).id + ' ' + w.getBlock(7, 1, 0).id);\n}\n");
             }
             // 포인터 이벤트: 소를 잡아 끌어 옮긴다(엔티티 위에서 시작한 드래그는 카메라를 돌리지 않는다: controls = background). 휠 확대는 끄고 onWheel 만 받는다.
             Files.writeString(base.resolve("ui/gt_mcv36.uiml"), "<screen><script src=\"gt_mcv36.uijs\"/>"
@@ -347,16 +347,16 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                     + "  cam = w.getCamera();\n  cam.setControls('background');\n  cam.setWheelZoom(false);\n  listen();\n}\n"
                     // 이벤트는 리스너로: 엔티티(cow.on) → 월드(w.on) → mcv.on 순서로 전달된다
                     + "function listen() {\n"
-                    + "  cow.on('pointerdown', function (e) { held = true; ui.setText('#g', 'cow ' + (e.target.id === cow.id) + ' ' + (this.id === cow.id)); });\n"
-                    + "  w.on('pointerdown', function (e) { ui.setText('#d', e.type + ' ' + e.button + ' ' + e.buttons + ' ' + (e.hit ? e.hit.kind : 'none')); });\n"
-                    + "  w.addEventListener('pointermove', function (e) {\n    moves++;\n    ui.setText('#m', String(moves));\n"
+                    + "  cow.on('pointerdown', function (e) { held = true; (document.querySelector('#g').textContent = 'cow ' + (e.target.id === cow.id) + ' ' + (this.id === cow.id)); });\n"
+                    + "  w.on('pointerdown', function (e) { (document.querySelector('#d').textContent = e.type + ' ' + e.button + ' ' + e.buttons + ' ' + (e.hit ? e.hit.kind : 'none')); });\n"
+                    + "  w.addEventListener('pointermove', function (e) {\n    moves++;\n    (document.querySelector('#m').textContent = String(moves));\n"
                     + "    if (held && e.buttons == 1) { var p = w.pick(e.clientX, e.clientY, 1); if (p) cow.setPosition(p.x, 1, p.z); }\n  });\n"
-                    + "  mcv.on('pointerup', function (e) { held = false; ui.setText('#u', e.type + ' ' + e.button + ' ' + e.buttons); });\n"
-                    + "  w.on('pointerenter', function (e) { ui.setText('#e', e.type); });\n  w.on('pointerleave', function (e) { ui.setText('#e', e.type); });\n"
-                    + "  w.on('wheel', function (e) { ui.setText('#w', e.type + ' ' + e.deltaY + ' zoom ' + cam.get().zoom); });\n}\n"
-                    + "function onTick() {\n  ui.setText('#c', cow.x.toFixed(1) + ',' + cow.z.toFixed(1));\n  ui.setText('#y', String(cam.get().yaw));\n"
+                    + "  mcv.on('pointerup', function (e) { held = false; (document.querySelector('#u').textContent = e.type + ' ' + e.button + ' ' + e.buttons); });\n"
+                    + "  w.on('pointerenter', function (e) { (document.querySelector('#e').textContent = e.type); });\n  w.on('pointerleave', function (e) { (document.querySelector('#e').textContent = e.type); });\n"
+                    + "  w.on('wheel', function (e) { (document.querySelector('#w').textContent = e.type + ' ' + e.deltaY + ' zoom ' + cam.get().zoom); });\n}\n"
+                    + "function onTick() {\n  (document.querySelector('#c').textContent = cow.x.toFixed(1) + ',' + cow.z.toFixed(1));\n  (document.querySelector('#y').textContent = String(cam.get().yaw));\n"
                     + "  var s = w.project(cow.x, 1.6, cow.z), t = w.project(6.5, 1, 6.5);\n"
-                    + "  if (s) ui.setText('#s', Math.round(s.x) + ',' + Math.round(s.y));\n  if (t) ui.setText('#t', Math.round(t.x) + ',' + Math.round(t.y));\n}\n");
+                    + "  if (s) (document.querySelector('#s').textContent = Math.round(s.x) + ',' + Math.round(s.y));\n  if (t) (document.querySelector('#t').textContent = Math.round(t.x) + ',' + Math.round(t.y));\n}\n");
             // 그림자: 흰 바닥 위의 기둥과 지붕, 비스듬한 태양. (a)는 그림자를 켜고 (b)는 끈다. 호퍼가 상자의 아이템을 통으로 옮기고 비교기가 읽는다.
             for (String[] v : new String[][] {{"gt_mcv37a", "  w.setShadows(true);\n"}, {"gt_mcv37b", ""}}) {
                 Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"
@@ -369,7 +369,7 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                         + "  w.setBlock(9, 1, 2, 'comparator[facing=west]');\n  w.setBlock(10, 1, 2, 'redstone_wire');\n"
                         + "  w.addItem(8, 3, 2, 'wheat', 4);\n  w.setRedstone(true);\n  w.setSun(1, 1.2, 0.4);\n" + v[1] + "}\n"
                         + "w = null;\nmcv.on('tick', function () {\n"
-                        + "  ui.setText('#i', w.getItems(8, 1, 2).map(function (s) { return s.id + 'x' + s.count; }).join(',') + ' power ' + w.getPower(10, 1, 2));\n});\n");
+                        + "  (document.querySelector('#i').textContent = w.getItems(8, 1, 2).map(function (s) { return s.id + 'x' + s.count; }).join(',') + ' power ' + w.getPower(10, 1, 2));\n});\n");
             }
             // 마네킹(플레이어 모양): (a)는 그냥 서 있고 (b)는 전용 함수로 자세·장비·팔 자세를 바꾼다. 소에는 그 함수가 없다.
             for (String[] v : new String[][] {{"gt_mcv38a", ""}, {"gt_mcv38b", "  m.setPose('crouching');\n  m.setEquipment('head', 'diamond_helmet');\n"
@@ -383,7 +383,7 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                         + "  m = w.spawnEntity(1.5, 1, 1.5, 'mannequin');\n  m.setRotation(200, 0);\n  cow = w.spawnEntity(0.5, 1, 0.5, 'cow');\n"
                         + "  w.getCamera().setZoom(1.6);\n" + v[1]
                         + "  w.on('tick', function () {\n    var nbt = m.getNbt() || '';\n"
-                        + "    ui.setText('#q', typeof m.setPose + ' ' + typeof cow.setPose + ' ' + (nbt.indexOf('pose:\"crouching\"') >= 0 ? 'crouching' : 'standing')\n"
+                        + "    (document.querySelector('#q').textContent = typeof m.setPose + ' ' + typeof cow.setPose + ' ' + (nbt.indexOf('pose:\"crouching\"') >= 0 ? 'crouching' : 'standing')\n"
                         + "        + ' ' + (m.getMannequin()['equip.head'] === 'minecraft:diamond_helmet' ? 'helmet' : 'bare'));\n  });\n}\n");
             }
             // 마네킹의 관절 각도(양팔을 옆으로 벌린 T 자세), 레일을 달리는 수레, 떨어뜨린 아이템, 맞아서 빨개진 소.
@@ -401,9 +401,9 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                         + "  w.setBlock(4, 1, 0, 'rail');\n  w.setBlock(5, 1, 0, 'white_concrete');\n  w.setBlock(5, 2, 0, 'rail');\n  w.spawnEntity(4.5, 1, 0.5, 'minecart');\n"   // 오르막에 선 수레
                         + "  cow = w.spawnEntity(5.5, 1, 1.5, 'cow');\n  item = w.dropItem(3.5, 2, 1.5, 'diamond', 1);\n"
                         + "  w.on('tick', function (e) {\n    if (e.tick % 8 == 0) cow.hurt();\n    var p = w.project(1.5, 2, 1.5);\n"
-                        + "    if (p) ui.setText('#mp', Math.round(p.x) + ',' + Math.round(p.y));\n"
-                        + "    ui.setText('#q', Math.round(cart.x) + ' ' + typeof m.setLimb + ' ' + typeof cow.setLimb + ' ' + item.y);\n"
-                        + "    ui.setText('#cs', cart.yaw + ' ' + w.getBlock(3, 1, 3).block + ' ' + w.getBlock(4, 1, 0).block + ' ' + Math.round(rider.x));\n  });\n}\n");
+                        + "    if (p) (document.querySelector('#mp').textContent = Math.round(p.x) + ',' + Math.round(p.y));\n"
+                        + "    (document.querySelector('#q').textContent = Math.round(cart.x) + ' ' + typeof m.setLimb + ' ' + typeof cow.setLimb + ' ' + item.y);\n"
+                        + "    (document.querySelector('#cs').textContent = cart.yaw + ' ' + w.getBlock(3, 1, 3).block + ' ' + w.getBlock(4, 1, 0).block + ' ' + Math.round(rider.x));\n  });\n}\n");
             }
             // 따라가기: 늑대가 멀리 있는 소에게 걸어가 가까이 선다. 틱마다 블록 바꾸기(증분 메시): 그려진 뒤에 빨간 블록을 놓고 돌 하나를 뺀다.
             Files.writeString(base.resolve("ui/gt_mcv34.uiml"), "<screen><script src=\"gt_mcv34.uijs\"/>"
@@ -413,8 +413,8 @@ public class McViewerClientGameTest implements FabricClientGameTest {
                     + "  w = mcv.createWorld(12, 4, 12);\n  w.fill(0, 0, 0, 11, 0, 11, 'white_concrete');\n"
                     + "  cow = w.spawnEntity(1.5, 1, 1.5, 'cow');\n  wolf = w.spawnEntity(10.5, 1, 10.5, 'wolf');\n  wolf.follow(cow, 6, 2);\n}\n"
                     + "function onTick() {\n  n++;\n  var dx = wolf.x - cow.x, dz = wolf.z - cow.z;\n"
-                    + "  ui.setText('#d', (Math.sqrt(dx * dx + dz * dz) <= 2.6 ? 'near' : 'far'));\n"
-                    + "  if (n == 30) { w.fill(5, 1, 5, 6, 1, 6, 'red_concrete'); w.setBlock(0, 0, 11, 'air'); ui.setText('#m', 'placed'); }\n}\n");
+                    + "  (document.querySelector('#d').textContent = (Math.sqrt(dx * dx + dz * dz) <= 2.6 ? 'near' : 'far'));\n"
+                    + "  if (n == 30) { w.fill(5, 1, 5, 6, 1, 6, 'red_concrete'); w.setBlock(0, 0, 11, 'air'); (document.querySelector('#m').textContent = 'placed'); }\n}\n");
             // 성능 측정용 지형: 96x96 칸, 높이가 물결치는 언덕(기둥 9216개). (a) 정사영, (b) 원근.
             for (String[] v : new String[][] {{"gt_mcv40a", ""}, {"gt_mcv40b", "  w.getCamera().setProjection('perspective');\n"}}) {
                 Files.writeString(base.resolve("ui/" + v[0] + ".uiml"), "<screen><script src=\"" + v[0] + ".uijs\"/>"

@@ -7,6 +7,7 @@ import static dev.magyul.betteruiux.core.edit.EditorColors.C_TEXT;
 import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.api.UiGfx;
 import dev.magyul.betteruiux.core.edit.Geometry.Rect;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.List;
 
 /** 문서의 XML 원문을 읽기 전용으로 보여 주는 오버레이(선택한 요소의 줄 강조, 휠 스크롤). */
@@ -28,7 +29,7 @@ final class XmlViewOverlay {
         String[] lines = text.split("\n", -1);
         int rows = Math.max(1, (h - 16) / lh);
         scroll = Math.max(0, Math.min(scroll, Math.max(0, lines.length - rows)));
-        g.drawText("XML (읽기 전용 · 휠로 스크롤 · 아무 곳이나 누르면 닫힘)", x + 4, y0 + 3, C_DIM, false);
+        g.drawText(I18n.tr("better_uiux.editor.xmlview.title"), x + 4, y0 + 3, C_DIM, false);
         g.pushClip(x, y0 + 14, w, h - 14);
         for (int i = 0; i < rows && scroll + i < lines.length; i++) {
             int ln = scroll + i;

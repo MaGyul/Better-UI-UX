@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.core.edit;
 
 import dev.magyul.betteruiux.core.edit.XmlSource.Element;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.style.Stylesheet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -84,11 +85,14 @@ public final class EditorOps {
 
     // ---- 추가 ----
 
+    /** 기본 스니펫에 넣는 글자: 만드는 시점의 언어로 풀어서(속성 값으로 이스케이프해) 문서에 적는다. */
+    private static String word(String name) { return XmlSource.escape(I18n.tr("better_uiux.editor.snippet." + name), '"'); }
+
     /** 도구 모음에서 추가할 수 있는 요소와 기본 모양. */
     public static String snippet(String tag) {
         return switch (tag) {
-            case "label" -> "<label text=\"Label\"/>";
-            case "button" -> "<button text=\"Button\"/>";
+            case "label" -> "<label text=\"" + word("label") + "\"/>";
+            case "button" -> "<button text=\"" + word("button") + "\"/>";
             case "panel" -> "<panel width=\"80\" height=\"40\" background=\"#00000080\"/>";
             case "column" -> "<column gap=\"4\"/>";
             case "row" -> "<row gap=\"4\"/>";
@@ -96,20 +100,20 @@ public final class EditorOps {
             case "spacer" -> "<spacer width=\"8\" height=\"8\"/>";
             case "separator" -> "<separator/>";
             case "item" -> "<item item=\"minecraft:diamond\" count=\"1\"/>";
-            case "checkbox" -> "<checkbox text=\"Option\"/>";
-            case "radio" -> "<radio group=\"group1\" text=\"Option\"/>";
+            case "checkbox" -> "<checkbox text=\"" + word("option") + "\"/>";
+            case "radio" -> "<radio group=\"group1\" text=\"" + word("option") + "\"/>";
             case "slider" -> "<slider min=\"0\" max=\"100\" value=\"50\" width=\"100\"/>";
-            case "textfield" -> "<textfield placeholder=\"Type here...\" width=\"120\"/>";
-            case "select" -> "<select options=\"One,Two,Three\" value=\"One\"/>";
+            case "textfield" -> "<textfield placeholder=\"" + word("placeholder") + "\" width=\"120\"/>";
+            case "select" -> "<select options=\"" + word("one") + "," + word("two") + "," + word("three") + "\" value=\"" + word("one") + "\"/>";
             case "progress" -> "<progress value=\"50\" max=\"100\" width=\"100\"/>";
             case "grid" -> "<grid columns=\"3\" gap=\"2\"/>";
             case "scroll" -> "<scroll width=\"120\" height=\"80\" gap=\"2\"/>";
-            case "tabs" -> "<tabs width=\"140\" height=\"80\">\n  <tab title=\"One\"/>\n  <tab title=\"Two\"/>\n</tabs>";
+            case "tabs" -> "<tabs width=\"140\" height=\"80\">\n  <tab title=\"" + word("one") + "\"/>\n  <tab title=\"" + word("two") + "\"/>\n</tabs>";
             case "dialog" -> "<dialog width=\"140\" height=\"70\"/>";
             case "video" -> "<video src=\"file:video.mp4\" width=\"96\" height=\"54\"/>";
             case "stack" -> "<stack width=\"80\" height=\"40\"/>";
             case "mc-viewer" -> "<mc-viewer width=\"160\" height=\"120\"/>";
-            default -> throw new IllegalArgumentException("추가할 수 없는 요소: " + tag);
+            default -> throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.cannot_add", tag));
         };
     }
 
@@ -173,10 +177,10 @@ public final class EditorOps {
      * 감싼 요소의 번호(안쪽 요소가 아니라 컨테이너)를 돌려준다.
      */
     public static Added wrap(String text, int index, String tag) {
-        if (!java.util.Set.of("row", "column", "panel", "stack").contains(tag)) throw new IllegalArgumentException("감쌀 수 없는 요소: " + tag);
+        if (!java.util.Set.of("row", "column", "panel", "stack").contains(tag)) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.cannot_wrap_with", tag));
         XmlSource s = XmlSource.parse(text);
         Element e = s.element(index);
-        if (e.parent() == null) throw new IllegalArgumentException("루트 요소는 감쌀 수 없습니다");
+        if (e.parent() == null) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.wrap_root"));
         Element parent = e.parent();
         int pos = parent.children().indexOf(e);
         String block = XmlPatcher.dedentBlock(text, e);
@@ -205,8 +209,8 @@ public final class EditorOps {
     public static Added unwrap(String text, int index) {
         XmlSource s = XmlSource.parse(text);
         Element e = s.element(index);
-        if (e.parent() == null) throw new IllegalArgumentException("루트 요소는 풀 수 없습니다");
-        if (e.children().isEmpty()) throw new IllegalArgumentException("자식이 없는 요소는 풀 수 없습니다");
+        if (e.parent() == null) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.unwrap_root"));
+        if (e.children().isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.unwrap_empty"));
         Element parent = e.parent();
         int pos = parent.children().indexOf(e);
         java.util.List<String> blocks = new java.util.ArrayList<>();

@@ -263,7 +263,7 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
                     """));
             files.put("assets/css/base.uicss", utf8("#title { color: #AAAAAAFF; padding: 7; }\n"));
             files.put("assets/css/main.uicss", utf8("#title { color: #FF5555FF; }\n"));
-            files.put("assets/js/main.uijs", utf8("function onInit() { ui.setText('#status', 'script ok'); }\n"));
+            files.put("assets/js/main.uijs", utf8("function onInit() { (document.querySelector('#status').textContent = 'script ok'); }\n"));
             files.put("assets/img/dot.png", png());
             files.put("index.uiml", utf8("""
                     <screen use="dim">

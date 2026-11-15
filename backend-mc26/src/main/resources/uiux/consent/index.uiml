@@ -1,19 +1,19 @@
 <screen use="dim">
-  <!-- 서버 스크립트 동의 창(모드 팩 better_uiux:consent, ScriptConsentClient 가 연다). 글자는 Java 가 채운다: 서버가 보낸 문구는 일반 글자로만 들어간다. -->
+  <!-- 서버 스크립트 동의 창(모드 팩 better_uiux:consent, ScriptConsentClient 가 연다). 고정 문구는 {t:키}(모드의 lang 파일), 나머지는 Java 가 채운다: 서버가 보낸 문구는 일반 글자로만 들어간다. -->
   <link rel="style" href="assets/css/main.uicss" />
   <panel class="consent" anchor="center" width="300">
     <column gap="6" width="fill">
-      <label class="title" text="서버 스크립트 허용" />
+      <label class="title" text="{t:better_uiux.consent.title}" />
       <label id="server" class="server" text="" />
       <separator />
-      <label class="body" width="fill" text="이 서버는 스크립트를 사용해 UI 를 작동시킵니다." />
-      <label class="body dim" width="fill" text="스크립트는 샌드박스 안에서 실행되어 파일, 네트워크, 게임 내부에 접근할 수 없고 명령어도 실행할 수 없습니다. 다만 메모리 사용량에는 상한이 없으니 신뢰하는 서버에서만 허용하세요." />
+      <label class="body" width="fill" text="{t:better_uiux.consent.body.intro}" />
+      <label class="body dim" width="fill" text="{t:better_uiux.consent.body.sandbox}" />
       <label id="message" class="body quote" width="fill" text="" />
       <label id="mode" class="body" width="fill" text="" />
-      <checkbox id="remember" text="이 서버에서는 다시 묻지 않기" checked="true" />
+      <checkbox id="remember" text="{t:better_uiux.consent.remember}" checked="true" />
       <row gap="6" width="fill" justify="end">
-        <button id="deny" text="거절" onClick="better_uiux:consent_deny" />
-        <button id="allow" class="primary" text="허용" onClick="better_uiux:consent_allow" />
+        <button id="deny" text="{t:better_uiux.consent.deny}" onClick="better_uiux:consent_deny" />
+        <button id="allow" class="primary" text="{t:better_uiux.consent.allow}" onClick="better_uiux:consent_allow" />
       </row>
     </column>
   </panel>

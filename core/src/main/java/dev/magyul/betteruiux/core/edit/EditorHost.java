@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.core.edit;
 
 import dev.magyul.betteruiux.core.doc.UiDocument;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.xml.UiParseException;
 import java.io.IOException;
 
@@ -65,7 +66,7 @@ public interface EditorHost {
     default String readFile(String name) { return null; }
 
     /** 스타일시트 파일을 바로 저장한다(편집기에서 외부 규칙을 고칠 때). */
-    default void writeFile(String name, String text) throws IOException { throw new IOException("이 환경에서는 파일을 쓸 수 없어요"); }
+    default void writeFile(String name, String text) throws IOException { throw new IOException(I18n.tr("better_uiux.editor.error.write_unsupported")); }
 
     /** 열린 화면이 하나도 없는 빈 에디터인가(파일 고르기 안내만 보이고, 저장·패널은 없다). */
     default boolean isBlank() { return false; }

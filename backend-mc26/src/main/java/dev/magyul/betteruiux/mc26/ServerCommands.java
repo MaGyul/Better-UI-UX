@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.mc26;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.magyul.betteruiux.core.sync.ActionSchema;
@@ -23,10 +24,10 @@ public final class ServerCommands {
                             String id = StringArgumentType.getString(c, "id").trim();   // 팩 화면 id(packs:shop/pages/buy)도 받는다
                             try {
                                 boolean ok = ServerSync.open(p, id, Map.of());
-                                reply(c.getSource(), ok ? id + " 화면을 열었습니다" : p.getName().getString() + " 의 클라이언트에 서버 UI 기능이 없습니다");
+                                reply(c.getSource(), ok ? I18n.msg("better_uiux.server.cmd.opened", id) : I18n.msg("better_uiux.server.cmd.no_client", p.getName().getString()));
                                 return ok ? 1 : 0;
                             } catch (SyncException e) {
-                                reply(c.getSource(), e.getMessage());
+                                reply(c.getSource(), e.msg());
                                 return 0;
                             }
                         }))))
@@ -46,14 +47,15 @@ public final class ServerCommands {
                                         ServerSync.set(p, StringArgumentType.getString(c, "key"), v);
                                         return 1;
                                     } catch (SyncException e) {
-                                        reply(c.getSource(), e.getMessage());
+                                        reply(c.getSource(), e.msg());
                                         return 0;
                                     }
                                 }))))));
     }
 
-    private static void reply(CommandSourceStack src, String msg) {
-        src.sendSuccess(() -> Component.literal("[better-uiux] " + msg), false);
+    /** 명령을 친 쪽(다른 언어의 클라이언트일 수 있다)이 자기 언어로 보도록 번역 컴포넌트로 보낸다. */
+    private static void reply(CommandSourceStack src, dev.magyul.betteruiux.core.i18n.Msg msg) {
+        src.sendSuccess(() -> Component.literal("[better-uiux] ").append(McI18n.component(msg)), false);
     }
 
     /** 샘플 서버 동작(XML 의 {@code onClick="server:demo:ping"}): 눌린 횟수를 {@code {server.clicks}} 로 돌려준다. */
