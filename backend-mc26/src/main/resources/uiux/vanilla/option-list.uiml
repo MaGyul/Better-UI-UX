@@ -4,16 +4,16 @@
     제목·목록·아래 버튼은 원래 화면의 위젯에 묶여 있고(vanilla="..."), 목록의 줄은 vanilla-list.uijs 가 원래 목록의 위젯마다 만든다.
   -->
   <script src="assets/js/vanilla-list.uijs" />
-  <stack class="screen-title" vanilla="type:StringWidget"><label vanilla-message="" /></stack>
+  <stack class="screen-title" vanilla="kind:text"><label vanilla-message="" /></stack>
 
   <!-- 목록: 배경과 위아래 구분선, 줄(목록 사각형으로 잘린다), 스크롤바 -->
-  <stack class="list-frame" vanilla="type:OptionsList|type:KeyBindsList">
+  <stack class="list-frame" vanilla="kind:list">
     <image vanilla-list-background="" />
     <image class="sep-top" vanilla-separator="top" />
     <image class="sep-bottom" vanilla-separator="bottom" />
   </stack>
-  <stack id="rows" class="list-rows" vanilla="type:OptionsList|type:KeyBindsList" />
-  <stack class="list-scroll" vanilla="type:OptionsList|type:KeyBindsList">
+  <stack id="rows" class="list-rows" vanilla="kind:list" />
+  <stack class="list-scroll" vanilla="kind:list">
     <image class="track" vanilla-scroll-track="" />
     <image class="scroller" vanilla-scroller="" />
   </stack>

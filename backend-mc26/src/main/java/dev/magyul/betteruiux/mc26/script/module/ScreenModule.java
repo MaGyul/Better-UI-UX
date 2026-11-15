@@ -18,7 +18,8 @@ import net.minecraft.client.Minecraft;
 
 /**
  * {@code uiux:screen}: 스크립트가 있는 화면 자신. 닫기/뒤로, 다른 팩 화면 열기, 대체한 원래 화면의 정보와
- * 다른 모드가 붙인 위젯(외래 위젯) 다루기. 이벤트: {@code resize} {width, height}, {@code foreign} [위젯...].
+ * 다른 모드가 붙인 위젯(외래 위젯) 다루기. 이벤트: {@code resize} {width, height}, {@code foreign} [위젯...],
+ * {@code vanilla}(원래 화면의 위젯·목록 줄 구성이 바뀜: 목록을 다 읽음, 서버 추가 등. {@code vanilla()} 로 다시 읽어 줄을 만든다).
  */
 public final class ScreenModule implements ScriptModule {
     static final String NAME = "uiux:screen";
@@ -81,6 +82,8 @@ public final class ScreenModule implements ScriptModule {
             UiHostScreen screen = s.screen();
             ShadowScreen sh = screen == null ? null : screen.shadow();
             if (sh != null) sh.setOnForeignChanged(() -> ctx.emit("foreign", foreignList(sh)));
+            ShadowScreen bound = ShadowScreen.of(ctx.document());
+            if (bound != null) bound.binding.setOnStructureChanged(() -> ctx.emit("vanilla", Map.of()));   // 원래 화면의 위젯·줄 구성이 바뀜
         });
         return s;
     }

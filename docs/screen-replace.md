@@ -124,6 +124,7 @@ foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 없
 | `text:...` | 보이는 글자 그대로 |
 | `index:3` | 화면의 위젯 순서(목록 안의 위젯 포함, 0부터) |
 | `type:EditBox` | 위젯 클래스의 간단한 이름(`#n` 가능) |
+| `kind:list` | 위젯 종류: list, slider, edit, checkbox, cycle, icon, button, text, other(`#n` 가능) |
 | `entry:4` | 목록의 줄(모든 목록의 줄을 화면 순서로). 줄의 안쪽 사각형을 따르고, `vanilla-message` 는 줄의 이름(키 설정의 동작 이름 등) |
 | `a\|b` | 앞에서부터 처음 찾은 것 |
 
@@ -133,6 +134,13 @@ foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 없
 - 목록(스크롤 영역)에 묶인 요소 안의 `vanilla-list-background`(스크롤과 함께 움직이는 배경 타일), `vanilla-separator="top|bottom"`,
   `vanilla-scroll-track`, `vanilla-scroller` 는 바닐라 목록과 같은 자리·크기가 된다. 목록 요소에는 `vanilla-in-world`, `vanilla-scroll`, `vanilla-scroll-max` 가 붙는다.
 - 목록 줄과 그 안의 위젯 요소에는 줄의 boolean 필드가 `data-<이름>` 으로 붙는다(키 설정의 `data-has-collision`).
+  줄 요소에는 `vanilla-selected`(고른 줄), `vanilla-focused`(목록에 포커스)도 붙는다.
+- `vanilla-field="serverData.motd"`: 묶인 줄·위젯의 필드(또는 인자 없는 메서드)를 점으로 따라간 값을 보여 준다. 글자는 `text`(rich-text 면 서식째),
+  Identifier 는 `src`(`vanilla-sprite` 가 있으면 GUI 스프라이트), 월드·서버 아이콘은 그 텍스처, 줄이 그리는 글자 위젯(StringWidget)은 그 자리와 글자,
+  그 밖의 값(참/거짓, 상태)은 `vanilla-value` 속성이 된다. 예시 팩의 월드 줄(`summary.isLocked` 등 상태로 들어가기 표시를 고른다)과 서버 줄이 이것으로 만든다.
+- 줄에 `vanilla-render="true"` 를 주면 그 줄을 바닐라가 그린다(LAN 찾는 중 표시, 다른 모드가 넣은 줄).
+- 원래 화면의 위젯·줄 구성이 바뀌면(월드 목록을 다 읽음, 서버 추가·삭제) `uiux:screen` 이 `vanilla` 이벤트를 보낸다. 스크립트는 줄을 다시 만든다.
+- 원래 화면이 처음 포커스를 준 입력 칸(월드 검색)은 대체 화면에서도 포커스를 받는다.
 - 목록의 줄은 바닐라가 목록을 그릴 때만 자리를 잡으므로, 그리기 전에 원래 목록을 버리는 렌더 상태에 그려 자리를 잡는다. 보이지 않는 줄의 위젯은 화면 밖으로 간다.
   줄 요소들은 목록에 묶인 `overflow: hidden` 요소 안에 두면 목록 사각형으로 잘린다. 목록 안의 위젯에 대한 입력은 목록이 받아 나눠 준다(바닐라와 같은 경로).
 - 목록의 줄은 화면·모드마다 다르므로 스크립트가 `uiux:screen.vanilla()` 로 만든다. 예시 팩의 `assets/js/vanilla-list.uijs` 가 옵션 목록, 조작, 키 설정에 쓰는 범용 스크립트다.
