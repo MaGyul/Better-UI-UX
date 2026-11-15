@@ -1,0 +1,35 @@
+<screen use="blur,dim">
+  <!--
+    MC API 데모(/uiux open better_uiux:api_demo). 게임 API 는 전역에 없고 페이지마다 require('uiux:...') 로 불러 쓴다.
+    각 페이지의 버튼에는 실제로 부르는 코드가 적혀 있고, 누르면 결과를 보여 준다. 스크립트는 config.toml 의 [scripting] enabled = true 일 때 돈다.
+  -->
+  <script src="assets/js/index.uijs" />
+  <column class="page" anchor="center" width="400" height="fill" padding="10 8 10 8" gap="4">
+    <label class="h1" text="{t:demo.pack.name}" />
+    <label class="dim" text="{t:demo.index.intro}" />
+    <label id="noscript" class="warn" text="{t:demo.noscript}" />
+    <scroll width="fill" height="fill" gap="3">
+      <stack class="nav" data-page="screen" onClick="script:go">
+        <column gap="1"><label class="nav-title" text="{t:demo.screen.title}" /><label class="nav-desc" text="{t:demo.screen.desc}" /></column>
+      </stack>
+      <stack class="nav" data-page="game" onClick="script:go">
+        <column gap="1"><label class="nav-title" text="{t:demo.game.title}" /><label class="nav-desc" text="{t:demo.game.desc}" /></column>
+      </stack>
+      <stack class="nav" data-page="text" onClick="script:go">
+        <column gap="1"><label class="nav-title" text="{t:demo.text.title}" /><label class="nav-desc" text="{t:demo.text.desc}" /></column>
+      </stack>
+      <stack class="nav" data-page="options" onClick="script:go">
+        <column gap="1"><label class="nav-title" text="{t:demo.options.title}" /><label class="nav-desc" text="{t:demo.options.desc}" /></column>
+      </stack>
+      <stack class="nav" data-page="worlds" onClick="script:go">
+        <column gap="1"><label class="nav-title" text="{t:demo.worlds.title}" /><label class="nav-desc" text="{t:demo.worlds.desc}" /></column>
+      </stack>
+      <stack class="nav" data-page="player" onClick="script:go">
+        <column gap="1"><label class="nav-title" text="{t:demo.player.title}" /><label class="nav-desc" text="{t:demo.player.desc}" /></column>
+      </stack>
+      <stack class="nav" data-page="hud" onClick="script:go">
+        <column gap="1"><label class="nav-title" text="{t:demo.hud.title}" /><label class="nav-desc" text="{t:demo.hud.desc}" /></column>
+      </stack>
+    </scroll>
+  </column>
+</screen>

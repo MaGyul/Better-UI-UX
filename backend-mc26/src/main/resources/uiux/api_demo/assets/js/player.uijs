@@ -1,0 +1,55 @@
+// uiux:player, uiux:item, uiux:inventory — 플레이어 상태(실시간), 아이템 정보, 지금 메뉴의 슬롯. 월드 안에서 열어야 값이 나온다.
+const player = require('uiux:player');
+const item = require('uiux:item');
+const inventory = require('uiux:inventory');
+const demo = require('./assets/js/lib/demo.js');   // 문서 스크립트의 require 는 문서(팩 루트) 기준
+
+function onInit() {
+  demo.ready();
+  const body = document.getElementById('body');
+
+  demo.section(body, 'uiux:player', 'demo.player.note');
+  const hp = demo.live(body, 'health');
+  const pos = demo.live(body, 'position');
+  const show = (p) => {
+    if (!p) {
+      hp.set(i18n.t('demo.player.no_world'));
+      return;
+    }
+    hp.set(p.health.toFixed(1) + ' / ' + p.maxHealth + '   food ' + p.food + '   xp ' + p.level);
+    pos.set(p.x.toFixed(1) + ', ' + p.y.toFixed(1) + ', ' + p.z.toFixed(1) + '  ' + p.dimension);
+  };
+  show(player.info);
+  player.on('change', show);                                   // 틱마다 바뀐 값이 온다
+  demo.call(body, 'player.info', () => player.info);
+
+  demo.section(body, 'uiux:item', 'demo.item.note');
+  body.append(demo.el('row', {class: 'preview'}, [
+    demo.el('item', {item: 'minecraft:diamond_sword', size: '32'}),
+    demo.el('item', {item: 'minecraft:golden_apple', count: '5', size: '32'}),
+    demo.el('item', {item: 'minecraft:enchanted_book', size: '32'})
+  ]));
+  demo.call(body, "item.describe('minecraft:diamond_sword')", () => item.describe('minecraft:diamond_sword'));
+  demo.call(body, "item.exists('minecraft:dirt')", () => item.exists('minecraft:dirt'));
+  demo.call(body, "item.exists('nope:thing')", () => item.exists('nope:thing'));
+
+  demo.section(body, 'uiux:inventory', 'demo.inventory.note');
+  const hotbar = demo.el('row', {class: 'preview'});
+  body.append(hotbar);
+  const menu = inventory.menu();
+  if (menu) {                                                  // 화면을 연 동안의 메뉴는 플레이어 인벤토리(핫바는 36~44)
+    for (const s of menu.slots.slice(36, 45)) {
+      hotbar.append(demo.el('item', {item: s.item ? s.item.id : 'minecraft:air', count: String(s.item ? s.item.count : 0), size: '18'}));
+    }
+  }
+  inventory.on('slot', (e) => {
+    const box = hotbar.children[e.index - 36];
+    if (box) box.setAttribute('item', e.item ? e.item.id : 'minecraft:air');
+  });
+  demo.call(body, 'inventory.menu() (type, title, size)', () => {
+    const m = inventory.menu();
+    return m && {type: m.type, title: m.title, size: m.size};
+  });
+  demo.call(body, 'inventory.slot(36)', () => inventory.slot(36));
+  demo.call(body, 'inventory.carried()', () => inventory.carried());
+}

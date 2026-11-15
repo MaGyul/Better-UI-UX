@@ -1,0 +1,19 @@
+/* MC API 데모 공통 모양 */
+.page { background: #10121AE8; border: 1; border-color: #3A3F55FF; border-radius: 3; }
+.h1 { color: #FFFFFFFF; font-size: 1.25em; }
+.dim, .note, .nav-desc { color: #9AA0B5FF; }
+.warn { color: #FFAA55FF; }
+.nav { width: fill; padding: 4; background: #FFFFFF0C; border: 1; border-color: #FFFFFF14; cursor: pointer; }
+.nav:hover { background: #FFFFFF22; border-color: #8AB4FFFF; }
+.nav-title { color: #FFFFFFFF; }
+.section { width: fill; padding: 4 0 0 0; gap: 6; }
+.module { color: #8AB4FFFF; }
+.call { width: fill; gap: 1; }
+.code { width: fill; text-align: left; }
+.result { width: fill; color: #C8E6C9FF; white-space: normal; word-break: break-all; }
+.result.error { color: #FF8A80FF; }
+.live-row { width: fill; gap: 6; }
+.live-name { color: #9AA0B5FF; width: 90; }
+.live { width: fill; color: #FFFFFFFF; white-space: normal; word-break: break-all; }
+rich-text.live { color: #FFFFFFFF; }
+.preview { gap: 4; align-items: center; }

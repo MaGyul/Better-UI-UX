@@ -1,0 +1,18 @@
+// uiux:screen — 스크립트가 있는 화면 자신(정보, 닫기, 다른 화면 열기, 크기 변화, 대체한 바닐라 화면 정보).
+const screen = require('uiux:screen');
+const demo = require('./assets/js/lib/demo.js');   // 문서 스크립트의 require 는 문서(팩 루트) 기준
+
+function onInit() {
+  demo.ready();
+  const body = document.getElementById('body');
+  demo.section(body, 'uiux:screen', 'demo.screen.note');
+  const size = demo.live(body, 'resize');
+  size.set(screen.width + ' x ' + screen.height);
+  screen.on('resize', (e) => size.set(e.width + ' x ' + e.height + '  (resize)'));   // 창 크기를 바꿔 보세요
+  demo.call(body, 'screen.info', () => screen.info);
+  demo.call(body, 'screen.replaces', () => screen.replaces);           // 대체 화면이 아니면 null
+  demo.call(body, 'screen.vanilla()', () => screen.vanilla());         // 대체 화면에서만 위젯·목록 줄 목록
+  demo.call(body, 'screen.foreignWidgets()', () => screen.foreignWidgets());
+  demo.call(body, "screen.open('./game.uiml')", () => screen.open('./game.uiml'));
+  demo.call(body, 'screen.back()', () => screen.back());
+}
