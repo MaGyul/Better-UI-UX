@@ -1,0 +1,70 @@
+// 옵션 목록: uiux:options.list(범주)의 항목마다 버튼(boolean/enum) 또는 슬라이더(range/slider)를 만든다.
+const options = require('uiux:options');
+const screen = require('uiux:screen');
+const sound = require('uiux:sound');
+const text = require('uiux:text');
+
+const CATEGORY = {
+  'minecraft:video_settings': ['video', 'options.videoTitle'],
+  'minecraft:sound_options': ['sound', 'options.sounds.title'],
+  'minecraft:chat_options': ['chat', 'options.chat.title'],
+  'minecraft:mouse_settings': ['mouse', 'options.mouse_settings.title'],
+  'minecraft:accessibility': ['accessibility', 'options.accessibility.title'],
+  'minecraft:font_options': ['font', 'options.font.title']
+};
+
+/** 스프라이트 버튼 하나(stack + image + label). */
+function button(label) {
+  const b = document.createElement('stack');
+  b.className = 'mc-btn';
+  b.style.setProperty('width', '158');
+  b.append(document.createElement('image'));
+  const l = document.createElement('label');
+  l.setAttribute('text', label);
+  b.append(l);
+  return b;
+}
+
+function row(d) {
+  if (d.type === 'boolean' || d.type === 'enum') {
+    const b = button(d.label);
+    const label = b.querySelector('label');
+    b.addEventListener('click', () => {
+      sound.click();
+      label.setAttribute('text', options.cycle(d.key).label);
+    });
+    if (d.tooltip) b.setAttribute('tooltip', d.tooltip);
+    return b;
+  }
+  if (d.type === 'range' || d.type === 'slider') {
+    const s = document.createElement('slider');
+    s.setAttribute('min', '0');
+    s.setAttribute('max', '1000');
+    s.setAttribute('value', String(Math.round(d.slider * 1000)));
+    s.setAttribute('text', d.label);
+    s.setAttribute('show-value', 'false');
+    s.style.setProperty('width', '158');
+    s.style.setProperty('height', '20');
+    s.addEventListener('change', () => {
+      const n = options.setSlider(d.key, Number(s.getAttribute('value')) / 1000);
+      s.setAttribute('text', n.label);
+    });
+    if (d.tooltip) s.setAttribute('tooltip', d.tooltip);
+    return s;
+  }
+  const l = document.createElement('label');
+  l.setAttribute('text', d.label);
+  return l;
+}
+
+function done() {
+  sound.click();
+  screen.back();                     // 원래 하위 화면이 닫히던 대로(부모 옵션 화면으로, 저장 포함)
+}
+
+function onInit() {
+  const [category, titleKey] = CATEGORY[screen.replaces] || ['video', 'options.videoTitle'];
+  document.getElementById('title').textContent = text.translate(titleKey);
+  const list = document.getElementById('list');
+  for (const d of options.list(category)) list.append(row(d));
+}

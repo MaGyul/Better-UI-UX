@@ -7,6 +7,9 @@ import dev.magyul.betteruiux.core.mcv.McvHost;
 import dev.magyul.betteruiux.core.script.CommandPolicy;
 import dev.magyul.betteruiux.core.script.ScriptHost;
 import dev.magyul.betteruiux.core.script.ScriptRuntime;
+import dev.magyul.betteruiux.core.script.api.ModuleOrigin;
+import dev.magyul.betteruiux.core.script.api.ModulePolicy;
+import dev.magyul.betteruiux.core.script.api.ScriptModules;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -117,6 +120,12 @@ final class ScriptBridge {
         }
     }
 
+    /** config.toml 의 문자열 설정(없으면 null). */
+    static String configString(String key) {
+        Path dir = configBaseDir;
+        return dir == null ? null : dev.magyul.betteruiux.core.doc.UiConfig.load(dir.resolve("config.toml")).get(key);
+    }
+
     /** 스크립트 런타임(script-graal)이 설치되어 있는가(초기화는 하지 않는다). */
     static boolean runtimeAvailable() {
         try {
@@ -192,6 +201,10 @@ final class ScriptBridge {
                 ScriptHost host = new ScriptHost(doc, rt, policy, ScriptBridge::runCommand);
                 host.setLogSink(line -> LOG.info("[better-uiux][script] {}", line));
                 host.setThreading(handle.scriptThread, mc);          // 스크립트는 전용 스레드, 명령/경고는 렌더 스레드(mc.execute)
+                // 내장 모듈(require('uiux:...')): 서버가 연 화면은 READ 모듈만, 사용자는 [scripting] modules 로 고른다
+                String origin = loc.id();
+                host.setModules(ScriptModules.global(), ModulePolicy.parse(configString("scripting.modules")),
+                        options.serverUi() ? ModuleOrigin.server(origin) : ModuleOrigin.local(origin));
                 doc.setDefaultHoldMillis(configNumber("scripting.defaultHoldMillis", 250, 0, 5_000));
                 attachStorage(handle, host, loc);
                 host.loadScripts(name -> read(loc, name));

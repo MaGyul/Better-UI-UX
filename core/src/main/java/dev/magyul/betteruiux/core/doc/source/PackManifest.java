@@ -15,13 +15,20 @@ import java.util.Map;
  *   "entry": "index.uiml",                    // packs:<팩> 만 썼을 때 여는 화면(기본 index.uiml)
  *   "styles": ["assets/css/main.uicss"],      // 팩의 모든 화면에 가장 낮은 우선순위로 깔리는 시트
  *   "hud": ["hud/main.uiml"],                 // HUD 로 켤 화면
- *   "dependencies": ["packs:common"]          // 참조할 수 있는 다른 팩
+ *   "dependencies": ["packs:common"],         // 참조할 수 있는 다른 팩
+ *   "replaces": {"minecraft:title": "title.uiml"},   // 바닐라(또는 모드) 화면 id → 대신 보여 줄 화면. 사용자가 켠 팩만 적용된다
+ *   "foreignWidgets": "overlay"               // 대체한 화면에 다른 모드가 붙인 위젯: overlay(기본) | vanilla | hide
  * }
  * }</pre>
  * 모르는 키는 무시한다. 치명적이지 않은 문제는 {@link #warnings} 에 모은다.
  */
 public record PackManifest(String name, String version, String description, String entry, List<String> styles, List<String> hud,
-                           List<String> dependencies, List<String> warnings) {
+                           List<String> dependencies, Map<String, String> replaces, String foreignWidgets, List<String> warnings) {
+    /** 대체할 화면 id 규칙: {@code 이름공간:이름[/이름...]} 또는 {@code class:<클래스 이름>}. */
+    public static final java.util.regex.Pattern SCREEN_ID = java.util.regex.Pattern.compile(
+            "[a-z0-9_.-]{1,32}:[a-z0-9_./-]{1,96}|class:[A-Za-z_$][A-Za-z0-9_$.]{0,255}");
+    /** {@code foreignWidgets} 값. */
+    public static final List<String> FOREIGN_POLICIES = List.of("overlay", "vanilla", "hide");
     public static final int FORMAT = 1;
     public static final String FILE = "manifest.json", DEFAULT_ENTRY = "index.uiml";
     private static final int MAX_LIST = 64;
@@ -46,8 +53,38 @@ public record PackManifest(String name, String version, String description, Stri
             if (r == null || !r.path().isEmpty()) warnings.add(I18n.tr("better_uiux.pack.manifest_bad_dependency", d));
             else deps.add(r.packId());
         }
+        Map<String, String> replaces = replaces(m, warnings);
+        String foreign = str(m, "foreignWidgets", "", warnings).trim().toLowerCase(java.util.Locale.ROOT);
+        if (!foreign.isEmpty() && !FOREIGN_POLICIES.contains(foreign)) {
+            warnings.add(I18n.tr("better_uiux.pack.manifest_bad_foreign", foreign, String.join(", ", FOREIGN_POLICIES)));
+            foreign = "";
+        }
         return new PackManifest(str(m, "name", "", warnings), str(m, "version", "", warnings), str(m, "description", "", warnings), entry,
-                paths(m, "styles", "", warnings), paths(m, "hud", ".uiml", warnings), List.copyOf(deps), List.copyOf(warnings));
+                paths(m, "styles", "", warnings), paths(m, "hud", ".uiml", warnings), List.copyOf(deps), replaces, foreign, List.copyOf(warnings));
+    }
+
+    private static Map<String, String> replaces(Map<?, ?> m, List<String> warnings) {
+        Object v = m.get("replaces");
+        if (v == null) return Map.of();
+        if (!(v instanceof Map<?, ?> map)) {
+            warnings.add(I18n.tr("better_uiux.pack.manifest_not_object_key", "replaces"));
+            return Map.of();
+        }
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (Map.Entry<?, ?> e : map.entrySet()) {
+            if (out.size() >= MAX_LIST) {
+                warnings.add(I18n.tr("better_uiux.pack.manifest_too_many", "replaces", MAX_LIST));
+                break;
+            }
+            String screen = String.valueOf(e.getKey()).trim();
+            String path = e.getValue() instanceof String s ? PackSource.normalize("", s) : null;
+            if (!SCREEN_ID.matcher(screen).matches() || path == null) {
+                warnings.add(I18n.tr("better_uiux.pack.manifest_bad_replace", screen));
+                continue;
+            }
+            out.put(screen, path.endsWith(".uiml") ? path : path + ".uiml");
+        }
+        return java.util.Collections.unmodifiableMap(out);
     }
 
     private static String str(Map<?, ?> m, String key, String def, List<String> warnings) {

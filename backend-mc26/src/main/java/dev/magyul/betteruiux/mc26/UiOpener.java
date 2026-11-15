@@ -29,18 +29,32 @@ public final class UiOpener {
         if (id != null && !id.isBlank()) open(id, baseDir, Boolean.getBoolean("betteruiux.autoedit"));
     }
 
-    private static java.util.List<String> commaList(String s) {
+    static java.util.List<String> commaList(String s) {
         if (s == null || s.isBlank()) return java.util.List.of();
         java.util.List<String> out = new java.util.ArrayList<>();
         for (String part : s.split(",")) if (!part.isBlank()) out.add(part.trim());
         return out;
     }
 
+    /** 설정 파일로 화면 옵션을 만든다. */
+    static UiScreen.Options options(UiConfig config, boolean editor) {
+        return new UiScreen.Options(config.bool("hotReload.enabled", true), config.bool("editor.enabled", false), editor,
+                config.bool("scripting.enabled", false), commaList(config.get("scripting.commands")));
+    }
+
     /** @param baseDir {@code <gameDir>/config/better-uiux} (설정 파일 {@code config.toml}, UI 폴더 {@code ui/}) */
     public static void open(String id, Path baseDir) { open(id, baseDir, false); }
 
     /** @param editor true 면 화면이 열리자마자 인게임 에디터를 켠다(설정에서 에디터가 꺼져 있으면 안내만 한다). */
-    public static void open(String id, Path baseDir, boolean editor) {
+    public static void open(String id, Path baseDir, boolean editor) { open(id, baseDir, editor, null); }
+
+    /** 스크립트가 연 하위 화면: 닫으면 {@code parent} 로 돌아간다. 렌더 스레드에서. */
+    static void openChild(String id, net.minecraft.client.gui.screens.Screen parent) {
+        Path dir = UiApi.baseDirOrNull();
+        if (dir != null) open(id, dir, false, parent);
+    }
+
+    private static void open(String id, Path baseDir, boolean editor, net.minecraft.client.gui.screens.Screen parent) {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             Path userDir = baseDir.resolve("ui");
@@ -74,7 +88,9 @@ public final class UiOpener {
             try {
                 UiDocument doc = UiDocumentLoader.load(loc, metrics);
                 UiApi.fireOpened(docId, doc);
-                mc.gui.setScreen(new UiScreen(Component.literal(docId), docId, loc, baseDir, metrics, doc, null, options));
+                UiScreen screen = new UiScreen(Component.literal(docId), docId, loc, baseDir, metrics, doc, null, options);
+                screen.setParent(parent);
+                mc.gui.setScreen(screen);
             } catch (NoSuchFileException e) {
                 String unsaved = NewDocs.get(loc);                // 에디터에서 새로 만들었지만 아직 저장하지 않은 화면
                 if (unsaved == null) {

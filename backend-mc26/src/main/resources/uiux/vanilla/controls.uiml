@@ -1,0 +1,15 @@
+<screen use="dim">
+  <!-- 조작 화면(minecraft:controls 대체, 근사 재현): 마우스 설정, 키 설정. -->
+  <script src="assets/js/controls.uijs" />
+  <column anchor="center" gap="4">
+    <label class="pause-title" text="{t:controls.title}" />
+    <spacer height="6" />
+    <row gap="4">
+      <stack class="mc-btn half" onClick="script:mouse"><image /><label text="{t:options.mouse_settings}" /></stack>
+      <stack class="mc-btn half" onClick="script:keys"><image /><label text="{t:controls.keybinds}" /></stack>
+    </row>
+    <mod-widgets id="mods" width="fill" gap="4" fill="true" />
+    <spacer height="6" />
+    <stack class="mc-btn" onClick="script:done"><image /><label text="{t:gui.done}" /></stack>
+  </column>
+</screen>

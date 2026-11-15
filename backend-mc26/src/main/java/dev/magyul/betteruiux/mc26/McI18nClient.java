@@ -19,14 +19,17 @@ public final class McI18nClient {
     static void install() {
         String override = System.getProperty("betteruiux.lang");
         forced = override != null && !override.isBlank();
+        // 게임 테이블은 언어를 고정해도 잇는다: 바닐라 화면을 다시 만든 팩이 {t:menu.singleplayer} 같은 게임 키를 쓴다.
+        // 고정했을 때는 이 모드의 문구(better_uiux.*)만 고정한 언어 파일에서 찾는다.
+        I18n.setTranslator(key -> {
+            if (forced && key.startsWith("better_uiux.")) return null;
+            Language table = Language.getInstance();
+            return table.has(key) ? table.getOrDefault(key) : null;
+        });
         if (forced) {
             I18n.setLocale(override);
             return;
         }
-        I18n.setTranslator(key -> {
-            Language table = Language.getInstance();
-            return table.has(key) ? table.getOrDefault(key) : null;
-        });
         poll();
     }
 

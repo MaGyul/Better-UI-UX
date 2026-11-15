@@ -547,6 +547,11 @@ public final class UiPainter {
     private void paintImage(LayoutBox b, StyleMap s, UiGfx g, float opacity) {
         String src = s.get("src");
         if (src == null || src.isBlank()) return;
+        src = src.trim();
+        if (src.length() >= 2 && (src.charAt(0) == '"' || src.charAt(0) == '\'') && src.charAt(src.length() - 1) == src.charAt(0)) {
+            src = src.substring(1, src.length() - 1);                    // CSS 에서 src: "..." 로 쓴 값
+        }
+        boolean sprite = src.startsWith("sprite:");                       // GUI 아틀라스 스프라이트: 늘이기 방식이 따로 있어 통째로만 그린다
         float u = 0, v = 0;
         int rw = b.w, rh = b.h, tw = b.w, th = b.h;
         int[] uv = ints(s.get("uv"), 4);
@@ -565,6 +570,10 @@ public final class UiPainter {
         Insets bw = s.borderInsets(0);                                      // 테두리 안쪽에만 그린다
         int ix = b.x + bw.left(), iy = b.y + bw.top(), iw = b.w - bw.horizontal(), ih = b.h - bw.vertical();
         if (iw <= 0 || ih <= 0) return;
+        if (sprite) {
+            g.drawTexture(src, ix, iy, iw, ih, 0, 0, iw, ih, iw, ih, tint);
+            return;
+        }
         BoxPainter.Radii r = BoxPainter.radii(s, b.w, b.h).shrink(bw.top(), bw.right(), bw.bottom(), bw.left()).fit(iw, ih);
         boolean whole = uv == null && tex == null;
         if (whole && s.has("object-fit")) {                         // object-fit: 텍스처의 어느 부분을 상자의 어디에 그릴지(원래 크기를 알아야 한다)

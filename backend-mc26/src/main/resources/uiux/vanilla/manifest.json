@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "name": "{t:better_uiux.vanilla.pack.name}",
+  "description": "{t:better_uiux.vanilla.pack.description}",
+  "entry": "title.uiml",
+  "styles": [
+    "assets/css/vanilla.uicss"
+  ],
+  "replaces": {
+    "minecraft:title": "title.uiml",
+    "minecraft:pause": "pause.uiml",
+    "minecraft:options": "options.uiml",
+    "minecraft:video_settings": "option-list.uiml",
+    "minecraft:sound_options": "option-list.uiml",
+    "minecraft:chat_options": "option-list.uiml",
+    "minecraft:mouse_settings": "option-list.uiml",
+    "minecraft:accessibility": "option-list.uiml",
+    "minecraft:font_options": "option-list.uiml",
+    "minecraft:controls": "controls.uiml",
+    "minecraft:keybinds": "keybinds.uiml"
+  },
+  "foreignWidgets": "overlay"
+}

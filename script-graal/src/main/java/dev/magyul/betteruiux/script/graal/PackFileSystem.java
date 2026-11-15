@@ -83,6 +83,19 @@ final class PackFileSystem implements org.graalvm.polyglot.io.FileSystem {
         return b;
     }
 
+    /**
+     * 직접 만든 require 로더용: 팩 상대 경로("lib/x.js")의 내용(없거나 막힌 파일이면 null). 규칙은 파일 시스템 경로와 같다
+     * (허용 확장자, 저장소 파일 금지, 크기와 개수 한도). 경로는 이미 정규화돼 있어야 한다({@code ..}, 절대 경로, 역슬래시, {@code :} 금지).
+     */
+    String source(String rel) throws IOException {
+        if (rel == null || rel.isEmpty() || rel.startsWith("/") || rel.indexOf('\\') >= 0 || rel.indexOf(':') >= 0) return null;
+        for (String seg : rel.split("/", -1)) {
+            if (seg.isEmpty() || seg.equals(".") || seg.equals("..")) return null;
+        }
+        byte[] b = read(rel);
+        return b == null ? null : new String(b, StandardCharsets.UTF_8);
+    }
+
     private boolean isFile(Path p) {
         try {
             return read(relative(p)) != null;

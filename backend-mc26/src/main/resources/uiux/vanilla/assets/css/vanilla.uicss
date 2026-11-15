@@ -1,0 +1,15 @@
+/* better_uiux:vanilla — 바닐라 화면을 uiml 로 다시 만든 예시 팩의 공통 스타일. 버튼은 게임의 GUI 스프라이트(sprite:)를 그대로 쓴다. */
+
+.mc-btn { width: 200; height: 20; cursor: pointer; }
+.mc-btn.half { width: 98; }
+.mc-btn > image { width: fill; height: fill; src: "sprite:minecraft:widget/button"; }
+.mc-btn:hover > image { src: "sprite:minecraft:widget/button_highlighted"; }
+.mc-btn.disabled > image { src: "sprite:minecraft:widget/button_disabled"; }
+.mc-btn.disabled { cursor: default; }
+.mc-btn > label { anchor: center; color: #FFFFFFFF; }
+.mc-btn.disabled > label { color: #A0A0A0FF; }
+
+.title-logo { color: #FFFFFFFF; font-size: 3em; }
+.splash { color: #FFFF00FF; }
+.corner { color: #FFFFFFFF; }
+.pause-title { color: #FFFFFFFF; }

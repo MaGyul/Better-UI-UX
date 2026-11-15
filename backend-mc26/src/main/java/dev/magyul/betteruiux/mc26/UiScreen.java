@@ -101,6 +101,28 @@ public final class UiScreen extends Screen {
     private UiDocument activeDoc() { return editor != null ? editor.document() : doc; }
 
     private ScriptBridge.Attached scriptHost;
+    /** 이 화면이 바닐라(또는 모드) 화면을 대신하고 있으면 그 원래 화면의 그림자, 아니면 null. */
+    private ShadowScreen shadow;
+
+    /** 대체한 원래 화면을 붙인다({@link ScreenReplacer} 가 부른다). */
+    void attachShadow(ShadowScreen s) {
+        this.shadow = s;
+        if (s != null) s.bind(activeDoc());
+    }
+
+    /** 대신하고 있는 원래 화면의 그림자(대체 화면이 아니면 null). */
+    ShadowScreen shadow() { return shadow; }
+
+    /** 대신하고 있는 화면의 id({@code minecraft:title} ...). 대체 화면이 아니면 null. */
+    public String replacedScreenId() { return shadow == null ? null : shadow.screenId; }
+
+    /** 문서 파일의 위치. */
+    UiLocation location() { return loc; }
+
+    /** 닫으면 돌아갈 화면(스크립트가 {@code uiux:screen.open} 으로 연 화면). */
+    private net.minecraft.client.gui.screens.Screen parent;
+
+    void setParent(net.minecraft.client.gui.screens.Screen p) { this.parent = p; }
 
     /** 서버가 연 화면인가(번들 캐시에서 읽고, 서버 동작을 보낼 수 있고, 에디터/스크립트는 쓰지 않는다). */
     public boolean isServerUi() { return options.serverUi(); }
@@ -108,6 +130,10 @@ public final class UiScreen extends Screen {
     public String uiId() { return id; }
 
     private void bind(UiDocument d) {
+        if (shadow != null) {
+            shadow.unbind(doc);
+            shadow.bind(d);
+        }
         d.setOnClose(this::onClose);
         if (options.serverUi()) d.setServerDispatcher((el, action) -> ClientSync.sendUiAction(id, el, action));
         if (scriptHost != null) scriptHost.close();                       // 문서가 바뀌면(핫리로드 등) 스크립트도 새로 시작한다
@@ -148,19 +174,43 @@ public final class UiScreen extends Screen {
     /** 창 크기/GUI scale 변경 시 마인크래프트가 init() 대신 호출한다. */
     @Override
     protected void repositionElements() {
+        if (shadow != null) shadow.init(this.width, this.height);           // 원래 화면도 같은 크기로(모드 위젯이 자리를 다시 잡는다)
         if (editor != null) editor.setView(this.width, this.height);
         else doc.layout(this.width, this.height);
+        ScreenModule.resized(activeDoc(), this.width, this.height);
     }
 
     @Override
     public void tick() {
         super.tick();
+        if (shadow != null) shadow.tick();
         if (watcher != null && watcher.pollChanged(RELOAD_QUIET_MS) && editor == null) reload();
+    }
+
+    /** 한 번 닫혔다가(하위 화면을 열었다가) 다시 열렸는가. */
+    private boolean wasRemoved;
+
+    /** 하위 화면(옵션 등)에서 돌아와 다시 열릴 때: 닫을 때 끊은 스크립트와 원래 화면을 다시 잇는다. */
+    @Override
+    public void added() {
+        super.added();
+        if (!wasRemoved) return;
+        wasRemoved = false;
+        if (shadow != null) {
+            shadow.bind(doc);
+            shadow.added();
+        }
+        if (editor == null) bind(doc);
     }
 
     @Override
     public void removed() {
         super.removed();
+        wasRemoved = true;
+        if (shadow != null) {
+            shadow.removed();
+            shadow.unbind(doc);
+        }
         if (options.serverUi()) ClientSync.screenClosed(id);
         if (scriptHost != null) {
             scriptHost.close();
@@ -293,7 +343,12 @@ public final class UiScreen extends Screen {
                 runEditorSelfTest();
             }
         } else {
+            if (shadow != null) shadow.beginFrame();
             doc.paint(gfx, mouseX, mouseY);
+            if (shadow != null) {
+                shadow.paintOverlay(graphics, mouseX, mouseY, a);              // <mod-widgets> 가 놓지 않은 다른 모드의 위젯
+                shadow.afterExtract(graphics, mouseX, mouseY, a);              // 다른 모드가 원래 화면 위에 그리던 것
+            }
             List<ErrorOverlay.Message> messages = new ArrayList<>();
             if (error != null) messages.add(new ErrorOverlay.Message(true, error));
             for (String w : doc.warnings()) messages.add(new ErrorOverlay.Message(false, w));
@@ -345,6 +400,7 @@ public final class UiScreen extends Screen {
             if (DEBUG) LOG.info("[better-uiux] editor key={} -> {} used={} editing={}", event.key(), mapped, used, editor.isEditingField());
             return true;   // 편집 중에는 게임 단축키(Esc 로 닫기 등)를 막는다. 나가려면 F8.
         }
+        if (KeybindsModule.capture(doc, InputConstants.getKey(event))) return true;   // 스크립트가 다음 키를 기다린다(uiux:keybinds.capture)
         if (doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
         return super.keyPressed(event);
     }
@@ -375,6 +431,8 @@ public final class UiScreen extends Screen {
                     uiButton(event), editor.selectedIndex(), editor.isEditingField(), editor.status());
             return used;
         }
+        if (KeybindsModule.capture(doc, InputConstants.Type.MOUSE.getOrCreate(event.button()))) return true;
+        if (shadow != null && shadow.overlayPressed(event, doubleClick)) return true;   // 맨 위에 그린 다른 모드의 위젯이 먼저
         doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);   // 포인터 이벤트의 shiftKey 등
         boolean used = doc.mousePressed((int) event.x(), (int) event.y(), uiButton(event));
         if (DEBUG) LOG.info("[better-uiux] press ({}, {}) mc-button={} -> consumed={}", event.x(), event.y(), event.button(), used);
@@ -384,6 +442,7 @@ public final class UiScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         if (editor != null) return editor.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
+        if (shadow != null && shadow.overlayReleased(event)) return true;
         boolean used = doc.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
         if (DEBUG) LOG.info("[better-uiux] release ({}, {}) mc-button={} -> consumed={}", event.x(), event.y(), event.button(), used);
         return used || super.mouseReleased(event);
@@ -392,6 +451,7 @@ public final class UiScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (editor != null) return editor.mouseDragged((int) event.x(), (int) event.y());
+        if (shadow != null && shadow.overlayDragged(event, dx, dy)) return true;
         return doc.mouseDragged((int) event.x(), (int) event.y()) || super.mouseDragged(event, dx, dy);
     }
 
@@ -417,16 +477,21 @@ public final class UiScreen extends Screen {
     @Override
     public void onClose() {
         if (closeOverride != null) closeOverride.run();
+        else if (shadow != null) shadow.original.onClose();                  // 원래 화면이 닫히던 대로(부모 화면으로, 게임으로)
+        else if (parent != null) this.minecraft.gui.setScreen(parent);
         else super.onClose();
     }
 
     @Override
     public boolean shouldCloseOnEsc() {
-        return editor == null && doc.focusedElement() == null;
+        return editor == null && doc.focusedElement() == null && (shadow == null || shadow.original.shouldCloseOnEsc());
     }
 
+    /** {@code <screen pause="true|false">} 가 정한다. 없으면 대신하는 원래 화면을 따르고, 그것도 없으면 멈추지 않는다. */
     @Override
     public boolean isPauseScreen() {
-        return false;
+        String p = doc.root().attr("pause");
+        if (p != null) return p.trim().equalsIgnoreCase("true");
+        return shadow != null && shadow.original.isPauseScreen();
     }
 }

@@ -3,6 +3,10 @@ package dev.magyul.betteruiux.core.script;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.script.api.ModuleOrigin;
+import dev.magyul.betteruiux.core.script.api.ModulePolicy;
+import dev.magyul.betteruiux.core.script.api.ModuleSessions;
+import dev.magyul.betteruiux.core.script.api.ScriptModules;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +39,7 @@ public final class ScriptHost {
     private final AtomicBoolean tickQueued = new AtomicBoolean(), frameQueued = new AtomicBoolean();
     private ScheduledFuture<?> wake;
     private volatile long wakeAt = -1;                   // 다음 타이머 시각(문서 시계 기준 ms, 없으면 -1)
+    private volatile ModuleSessions modules;             // 내장 모듈 세션(require('uiux:...'))
 
     /**
      * @param commandSink 허용된 명령 한 줄(앞의 / 없이)을 실제로 실행하는 쪽(백엔드가 연결). 렌더 스레드에서 불린다. null 이면 명령은 모두 거부된다.
@@ -51,6 +56,7 @@ public final class ScriptHost {
         doc.setScriptEvents(new Events());
         dom.setEventHooks(() -> mainThread.execute(doc::pumpDefaults), el -> mainThread.execute(() -> doc.activate(el)));
         runtime.setMutations(this::takeMutations, on -> observing = on);
+        setModules(ScriptModules.global(), ModulePolicy.allowAll(), ModuleOrigin.LOCAL);
         doc.setMutationListener(new UiDocument.MutationListener() {
             @Override public void attribute(dev.magyul.betteruiux.core.xml.UiNode n, String name, String oldValue) {
                 if (observing) record(new Object[] {"attributes", dom.handle(n), name, oldValue, new int[0], new int[0]});
@@ -156,6 +162,29 @@ public final class ScriptHost {
     }
 
     public ScriptDom dom() { return dom; }
+
+    /**
+     * 내장 모듈을 어디서 찾고 무엇을 허용할지 정한다(기본: 전역 레지스트리, 모두 허용, 로컬 팩). 스크립트를 불러오기 전에 부를 것.
+     * 이미 연 세션은 닫힌다.
+     */
+    public void setModules(ScriptModules registry, ModulePolicy policy, ModuleOrigin origin) {
+        ModuleSessions old = modules;
+        if (old != null) old.close();
+        ModuleSessions m = new ModuleSessions(registry, policy, origin, new ModuleSessions.Hooks() {
+            @Override public void emit(String module, String event, Object payload) { send("apiEvent", module, event, payload); }
+
+            @Override public Executor renderThread() { return threaded ? mainThread : null; }
+
+            @Override public void log(String line) { logSink.accept(line); }
+
+            @Override public UiDocument document() { return doc; }
+        });
+        this.modules = m;
+        runtime.setModuleHost(m);
+    }
+
+    /** 이 문서의 내장 모듈 세션들. */
+    public ModuleSessions modules() { return modules; }
 
     /**
      * 스레드를 쓰지 않을 때의 실행기: 바로 실행하되, 실행 중에 들어온 일(스크립트가 부른 click 의 기본 동작이 다시 스크립트를 부르는 경우)은
@@ -379,6 +408,8 @@ public final class ScriptHost {
         doc.setFrameListener(null);
         doc.setScriptEvents(null);
         storageSubscriptions.forEach(Runnable::run);
+        ModuleSessions m = modules;
+        if (m != null) m.close();
         if (!threaded) {
             runtime.close();
             return;

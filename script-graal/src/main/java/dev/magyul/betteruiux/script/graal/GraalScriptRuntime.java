@@ -53,8 +53,11 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     /** 호출 하나에서 콘솔로 보낼 수 있는 줄 수와 줄 길이. */
     static final int MAX_CONSOLE_LINES = 500, MAX_CONSOLE_LINE = 4096;
     /** 부트스트랩 파일(순서대로 실행된다). */
-    private static final String[] BOOT = {"00-prelude.js", "10-events.js", "20-timers.js", "30-dom.js", "40-storage.js", "50-worker.js",
-                                          "60-mcv.js", "90-entry.js"};
+    private static final String[] BOOT = {"00-prelude.js", "10-events.js", "15-require.js", "20-timers.js", "30-dom.js", "40-storage.js",
+                                          "50-worker.js", "60-mcv.js", "90-entry.js"};
+    /** 팩 모듈과 모듈 래퍼를 감싸는 머리/꼬리(머리는 첫 줄에 붙여 줄 번호가 그대로다). */
+    private static final String MODULE_HEAD = "(function (exports, require, module, __filename, __dirname) {",
+                                WRAPPER_HEAD = "(function (exports, require, module, host) {", MODULE_TAIL = "\n})";
     private static final List<Source> BOOT_SOURCES = loadBoot();
 
     private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -98,6 +101,8 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     private final List<String[]> sources = new ArrayList<>();
     private final GraalDomBridge bridge = new GraalDomBridge();
     private final PackFileSystem packFs = new PackFileSystem();
+    /** 지금 컨텍스트에서 컴파일한 모듈 래퍼(이름 → 함수). 컨텍스트를 새로 만들면 비운다. */
+    private final Map<String, Value> wrappers = new java.util.HashMap<>();
     private String moduleCwd = "";
     private volatile BiConsumer<String, String> console = (level, line) -> { };
     private final ConsoleStream out = new ConsoleStream("log"), err = new ConsoleStream("error");
@@ -157,6 +162,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     public GraalScriptRuntime(long statementLimit, Duration timeLimit) {
         this.statementLimit = statementLimit;
         this.timeLimit = timeLimit;
+        bridge.setCompiler(new Compiler());
         withLoader(this::create);
     }
 
@@ -173,6 +179,40 @@ public final class GraalScriptRuntime implements ScriptRuntime {
 
     @Override
     public void setDom(ScriptDom dom) { bridge.setDom(dom); }
+
+    @Override
+    public void setModuleHost(dev.magyul.betteruiux.core.script.api.ModuleHost host) { bridge.setModuleHost(host); }
+
+    /** 직접 만든 require 로더가 쓰는 컴파일러. 스크립트 스레드에서(호출 중에) 불린다. */
+    private final class Compiler implements GraalDomBridge.ModuleCompiler {
+        @Override
+        public Object[] module(String rel) {
+            String text;
+            try {
+                text = packFs.source(rel);
+            } catch (IOException e) {
+                throw new ScriptDom.DomError("QuotaExceededError", String.valueOf(e.getMessage()));
+            }
+            if (text == null) return null;
+            if (rel.toLowerCase(java.util.Locale.ROOT).endsWith(".json")) return new Object[] {"json", text};
+            if (text.startsWith("#!")) text = "//" + text.substring(2);
+            Value fn = context.eval(Source.newBuilder("js", MODULE_HEAD + text + MODULE_TAIL, "/" + rel).buildLiteral());
+            return new Object[] {"js", fn};
+        }
+
+        @Override
+        public Value wrapper(String name, String source) {
+            Value fn = wrappers.get(name);
+            if (fn == null) {
+                fn = context.eval(Source.newBuilder("js", WRAPPER_HEAD + source + MODULE_TAIL, name + ".js").buildLiteral());
+                wrappers.put(name, fn);
+            }
+            return fn;
+        }
+
+        @Override
+        public String cwd() { return moduleCwd; }
+    }
 
     @Override
     public void setMaxWorkers(int max) { bridge.setMaxWorkers(max); }
@@ -253,6 +293,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
                 .option("js.commonjs-require-cwd", cwd.toString())
                 .option("js.unhandled-rejections", "handler")
                 .build();
+        wrappers.clear();
         Value bindings = context.getBindings("js");
         bindings.putMember("__bridge", bridge);
         for (Source s : BOOT_SOURCES) context.eval(s);

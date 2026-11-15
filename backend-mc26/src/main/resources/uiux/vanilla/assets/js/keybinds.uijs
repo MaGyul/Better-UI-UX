@@ -1,0 +1,88 @@
+// 키 설정: 범주별로 [이름 | 키 버튼 | 되돌리기]. 키 버튼을 누르면 uiux:keybinds.capture() 로 다음 키를 기다린다.
+const keybinds = require('uiux:keybinds');
+const screen = require('uiux:screen');
+const sound = require('uiux:sound');
+const text = require('uiux:text');
+
+const rows = new Map();                // id → {key, reset}
+
+function button(label, width) {
+  const b = document.createElement('stack');
+  b.className = 'mc-btn';
+  b.style.setProperty('width', String(width));
+  b.append(document.createElement('image'));
+  const l = document.createElement('label');
+  l.setAttribute('text', label);
+  b.append(l);
+  return b;
+}
+
+function show(d) {
+  const r = rows.get(d.id);
+  if (!r) return;
+  const label = r.key.querySelector('label');
+  label.setAttribute('text', d.keyLabel);
+  label.style.setProperty('color', d.conflict ? '#FF5555FF' : '#FFFFFFFF');
+  r.reset.classList.toggle('disabled', d.isDefault);
+}
+
+function refresh() {
+  for (const d of keybinds.list()) show(d);
+}
+
+async function rebind(id) {
+  sound.click();
+  const r = rows.get(id);
+  r.key.querySelector('label').setAttribute('text', '> ' + r.key.querySelector('label').getAttribute('text') + ' <');
+  try {
+    const key = await keybinds.capture();
+    keybinds.set(id, key);
+  } catch (e) {
+    // 다른 키를 고르기 시작했다
+  }
+  refresh();                           // 충돌 표시는 다른 줄에도 영향을 준다
+}
+
+function resetAll() {
+  sound.click();
+  keybinds.resetAll();
+  refresh();
+}
+
+function done() {
+  sound.click();
+  keybinds.cancelCapture();
+  screen.back();
+}
+
+function onInit() {
+  const list = document.getElementById('list');
+  let category = null;
+  for (const d of keybinds.list()) {
+    if (d.category !== category) {
+      category = d.category;
+      const head = document.createElement('label');
+      head.setAttribute('text', d.categoryLabel);
+      head.className = 'pause-title';
+      list.append(head);
+    }
+    const row = document.createElement('row');
+    row.setAttribute('gap', '4');
+    const name = document.createElement('label');
+    name.setAttribute('text', d.label);
+    name.style.setProperty('width', '170');
+    const key = button(d.keyLabel, 100);
+    key.addEventListener('click', () => rebind(d.id));
+    const reset = button(text.translate('controls.reset'), 50);
+    reset.addEventListener('click', () => {
+      if (reset.classList.contains('disabled')) return;
+      sound.click();
+      keybinds.reset(d.id);
+      refresh();
+    });
+    row.append(name, key, reset);
+    list.append(row);
+    rows.set(d.id, {key: key, reset: reset});
+    show(d);
+  }
+}

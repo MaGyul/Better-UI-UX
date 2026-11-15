@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "dev.magyul.betteruiux.fabric.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "GuiScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

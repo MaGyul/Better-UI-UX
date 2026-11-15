@@ -1,0 +1,14 @@
+<screen use="dim">
+  <!-- 키 설정 화면(minecraft:keybinds 대체, 근사 재현). 키 버튼을 누르고 새 키를 누르면 바뀐다(Esc 는 할당 해제). -->
+  <script src="assets/js/keybinds.uijs" />
+  <column anchor="center" gap="6" width="340" height="fill" padding="20 0 10 0">
+    <label class="pause-title" text="{t:controls.keybinds.title}" />
+    <scroll id="scroll" width="fill" height="fill">
+      <column id="list" gap="2" width="fill" />
+    </scroll>
+    <row gap="4">
+      <stack id="reset-all" class="mc-btn half" onClick="script:resetAll"><image /><label text="{t:controls.resetAll}" /></stack>
+      <stack id="done" class="mc-btn half" onClick="script:done"><image /><label text="{t:gui.done}" /></stack>
+    </row>
+  </column>
+</screen>

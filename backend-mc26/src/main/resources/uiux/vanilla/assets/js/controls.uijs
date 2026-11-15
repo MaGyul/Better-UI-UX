@@ -1,0 +1,17 @@
+// 조작 화면: 하위 화면 열기.
+const game = require('uiux:game');
+const screen = require('uiux:screen');
+const sound = require('uiux:sound');
+
+function mouse() {
+  sound.click();
+  game.openScreen('minecraft:mouse_settings');
+}
+function keys() {
+  sound.click();
+  game.openScreen('minecraft:keybinds');
+}
+function done() {
+  sound.click();
+  screen.back();
+}
