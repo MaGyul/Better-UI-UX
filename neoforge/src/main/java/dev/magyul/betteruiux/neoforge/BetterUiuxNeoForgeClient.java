@@ -71,6 +71,11 @@ public final class BetterUiuxNeoForgeClient {
         });
         NeoSmoke.install(baseDir);                                  // -Dbetteruiux.smoke=true 일 때만 동작하는 개발용 스모크
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> ClientSync.tick());
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
+        // 바닐라(와 모드) HUD 레이어 숨기기(<hud hide>, uiux:hud.hide)
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre e) -> {
+            if (dev.magyul.betteruiux.mc26.HudLayers.hidden(e.getName())) e.setCanceled(true);
+        });
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) ->
                 e.getDispatcher().register(Commands.literal("uiux")
                         .then(Commands.literal("open")                         // 팩 화면 id 에는 : 와 / 가 들어가므로 word() 로는 받을 수 없다

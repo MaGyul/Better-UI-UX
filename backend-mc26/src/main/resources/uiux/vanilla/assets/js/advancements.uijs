@@ -1,0 +1,56 @@
+// 발전과제: uiux:advancements.tabs() 로 탭, tree(탭) 으로 목록.
+const advancements = require('uiux:advancements');
+const screen = require('uiux:screen');
+const sound = require('uiux:sound');
+
+function item(id) {
+  const i = document.createElement('item');
+  i.setAttribute('item', id);
+  return i;
+}
+
+function show(tabId) {
+  for (const t of document.querySelectorAll('.tab')) t.classList.toggle('selected', t.dataset.id === tabId);
+  const list = document.getElementById('list');
+  list.replaceChildren();
+  for (const a of advancements.tree(tabId)) {
+    const row = document.createElement('row');
+    row.className = 'adv-row' + (a.done ? ' done' : '');
+    row.setAttribute('gap', '6');
+    row.style.setProperty('padding-left', String(2 + a.depth * 8));
+    if (a.icon) row.append(item(a.icon.id));
+    const col = document.createElement('column');
+    const title = document.createElement('label');
+    title.className = 'adv-title';
+    title.setAttribute('text', a.title + (a.progressText ? '  (' + a.progressText + ')' : ''));
+    const desc = document.createElement('label');
+    desc.className = 'dim';
+    desc.setAttribute('text', a.description);
+    col.append(title, desc);
+    row.append(col);
+    list.append(row);
+  }
+}
+
+function done() {
+  sound.click();
+  screen.back();
+}
+
+function onInit() {
+  const tabs = document.getElementById('tabs');
+  const all = advancements.tabs();
+  for (const t of all) {
+    const b = document.createElement('stack');
+    b.className = 'tab';
+    b.dataset.id = t.id;
+    b.setAttribute('tooltip', t.title);
+    if (t.icon) b.append(item(t.icon.id));
+    b.addEventListener('click', () => {
+      sound.click();
+      show(t.id);
+    });
+    tabs.append(b);
+  }
+  if (all.length) show(all[0].id);
+}

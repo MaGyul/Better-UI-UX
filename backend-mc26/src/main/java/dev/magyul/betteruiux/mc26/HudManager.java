@@ -32,6 +32,8 @@ public final class HudManager {
     private static Path baseDir;
     private static List<String> ids = List.of();
     private static final Map<String, UiDocument> DOCS = new LinkedHashMap<>();
+    /** HUD 문서의 스크립트(설정 [scripting] enabled 일 때). 입력은 없고 READ/WRITE 모듈은 로컬 화면과 같은 규칙이다. */
+    private static final Map<String, ScriptBridge.Attached> SCRIPTS = new LinkedHashMap<>();
     private static final List<UiFileWatcher> WATCHERS = new ArrayList<>();
     private static boolean loadedConfig;
     private static int lastW = -1, lastH = -1;
@@ -46,7 +48,10 @@ public final class HudManager {
         Minecraft.getInstance().execute(() -> {
             for (UiFileWatcher w : WATCHERS) w.close();
             WATCHERS.clear();
+            for (UiDocument d : DOCS.values()) HudLayers.release(d);
             DOCS.clear();
+            SCRIPTS.values().forEach(ScriptBridge.Attached::close);
+            SCRIPTS.clear();
             loadedConfig = false;
         });
     }
@@ -100,7 +105,15 @@ public final class HudManager {
                 UiDocument doc = UiDocumentLoader.load(loc, metrics);
                 UiApi.fireOpened(id, doc);                       // 데이터 소스 바인딩과 모드의 훅을 적용한다
                 doc.layout(lastW, lastH);
-                DOCS.put(id, doc);
+                UiDocument old = DOCS.put(id, doc);
+                if (old != null) HudLayers.release(old);
+                // <hud hide="minecraft:hotbar, minecraft:health_bar">: 이 HUD 가 켜져 있는 동안 바닐라 레이어를 숨긴다
+                String hide = doc.root().attr("hide");
+                if (hide != null) for (String layer : hide.split("[,\\s]+")) if (!layer.isBlank()) HudLayers.hide(doc, layer.trim());
+                ScriptBridge.Attached prev = SCRIPTS.remove(id);
+                if (prev != null) prev.close();
+                ScriptBridge.Attached script = ScriptBridge.attach(doc, loc, UiOpener.options(UiConfig.load(baseDir.resolve("config.toml")), false));
+                if (script != null) SCRIPTS.put(id, script);
                 for (String w : doc.warnings()) LOG.warn("[better-uiux] hud '{}': {}", id, w);
             } catch (IOException | dev.magyul.betteruiux.core.xml.UiParseException | RuntimeException e) {
                 LOG.warn("[better-uiux] hud '{}' 을(를) 불러오지 못했습니다(이전 것 유지): {}", id, e.toString());

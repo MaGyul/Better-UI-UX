@@ -272,9 +272,6 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     protected void containerTick() {
         super.containerTick();
         if (shadow != null) shadow.tick();
-        ServersModule.tickAll();
-        InventoryModule.tickAll();
-        PlayerModule.tickAll();
     }
 
     @Override

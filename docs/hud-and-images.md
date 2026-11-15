@@ -70,3 +70,18 @@ ids = "hud_demo,my_hud"      # config/better-uiux/ui/<id>.uiml (없으면 기본
 - 해독이 재생 속도를 못 따라가면 영상이 느려질 수 있다(프레임을 건너뛰지는 않는다). 작은 크기의 영상을 권장한다.
 
 데모: `/uiux open video`.
+
+## 바닐라 HUD 숨기기와 HUD 스크립트
+
+HUD 문서의 루트에 `hide` 를 쓰면 그 HUD 가 켜져 있는 동안 바닐라(또는 모드) HUD 레이어를 숨긴다. HUD 를 끄면 다시 보인다.
+
+```xml
+<hud hide="minecraft:health_bar, minecraft:food_bar, minecraft:armor_bar">
+  <label text="HP {player.health}" anchor="bottom" y="-26" />
+</hud>
+```
+
+- 레이어 id 는 로더의 HUD 레이어 이름이다(목록은 [script-modules.md](script-modules.md) 의 `uiux:hud`). 모르는 모드 레이어는 숨기지 않는다.
+- HUD 문서도 `<script>` 를 쓸 수 있다(`[scripting] enabled = true` 일 때). 입력은 받지 않고, `require('uiux:player')` 같은 모듈의 이벤트로 값을 고친다.
+- 예시: `[hud] ids = "better_uiux:vanilla/hud"` (체력/배고픔/방어 막대를 글자로).
+
