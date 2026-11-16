@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 class Phase8CBackgroundTest {
     /** 테스트용 텍스처 크기. */
     private static final Map<String, int[]> SIZES = Map.of("file:tile.png", new int[] {16, 16}, "file:wide.png", new int[] {200, 100},
-            "minecraft:textures/gui/frame.png", new int[] {30, 30});
+            "minecraft:textures/gui/frame.png", new int[] {30, 30}, "minecraft:textures/block/dirt.png", new int[] {16, 16});
 
     private static UiDocument doc(String css, String body) throws Exception {
         UiDocument d = UiDocument.parse("<screen><style>" + css + "</style>" + body + "</screen>", new FixedMetrics());
@@ -52,6 +52,32 @@ class Phase8CBackgroundTest {
         assertEquals("minecraft:textures/gui/frame.png", Backgrounds.urlSource("url(\"minecraft:textures/gui/frame.png\")"));
         assertNull(Backgrounds.urlSource("url(https://example.com/a.png)"), "원격 이미지는 배경에 쓸 수 없다");
         assertNull(Backgrounds.urlSource("linear-gradient(red, blue)"));
+    }
+
+    @Test
+    void minecraftFunctionResolvesToGameTextures() {
+        assertEquals("minecraft:textures/block/dirt.png", Backgrounds.minecraftTexture("block/dirt"));
+        assertEquals("create:textures/block/x.png", Backgrounds.minecraftTexture("create:block/x"));
+        assertEquals("minecraft:textures/block/dirt.png", Backgrounds.minecraftTexture("textures/block/dirt.png"));
+        assertNull(Backgrounds.minecraftTexture("../x"));
+        assertNull(Backgrounds.minecraftTexture("Block/Dirt"));
+        assertNull(Backgrounds.minecraftTexture("block dirt"));
+        assertNull(Backgrounds.minecraftTexture(""));
+        assertEquals("minecraft:textures/block/dirt.png", Backgrounds.urlSource("minecraft(\"block/dirt\")"));
+        assertEquals("minecraft:textures/block/dirt.png", Backgrounds.urlSource("minecraft('block/dirt')"));
+        assertEquals("minecraft:textures/block/dirt.png", Backgrounds.urlSource("minecraft(block/dirt)"));
+    }
+
+    @Test
+    void minecraftFunctionInBackgroundAndBorderImage() throws Exception {
+        List<DrawCommand.DrawTexture> t = textures(paint(doc("#a { width: 40; height: 24; background-image: minecraft(\"block/dirt\") }", "<panel id='a'/>")));
+        assertEquals(6, t.size());
+        assertEquals("minecraft:textures/block/dirt.png", t.get(0).texture());
+        UiDocument d = doc("#a { width: 40; height: 24; background: minecraft('block/dirt') no-repeat }", "<panel id='a'/>");
+        assertEquals("minecraft('block/dirt')", d.findById("a").style.get("background-image"));
+        assertEquals(1, textures(paint(d)).size());
+        assertEquals(6, textures(paint(doc("#a { width: 40; height: 24; background: minecraft(\"block/dirt\") }", "<panel id='a'/>"))).size(), "이미지 하나만 쓴 숏핸드도 이미지 층");
+        assertTrue(!textures(paint(doc("#a { width: 40; height: 40; border-image: minecraft(\"block/dirt\") 4 fill }", "<panel id='a'/>"))).isEmpty());
     }
 
     @Test

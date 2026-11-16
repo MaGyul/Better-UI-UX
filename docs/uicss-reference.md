@@ -164,7 +164,10 @@ View 메뉴의 상태 미리보기로 `:hover :active :focus` 를 선택한 요�
 - 3D 함수(`rotateX`, `perspective` …)는 지원하지 않는다.
 
 ### 배경·이미지
-- `background-image: url(파일.png) | url(네임스페이스:경로) | 그라디언트`, 쉼표로 여러 층(첫 번째가 맨 위). 원격 주소(http)는 쓸 수 없다.
+- `background-image: url(파일.png) | url(네임스페이스:경로) | minecraft("경로") | 그라디언트`, 쉼표로 여러 층(첫 번째가 맨 위). 원격 주소(http)는 쓸 수 없다.
+- `minecraft("block/dirt")` 는 게임 텍스처의 짧은 꼴: `minecraft:textures/block/dirt.png` 로 읽는다. `minecraft("create:block/x")` 처럼 네임스페이스를 줄 수 있고, 이미 `textures/` 로 시작하거나 `.png` 로 끝나면 다시 붙이지 않는다. `border-image` 에도 쓸 수 있다.
+  예: `background: minecraft("block/dirt") repeat; background-size: 32px` (반복·위치·크기는 표준 CSS 처럼 `background` 숏핸드나 각 롱핸드로 준다).
+  한계: 애니메이션 텍스처(물·불 등 세로 띠)는 띠 전체가 한 장으로 그려지고, GUI 스프라이트(`sprite:`)는 대상이 아니다.
 - `background-size: auto | cover | contain | <w> [<h>]`, `background-position`(키워드/px/%/`right 10px bottom 5px`), `background-repeat: repeat | repeat-x | repeat-y | no-repeat`, `background-origin`/`background-clip: border-box | padding-box | content-box`.
 - `background` 숏핸드 전체: `background: #102030 url(a.png) center / cover no-repeat, linear-gradient(...)`.
 - `object-fit: fill | contain | cover | none | scale-down`, `object-position` — `<image>`/`<video>`.

@@ -16,6 +16,7 @@ import java.util.function.Function;
  * 그리고 {@code object-fit} 계산. "텍스처의 어느 영역을 화면의 어디에 그릴지"를 여기서 정하고 그리기는 {@link UiGfx#drawTexture} 만 쓴다.
  *
  * <p>이미지 주소: {@code url(이름.png)} 은 문서 폴더의 파일({@code file:이름.png}), {@code url(네임스페이스:경로)} 는 게임 텍스처.
+ * {@code minecraft("block/dirt")} 는 게임 텍스처의 짧은 꼴({@code minecraft:textures/block/dirt.png}, {@link #minecraftTexture}).
  * 원격 주소(http/https)는 배경에 쓸 수 없다(그리지 않는다).
  */
 final class Backgrounds {
@@ -28,15 +29,44 @@ final class Backgrounds {
     static String urlSource(String value) {
         if (value == null) return null;
         String v = value.trim();
-        if (!v.toLowerCase(Locale.ROOT).startsWith("url(") || !v.endsWith(")")) return null;
-        String inner = v.substring(4, v.length() - 1).trim();
-        if (inner.length() >= 2 && (inner.charAt(0) == '"' || inner.charAt(0) == '\'') && inner.charAt(inner.length() - 1) == inner.charAt(0)) {
-            inner = inner.substring(1, inner.length() - 1).trim();
-        }
+        String low0 = v.toLowerCase(Locale.ROOT);
+        if (low0.startsWith("minecraft(") && v.endsWith(")")) return minecraftTexture(unquote(v.substring(10, v.length() - 1)));
+        if (!low0.startsWith("url(") || !v.endsWith(")")) return null;
+        String inner = unquote(v.substring(4, v.length() - 1));
         if (inner.isEmpty()) return null;
         String low = inner.toLowerCase(Locale.ROOT);
         if (low.startsWith("http:") || low.startsWith("https:") || low.startsWith("//")) return null;      // 원격 이미지는 허용하지 않는다
         return inner.indexOf(':') >= 0 ? inner : "file:" + inner;
+    }
+
+    private static String unquote(String s) {
+        String inner = s.trim();
+        if (inner.length() >= 2 && (inner.charAt(0) == '"' || inner.charAt(0) == '\'') && inner.charAt(inner.length() - 1) == inner.charAt(0)) {
+            inner = inner.substring(1, inner.length() - 1).trim();
+        }
+        return inner;
+    }
+
+    private static final java.util.regex.Pattern MC_NS = java.util.regex.Pattern.compile("[a-z0-9_.-]{1,64}");
+    private static final java.util.regex.Pattern MC_PATH = java.util.regex.Pattern.compile("[a-z0-9_./-]{1,256}");
+
+    /**
+     * {@code minecraft("block/dirt")} 의 경로 → 게임 텍스처 id({@code minecraft:textures/block/dirt.png}).
+     * {@code "ns:경로"} 면 그 네임스페이스, 이미 {@code textures/} 로 시작하거나 {@code .png} 로 끝나면 다시 붙이지 않는다. 쓸 수 없는 값이면 null.
+     */
+    public static String minecraftTexture(String path) {
+        if (path == null) return null;
+        String p = path.trim(), ns = "minecraft";
+        int colon = p.indexOf(':');
+        if (colon >= 0) {
+            ns = p.substring(0, colon);
+            p = p.substring(colon + 1);
+        }
+        while (p.startsWith("/")) p = p.substring(1);
+        if (!MC_NS.matcher(ns).matches() || !MC_PATH.matcher(p).matches() || p.contains("..")) return null;
+        if (!p.startsWith("textures/")) p = "textures/" + p;
+        if (!p.endsWith(".png")) p = p + ".png";
+        return ns + ":" + p;
     }
 
     private static List<String> list(String v) {
