@@ -246,14 +246,14 @@ final class PropValues {
             }
             case BACKGROUND -> {
                 List<String> toks = CssMath.tokens(low);
-                if (toks.size() == 1 && !COLOR_WORDS.contains(low) && Colors.tryParse(v) == null && !low.matches("(repeating-)?(linear|radial|conic)-gradient[(].*[)]") && !low.startsWith("url(") && !low.startsWith("minecraft(")) {
+                if (toks.size() == 1 && !COLOR_WORDS.contains(low) && Colors.tryParse(v) == null && !low.matches("(repeating-)?(linear|radial|conic)-gradient[(].*[)]") && !low.startsWith("url(") && !low.startsWith("minecraft(") && !low.startsWith("sprite(")) {
                     return I18n.tr("better_uiux.style.value.not_a_background");
                 }
                 for (String layer : Selector.splitList(low)) {         // 여러 값: 이미지 위치 [/ 크기] 반복 상자 색
                     List<String> lt = CssMath.tokens(Shorthands.spaceSlashes(layer.trim()));
                     if (lt.size() <= 1) continue;
                     for (String tok : lt) {
-                        boolean ok = tok.equals("/") || tok.startsWith("url(") || tok.startsWith("minecraft(") || tok.matches("(repeating-)?(linear|radial|conic)-gradient[(].*[)]")
+                        boolean ok = tok.equals("/") || tok.startsWith("url(") || tok.startsWith("minecraft(") || tok.startsWith("sprite(") || tok.matches("(repeating-)?(linear|radial|conic)-gradient[(].*[)]")
                                 || Set.of("none", "repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round", "border-box", "padding-box", "content-box",
                                         "left", "right", "top", "bottom", "center", "auto", "cover", "contain").contains(tok)
                                 || LENGTH.matcher(tok).matches() || COLOR_WORDS.contains(tok) || Colors.tryParse(tok) != null;

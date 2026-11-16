@@ -41,7 +41,7 @@ final class Shorthands {
     }
 
     private static boolean isImage(String low) {
-        return low.equals("none") || low.startsWith("url(") || low.startsWith("minecraft(") || low.matches("(repeating-)?(linear|radial|conic)-gradient[(].*");
+        return low.equals("none") || low.startsWith("url(") || low.startsWith("minecraft(") || low.startsWith("sprite(") || low.matches("(repeating-)?(linear|radial|conic)-gradient[(].*");
     }
 
     /**
@@ -54,7 +54,7 @@ final class Shorthands {
         if (layers.size() == 1) {
             List<String> t = CssMath.tokens(value.trim());
             String low = value.trim().toLowerCase(Locale.ROOT);
-            if (t.size() <= 1 && !low.startsWith("url(") && !low.startsWith("minecraft(")) {     // 색 하나 / 그라디언트 하나 / none
+            if (t.size() <= 1 && !low.startsWith("url(") && !low.startsWith("minecraft(") && !low.startsWith("sprite(")) {     // 색 하나 / 그라디언트 하나 / none
                 for (String k : new String[] {"background-image", "background-position", "background-size", "background-repeat", "background-origin", "background-clip"}) {
                     m.entries().remove(k);
                 }

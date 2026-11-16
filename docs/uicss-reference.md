@@ -167,7 +167,8 @@ View 메뉴의 상태 미리보기로 `:hover :active :focus` 를 선택한 요�
 - `background-image: url(파일.png) | url(네임스페이스:경로) | minecraft("경로") | 그라디언트`, 쉼표로 여러 층(첫 번째가 맨 위). 원격 주소(http)는 쓸 수 없다.
 - `minecraft("block/dirt")` 는 게임 텍스처의 짧은 꼴: `minecraft:textures/block/dirt.png` 로 읽는다. `minecraft("create:block/x")` 처럼 네임스페이스를 줄 수 있고, 이미 `textures/` 로 시작하거나 `.png` 로 끝나면 다시 붙이지 않는다. `border-image` 에도 쓸 수 있다.
   예: `background: minecraft("block/dirt") repeat; background-size: 32px` (반복·위치·크기는 표준 CSS 처럼 `background` 숏핸드나 각 롱핸드로 준다).
-  한계: 애니메이션 텍스처(물·불 등 세로 띠)는 띠 전체가 한 장으로 그려지고, GUI 스프라이트(`sprite:`)는 대상이 아니다.
+  애니메이션 텍스처(`minecraft("block/water_still")`, `minecraft("block/fire_0")` 등)는 블록·아이템 아틀라스의 현재 프레임으로 그려 게임과 같은 속도로 움직이고, 크기도 한 프레임 크기로 본다.
+- `sprite("widget/button")`(= `url(sprite:minecraft:widget/button)`)은 GUI 아틀라스 스프라이트(`textures/gui/sprites/` 아래). 타일 한 장마다 스프라이트의 늘이기 방식(nine-slice/tile)을 따르고, 원래 크기는 스프라이트 크기다. `border-image: sprite("...") 4 fill` 처럼 조각으로 자를 수도 있다.
 - `background-size: auto | cover | contain | <w> [<h>]`, `background-position`(키워드/px/%/`right 10px bottom 5px`), `background-repeat: repeat | repeat-x | repeat-y | no-repeat`, `background-origin`/`background-clip: border-box | padding-box | content-box`.
 - `background` 숏핸드 전체: `background: #102030 url(a.png) center / cover no-repeat, linear-gradient(...)`.
 - `object-fit: fill | contain | cover | none | scale-down`, `object-position` — `<image>`/`<video>`.
