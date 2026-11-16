@@ -33,5 +33,10 @@
   "demo.hud.desc": "uiux:hud, uiux:chat, uiux:advancements (월드 안에서)",
   "demo.hud.note": "숨긴 레이어는 이 화면이 닫히면 저절로 돌아온다",
   "demo.chat.note": "WRITE. 받은 메시지는 아래에 서식째 보인다",
-  "demo.advancements.note": "서버가 보내 준 발전과제"
+  "demo.advancements.note": "서버가 보내 준 발전과제",
+  "demo.media.title": "영상 · 소리",
+  "demo.media.desc": "<audio>, <video> — play(), currentTime, 재생 이벤트",
+  "demo.media.audio_note": "ogg(Vorbis): FFmpeg 없이도 재생된다",
+  "demo.media.video_note": "mp4(H.264 + AAC) 소리 있는 영상",
+  "demo.media.webm_note": "VP9 + Opus: FFmpeg 를 받은 뒤에 재생된다(오프라인이면 error)"
 }

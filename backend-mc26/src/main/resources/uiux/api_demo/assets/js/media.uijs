@@ -1,0 +1,45 @@
+// <audio>, <video> — HTMLMediaElement 처럼 play()/pause()/currentTime/이벤트. 모듈(require)이 필요 없다.
+const demo = require('./lib/demo.js');   // 이 파일(assets/js/) 기준
+
+function onInit() {
+  demo.ready();
+  const body = document.getElementById('body');
+  const chime = document.getElementById('chime');
+  const clip = document.getElementById('clip');
+
+  // 받은 이벤트(최근 8개). 파일이 스크립트보다 먼저 열려도 loadedmetadata/canplay 는 여기서 받는다.
+  const log = [];
+  const events = document.getElementById('events');
+  for (const type of ['loadedmetadata', 'canplay', 'play', 'pause', 'ended', 'seeked', 'volumechange', 'error']) {
+    chime.addEventListener(type, () => {
+      log.push(type);
+      if (log.length > 8) log.shift();
+      events.setAttribute('text', 'chime: ' + log.join(' → '));
+    });
+  }
+
+  demo.section(body, '<audio id="chime">', 'demo.media.audio_note');
+  const time = demo.live(body, 'currentTime');
+  chime.addEventListener('timeupdate', () => time.set(chime.currentTime.toFixed(2) + ' / ' + chime.duration.toFixed(2) + ' s'));
+  demo.call(body, 'chime.play()', () => chime.play());
+  demo.call(body, 'chime.pause()', () => chime.pause());
+  demo.call(body, 'chime.currentTime = 2', () => (chime.currentTime = 2));
+  demo.call(body, 'chime.loop = !chime.loop', () => (chime.loop = !chime.loop));
+  demo.call(body, 'chime.volume = chime.volume < 1 ? 1 : 0.3', () => (chime.volume = chime.volume < 1 ? 1 : 0.3));
+  demo.call(body, '[chime.paused, chime.ended, chime.duration, chime.readyState]', () => [chime.paused, chime.ended, chime.duration, chime.readyState]);
+
+  demo.section(body, '<video id="clip">', 'demo.media.video_note');
+  demo.call(body, 'clip.play()', () => clip.play());
+  demo.call(body, 'clip.muted = !clip.muted', () => (clip.muted = !clip.muted));
+  demo.call(body, "clip.canPlayType('video/webm')", () => clip.canPlayType('video/webm'));
+
+  demo.section(body, 'webm (FFmpeg)', 'demo.media.webm_note');
+  demo.call(body, "new <video src=\"file:demo.webm\">", () => {
+    const v = demo.el('video', {src: 'file:demo.webm', width: '96', height: '54', controls: '', muted: 'false', loop: 'false'});
+    body.append(v);
+    return new Promise((resolve, reject) => {
+      v.addEventListener('canplay', () => resolve('canplay, ' + v.duration.toFixed(1) + ' s'));
+      v.addEventListener('error', () => reject(new Error(v.error.message)));
+    });
+  });
+}

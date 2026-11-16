@@ -108,12 +108,21 @@ public final class RemoteMedia {
             if (r.status() != 200) throw new RemoteException(I18n.tr("better_uiux.net.status", r.status()));
             String type = r.contentType() == null ? "" : r.contentType().toLowerCase(Locale.ROOT);
             String want = kind == Kind.IMAGE ? "image/" : kind == Kind.AUDIO ? "audio/" : "video/";
-            if (!type.startsWith(want)) throw new RemoteException(type.isEmpty() ? I18n.tr("better_uiux.net.wrong_type_none", want) : I18n.tr("better_uiux.net.wrong_type", want, type));
+            if (!typeOk(kind, type)) throw new RemoteException(type.isEmpty() ? I18n.tr("better_uiux.net.wrong_type_none", want) : I18n.tr("better_uiux.net.wrong_type", want, type));
             if (r.body() == null || r.body().length == 0) throw new RemoteException(I18n.tr("better_uiux.net.empty_response"));
             if (r.body().length > maxBytes) throw new RemoteException(I18n.tr("better_uiux.net.too_large"));
             return r.body();
         }
         throw new RemoteException(I18n.tr("better_uiux.net.too_many_redirects"));
+    }
+
+    /**
+     * 응답 형식 확인. 영상·소리는 서버마다 다르게 붙이므로(ogg 를 {@code application/ogg}, 소리만 든 webm 을 {@code video/webm} 등)
+     * {@code audio/*}·{@code video/*}·{@code application/ogg} 를 서로 받는다. 실제 형식은 해독기가 확인한다.
+     */
+    static boolean typeOk(Kind kind, String type) {
+        if (kind == Kind.IMAGE) return type.startsWith("image/");
+        return type.startsWith("audio/") || type.startsWith("video/") || type.startsWith("application/ogg");
     }
 
     private void guardAddresses(String host) throws RemoteException {

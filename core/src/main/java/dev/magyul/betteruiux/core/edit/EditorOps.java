@@ -111,6 +111,7 @@ public final class EditorOps {
             case "tabs" -> "<tabs width=\"140\" height=\"80\">\n  <tab title=\"" + word("one") + "\"/>\n  <tab title=\"" + word("two") + "\"/>\n</tabs>";
             case "dialog" -> "<dialog width=\"140\" height=\"70\"/>";
             case "video" -> "<video src=\"file:video.mp4\" width=\"96\" height=\"54\"/>";
+            case "audio" -> "<audio src=\"file:sound.ogg\" controls=\"\"/>";
             case "stack" -> "<stack width=\"80\" height=\"40\"/>";
             case "mc-viewer" -> "<mc-viewer width=\"160\" height=\"120\"/>";
             default -> throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.cannot_add", tag));

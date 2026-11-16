@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.core.sync;
 
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.i18n.Msg;
+import dev.magyul.betteruiux.core.media.MediaFormats;
 
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleChunk;
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleManifest;
@@ -25,8 +26,15 @@ import java.util.TreeMap;
 public final class Bundle {
     private Bundle() {}
 
-    /** 번들에 넣을 수 있는 파일 형식. */
-    public static final Set<String> ALLOWED_EXTENSIONS = Set.of("uiml", "uicss", "uijs", "png", "jpg", "jpeg", "gif", "mp4", "m4v", "mov");
+    /** 번들에 넣을 수 있는 파일 형식: UI 파일, 이미지, 영상·소리({@link MediaFormats} 와 같은 표). */
+    public static final Set<String> ALLOWED_EXTENSIONS = allowed();
+
+    private static Set<String> allowed() {
+        Set<String> s = new HashSet<>(List.of("uiml", "uicss", "uijs", "png", "jpg", "jpeg", "gif"));
+        s.addAll(MediaFormats.VIDEO);
+        s.addAll(MediaFormats.AUDIO);
+        return Set.copyOf(s);
+    }
 
     /** UI 팩의 manifest. json 은 이 이름의 파일만 번들에 넣을 수 있다. */
     public static final String PACK_MANIFEST = "manifest.json";

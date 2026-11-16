@@ -37,6 +37,25 @@ public class MediaClientGameTest implements FabricClientGameTest {
         controlsAndPoster(ctx);
         scriptApi(ctx);
         webmWithFfmpeg(ctx);
+        builtinDemo(ctx);
+    }
+
+    /** 기본 제공 데모(/uiux open video): 예전 무음 영상, 소리 있는 mp4(poster), webm, {@code <audio controls>} ogg 가 모두 열린다. */
+    private void builtinDemo(ClientGameTestContext ctx) {
+        open(ctx, "video");
+        ctx.waitFor(mc -> MediaPlayers.debug(doc(mc)).size() == 4 && MediaPlayers.debug(doc(mc)).stream().noneMatch(d -> d.state().equals("LOADING")), 400);
+        ctx.waitTicks(10);
+        List<MediaPlayers.Debug> all = ctx.computeOnClient(mc -> MediaPlayers.debug(doc(mc)));
+        LOG.info("[gt-media] demo: {}", all);
+        boolean ffmpeg = ctx.computeOnClient(mc -> NativeFfmpeg.available());
+        check(all.stream().filter(d -> d.state().equals("READY")).count() == (ffmpeg ? 4 : 3), "데모의 재생기가 열림(FFmpeg " + ffmpeg + "): " + all);
+        check(all.stream().filter(MediaPlayers.Debug::playing).count() == (ffmpeg ? 2 : 1), "자동 재생은 예전 영상과 webm 뿐: " + all);
+        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == (ffmpeg ? 1 : 0), "소리는 webm 만(예전 영상은 음소거): " + all);
+        check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), "경고 없음: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
+        ctx.takeScreenshot("media-3-demo");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0, "닫으면 소리 0");
     }
 
     /**

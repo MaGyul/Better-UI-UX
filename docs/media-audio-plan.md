@@ -19,7 +19,7 @@
 | 3 | MediaPlayers / MediaSound / 수명 주기 | **완료** (2026-11-15) — Fabric GameTest, NeoForge 스모크(4단계에서) |
 | 4 | `<audio>`, 속성, controls, poster | **완료** (2026-11-16) |
 | 5 | 스크립트 API / 이벤트 | **완료** (2026-11-16) |
-| 6 | 원격·번들·에디터·문서·데모 | 대기 |
+| 6 | 원격·번들·에디터·문서·데모 | **완료** (2026-11-16) |
 
 1단계 결과 메모:
 - 버전 `ffmpeg 8.1.2-1.5.14` / `javacpp·javacv 1.5.14`. 플랫폼 jar 20~30MB(+ javacpp 네이티브 jar), sha256 은 받은 파일로 계산하고 Maven `.sha1` 과 대조함.
@@ -74,6 +74,14 @@
 - **찾은 문제와 고침**: 파일이 금방 열리면 `loadedmetadata/canplay` 가 스크립트 init(리스너 달기) 전에 나서 사라졌다(게임에서 재현: init 때 이미 readyState 4). 런타임을 백그라운드에서 준비하는 동안 문서가 아예 ScriptEvents 가 없어서 버려졌다.
   → `ScriptBridge` 가 붙이기 시작할 때 `doc.setScriptsPending(true)`, 그동안(+ init 전) 재생 이벤트를 문서가 최대 256개 모아 두었다가 init 이 끝나면 순서대로 보낸다(브라우저에서 인라인 스크립트가 미디어 이벤트보다 먼저 도는 것과 같은 보장). 붙이지 못하면 버린다.
 - 확인: core `ScriptDomMediaTest`(덧씌우기, 준비 중 이벤트 모으기), script-graal `MediaScriptTest`(7), Fabric `MediaClientGameTest` 스크립트 시나리오(`init:4,loadedmetadata,canplay,dur=3,play,timeupdate,seeked,pause`, 2초로 이동, `el.muted` → 속성).
+
+6단계 결과 메모:
+- 확장자 표를 `MediaFormats` 하나로: 서버 번들 `Bundle.ALLOWED_EXTENSIONS`(webm mkv avi ogg oga opus mp3 m4a aac wav flac 추가), 에디터 파일 후보(`EditorBackend.MEDIA`), `<video>`/`<audio>` 판정.
+- 원격: 영상·소리는 `audio/*`·`video/*`·`application/ogg` 를 서로 받는다(ogg 를 `application/ogg`, 소리만 든 webm 을 `video/webm` 으로 주는 서버가 흔함). 이미지는 그대로 `image/*` 만.
+- 에디터: 팔레트 기타 탭에 `audio`(영상 뒤), 템플릿 `<audio src="file:sound.ogg" controls=""/>`, 속성 행 `src controls autoplay loop muted volume category`(+ `<video>` 는 `poster`), 파일 선택 상자.
+- 문서: `hud-and-images.md`(영상과 소리 절), `scripting.md`(HTMLMediaElement 절), `server-sync.md`(확장자·https 소리), 새 `media-ffmpeg.md`(받기/업데이트/끄기/보안/라이선스 고지).
+- 데모: `/uiux open video` 에 소리 있는 mp4(poster + controls), webm(VP9+Opus), `<audio controls>` ogg. 기본 제공 파일 `demo_av.mp4` `demo.webm` `demo_chime.ogg`(합계 약 270KB, 만든 소리). `api_demo` 에 `media` 페이지(스크립트로 play/pause/currentTime/이벤트).
+- 확인: core·script-graal 단위, Fabric `ApiDemoClientGameTest`(media 페이지 버튼) + `MediaClientGameTest.builtinDemo`.
 
 ## 설계 개요
 ```

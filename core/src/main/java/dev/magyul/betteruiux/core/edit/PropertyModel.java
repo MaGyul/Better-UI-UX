@@ -93,7 +93,7 @@ final class PropertyModel {
         rows.add(attr(b, "class"));
         if (tag.equals("label") || tag.equals("button")) rows.add(new PropRow(label("text"), "text", LayoutEngine.rawText(b), true));
         if (tag.equals("button")) rows.add(attr(b, "onClick"));
-        if (tag.equals("image") || tag.equals("video")) rows.add(attr(b, "src"));
+        if (tag.equals("image") || tag.equals("video") || tag.equals("audio")) rows.add(attr(b, "src"));
         widgetRows(b, tag, rows);
         rows.add(section("layout"));
         if (!root) {
@@ -222,6 +222,15 @@ final class PropertyModel {
             case "tab" -> rows.add(attr(b, "title"));
             case "dialog" -> rows.add(attr(b, "modal"));
             case "mc-viewer" -> rows.add(attr(b, "light"));
+            case "video", "audio" -> {
+                rows.add(attr(b, "controls"));
+                rows.add(attr(b, "autoplay"));
+                rows.add(attr(b, "loop"));
+                rows.add(attr(b, "muted"));
+                rows.add(numRow(b, "volume"));
+                rows.add(attr(b, "category"));
+                if (tag.equals("video")) rows.add(attr(b, "poster"));
+            }
             default -> { }
         }
     }

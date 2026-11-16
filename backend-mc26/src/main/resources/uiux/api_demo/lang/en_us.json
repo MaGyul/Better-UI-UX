@@ -33,5 +33,10 @@
   "demo.hud.desc": "uiux:hud, uiux:chat, uiux:advancements (in a world)",
   "demo.hud.note": "Hidden layers come back when this screen closes",
   "demo.chat.note": "WRITE. Received messages show below, formatted",
-  "demo.advancements.note": "Advancements the server has sent"
+  "demo.advancements.note": "Advancements the server has sent",
+  "demo.media.title": "Video · Audio",
+  "demo.media.desc": "<audio>, <video> — play(), currentTime, media events",
+  "demo.media.audio_note": "ogg (Vorbis): plays without FFmpeg",
+  "demo.media.video_note": "mp4 (H.264 + AAC) video with sound",
+  "demo.media.webm_note": "VP9 + Opus: plays once FFmpeg is downloaded (error when offline)"
 }

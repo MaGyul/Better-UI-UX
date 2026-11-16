@@ -52,10 +52,10 @@ public final class EditorController {
     static final int TAB_W = 10, TAB_H = 26;
     static final List<String> PALETTE_TAGS = List.of("label", "button", "panel", "column", "row", "image", "spacer", "separator", "item",
             "checkbox", "radio", "slider", "textfield", "select", "progress",
-            "grid", "scroll", "tabs", "dialog", "video", "stack", "mc-viewer");
+            "grid", "scroll", "tabs", "dialog", "video", "audio", "stack", "mc-viewer");
     /** 팔레트 탭: {이름의 번역 키, 시작 번호, 끝 번호(미포함)}. */
     static final Object[][] PALETTE_TABS = {{"better_uiux.editor.palette.tab.basic", 0, 9}, {"better_uiux.editor.palette.tab.input", 9, 15},
-            {"better_uiux.editor.palette.tab.layout", 15, 19}, {"better_uiux.editor.palette.tab.misc", 19, 22}};
+            {"better_uiux.editor.palette.tab.layout", 15, 19}, {"better_uiux.editor.palette.tab.misc", 19, 23}};
 
     /** 팔레트 블록에 보이는 이름(지금 언어). 팔레트에 없는 태그는 태그 이름 그대로. */
     static String paletteLabel(String tag) {
@@ -2399,7 +2399,7 @@ public final class EditorController {
             case "screen", "panel", "row", "column", "stack", "fragment" -> 0xFFD08A2E;
             case "label" -> 0xFF4C8DDB;
             case "button" -> 0xFF8A5CD6;
-            case "image", "video", "mc-viewer" -> 0xFF45A86B;
+            case "image", "video", "audio", "mc-viewer" -> 0xFF45A86B;
             case "spacer", "separator" -> 0xFF7A7F8F;
             case "item" -> 0xFF45A86B;
             case "checkbox", "radio", "slider", "textfield", "select", "progress" -> 0xFFC2547A;
@@ -3073,7 +3073,7 @@ public final class EditorController {
 
     private boolean isMediaTag() {
         LayoutBox b = selectedBox();
-        return b != null && (b.tag().equals("image") || b.tag().equals("video"));
+        return b != null && (b.tag().equals("image") || b.tag().equals("video") || b.tag().equals("audio"));
     }
 
     private void openItemPicker(Rect near, String key) {

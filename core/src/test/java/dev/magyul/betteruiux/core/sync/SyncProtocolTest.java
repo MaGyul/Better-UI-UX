@@ -109,6 +109,8 @@ class SyncProtocolTest {
         assertNull(Bundle.checkPath("shop.uiml"));
         assertNull(Bundle.checkPath("img/icons/coin.png"));
         assertNull(Bundle.checkPath("video/clip.MP4"));
+        for (String ok : new String[] {"video/clip.webm", "video/clip.mkv", "sound/bgm.ogg", "sound/hit.mp3", "sound/a.flac", "sound/a.opus", "sound/a.wav", "sound/a.m4a"})
+            assertNull(Bundle.checkPath(ok), ok);
         for (String bad : new String[] {"", "../x.uiml", "a/../b.uiml", "/etc/x.uiml", "C:/x.uiml", "a\\b.uiml", "a//b.uiml", "./a.uiml", "a/./b.uiml",
                 "a.exe", "a.class", "noext", "a.xml.", "a b.uiml ", "x".repeat(300) + ".uiml", "a/b.", "..hidden", "con?.uiml"}) {
             assertNotNull(Bundle.checkPath(bad), bad);

@@ -24,10 +24,11 @@ import net.minecraft.client.Minecraft;
  */
 @SuppressWarnings("UnstableApiUsage")
 public class ApiDemoClientGameTest implements FabricClientGameTest {
-    private static final List<String> PAGES = List.of("screen", "game", "text", "options", "worlds", "player", "hud");
+    private static final List<String> PAGES = List.of("screen", "game", "text", "options", "worlds", "player", "media", "hud");
     /** 누르지 않는 버튼(앞부분이 같으면). */
     private static final List<String> SKIP = List.of("screen.open(", "screen.back(", "game.openScreen(", "game.openVanilla(", "game.openLink(",
-            "game.openFolder('screenshots')", "worlds.create(", "await keybinds.capture(", "options.cycle(", "options.setSlider(", "options.save(");
+            "game.openFolder('screenshots')", "worlds.create(", "await keybinds.capture(", "options.cycle(", "options.setSlider(", "options.save(",
+            "new <video src=\"file:demo.webm\">");   // FFmpeg 를 받았는지에 따라 결과가 다르다(MediaClientGameTest 가 확인)
     /** 오류가 나야 맞는 버튼. */
     private static final Set<String> EXPECTED_ERRORS = Set.of("game.openFolder('nope')");
 
