@@ -27,6 +27,9 @@
       <stack class="nav" data-page="player" onClick="script:go">
         <column gap="1"><label class="nav-title" text="{t:demo.player.title}" /><label class="nav-desc" text="{t:demo.player.desc}" /></column>
       </stack>
+      <stack class="nav" data-page="media" onClick="script:go">
+        <column gap="1"><label class="nav-title" text="{t:demo.media.title}" /><label class="nav-desc" text="{t:demo.media.desc}" /></column>
+      </stack>
       <stack class="nav" data-page="hud" onClick="script:go">
         <column gap="1"><label class="nav-title" text="{t:demo.hud.title}" /><label class="nav-desc" text="{t:demo.hud.desc}" /></column>
       </stack>

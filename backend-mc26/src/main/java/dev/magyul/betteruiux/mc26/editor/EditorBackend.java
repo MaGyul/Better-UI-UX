@@ -31,8 +31,9 @@ import net.minecraft.client.Minecraft;
 public final class EditorBackend {
     private EditorBackend() {}
 
-    /** 이미지/영상 파일 후보: config/better-uiux/images 안의 png/jpg/bmp/gif/mp4 를 "file:이름" 으로. */
-    private static final String MEDIA = ".*[.](png|jpe?g|bmp|gif|mp4|m4v|mov)";
+    /** 이미지/영상/소리 파일 후보: config/better-uiux/images 안의 그림과 {@link dev.magyul.betteruiux.core.media.MediaFormats} 의 확장자를 "file:이름" 으로. */
+    private static final String MEDIA = ".*[.](png|jpe?g|bmp|gif|" + String.join("|", new java.util.TreeSet<>(dev.magyul.betteruiux.core.media.MediaFormats.VIDEO))
+            + "|" + String.join("|", new java.util.TreeSet<>(dev.magyul.betteruiux.core.media.MediaFormats.AUDIO)) + ")";
 
     /** UI 팩의 화면이면 그 팩 안의 이미지/영상도 후보에 넣는다(팩 루트 기준 "/경로"). */
     private static java.util.List<String> imageFiles(Path baseDir, UiLocation loc) {

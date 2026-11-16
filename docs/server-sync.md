@@ -9,7 +9,7 @@
 
 `config/better-uiux/server-ui/` 에 `*.uiml`, `*.uicss`, 이미지 등을 둔다(서버 시작 시 읽음). 이 폴더가 **번들**이다.
 번들은 매니페스트(경로·sha256·크기)로 관리되고, 클라이언트는 **바뀐 파일만** 받아 `config/better-uiux/server-cache/<서버>/files/` 에 저장한다.
-허용 확장자: uiml, uicss, uijs, png, jpg, jpeg, gif, mp4, m4v, mov. json 은 팩의 `manifest.json` 과 언어 파일(`lang/<언어>.json`, [i18n.md](i18n.md))만 된다. 경로에 `..`, 절대경로, 역슬래시는 불가.
+허용 확장자: uiml, uicss, uijs, png, jpg, jpeg, gif, 영상 mp4, m4v, mov, webm, mkv, avi, 소리 ogg, oga, opus, mp3, m4a, aac, wav, flac([hud-and-images.md](hud-and-images.md#영상과-소리-video-audio)). json 은 팩의 `manifest.json` 과 언어 파일(`lang/<언어>.json`, [i18n.md](i18n.md))만 된다. 경로에 `..`, 절대경로, 역슬래시는 불가.
 
 ## 서버: UI 팩 배포
 
@@ -102,19 +102,20 @@ requireModMessage = ""     # 그때 접속 끊김 화면에 보여 줄 문구(�
   그 클라이언트에는 우리 창을 띄울 수 없으므로 접속 끊김 화면의 문구로 안내한다. `false`(기본)면 지금처럼 접속되고 서버 UI 기능만 없다.
 - 서버는 클라이언트의 답을 믿는다. 클라이언트가 실제로 스크립트를 돌리는지 서버가 확인할 방법은 없다.
 
-## 이미지와 영상: https 로 받기
+## 이미지·영상·소리: https 로 받기
 
 번들(패킷)에 큰 파일을 싣지 않고, 서버/문서가 https 주소를 쓴다. 번들에는 xml/uicss 같은 작은 파일만 둔다.
 
 ```xml
 <image src="https://cdn.example.com/banner.png#sha256=5776cd87...(64자리)" />
 <video src="https://cdn.example.com/intro.mp4#sha256=..." />
+<audio src="https://cdn.example.com/theme.ogg#sha256=..." autoplay="" loop="" />
 ```
 
 - **핀(`#sha256=`)**: 받은 파일이 정확히 그 해시여야 한다(다르면 버린다). 기본 설정에서는 **핀이 있는 주소만** 받는다 — 서버가 내 IP 로 임의 사이트를 찌르거나 내용을 바꿔치기하지 못하게.
 - 설정 `[media] remote = "pinned"`(기본) | `"on"`(핀 없는 주소도 허용, 24시간 캐시) | `"off"`(끄기).
 - 안전 규칙: https 와 443 포트만, 도메인 이름만(IP 직접 입력/localhost/.local 금지), 이름이 풀린 주소가 하나라도 사설·루프백·링크로컬이면 거부,
-  리다이렉트는 직접 따라가며 매번 같은 검사(최대 3회), 응답 형식(이미지는 `image/*`, 영상은 `video/*`)과 크기 상한(이미지 8MB, 영상 64MB), 시간 제한 15초.
+  리다이렉트는 직접 따라가며 매번 같은 검사(최대 3회), 응답 형식(이미지는 `image/*`, 영상·소리는 `video/*`·`audio/*`·`application/ogg` 중 하나 — 서버마다 붙이는 형식이 달라 서로 받고, 실제 형식은 해독기가 확인)과 크기 상한(이미지 8MB, 영상 64MB, 소리 32MB), 시간 제한 15초.
 - 백그라운드 스레드에서 받아 `config/better-uiux/remote-cache/` 에 둔다(전체 256MB 넘으면 오래된 것부터 삭제). 핀이 있는 캐시는 읽을 때마다 해시를 다시 확인한다.
 - 알려진 한계: DNS 가 검사와 접속 사이에 다른 주소로 바뀌는 경우(재바인딩)까지는 막지 못한다(포트가 443 으로 고정되고 유효한 TLS 인증서가 필요해 영향은 제한적).
 
@@ -158,7 +159,7 @@ requireModMessage = ""     # 그때 접속 끊김 화면에 보여 줄 문구(�
 ## 알려진 한계
 
 - 에디터 발행은 파일 단위 추가/덮어쓰기만 한다(서버 파일 삭제는 직접). 팩에서 지운 파일도 서버에는 남는다.
-- 서버 번들 안의 이미지/영상 파일(png, mp4)은 **UI 팩 안에서만** 쓸 수 있다(팩 화면의 상대 경로). 평면 서버 화면에서는 아직 `file:` 로 쓸 수 없다(https 를 쓰세요).
+- 서버 번들 안의 이미지/영상/소리 파일(png, mp4, ogg ...)은 **UI 팩 안에서만** 쓸 수 있다(팩 화면의 상대 경로). 평면 서버 화면에서는 아직 `file:` 로 쓸 수 없다(https 를 쓰세요).
 - 클라이언트에 같은 id 의 팩이 있으면 서버의 `uiuxpacks/`·모드 팩은 받지 않으므로, 버전이 다르면 화면이 서버의 의도와 다르게 보일 수 있다.
 
 ## 테스트

@@ -122,6 +122,7 @@ CSS 변수는 루트의 인라인 스타일이다: `document.documentElement.sty
 | 값 | `input`, `change`(위젯 값이 바뀌었을 때), `submit`(글자 칸에서 Enter) | |
 | 포커스 | `focus`, `blur`(버블 안 함), `focusin`, `focusout` | |
 | 창 | `load`, `DOMContentLoaded`, `storage` | |
+| 영상·소리 | `play`, `pause`, `ended`, `timeupdate`, `seeked`, `canplay` ...(버블 안 함, [아래](#영상과-소리-htmlmediaelement)) | |
 
 **기본 동작 취소: `await event.cancel()`** — 렌더 스레드는 스크립트를 기다리지 않는다. 대신 **passive 가 아닌 리스너가 있는 취소 가능한 이벤트**의
 기본 동작을 보류해 두고, 리스너(돌려준 Promise 까지)가 끝나면 실행하고, `cancel()` 하면 버린다. `defaultHoldMillis`(기본 250ms)가 지나면 그냥 실행한다.
@@ -146,6 +147,33 @@ btn.addEventListener('click', async (e) => {
 
 보류된 기본 동작은 들어온 순서대로 처리된다(연속 키 입력의 순서가 뒤바뀌지 않는다). `preventDefault()` 는 `cancel()` 과 같다(결과를 기다리지 않을 뿐).
 `el.click()` 은 합성 click(`isTrusted = false`)을 보내고, 취소되지 않았으면 기본 동작을 한다. `new CustomEvent(...)` + `dispatchEvent` 도 된다.
+
+## 영상과 소리 (HTMLMediaElement)
+
+`<video>` 와 `<audio>` 요소([hud-and-images.md](hud-and-images.md#영상과-소리-video-audio))는 브라우저의 HTMLMediaElement 처럼 다룬다.
+
+```js
+const bgm = document.getElementById('bgm');          // <audio id="bgm" src="file:bgm.ogg" loop=""/>
+bgm.addEventListener('canplay', () => bgm.play());   // 파일이 열리면 재생
+bgm.volume = 0.4;
+document.getElementById('skip').onclick = () => { bgm.currentTime = 30; };
+bgm.addEventListener('timeupdate', () => { bar.style.width = (bgm.currentTime / bgm.duration * 100) + '%'; });
+bgm.play().catch((e) => console.warn(e.name, e.message));        // NotSupportedError: 열 수 없는 파일(형식, FFmpeg 필요 ...)
+```
+
+| 분류 | API |
+|---|---|
+| 메서드 | `play()`(Promise: 열 수 없으면 `NotSupportedError` 로 거부) `pause()` `canPlayType(형식)`(`'maybe'` 또는 `''`) |
+| 상태(읽기) | `paused` `ended` `duration`(초, 모르면 `NaN`) `readyState`(0 = 아직, 4 = 재생 가능) `error`(`{code: 4, message}` 또는 `null`) |
+| 시간 | `currentTime`(초, 쓰면 그 위치로 이동. `NaN`/무한대는 `TypeError`) |
+| 속성 반영 | `muted` `volume`(0~1, 벗어나면 `IndexSizeError`) `loop` `autoplay` `controls` `src` `poster` — 쓰면 요소 속성이 바뀌어 컨트롤 바와 같은 값을 본다 |
+
+- **이벤트**(버블링하지 않는다): `loadedmetadata` → `canplay`(열림), `play`, `pause`, `ended`, `seeked`(이어서 `timeupdate`), `timeupdate`(재생 중 0.25초마다),
+  `volumechange`, `error`. `onplay = fn` 같은 핸들러 속성도 된다(`onpause onended ontimeupdate onloadedmetadata oncanplay onseeked onvolumechange`).
+- 파일이 스크립트보다 먼저 열려도 이벤트를 놓치지 않는다: 스크립트가 준비되는 동안 난 이벤트는 모아 두었다가 init(맨 위 코드 실행) 뒤에 순서대로 보낸다(브라우저와 같다).
+- 재생 조작은 렌더 스레드에서 처리되지만 결과는 바로 보인다: `el.play(); el.paused === false`, `el.currentTime = 5; el.currentTime === 5`.
+- `<video>` 는 속성이 없으면 `muted` `loop` `autoplay` 가 `true`(예전 동작), `<audio>` 는 `false` 다.
+- 브라우저와 다른 점: `playbackRate`, `buffered`, `played`, `seekable`, `textTracks`, `load()`, `new Audio()` 는 없다(요소를 `createElement('audio')` 로 만든다). 자동 재생 제한은 없다.
 
 ## 타이머와 비동기
 

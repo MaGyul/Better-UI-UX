@@ -55,19 +55,56 @@ ids = "hud_demo,my_hud"      # config/better-uiux/ui/<id>.uiml (없으면 기본
 
 데모: `/uiux open images`.
 
-## 영상
+## 영상과 소리 (`<video>`, `<audio>`)
 
 ```xml
-<video src="file:demo.mp4"/>                          <!-- 크기를 안 정하면 영상 원래 크기 -->
-<video src="file:demo.mp4" width="64" height="36"/>
+<video src="file:demo.mp4"/>                                  <!-- 크기를 안 정하면 영상 원래 크기. 자동·반복 재생, 음소거 -->
+<video src="file:intro.webm" width="160" height="90" muted="false" loop="false" controls="" poster="file:intro.png"/>
+<audio src="file:bgm.ogg" autoplay="" loop="" volume="0.5"/>  <!-- controls 가 없으면 보이지 않고 자리도 차지하지 않는다 -->
+<audio src="file:click.mp3" controls=""/>                     <!-- 컨트롤 바(160 × 막대 높이) -->
 ```
 
-- 형식: **H.264 mp4**(`.mp4` `.m4v` `.mov`). 순수 Java(JCodec)로 해독하므로 네이티브 라이브러리가 필요 없다. **소리는 지원하지 않는다.** WebM/VP9, H.265 는 지원하지 않는다.
-- 파일 위치는 이미지와 같다: `config/better-uiux/images/<이름>`(없으면 기본 제공). 폴더 밖 경로는 거부한다.
-- 계속 반복(loop) 재생한다. 해독은 영상마다 백그라운드 스레드에서 하고, 화면에는 재생 시각에 맞는 가장 최근 프레임만 올린다(해독이 재생보다 빨리 가지 않는다).
-- 몇 초 동안 그려지지 않으면 해독이 멈추고, 다시 그려지면 처음부터 재생한다.
-- 상한: 동시에 최대 3개 재생, 해독 크기는 가장 긴 변 960px 이하로 줄인다(원본이 크면 정수 배율로 축소), 파일 128MB.
-- 해독이 재생 속도를 못 따라가면 영상이 느려질 수 있다(프레임을 건너뛰지는 않는다). 작은 크기의 영상을 권장한다.
+**형식**
+
+| 종류 | 확장자 | FFmpeg 없이(순수 Java) |
+|---|---|---|
+| 영상 | `mp4` `m4v` `mov` | H.264 + AAC 소리 |
+| 영상 | `webm` `mkv` `avi` | 안 됨(FFmpeg 필요) |
+| 소리 | `ogg` `oga` `opus` | Vorbis(JOrbis), Opus(Concentus) |
+| 소리 | `mp3` `m4a` `wav` `flac` | 됨 |
+| 소리 | `aac`(ADTS) | 안 됨(FFmpeg 필요) |
+
+여러 형식(VP8/VP9/AV1/HEVC, webm/mkv/avi 등)은 **FFmpeg** 로 푼다. 모드 jar 에는 넣지 않고 처음 필요할 때 이 OS 용 네이티브를 받는다:
+[media-ffmpeg.md](media-ffmpeg.md). 받는 동안이나 오프라인이면 위 표의 순수 Java 해독기로 재생하고, FFmpeg 만 되는 파일은 poster(있으면)만 보인다.
+
+**속성**(HTML 과 같은 이름)
+
+| 속성 | `<video>` 기본 | `<audio>` 기본 | 뜻 |
+|---|---|---|---|
+| `src` | | | 파일(`file:이름`, 팩 상대 경로, `https://...`) |
+| `autoplay` | 켬 | 끔 | 열리면 바로 재생 |
+| `loop` | 켬 | 끔 | 끝나면 처음부터 |
+| `muted` | 켬 | 끔 | 음소거 |
+| `volume` | 1 | 1 | 0~1 |
+| `controls` | 끔 | 끔 | 컨트롤 바 |
+| `poster` | | | 재생 전에 보일 그림(`<video>`) |
+| `category` | `ui` | `ui` | MC 소리 분류: `master` `music` `record` `weather` `block` `hostile` `neutral` `player` `ambient` `voice` `ui` |
+
+- 켜고 끄는 속성은 `autoplay=""` 처럼 값이 없거나 `true` 면 켬, `false` `0` `off` `no` 면 끔. 예전 `<video>`(속성 없음)는 그대로 자동·반복·무음으로 재생된다.
+- 소리 크기 = `volume` × MC 의 그 분류 볼륨 슬라이더. 기본 분류 `ui` 는 게임 일시정지(ESC) 중에도 계속 난다(바닐라가 음악·UI 는 멈추지 않는다).
+- **같은 파일이라도 요소마다 따로** 재생한다(위치·재생 여부가 서로 다르다). CSS `background-image: url(x.webm)` 처럼 요소가 아닌 곳의 영상은 src 끼리 공유하고 소리 없이 반복한다.
+- 화면을 닫거나, 문서를 바꾸거나(핫리로드), HUD 를 바꾸면 그 문서의 재생은 바로 멈추고 정리된다. `<audio>` 는 보이지 않아도 재생된다. 1초 넘게 그려지지 않은 영상은 해독을 쉬었다가 다시 그려지면 지금 위치에서 잇는다.
+
+**컨트롤 바(`controls`)**: ▶/❚❚, `0:12 / 1:30`(좁으면 시간 생략), 진행 바(끌면 미리보기, 놓으면 이동), 음소거 버튼(휠로 볼륨 0.1 단위).
+`<video>` 는 영상 아래쪽에 겹쳐 그리고, 재생 중이면 마우스를 올렸을 때·포커스·끄는 중에만 보인다. 영상(막대 밖)을 누르면 재생/멈춤.
+키(포커스): Space/Enter/`k` 재생·멈춤, ←/→ 5초, Home/End, `m` 음소거.
+
+**스크립트**: `el.play()` `el.pause()` `el.currentTime` `el.duration` `el.paused` 와 `play` `ended` `timeupdate` 같은 이벤트가 있다: [scripting.md](scripting.md#영상과-소리-htmlmediaelement).
+
+- 파일 위치는 이미지와 같다: `config/better-uiux/images/<이름>`(없으면 기본 제공). 폴더 밖 경로는 거부한다. https 는 원격 규칙(sha256 핀, `[media] remote`)을 따른다: [server-sync.md](server-sync.md).
+- 영상은 가장 긴 변 960px 이하로 줄여 해독하고, 소리는 MC 스트리밍 소리로 낸다(소리와 영상은 같은 시계에 맞추며, 늦은 프레임은 건너뛴다).
+- 상한: 영상 해독 동시 3개, 소리 동시 4개, 파일 128MB(https 는 영상 64MB, 소리 32MB). 팩 자산·원격 파일은 `config/better-uiux/cache/media`(최대 512MB)에 풀어 둔다.
+- 알려진 차이: 크기를 정하지 않은 `<video poster>` 는 영상 정보가 오기 전까지 0 크기다(HTML 은 poster 크기). `width`/`height` 를 정하는 것을 권장한다.
 
 데모: `/uiux open video`.
 
