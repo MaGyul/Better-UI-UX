@@ -19,7 +19,8 @@ import org.junit.jupiter.api.Test;
 class Phase8CBackgroundTest {
     /** 테스트용 텍스처 크기. */
     private static final Map<String, int[]> SIZES = Map.of("file:tile.png", new int[] {16, 16}, "file:wide.png", new int[] {200, 100},
-            "minecraft:textures/gui/frame.png", new int[] {30, 30}, "minecraft:textures/block/dirt.png", new int[] {16, 16});
+            "minecraft:textures/gui/frame.png", new int[] {30, 30}, "minecraft:textures/block/dirt.png", new int[] {16, 16},
+            "sprite:minecraft:widget/button", new int[] {200, 20});
 
     private static UiDocument doc(String css, String body) throws Exception {
         UiDocument d = UiDocument.parse("<screen><style>" + css + "</style>" + body + "</screen>", new FixedMetrics());
@@ -78,6 +79,17 @@ class Phase8CBackgroundTest {
         assertEquals(1, textures(paint(d)).size());
         assertEquals(6, textures(paint(doc("#a { width: 40; height: 24; background: minecraft(\"block/dirt\") }", "<panel id='a'/>"))).size(), "이미지 하나만 쓴 숏핸드도 이미지 층");
         assertTrue(!textures(paint(doc("#a { width: 40; height: 40; border-image: minecraft(\"block/dirt\") 4 fill }", "<panel id='a'/>"))).isEmpty());
+    }
+
+    @Test
+    void spriteFunctionResolvesToGuiSprites() throws Exception {
+        assertEquals("sprite:minecraft:widget/button", Backgrounds.urlSource("sprite(\"widget/button\")"));
+        assertEquals("sprite:mymod:panel", Backgrounds.urlSource("sprite('mymod:panel')"));
+        assertNull(Backgrounds.guiSprite("../x"));
+        List<DrawCommand.DrawTexture> t = textures(paint(doc("#a { width: 100; height: 40; background: sprite(\"widget/button\") no-repeat; background-size: 100% 100% }", "<panel id='a'/>")));
+        assertEquals(1, t.size());
+        assertEquals("sprite:minecraft:widget/button", t.get(0).texture());
+        assertArrayEquals(new int[] {0, 0, 100, 40}, dest(t.get(0)), "한 장을 상자 크기로(스프라이트의 늘이기 방식은 백엔드가 따른다)");
     }
 
     @Test

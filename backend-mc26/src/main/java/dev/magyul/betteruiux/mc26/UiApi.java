@@ -211,6 +211,12 @@ public final class UiApi {
 
     /** 게임 텍스처({@code namespace:path})의 크기 {w, h}. 읽을 수 없으면 null(그 이미지는 그리지 않는다). */
     private static int[] gameTextureSize(String src) {
+        // 아틀라스 스프라이트는 캐시하지 않는다(리소스를 다시 불러오면 바뀐다; 찾기는 해시 조회 몇 번이라 싸다)
+        var gui = dev.magyul.betteruiux.mc26.render.AtlasTextures.gui(src);                 // sprite:<id>: GUI 스프라이트 한 장의 크기
+        if (gui != null) return dev.magyul.betteruiux.mc26.render.AtlasTextures.size(gui);
+        if (src.startsWith("sprite:")) return null;
+        var anim = dev.magyul.betteruiux.mc26.render.AtlasTextures.animated(src);          // 애니메이션 텍스처: 띠 전체가 아니라 한 프레임의 크기
+        if (anim != null) return dev.magyul.betteruiux.mc26.render.AtlasTextures.size(anim);
         int[] hit = TEXTURE_SIZES.get(src);
         if (hit != null) return hit.length == 0 ? null : hit;
         int[] size = new int[0];

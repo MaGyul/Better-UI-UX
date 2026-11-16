@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -31,6 +32,21 @@ public final class McGfx implements UiGfx {
 
     /** {@code sprite:<id>} 이미지: GUI 아틀라스의 스프라이트(버튼, 슬롯 ...). 스프라이트의 늘이기 방식(nine-slice/tile)을 따른다. */
     static boolean isSprite(String src) { return src != null && src.startsWith("sprite:"); }
+
+    /**
+     * 스프라이트의 일부 영역(u, v, regionW, regionH; texW x texH 기준)을 그린다. 전체면 스프라이트의 늘이기 방식(nine-slice/tile)을 따르고,
+     * 일부면(border-image 조각 등) 아틀라스의 그 칸에서 잘라 그린다.
+     */
+    private void drawSprite(RenderPipeline pipeline, String src, int x, int y, int w, int h, float u, float v, int regionW, int regionH, int texW, int texH, int argb) {
+        if (u != 0 || v != 0 || regionW != texW || regionH != texH) {
+            net.minecraft.client.renderer.texture.TextureAtlasSprite s = AtlasTextures.gui(src);
+            if (s != null) {
+                AtlasTextures.blit(g, pipeline, s, x, y, w, h, u, v, regionW, regionH, texW, texH, argb);
+                return;
+            }
+        }
+        drawSprite(src, x, y, w, h, argb);
+    }
 
     private void drawSprite(String src, int x, int y, int w, int h, int argb) {
         Identifier id = Identifier.tryParse(src.substring("sprite:".length()));
@@ -85,7 +101,12 @@ public final class McGfx implements UiGfx {
     public void drawTexture(String texture, int x, int y, int w, int h,
                             float u, float v, int regionW, int regionH, int texW, int texH, int argb) {
         if (isSprite(texture)) {
-            drawSprite(texture, x, y, w, h, argb);
+            drawSprite(RenderPipelines.GUI_TEXTURED, texture, x, y, w, h, u, v, regionW, regionH, texW, texH, argb);
+            return;
+        }
+        net.minecraft.client.renderer.texture.TextureAtlasSprite anim = AtlasTextures.animated(texture);
+        if (anim != null) {                                          // 애니메이션 블록/아이템 텍스처: 아틀라스의 현재 프레임
+            AtlasTextures.blit(g, RenderPipelines.GUI_TEXTURED, anim, x, y, w, h, u, v, regionW, regionH, texW, texH, argb);
             return;
         }
         if (isExternal(texture)) {                       // file:이름.png / .gif / .mp4 — 외부 이미지·영상(동적 텍스처)
@@ -119,6 +140,11 @@ public final class McGfx implements UiGfx {
             UiGfx.super.drawTextureFiltered(texture, x, y, w, h, u, v, regionW, regionH, texW, texH, argb, colorMatrix);
             return;
         }
+        net.minecraft.client.renderer.texture.TextureAtlasSprite anim = AtlasTextures.animated(texture);
+        if (anim != null) {
+            AtlasTextures.blit(g, p, anim, x, y, w, h, u, v, regionW, regionH, texW, texH, argb);
+            return;
+        }
         if (isExternal(texture)) {
             ExternalImages.Frame f = externalFrame(texture);
             if (f == null) return;
@@ -138,6 +164,7 @@ public final class McGfx implements UiGfx {
             drawSprite(texture, x, y, w, h, argb);
             return true;
         }
+        if (AtlasTextures.animated(texture) != null) return false;  // 아틀라스 칸은 UV 0..1 셰이더로 깎을 수 없다: 호출자가 클립으로 다시 그린다
         com.mojang.renderpearl.api.pipeline.RenderPipeline p = RoundPipelines.get(tl, tr, br, bl, 0, 0);
         if (p == null || w <= 0 || h <= 0) return false;
         Identifier id;
