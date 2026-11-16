@@ -5,3 +5,8 @@ run/
 *.iml
 *.log
 out/
+
+# 개인 메모
+docs/진행해야될 노트.txt
+docs/진행해야될 노트.txt.bak
+docs/필요 작업.txt
