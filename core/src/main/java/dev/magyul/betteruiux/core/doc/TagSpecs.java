@@ -112,7 +112,7 @@ public final class TagSpecs {
         builtin(TagSpec.of("player-model", Kind.LEAF, AttrSpec.of("scale", Type.INT)));
 
         // 문서 조립
-        builtin(TagSpec.of("style", Kind.META, AttrSpec.of("type", Type.STRING)));
+        builtin(TagSpec.of("style", Kind.META, AttrSpec.of("type", Type.STRING), AttrSpec.of("scoped", Type.BOOL)));
         builtin(TagSpec.of("link", Kind.META, AttrSpec.of("rel", Type.STRING), AttrSpec.of("href", Type.SRC)));
         builtin(TagSpec.of("script", Kind.META, src, AttrSpec.of("type", Type.STRING)));
         builtin(TagSpec.of("slot", Kind.META, AttrSpec.of("name", Type.STRING)));
