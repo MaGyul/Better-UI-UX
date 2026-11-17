@@ -76,6 +76,29 @@ fabricApi {
     }
 }
 
+// -PgameTests=UimlBinding,ApiDemo : 클래스 이름에 이 글자가 든 GameTest 만 돌린다(쉼표로 여럿). 없으면 전부(오래 걸린다: 약 8분).
+// 작업 중에는 바뀐 부분의 GameTest 만 돌리고, 전체는 마지막에 한 번 돌린다.
+tasks.named<ProcessResources>("processGametestResources") {
+    val only = providers.gradleProperty("gameTests")
+    inputs.property("gameTests", only.orElse(""))
+    doLast {
+        val wanted = only.orNull?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+        if (wanted.isNullOrEmpty()) return@doLast
+        val f = destinationDir.resolve("fabric.mod.json")
+        @Suppress("UNCHECKED_CAST")
+        val json = groovy.json.JsonSlurper().parse(f) as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val entrypoints = json["entrypoints"] as MutableMap<String, Any>
+        @Suppress("UNCHECKED_CAST")
+        val all = entrypoints["fabric-client-gametest"] as List<String>
+        val kept = all.filter { c -> wanted.any { c.substringAfterLast('.').contains(it, ignoreCase = true) } }
+        if (kept.isEmpty()) throw GradleException("-PgameTests=${only.get()} 에 맞는 GameTest 가 없다: ${all.map { it.substringAfterLast('.') }}")
+        entrypoints["fabric-client-gametest"] = kept
+        f.writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json)))
+        logger.lifecycle("GameTest 만 실행: ${kept.map { it.substringAfterLast('.') }}")
+    }
+}
+
 // 실제 권한 플러그인 확인용: fabric/build/gametest-mods 에 둔 모드 jar(예: LuckPerms)는 GameTest 실행 폴더의 mods 에만 복사한다
 // (개발용 run 폴더와 배포물에는 들어가지 않는다). 폴더가 비어 있으면 아무것도 하지 않는다.
 tasks.matching { it.name == "runClientGameTest" }.configureEach {
