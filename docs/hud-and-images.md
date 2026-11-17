@@ -13,6 +13,7 @@ ids = "hud_demo,my_hud"      # config/better-uiux/ui/<id>.uiml (없으면 기본
 - UI 팩의 화면도 HUD 로 쓸 수 있다: `ids` 에 팩 화면 id(`packs:myhud/hud/main`)를 적거나, 팩의 `manifest.json` 에 `"hud": ["hud/main.uiml"]` 을 둔다([ui-packs.md](ui-packs.md)).
 - 루트는 `<hud>` 를 권장한다(`<screen>` 도 된다). 요소 배치는 `anchor`/`margin`/row/column 으로 한다.
 - 파일을 저장하면 바로 다시 불러온다(핫리로드). 틀린 XML 이면 이전 모양을 유지하고 로그에 경고를 남긴다.
+  개발 모드에서는 오른쪽 위에 오류 배지가 뜨고 `/uiux errors` 로 자세히 본다([error-overlay.md](error-overlay.md)).
 - F1(HUD 숨기기)이면 그려지지 않는다.
 - Fabric 은 `HudElementRegistry`, NeoForge 는 GUI 레이어(`RegisterGuiLayersEvent`)로 연결한다.
 

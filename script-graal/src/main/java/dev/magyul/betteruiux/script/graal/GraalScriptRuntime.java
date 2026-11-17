@@ -437,10 +437,31 @@ public final class GraalScriptRuntime implements ScriptRuntime {
             return job.run();
         } catch (PolyglotException e) {
             if (e.isResourceExhausted() || e.isCancelled() && !e.isInterrupted()) needsRebuild = true;   // 한도 초과면 컨텍스트가 닫힌다
-            throw new ScriptException(describe(e, what), e);
+            throw new ScriptException(describe(e, what), e, location(e), guestStack(e));
         } finally {
             timer.cancel(false);
         }
+    }
+
+    /** 오류가 난 스크립트 위치(모르면 null). */
+    private static dev.magyul.betteruiux.core.diag.SourcePos location(PolyglotException e) {
+        org.graalvm.polyglot.SourceSection ss = e.getSourceLocation();
+        if (ss == null || !ss.isAvailable()) return null;
+        return new dev.magyul.betteruiux.core.diag.SourcePos(ss.getSource().getName(), ss.getStartLine(), ss.getStartColumn());
+    }
+
+    /** 스크립트 쪽 스택 프레임만("at fn (file:line:col)"). */
+    private static List<String> guestStack(PolyglotException e) {
+        List<String> out = new ArrayList<>();
+        for (PolyglotException.StackFrame f : e.getPolyglotStackTrace()) {
+            if (!f.isGuestFrame()) continue;
+            org.graalvm.polyglot.SourceSection ss = f.getSourceLocation();
+            String fn = f.getRootName() == null || f.getRootName().isEmpty() ? "<anonymous>" : f.getRootName();
+            out.add(ss == null || !ss.isAvailable() ? "at " + fn
+                    : "at " + fn + " (" + ss.getSource().getName() + ":" + ss.getStartLine() + ":" + ss.getStartColumn() + ")");
+            if (out.size() >= 40) break;
+        }
+        return out;
     }
 
     private String describe(PolyglotException e, String what) {

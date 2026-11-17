@@ -26,6 +26,8 @@ public final class UiNode {
     private String text = "";                                          // 텍스트 노드의 글자
     private Object userData;
     private int sourceIndex = -1;
+    private int sourceLine;                                            // 소스 줄(1부터, 모르면 0)
+    private String sourceFile;                                         // include 로 들어온 노드의 파일(메인 문서면 null)
 
     public UiNode(String tag) { this.tag = tag; }
 
@@ -105,6 +107,16 @@ public final class UiNode {
 
     public void setSourceIndex(int i) { this.sourceIndex = i; }
 
+    /** 이 요소의 시작 태그가 끝나는 줄(1부터, 모르면 0). 오류 화면의 위치 표시용. */
+    public int sourceLine() { return sourceLine; }
+
+    public void setSourceLine(int line) { this.sourceLine = line; }
+
+    /** include 로 다른 파일에서 들어온 요소면 그 파일 경로, 메인 문서면 null. */
+    public String sourceFile() { return sourceFile; }
+
+    public void setSourceFile(String file) { this.sourceFile = file; }
+
     public void append(UiNode child) { insertBefore(child, null); }
 
     /** {@code index} 번째 요소 자식 앞에 넣는다(요소 번호 기준. 텍스트 노드면 그 요소 바로 앞에 들어간다). */
@@ -163,6 +175,8 @@ public final class UiNode {
         if (isText()) return textNode(text);
         UiNode c = new UiNode(tag);
         c.attributes.putAll(attributes);
+        c.sourceLine = sourceLine;
+        c.sourceFile = sourceFile;
         for (UiNode child : nodes) c.append(child.copy());
         return c;
     }

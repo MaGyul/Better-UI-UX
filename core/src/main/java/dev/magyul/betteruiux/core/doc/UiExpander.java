@@ -2,6 +2,8 @@ package dev.magyul.betteruiux.core.doc;
 
 import dev.magyul.betteruiux.core.doc.source.PackAssets;
 import dev.magyul.betteruiux.core.doc.source.UiLocation;
+import dev.magyul.betteruiux.core.diag.SourcePos;
+import dev.magyul.betteruiux.core.diag.UiDiagnostic;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import dev.magyul.betteruiux.core.xml.UiParseException;
@@ -37,10 +39,21 @@ public final class UiExpander {
     private static final int MAX_DEPTH = 8;
     private static final Pattern PARAM = Pattern.compile("\\$\\{([A-Za-z0-9_.\\-]+)(?::([^}]*))?}");
 
-    private final List<String> warnings;
+    private final List<UiDiagnostic> warnings;
+    private final String docFile;
     private final Set<String> reportedMissing = new LinkedHashSet<>();
 
-    private UiExpander(List<String> warnings) { this.warnings = warnings; }
+    private UiExpander(List<UiDiagnostic> warnings, String docFile) {
+        this.warnings = warnings;
+        this.docFile = docFile;
+    }
+
+    /** 경고 하나. {@code at} 이 있으면 그 요소의 파일·줄을 위치로 붙인다. */
+    private void warn(UiNode at, String message) {
+        UiDiagnostic d = UiDiagnostic.warning(UiDiagnostic.Kind.XML, message);
+        if (at != null && at.sourceLine() > 0) d = d.at(SourcePos.of(at.sourceFile() != null ? at.sourceFile() : docFile, at.sourceLine()));
+        warnings.add(d);
+    }
 
     /** @param userDir null 이면 기본 제공(클래스패스) 파일만 include 할 수 있다. */
     public static void expand(UiNode root, Path userDir, List<String> warnings) {
@@ -49,7 +62,14 @@ public final class UiExpander {
 
     /** @param at 문서가 있는 위치: include 의 {@code src} 는 그것이 적힌 파일을 기준으로 찾는다(중첩 include 는 불러온 파일 기준). */
     public static void expand(UiNode root, UiLocation at, List<String> warnings) {
-        UiExpander x = new UiExpander(warnings);
+        List<UiDiagnostic> d = new ArrayList<>();
+        expandDiagnostics(root, at, d);
+        for (UiDiagnostic w : d) warnings.add(w.message());
+    }
+
+    /** {@link #expand} 와 같고, 경고를 위치가 붙은 진단으로 돌려준다. */
+    public static void expandDiagnostics(UiNode root, UiLocation at, List<UiDiagnostic> warnings) {
+        UiExpander x = new UiExpander(warnings, at == null ? "" : at.path());
         x.expandIncludes(root, at, new ArrayDeque<>());
         x.expandTemplates(root);
     }
@@ -59,12 +79,12 @@ public final class UiExpander {
     private void expandIncludes(UiNode tree, UiLocation at, Deque<String> stack) {
         for (UiNode inc : find(tree, "include")) {
             if (inc.parent() == null) {
-                warnings.add(I18n.tr("better_uiux.doc.include_root"));
+                warn(inc, I18n.tr("better_uiux.doc.include_root"));
                 continue;
             }
             String src = inc.attr("src");
             if (src == null || src.isBlank()) {
-                warnings.add(I18n.tr("better_uiux.doc.include_no_src"));
+                warn(inc, I18n.tr("better_uiux.doc.include_no_src"));
                 inc.detach();
                 continue;
             }
@@ -72,11 +92,11 @@ public final class UiExpander {
             UiLocation target = at.resolve(file);
             String key = target == null ? file : target.key();
             if (stack.contains(key) || stack.size() >= MAX_DEPTH) {
-                warnings.add(I18n.tr(stack.contains(key) ? "better_uiux.doc.include_cycle" : "better_uiux.doc.include_too_deep", src));
+                warn(inc, I18n.tr(stack.contains(key) ? "better_uiux.doc.include_cycle" : "better_uiux.doc.include_too_deep", src));
                 inc.detach();
                 continue;
             }
-            UiNode included = load(target, src);
+            UiNode included = load(target, src, inc);
             if (included == null) {
                 inc.detach();
                 continue;
@@ -88,34 +108,37 @@ public final class UiExpander {
 
             Map<String, String> params = new HashMap<>(inc.attributes());
             params.remove("src");
-            substitute(holder, params, "include '" + src + "'");
+            substitute(holder, params, "include '" + src + "'", inc);
             fillSlots(holder, inc.childNodes());
             replace(inc, new ArrayList<>(holder.childNodes()));
         }
     }
 
-    private UiNode load(UiLocation target, String src) {
+    private UiNode load(UiLocation target, String src, UiNode inc) {
+        Optional<String> xml = Optional.empty();
         try {
-            Optional<String> xml = target == null ? Optional.empty() : target.readText();
+            xml = target == null ? Optional.empty() : target.readText();
             if (xml.isEmpty()) {
-                warnings.add(I18n.tr("better_uiux.doc.include_not_found", src));
+                warn(inc, I18n.tr("better_uiux.doc.include_not_found", src));
                 return null;
             }
             UiNode parsed = UiParser.parse(xml.get());
-            clearSourceIndex(parsed);   // 다른 파일에서 온 노드는 메인 문서의 위치 지도와 무관하다
+            clearSourceIndex(parsed, target.path());   // 다른 파일에서 온 노드는 메인 문서의 위치 지도와 무관하다
             PackAssets.absolutize(parsed, target);   // 팩: 끼워 넣기 전에 이 파일 기준의 상대 주소를 풀어 둔다
             return parsed;
         } catch (UiParseException e) {
-            warnings.add(I18n.tr("better_uiux.doc.include_xml_error", src, e.line()));
+            UiDiagnostic d = UiDiagnostic.warning(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.doc.include_xml_error", src, e.line()) + ": " + e.getMessage());
+            warnings.add(d.at(new SourcePos(target.path(), e.line(), e.column())).withFrameFrom(xml.orElse(null)));
         } catch (IOException e) {
-            warnings.add(I18n.tr("better_uiux.doc.include_read_failed", src, e.getMessage()));
+            warn(inc, I18n.tr("better_uiux.doc.include_read_failed", src, e.getMessage()));
         }
         return null;
     }
 
-    private static void clearSourceIndex(UiNode n) {
+    private static void clearSourceIndex(UiNode n, String file) {
         n.setSourceIndex(-1);
-        for (UiNode c : n.children()) clearSourceIndex(c);
+        n.setSourceFile(file);
+        for (UiNode c : n.children()) clearSourceIndex(c, file);
     }
 
     /** 불러온 문서의 루트가 fragment/screen 이면 자식들만, 아니면 루트 자체를 담은 임시 컨테이너. */
@@ -134,9 +157,9 @@ public final class UiExpander {
             String id = t.attr("id");
             t.detach();
             if (id == null || id.isBlank()) {
-                warnings.add(I18n.tr("better_uiux.doc.template_no_id"));
+                warn(t, I18n.tr("better_uiux.doc.template_no_id"));
             } else {
-                if (templates.put(id, t) != null) warnings.add(I18n.tr("better_uiux.doc.template_duplicate", id));
+                if (templates.put(id, t) != null) warn(t, I18n.tr("better_uiux.doc.template_duplicate", id));
             }
         }
         for (int pass = 0; pass < MAX_DEPTH; pass++) {
@@ -145,7 +168,7 @@ public final class UiExpander {
             for (UiNode use : uses) expandUse(use, templates);
         }
         for (UiNode leftover : find(root, "use")) {
-            warnings.add(I18n.tr("better_uiux.doc.use_too_deep"));
+            warn(leftover, I18n.tr("better_uiux.doc.use_too_deep"));
             leftover.detach();
         }
     }
@@ -154,7 +177,7 @@ public final class UiExpander {
         String id = use.attr("template");
         UiNode t = id == null ? null : templates.get(id);
         if (t == null) {
-            warnings.add(I18n.tr("better_uiux.doc.use_template_not_found", id));
+            warn(use, I18n.tr("better_uiux.doc.use_template_not_found", id));
             use.detach();
             return;
         }
@@ -165,7 +188,7 @@ public final class UiExpander {
         for (Map.Entry<String, String> e : use.attributes().entrySet()) {
             if (!e.getKey().equals("template")) params.put(e.getKey(), e.getValue());
         }
-        substitute(holder, params, "template '" + id + "'");
+        substitute(holder, params, "template '" + id + "'", use);
         fillSlots(holder, use.childNodes());
         // 확장된 요소의 뿌리는 원본의 <use> 요소를 대표하게 한다: 에디터가 구조 트리에서 보여 주고 고를 수 있다(속성은 <use> 의 매개변수).
         if (use.sourceIndex() >= 0) for (UiNode root : holder.children()) root.setSourceIndex(use.sourceIndex());
@@ -200,15 +223,15 @@ public final class UiExpander {
      * 트리의 모든 속성값/텍스트에서 ${이름[:기본값]} 을 치환한다.
      * 안에 든 {@code <template>} 정의는 건드리지 않는다(그 매개변수는 나중에 use 할 때 채워진다).
      */
-    private void substitute(UiNode n, Map<String, String> params, String where) {
-        for (Map.Entry<String, String> e : n.attributes().entrySet()) e.setValue(subst(e.getValue(), params, where));
+    private void substitute(UiNode n, Map<String, String> params, String where, UiNode site) {
+        for (Map.Entry<String, String> e : n.attributes().entrySet()) e.setValue(subst(e.getValue(), params, where, site));
         for (UiNode c : n.childNodes()) {
-            if (c.isText()) c.setText(subst(c.text(), params, where));          // 텍스트 노드마다(섞인 글자의 자리를 지킨다)
-            else if (!c.tag().equals("template")) substitute(c, params, where);
+            if (c.isText()) c.setText(subst(c.text(), params, where, site));          // 텍스트 노드마다(섞인 글자의 자리를 지킨다)
+            else if (!c.tag().equals("template")) substitute(c, params, where, site);
         }
     }
 
-    private String subst(String s, Map<String, String> params, String where) {
+    private String subst(String s, Map<String, String> params, String where, UiNode site) {
         if (s == null || !s.contains("${")) return s;
         Matcher m = PARAM.matcher(s);
         StringBuilder out = new StringBuilder();
@@ -217,7 +240,7 @@ public final class UiExpander {
             if (v == null) v = m.group(2);
             if (v == null) {
                 if (reportedMissing.add(where + "/" + m.group(1))) {
-                    warnings.add(I18n.tr("better_uiux.doc.param_missing", where, m.group(1)));
+                    warn(site, I18n.tr("better_uiux.doc.param_missing", where, m.group(1)));
                 }
                 v = "";
             }

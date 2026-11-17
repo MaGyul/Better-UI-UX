@@ -62,6 +62,7 @@ public final class ExternalVideos {
     private static final class Entry {
         final String name;
         volatile State state = State.OPENING;
+        volatile String error;
         volatile dev.magyul.betteruiux.core.media.MediaDecoder.Info info;
         volatile long lastUse = System.currentTimeMillis();
         volatile boolean running, stop;
@@ -87,6 +88,12 @@ public final class ExternalVideos {
     }
 
     /** 지금 보여 줄 프레임이 올라간 텍스처. 첫 프레임이 아직 없으면 null. */
+    /** 재생하지 못한 영상이면 그 까닭, 아니면 null. */
+    static String failure(String src) {
+        Entry e = entry(nameOf(src));
+        return e.state == State.FAILED ? (e.error == null ? "?" : e.error) : null;
+    }
+
     static ExternalImages.Frame texture(String src) {
         Entry e = entry(nameOf(src));
         e.lastUse = System.currentTimeMillis();
@@ -202,6 +209,7 @@ public final class ExternalVideos {
             }
         } catch (IOException | RuntimeException | LinkageError ex) {
             LOG.warn("[better-uiux] video '{}' 을(를) 재생하지 못했습니다: {}", e.name, ex.getMessage());
+            e.error = String.valueOf(ex.getMessage());
             e.state = State.FAILED;
             mc.execute(() -> {
                 List<Runnable> callbacks = new ArrayList<>(e.onReady);

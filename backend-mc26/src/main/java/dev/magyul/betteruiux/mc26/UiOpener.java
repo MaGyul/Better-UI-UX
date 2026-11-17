@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.mc26;
 
 
 import dev.magyul.betteruiux.mc26.render.McTextMetrics;
+import dev.magyul.betteruiux.mc26.screen.DevErrors;
 import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.doc.UiConfig;
@@ -72,7 +73,8 @@ public final class UiOpener {
             if (pack) {
                 loc = UiPacks.locate(id);
                 if (loc == null) {
-                    say(mc, I18n.tr("better_uiux.open.pack_screen_missing", id, "/uiux packs"));
+                    String msg = I18n.tr("better_uiux.open.pack_screen_missing", id, "/uiux packs");
+                    DevErrors.openFailed(mc, "/uiux open " + id, dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, msg), msg);
                     return;
                 }
                 if (loc.source() instanceof dev.magyul.betteruiux.core.doc.source.PackSource ps
@@ -97,22 +99,27 @@ public final class UiOpener {
             } catch (NoSuchFileException e) {
                 String unsaved = NewDocs.get(loc);                // 에디터에서 새로 만들었지만 아직 저장하지 않은 화면
                 if (unsaved == null) {
-                    say(mc, pack ? I18n.tr("better_uiux.open.missing_in_pack", id, loc.path()) : I18n.tr("better_uiux.open.missing_file", id, "config/better-uiux/ui/" + id + ".uiml"));
+                    String msg = pack ? I18n.tr("better_uiux.open.missing_in_pack", id, loc.path()) : I18n.tr("better_uiux.open.missing_file", id, "config/better-uiux/ui/" + id + ".uiml");
+                    DevErrors.openFailed(mc, "/uiux open " + id, dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, msg), msg);
                     return;
                 }
                 try {
                     UiDocument doc = UiDocumentLoader.loadText(loc, unsaved, metrics);
                     mc.gui.setScreen(new UiScreen(Component.literal(docId), docId, loc, baseDir, metrics, doc, null, options));
                 } catch (IOException | UiParseException ex) {
-                    say(mc, I18n.tr("better_uiux.open.read_failed", id, ex.getMessage()));
+                    String msg = I18n.tr("better_uiux.open.read_failed", id, ex.getMessage());
+                    DevErrors.openFailed(mc, "/uiux open " + id, ex instanceof UiParseException pe ? pe.diagnostic() : dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, msg), msg);
                 }
             } catch (UiParseException e) {
                 // 문법 오류여도 화면은 열어 오류 띠를 보여준다. 파일을 고쳐 저장하면 핫리로드로 바로 나타난다.
                 String msg = I18n.tr("better_uiux.ui.xml_error", e.line(), e.getMessage());
                 LOG.warn("[better-uiux] '{}': {}", id, msg);
-                mc.gui.setScreen(new UiScreen(Component.literal(docId), docId, loc, baseDir, metrics, null, msg, options));
+                UiScreen screen = new UiScreen(Component.literal(docId), docId, loc, baseDir, metrics, null, msg, options);
+                if (DevErrors.enabled()) screen.setLoadError(e.diagnostic());   // 오류 화면: 위치와 코드 프레임까지
+                mc.gui.setScreen(screen);
             } catch (IOException e) {
-                say(mc, I18n.tr("better_uiux.open.read_failed", id, e.getMessage()));
+                String msg = I18n.tr("better_uiux.open.read_failed", id, e.getMessage());
+                DevErrors.openFailed(mc, "/uiux open " + id, dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, msg), msg);
             }
         });
     }

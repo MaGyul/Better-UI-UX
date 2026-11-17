@@ -5,6 +5,8 @@ import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.api.UiGfx;
 import dev.magyul.betteruiux.core.anim.AnimationEngine;
 import dev.magyul.betteruiux.core.anim.Easing;
+import dev.magyul.betteruiux.core.diag.Diagnostics;
+import dev.magyul.betteruiux.core.diag.UiDiagnostic;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.layout.LayoutEngine;
@@ -45,10 +47,8 @@ public final class UiDocument {
     private final UiNode root;
     private final TextMetrics textMetrics;
     private final List<Stylesheet> sheets;
-    private final List<String> warnings;
-    /** 실행 중 생긴 경고와 마지막으로 발생한 시각(ms). 일정 시간이 지나면 사라진다(같은 경고가 또 나면 다시 보인다). */
-    private final Map<String, Long> runtimeWarnings = new LinkedHashMap<>();
-    private static final long WARNING_TTL_MS = 6000;
+    /** 로드할 때와 실행 중 생긴 오류/경고. 실행 중 경고는 일정 시간이 지나면 사라진다(같은 경고가 또 나면 다시 보인다). */
+    private final Diagnostics diagnostics;
     private final UiPainter painter;
     private LayoutEngine layoutEngine;
     private StyleResolver resolver;
@@ -179,10 +179,15 @@ public final class UiDocument {
     public UiPainter.Stats lastPaintStats() { return painter.lastStats(); }
 
     public UiDocument(UiNode root, TextMetrics text, List<Stylesheet> sheets, List<String> warnings) {
+        this(root, text, sheets, new Diagnostics(warnings.stream().map(w -> UiDiagnostic.warning(UiDiagnostic.Kind.XML, w)).toList()));
+    }
+
+    /** 위치 정보가 있는 로드 진단으로 만든다({@link UiDocumentLoader}). */
+    public UiDocument(UiNode root, TextMetrics text, List<Stylesheet> sheets, Diagnostics diagnostics) {
         this.root = root;
         this.textMetrics = text;
         this.sheets = List.copyOf(sheets);
-        this.warnings = List.copyOf(warnings);
+        this.diagnostics = diagnostics;
         this.painter = new UiPainter(text, this::interpolate);
         this.painter.setTextureSizer(src -> imageSizer.apply(src));
         rebuildEngine();
@@ -357,17 +362,51 @@ public final class UiDocument {
 
     public LayoutBox layout() { return layout; }
 
-    /** 로드/스타일/배경/실행 중 생긴 경고(문서는 정상 표시됨). */
+    /** 로드/스타일/배경/실행 중 생긴 오류·경고의 메시지(문서는 정상 표시됨). 위치·스택까지는 {@link #diagnostics()}. */
     public List<String> warnings() {
-        List<String> all = new ArrayList<>(warnings);
-        all.addAll(background.warnings());
-        long now = clock.nowMillis();
-        synchronized (runtimeWarnings) {
-            runtimeWarnings.values().removeIf(t -> now - t > WARNING_TTL_MS);
-            all.addAll(runtimeWarnings.keySet());
-        }
+        List<String> all = new ArrayList<>();
+        for (Diagnostics.Entry e : diagnostics()) all.add(e.diagnostic().message());
         return all;
     }
+
+    /** 지금 보일 오류/경고(로드 + 배경 + 실행 중). */
+    public List<Diagnostics.Entry> diagnostics() {
+        List<UiDiagnostic> extra = new ArrayList<>();
+        for (String w : background.warnings()) extra.add(UiDiagnostic.warning(UiDiagnostic.Kind.CSS, w));
+        return diagnostics.snapshot(clock.nowMillis(), extra);
+    }
+
+    private String sourcePath = "";
+    private String sourceText;
+
+    /** 이 문서를 읽은 파일 경로와 XML 텍스트(오류 화면의 위치·코드 프레임용, {@link UiDocumentLoader} 가 채운다). */
+    public void setSource(String path, String xml) {
+        this.sourcePath = path == null ? "" : path;
+        this.sourceText = xml;
+    }
+
+    public String sourcePath() { return sourcePath; }
+
+    /** 읽은 XML 텍스트(모르면 null). */
+    public String sourceText() { return sourceText; }
+
+    /** 오류 화면의 닫기/유지 상태를 다루는 진단 모음. */
+    public Diagnostics diagnosticStore() { return diagnostics; }
+
+    /** 지금 이 스레드에서 그리는 중인 문서(그리기 백엔드가 리소스 실패를 알릴 곳). */
+    private static final ThreadLocal<UiDocument> PAINTING = new ThreadLocal<>();
+
+    /**
+     * 그리는 중에 리소스(이미지, 영상, 스프라이트, 아이템)를 쓸 수 없을 때 백엔드가 부른다: 지금 그리는 문서에 경고로 남긴다.
+     * 매 프레임 불려도 한 항목(횟수는 그대로)이고, 더 이상 불리지 않으면 잠시 뒤 사라진다.
+     */
+    public static void reportResource(String message) {
+        UiDocument d = PAINTING.get();
+        if (d != null) d.diagnostics.touch(UiDiagnostic.warning(UiDiagnostic.Kind.RESOURCE, message), d.clock.nowMillis());
+    }
+
+    /** 실행 중 생긴 오류/경고를 남긴다(어느 스레드에서 불러도 된다). */
+    public void report(UiDiagnostic d) { diagnostics.report(d, clock.nowMillis()); }
 
     /** 루트의 {@code use} 로 정해진 배경 레이어. {@link #layout} 이후 유효. */
     public ScreenBackground background() { return background; }
@@ -618,7 +657,7 @@ public final class UiDocument {
         try {
             r.run();
         } catch (RuntimeException e) {
-            addRuntimeWarning(I18n.tr("better_uiux.doc.handler_error", "default", e));
+            reportHandlerError("default", e);
         }
         applyDirty();
     }
@@ -701,9 +740,16 @@ public final class UiDocument {
     }
 
     private void addRuntimeWarning(String w) {
-        synchronized (runtimeWarnings) {                     // 스크립트 스레드에서도 경고를 남긴다
-            runtimeWarnings.put(w, clock.nowMillis());
-        }
+        report(UiDiagnostic.warning(UiDiagnostic.Kind.RUNTIME, w));   // 스크립트 스레드에서도 경고를 남긴다
+    }
+
+    private void reportHandlerError(String type, RuntimeException e) {
+        report(UiDiagnostic.error(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.doc.handler_error", type, e)).withStack(UiDiagnostic.javaStack(e, 16)));
+    }
+
+    /** 레이아웃/그리기 중 예외: 렌더 루프로 올려 보내지 않고 오류로 남긴다(같은 예외가 매 프레임 나도 횟수만 는다). */
+    private void reportCrash(String phase, RuntimeException e) {
+        report(UiDiagnostic.error(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.doc.crash", phase, e)).withStack(UiDiagnostic.javaStack(e, 16)));
     }
 
     /** 실행 중 생긴 경고를 문서 경고 목록(오류 오버레이)에 추가한다. */
@@ -832,6 +878,8 @@ public final class UiDocument {
         lock.lock();
         try {
             doLayout(viewW, viewH);
+        } catch (RuntimeException e) {
+            reportCrash("layout", e);
         } finally {
             lock.unlock();
         }
@@ -957,8 +1005,12 @@ public final class UiDocument {
         try {
             drainInput();
             pumpDefaults();
+            PAINTING.set(this);
             doPaint(gfx, mouseX, mouseY, visX, visY, visW, visH);
+        } catch (RuntimeException e) {
+            reportCrash("paint", e);
         } finally {
+            PAINTING.remove();
             lock.unlock();
         }
     }
@@ -1238,7 +1290,7 @@ public final class UiDocument {
                 try {
                     r.handler().handle(ev);
                 } catch (RuntimeException ex) {
-                    addRuntimeWarning(I18n.tr("better_uiux.doc.handler_error", type, ex));
+                    reportHandlerError(String.valueOf(type), ex);
                 }
                 if (ev.isPropagationStopped()) break;
             }

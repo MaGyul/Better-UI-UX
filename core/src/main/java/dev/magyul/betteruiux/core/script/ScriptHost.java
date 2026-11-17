@@ -1,5 +1,8 @@
 package dev.magyul.betteruiux.core.script;
 
+import dev.magyul.betteruiux.core.diag.JsStack;
+import dev.magyul.betteruiux.core.diag.SourcePos;
+import dev.magyul.betteruiux.core.diag.UiDiagnostic;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.i18n.I18n;
@@ -51,6 +54,7 @@ public final class ScriptHost {
         this.dom = new ScriptDom(doc, policy, commandSink == null ? null : line -> mainThread.execute(() -> commandSink.accept(line)));
         runtime.setDom(dom);
         runtime.setConsole(this::console);
+        dom.setErrorSink(this::uncaught);
         doc.setScriptDispatcher(this::dispatch);
         doc.setFrameListener(this::frame);
         doc.setScriptEvents(new Events());
@@ -231,13 +235,61 @@ public final class ScriptHost {
         logSink.accept(line);
         if ("warn".equals(level) || "error".equals(level)) {
             String msg = line.length() > ScriptDom.MAX_STRING ? line.substring(0, ScriptDom.MAX_STRING) : line;
-            mainThread.execute(() -> doc.warn(msg));
+            // console.warn/error 는 경고(차단하지 않음): 런타임에서 둘 다 같은 stderr 로 와 구분할 수 없고, 잡히지 않은 오류만 오류 화면을 연다(Vite 와 같다)
+            UiDiagnostic d = UiDiagnostic.warning(UiDiagnostic.Kind.SCRIPT, msg);
+            mainThread.execute(() -> doc.report(d));
         }
+    }
+
+    /** 불러온 스크립트: 오류 위치를 사람이 보는 파일·줄로 옮기고 코드 프레임을 뽑는 데 쓴다. */
+    private record ScriptSource(String display, int lineOffset, String frameText) {}
+
+    /** 런타임에 준 소스 이름 → 소스. 스크립트 스레드와 렌더 스레드가 함께 본다. */
+    private final Map<String, ScriptSource> scriptSources = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 잡히지 않은 스크립트 오류(이벤트 핸들러, 타이머, Promise 등): 로그에 남기고 오류로 보고한다. */
+    private void uncaught(String text) {
+        for (String l : text.split("\r?\n")) logSink.accept(l);
+        StringBuilder head = new StringBuilder();
+        for (String l : text.split("\r?\n")) {
+            if (l.trim().startsWith("at ")) break;
+            if (!head.isEmpty()) head.append('\n');
+            head.append(l);
+        }
+        JsStack.Parsed st = JsStack.parse(text);
+        UiDiagnostic d = locate(UiDiagnostic.error(UiDiagnostic.Kind.SCRIPT, head.toString()).withStack(st.frames()), st.top());
+        mainThread.execute(() -> doc.report(d));
+    }
+
+    /** 스크립트 예외 → 오류(위치·스택·코드 프레임). */
+    private UiDiagnostic scriptError(String message, ScriptRuntime.ScriptException e) {
+        SourcePos at = e.pos();
+        if (at == null || JsStack.internal(at.file())) {                    // 런타임 안쪽에서 났으면 스택에서 사용자 위치를 찾는다
+            SourcePos fromStack = null;
+            for (String f : e.scriptStack()) {
+                SourcePos p = JsStack.location(f);
+                if (p != null && !JsStack.internal(p.file())) {
+                    fromStack = p;
+                    break;
+                }
+            }
+            if (fromStack != null || at == null) at = fromStack;
+        }
+        return locate(UiDiagnostic.error(UiDiagnostic.Kind.SCRIPT, message).withStack(e.scriptStack()), at);
+    }
+
+    private UiDiagnostic locate(UiDiagnostic d, SourcePos p) {
+        if (p == null) return d;
+        ScriptSource src = scriptSources.get(p.file());
+        if (src == null) return d.at(p);
+        int col = p.line() == 1 && src.lineOffset() > 0 ? 0 : p.column();    // <script> 과 같은 줄이면 열은 정확하지 않다
+        return d.at(new SourcePos(src.display(), p.line() + src.lineOffset(), col)).withFrameFrom(src.frameText());
     }
 
     /** 문서의 {@code <script src="..."/>} 와 본문 스크립트를 모두 불러온다. @param loader 이름 → 소스(없으면 null) */
     public void loadScripts(Function<String, String> loader) {
         List<UiElement> scripts = doc.queryAll("script");
+        int inlineCount = 0;
         for (UiElement el : scripts) {
             String src = el.attr("src");
             String text;
@@ -246,14 +298,24 @@ public final class ScriptHost {
                 name = src.trim();
                 text = loader.apply(name);
                 if (text == null) {
-                    doc.warn(I18n.tr("better_uiux.script.not_found", name));
+                    doc.report(UiDiagnostic.error(UiDiagnostic.Kind.SCRIPT, I18n.tr("better_uiux.script.not_found", name))
+                            .at(SourcePos.of(el.node().sourceFile() != null ? el.node().sourceFile() : doc.sourcePath(), el.node().sourceLine()))
+                            .withFrameFrom(el.node().sourceFile() == null ? doc.sourceText() : null));
                     continue;
                 }
             } else {
-                name = I18n.tr("better_uiux.script.inline_name");
                 text = el.node().text();
+                if (text == null || text.isBlank()) continue;
+                inlineCount++;
+                name = inlineCount == 1 ? "inline-script.js" : "inline-script-" + inlineCount + ".js";   // 스택의 "file:line:col" 로 읽히는 이름
             }
             if (text == null || text.isBlank()) continue;
+            boolean inlineScript = src == null || src.isBlank();
+            boolean fromInclude = el.node().sourceFile() != null;
+            scriptSources.put(name, inlineScript
+                    ? new ScriptSource(fromInclude ? el.node().sourceFile() : doc.sourcePath().isEmpty() ? name : doc.sourcePath(),
+                                       Math.max(0, el.node().sourceLine() - 1), fromInclude ? null : doc.sourceText())
+                    : new ScriptSource(name, 0, text));
             String n = name, t = text;
             boolean inline = src == null || src.isBlank();
             scriptThread.execute(() -> {
@@ -264,7 +326,9 @@ public final class ScriptHost {
                     else runtime.loadFile(n, t);                     // require('./x') 는 이 파일의 폴더 기준
                 } catch (ScriptRuntime.ScriptException e) {
                     broken = true;
-                    mainThread.execute(() -> doc.warn(inline ? I18n.tr("better_uiux.script.inline_load_failed", e.getMessage()) : I18n.tr("better_uiux.script.load_failed", n, e.getMessage())));
+                    for (String l : String.valueOf(e.getMessage()).split("\r?\n")) logSink.accept(l);
+                    UiDiagnostic d = scriptError(inline ? I18n.tr("better_uiux.script.inline_load_failed", e.getMessage()) : I18n.tr("better_uiux.script.load_failed", n, e.getMessage()), e);
+                    mainThread.execute(() -> doc.report(d));
                 } finally {
                     doc.setScriptBusy(false);
                 }
@@ -378,10 +442,12 @@ public final class ScriptHost {
         try {
             next = runtime.invoke(entry, args);
         } catch (ScriptRuntime.ScriptException e) {
-            mainThread.execute(() -> doc.warn(I18n.tr("better_uiux.script.error", e.getMessage())));
+            UiDiagnostic d = scriptError(I18n.tr("better_uiux.script.error", e.getMessage()), e);
+            mainThread.execute(() -> doc.report(d));
             next = null;
         } catch (RuntimeException e) {
-            mainThread.execute(() -> doc.warn(I18n.tr("better_uiux.script.call_failed", e)));
+            UiDiagnostic d = UiDiagnostic.error(UiDiagnostic.Kind.SCRIPT, I18n.tr("better_uiux.script.call_failed", e)).withStack(UiDiagnostic.javaStack(e, 16));
+            mainThread.execute(() -> doc.report(d));
             next = null;
         } finally {
             doc.setScriptBusy(false);

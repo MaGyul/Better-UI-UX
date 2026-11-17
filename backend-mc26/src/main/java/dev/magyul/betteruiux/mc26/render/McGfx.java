@@ -52,6 +52,7 @@ public final class McGfx implements UiGfx {
         Identifier id = Identifier.tryParse(src.substring("sprite:".length()));
         if (id == null) {
             LOG.warn("[better-uiux] invalid sprite id '{}'", src);
+            reportBadId("sprite", src);
             return;
         }
         g.blitSprite(RenderPipelines.GUI_TEXTURED, id, x, y, w, h, argb);
@@ -77,6 +78,24 @@ public final class McGfx implements UiGfx {
             renderStateFieldFailed = true;
             LOG.warn("[better-uiux] <mc-viewer> 를 그릴 수 없습니다(GuiGraphicsExtractor.guiRenderState 를 읽지 못함): {}", e.toString());
         }
+    }
+
+    /** 외부 이미지/영상을 쓸 수 없으면 지금 그리는 문서에 경고로 남긴다(오류 화면의 RESOURCE). */
+    private static void reportExternalFailure(String texture) {
+        String src = texture, why;
+        if (MediaPlayers.handles(texture)) {
+            String[] f = MediaPlayers.failure(texture);
+            if (f == null) return;
+            src = f[0];
+            why = f[1];
+        } else {
+            why = ExternalVideos.handles(texture) ? ExternalVideos.failure(texture) : ExternalImages.failure(texture);
+        }
+        if (why != null) dev.magyul.betteruiux.core.doc.UiDocument.reportResource(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.diag.resource_failed", src, why));
+    }
+
+    private static void reportBadId(String what, String id) {
+        dev.magyul.betteruiux.core.doc.UiDocument.reportResource(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.diag.resource_bad_id", what, id));
     }
 
     @Override
@@ -111,7 +130,10 @@ public final class McGfx implements UiGfx {
         }
         if (isExternal(texture)) {                       // file:이름.png / .gif / .mp4 — 외부 이미지·영상(동적 텍스처)
             ExternalImages.Frame f = externalFrame(texture);
-            if (f == null) return;                                   // 아직 불러오는 중이거나 실패: 그 자리는 비워 둔다
+            if (f == null) {                                         // 아직 불러오는 중이거나 실패: 그 자리는 비워 둔다
+                reportExternalFailure(texture);
+                return;
+            }
             boolean fitWhole = u == 0 && v == 0 && regionW == w && regionH == h && texW == w && texH == h;   // uv/tex 를 따로 안 줬으면 이미지 전체를 상자에 맞춘다
             if (fitWhole) g.blit(RenderPipelines.GUI_TEXTURED, f.id(), x, y, 0, 0, w, h, f.width(), f.height(), f.width(), f.height(), argb);
             else g.blit(RenderPipelines.GUI_TEXTURED, f.id(), x, y, u, v, w, h, regionW, regionH, texW, texH, argb);
@@ -122,6 +144,7 @@ public final class McGfx implements UiGfx {
             id = Identifier.parse(texture);
         } catch (RuntimeException e) {
             LOG.warn("[better-uiux] invalid texture id '{}'", texture);
+            reportBadId("texture", texture);
             return;
         }
         g.blit(RenderPipelines.GUI_TEXTURED, id, x, y, u, v, w, h, regionW, regionH, texW, texH, argb);
@@ -309,11 +332,13 @@ public final class McGfx implements UiGfx {
         Identifier id = Identifier.tryParse(itemId == null ? "" : itemId.trim());
         if (id == null) {
             LOG.warn("[better-uiux] invalid item id '{}'", itemId);
+            reportBadId("item", String.valueOf(itemId));
             return;
         }
         var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id);
         if (item.isEmpty()) {
             LOG.warn("[better-uiux] unknown item '{}'", itemId);
+            reportBadId("item", itemId);
             return;
         }
         net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(item.get(), Math.max(1, count));

@@ -77,6 +77,8 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
                                             UiApi.open(StringArgumentType.getString(ctx, "id").trim());
                                             return 1;
                                         })))
+                        .then(ClientCommands.literal("errors")                       // 최근 UI 오류(HUD, 열기 실패)를 오류 화면으로
+                                .executes(ctx -> UiApi.errorsCommand()))
                         .then(ClientCommands.literal("screens")                      // 지금 화면 id, 대체 여부, 다른 모드가 붙인 위젯
                                 .executes(ctx -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.command()))
                         .then(ClientCommands.literal("packs")                        // 불러온 UI 팩 목록 / 다시 찾기

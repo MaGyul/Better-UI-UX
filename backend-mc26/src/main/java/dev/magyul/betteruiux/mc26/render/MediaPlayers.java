@@ -76,6 +76,12 @@ public final class MediaPlayers {
         return p == null ? null : p.texture();
     }
 
+    /** 재생하지 못한 요소 재생기면 {원래 src, 까닭}, 아니면 null. */
+    static String[] failure(String texture) {
+        MediaPlayer p = BY_KEY.get(texture);
+        return p != null && p.state() == MediaPlayer.State.FAILED ? new String[] {p.src, String.valueOf(p.error())} : null;
+    }
+
     /** 문서의 이 요소 재생기(스크립트 API). 없으면 null. */
     static MediaPlayer playerOf(UiDocument doc, UiNode node) {
         Host h = DOCS.get(doc);

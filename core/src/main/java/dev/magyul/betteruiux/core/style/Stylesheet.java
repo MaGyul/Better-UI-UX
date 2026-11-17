@@ -1,5 +1,7 @@
 package dev.magyul.betteruiux.core.style;
 
+import dev.magyul.betteruiux.core.diag.SourcePos;
+import dev.magyul.betteruiux.core.diag.UiDiagnostic;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.anim.Keyframes;
 import java.util.ArrayList;
@@ -120,6 +122,10 @@ public final class Stylesheet {
 
     private final List<Rule> rules = new ArrayList<>();
     private final List<String> warnings = new ArrayList<>();
+    /** 경고의 위치(시트 텍스트 기준 줄/열, 1부터, 모르면 0). {@link #warnings} 와 같은 순서. */
+    private final List<int[]> warningPos = new ArrayList<>();
+    private String text = "";            // 주석을 뺀(줄은 그대로인) 시트 텍스트
+    private int[] lineStarts = {0};
     private final Map<String, Keyframes> keyframes = new LinkedHashMap<>();
     private final List<Import> imports = new ArrayList<>();
     private final java.util.Set<String> warnedProps = new java.util.HashSet<>();
@@ -133,17 +139,67 @@ public final class Stylesheet {
 
     public List<String> warnings() { return warnings; }
 
+    /**
+     * 경고를 위치가 붙은 진단으로.
+     *
+     * @param file        시트 파일 경로(문서 안 {@code <style>} 이면 문서 경로)
+     * @param lineOffset  시트 1번째 줄 앞에 있는 파일의 줄 수({@code <style>} 이 시작한 줄 - 1, 따로 된 파일이면 0)
+     * @param frameSource 코드 프레임을 뽑을 파일 전체 텍스트(null 이면 프레임 없음)
+     */
+    public List<UiDiagnostic> diagnostics(String file, int lineOffset, String frameSource) {
+        List<UiDiagnostic> out = new ArrayList<>();
+        for (int i = 0; i < warnings.size(); i++) {
+            int[] at = warningPos.get(i);
+            int line = at[0] > 0 ? at[0] + lineOffset : 0;
+            int col = at[0] == 1 && lineOffset > 0 ? 0 : at[1];                  // <style> 과 같은 줄이면 열은 정확하지 않다
+            UiDiagnostic d = UiDiagnostic.warning(UiDiagnostic.Kind.CSS, warnings.get(i)).at(new SourcePos(file, line, col));
+            out.add(d.withFrameFrom(frameSource));
+        }
+        return out;
+    }
+
+    /** 경고 하나. {@code offset} 은 주석을 뺀 시트 텍스트 안의 위치(모르면 -1). */
+    private void warn(int offset, String message) {
+        warnings.add(message);
+        if (offset < 0) {
+            warningPos.add(new int[] {0, 0});
+            return;
+        }
+        int lo = 0, hi = lineStarts.length - 1;
+        while (lo < hi) {                                     // offset 보다 작거나 같은 마지막 줄 시작
+            int mid = (lo + hi + 1) >>> 1;
+            if (lineStarts[mid] <= offset) lo = mid; else hi = mid - 1;
+        }
+        warningPos.add(new int[] {lo + 1, offset - lineStarts[lo] + 1});
+    }
+
+    /** 공백을 건너뛴 첫 글자 위치(선택자/선언의 시작). */
+    private static int skipWs(String s, int i) {
+        while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++;
+        return i;
+    }
+
     public static Stylesheet parse(String css) { return parse(css, List.of()); }
 
     /** @param baseMedia 이 시트 전체에 걸리는 조건(예: {@code @import "a.uicss" (min-width: 300px)}) */
     public static Stylesheet parse(String css, List<MediaQuery> baseMedia) {
         Stylesheet sheet = new Stylesheet();
-        sheet.parseBlock(stripComments(css == null ? "" : css), baseMedia, 0);
+        sheet.text = stripComments(css == null ? "" : css);
+        List<Integer> starts = new ArrayList<>();
+        starts.add(0);
+        for (int i = 0; i < sheet.text.length(); i++) if (sheet.text.charAt(i) == '\n') starts.add(i + 1);
+        sheet.lineStarts = starts.stream().mapToInt(Integer::intValue).toArray();
+        sheet.parseBlock(sheet.text, baseMedia, 0, 0, false);
         return sheet;
     }
 
-    private void parseBlock(String s, List<MediaQuery> media, int depth) {
+    /**
+     * @param base      {@code s} 가 시트 텍스트의 어디서 시작하는지
+     * @param synthetic {@code s} 가 중첩 규칙을 풀어 새로 만든 글자면 true: 이때 안의 경고 위치는 모두 {@code base}(원래 규칙 자리)
+     */
+    private void parseBlock(String s, List<MediaQuery> media, int depth, int base, boolean synthetic) {
         Stylesheet sheet = this;
+        java.util.function.IntUnaryOperator at = local -> synthetic ? base : base + local;
         int i = 0, n = s.length();
         while (i < n) {
             while (i < n && Character.isWhitespace(s.charAt(i))) i++;
@@ -154,7 +210,7 @@ public final class Stylesheet {
                     int semi = s.indexOf(';', i);
                     int brace = s.indexOf('{', i);
                     if (semi >= 0 && (brace < 0 || semi < brace)) {
-                        sheet.statement(s.substring(i, semi).trim(), media);
+                        sheet.statement(s.substring(i, semi).trim(), media, at.applyAsInt(i));
                         i = semi + 1;
                         continue;
                     }
@@ -162,19 +218,21 @@ public final class Stylesheet {
             }
             int open = s.indexOf('{', i);
             if (open < 0) {
-                if (!s.substring(i).isBlank()) sheet.warnings.add(I18n.tr("better_uiux.style.warn.unclosed_rule", s.substring(i).trim()));
+                if (!s.substring(i).isBlank()) sheet.warn(at.applyAsInt(i), I18n.tr("better_uiux.style.warn.unclosed_rule", s.substring(i).trim()));
                 break;
             }
             String selectorText = s.substring(i, open).trim();
+            int ruleAt = at.applyAsInt(skipWs(s, i));
+            int bodyAt = at.applyAsInt(open + 1);
             int close = matchingBrace(s, open);
             if (close < 0) {
-                sheet.warnings.add(I18n.tr("better_uiux.style.warn.missing_brace", selectorText));
+                sheet.warn(ruleAt, I18n.tr("better_uiux.style.warn.missing_brace", selectorText));
                 break;
             }
             String body = s.substring(open + 1, close);
             i = close + 1;
             if (selectorText.startsWith("@keyframes")) {
-                sheet.parseKeyframes(selectorText.substring("@keyframes".length()).trim(), body);
+                sheet.parseKeyframes(selectorText.substring("@keyframes".length()).trim(), body, ruleAt, synthetic ? -1 : bodyAt);
                 continue;
             }
             if (selectorText.toLowerCase().startsWith("@media")) {
@@ -182,35 +240,37 @@ public final class Stylesheet {
                 try {
                     List<MediaQuery> inner = new ArrayList<>(media);
                     inner.add(MediaQuery.parse(cond));
-                    if (depth >= MAX_NESTING) sheet.warnings.add(I18n.tr("better_uiux.style.warn.media_too_deep"));
-                    else sheet.parseBlock(body, inner, depth + 1);
+                    if (depth >= MAX_NESTING) sheet.warn(ruleAt, I18n.tr("better_uiux.style.warn.media_too_deep"));
+                    else sheet.parseBlock(body, inner, depth + 1, synthetic ? base : bodyAt, synthetic);
                 } catch (IllegalArgumentException e) {
-                    sheet.warnings.add(I18n.tr("better_uiux.style.warn.media", e.getMessage()));
+                    sheet.warn(ruleAt, I18n.tr("better_uiux.style.warn.media", e.getMessage()));
                 }
                 continue;
             }
             if (selectorText.toLowerCase().startsWith("@supports")) {
-                if (depth >= MAX_NESTING) sheet.warnings.add(I18n.tr("better_uiux.style.warn.supports_too_deep"));
-                else if (supports(selectorText.substring("@supports".length()))) sheet.parseBlock(body, media, depth + 1);
+                if (depth >= MAX_NESTING) sheet.warn(ruleAt, I18n.tr("better_uiux.style.warn.supports_too_deep"));
+                else if (supports(selectorText.substring("@supports".length()))) sheet.parseBlock(body, media, depth + 1, synthetic ? base : bodyAt, synthetic);
                 continue;
             }
             if (selectorText.startsWith("@")) {
-                sheet.warnings.add(I18n.tr("better_uiux.style.warn.unsupported_at_rule", selectorText.split("[ \t\r\n]+")[0]));
+                sheet.warn(ruleAt, I18n.tr("better_uiux.style.warn.unsupported_at_rule", selectorText.split("[ \t\r\n]+")[0]));
                 continue;
             }
             NestedCss.Split nestedSplit = NestedCss.split(body, 0);        // CSS 중첩: 본문 안의 규칙(&:hover { }, .child { }, @media { })은 따로 떼어 아래에서 평평하게 푼다
             List<Declaration> decls = parseDeclarations(nestedSplit.declarations());
             for (Declaration d : decls) {
+                int propAt = body.indexOf(d.prop());
+                int declAt = synthetic || propAt < 0 ? ruleAt : bodyAt + propAt;
                 String hint = unknownHint(d.prop());
                 if (hint != null && hint.isEmpty()) {                    // 알려진 속성: 값이 명백히 잘못됐으면 경고(값은 그대로 둔다)
                     String bad = PropValues.check(d.prop(), d.value());
                     if (bad != null && sheet.warnedValues.add(d.prop() + "=" + d.value())) {
-                        sheet.warnings.add(I18n.tr("better_uiux.style.warn.bad_value", d.prop(), d.value(), bad));
+                        sheet.warn(declAt, I18n.tr("better_uiux.style.warn.bad_value", d.prop(), d.value(), bad));
                     }
                     continue;
                 }
                 if (sheet.warnedProps.add(d.prop())) {
-                    sheet.warnings.add(hint == null ? I18n.tr("better_uiux.style.warn.unknown_property", d.prop()) : I18n.tr("better_uiux.style.warn.unknown_property_hint", d.prop(), hint));
+                    sheet.warn(declAt, hint == null ? I18n.tr("better_uiux.style.warn.unknown_property", d.prop()) : I18n.tr("better_uiux.style.warn.unknown_property_hint", d.prop(), hint));
                 }
             }
             if (!decls.isEmpty() || nestedSplit.nested().isEmpty()) {
@@ -218,35 +278,36 @@ public final class Stylesheet {
                     try {
                         sheet.rules.add(new Rule(Selector.parse(single.trim()), decls, media));
                     } catch (IllegalArgumentException e) {
-                        sheet.warnings.add(I18n.tr("better_uiux.style.warn.selector", e.getMessage()));
+                        sheet.warn(ruleAt, I18n.tr("better_uiux.style.warn.selector", e.getMessage()));
                     }
                 }
             }
             for (NestedCss.Nested nst : nestedSplit.nested()) {
                 if (depth >= MAX_NESTING) {
-                    sheet.warnings.add(I18n.tr("better_uiux.style.warn.rule_too_deep", selectorText));
+                    sheet.warn(ruleAt, I18n.tr("better_uiux.style.warn.rule_too_deep", selectorText));
                     break;
                 }
                 String pre = nst.prelude();
                 String low = pre.toLowerCase();
-                String synthetic;
+                String generated;
                 if (low.startsWith("@media") || low.startsWith("@supports")) {            // 규칙 안의 조건 블록: 그 안의 선언은 부모 선택자에 적용
-                    synthetic = pre + " { " + selectorText + " { " + nst.body() + " } }";
+                    generated = pre + " { " + selectorText + " { " + nst.body() + " } }";
                 } else if (pre.startsWith("@")) {
-                    sheet.warnings.add(I18n.tr("better_uiux.style.warn.unsupported_nested_at_rule", pre.split("[ ]+")[0]));
+                    sheet.warn(ruleAt, I18n.tr("better_uiux.style.warn.unsupported_nested_at_rule", pre.split("[ ]+")[0]));
                     continue;
                 } else if (pre.isEmpty()) {
                     continue;
                 } else {
-                    synthetic = NestedCss.combine(selectorText, pre) + " { " + nst.body() + " }";
+                    generated = NestedCss.combine(selectorText, pre) + " { " + nst.body() + " }";
                 }
-                sheet.parseBlock(synthetic, media, depth + 1);
+                int preAt = synthetic ? -1 : body.indexOf(pre);
+                sheet.parseBlock(generated, media, depth + 1, preAt < 0 ? ruleAt : bodyAt + preAt, true);   // 중첩 규칙의 경고는 그 규칙 자리로
             }
         }
     }
 
     /** {@code @import "a.uicss" [미디어];} 등 블록 없는 문장. */
-    private void statement(String text, List<MediaQuery> media) {
+    private void statement(String text, List<MediaQuery> media, int offset) {
         String low = text.toLowerCase();
         if (low.startsWith("@charset") || low.startsWith("@namespace")) return;
         String rest = text.substring("@import".length()).trim();
@@ -254,16 +315,16 @@ public final class Stylesheet {
         int end;
         if (rest.toLowerCase().startsWith("url(")) {
             int close = rest.indexOf(')');
-            if (close < 0) { warnings.add(I18n.tr("better_uiux.style.warn.bad_import", text)); return; }
+            if (close < 0) { warn(offset, I18n.tr("better_uiux.style.warn.bad_import", text)); return; }
             href = unquote(rest.substring(4, close).trim());
             end = close + 1;
         } else if (rest.startsWith("\"") || rest.startsWith("'")) {
             int close = rest.indexOf(rest.charAt(0), 1);
-            if (close < 0) { warnings.add(I18n.tr("better_uiux.style.warn.bad_import", text)); return; }
+            if (close < 0) { warn(offset, I18n.tr("better_uiux.style.warn.bad_import", text)); return; }
             href = rest.substring(1, close);
             end = close + 1;
         } else {
-            warnings.add(I18n.tr("better_uiux.style.warn.bad_import", text));
+            warn(offset, I18n.tr("better_uiux.style.warn.bad_import", text));
             return;
         }
         List<MediaQuery> cond = new ArrayList<>(media);
@@ -272,7 +333,7 @@ public final class Stylesheet {
             try {
                 cond.add(MediaQuery.parse(cq));
             } catch (IllegalArgumentException e) {
-                warnings.add(I18n.tr("better_uiux.style.warn.import_media", e.getMessage()));
+                warn(offset, I18n.tr("better_uiux.style.warn.import_media", e.getMessage()));
                 return;
             }
         }
@@ -342,9 +403,9 @@ public final class Stylesheet {
     }
 
     /** {@code from {..} 50% {..} to {..}} 본문을 정지점 목록으로 읽는다. */
-    private void parseKeyframes(String name, String body) {
+    private void parseKeyframes(String name, String body, int ruleAt, int bodyAt) {
         if (!name.matches("[A-Za-z_][A-Za-z0-9_-]*")) {
-            warnings.add(I18n.tr("better_uiux.style.warn.bad_keyframes_name", name));
+            warn(ruleAt, I18n.tr("better_uiux.style.warn.bad_keyframes_name", name));
             return;
         }
         List<Keyframes.Stop> stops = new ArrayList<>();
@@ -354,7 +415,7 @@ public final class Stylesheet {
             if (open < 0) break;
             int close = matchingBrace(body, open);
             if (close < 0) {
-                warnings.add(I18n.tr("better_uiux.style.warn.keyframes_missing_brace", name));
+                warn(ruleAt, I18n.tr("better_uiux.style.warn.keyframes_missing_brace", name));
                 break;
             }
             String stopList = body.substring(i, open).trim();
@@ -362,12 +423,12 @@ public final class Stylesheet {
             for (Declaration d : parseDeclarations(body.substring(open + 1, close))) props.put(d.prop(), d.value());
             for (String one : stopList.split(",")) {
                 Double offset = stopOffset(one.trim().toLowerCase());
-                if (offset == null) warnings.add(I18n.tr("better_uiux.style.warn.keyframes_bad_stop", name, one.trim()));
+                if (offset == null) warn(bodyAt < 0 ? ruleAt : bodyAt + skipWs(body, i), I18n.tr("better_uiux.style.warn.keyframes_bad_stop", name, one.trim()));
                 else stops.add(new Keyframes.Stop(offset, props));
             }
             i = close + 1;
         }
-        if (stops.isEmpty()) warnings.add(I18n.tr("better_uiux.style.warn.keyframes_no_stops", name));
+        if (stops.isEmpty()) warn(ruleAt, I18n.tr("better_uiux.style.warn.keyframes_no_stops", name));
         else keyframes.put(name, Keyframes.of(name, stops));
     }
 
@@ -429,6 +490,7 @@ public final class Stylesheet {
             if (css.startsWith("/*", i)) {
                 int end = css.indexOf("*/", i + 2);
                 if (end < 0) break;
+                for (int k = i; k < end; k++) if (css.charAt(k) == '\n') sb.append('\n');   // 줄 번호가 어긋나지 않게 줄바꿈은 남긴다
                 i = end + 2;
             } else {
                 sb.append(css.charAt(i++));

@@ -94,16 +94,17 @@
     if (err && typeof err === 'object' && err.stack) return String(err.stack);
     return String(err);
   };
-  R.report = function (err) {
-    try {
-      console.error('Uncaught ' + R.describe(err));
-    } catch (x) { /* 콘솔이 망가져도 계속 */ }
-  };
+  /** 잡히지 않은 오류: 호스트의 오류 화면으로(메시지 + 스택 한 덩어리). 받을 곳이 없으면 콘솔에. */
+  function uncaught(prefix, err) {
+    let text;
+    try { text = prefix + R.describe(err); } catch (x) { text = prefix + '?'; }
+    try { if (B.reportError(text)) return; } catch (x) { /* 콘솔로 */ }
+    try { console.error(text); } catch (x) { /* 콘솔이 망가져도 계속 */ }
+  }
+  R.report = function (err) { uncaught('Uncaught ', err); };
 
   if (G && typeof G.setUnhandledPromiseRejectionHandler === 'function') {
-    G.setUnhandledPromiseRejectionHandler(function (reason) {
-      try { console.error('Uncaught (in promise) ' + R.describe(reason)); } catch (x) { /* 무시 */ }
-    });
+    G.setUnhandledPromiseRejectionHandler(function (reason) { uncaught('Uncaught (in promise) ', reason); });
   }
 
   /** i18n.t(키, 인자...): 지금 언어의 문구(모르는 키면 키 그대로). */

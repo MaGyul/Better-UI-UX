@@ -44,6 +44,20 @@ public final class ScreenReplacer {
     /** 마지막으로 열린 화면에 대한 기록(/uiux screens 진단용). */
     record Last(String screenId, String className, String result) {}
 
+    /** 이미 로그에 남긴 교체 실패(화면 id | 오류 키). 팩을 다시 찾으면 비운다. */
+    private static final Set<String> REPORTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** {@code /uiux packs reload}: 같은 교체 실패도 다시 로그에 남긴다. */
+    public static void clearReported() { REPORTED.clear(); }
+
+    /**
+     * 교체 실패는 오류 화면을 띄우지 않는다(원래 화면이 그대로 보이므로). 대신 위치·코드 프레임·스택까지 콘솔에 남긴다.
+     * 같은 화면의 같은 실패는 팩을 다시 찾기 전까지 한 번만.
+     */
+    private static void replaceFailed(String screenId, String uiId, dev.magyul.betteruiux.core.diag.UiDiagnostic d) {
+        if (REPORTED.add(screenId + "|" + d.key())) LOG.warn("[better-uiux] screen replace failed: {} -> {}\n{}", screenId, uiId, d.describe());
+    }
+
     private static volatile Last last = new Last("", "", "");
 
     private ScreenReplacer() {}
@@ -110,7 +124,8 @@ public final class ScreenReplacer {
             last = new Last(id, next.getClass().getName(), out == next ? "kept (" + r.pack().id() + ")" : "replaced by " + r.location().id());
             return out;
         } catch (RuntimeException | LinkageError e) {
-            LOG.warn("[better-uiux] could not replace screen {}: {}", id, e.toString());
+            replaceFailed(id, "?", dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, e.toString())
+                    .withStack(dev.magyul.betteruiux.core.diag.UiDiagnostic.javaStack(e, 16)));
             last = new Last(id, next.getClass().getName(), "error: " + e);
             return next;
         } finally {
@@ -125,10 +140,10 @@ public final class ScreenReplacer {
         try {
             doc = UiDocumentLoader.load(r.location(), metrics);
         } catch (UiParseException e) {
-            LOG.warn("[better-uiux] replacement {} for {} has an XML error (line {}): {}", r.location().id(), id, e.line(), e.getMessage());
+            replaceFailed(id, r.location().id(), e.diagnostic());
             return original;
         } catch (IOException e) {
-            LOG.warn("[better-uiux] replacement {} for {} cannot be read: {}", r.location().id(), id, e.toString());
+            replaceFailed(id, r.location().id(), dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, e.toString()));
             return original;
         }
         boolean scripted = !doc.queryAll("script").isEmpty();
