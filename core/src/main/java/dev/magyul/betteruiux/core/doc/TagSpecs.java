@@ -79,10 +79,15 @@ public final class TagSpecs {
         builtin(TagSpec.of("spacer", Kind.LEAF));
         builtin(TagSpec.of("separator", Kind.LEAF));
         builtin(TagSpec.of("item", Kind.LEAF, AttrSpec.of("item", Type.STRING), AttrSpec.of("count", Type.INT), AttrSpec.of("size", Type.STRING)));
+        builtin(TagSpec.of("icon", Kind.LEAF, src, AttrSpec.of("item", Type.STRING), AttrSpec.of("size", Type.STRING), AttrSpec.of("uv", Type.STRING),
+                AttrSpec.of("tex", Type.STRING)));
         builtin(TagSpec.of("progress", Kind.LEAF, AttrSpec.of("value", Type.NUMBER), AttrSpec.of("min", Type.NUMBER), AttrSpec.of("max", Type.NUMBER), text));
 
         // 입력
         builtin(TagSpec.of("checkbox", Kind.LEAF, text, checked, onChange));
+        builtin(TagSpec.of("toggle", Kind.LEAF, text, checked, onChange));
+        builtin(TagSpec.of("number", Kind.LEAF, AttrSpec.of("value", Type.NUMBER), AttrSpec.of("min", Type.NUMBER), AttrSpec.of("max", Type.NUMBER),
+                AttrSpec.of("step", Type.NUMBER), onChange, AttrSpec.of("onSubmit", Type.ACTION)));
         builtin(TagSpec.of("radio", Kind.LEAF, text, checked, AttrSpec.of("group", Type.STRING), onChange));
         builtin(TagSpec.of("slider", Kind.LEAF, AttrSpec.of("min", Type.NUMBER), AttrSpec.of("max", Type.NUMBER), AttrSpec.of("step", Type.NUMBER),
                 AttrSpec.of("value", Type.NUMBER), text, AttrSpec.of("show-value", Type.BOOL), onChange));

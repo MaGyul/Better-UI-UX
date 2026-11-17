@@ -157,7 +157,7 @@ final class UiBindings {
         Object v;
         if (name.equalsIgnoreCase("checked")) {
             v = value != null && !value.equalsIgnoreCase("false");
-        } else if ((n.tag().equals("slider") || n.tag().equals("progress")) && name.equals("value")) {
+        } else if ((n.tag().equals("slider") || n.tag().equals("progress") || n.tag().equals("number")) && name.equals("value")) {
             double d = BindExpr.num(value);
             v = Double.isNaN(d) ? (Object) value : (Object) d;
         } else {

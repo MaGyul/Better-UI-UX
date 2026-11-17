@@ -175,7 +175,21 @@ final class PropertyModel {
     /** 새 입력/레이아웃 태그에 맞는 속성 행. */
     static void widgetRows(LayoutBox b, String tag, List<PropRow> rows) {
         switch (tag) {
-            case "checkbox", "radio" -> {
+            case "icon" -> {
+                rows.add(attr(b, "src"));
+                rows.add(attr(b, "item"));
+                rows.add(attr(b, "size"));
+            }
+            case "number" -> {
+                rows.add(attr(b, "value"));
+                rows.add(numRow(b, "min"));
+                rows.add(numRow(b, "max"));
+                rows.add(numRow(b, "step"));
+                rows.add(attr(b, "enabled"));
+                rows.add(attr(b, "onChange"));
+                rows.add(attr(b, "onSubmit"));
+            }
+            case "checkbox", "radio", "toggle" -> {
                 rows.add(style(b, "check-color"));
                 rows.add(attr(b, "text"));
                 rows.add(attr(b, "checked"));

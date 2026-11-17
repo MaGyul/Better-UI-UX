@@ -20,7 +20,8 @@ public final class BuiltinWidgets {
     private BuiltinWidgets() {}
 
     /** 위젯으로 구현된 내장 태그. */
-    public static final Set<String> TAGS = Set.of("checkbox", "radio", "slider", "progress", "textfield", "scroll", "tabs", "select", "audio", "video");
+    public static final Set<String> TAGS = Set.of("checkbox", "radio", "slider", "progress", "textfield", "scroll", "tabs", "select", "audio", "video",
+            "toggle", "number");
 
     static boolean has(String tag) { return TAGS.contains(tag); }
 
@@ -35,16 +36,18 @@ public final class BuiltinWidgets {
             case "tabs" -> new Tabs(el, doc, tm);
             case "select" -> new Select(el, doc, tm);
             case "audio", "video" -> new MediaControls(el, doc, tm);
+            case "toggle" -> new MoreWidgets.Toggle(el, doc, tm);
+            case "number" -> new MoreWidgets.NumberInput(el, doc, tm);
             default -> null;
         };
     }
 
     // ---- 공통 ----
 
-    private static final int C_BORDER = 0xFF8A8FA8, C_BORDER_HOT = 0xFFFFFFFF, C_BG = 0xFF101018, C_TEXT = 0xFFFFFFFF, C_DIM = 0xFF888888,
+    static final int C_BORDER = 0xFF8A8FA8, C_BORDER_HOT = 0xFFFFFFFF, C_BG = 0xFF101018, C_TEXT = 0xFFFFFFFF, C_DIM = 0xFF888888,
             C_ACCENT = 0xFF55FF55, C_FILL = 0xFF2E5FA8, C_FOCUS = 0xFFFFFF55;
 
-    private static void outline(UiGfx g, int x, int y, int w, int h, int c) {
+    static void outline(UiGfx g, int x, int y, int w, int h, int c) {
         g.fillRect(x, y, w, 1, c);
         g.fillRect(x, y + h - 1, w, 1, c);
         g.fillRect(x, y, 1, h, c);

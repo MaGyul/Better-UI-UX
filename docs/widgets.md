@@ -17,6 +17,8 @@
 | `textfield` | `value` `placeholder` `maxlength` `enabled` `onChange` `onSubmit` | 한 줄 입력. 채팅창과 같은 선택/복사/붙여넣기, IME 조합 지원. `onSubmit` 은 Enter |
 | `select` | `options`(쉼표로 구분) `values` `value` `placeholder` `enabled` `onChange` | 드롭다운. ↑/↓ 로 바로 변경. `values` 를 주면 `options` 는 보여 줄 문구이고 값은 `values` 의 것이다(문구를 `{t:키}` 로 번역해도 값이 그대로, [i18n.md](i18n.md)) |
 | `progress` | `value` `min` `max` `text` | 진행 막대. `value="{health}"` 처럼 바인딩 가능 |
+| `toggle` | `text` `checked` `enabled` `onChange` | 켜고 끄는 스위치. 값은 checkbox 와 같다(`checked`, `:checked`, 양방향 `checked="{=x}"`). 클릭 / Enter / Space, ←(끄기) →(켜기). 켜진 색은 `check-color`/`accent-color` |
+| `number` | `value` `min` `max` `step` `enabled` `onChange` `onSubmit` | 수 입력. 오른쪽 위/아래 단추(+/−), 휠, ↑/↓(Shift ×10), Home/End(최소·최대). 숫자를 쳐서 고치고 Enter·포커스를 잃을 때 범위·간격에 맞춰 확정(Esc 는 취소). 간격에 맞지 않는 값에서 한 칸 움직이면 그 방향의 다음 맞는 값으로 간다 |
 
 `onClick` 은 `button` 이 아닌 요소(`stack`, `panel` 등)에도 붙일 수 있다. 자식 위에서 눌러도 onClick 이 붙은 가장 가까운 조상이 받는다
 (예: `<stack onClick="script:go"><image src="sprite:minecraft:widget/button"/><label text="Go"/></stack>`). `enabled="false"` 면 받지 않는다.
@@ -37,6 +39,7 @@
 | `tabs` + `tab` | `tab` 의 `title` | 머리글을 눌러 탭 전환. `tab` 은 기본으로 영역을 가득 채운다 |
 | `separator` | | 구분선. column 안에서는 가로선, row 안에서는 세로선 |
 | `item` | `item`(예: `minecraft:diamond`) `count` `size`/`width`/`height` | 아이템 아이콘. 상자 크기에 맞춰 커지고 가운데에 놓인다(기본 16). 2개 이상이면 개수 표시 |
+| `icon` | `src` 또는 `item`, `size`(기본 16), `uv` `tex` | 정사각 아이콘. `src` 는 `image` 와 같은 주소(`sprite:minecraft:icon/…`, 텍스처, `file:`, 팩 상대 경로), `item` 을 주면 아이템. `tint` 로 물들인다 |
 | `dialog` | `modal`(기본 true) | 화면 중앙의 대화상자. 뒤를 어둡게 하고 바깥 클릭을 막는다 |
 | `mc-viewer` | `id`(스크립트가 `world.attach('#id')` 로 월드를 붙이는 이름) `light`(`3d` 기본/`flat`/`entity`) `width`/`height` | 스크립트가 만든 **가상 마인크래프트 월드**를 등각 시점으로 보여 준다. 드래그로 회전, 휠로 확대. 자세한 내용과 스크립트 API 는 [scripting.md](scripting.md#mc-viewer-가상-마인크래프트-월드) |
 
@@ -171,4 +174,4 @@ doc.setVariable("accent", "#55FF55FF");         // CSS 변수(var(--accent)) 바
 
 ## 아직 없는 것
 
-`icon`, 가상 스크롤 목록(보이는 줄만 만드는 `list`). 반복은 `<for>`(위). (블록/엔티티 3D 표시는 `mc-viewer` 로 할 수 있다.)
+가상 스크롤 목록(보이는 줄만 만드는 `list`). 반복은 `<for>`(위). 계획: [uiml-extras-plan.md](uiml-extras-plan.md). (블록/엔티티 3D 표시는 `mc-viewer` 로 할 수 있다.)

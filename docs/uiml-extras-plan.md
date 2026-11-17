@@ -27,7 +27,7 @@
 | 단계 | 내용 | 규모 | 상태 |
 |---|---|---|---|
 | X1 | `<shortcut key="ctrl+s" onPress="...">` 선언형 단축키 | S | **완료** |
-| X2 | 새 위젯 1: `toggle`(스위치), `number`(± 칸), `icon`(정사각 스프라이트/텍스처/아이템) | M | 대기 |
+| X2 | 새 위젯 1: `toggle`(스위치), `number`(± 칸), `icon`(정사각 스프라이트/텍스처/아이템) | M | **완료** |
 | X3 | 컴포넌트 `<style scoped>`, 컴포넌트 안 `<script>` | M | 대기 |
 | X4 | `<form>`: `name` 값 모으기, `required` 검사(`:invalid`), Enter/`type="submit"`/`type="reset"` | M | 대기 |
 | X5 | 가로 `scroll`(`direction="horizontal"`, Shift+휠) | M | 대기 |
