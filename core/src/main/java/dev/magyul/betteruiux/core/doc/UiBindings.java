@@ -155,7 +155,7 @@ final class UiBindings {
         String path = b.twoWay.get(name);
         if (path == null) return;
         Object v;
-        if (name.equalsIgnoreCase("checked")) {
+        if (name.equalsIgnoreCase("checked") || name.equalsIgnoreCase("open")) {
             v = value != null && !value.equalsIgnoreCase("false");
         } else if ((n.tag().equals("slider") || n.tag().equals("progress") || n.tag().equals("number")) && name.equals("value")) {
             double d = BindExpr.num(value);

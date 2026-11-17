@@ -15,7 +15,7 @@
 | 종류 | 태그 |
 |---|---|
 | 루트 | `screen` `hud` |
-| 배치 | `panel` `row` `column` `stack` `grid` `scroll` `tabs`/`tab` `dialog` `form` `spacer` `separator` |
+| 배치 | `panel` `row` `column` `stack` `grid` `scroll` `tabs`/`tab` `dialog` `popover` `form` `spacer` `separator` |
 | 표시 | `label` `button` `image` `icon` `item` `progress` `rich-text` `video` `audio` `mc-viewer` |
 | 입력 | `checkbox` `radio` `toggle` `slider` `number` `textfield` `select` |
 | 컨테이너 화면 | `item-slot` `item-grid` `player-model` `mod-widgets` |

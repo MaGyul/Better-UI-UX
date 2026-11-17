@@ -31,7 +31,7 @@
 | X3 | 컴포넌트 `<style scoped>`, 컴포넌트 안 `<script>` | M | **완료** |
 | X4 | `<form>`: `name` 값 모으기, `required` 검사(`:invalid`), Enter/`type="submit"`/`type="reset"` | M | **완료** |
 | X5 | 가로 `scroll`(`direction="horizontal"`) | M | **완료** |
-| X6 | `popover`(요소 옆에 뜨는 상자), `context-menu`(오른쪽 클릭), 토스트 | L | 대기 |
+| X6 | `popover`(요소 옆에 뜨는 상자), `context-menu`(오른쪽 클릭), 토스트 | L | **완료** |
 | X7 | `textarea`(여러 줄 입력) | L | 대기 |
 | X8 | `color-input`(색 칸 + 팝업 고르개), `keybind`(키 하나 입력) | M | 대기 |
 | X9 | 가상 스크롤 `list`(보이는 줄만 만든다) | L | 대기 |
@@ -55,7 +55,9 @@
   이벤트의 `detail`(스크립트)과 `UiActions.Context` 의 값으로 준다. `required` 가 비면 제출하지 않고 `:invalid` 를 단다. `form.reset()` 은 처음 값으로.
 - **X5**(구현): Shift 없이 휠이 그대로 가로로 움직인다(가로 스크롤만 있는 상자라서). `Scroll.scrollY()` 는 축 방향 위치로 뜻을 넓혔다(에디터의 스크롤 기억이 그대로 동작).
 - **X5**(계획): `scroll` 에 `direction="horizontal"`(또는 `both` 는 나중). 레이아웃은 가로 흐름 + x 오프셋, 막대는 아래쪽.
-- **X6**: `popover` 는 `for="#id"`(붙을 요소) `open`(참/거짓, 양방향 가능) `placement="bottom|top|left|right"`. 열리면 맨 위에 그리고 바깥을 누르면 닫는다.
+- **X6**(구현): 그리기에 맨 위 층을 넣지 않고 popover 를 **문서 맨 끝으로 옮긴다**(Vue Teleport 처럼, `UiPopovers.portal`). 자리는 레이아웃 뒤 인라인 `left/top` 으로 두고 바뀌면 한 번 더 배치한다.
+  스크립트 API 는 HTML 이름(`showPopover` 등)과 `toggle` 이벤트. 호스트 이벤트의 모르는 필드는 JS 이벤트에 읽기 전용 속성으로 붙는다.
+- **X6**(계획): `popover` 는 `for="#id"`(붙을 요소) `open`(참/거짓, 양방향 가능) `placement="bottom|top|left|right"`. 열리면 맨 위에 그리고 바깥을 누르면 닫는다.
   `context-menu="#메뉴id"` 속성을 단 요소를 오른쪽 클릭하면 그 popover 를 마우스 자리에 연다. 토스트는 E-b.
 - **X7 textarea**: 여러 줄 `TextEditModel` 확장(줄바꿈, ↑↓, Home/End 는 줄 단위), 세로 스크롤, `rows`, Enter 는 줄바꿈 / Ctrl+Enter 는 onSubmit.
 - **X8**: `color-input` 은 `value="#RRGGBB[AA]"` + 팝업(색상·채도/명도 판·투명도). `keybind` 는 누르면 다음 키를 기다려 `value="ctrl+k"` 로 둔다(Esc 취소).

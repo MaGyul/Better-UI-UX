@@ -29,6 +29,9 @@
     init.composed = true;
     const Cls = type === 'submit' && fields.detail !== undefined ? C.CustomEvent : classFor(type);   // <form> 의 submit: detail = 입력 값(클릭의 detail 은 횟수라 빼고)
     const ev = new Cls(type, init);
+    for (const k of Object.keys(fields)) {                  // 그 클래스가 모르는 필드(toggle 의 newState 등)는 읽기 전용 속성으로
+      if (!(k in ev)) Object.defineProperty(ev, k, {value: fields[k], enumerable: true});
+    }
     R.trust(ev, id);
     return R.dispatch(ev, path);
   }

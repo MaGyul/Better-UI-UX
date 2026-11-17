@@ -1012,6 +1012,37 @@ public final class ScriptDom {
         onActivate.accept(doc.elementOf(n));
     }
 
+    // ---- popover / 토스트 ----
+
+    /** {@code el.showPopover()/hidePopover()/togglePopover()}: 렌더 스레드에서 연다/닫는다. @param action show|hide|toggle */
+    public void popover(int uid, String action) {
+        UiNode n;
+        lock();
+        try {
+            n = elementNode(uid);
+            if (!n.tag().equals("popover")) throw err("NotSupportedError", I18n.tr("better_uiux.script.dom.not_popover"));
+        } finally {
+            unlock();
+        }
+        UiElement el = doc.elementOf(n);
+        renderThread.execute(() -> {
+            boolean open = "true".equals(el.attr("open")) || "".equals(el.attr("open"));
+            boolean want = switch (String.valueOf(action)) {
+                case "show" -> true;
+                case "hide" -> false;
+                default -> !open;
+            };
+            if (want) doc.openPopover(el, null, null);
+            else doc.closePopover(el);
+        });
+    }
+
+    /** {@code document.toast(글자, {type, duration})}. */
+    public void toast(String text, String type, double durationMs) {
+        String t = checkString(text == null ? "" : text, MAX_STRING);
+        renderThread.execute(() -> doc.toast(t, type, (int) Math.max(0, Math.min(30_000, durationMs))));
+    }
+
     // ---- <audio> / <video> ----
 
     /** 미디어 상태 배열의 칸(스크립트 다리와 같이 쓴다). */

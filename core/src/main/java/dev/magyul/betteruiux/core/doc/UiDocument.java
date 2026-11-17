@@ -204,6 +204,7 @@ public final class UiDocument {
         this.painter = new UiPainter(text, this::interpolate);
         this.painter.setTextureSizer(src -> imageSizer.apply(src));
         this.directives = UiDirectives.attach(this, root);     // <for>/<if>: 틀을 떼어 두고 첫 바인딩 갱신 때 펼친다
+        UiPopovers.portal(root);                                // <popover> 는 문서 맨 끝으로(맨 위에 그려지고 잘리지 않는다)
         this.attrBindings = new UiBindings(this);
         attrBindings.scan(root);                                // class:/style:/{=경로} 속성(틀 안의 것은 펼쳐 넣을 때 찾는다)
         rebuildEngine();
@@ -1252,6 +1253,11 @@ public final class UiDocument {
         layoutAnimating = animationsEnabled && anim.layoutActive();
         boxes.clear();
         index(layout);
+        if (UiPopovers.position(this, popoverPoints, viewW, viewH)) {   // 열린 popover 의 자리(크기를 안 뒤에 정한다)
+            this.layout = layoutEngine.layout(root, viewW, viewH);
+            boxes.clear();
+            index(layout);
+        }
         dev.magyul.betteruiux.core.render.InkBounds.compute(layout, textMetrics, this::interpolate);
         this.background = ScreenBackground.parse(layout.style.get("use"));
         dirty = false;
@@ -1261,6 +1267,7 @@ public final class UiDocument {
     /** 상자 트리와 해석된 스타일은 그대로 두고 배치(사각형)만 다시 계산한다. */
     private void replace() {
         layoutEngine.placeAgain(layout, viewW, viewH);
+        if (UiPopovers.position(this, popoverPoints, viewW, viewH)) dirty = true;   // 붙은 요소가 스크롤 등으로 움직였다
         dev.magyul.betteruiux.core.render.InkBounds.compute(layout, textMetrics, this::interpolate);
         placeDirty = false;
     }
@@ -1402,6 +1409,7 @@ public final class UiDocument {
         else painter.paint(layout, gfx, state);
         if (animationsEnabled) anim.finishDue(frameNow);     // 건너뛴 가지의 애니메이션도 제때 끝낸다
         paintPopupAndTooltip(gfx);
+        paintToasts(gfx);
         gfx.requestCursor(cursorAtHover());
         Runnable f = frameListener;
         if (f != null) f.run();
@@ -1739,7 +1747,12 @@ public final class UiDocument {
             closePopupNow();
             return true;
         }
+        for (UiNode p : UiPopovers.open(root)) {                   // 열린 popover 바깥(붙은 요소 빼고)을 누르면 닫는다. 누름은 그대로 아래로 간다
+            if (UiPopovers.contains(boxes.get(p), x, y) || UiPopovers.contains(UiPopovers.anchor(this, p), x, y)) continue;
+            closePopover(p);
+        }
         LayoutBox hit = hitTest(x, y);
+        if (button == 2 && openContextMenu(hit, x, y)) return true;
         LayoutBox modal = modalDialog();
         if (modal != null && (hit == null || !isInside(hit, modal))) return true;   // 대화상자 밖은 막는다
         pressNode = hit == null ? null : hit.node;
@@ -1883,6 +1896,13 @@ public final class UiDocument {
             applyDirty();
             return true;
         }
+        if (key == UiKey.ESCAPE) {                                 // Esc: 맨 위의 열린 popover 부터 닫는다
+            List<UiNode> open = UiPopovers.open(root);
+            if (!open.isEmpty()) {
+                closePopover(open.get(open.size() - 1));
+                return true;
+            }
+        }
         if (key == UiKey.TAB) return moveFocus(shift ? -1 : 1);
         if (key == UiKey.ESCAPE && focusNode != null) {
             focus(null);
@@ -2010,6 +2030,119 @@ public final class UiDocument {
         if (t == null) return null;
         t = t.trim().toLowerCase(java.util.Locale.ROOT);
         return t.equals("submit") || t.equals("reset") ? t : null;
+    }
+
+    // ---- popover / 오른쪽 클릭 메뉴 ----
+
+    /** 오른쪽 클릭으로 연 popover 의 마우스 자리. */
+    private final Map<UiNode, int[]> popoverPoints = new java.util.WeakHashMap<>();
+
+    /** popover 를 연다. {@code x,y} 가 있으면 그 자리에(오른쪽 클릭 메뉴), 없으면 {@code for} 요소 옆에. */
+    public void openPopover(UiElement popover, Integer x, Integer y) {
+        lock.lock();
+        try {
+            if (x != null && y != null) popoverPoints.put(popover.node(), new int[] {x, y});
+            else popoverPoints.remove(popover.node());
+            popover.setAttr("open", "true");
+            fire("toggle", popover.node(), new LinkedHashMap<>(Map.of("newState", "open")), false, null);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public void closePopover(UiElement popover) { closePopover(popover.node()); }
+
+    private void closePopover(UiNode p) {
+        if (!UiPopovers.isOpen(p)) return;
+        popoverPoints.remove(p);
+        element(p).setAttr("open", "false");
+        fire("toggle", p, new LinkedHashMap<>(Map.of("newState", "closed")), false, null);
+    }
+
+    /** 누른 요소(또는 조상)의 {@code context-menu="#id"} 가 가리키는 popover 를 마우스 자리에 연다. */
+    private boolean openContextMenu(LayoutBox hit, int x, int y) {
+        for (LayoutBox b = hit; b != null; b = b.parent) {
+            String sel = b.node.attr("context-menu");
+            if (sel == null || sel.isBlank()) continue;
+            UiElement menu;
+            try {
+                menu = query(sel.trim());
+            } catch (RuntimeException e) {
+                menu = null;
+            }
+            if (menu == null || !UiPopovers.isPopover(menu.node())) return false;
+            openPopover(menu, x, y);
+            return true;
+        }
+        return false;
+    }
+
+    // ---- 토스트 ----
+
+    /** 잠깐 떴다 사라지는 알림 하나. */
+    private record Toast(String text, String type, long start, long until) {}
+
+    private final List<Toast> toasts = new ArrayList<>();
+    private static final int MAX_TOASTS = 5;
+
+    /**
+     * 화면 오른쪽 위에 잠깐 알림을 띄운다(레이아웃과 상관없이 맨 위에 그린다, 누를 수 없다).
+     * @param type {@code info}(기본) {@code success} {@code warn} {@code error}
+     * @param durationMs 보이는 시간(0 이하면 3초, 최대 30초)
+     */
+    public void toast(String text, String type, int durationMs) {
+        lock.lock();
+        try {
+            long now = clock.nowMillis();
+            int d = durationMs <= 0 ? 3000 : Math.min(durationMs, 30_000);
+            toasts.add(new Toast(text == null ? "" : text, type == null ? "info" : type, now, now + d));
+            while (toasts.size() > MAX_TOASTS) toasts.remove(0);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 지금 떠 있는 알림 글자(테스트·스크립트용). */
+    public List<String> toasts() {
+        lock.lock();
+        try {
+            long now = clock.nowMillis();
+            List<String> out = new ArrayList<>();
+            for (Toast t : toasts) if (t.until() > now) out.add(t.text());
+            return out;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void paintToasts(UiGfx g) {
+        if (toasts.isEmpty()) return;
+        toasts.removeIf(t -> t.until() <= frameNow);
+        int y = 4, lh = textMetrics.lineHeight();
+        for (int i = toasts.size() - 1; i >= 0; i--) {                       // 새 것이 위에
+            Toast t = toasts.get(i);
+            int tw = Math.min(textMetrics.width(t.text()), Math.max(40, viewW / 2));
+            int w = tw + 12, h = lh + 8, x = viewW - w - 4;
+            long left = t.until() - frameNow;
+            int alpha = left < 300 ? (int) (255 * left / 300) : 255;           // 마지막 0.3초 동안 사라진다
+            int accent = switch (t.type()) {
+                case "success" -> 0x55FF55;
+                case "warn", "warning" -> 0xFFAA00;
+                case "error" -> 0xFF5555;
+                default -> 0x8AB4FF;
+            };
+            g.fillRect(x, y, w, h, (Math.max(0, alpha * 0xE8 / 255) << 24) | 0x161820);
+            g.fillRect(x, y, 2, h, (alpha << 24) | accent);
+            String shown = textMetrics.width(t.text()) > tw ? fitText(t.text(), tw) : t.text();
+            g.drawText(shown, x + 7, y + 4, (alpha << 24) | 0xFFFFFF, false);
+            y += h + 3;
+        }
+    }
+
+    private String fitText(String s, int maxW) {
+        int end = s.length();
+        while (end > 0 && textMetrics.width(s.substring(0, end) + "...") > maxW) end--;
+        return s.substring(0, end) + "...";
     }
 
     // ---- 폼 ----
