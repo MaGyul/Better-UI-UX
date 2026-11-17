@@ -73,7 +73,7 @@ public final class Selector {
     }
     private static final Set<String> STATIC = Set.of("first-child", "last-child", "only-child", "root", "empty",
             "disabled", "enabled", "checked", "first-of-type", "last-of-type", "only-of-type",
-            "placeholder-shown", "read-only", "read-write", "required", "optional");
+            "placeholder-shown", "read-only", "read-write", "required", "optional", "invalid", "valid");
     private static final Set<String> NTH = Set.of("nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type");
     private static final Set<String> LISTS = Set.of("not", "is", "where", "matches", "has");
 
@@ -523,6 +523,8 @@ public final class Selector {
             case "read-write": return readWrite(n);
             case "read-only": return !readWrite(n);
             case "required": return "true".equalsIgnoreCase(n.attr("required"));
+            case "invalid": return "true".equals(n.attr("aria-invalid"));                    // 폼 검사에서 틀린 입력(<form> 이 단다)
+            case "valid": return isInput(n) && !"true".equals(n.attr("aria-invalid"));
             case "optional": return isInput(n) && !"true".equalsIgnoreCase(n.attr("required"));
             case "nth-of-type": return nth(n, true, false, p.a(), p.b());
             case "nth-last-of-type": return nth(n, true, true, p.a(), p.b());

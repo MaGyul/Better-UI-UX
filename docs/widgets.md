@@ -139,6 +139,24 @@
   기본 제공·모드 값(`player.*` 등)과 계산한 목록의 항목에는 쓸 수 없다(경고). 불러온 뒤 그 속성은 `bind:value="draft"` 로 보이고 실제 `value` 에 지금 값이 들어 있다.
 - 값이 바뀌면 다음 그리기에서 반영된다. `class:`/`style:` 는 데이터가 바뀔 때만 다시 계산한다.
 
+## 폼: `<form>`
+
+```xml
+<form onSubmit="script:save" gap="4">
+  <textfield name="name" required="true" placeholder="이름"/>
+  <number name="age" value="20" min="0" max="120"/>
+  <toggle name="news" text="소식 받기"/>
+  <row><button type="submit" text="저장"/><button type="reset" text="되돌리기"/></row>
+</form>
+```
+
+- `form` 은 `column` 처럼 세로로 쌓인다. 안의 입력 중 `name` 이 있는 것(`textfield number select slider checkbox toggle radio`)의 값을 모은다:
+  글자는 글자, `number`/`slider` 는 수, `checkbox`/`toggle` 은 참/거짓(`value` 가 있으면 켜졌을 때 그 글자), `radio` 는 같은 `name` 중 켜진 것의 `value`.
+- **보내기**: `<button type="submit">`, 또는 폼 안 칸에서 Enter(칸 자체에 `onSubmit` 이 없을 때). `required="true"` 인 칸이 비면 보내지 않고
+  그 칸에 `aria-invalid="true"`(선택자 `:invalid`)를 달고 포커스를 준다. 고치면 바로 풀린다. 다 맞으면 스크립트에 `submit`(`event.detail` = 값, `preventDefault()` 로 막을 수 있다),
+  그 뒤 폼의 `onSubmit` 액션. Java 는 `doc.formValues(form)`, `doc.submitForm(form)`.
+- **되돌리기**: `<button type="reset">` 은 입력을 처음 값(화면을 열었을 때)으로 되돌린다. 양방향(`{=경로}`) 칸이면 데이터도 되돌아간다.
+
 ## 단축키: `<shortcut>`
 
 ```xml

@@ -325,7 +325,11 @@ public final class UiDocument {
 
     private boolean placeDirty;
 
+    /** 폼 입력의 처음 값 {value, checked}(위젯을 처음 만들 때 기록한다): {@code <button type="reset">} 이 되돌린다. */
+    private final Map<UiNode, String[]> formInitial = new java.util.WeakHashMap<>();
+
     private UiWidget widgetFor(UiNode node) {
+        if (UiForms.INPUTS.contains(node.tag())) formInitial.putIfAbsent(node, new String[] {node.attr("value"), node.attr("checked")});
         if (BuiltinWidgets.has(node.tag())) {
             if (node.userData() instanceof UiWidget w) return w;
             UiWidget w = BuiltinWidgets.create(element(node), this, textMetrics);
@@ -1570,7 +1574,7 @@ public final class UiDocument {
     private UiNode buttonNode(LayoutBox from) {
         for (LayoutBox b = from; b != null; b = b.parent) {
             // button, 그리고 onClick 이 붙은 다른 요소(웹처럼): 자식 위에서 눌러도 가장 가까운 조상이 받는다
-            if ((b.tag().equals("button") || b.style.get("onclick") != null) && b.enabled()) return b.node;
+            if ((b.tag().equals("button") || b.style.get("onclick") != null || formButton(b.node) != null) && b.enabled()) return b.node;
         }
         return null;
     }
@@ -1991,12 +1995,74 @@ public final class UiDocument {
     private void fireAction(UiNode buttonNode) {
         LayoutBox box = boxes.get(buttonNode);
         String action = box == null ? null : box.style.get("onclick");
-        if (action == null || action.isBlank()) return;
-        fireAction(element(buttonNode), action.trim());
+        if (action != null && !action.isBlank()) fireAction(element(buttonNode), action.trim());
+        String type = formButton(buttonNode);                       // <button type="submit|reset"> 은 onClick 다음에 폼을 보내거나 되돌린다
+        UiNode form = type == null ? null : UiForms.closestForm(buttonNode);
+        if (form != null) {
+            if (type.equals("submit")) submitForm(element(form));
+            else resetForm(element(form));
+        }
+    }
+
+    /** 폼 단추의 종류({@code submit}/{@code reset}), 아니면 null. */
+    private static String formButton(UiNode n) {
+        String t = n.attr("type");
+        if (t == null) return null;
+        t = t.trim().toLowerCase(java.util.Locale.ROOT);
+        return t.equals("submit") || t.equals("reset") ? t : null;
+    }
+
+    // ---- 폼 ----
+
+    /** 폼 안 입력의 이름 → 값({@link UiForms#values}). */
+    public Map<String, Object> formValues(UiElement form) {
+        lock.lock();
+        try {
+            return UiForms.values(this, form.node());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * 폼을 보낸다: {@code required} 를 검사해 틀린 입력에 {@code aria-invalid}(선택자 {@code :invalid})를 달고 첫 것에 포커스를 준다.
+     * 다 맞으면 스크립트에 {@code submit}(취소 가능, {@code detail} = 값)이 가고 폼의 {@code onSubmit} 액션이 기본 동작이다.
+     * @return 검사를 통과했으면 true
+     */
+    public boolean submitForm(UiElement form) {
+        lock.lock();
+        try {
+            List<UiNode> bad = UiForms.validate(this, form.node());
+            if (!bad.isEmpty()) {
+                focus(element(bad.get(0)));
+                return false;
+            }
+            String action = form.attr("onSubmit");
+            if (action == null) action = form.attr("onsubmit");
+            String a = action == null || action.isBlank() ? null : action.trim();
+            Map<String, Object> f = new LinkedHashMap<>();
+            f.put("detail", UiForms.values(this, form.node()));
+            fire("submit", form.node(), f, true, a == null ? null : () -> fireAction(form, a));
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 폼 안 입력을 처음 값으로 되돌린다(틀림 표시도 지운다). */
+    public void resetForm(UiElement form) {
+        lock.lock();
+        try {
+            UiForms.reset(this, form.node(), formInitial);
+            fire("reset", form.node(), new LinkedHashMap<>(), false, null);
+        } finally {
+            lock.unlock();
+        }
     }
 
     /** 요소의 값이 사용자 조작으로 바뀌었다: CHANGE 이벤트 + {@code onChange} 액션. */
     void fireChange(UiElement el) {
+        UiForms.revalidate(this, el.node());                      // 틀렸던 칸을 고치면 바로 :invalid 를 푼다
         dispatch(UiEvent.Type.CHANGE, el.node(), 0, 0, 0);
         if (scriptEvents != null) {
             fire("input", el.node(), new LinkedHashMap<>(), false, null);
@@ -2011,6 +2077,11 @@ public final class UiDocument {
     void fireSubmit(UiElement el) {
         String action = el.attr("onSubmit");
         if (action == null) action = el.attr("onsubmit");
+        UiNode form = action == null ? UiForms.closestForm(el.node()) : null;
+        if (form != null) {                                        // 폼 안의 칸에서 Enter(칸 자체의 onSubmit 이 없을 때): 폼을 보낸다
+            submitForm(element(form));
+            return;
+        }
         String a = action == null || action.isBlank() ? null : action.trim();
         fire("submit", el.node(), new LinkedHashMap<>(), true, a == null ? null : () -> fireAction(el, a));
     }

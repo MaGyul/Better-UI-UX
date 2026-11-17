@@ -27,7 +27,7 @@
     init.bubbles = fields.bubbles !== false;
     init.cancelable = !!fields.cancelable;
     init.composed = true;
-    const Cls = classFor(type);
+    const Cls = type === 'submit' && fields.detail !== undefined ? C.CustomEvent : classFor(type);   // <form> 의 submit: detail = 입력 값(클릭의 detail 은 횟수라 빼고)
     const ev = new Cls(type, init);
     R.trust(ev, id);
     return R.dispatch(ev, path);

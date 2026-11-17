@@ -15,7 +15,7 @@
 | 종류 | 태그 |
 |---|---|
 | 루트 | `screen` `hud` |
-| 배치 | `panel` `row` `column` `stack` `grid` `scroll` `tabs`/`tab` `dialog` `spacer` `separator` |
+| 배치 | `panel` `row` `column` `stack` `grid` `scroll` `tabs`/`tab` `dialog` `form` `spacer` `separator` |
 | 표시 | `label` `button` `image` `icon` `item` `progress` `rich-text` `video` `audio` `mc-viewer` |
 | 입력 | `checkbox` `radio` `toggle` `slider` `number` `textfield` `select` |
 | 컨테이너 화면 | `item-slot` `item-grid` `player-model` `mod-widgets` |
@@ -27,7 +27,7 @@
 
 ## 속성
 
-- **공통**: `id` `class` `style`(인라인 CSS) `tooltip` `enabled` `visible` `onClick`.
+- **공통**: `id` `class` `style`(인라인 CSS) `tooltip` `enabled` `visible` `onClick`, 폼용 `name` `type`(`submit`/`reset`).
 - **CSS 속성 이름은 모두 XML 속성으로도 쓸 수 있다**: `<row gap="4" background="#000">`. 우선순위는 태그 기본값 < XML 속성 < 시트 규칙 < `style=""`.
 - **이벤트**: `onClick` `onChange` `onSubmit` = 등록된 액션 id, `script:함수`, `server:액션`.
 - **검사하지 않는 속성**: `data-*`(스크립트의 `dataset`), `aria-*`, `vanilla*`(바닐라 화면 연결).
