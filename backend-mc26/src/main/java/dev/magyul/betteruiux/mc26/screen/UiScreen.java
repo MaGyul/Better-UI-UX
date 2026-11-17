@@ -171,6 +171,11 @@ public final class UiScreen extends Screen implements UiHostScreen {
         if (options.serverUi()) d.setServerDispatcher((el, action) -> ClientSync.sendUiAction(id, el, action));
         if (scriptHost != null) scriptHost.close();                       // 문서가 바뀌면(핫리로드 등) 스크립트도 새로 시작한다
         scriptHost = ScriptBridge.attach(d, loc, options);
+        // 내레이터(화면 낭독): 포커스·호버한 요소의 aria-label/글자를 읽는다(게임 설정에서 내레이터가 켜져 있을 때만)
+        d.setNarrator(text -> {
+            var narrator = net.minecraft.client.Minecraft.getInstance().getNarrator();
+            if (narrator.isActive()) narrator.saySystemNow(text);
+        });
         // 글자 입력 칸(textfield): 채팅창과 같은 시스템 클립보드, SDL 글자 입력(IME 포함) 켜기/끄기
         d.setClipboardHandler(() -> net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard(),
                 s -> net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(s));
