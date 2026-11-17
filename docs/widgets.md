@@ -34,7 +34,7 @@
 
 | 태그 | 속성 | 설명 |
 |---|---|---|
-| `scroll` | (column 처럼 `gap` `justify` `align`) | 세로 스크롤 컨테이너. 휠, 막대 드래그. 내용이 넘쳐도 커지지 않는다 |
+| `scroll` | (column 처럼 `gap` `justify` `align`), `direction` | 세로 스크롤 컨테이너. 휠, 막대 드래그. 내용이 넘쳐도 커지지 않는다. `direction="horizontal"` 이면 자식을 가로로 놓고 가로로 스크롤한다(막대는 아래, 휠도 가로, 높이는 가장 높은 자식 + 막대) |
 | `grid` | `columns` `gap` | 칸 배열. 열 너비/행 높이는 그 칸의 가장 큰 자식에 맞춘다 |
 | `tabs` + `tab` | `tab` 의 `title` | 머리글을 눌러 탭 전환. `tab` 은 기본으로 영역을 가득 채운다 |
 | `separator` | | 구분선. column 안에서는 가로선, row 안에서는 세로선 |

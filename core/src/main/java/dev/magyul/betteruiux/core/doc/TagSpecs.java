@@ -68,7 +68,8 @@ public final class TagSpecs {
         // 루트와 컨테이너
         builtin(TagSpec.of("screen", Kind.CONTAINER, AttrSpec.of("pause", Type.BOOL), AttrSpec.of("use", Type.STRING), AttrSpec.of("title", Type.STRING)));
         builtin(TagSpec.of("hud", Kind.CONTAINER, AttrSpec.of("hide", Type.STRING), AttrSpec.of("use", Type.STRING)));
-        for (String t : List.of("panel", "row", "column", "stack", "scroll", "tabs")) builtin(TagSpec.of(t, Kind.CONTAINER));
+        for (String t : List.of("panel", "row", "column", "stack", "tabs")) builtin(TagSpec.of(t, Kind.CONTAINER));
+        builtin(TagSpec.of("scroll", Kind.CONTAINER, AttrSpec.oneOf("direction", "vertical", "horizontal")));
         builtin(TagSpec.of("grid", Kind.CONTAINER, AttrSpec.of("columns", Type.INT)));
         builtin(TagSpec.of("tab", Kind.CONTAINER, AttrSpec.of("title", Type.STRING)));
         builtin(TagSpec.of("dialog", Kind.CONTAINER, AttrSpec.of("modal", Type.BOOL)));

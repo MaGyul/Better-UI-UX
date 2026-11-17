@@ -503,7 +503,7 @@ public final class BuiltinWidgets {
         }
     }
 
-    // ---- scroll (세로 스크롤 컨테이너) ----
+    // ---- scroll (스크롤 컨테이너: 세로, direction="horizontal" 이면 가로) ----
 
     public static final class Scroll extends Base {
         private static final int STEP = 12;
@@ -548,6 +548,13 @@ public final class BuiltinWidgets {
 
         @Override public boolean container() { return true; }
 
+        /** {@code direction="horizontal"}: 자식을 가로로 놓고 가로로 스크롤한다(막대는 아래, 휠도 가로). */
+        public boolean horizontal() {
+            String d = el.attr("direction");
+            return d != null && (d.trim().equalsIgnoreCase("horizontal") || d.trim().equalsIgnoreCase("row") || d.trim().equalsIgnoreCase("x"));
+        }
+
+        /** 스크롤 위치(축 방향: 세로면 y, 가로면 x). */
         public int scrollY() { return scrollY; }
 
         /** 스크롤 위치를 정한다(다음 레이아웃에서 범위 안으로 보정된다). */
@@ -586,14 +593,21 @@ public final class BuiltinWidgets {
         @Override
         public void paintOver(UiGfx g, int x, int y, int w, int h, Frame f) {
             if (!scrollable()) return;
-            int th = thumbH(), range = Math.max(1, h - th), maxScroll = Math.max(1, contentH - viewH);
-            int ty = y + range * scrollY / maxScroll;
             int bw = barW();
             if (bw <= 0) return;
             int[] colors = barColors();
             int inset = bw >= 3 ? 1 : 0;
-            g.fillRect(x + w - bw, y, bw, h, colors[1]);
-            g.fillRect(x + w - bw + inset, ty, bw - 2 * inset, th, dragBar ? 0xFFFFFFFF : colors[0]);
+            int length = horizontal() ? w : h;                               // 막대가 놓이는 변의 길이
+            int th = thumbH(), range = Math.max(1, length - th), maxScroll = Math.max(1, contentH - viewH);
+            int at = range * scrollY / maxScroll;
+            int thumb = dragBar ? 0xFFFFFFFF : colors[0];
+            if (horizontal()) {
+                g.fillRect(x, y + h - bw, w, bw, colors[1]);
+                g.fillRect(x + at, y + h - bw + inset, th, bw - 2 * inset, thumb);
+            } else {
+                g.fillRect(x + w - bw, y, bw, h, colors[1]);
+                g.fillRect(x + w - bw + inset, y + at, bw - 2 * inset, th, thumb);
+            }
         }
 
         @Override public Cursor cursor() { return null; }
@@ -609,23 +623,28 @@ public final class BuiltinWidgets {
         @Override
         public boolean mousePressed(UiElement e, int x, int y, int button) {
             LayoutBox b = box();
-            if (button != 0 || b == null || !scrollable() || barW() <= 0 || x < b.x + b.w - barW() - 1) return false;
-            int th = thumbH(), range = Math.max(1, b.h - th), maxScroll = Math.max(1, contentH - viewH);
-            int ty = b.y + range * scrollY / maxScroll;
+            if (button != 0 || b == null || !scrollable() || barW() <= 0) return false;
+            boolean hz = horizontal();
+            if (hz ? y < b.y + b.h - barW() - 1 : x < b.x + b.w - barW() - 1) return false;
+            int length = hz ? b.w : b.h, start = hz ? b.x : b.y, p = hz ? x : y;
+            int th = thumbH(), range = Math.max(1, length - th), maxScroll = Math.max(1, contentH - viewH);
+            int tStart = start + range * scrollY / maxScroll;
             dragBar = true;
-            dragGrab = y >= ty && y < ty + th ? y - ty : th / 2;
-            drag(y);
+            dragGrab = p >= tStart && p < tStart + th ? p - tStart : th / 2;
+            drag(p);
             return true;
         }
 
-        private void drag(int y) {
+        private void drag(int p) {
             LayoutBox b = box();
             if (b == null) return;
-            int th = thumbH(), range = Math.max(1, b.h - th), maxScroll = Math.max(1, contentH - viewH);
-            setScroll(Math.round((float) (y - dragGrab - b.y) * maxScroll / range));
+            boolean hz = horizontal();
+            int length = hz ? b.w : b.h, start = hz ? b.x : b.y;
+            int th = thumbH(), range = Math.max(1, length - th), maxScroll = Math.max(1, contentH - viewH);
+            setScroll(Math.round((float) (p - dragGrab - start) * maxScroll / range));
         }
 
-        @Override public void mouseDragged(UiElement e, int x, int y) { if (dragBar) drag(y); }
+        @Override public void mouseDragged(UiElement e, int x, int y) { if (dragBar) drag(horizontal() ? x : y); }
 
         @Override public void mouseReleased(UiElement e, int x, int y, int button) { dragBar = false; }
     }
