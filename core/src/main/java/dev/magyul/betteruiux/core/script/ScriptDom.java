@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
  */
 public final class ScriptDom {
     public static final int MAX_STRING = 16_384, MAX_XML = 262_144, MAX_HANDLES = 65_536, MAX_SUBTREE = 5_000, MAX_MUTATIONS = 20_000;
-    static final Set<String> BAD_TAGS = Set.of("script", "include", "use", "template", "link");
+    static final Set<String> BAD_TAGS = Set.of("script", "include", "use", "template", "link", "for", "for-empty", "if", "else-if", "else");   // 지시자는 불러올 때만 연결된다
     static final Set<String> EVENT_ATTRS = Set.of("onclick", "onchange", "onsubmit");
     private static final Pattern ATTR_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_.:-]{0,63}");
     private static final Pattern TAG_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{0,63}");

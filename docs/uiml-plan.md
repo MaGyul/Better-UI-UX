@@ -1,6 +1,6 @@
 # UIML 언어 확장 계획 (검증 · 바인딩 · 반복/조건 · 컴포넌트 · 스키마)
 
-> 상태: 1~2단계 완료(2026-11-17). D1~D5 는 추천안으로 확정. 다음은 3단계.
+> 상태: 1~3단계 완료(2026-11-17). D1~D5 는 추천안으로 확정. 다음은 4단계.
 
 ## Context
 
@@ -39,7 +39,7 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 |---|---|---|---|
 | 1 | 태그 메타데이터(`TagSpec`) + 모르는 태그/속성 경고 + 값 검사 | M | **완료** (2026-11-17) |
 | 2 | 바인딩 원시 값 + 경로 접근 + 스크립트 데이터 API(`document.data`) | M | **완료** (2026-11-17) |
-| 3 | `<if>`/`<else-if>`/`<else>`, `<for>` (런타임 구조 지시자) | L | 대기 |
+| 3 | `<if>`/`<else-if>`/`<else>`, `<for>` (런타임 구조 지시자) | L | **완료** (2026-11-17) |
 | 4 | 바인딩 식 + 필터(`|`) + 클래스/스타일 바인딩 + 양방향 | M | 대기 |
 | 5 | 이름 있는 slot + 사용자 정의 태그(`<import>`) | M | 대기 |
 | 6 | XSD 스키마 생성 + IDE 연결 안내 | S | 대기 |
@@ -67,6 +67,20 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 - JS: `30-dom.js` 의 `document.data` Proxy(+`set/get/has/delete/keys`). 대입할 때마다 바로 보낸다(프레임 묶음은 하지 않았다, 문서 잠금 아래 한 번 쓰기라 싸다).
   읽으면 얼린 복사본이 나오고, 제자리 수정은 `TypeError` 다. 브리지 `dataSet/dataRemove` → `ScriptDom.dataSet`(JSON 256KB, `Json.parse` 깊이 24).
 - 검증: `BindingDataTest` 7개(core), `DocumentDataTest` 5개(script-graal).
+
+3단계 구현 메모(계획에서 바뀐 점):
+- 코드: `core/.../doc/{UiDirectives,BindExpr}.java`. **식 평가기(`BindExpr`)를 4단계에서 당겨 왔다**(`test` 에 필요). 4단계는 글자 안 식·필터·class 바인딩만 남는다.
+- **범위 변수 대신 블록 별칭**: 펼칠 때 `{q.name}` 을 한 번 `{__uiux3.name}` 으로 바꿔 쓰고, 문서의 별칭표가 `__uiux3 → quests.4` 를 푼다
+  (`UiDocument.aliases`, `resolve` 의 맨 앞). 그래서 `interpolate(String)` 의 시그니처나 화가·레이아웃 엔진을 고치지 않았다.
+  순서가 바뀌면 별칭만 고친다. 경로가 아닌 식의 목록(`each="flag ? xs : ys"`)은 항목 값을 별칭에 그대로 넣고, 값이 바뀔 때마다 갱신한다.
+- 표시(marker)는 트리에 남긴다(`LayoutEngine.isMeta`, `Selector.isMeta` 에 지시자 태그 추가). 계획의 "display: contents" 는 쓰지 않았다.
+- 다시 펼치는 시점: `refreshBindings` 끝에서 `directives.update(dataVersion)`. `dataVersion` 은 Java 바인딩 글자·스크립트 데이터가 바뀔 때 는다.
+  구조 변경은 `insertNode/removeNode` 로 하므로 `markDirty` 와 MutationObserver 알림이 그대로 된다.
+- `test/each/key` 의 `<`, `&&` 는 `UiParser.escapeExpressionAttrs` 가 엔티티로 바꿔 읽는다(`<style>` 의 `&` 와 같은 방식).
+- 지시자는 문서를 만들 때만 연결된다 → 스크립트가 `<for>` 등을 만들면 `SecurityError`(`ScriptDom.BAD_TAGS`).
+- 경고(고아 `else`, 식 오류, 목록 아님, 상한, 겹친 key)는 `directiveWarning`(XML, 위치 포함). 문서를 만드는 동안 난 것은 첫 갱신 때 보낸다(파일 이름을 그때 안다).
+- 에디터: 펼친 복사본은 틀의 `sourceIndex` 를 물려받는다. 선택·편집 연동은 7단계.
+- 검증: `BindExprTest` 5개, `UiDirectivesTest` 12개(core), `DocumentDataTest` 에 스크립트 연동 1개.
 
 새 위젯(`icon`, `textarea`, `number`, `toggle`, `keybind`, 가상 스크롤 `list`, 가로 `scroll`, `popover`/`toast`, `form`)은 이 계획 밖이다.
 1단계의 `TagSpec` 이 생긴 뒤 위젯 하나마다 따로 진행한다(맨 아래 "이후" 참고).

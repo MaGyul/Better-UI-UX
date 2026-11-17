@@ -43,6 +43,41 @@
 - `tooltip="설명"` — 마우스를 잠시 올리면 툴팁이 뜬다(`\n` 으로 줄바꿈).
 - `enabled="false"`, `visible="false"`.
 
+## 반복과 조건: `<for>` / `<if>`
+
+바인딩 값(`document.data`, 데이터 소스)에 따라 요소를 반복하거나 고른다. 값이 바뀌면 다음 그리기에서 다시 펼친다.
+
+```xml
+<column>
+  <for each="{quests}" as="q" index="i" key="{q.id}">
+    <row class="quest"><label text="{i}. {q.name}"/><progress value="{q.progress}" max="100"/></row>
+  </for>
+  <for-empty><label text="퀘스트 없음"/></for-empty>
+
+  <if test="player.health < 6"><label class="warn" text="위험!"/></if>
+  <else-if test="player.health < 12"><label text="조심"/></else-if>
+  <else><label text="괜찮음"/></else>
+</column>
+```
+
+| 태그 | 속성 | 설명 |
+|---|---|---|
+| `for` | `each`(목록 식) `as`(기본 `item`) `index` `key` | 목록의 항목마다 내용을 한 번씩 놓는다. 목록이 아니면 비어 있다(경고) |
+| `for-empty` | | 바로 앞 `for` 의 목록이 비었을 때만 내용을 놓는다 |
+| `if` / `else-if` | `test`(식) | 처음으로 참인 가지 하나만 놓는다 |
+| `else` | | 앞 가지가 모두 거짓일 때 |
+
+- **식**: 경로(`player.health`, `q.items.0.name`, `{q.name}` 처럼 중괄호도 됨), 수, 문자열 `'..'`, `true false null`, `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, 괄호.
+  `test`/`each`/`key` 안에서는 `<` 와 `&&` 를 그대로 써도 된다(XML 엔티티로 바꿔 읽는다). 이름에 `-` 가 든 값은 식에서 쓸 수 없다(빼기로 읽힌다).
+  빈 목록·빈 객체·`0`·`""`·`null` 은 거짓이다.
+- **자리**: `<for>`/`<if>` 는 빈 표시로 남고, 펼친 요소는 그 바로 뒤의 형제가 된다. 레이아웃과 선택자(`:first-child`, `row > label`)에서 표시는 없는 것으로 본다.
+- **다시 펼치기**: 항목 안의 값만 바뀌면 글자만 바뀐다. 개수나 `key` 가 바뀔 때만 노드를 더하고 지운다.
+  `key` 가 같은 항목은 같은 노드를 그대로 쓴다(순서가 바뀌어도 포커스·입력 중인 글자·스크립트가 쥔 참조가 남는다). `key` 가 없으면 자리 번호로 맞춘다.
+- 안쪽 `<for>` 는 바깥 변수를 쓸 수 있다(`<for each="g.items" as="x">`). 같은 변수 이름을 쓰면 안쪽 것이 이긴다.
+- 상한: `<for>` 하나에 항목 1,000개, 문서 전체에서 펼친 노드 10,000개. 넘으면 자르고 경고한다.
+- 스크립트: 펼친 요소는 일반 DOM 요소다(`querySelectorAll('.quest')`). `document.data` 를 바꾸면 **다음 그리기에서** 펼쳐진다.
+  펼친 요소의 속성에는 반복 변수가 내부 이름(`{__uiux3.name}`)으로 바뀌어 있다. 스크립트로 `<for>`/`<if>` 를 만들 수는 없다(`SecurityError`).
+
 ## 작성 검사
 
 문서를 불러올 때 모르는 태그·속성과 명백히 잘못된 값을 경고로 알려 준다. 동작은 바뀌지 않는다(그 속성은 지금처럼 무시된다).
@@ -68,4 +103,4 @@ doc.setVariable("accent", "#55FF55FF");         // CSS 변수(var(--accent)) 바
 
 ## 아직 없는 것
 
-`list`(데이터 바인딩 반복), `icon`, 슬롯 UI(`slot`). (블록/엔티티 3D 표시는 `mc-viewer` 로 할 수 있다.)
+`icon`, 가상 스크롤 목록(보이는 줄만 만드는 `list`). 반복은 `<for>`(위). (블록/엔티티 3D 표시는 `mc-viewer` 로 할 수 있다.)

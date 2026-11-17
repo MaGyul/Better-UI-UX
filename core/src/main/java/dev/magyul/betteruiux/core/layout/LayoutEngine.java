@@ -109,7 +109,8 @@ public final class LayoutEngine {
 
     /** 레이아웃 대상이 아닌 메타 요소(스타일 정의 등). */
     private static boolean isMeta(String tag) {
-        return tag.equals("style") || tag.equals("link") || tag.equals("template") || tag.equals("script");
+        return tag.equals("style") || tag.equals("link") || tag.equals("template") || tag.equals("script")
+                || tag.equals("for") || tag.equals("for-empty") || tag.equals("if") || tag.equals("else-if") || tag.equals("else");   // 지시자 표시(내용은 형제로 펼쳐진다)
     }
 
     private LayoutBox buildStructure(UiNode node, LayoutBox parent) {

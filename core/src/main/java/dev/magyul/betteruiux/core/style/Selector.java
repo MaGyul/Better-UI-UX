@@ -437,7 +437,10 @@ public final class Selector {
 
     /** 레이아웃 대상이 아닌 메타 요소(형제 순서 계산에서 제외). */
     private static boolean isMeta(UiNode n) {
-        return n.tag().equals("style") || n.tag().equals("link") || n.tag().equals("template");
+        return switch (n.tag()) {
+            case "style", "link", "template", "for", "for-empty", "if", "else-if", "else" -> true;   // 지시자 표시는 형제 순서에 넣지 않는다
+            default -> false;
+        };
     }
 
     /** 메타 요소를 뺀 형제 목록(자기 자신 포함). 부모가 없으면 자기 하나. */

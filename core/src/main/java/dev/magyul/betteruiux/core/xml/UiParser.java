@@ -41,8 +41,30 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
         return (at >= 0 ? m.substring(at + "Message:".length()) : m).trim();
     }
 
+    private static final java.util.regex.Pattern EXPR_ATTR = java.util.regex.Pattern.compile("(\\s(?:test|each|key)\\s*=\\s*)(\"[^\"]*\"|'[^']*')");
+
+    /**
+     * 지시자의 식 속성({@code <if test="hp < 6 && on">}, {@code each}, {@code key})에 XML 이 허용하지 않는 {@code <} 와 단독 {@code &} 를 그대로 쓸 수 있게
+     * {@code &lt;} / {@code &amp;} 로 바꿔 준다(이미 엔티티로 쓴 것은 그대로).
+     */
+    static String escapeExpressionAttrs(String xml) {
+        if (xml.indexOf("test") < 0 && xml.indexOf("each") < 0 && xml.indexOf("key") < 0) return xml;
+        java.util.regex.Matcher m = EXPR_ATTR.matcher(xml);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String v = m.group(2);
+            String body = v.substring(1, v.length() - 1);
+            if (body.indexOf('<') >= 0 || body.indexOf('&') >= 0) {
+                body = LONE_AMP.matcher(body).replaceAll("&amp;").replace("<", "&lt;");
+            }
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(m.group(1) + v.charAt(0) + body + v.charAt(0)));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
     public static UiNode parse(String xml) throws UiParseException {
-        xml = escapeStyleAmpersands(xml);
+        xml = escapeExpressionAttrs(escapeStyleAmpersands(xml));
         XMLInputFactory f = XMLInputFactory.newFactory();
         f.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         f.setProperty(XMLInputFactory.IS_COALESCING, true); // CDATA(<style> 안의 CSS 등)를 일반 텍스트와 합친다

@@ -111,6 +111,14 @@ public final class TagSpecs {
         builtin(TagSpec.of("script", Kind.META, src, AttrSpec.of("type", Type.STRING)));
         builtin(TagSpec.of("slot", Kind.META, AttrSpec.of("name", Type.STRING)));
         for (String t : List.of("template", "use", "include", "fragment")) builtin(TagSpec.open(t, Kind.META));
+
+        // 런타임 지시자(UiDirectives)
+        builtin(TagSpec.of("for", Kind.META, AttrSpec.of("each", Type.STRING), AttrSpec.of("as", Type.STRING), AttrSpec.of("index", Type.STRING),
+                AttrSpec.of("key", Type.STRING)));
+        builtin(TagSpec.of("for-empty", Kind.META));
+        builtin(TagSpec.of("if", Kind.META, AttrSpec.of("test", Type.STRING)));
+        builtin(TagSpec.of("else-if", Kind.META, AttrSpec.of("test", Type.STRING)));
+        builtin(TagSpec.of("else", Kind.META));
     }
 
     /** 내장 또는 등록된 태그의 설명. 모르는 태그면 null(설명 없이 등록한 모드 위젯 포함). */

@@ -62,6 +62,18 @@ class DocumentDataTest {
     }
 
     @Test
+    void dataDrivesForLoopsOnTheNextLayout() throws Exception {
+        try (Harness f = new Harness("<screen><column id=\"c\"><for each=\"rows\" as=\"r\"><label class=\"row\" text=\"{r.name}\"/></for></column></screen>")) {
+            f.start();
+            f.load("function t() { document.data.rows = [{name: 'a'}, {name: 'b'}]; }");
+            f.call("t");
+            f.doc.layout(400, 300);                                   // 렌더 스레드의 다음 레이아웃에서 펼친다
+            assertEquals("2|SecurityError", f.eval("(function () { var n = document.querySelectorAll('#c > .row').length, e = '';"
+                    + " try { document.createElement('for'); } catch (x) { e = x.name; } return n + '|' + e; })()"));
+        }
+    }
+
+    @Test
     void javaBindingsWin() throws Exception {
         h.doc.bind("player.health", () -> 18);
         assertEquals("false|true", h.eval("(function () { var ok = document.data.set('player.health', 999);"
