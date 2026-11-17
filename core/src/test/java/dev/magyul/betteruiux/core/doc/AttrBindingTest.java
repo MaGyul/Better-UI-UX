@@ -50,7 +50,7 @@ class AttrBindingTest {
 
     @Test
     void classBindingTogglesOnlyItsOwnClass() throws Exception {
-        UiDocument d = doc("<label id='a' class='row' class:low='hp &lt; 6' class:crit='{hp} &lt;= 2' text='x'/>");
+        UiDocument d = doc("<label id='a' class='row' class:low='hp &lt; 6' class.crit='{hp} &lt;= 2' text='x'/>");   // 두 표기 모두
         AtomicReference<Object> hp = new AtomicReference<>(10);
         d.bind("hp", hp::get);
         d.layout(300, 200);

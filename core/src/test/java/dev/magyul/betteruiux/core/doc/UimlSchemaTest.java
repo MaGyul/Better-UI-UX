@@ -1,0 +1,76 @@
+package dev.magyul.betteruiux.core.doc;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+import javax.xml.XMLConstants;
+import javax.xml.transform.stream.StreamSource;
+import javax.xml.validation.Schema;
+import javax.xml.validation.SchemaFactory;
+import javax.xml.validation.Validator;
+import org.junit.jupiter.api.Test;
+import org.xml.sax.SAXParseException;
+
+/** docs/schema/uiml.xsd: TagSpecs 와 같은지, 올바른 스키마인지, 기본 제공 화면이 통과하는지. */
+class UimlSchemaTest {
+    private static final Path FILE = Path.of("../docs/schema/uiml.xsd");
+
+    @Test
+    void committedSchemaMatchesTagSpecs() throws Exception {
+        String generated = UimlSchema.generate();
+        if (Boolean.getBoolean("golden.update") || !Files.exists(FILE)) {
+            Files.createDirectories(FILE.getParent());
+            Files.writeString(FILE, generated, StandardCharsets.UTF_8);
+        }
+        assertEquals(Files.readString(FILE, StandardCharsets.UTF_8).replace("\r\n", "\n"), generated,
+                "TagSpecs 가 바뀌었다: ./gradlew :core:generateUimlSchema 로 다시 만들고 diff 를 커밋한다");
+    }
+
+    private static Schema schema() throws Exception {
+        SchemaFactory f = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+        return f.newSchema(new StreamSource(new StringReader(UimlSchema.generate())));
+    }
+
+    @Test
+    void bundledDocumentsValidate() throws Exception {
+        Validator v = schema().newValidator();
+        Path res = Path.of("../backend-mc26/src/main/resources");
+        List<Path> files;
+        try (Stream<Path> s = Files.walk(res)) {
+            files = s.filter(p -> p.toString().endsWith(".uiml")).sorted().toList();
+        }
+        List<String> problems = new ArrayList<>();
+        for (Path f : files) {
+            try {
+                v.validate(new StreamSource(f.toFile()));
+            } catch (SAXParseException e) {
+                problems.add(res.relativize(f) + ":" + e.getLineNumber() + ": " + e.getMessage());
+            }
+        }
+        assertTrue(files.size() > 20);
+        assertEquals(List.of(), problems);
+    }
+
+    @Test
+    void typedAttributesAreChecked() throws Exception {
+        Validator v = schema().newValidator();
+        v.validate(new StreamSource(new StringReader("<screen><checkbox checked='{=on}'/><slider value='0.5' max='{m}'/>"
+                + "<mc-viewer light='flat'/><ui-card title='x'/><label class.low='hp &lt; 6' style.width='{w}' data-x='1'/></screen>")));
+        for (String bad : List.of("<screen><checkbox checked='yes'/></screen>", "<screen><grid columns='three'/></screen>",
+                "<screen><mc-viewer light='flatt'/></screen>", "<screen><script src='a' width='3'/></screen>")) {
+            try {
+                v.validate(new StreamSource(new StringReader(bad)));
+                throw new AssertionError("통과하면 안 된다: " + bad);
+            } catch (SAXParseException expected) {
+                // 기대한 오류
+            }
+        }
+    }
+}

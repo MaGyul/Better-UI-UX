@@ -15,6 +15,10 @@ CSS3 의 게임 UI 에 의미 있는 부분집합. 구현 계획과 진행 상�
 팩 안에서는 `href`/`src`/`url()` 이 그 파일 기준의 상대 경로다: [ui-packs.md](ui-packs.md).
 
 `.uiml` 은 내용이 XML 이라 IDE 에서 XML 로 연결해 두면 문법 강조를 받을 수 있다(예: IntelliJ 의 Settings › Editor › File Types › XML 에 `*.uiml` 추가).
+**스키마**: 루트에 `xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/MaGyul/Better-UI-UX/main/docs/schema/uiml.xsd"`
+(또는 받아 둔 파일의 상대 경로)를 적으면 태그·속성 자동 완성과 값 검사(참/거짓, 수, 정해진 값)를 받는다(IntelliJ, VS Code 의 Red Hat XML 확장).
+스키마는 [schema/uiml.xsd](schema/uiml.xsd) 이고 `./gradlew :core:generateUimlSchema` 로 태그 목록에서 다시 만든다. 게임은 이 속성을 무시한다.
+IDE 는 `class:low` 를 "선언되지 않은 접두어"로 표시하므로, IDE 에서 쓸 때는 같은 뜻의 `class.low` / `style.width` 를 쓴다.
 서버 동기화 번들은 `uiml uicss uijs` 와 이미지/영상만 허용한다. 예전 `.xml`/`.js` 이름은 더 이상 읽지 않는다.
 
 ## 문법
