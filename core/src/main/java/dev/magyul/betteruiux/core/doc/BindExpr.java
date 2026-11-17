@@ -345,7 +345,7 @@ public final class BindExpr {
             char c = s.charAt(i);
             if (c == '(') {
                 i++;
-                Node n = expr(depth + 1);
+                Node n = pipe(depth + 1);                               // 괄호 안에서는 필터도 쓸 수 있다: (xs | count) > 0
                 if (!eat(")")) throw error("expected ')'");
                 return n;
             }

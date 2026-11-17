@@ -397,6 +397,7 @@ final class UiDirectives {
 
     private static void carrySource(UiNode from, UiNode to) {
         to.setSourceIndex(from.sourceIndex());
+        to.setGenerated(true);
         List<UiNode> a = from.childNodes(), b = to.childNodes();
         for (int i = 0; i < a.size() && i < b.size(); i++) carrySource(a.get(i), b.get(i));
     }

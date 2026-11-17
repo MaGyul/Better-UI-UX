@@ -89,6 +89,7 @@ final class PropertyModel {
         String tag = b.tag();
         boolean root = b.parent == null;
         rows.add(new PropRow(label("tag"), "", tag + "  #" + b.node.sourceIndex(), false));
+        if (b.node.generated()) rows.add(new PropRow(I18n.tr("better_uiux.editor.prop.generated"), "", I18n.tr("better_uiux.editor.prop.generated_hint"), false));
         rows.add(attr(b, "id"));
         rows.add(attr(b, "class"));
         if (tag.equals("label") || tag.equals("button")) rows.add(new PropRow(label("text"), "text", LayoutEngine.rawText(b), true));
@@ -168,7 +169,7 @@ final class PropertyModel {
         rows.add(style(b, "outline-width"));
         rows.add(style(b, "outline-color"));
         rows.add(style(b, "outline-offset"));
-        return rows;
+        return b.node.generated() ? sourceValues(rows, srcEl, srcSource) : rows;
     }
 
     /** 새 입력/레이아웃 태그에 맞는 속성 행. */
@@ -248,7 +249,39 @@ final class PropertyModel {
 
     static PropRow attr(LayoutBox b, String key) {
         String v = b.node.attr(key);
-        return new PropRow(label(key), key, v == null ? "" : v, true, kindOf(key), ENUMS.getOrDefault(key, List.of()));
+        Kind kind = kindOf(key);
+        List<String> options = ENUMS.getOrDefault(key, List.of());
+        if (kind == Kind.TEXT) {                                   // 표에 없는 속성은 태그 설명(TagSpecs)의 값 종류를 따른다
+            dev.magyul.betteruiux.core.doc.TagSpec spec = dev.magyul.betteruiux.core.doc.TagSpecs.get(b.tag());
+            dev.magyul.betteruiux.core.doc.TagSpec.AttrSpec a = spec == null ? null : spec.attr(key);
+            if (a != null) {
+                switch (a.type()) {
+                    case BOOL -> kind = Kind.BOOL;
+                    case NUMBER, INT -> kind = Kind.NUMBER;
+                    case ENUM -> {
+                        kind = Kind.ENUM;
+                        options = a.values();
+                    }
+                    default -> { }
+                }
+            }
+        }
+        return new PropRow(label(key), key, v == null ? "" : v, true, kind, options);
+    }
+
+    /** {@code <for>} 로 펼친 요소: 속성 값은 런타임 값(반복 변수가 내부 별칭으로 바뀐 것) 대신 틀의 원문 값을 보여 준다. */
+    static List<PropRow> sourceValues(List<PropRow> rows, Element srcEl, XmlSource srcSource) {
+        if (srcEl == null || srcSource == null) return rows;
+        List<PropRow> out = new ArrayList<>(rows.size());
+        for (PropRow r : rows) {
+            String key = r.key();
+            if (!key.isEmpty() && !key.startsWith("§") && r.editable() && srcEl.attr(key) != null) {
+                out.add(new PropRow(r.label(), key, srcSource.attrValue(srcEl, key), true, r.kind(), r.options()));
+            } else {
+                out.add(r);
+            }
+        }
+        return out;
     }
 
     static PropRow style(LayoutBox b, String key) {

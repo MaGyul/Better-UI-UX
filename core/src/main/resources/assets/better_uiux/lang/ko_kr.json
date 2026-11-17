@@ -350,6 +350,8 @@
   "better_uiux.editor.prop.align": "교차정렬",
   "better_uiux.editor.prop.align_self": "자기정렬",
   "better_uiux.editor.prop.anchor": "기준점",
+  "better_uiux.editor.prop.generated": "반복",
+  "better_uiux.editor.prop.generated_hint": "<for> 가 만든 줄: 고치면 틀(모든 줄)이 바뀝니다",
   "better_uiux.editor.prop.background": "배경",
   "better_uiux.editor.prop.bar_color": "채움색",
   "better_uiux.editor.prop.border": "테두리",

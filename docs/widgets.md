@@ -1,5 +1,7 @@
 # 내장 태그 (입력 / 레이아웃)
 
+> 문법 전체(바인딩·식·필터·지시자·컴포넌트·스키마)를 한 곳에서 보려면 [uiml-reference.md](uiml-reference.md).
+
 `/uiux open widgets` 로 모든 태그가 들어 있는 데모를 볼 수 있다(`assets/better_uiux/ui/widgets.uiml`).
 입력 위젯의 값은 XML 속성에 그대로 저장되므로 Java 에서 `doc.query("#volume").attr("value")` 로 읽고,
 `setAttr` 로 바꿀 수 있다. 사용자가 값을 바꾸면 `onChange` 액션(`UiActions` 에 등록한 id)과

@@ -378,7 +378,11 @@ public final class ScriptDom {
         lock();
         try {
             UiNode n = node(uid);
-            return name == null || n.isText() ? null : n.attr(name);
+            if (name == null || n.isText()) return null;
+            String v = n.attr(name);
+            // data-* 는 바인딩을 푼 값으로 읽는다: <for> 안의 data-id="{q.id}" 가 항목의 값이 된다(내부 별칭이 보이지 않게)
+            if (v != null && v.indexOf('{') >= 0 && name.startsWith("data-")) v = doc.resolveText(v);
+            return v;
         } finally {
             unlock();
         }

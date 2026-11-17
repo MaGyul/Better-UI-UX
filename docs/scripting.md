@@ -210,6 +210,8 @@ window.addEventListener('storage', (e) => console.log(e.key, e.oldValue, e.newVa
 
 ## 문서 데이터: `document.data`
 
+바인딩 문법 전체는 [uiml-reference.md](uiml-reference.md#값-바인딩).
+
 문서의 `{이름}` 바인딩에 스크립트가 값을 준다. DOM 을 직접 고치지 않아도 글자·진행 막대 값이 바뀐다.
 
 ```xml

@@ -1,6 +1,6 @@
 # UIML 언어 확장 계획 (검증 · 바인딩 · 반복/조건 · 컴포넌트 · 스키마)
 
-> 상태: 1~6단계 완료(2026-11-17). D1~D5 는 추천안으로 확정. 다음은 7단계.
+> 상태: **1~7단계 모두 완료**(2026-11-17). 사용자 문서는 [uiml-reference.md](uiml-reference.md). 인게임 확인은 아래 "남은 확인".
 
 ## Context
 
@@ -43,7 +43,7 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 | 4 | 바인딩 식 + 필터(`|`) + 클래스/스타일 바인딩 + 양방향 | M | **완료** (2026-11-17) |
 | 5 | 이름 있는 slot + 사용자 정의 태그(`<import>`) | M | **완료** (2026-11-17) |
 | 6 | XSD 스키마 생성 + IDE 연결 안내 | S | **완료** (2026-11-17) |
-| 7 | 에디터 연동, 문서, 데모, 골든 테스트 정리 | M | 대기 |
+| 7 | 에디터 연동, 문서, 데모, 골든 테스트 정리 | M | **완료** (2026-11-17) |
 
 1단계 구현 메모(계획에서 바뀐 점):
 - 코드: `core/.../doc/{TagSpec,TagSpecs,UiValidator}.java`. `UiDocumentLoader.loadText` 에서 조립 다음에 돈다(`UiDocument.parse` 는 검사하지 않음).
@@ -111,6 +111,21 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 - **IDE 와 `class:` 접두어**: 네임스페이스를 아는 검사기(JDK, IDE)는 `class:low` 를 "선언되지 않은 접두어"로 거부한다.
   그래서 **`class.low` / `style.width` 점 표기를 같은 뜻으로 더했다**(게임은 둘 다 받는다). 문서에서 IDE 사용자에게 점 표기를 권한다.
 - 검증: `UimlSchemaTest` 3개. 커밋된 파일 = 생성 결과(`-Pgolden.update=true` 로 다시 만듦), 스키마 컴파일, **기본 제공 .uiml 전부가 스키마를 통과**, 타입이 틀린 값은 거부.
+
+7단계 구현 메모:
+- 에디터: `UiNode.generated()` 표시(펼친 복사본). `LayoutQueries.displayChildren` 은 같은 틀의 둘째 줄부터 빼고(구조 트리에 하나),
+  `PropertyModel` 은 펼친 요소의 속성 값을 틀의 원문(`XmlSource`)에서 보여 주며 "반복" 안내 행을 넣는다. 고치면 `sourceIndex` 로 틀의 원문이 고쳐진다.
+  속성 행의 값 종류(참/거짓·수·열거형)는 표에 없으면 `TagSpecs` 를 따른다(예: `mc-viewer light`).
+- 데모 중 드러나 더한 것: **`count[:필드]` 필터**, **괄호 안의 필터**(`(xs | count:'done') == xs.length`),
+  **스크립트가 읽는 `data-*` 는 바인딩을 푼 값**(`ScriptDom.attr`; `<for>` 안 버튼이 자기 항목을 안다), `UiDocument.resolveText`.
+- 데모: `uiux/api_demo/data.uiml` + `assets/components/quest-row.uiml`(import 컴포넌트, 이름 있는 slot, 양방향 체크박스, class.done) + `assets/js/data.uijs`.
+  기본 제공 화면 작성 검사 테스트는 팩 화면을 게임처럼 팩 위치로 불러 상대 `<import>` 까지 확인한다. 스키마 검사를 통과하도록 기본 제공 파일은 점 표기(`class.done`)를 쓴다.
+- 문서: `uiml-reference.md`(한 곳 요약), `widgets.md`/`scripting.md`/`uicss-reference.md` 에서 링크.
+- 검증: `DataDemoTest` 3개(실제 데모 페이지를 데이터만으로 움직임), `EditorDirectivesTest` 3개.
+
+### 남은 확인(인게임)
+- 데모 페이지를 실제 게임(Fabric/NeoForge)에서 열어 `data.uijs` 가 도는지, 체크박스·입력·슬라이더 조작, 순서 뒤집기 때 포커스 유지, 에디터에서 `<for>` 줄 고르기.
+  단위 테스트는 문서·바인딩·에디터 모델까지만 확인했다(스크립트 파일 `data.uijs` 자체는 Graal 로 돌려 보지 않았다).
 
 새 위젯(`icon`, `textarea`, `number`, `toggle`, `keybind`, 가상 스크롤 `list`, 가로 `scroll`, `popover`/`toast`, `form`)은 이 계획 밖이다.
 1단계의 `TagSpec` 이 생긴 뒤 위젯 하나마다 따로 진행한다(맨 아래 "이후" 참고).

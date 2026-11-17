@@ -1,0 +1,59 @@
+<screen use="blur,dim">
+  <!--
+    MC API 데모: 데이터 바인딩. 스크립트(assets/js/data.uijs)는 document.data 에 값만 넣고, 화면은 그 값을 따라 스스로 바뀐다.
+    <for>/<if>, 식과 필터({x | number}), class:/style: 바인딩, 양방향 {=경로}, <import> 로 불러온 컴포넌트(<demo-quest>)를 쓴다.
+    자세한 문법은 docs/uiml-reference.md. Esc 로 목록에 돌아간다.
+  -->
+  <import src="assets/components/quest-row.uiml" as="demo-quest" />
+  <script src="assets/js/data.uijs" />
+  <column class="page" anchor="center" width="400" height="fill" padding="10 8 10 8" gap="4">
+    <row class="head" gap="8">
+      <label class="h1" text="{t:demo.data.title}" />
+      <label class="dim" text="{t:demo.back_hint}" />
+    </row>
+    <label id="noscript" class="warn" text="{t:demo.noscript}" />
+    <scroll width="fill" height="fill" gap="6">
+
+      <row class="section"><label class="module" text="&lt;for&gt; · &lt;if&gt;" /><label class="note" text="{t:demo.data.list_note}" /></row>
+      <label class="dim" text="{t:demo.data.summary}" />
+      <for each="quests" as="q" key="q.id">
+        <demo-quest name="{q.name}" progress="{q.progress}" done="q.done">
+          <button slot="actions" text="{t:demo.data.remove}" data-id="{q.id}" onClick="script:removeQuest" />
+        </demo-quest>
+      </for>
+      <for-empty><label class="warn" text="{t:demo.data.empty}" /></for-empty>
+      <row class="live-row">
+        <textfield width="fill" value="{=draft}" placeholder="{t:demo.data.placeholder}" onSubmit="script:addQuest" />
+        <button text="{t:demo.data.add}" onClick="script:addQuest" />
+      </row>
+      <row class="live-row">
+        <button text="{t:demo.data.progress}" onClick="script:progress" />
+        <button text="{t:demo.data.reverse}" onClick="script:reverse" />
+        <button text="{t:demo.data.clear_done}" onClick="script:clearDone" />
+      </row>
+      <if test="quests.length > 0 &amp;&amp; (quests | count:'done') == quests.length"><label class="result" text="{t:demo.data.all_done}" /></if>
+
+      <row class="section"><label class="module" text="{t:demo.data.filters}" /><label class="note" text="{t:demo.data.filters_note}" /></row>
+      <row class="live-row"><label class="live-name" text="coins | number" /><label class="live" text="{coins | number}" /></row>
+      <row class="live-row"><label class="live-name" text="ratio | percent:1" /><label class="live" text="{ratio | percent:1}" /></row>
+      <row class="live-row"><label class="live-name" text="goal / 2 | round" /><label class="live" text="{goal / 2 | round}" /></row>
+      <row class="live-row"><label class="live-name" text="world.time | clock" /><label class="live" text="{world.time | clock | default:'-'}" /></row>
+      <row class="live-row"><label class="live-name" text="name | upper" /><label class="live" text="{draft | upper | default:'-'}" /></row>
+
+      <row class="section"><label class="module" text="class: · style: · {=…}" /><label class="note" text="{t:demo.data.bind_note}" /></row>
+      <row class="live-row">
+        <label class="live-name" text="goal" />
+        <slider width="fill" min="0" max="100" step="1" value="{=goal}" text="{t:demo.data.goal}" />
+      </row>
+      <stack class="goal-track" width="fill" height="6">
+        <panel class="goal-fill" class.high="goal >= 80" style.width="{goal}%" height="fill" />
+      </stack>
+      <label class="dim" text="{goal &gt;= 80 ? 'high' : goal &gt;= 40 ? 'mid' : 'low'}" />
+    </scroll>
+  </column>
+  <style>
+    .goal-track { background: #FFFFFF14; border-radius: 3; }
+    .goal-fill { background: #8AB4FFFF; border-radius: 3; transition: width 0.15s ease-out, background 0.2s; }
+    .goal-fill.high { background: #4CAF50FF; }
+  </style>
+</screen>

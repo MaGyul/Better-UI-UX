@@ -1,0 +1,22 @@
+<component name="?" progress="0" required="done">
+  <!--
+    데이터 바인딩 데모(data.uiml)의 퀘스트 한 줄. <import src="assets/components/quest-row.uiml" as="demo-quest"/> 로 불러 <demo-quest> 로 쓴다.
+    매개변수(${...})는 불러올 때 글자 그대로 채워진다.
+      name, progress: 보일 글자. <for> 안에서 name="{q.name}" 처럼 바인딩을 넘기면 항목마다 값이 따라간다.
+      done: 완료 여부가 든 데이터의 경로(중괄호 없이, 예: done="q.done"). 체크박스가 양방향으로 그 값을 바꾸고, 참이면 줄에 done 클래스가 붙는다(class.done = class:done, 점 표기는 IDE 스키마 검사에 걸리지 않는다).
+    오른쪽 끝(slot name="actions")에는 쓰는 쪽이 slot="actions" 로 넣은 요소가 들어간다.
+  -->
+  <style>
+    .quest { width: fill; gap: 6; align-items: center; padding: 2 4; background: #FFFFFF0A; border-radius: 2; }
+    .quest.done { background: #4CAF5022; }
+    .quest.done .quest-name { color: #9AA0B5FF; text-decoration: line-through; }
+    .quest-name { width: fill; color: #FFFFFFFF; }
+    .quest-bar { width: 80; }
+  </style>
+  <row class="quest" class.done="${done}">
+    <checkbox checked="{=${done}}" />
+    <label class="quest-name" text="${name}" />
+    <progress class="quest-bar" value="${progress}" max="100" text="${progress}%" />
+    <slot name="actions" />
+  </row>
+</component>
