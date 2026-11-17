@@ -39,3 +39,12 @@ tasks.test {
     systemProperty("betteruiux.ffmpeg.media", (project.findProperty("ffmpegMedia") ?: "").toString())
     jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
+
+// UIML XSD 스키마(IDE 자동 완성·검사용)를 TagSpecs 에서 다시 만든다: ./gradlew :core:generateUimlSchema
+tasks.register<JavaExec>("generateUimlSchema") {
+    group = "documentation"
+    description = "Generates docs/schema/uiml.xsd from TagSpecs"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("dev.magyul.betteruiux.core.doc.UimlSchema")
+    args(rootProject.file("docs/schema/uiml.xsd").absolutePath)
+}

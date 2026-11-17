@@ -425,7 +425,7 @@ final class UiDirectives {
             String name = a.getKey(), v = a.getValue();
             String r;
             String low = name.toLowerCase(java.util.Locale.ROOT);
-            if (low.startsWith("class:")) r = rewriteExpr(v, vars);                       // class:done="q.done"
+            if (low.startsWith("class:") || low.startsWith("class.")) r = rewriteExpr(v, vars);   // class:done="q.done"
             else if (low.startsWith("bind:")) r = java.util.Objects.requireNonNullElse(mapPath(v.trim(), vars), v);
             else if (n.tag().equals("for") && name.equals("each")) r = rewriteExpr(v, vars);
             else if (n.tag().equals("for") && name.equals("key")) r = rewriteExpr(v, inner);

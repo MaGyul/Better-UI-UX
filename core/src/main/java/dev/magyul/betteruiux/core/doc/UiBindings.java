@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 /**
  * 속성 바인딩: 값이 바뀌면 요소의 실제 속성을 고친다.
  * <ul>
- *   <li>{@code class:low="player.health < 6"} — 식이 참이면 클래스 {@code low} 를 붙이고, 거짓이면 뗀다(다른 클래스는 건드리지 않는다).</li>
+ *   <li>{@code class:low="player.health < 6"} (또는 {@code class.low}) — 식이 참이면 클래스 {@code low} 를 붙이고, 거짓이면 뗀다(다른 클래스는 건드리지 않는다).</li>
  *   <li>{@code style:width="{xp}%"} — 글자(바인딩 포함)를 인라인 스타일 {@code width} 로 둔다. 비면 지운다.</li>
  *   <li>{@code value="{=draft}"} — 양방향: 불러올 때 {@code bind:value="draft"} 로 바꿔 두고, 실제 {@code value} 는 데이터 값을 따른다.
  *       위젯(입력·슬라이더·체크박스)이나 스크립트가 속성을 바꾸면 그 값을 데이터({@code document.data})로 돌려 쓴다.</li>
@@ -51,9 +51,9 @@ final class UiBindings {
         Bound b = null;
         for (Map.Entry<String, String> a : new ArrayList<>(n.attributes().entrySet())) {
             String name = a.getKey(), low = name.toLowerCase(Locale.ROOT), v = a.getValue();
-            if (low.startsWith("class:") && name.length() > 6) {
+            if ((low.startsWith("class:") || low.startsWith("class.")) && name.length() > 6) {   // class.이름 은 XML 접두어가 아니라 IDE 가 경고하지 않는다
                 (b = b == null ? new Bound() : b).classes.put(name.substring(6), v);
-            } else if (low.startsWith("style:") && name.length() > 6) {
+            } else if ((low.startsWith("style:") || low.startsWith("style.")) && name.length() > 6) {
                 (b = b == null ? new Bound() : b).styles.put(low.substring(6), v);
             } else if (low.startsWith("bind:") && name.length() > 5) {
                 (b = b == null ? new Bound() : b).twoWay.put(name.substring(5), v.trim());

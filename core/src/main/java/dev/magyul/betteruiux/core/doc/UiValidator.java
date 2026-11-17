@@ -62,13 +62,13 @@ public final class UiValidator {
         String low = name.toLowerCase(Locale.ROOT);
         checkFilters(n, low, value);
         if (TagSpecs.alwaysAllowed(low)) return;
-        if (spec.visual() && low.startsWith("class:") && low.length() > 6) return;              // class:이름="식"
-        if (spec.visual() && low.startsWith("style:") && low.length() > 6) {                     // style:속성="글자"
+        if (spec.visual() && (low.startsWith("class:") || low.startsWith("class.")) && low.length() > 6) return;   // class:이름="식"
+        if (spec.visual() && (low.startsWith("style:") || low.startsWith("style.")) && low.length() > 6) {         // style:속성="글자"
             String prop = low.substring(6);
             if (!prop.startsWith("--") && !Stylesheet.KNOWN_PROPS.contains(prop)) {
                 String hint = Stylesheet.closest(prop, Stylesheet.KNOWN_PROPS);
                 warn(n, hint == null ? I18n.tr("better_uiux.xml.unknown_attr", n.tag(), name)
-                        : I18n.tr("better_uiux.xml.unknown_attr_hint", n.tag(), name, "style:" + hint));
+                        : I18n.tr("better_uiux.xml.unknown_attr_hint", n.tag(), name, name.substring(0, 6) + hint));
             }
             return;
         }
@@ -100,7 +100,7 @@ public final class UiValidator {
             bodies.add(value.substring(open + 1, close));
             i = close + 1;
         }
-        boolean exprAttr = low.equals("test") || low.equals("each") || low.equals("key") || low.startsWith("class:");
+        boolean exprAttr = low.equals("test") || low.equals("each") || low.equals("key") || low.startsWith("class:") || low.startsWith("class.");
         if (bodies.isEmpty() && exprAttr) bodies.add(value);                          // test="hp | round" 처럼 중괄호 없는 식(보통 글자는 아님)
         for (String body : bodies) {
             BindExpr e = BindExpr.tryParse(body.trim());

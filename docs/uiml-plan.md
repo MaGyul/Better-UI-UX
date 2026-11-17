@@ -1,6 +1,6 @@
 # UIML 언어 확장 계획 (검증 · 바인딩 · 반복/조건 · 컴포넌트 · 스키마)
 
-> 상태: 1~5단계 완료(2026-11-17). D1~D5 는 추천안으로 확정. 다음은 6단계.
+> 상태: 1~6단계 완료(2026-11-17). D1~D5 는 추천안으로 확정. 다음은 7단계.
 
 ## Context
 
@@ -42,7 +42,7 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 | 3 | `<if>`/`<else-if>`/`<else>`, `<for>` (런타임 구조 지시자) | L | **완료** (2026-11-17) |
 | 4 | 바인딩 식 + 필터(`|`) + 클래스/스타일 바인딩 + 양방향 | M | **완료** (2026-11-17) |
 | 5 | 이름 있는 slot + 사용자 정의 태그(`<import>`) | M | **완료** (2026-11-17) |
-| 6 | XSD 스키마 생성 + IDE 연결 안내 | S | 대기 |
+| 6 | XSD 스키마 생성 + IDE 연결 안내 | S | **완료** (2026-11-17) |
 | 7 | 에디터 연동, 문서, 데모, 골든 테스트 정리 | M | 대기 |
 
 1단계 구현 메모(계획에서 바뀐 점):
@@ -103,6 +103,14 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 - 선언하지 않은 매개변수는 **작성 검사 경고(lint)**, 필수 매개변수 누락은 보통 경고.
 - 기존 `config/better-uiux/ui` 폴더는 하위 폴더를 받지 않는다(`UiSources.validName`). component 를 폴더로 정리하려면 UI 팩을 쓴다.
 - 검증: `ComponentTest` 5개.
+
+6단계 구현 메모:
+- 코드: `UimlSchema`(생성기, `main` 도 있다), Gradle `:core:generateUimlSchema` → `docs/schema/uiml.xsd`.
+- 구조: 자식은 `xs:any lax`, 화면 태그는 CSS 속성 묶음(`attributeGroup css`) + `xs:anyAttribute skip`. 참/거짓·수·정수·열거형은 그 값 **또는 바인딩 패턴** `.*\{.*\}.*` 의 union.
+  META 태그(script, link, slot, for, if …)는 선언한 속성만 받는다.
+- **IDE 와 `class:` 접두어**: 네임스페이스를 아는 검사기(JDK, IDE)는 `class:low` 를 "선언되지 않은 접두어"로 거부한다.
+  그래서 **`class.low` / `style.width` 점 표기를 같은 뜻으로 더했다**(게임은 둘 다 받는다). 문서에서 IDE 사용자에게 점 표기를 권한다.
+- 검증: `UimlSchemaTest` 3개. 커밋된 파일 = 생성 결과(`-Pgolden.update=true` 로 다시 만듦), 스키마 컴파일, **기본 제공 .uiml 전부가 스키마를 통과**, 타입이 틀린 값은 거부.
 
 새 위젯(`icon`, `textarea`, `number`, `toggle`, `keybind`, 가상 스크롤 `list`, 가로 `scroll`, `popover`/`toast`, `form`)은 이 계획 밖이다.
 1단계의 `TagSpec` 이 생긴 뒤 위젯 하나마다 따로 진행한다(맨 아래 "이후" 참고).
