@@ -1155,5 +1155,40 @@ public final class ScriptDom {
         return true;
     }
 
+    // ---- document.data ----
+
+    /** {@code document.data} 값 하나의 JSON 글자 상한. */
+    public static final int MAX_DATA_JSON = 262_144;
+
+    /**
+     * {@code document.data.이름 = 값}: 값을 JSON 으로 받아 문서의 스크립트 데이터로 둔다({@code {이름}}, {@code {이름.0.필드}} 로 읽힌다).
+     *
+     * @return 정했으면 true, 같은 이름의 Java 바인딩(HUD 값 등)에 가려져 거부했으면 false(경고는 문서에 한 번 남는다)
+     */
+    public boolean dataSet(String name, String json) {
+        checkDataName(name);
+        if (json == null) throw err("TypeError", I18n.tr("better_uiux.script.data.not_json", name));
+        if (json.length() > MAX_DATA_JSON) throw err("QuotaExceededError", I18n.tr("better_uiux.script.data.too_large", name, MAX_DATA_JSON));
+        Object value;
+        try {
+            value = Json.parse(json);
+        } catch (IllegalArgumentException e) {
+            throw err("DataCloneError", I18n.tr("better_uiux.script.data.not_json", name));
+        }
+        return doc.setScriptData(name, value);
+    }
+
+    /** {@code delete document.data.이름}. */
+    public void dataRemove(String name) {
+        checkDataName(name);
+        doc.removeScriptData(name);
+    }
+
+    private static void checkDataName(String name) {
+        if (name == null || !UiDocument.DATA_NAME.matcher(name).matches()) {
+            throw err("SyntaxError", I18n.tr("better_uiux.script.data.bad_name", String.valueOf(name)));
+        }
+    }
+
     public void warn(String message) { doc.warn(checkString(message == null ? "" : message.length() > MAX_STRING ? message.substring(0, MAX_STRING) : message, MAX_STRING)); }
 }

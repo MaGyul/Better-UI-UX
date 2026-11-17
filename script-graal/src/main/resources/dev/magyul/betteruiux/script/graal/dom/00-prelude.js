@@ -53,7 +53,7 @@
     'storageLimit', 'storagePersistent', 'mcv', 'maxWorkers',
     'siblingNode', 'childNodes', 'nodeType', 'createText', 'data', 'setData',
     'module', 'moduleCwd', 'scriptDir', 'apiRequire', 'apiCall', 'apiRelease',
-    'media', 'mediaError', 'mediaControl'];
+    'media', 'mediaError', 'mediaControl', 'dataSet', 'dataRemove'];
   const D = Object.create(null);
   for (const n of NAMES) {
     D[n] = function () {

@@ -112,6 +112,11 @@ public final class GraalDomBridge {
 
     @HostAccess.Export public String computed(int uid, String prop) { return d().computed(uid, prop); }
 
+    // document.data
+    @HostAccess.Export public boolean dataSet(String name, String json) { return d().dataSet(name, json); }
+
+    @HostAccess.Export public void dataRemove(String name) { d().dataRemove(name); }
+
     @HostAccess.Export public ProxyArray rect(int uid) { return doubles(d().rect(uid)); }
 
     // <audio> / <video>
