@@ -124,6 +124,11 @@ public final class UiDocument {
     /** 경로 이름 → 글자. 값이 바뀌면 비운다. */
     private final Map<String, String> pathCache = new java.util.HashMap<>();
     private final java.util.Set<String> shadowWarned = new java.util.HashSet<>();
+    /** {@code <for>} 블록 별칭: 이름 → 경로 글자({@link AliasPath}) 또는 값 그대로(반복 번호). {@link UiDirectives} 가 관리한다. */
+    private final Map<String, Object> aliases = new java.util.HashMap<>();
+    /** 바인딩·데이터·별칭이 바뀔 때마다 는다({@link UiDirectives} 가 다시 볼지 정한다). */
+    private long dataVersion;
+    private UiDirectives directives;
     private UiClock clock = UiClock.SYSTEM;
     private ActionHandler actionHandler;
     private Runnable onClose = () -> { };
@@ -197,6 +202,7 @@ public final class UiDocument {
         this.diagnostics = diagnostics;
         this.painter = new UiPainter(text, this::interpolate);
         this.painter.setTextureSizer(src -> imageSizer.apply(src));
+        this.directives = UiDirectives.attach(this, root);     // <for>/<if>: 틀을 떼어 두고 첫 바인딩 갱신 때 펼친다
         rebuildEngine();
     }
 
@@ -789,6 +795,7 @@ public final class UiDocument {
         bindingRaw.remove(name);
         pathCache.clear();
         placeDirty = true;
+        dataVersion++;
     }
 
     private void refreshBindings() {
@@ -807,8 +814,42 @@ public final class UiDocument {
             if (!v.equals(bindingValues.put(e.getKey(), v))) {   // 글자만 달라진다: 스타일 해석은 그대로 쓴다
                 placeDirty = true;
                 pathCache.clear();                                // 글자로 비교하므로 제자리에서 고친 목록도 바뀐 것으로 본다
+                dataVersion++;
             }
         }
+        if (directives != null) {
+            try {
+                directives.update(dataVersion);                   // 값이 바뀌었으면 <for>/<if> 를 다시 펼친다(구조가 바뀌면 markDirty)
+            } catch (RuntimeException ex) {
+                reportCrash("directives", ex);
+            }
+        }
+    }
+
+    /** 문서 트리를 바꾸는 쪽({@link UiDirectives})이 쓰는 경고. */
+    void directiveWarning(UiNode at, String message) {
+        UiDiagnostic d = UiDiagnostic.warning(UiDiagnostic.Kind.XML, message);
+        if (at != null && at.sourceLine() > 0) d = d.at(dev.magyul.betteruiux.core.diag.SourcePos.of(at.sourceFile() != null ? at.sourceFile() : sourcePath, at.sourceLine()));
+        report(d);
+    }
+
+    // ---- 별칭(<for> 블록) ----
+
+    /** 별칭이 가리키는 경로. */
+    record AliasPath(String path) {}
+
+    void setAlias(String name, Object target) {
+        Object old = aliases.put(name, target);
+        if (!java.util.Objects.equals(old, target)) aliasChanged();
+    }
+
+    void removeAlias(String name) {
+        if (aliases.remove(name) != null) aliasChanged();
+    }
+
+    private void aliasChanged() {
+        pathCache.clear();
+        placeDirty = true;
     }
 
     // ---- 스크립트 데이터: document.data ----
@@ -834,6 +875,7 @@ public final class UiDocument {
             scriptData.put(name, value);
             pathCache.clear();
             placeDirty = true;
+            dataVersion++;
             return true;
         } finally {
             lock.unlock();
@@ -848,6 +890,7 @@ public final class UiDocument {
                 scriptData.remove(name);
                 pathCache.clear();
                 placeDirty = true;
+                dataVersion++;
             }
         } finally {
             lock.unlock();
@@ -882,7 +925,22 @@ public final class UiDocument {
         }
     }
 
-    private Object resolve(String name) {
+    /** 경로의 값(별칭을 풀어서). 모르는 이름이면 {@link #MISSING}. {@link UiDirectives} 가 문서 잠금 아래에서 부른다. */
+    Object resolve(String name) { return resolve(name, 0); }
+
+    /** {@link #resolve} 와 같고, 모르는 이름이면 null. */
+    Object lookup(String name) {
+        Object v = resolve(name, 0);
+        return v == MISSING ? null : v;
+    }
+
+    private Object resolve(String name, int depth) {
+        if (!aliases.isEmpty() && depth < 32) {
+            int dot = name.indexOf('.');
+            Object a = aliases.get(dot < 0 ? name : name.substring(0, dot));
+            if (a instanceof AliasPath ap) return resolve(dot < 0 ? ap.path() : ap.path() + name.substring(dot), depth + 1);
+            if (a != null) return dot < 0 ? ((Object[]) a)[0] : walk(((Object[]) a)[0], name.substring(dot + 1));
+        }
         if (bindingRaw.containsKey(name)) return bindingRaw.get(name);
         if (scriptData.containsKey(name)) return scriptData.get(name);
         for (int dot = name.lastIndexOf('.'); dot > 0; dot = name.lastIndexOf('.', dot - 1)) {
@@ -893,7 +951,7 @@ public final class UiDocument {
         return MISSING;
     }
 
-    private static Object walk(Object v, String rest) {
+    static Object walk(Object v, String rest) {
         for (String seg : rest.split("\\.", -1)) {
             if (v instanceof Map<?, ?> m) {
                 v = m.get(seg);
@@ -1003,7 +1061,7 @@ public final class UiDocument {
     String interpolate(String s) {
         if (s == null || s.indexOf('{') < 0) return s;
         s = I18n.expandTokens(s, this::translation);   // 문구 안의 {이름} 은 이어서 바인딩으로 풀린다
-        if ((bindingValues.isEmpty() && scriptData.isEmpty()) || s.indexOf('{') < 0) return s;
+        if ((bindingValues.isEmpty() && scriptData.isEmpty() && aliases.isEmpty()) || s.indexOf('{') < 0) return s;
         StringBuilder out = new StringBuilder();
         int i = 0;
         while (i < s.length()) {
