@@ -7,7 +7,7 @@ CSS3 의 게임 UI 에 의미 있는 부분집합. 구현 계획과 진행 상�
 
 | 확장자 | 내용 | 위치 |
 |---|---|---|
-| `.uiml` | 화면 레이아웃(UI Markup Language): XML 문법 + HTML 같은 `<style>`/`<link>`/`<script>` | `config/better-uiux/ui/<id>.uiml` (기본 제공은 모드 안의 `assets/better_uiux/ui/`) |
+| `.uiml` | 화면 레이아웃(UI Markup Language, [uiml-reference.md](uiml-reference.md)): XML 문법 + HTML 같은 `<style>`/`<link>`/`<script>` | `config/better-uiux/ui/<id>.uiml` (기본 제공은 모드 안의 `assets/better_uiux/ui/`) |
 | `.uicss` | 스타일시트(이 문서) | `<link rel="style" href="x.uicss"/>` 또는 `@import` |
 | `.uijs` | 스크립트(JavaScript) | `<script src="x.uijs"/>`, [scripting.md](scripting.md) |
 

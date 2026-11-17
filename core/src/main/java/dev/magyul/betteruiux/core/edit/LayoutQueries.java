@@ -43,7 +43,9 @@ final class LayoutQueries {
     /** 원본에 실제로 있는 자식들(템플릿 확장으로 생긴 요소는 그 자식들을 대신 펼쳐서 포함하지 않는다). */
     static List<LayoutBox> displayChildren(LayoutBox parent) {
         List<LayoutBox> out = new ArrayList<>();
+        java.util.Set<Integer> repeated = new java.util.HashSet<>();
         for (LayoutBox c : parent.children) {
+            if (c.node.generated() && c.node.sourceIndex() >= 0 && !repeated.add(c.node.sourceIndex())) continue;   // <for> 의 둘째 항목부터: 같은 틀이다
             if (c.node.sourceIndex() >= 0) {
                 if (c.visible() || c.inactive) out.add(c);
             } else {

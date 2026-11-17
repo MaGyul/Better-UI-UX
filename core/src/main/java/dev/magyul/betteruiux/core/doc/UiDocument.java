@@ -1065,6 +1065,16 @@ public final class UiDocument {
         return text;
     }
 
+    /** 글자의 {@code {t:키}}, {@code {이름}}, {@code {식}} 을 지금 값으로 푼다(그려질 때와 같다). */
+    public String resolveText(String s) {
+        lock.lock();
+        try {
+            return interpolate(s);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** 바인딩 식 하나를 이 문서의 값으로 계산한다(별칭 포함). 식이 아니면 null. */
     public Object evaluate(String expr) {
         BindExpr e = BindExpr.tryParse(expr == null ? "" : expr.trim());

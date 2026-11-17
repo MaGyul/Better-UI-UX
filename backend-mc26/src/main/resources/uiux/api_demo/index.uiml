@@ -33,6 +33,9 @@
       <stack class="nav" data-page="hud" onClick="script:go">
         <column gap="1"><label class="nav-title" text="{t:demo.hud.title}" /><label class="nav-desc" text="{t:demo.hud.desc}" /></column>
       </stack>
+      <stack class="nav" data-page="data" onClick="script:go">
+        <column gap="1"><label class="nav-title" text="{t:demo.data.title}" /><label class="nav-desc" text="{t:demo.data.desc}" /></column>
+      </stack>
     </scroll>
   </column>
 </screen>

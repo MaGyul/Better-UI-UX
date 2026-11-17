@@ -117,6 +117,13 @@ public final class UiNode {
 
     public void setSourceFile(String file) { this.sourceFile = file; }
 
+    private boolean generated;
+
+    /** {@code <for>}/{@code <if>} 가 틀에서 펼친 복사본인지(에디터는 이런 요소를 고치면 틀의 원문을 고친다). 복사본({@link #copy})에는 이어지지 않는다. */
+    public boolean generated() { return generated; }
+
+    public void setGenerated(boolean generated) { this.generated = generated; }
+
     public void append(UiNode child) { insertBefore(child, null); }
 
     /** {@code index} 번째 요소 자식 앞에 넣는다(요소 번호 기준. 텍스트 노드면 그 요소 바로 앞에 들어간다). */

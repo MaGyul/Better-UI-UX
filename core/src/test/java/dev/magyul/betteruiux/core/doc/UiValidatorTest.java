@@ -161,13 +161,29 @@ class UiValidatorTest {
         }
         assertTrue(files.size() > 20, "기본 제공 화면을 찾는다: " + files.size());
         List<String> problems = new ArrayList<>();
-        for (Path f : files) {
-            String xml = Files.readString(f);
-            UiNode root = UiParser.parse(xml);
-            UiExpander.expandDiagnostics(root, null, new ArrayList<>());
-            List<UiDiagnostic> out = new ArrayList<>();
-            UiValidator.validate(root, res.relativize(f).toString(), xml, out);
-            for (UiDiagnostic d : out) problems.add(d.pos() + ": " + d.message());
+        Path packs = res.resolve("uiux");
+        dev.magyul.betteruiux.core.doc.source.UiPacks.rescan(null, List.of(new dev.magyul.betteruiux.core.doc.source.UiPacks.ModRoot("better_uiux", packs)));
+        try {
+            for (Path f : files) {
+                if (f.startsWith(packs)) {                                   // UI 팩: 게임처럼 팩 위치로 불러 상대 경로(<import>, <link>)를 푼다
+                    Path rel = packs.relativize(f);
+                    String id = "better_uiux:" + rel.getName(0) + "/" + rel.subpath(1, rel.getNameCount()).toString().replace(java.io.File.separatorChar, '/');
+                    if (Files.readString(f).contains("<component")) continue;   // component 파일은 쓰는 쪽에서 펼쳐 검사된다
+                    UiDocument d = UiDocumentLoader.load(dev.magyul.betteruiux.core.doc.source.UiPacks.locate(id), new FixedMetrics());
+                    for (Diagnostics.Entry e : d.diagnostics()) {
+                        if (e.diagnostic().kind() == UiDiagnostic.Kind.XML) problems.add(id + " " + e.diagnostic().pos() + ": " + e.diagnostic().message());
+                    }
+                    continue;
+                }
+                String xml = Files.readString(f);
+                UiNode root = UiParser.parse(xml);
+                UiExpander.expandDiagnostics(root, null, new ArrayList<>());
+                List<UiDiagnostic> out = new ArrayList<>();
+                UiValidator.validate(root, res.relativize(f).toString(), xml, out);
+                for (UiDiagnostic d : out) problems.add(d.pos() + ": " + d.message());
+            }
+        } finally {
+            dev.magyul.betteruiux.core.doc.source.UiPacks.rescan(null, List.of());
         }
         assertEquals(List.of(), problems);
     }

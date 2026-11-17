@@ -41,6 +41,7 @@ public final class BindFilters {
                 return sb.toString();
             }),
             Map.entry("json", (v, a) -> dev.magyul.betteruiux.core.script.Json.write(v)),
+            Map.entry("count", BindFilters::count),
             Map.entry("clock", BindFilters::clock));
 
     private static final Map<String, Filter> REGISTERED = new ConcurrentHashMap<>();
@@ -110,6 +111,16 @@ public final class BindFilters {
             sb.append(whole.charAt(i));
         }
         return (neg ? "-" : "") + sb + frac;
+    }
+
+    /** 목록의 항목 수. 인자로 필드 이름을 주면 그 필드가 참인 항목만 센다: {@code {quests | count:'done'}}. */
+    private static Object count(Object v, List<Object> a) {
+        if (!(v instanceof List<?> l)) return 0.0;
+        if (a.isEmpty()) return (double) l.size();
+        String field = UiDocument.dataText(a.get(0));
+        int n = 0;
+        for (Object item : l) if (BindExpr.truthy(UiDocument.walk(item, field))) n++;
+        return (double) n;
     }
 
     /** 게임 시각(틱 0~23999, 0 = 오전 6시) → {@code HH:MM}. */
