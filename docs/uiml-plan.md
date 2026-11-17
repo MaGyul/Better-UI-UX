@@ -1,6 +1,6 @@
 # UIML 언어 확장 계획 (검증 · 바인딩 · 반복/조건 · 컴포넌트 · 스키마)
 
-> 상태: **1~7단계 모두 완료**(2026-11-17). 사용자 문서는 [uiml-reference.md](uiml-reference.md). 인게임 확인은 아래 "남은 확인".
+> 상태: **1~7단계 모두 완료**(2026-11-17). 사용자 문서는 [uiml-reference.md](uiml-reference.md). 인게임 확인은 아래 "인게임 확인".
 
 ## Context
 
@@ -123,9 +123,11 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 - 문서: `uiml-reference.md`(한 곳 요약), `widgets.md`/`scripting.md`/`uicss-reference.md` 에서 링크.
 - 검증: `DataDemoTest` 3개(실제 데모 페이지를 데이터만으로 움직임), `EditorDirectivesTest` 3개.
 
-### 남은 확인(인게임)
-- 데모 페이지를 실제 게임(Fabric/NeoForge)에서 열어 `data.uijs` 가 도는지, 체크박스·입력·슬라이더 조작, 순서 뒤집기 때 포커스 유지, 에디터에서 `<for>` 줄 고르기.
-  단위 테스트는 문서·바인딩·에디터 모델까지만 확인했다(스크립트 파일 `data.uijs` 자체는 Graal 로 돌려 보지 않았다).
+### 인게임 확인 (2026-11-17, Fabric GameTest)
+- `UimlBindingClientGameTest`(`-PgameTests=UimlBinding`): 데모 페이지를 GraalJS 를 켜고 진짜 마우스·키보드로 조작해 확인했다
+  (onInit 의 document.data → 줄, 체크박스·입력 칸 양방향, Enter 제출, key 로 순서 뒤집기, data-id 삭제, <if>, 슬라이더 style/class, 에디터의 "반복" 행).
+- 이 테스트로 **포커스가 있는 textfield 가 바깥에서 바꾼 value 를 무시하던 문제**(제출 뒤 칸 비우기)를 찾아 고쳤다(`BuiltinWidgets.TextField.sync`).
+- 전체 GameTest 15개 통과. NeoForge 실기는 아직 확인하지 않았다.
 
 새 위젯(`icon`, `textarea`, `number`, `toggle`, `keybind`, 가상 스크롤 `list`, 가로 `scroll`, `popover`/`toast`, `form`)은 이 계획 밖이다.
 1단계의 `TagSpec` 이 생긴 뒤 위젯 하나마다 따로 진행한다(맨 아래 "이후" 참고).
