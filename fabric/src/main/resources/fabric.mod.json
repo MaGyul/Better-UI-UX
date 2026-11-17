@@ -8,7 +8,8 @@
   "environment": "*",
   "entrypoints": {
     "main": ["dev.magyul.betteruiux.fabric.BetterUiuxFabric"],
-    "client": ["dev.magyul.betteruiux.fabric.BetterUiuxFabricClient"]
+    "client": ["dev.magyul.betteruiux.fabric.BetterUiuxFabricClient"],
+    "modmenu": ["dev.magyul.betteruiux.fabric.ModMenuIntegration"]
   },
   "mixins": ["better_uiux.mixins.json"],
   "depends": {
@@ -16,5 +17,8 @@
     "minecraft": "~26.3",
     "java": ">=25",
     "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }

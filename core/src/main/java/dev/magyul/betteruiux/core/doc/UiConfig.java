@@ -43,8 +43,10 @@ public final class UiConfig {
             modules = "*"
 
             [screens]
+            # 바닐라 화면을 UI 팩의 uiml 화면으로 바꿔 끼운다. Better UI/UX 가 화면을 덮어씌우므로 다른 모드가 붙인 버튼 같은 일부 요소가 보이지 않을 수 있다.
+            enabled = false
             # 바닐라 화면을 대신할 UI 팩(쉼표로 구분, 앞의 팩이 우선). 팩 manifest.json 의 "replaces" 가 적용된다.
-            # 예: packs = "better_uiux:vanilla"  (타이틀·일시정지 화면 예시). 대체 화면은 [scripting] enabled 와 상관없이 스크립트가 켜진다.
+            # 비워 두면 모드에 들어 있는 better_uiux:vanilla(타이틀·일시정지 등). 대체 화면은 [scripting] enabled 와 상관없이 스크립트가 켜진다.
             packs = ""
             # 대체한 화면에 다른 모드가 붙인 버튼을 둘 곳이 화면(<mod-widgets>)에 없을 때:
             # overlay(원래 자리에 그린다) | vanilla(그런 버튼이 있으면 바닐라 화면을 쓴다) | hide(숨긴다)

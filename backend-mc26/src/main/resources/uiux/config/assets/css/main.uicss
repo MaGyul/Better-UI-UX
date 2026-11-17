@@ -1,0 +1,10 @@
+.config { background: #181A24F0; border: 1; border-color: #3A3F55FF; padding: 8; }
+.title { color: #FFFF55FF; }
+.heading { color: #55FFFFFF; }
+.name { color: #E0E0E0FF; }
+.dim { color: #AAAAAAFF; white-space: normal; }
+#status { color: #FF5555FF; white-space: normal; }
+button.primary { color: #55FF55FF; }
+scroll { padding-top: 4; }
+.warn { color: #AAAAAAFF; white-space: normal; }
+.warn.on { color: #FFAA00FF; }

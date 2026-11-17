@@ -5,13 +5,17 @@ UI 팩이 마인크래프트의 기존 화면(타이틀, 일시정지 ...)을 ui
 
 ## 켜기
 
-사용자가 `config.toml` 에서 직접 켠 팩만 화면을 바꾼다(기본은 아무것도 바꾸지 않는다).
+기본은 꺼져 있다(아무 화면도 바꾸지 않는다). 사용자가 `config.toml` 이나 게임 안의 설정 화면(화면·HUD 탭, [config.md](config.md))에서 켠다.
+Better UI/UX 가 바닐라 화면을 덮어씌우는 것이라 다른 모드가 붙인 버튼 같은 일부 요소가 보이지 않을 수 있다(설정 화면에 경고가 같이 보인다).
 
 ```toml
 [screens]
-packs = "better_uiux:vanilla"     # 쉼표로 여러 개, 앞의 팩이 우선. 서버 팩은 화면을 바꿀 수 없다
+enabled = true                    # 화면 대체 켜기(기본 false)
+packs = "better_uiux:vanilla"     # 쉼표로 여러 개, 앞의 팩이 우선. 비워 두면 better_uiux:vanilla. 서버 팩은 화면을 바꿀 수 없다
 foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 없을 때: overlay | vanilla | hide
 ```
+
+- `enabled` 가 없는 예전 설정 파일은 `packs` 를 적어 두었으면 켠 것으로 본다.
 
 - 대체 화면은 `[scripting] enabled` 와 상관없이 스크립트가 켜진다(사용자가 팩을 직접 켰으므로). 명령 허용 목록(`[scripting] commands`)은 그대로다.
 - 스크립트가 있는 대체 화면인데 스크립트 런타임(script-graal)이 없으면 바닐라 화면을 그대로 쓴다.

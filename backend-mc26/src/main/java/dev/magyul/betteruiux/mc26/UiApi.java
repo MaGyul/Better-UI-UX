@@ -78,6 +78,7 @@ public final class UiApi {
         dev.magyul.betteruiux.mc26.render.MediaSources.init(configBaseDir);
         dev.magyul.betteruiux.mc26.render.MediaNatives.init(configBaseDir);   // FFmpeg 네이티브(필요하면 백그라운드에서 내려받는다)
         ScriptConsentClient.init(configBaseDir);
+        dev.magyul.betteruiux.mc26.config.ConfigScreen.init(configBaseDir);   // 설정 화면(ModMenu / NeoForge 모드 목록)
         BackendBuiltins.register();
         // @media (min-gui-scale: N): 게임의 GUI 배율
         dev.magyul.betteruiux.core.style.MediaQuery.setGuiScale(() -> net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());

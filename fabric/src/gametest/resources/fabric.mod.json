@@ -18,7 +18,8 @@
       "dev.magyul.betteruiux.fabric.test.ApiDemoClientGameTest",
       "dev.magyul.betteruiux.fabric.test.MediaClientGameTest",
       "dev.magyul.betteruiux.fabric.test.ErrorOverlayClientGameTest",
-      "dev.magyul.betteruiux.fabric.test.AtlasTexturesClientGameTest"
+      "dev.magyul.betteruiux.fabric.test.AtlasTexturesClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ConfigScreenClientGameTest"
     ]
   },
   "depends": {
