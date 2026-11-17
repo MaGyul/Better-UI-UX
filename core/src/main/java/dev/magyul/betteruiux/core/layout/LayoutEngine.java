@@ -306,7 +306,7 @@ public final class LayoutEngine {
         if (isGrid(b)) return 0;
         switch (b.tag()) {
             case "row": return 1;
-            case "column", "form": return 2;
+            case "column", "form", "popover": return 2;                // popover 는 메뉴처럼 세로로 쌓는다
             case "scroll": case "list": case "grid": case "tabs": return 0;
             default: break;
         }

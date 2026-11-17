@@ -41,8 +41,8 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
         try {
             ctx.runOnClient(mc -> UiApi.reloadPacks());
             open(ctx, "better_uiux:api_demo/index");
-            // 코드 버튼 페이지 + 데이터 바인딩 페이지(data: 버튼 결과 대신 UimlBindingClientGameTest 가 조작해 확인한다)
-            check(ctx.computeOnClient(mc -> doc(mc).queryAll(".nav").size()) == PAGES.size() + 1, "목록에 페이지마다 줄이 있어야 한다");
+            // 코드 버튼 페이지 + 데이터 바인딩·추가 위젯 페이지(data, extras: UimlBinding/UimlExtras GameTest 가 조작해 확인한다)
+            check(ctx.computeOnClient(mc -> doc(mc).queryAll(".nav").size()) == PAGES.size() + 2, "목록에 페이지마다 줄이 있어야 한다");
             ctx.takeScreenshot("api-demo-0-index");
             try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
                 world.getConnection().waitForChunksRender();
