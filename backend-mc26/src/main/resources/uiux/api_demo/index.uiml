@@ -36,6 +36,9 @@
       <stack class="nav" data-page="data" onClick="script:go">
         <column gap="1"><label class="nav-title" text="{t:demo.data.title}" /><label class="nav-desc" text="{t:demo.data.desc}" /></column>
       </stack>
+      <stack class="nav" data-page="extras" onClick="script:go">
+        <column gap="1"><label class="nav-title" text="{t:demo.extras.title}" /><label class="nav-desc" text="{t:demo.extras.desc}" /></column>
+      </stack>
     </scroll>
   </column>
 </screen>

@@ -167,7 +167,7 @@
 <popover id="ctx"><button text="새로 고침"/></popover>
 ```
 
-- `popover` 는 `open` 이 `true` 일 때만 보인다. 여는 법: `open="true"`/양방향 `open="{=x}"`, 스크립트 `el.showPopover()`/`hidePopover()`/`togglePopover()`,
+- `popover` 는 `open` 이 `true` 일 때만 보이고, 자식은 `column` 처럼 세로로 쌓인다(메뉴). 여는 법: `open="true"`/양방향 `open="{=x}"`, 스크립트 `el.showPopover()`/`hidePopover()`/`togglePopover()`,
   Java `doc.openPopover(el, x, y)`. 열고 닫힐 때 스크립트에 `toggle`(`event.newState` = `open`/`closed`).
 - 자리: `for` 요소의 `placement`(`bottom` 기본, `top` `left` `right`) 쪽. 화면 밖이면 반대쪽으로 뒤집고 화면 안으로 민다. `for` 가 없으면 화면 가운데.
 - **바깥을 누르거나 Esc** 를 누르면 닫힌다(`open="false"`, 양방향이면 데이터도 false). 붙은 요소를 누르는 것은 바깥으로 치지 않는다(그 요소의 onClick 이 여닫는다).

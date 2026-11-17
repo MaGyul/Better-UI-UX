@@ -48,6 +48,15 @@ class PopoverTest {
     }
 
     @Test
+    void popoverChildrenStackVerticallyLikeAMenu() throws Exception {
+        UiDocument d = doc("<button id='b' x='10' y='10' text='x'/><popover id='p' for='#b'><button id='one' text='One'/><button id='two' text='Two'/></popover>");
+        d.openPopover(d.query("#p"), null, null);
+        frame(d);
+        UiElement one = d.query("#one"), two = d.query("#two");
+        assertTrue(two.y() >= one.y() + one.height(), "겹치지 않고 아래로: " + one.y() + "/" + two.y());
+    }
+
+    @Test
     void outsideClickAndEscapeClose() throws Exception {
         UiDocument d = doc(MENU);
         UiElement menu = d.query("#menu");
