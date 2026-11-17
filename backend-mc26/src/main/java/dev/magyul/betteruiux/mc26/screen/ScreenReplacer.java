@@ -75,8 +75,8 @@ public final class ScreenReplacer {
             java.util.function.Consumer<String> say = line -> mc.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal(line));
             Path dir = baseDir;
             UiConfig config = dir == null ? null : UiConfig.load(dir.resolve("config.toml"));
-            String packs = config == null ? null : config.get("screens.packs");
-            say.accept(I18n.tr("better_uiux.screens.cmd.active", packs == null || packs.isBlank() ? "-" : packs));
+            List<String> packs = config == null ? List.of() : activePacks(config);
+            say.accept(I18n.tr("better_uiux.screens.cmd.active", packs.isEmpty() ? "-" : String.join(", ", packs)));
             if (cur instanceof UiScreen ui && ui.shadow() != null) {
                 ShadowScreen sh = ui.shadow();
                 say.accept(I18n.tr("better_uiux.screens.cmd.replaced", sh.screenId, sh.original.getClass().getName(), ui.uiId(), sh.policy()));
@@ -101,6 +101,26 @@ public final class ScreenReplacer {
         Minecraft.getInstance().gui.setScreen(s);
     }
 
+    /** 화면 대체를 켰는데 {@code [screens] packs} 가 비어 있을 때 쓰는 팩(모드에 들어 있는 예시 팩). */
+    public static final String DEFAULT_PACK = "better_uiux:vanilla";
+
+    /**
+     * 화면을 바꿀 팩들. {@code [screens] enabled}(기본 꺼짐)가 꺼져 있으면 없다. 켜져 있고 {@code packs} 가 비어 있으면 {@link #DEFAULT_PACK}.
+     * 예전 설정 파일처럼 {@code enabled} 가 없으면 {@code packs} 를 적어 둔 것을 켠 것으로 본다.
+     */
+    public static List<String> activePacks(UiConfig config) {
+        String raw = config.get("screens.packs");
+        boolean listed = raw != null && !raw.isBlank();
+        if (!enabled(config)) return List.of();
+        return listed ? UiOpener.commaList(raw) : List.of(DEFAULT_PACK);
+    }
+
+    /** {@code [screens] enabled}. 키가 없으면 {@code packs} 가 적혀 있는지로 정한다(예전 설정 파일). */
+    public static boolean enabled(UiConfig config) {
+        String raw = config.get("screens.packs");
+        return config.bool("screens.enabled", raw != null && !raw.isBlank());
+    }
+
     /** 화면이 열리기 직전: 대체할 화면이면 팩 화면을, 아니면 그대로 돌려준다. */
     public static Screen intercept(Screen next) {
         if (next == null || next instanceof UiScreen || busy) return next;
@@ -114,7 +134,7 @@ public final class ScreenReplacer {
         busy = true;
         try {
             UiConfig config = UiConfig.load(dir.resolve("config.toml"));
-            List<String> active = UiOpener.commaList(config.get("screens.packs"));
+            List<String> active = activePacks(config);
             UiPacks.Replacement r = active.isEmpty() ? null : UiPacks.replacement(id, active);
             if (r == null) {
                 last = new Last(id, next.getClass().getName(), "not replaced");

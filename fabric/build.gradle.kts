@@ -2,7 +2,10 @@ plugins {
     id("net.fabricmc.fabric-loom") version "1.19-SNAPSHOT" // gradle.properties의 loom_version과 맞출 것
 }
 
-repositories { mavenCentral() }
+repositories {
+    mavenCentral()
+    maven("https://maven.terraformersmc.com/releases/") { name = "TerraformersMC" }   // ModMenu(선택 의존성)
+}
 
 java {
     withSourcesJar()
@@ -28,6 +31,10 @@ dependencies {
     include("io.github.jaredmdobson:concentus:1.0.2")
     include("org.jflac:jflac-codec:1.5.2")
     include(project(":shaded-jaad"))
+    // ModMenu(선택): 있으면 모드 목록의 설정 버튼이 설정 화면(ConfigScreen)을 연다. 컴파일에만 쓰고 배포 jar 에는 넣지 않는다.
+    compileOnly("com.terraformersmc:modmenu:21.0.1")
+    // -PmodMenu : 개발 실행에 ModMenu 를 함께 띄운다(기본은 끔: GameTest 의 타이틀 화면이 바뀌지 않게).
+    if (providers.gradleProperty("modMenu").isPresent) localRuntime("com.terraformersmc:modmenu:21.0.1")
     // 개발 실행에서만 스크립트 런타임(GraalJS)을 함께 띄운다. 배포 jar 에는 넣지 않는다(선택 모듈).
 }
 

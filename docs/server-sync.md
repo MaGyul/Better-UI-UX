@@ -94,7 +94,7 @@ requireModMessage = ""     # 그때 접속 끊김 화면에 보여 줄 문구(�
 - 답이 2분 안에 없으면 `required` 는 접속을 끊고 `optional` 은 거절로 보고 들여보낸다.
 - **선택 기억**: 서버 주소별로 `config/better-uiux/server-consent.toml` 에 저장한다. 기억한 허용이 있으면 창 없이 접속한다.
   `required` 서버의 거절은 기억하지 않는다(기억하면 창도 없이 계속 접속이 끊긴다). `/uiux consent` 로 목록을 보고, `/uiux consent reset [서버]` 로 지운다.
-- **클라이언트 설정** `[server] allowScripts`: `"ask"`(기본, 서버마다 묻는다) / `true`(묻지 않고 항상 허용) / `false`(묻지 않고 항상 거절).
+- **클라이언트 설정** `[server] allowScripts`: `"ask"`(기본, 서버마다 묻는다) / `true`(묻지 않고 항상 허용) / `false`(묻지 않고 항상 거절). 게임 안의 설정 화면(서버 탭)에서도 바꿀 수 있다([config.md](config.md)).
   `false` 인 채로 `required` 서버에 접속하면 사유와 함께 접속이 끊긴다. 전에는 기본값이 "조용히 꺼짐" 이었다: 이제 스크립트를 쓰는 서버에 접속하면 창이 뜬다.
 - 스크립트 런타임(better-uiux-script)이 설치되어 있지 않으면 허용할 수 없다: `optional` 서버에는 스크립트 없이 접속하고, `required` 서버에는 접속할 수 없다.
 - 싱글플레이의 본인에게는 묻지 않는다(자기 파일이다). LAN 으로 들어온 사람에게는 묻는다.

@@ -617,8 +617,11 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
     }
 
     private void config(Map<String, String> changes) {
+        Map<String, String> all = new java.util.LinkedHashMap<>(changes);
+        String packs = changes.get("screens.packs");                      // 팩을 적으면 화면 대체도 켠다(기본은 꺼짐), 비우면 끈다
+        if (packs != null) all.put("screens.enabled", String.valueOf(!packs.equals("\"\"")));
         try {
-            UiConfig.update(base.resolve("config.toml"), changes);
+            UiConfig.update(base.resolve("config.toml"), all);
         } catch (IOException e) {
             throw new AssertionError(e);
         }

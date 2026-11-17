@@ -27,10 +27,13 @@ import net.neoforged.neoforge.common.NeoForge;
 public final class BetterUiuxNeoForgeClient {
     public static final String MOD_ID = "better_uiux";
 
-    public BetterUiuxNeoForgeClient(IEventBus modBus) {
+    public BetterUiuxNeoForgeClient(IEventBus modBus, net.neoforged.fml.ModContainer container) {
         Path baseDir = FMLPaths.CONFIGDIR.get().resolve("better-uiux");
         // UI 팩: <게임 폴더>/uiuxpacks 의 폴더/zip(packs:<이름>)과 모드 리소스의 uiux/<폴더>(<modid>:<폴더>)
         UiApi.init(baseDir, FMLPaths.GAMEDIR.get().resolve("uiuxpacks"), BetterUiuxNeoForge.modRoots());
+        // 모드 목록의 "설정" 버튼: 설정 화면(모드 팩 better_uiux:config)을 연다.
+        container.registerExtensionPoint(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
+                (mod, parent) -> dev.magyul.betteruiux.mc26.config.ConfigScreen.create(parent));
         // <mc-viewer>: 가상 월드를 GUI Picture-in-Picture 로 그리는 렌더러를 등록한다.
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent e) ->
                 e.register(dev.magyul.betteruiux.mc26.viewer.McViewerRenderState.class, dev.magyul.betteruiux.mc26.viewer.McViewerPip::new));
