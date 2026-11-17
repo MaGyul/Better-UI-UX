@@ -30,7 +30,7 @@
 | X2 | 새 위젯 1: `toggle`(스위치), `number`(± 칸), `icon`(정사각 스프라이트/텍스처/아이템) | M | **완료** |
 | X3 | 컴포넌트 `<style scoped>`, 컴포넌트 안 `<script>` | M | **완료** |
 | X4 | `<form>`: `name` 값 모으기, `required` 검사(`:invalid`), Enter/`type="submit"`/`type="reset"` | M | **완료** |
-| X5 | 가로 `scroll`(`direction="horizontal"`, Shift+휠) | M | 대기 |
+| X5 | 가로 `scroll`(`direction="horizontal"`) | M | **완료** |
 | X6 | `popover`(요소 옆에 뜨는 상자), `context-menu`(오른쪽 클릭), 토스트 | L | 대기 |
 | X7 | `textarea`(여러 줄 입력) | L | 대기 |
 | X8 | `color-input`(색 칸 + 팝업 고르개), `keybind`(키 하나 입력) | M | 대기 |
@@ -53,7 +53,8 @@
 - **X4**(구현): 처음 값은 위젯을 처음 만들 때 기록한다(`UiDocument.formInitial`). 스크립트 이벤트는 `detail` 이 있으면 `CustomEvent`. 스크립트에서 보내려면 submit 단추의 `click()`.
 - **X4 form**(계획): `<form onSubmit="...">` 안의 입력(`name` 이 있는 textfield/number/checkbox/radio/select/slider/toggle/textarea)을 모아
   이벤트의 `detail`(스크립트)과 `UiActions.Context` 의 값으로 준다. `required` 가 비면 제출하지 않고 `:invalid` 를 단다. `form.reset()` 은 처음 값으로.
-- **X5**: `scroll` 에 `direction="horizontal"`(또는 `both` 는 나중). 레이아웃은 가로 흐름 + x 오프셋, 막대는 아래쪽.
+- **X5**(구현): Shift 없이 휠이 그대로 가로로 움직인다(가로 스크롤만 있는 상자라서). `Scroll.scrollY()` 는 축 방향 위치로 뜻을 넓혔다(에디터의 스크롤 기억이 그대로 동작).
+- **X5**(계획): `scroll` 에 `direction="horizontal"`(또는 `both` 는 나중). 레이아웃은 가로 흐름 + x 오프셋, 막대는 아래쪽.
 - **X6**: `popover` 는 `for="#id"`(붙을 요소) `open`(참/거짓, 양방향 가능) `placement="bottom|top|left|right"`. 열리면 맨 위에 그리고 바깥을 누르면 닫는다.
   `context-menu="#메뉴id"` 속성을 단 요소를 오른쪽 클릭하면 그 popover 를 마우스 자리에 연다. 토스트는 E-b.
 - **X7 textarea**: 여러 줄 `TextEditModel` 확장(줄바꿈, ↑↓, Home/End 는 줄 단위), 세로 스크롤, `rows`, Enter 는 줄바꿈 / Ctrl+Enter 는 onSubmit.

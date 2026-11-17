@@ -485,11 +485,26 @@ public final class LayoutEngine {
     }
 
     /** 자식 내용의 높이(자식 영역 너비가 {@code innerW}; 음수면 모른다고 보고 줄바꿈 없이 센다). */
+    /** 가로 스크롤의 내용 너비: 자식의 바깥 너비 + 사이 간격. */
+    private int contentWFor(LayoutBox b) {
+        List<LayoutBox> kids = visibleChildren(b);
+        int v = 0;
+        for (LayoutBox c : kids) v += prefW(c) + margin(c).horizontal();
+        if (!kids.isEmpty()) v += b.style.integer("column-gap", b.style.integer("gap", 0)) * (kids.size() - 1);
+        return v;
+    }
+
+    private static boolean horizontalScroll(LayoutBox b) { return b.widget instanceof BuiltinWidgets.Scroll s && s.horizontal(); }
+
     private int contentHFor(LayoutBox b, int innerW) {
         List<LayoutBox> kids = visibleChildren(b);
         int gap = b.style.integer("gap", 0);
         int v = 0;
         String align = norm(b.style.get("align", "start"));
+        if (horizontalScroll(b)) {                                           // 가로 스크롤: 가장 높은 자식 + 막대
+            for (LayoutBox c : kids) v = Math.max(v, childOuterH(c, -1, align));
+            return v + BuiltinWidgets.Scroll.barSpace(b.style);
+        }
         if (axisOf(b) == 2 || b.tag().equals("scroll")) {
             for (LayoutBox c : kids) v += childOuterH(c, innerW, align);
             if (!kids.isEmpty()) v += b.style.integer("row-gap", gap) * (kids.size() - 1);
@@ -536,6 +551,13 @@ public final class LayoutEngine {
         }
         switch (b.tag()) {
             case "scroll" -> {
+                if (b.widget instanceof BuiltinWidgets.Scroll hs && hs.horizontal()) {     // 가로 스크롤: 가로로 흐르고 x 로 민다, 막대는 아래
+                    int content = contentWFor(b), bar = 0;
+                    hs.setContent(content, cw);
+                    if (content > cw) bar = BuiltinWidgets.Scroll.barSpace(b.style);
+                    flow(b, true, cx - hs.scrollY(), cy, Math.max(cw, content), Math.max(0, ch - bar));
+                    break;
+                }
                 int content = contentHFor(b, cw), bar = 0, offset = 0;
                 if (b.widget instanceof BuiltinWidgets.Scroll sw) {
                     sw.setContent(content, ch);
