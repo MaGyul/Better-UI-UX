@@ -74,6 +74,19 @@ class DocumentDataTest {
     }
 
     @Test
+    void twoWayWritesAreVisibleToScripts() throws Exception {
+        try (Harness f = new Harness("<screen><textfield id=\"t\" value=\"{=draft}\"/></screen>")) {
+            f.start();
+            f.load("function t() { document.data.draft = 'a'; }");
+            f.call("t");
+            f.doc.layout(400, 300);
+            f.doc.query("#t").setAttr("value", "typed");               // 위젯이 사용자 입력을 쓴 것처럼
+            assertEquals("typed|true|draft", f.eval("[document.data.draft, document.data.draft === document.data.get('draft'),"
+                    + " Object.keys(document.data).join(',')].join('|')"));
+        }
+    }
+
+    @Test
     void javaBindingsWin() throws Exception {
         h.doc.bind("player.health", () -> 18);
         assertEquals("false|true", h.eval("(function () { var ok = document.data.set('player.health', 999);"

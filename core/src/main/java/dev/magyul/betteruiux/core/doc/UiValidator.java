@@ -60,7 +60,18 @@ public final class UiValidator {
 
     private void checkAttr(UiNode n, TagSpec spec, String name, String value) {
         String low = name.toLowerCase(Locale.ROOT);
+        checkFilters(n, low, value);
         if (TagSpecs.alwaysAllowed(low)) return;
+        if (spec.visual() && low.startsWith("class:") && low.length() > 6) return;              // class:이름="식"
+        if (spec.visual() && low.startsWith("style:") && low.length() > 6) {                     // style:속성="글자"
+            String prop = low.substring(6);
+            if (!prop.startsWith("--") && !Stylesheet.KNOWN_PROPS.contains(prop)) {
+                String hint = Stylesheet.closest(prop, Stylesheet.KNOWN_PROPS);
+                warn(n, hint == null ? I18n.tr("better_uiux.xml.unknown_attr", n.tag(), name)
+                        : I18n.tr("better_uiux.xml.unknown_attr_hint", n.tag(), name, "style:" + hint));
+            }
+            return;
+        }
         AttrSpec a = spec.attr(low);
         if (a == null && spec.visual()) a = TagSpecs.COMMON.get(low);
         boolean css = spec.visual() && Stylesheet.KNOWN_PROPS.contains(low);
@@ -74,6 +85,32 @@ public final class UiValidator {
         if (value == null || value.contains("{")) return;          // {바인딩}, ${매개변수}: 그릴 때/조립할 때 정해진다
         String problem = a != null ? problem(a, value) : cssProblem(low, value);
         if (problem != null) warn(n, I18n.tr("better_uiux.xml.bad_value", n.tag(), name, value, problem));
+    }
+
+    /** 값 안의 {@code {식 | 필터}} 와 지시자 식에서 모르는 필터를 찾는다. */
+    private void checkFilters(UiNode n, String low, String value) {
+        if (value == null || value.indexOf('|') < 0) return;
+        List<String> bodies = new java.util.ArrayList<>();
+        int i = 0;
+        while (true) {
+            int open = value.indexOf('{', i);
+            if (open < 0) break;
+            int close = value.indexOf('}', open + 1);
+            if (close < 0) break;
+            bodies.add(value.substring(open + 1, close));
+            i = close + 1;
+        }
+        boolean exprAttr = low.equals("test") || low.equals("each") || low.equals("key") || low.startsWith("class:");
+        if (bodies.isEmpty() && exprAttr) bodies.add(value);                          // test="hp | round" 처럼 중괄호 없는 식(보통 글자는 아님)
+        for (String body : bodies) {
+            BindExpr e = BindExpr.tryParse(body.trim());
+            if (e == null) continue;
+            for (String f : e.filters()) {
+                if (BindFilters.has(f)) continue;
+                String hint = Stylesheet.closest(f, BindFilters.builtinNames());
+                warn(n, hint == null ? I18n.tr("better_uiux.xml.unknown_filter", f) : I18n.tr("better_uiux.xml.unknown_filter_hint", f, hint));
+            }
+        }
     }
 
     private static Set<String> own(TagSpec spec) {

@@ -1178,6 +1178,15 @@ public final class ScriptDom {
         return doc.setScriptData(name, value);
     }
 
+    /** {@code document.data.이름} 읽기: JSON(없으면 null). */
+    public String dataGet(String name) {
+        checkDataName(name);
+        return doc.scriptDataJson(name);
+    }
+
+    /** {@code Object.keys(document.data)}. */
+    public String[] dataKeys() { return doc.scriptDataNames().toArray(new String[0]); }
+
     /** {@code delete document.data.이름}. */
     public void dataRemove(String name) {
         checkDataName(name);

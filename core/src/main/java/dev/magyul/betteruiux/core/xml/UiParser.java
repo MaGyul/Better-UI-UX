@@ -69,6 +69,7 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
         f.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         f.setProperty(XMLInputFactory.IS_COALESCING, true); // CDATA(<style> 안의 CSS 등)를 일반 텍스트와 합친다
         f.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        f.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);   // class:이름, style:속성, bind:속성 을 선언 없이 쓴다(속성 이름은 접두어:이름 그대로)
         try {
             XMLStreamReader r = f.createXMLStreamReader(new StringReader(xml));
             Deque<UiNode> stack = new ArrayDeque<>();
@@ -81,7 +82,9 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
                         n.setSourceIndex(counter++);
                         if (r.getLocation() != null) n.setSourceLine(r.getLocation().getLineNumber());
                         for (int i = 0; i < r.getAttributeCount(); i++) {
-                            n.attributes().put(r.getAttributeLocalName(i), r.getAttributeValue(i));
+                            String prefix = r.getAttributePrefix(i);
+                            String local = r.getAttributeLocalName(i);
+                            n.attributes().put(prefix == null || prefix.isEmpty() ? local : prefix + ":" + local, r.getAttributeValue(i));
                         }
                         if (stack.isEmpty()) root = n; else stack.peek().append(n);
                         stack.push(n);

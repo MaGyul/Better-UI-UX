@@ -129,6 +129,7 @@ public final class UiDocument {
     /** 바인딩·데이터·별칭이 바뀔 때마다 는다({@link UiDirectives} 가 다시 볼지 정한다). */
     private long dataVersion;
     private UiDirectives directives;
+    private UiBindings attrBindings;
     private UiClock clock = UiClock.SYSTEM;
     private ActionHandler actionHandler;
     private Runnable onClose = () -> { };
@@ -203,6 +204,8 @@ public final class UiDocument {
         this.painter = new UiPainter(text, this::interpolate);
         this.painter.setTextureSizer(src -> imageSizer.apply(src));
         this.directives = UiDirectives.attach(this, root);     // <for>/<if>: 틀을 떼어 두고 첫 바인딩 갱신 때 펼친다
+        this.attrBindings = new UiBindings(this);
+        attrBindings.scan(root);                                // class:/style:/{=경로} 속성(틀 안의 것은 펼쳐 넣을 때 찾는다)
         rebuildEngine();
     }
 
@@ -493,6 +496,7 @@ public final class UiDocument {
             if (ref == child) return;
             UiNode oldParent = child.parent();
             parent.insertBefore(child, ref);
+            if (oldParent == null && attrBindings != null) attrBindings.scan(child);   // 새로 들어온 노드의 class:/style:/{=경로}
             markDirty();
             if (oldParent != null) notifyChild(oldParent, null, child);
             notifyChild(parent, child, null);
@@ -824,7 +828,21 @@ public final class UiDocument {
                 reportCrash("directives", ex);
             }
         }
+        if (attrBindings != null) {
+            try {
+                attrBindings.update(dataVersion);                 // class:이름, style:속성, 양방향 {=경로} 의 실제 속성
+            } catch (RuntimeException ex) {
+                reportCrash("bindings", ex);
+            }
+        }
     }
+
+    /** 속성이 바뀌었다({@link UiElement#setAttr}): 양방향 바인딩이면 값을 데이터로 돌려 쓴다. */
+    void attributeWritten(UiNode n, String name, String value) {
+        if (attrBindings != null) attrBindings.written(n, name, value);
+    }
+
+    UiNode rootNode() { return root; }
 
     /** 문서 트리를 바꾸는 쪽({@link UiDirectives})이 쓰는 경고. */
     void directiveWarning(UiNode at, String message) {
@@ -892,6 +910,26 @@ public final class UiDocument {
                 placeDirty = true;
                 dataVersion++;
             }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 스크립트 데이터 하나를 JSON 으로(없으면 null). 양방향 바인딩이 바꾼 값도 보인다. */
+    public String scriptDataJson(String name) {
+        lock.lock();
+        try {
+            return scriptData.containsKey(name) ? dev.magyul.betteruiux.core.script.Json.write(scriptData.get(name)) : null;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 스크립트 데이터 이름들(넣은 순서). */
+    public List<String> scriptDataNames() {
+        lock.lock();
+        try {
+            return List.copyOf(scriptData.keySet());
         } finally {
             lock.unlock();
         }
@@ -1004,6 +1042,100 @@ public final class UiDocument {
         return text;
     }
 
+    /**
+     * {@code {식}} 의 글자({@code {hp / maxHp * 100 | round}}, {@code {=draft}} 는 {@code {draft}} 와 같다).
+     * 식이 아니거나, 식의 경로가 하나도 알려진 값이 아니면 null(원문 유지: {@code json='{"text":"Hi"}'}, 중괄호가 든 보통 문구).
+     */
+    private String exprText(String body) {
+        if (body.startsWith("=")) {
+            String p = body.substring(1).trim();
+            return p.matches("[A-Za-z0-9_.\\-]+") ? bindingText(p) : null;
+        }
+        String key = "\u0001" + body;
+        String cached = pathCache.get(key);
+        if (cached != null) return cached == MISSING_TEXT ? null : cached;
+        String text = null;
+        BindExpr e = BindExpr.tryParse(body.trim());
+        if (e != null) {
+            boolean known = false;
+            for (String p : e.paths()) if (resolve(p) != MISSING) { known = true; break; }
+            if (known) text = dataText(e.eval(this::lookup));
+        }
+        if (pathCache.size() < 1024) pathCache.put(key, text == null ? MISSING_TEXT : text);
+        return text;
+    }
+
+    /** 바인딩 식 하나를 이 문서의 값으로 계산한다(별칭 포함). 식이 아니면 null. */
+    public Object evaluate(String expr) {
+        BindExpr e = BindExpr.tryParse(expr == null ? "" : expr.trim());
+        if (e == null) return null;
+        lock.lock();
+        try {
+            return e.eval(this::lookup);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * 경로에 값을 쓴다(양방향 바인딩 {@code value="{=draft}"}, {@code {=q.name}}). 별칭을 풀고, 앞부분이 스크립트 데이터면
+     * 그 값 안의 자리를 바꾼 새 값으로 바꾼다(제자리 수정 없음). Java 바인딩이거나 계산한 목록의 항목이면 쓰지 않는다.
+     *
+     * @return 썼으면 true
+     */
+    boolean writePath(String path, Object value) {
+        lock.lock();
+        try {
+            String real = realPath(path, 0);
+            if (real == null) return false;
+            if (scriptData.containsKey(real) || real.indexOf('.') < 0) return setScriptData(real, value);
+            for (int dot = real.lastIndexOf('.'); dot > 0; dot = real.lastIndexOf('.', dot - 1)) {
+                String head = real.substring(0, dot);
+                if (scriptData.containsKey(head)) {
+                    Object updated = withPath(scriptData.get(head), real.substring(dot + 1).split("\\."), 0, value);
+                    return updated != MISSING && setScriptData(head, updated);
+                }
+            }
+            return setScriptData(real, value);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 별칭을 실제 경로로. 값 별칭(계산한 목록)이면 null. */
+    private String realPath(String path, int depth) {
+        if (aliases.isEmpty() || depth > 32) return path;
+        int dot = path.indexOf('.');
+        Object a = aliases.get(dot < 0 ? path : path.substring(0, dot));
+        if (a == null) return path;
+        if (!(a instanceof AliasPath ap)) return null;
+        return realPath(dot < 0 ? ap.path() : ap.path() + path.substring(dot), depth + 1);
+    }
+
+    /** {@code v} 의 복사본에서 경로 자리를 {@code value} 로 바꾼다. 따라갈 수 없으면 {@link #MISSING}. */
+    @SuppressWarnings("unchecked")
+    private static Object withPath(Object v, String[] segs, int at, Object value) {
+        if (at == segs.length) return value;
+        String seg = segs[at];
+        if (v instanceof Map<?, ?> m) {
+            Map<String, Object> copy = new LinkedHashMap<>((Map<String, Object>) m);
+            Object inner = withPath(copy.get(seg), segs, at + 1, value);
+            if (inner == MISSING) return MISSING;
+            copy.put(seg, inner);
+            return java.util.Collections.unmodifiableMap(copy);
+        }
+        if (v instanceof List<?> l) {
+            int i = index(seg);
+            if (i < 0 || i >= l.size()) return MISSING;
+            List<Object> copy = new ArrayList<>(l);
+            Object inner = withPath(copy.get(i), segs, at + 1, value);
+            if (inner == MISSING) return MISSING;
+            copy.set(i, inner);
+            return java.util.Collections.unmodifiableList(copy);
+        }
+        return MISSING;
+    }
+
     // ---- 번역: 텍스트의 {t:키} 를 지금 언어의 문구로 ----
 
     private java.util.function.Function<String, Map<String, String>> langSource;
@@ -1070,7 +1202,7 @@ public final class UiDocument {
             int close = s.indexOf('}', open + 1);
             if (close < 0) break;
             String name = s.substring(open + 1, close);
-            String v = name.matches("[A-Za-z0-9_.\\-]+") ? bindingText(name) : null;
+            String v = name.matches("[A-Za-z0-9_.\\-]+") ? bindingText(name) : exprText(name);
             out.append(s, i, open);
             out.append(v != null ? v : s.substring(open, close + 1));
             i = close + 1;

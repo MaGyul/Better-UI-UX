@@ -910,9 +910,22 @@
   Object.defineProperty(globalThis, 'document', {value: document, writable: false, configurable: true});
 
   // ---- document.data: 문서의 {이름} 바인딩에 값을 준다 ----
-  // 값은 JSON 으로 보내고, 읽을 때는 얼린 복사본을 돌려준다(제자리에서 고쳐도 문서에 반영되지 않으므로 아예 막는다 → 다시 대입한다).
+  // 값은 JSON 으로 보내고, 읽을 때는 문서의 지금 값(양방향 바인딩 {=이름} 으로 바뀐 것 포함)의 얼린 복사본을 돌려준다
+  // (제자리에서 고쳐도 문서에 반영되지 않으므로 아예 막는다 → 다시 대입한다). 같은 값이면 같은 객체를 돌려준다.
   const DATA_NAME = /^[A-Za-z0-9_.\-]{1,128}$/;
-  const dataValues = Object.create(null);
+  const dataCache = Object.create(null);
+  function dataGet(n) {
+    const json = D.dataGet(n);
+    if (json == null) {
+      delete dataCache[n];
+      return undefined;
+    }
+    const c = dataCache[n];
+    if (c !== undefined && c.json === json) return c.value;
+    const value = deepFreeze(R.jsonParse(json));
+    dataCache[n] = {json: json, value: value};
+    return value;
+  }
   function deepFreeze(v) {
     if (v !== null && typeof v === 'object' && !Object.isFrozen(v)) {
       Object.freeze(v);
@@ -929,27 +942,32 @@
     const n = dataName(name);
     if (value === undefined) {
       D.dataRemove(n);
-      delete dataValues[n];
+      delete dataCache[n];
       return true;
     }
     const json = R.jsonStringify(value);
     if (json === undefined) throw new TypeError('document.data.' + n + ': value is not JSON-serializable');
-    if (!D.dataSet(n, json)) return false;              // 같은 이름의 Java 바인딩(HUD 값 등)이 있어 거부됐다
-    dataValues[n] = deepFreeze(R.jsonParse(json));
-    return true;
+    return D.dataSet(n, json);                          // false: 같은 이름의 Java 바인딩(HUD 값 등)이 있어 거부됐다
   }
   const dataApi = Object.freeze({
     set: dataSet,
-    get: function (name) { return dataValues[dataName(name)]; },
-    has: function (name) { return Object.prototype.hasOwnProperty.call(dataValues, dataName(name)); },
+    get: function (name) { return dataGet(dataName(name)); },
+    has: function (name) { return D.dataGet(dataName(name)) != null; },
     delete: function (name) { return dataSet(name, undefined); },
-    keys: function () { return Object.keys(dataValues); }
+    keys: function () { return arr(D.dataKeys()); }
   });
-  const data = new Proxy(dataValues, {
+  const data = new Proxy(Object.create(null), {
     get: function (t, p) {
       if (typeof p !== 'string') return undefined;
       if (Object.prototype.hasOwnProperty.call(dataApi, p)) return dataApi[p];
-      return t[p];
+      return DATA_NAME.test(p) ? dataGet(p) : undefined;
+    },
+    has: function (t, p) { return typeof p === 'string' && DATA_NAME.test(p) && D.dataGet(p) != null; },
+    ownKeys: function () { return arr(D.dataKeys()); },
+    getOwnPropertyDescriptor: function (t, p) {
+      if (typeof p !== 'string' || !DATA_NAME.test(p)) return undefined;
+      const v = dataGet(p);
+      return v === undefined ? undefined : {value: v, writable: true, enumerable: true, configurable: true};
     },
     set: function (t, p, v) {
       if (typeof p !== 'string') return false;
