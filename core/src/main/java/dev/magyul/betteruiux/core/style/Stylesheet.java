@@ -93,16 +93,27 @@ public final class Stylesheet {
     /** 모르는 속성이면 가장 비슷한 알려진 이름(편집 거리 2 이하), 없으면 null; 알려진 속성이면 빈 문자열. */
     static String unknownHint(String prop) {
         if (prop.startsWith("--") || prop.startsWith("-") || KNOWN_PROPS.contains(prop)) return "";
+        return closest(prop, KNOWN_PROPS);
+    }
+
+    /** {@code word} 와 가장 비슷한 후보(편집 거리 2 이하), 없으면 null. UIML 검사(모르는 태그·속성 제안)도 쓴다. */
+    public static String closest(String word, java.util.Collection<String> candidates) {
         String best = null;
         int bestD = 3;
-        for (String k : KNOWN_PROPS) {
-            int d = distance(prop, k);
-            if (d < bestD) {
+        for (String k : candidates) {
+            int d = distance(word, k);
+            if (d < bestD || (d == bestD && best != null && k.compareTo(best) < 0)) {
                 bestD = d;
                 best = k;
             }
         }
         return best;
+    }
+
+    /** 알려진 속성의 값이 명백히 잘못되었으면 이유, 아니면(모르는 속성 포함) null. XML 속성 검사에 쓴다. */
+    public static String valueProblem(String prop, String value) {
+        if (prop == null || value == null) return null;
+        return PropValues.check(prop.trim(), value);
     }
 
     private static int distance(String a, String b) {

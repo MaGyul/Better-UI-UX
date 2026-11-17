@@ -43,6 +43,18 @@
 - `tooltip="설명"` — 마우스를 잠시 올리면 툴팁이 뜬다(`\n` 으로 줄바꿈).
 - `enabled="false"`, `visible="false"`.
 
+## 작성 검사
+
+문서를 불러올 때 모르는 태그·속성과 명백히 잘못된 값을 경고로 알려 준다. 동작은 바뀌지 않는다(그 속성은 지금처럼 무시된다).
+
+- `<lable>` → `알 수 없는 태그 <lable> (혹시 <label>?)`, `<label colour="red">` → `알 수 없는 속성 'colour' (혹시 'color'?)`
+- 값: 참/거짓(`checked="yes"`), 숫자(`<slider value="abc">`), 정수(`columns="three"`), 정해진 값(`light="flatt"`, `justify="middle"`, `anchor="centre"`), CSS 속성 값(`opacity="red"`)
+- 받는 속성: 그 태그의 속성 + 공통 속성(`id class style tooltip enabled visible onClick`) + **모든 CSS 속성 이름**(`gap="4"`, `background="#000"`)
+- 검사하지 않는 것: `data-*`, `aria-*`, `vanilla*` 속성, `{바인딩}`·`${매개변수}` 가 든 값, `use`/`include`/`template` 의 매개변수, 설명 없이 등록한 모드 위젯의 속성
+- 보이는 곳: **개발 모드**(핫리로드나 에디터를 켬)에서는 오류 화면의 경고 배지에 위치·코드 프레임과 함께 나온다([error-overlay.md](error-overlay.md)).
+  개발 모드가 아니면 화면 위 띠에 나오지 않고 로그에만 남는다.
+- 모드 위젯의 속성 설명: `UiApi.registerWidget(tag, factory, TagSpec.of(tag, TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("zoom", TagSpec.Type.NUMBER)))`.
+
 ## Java API
 
 ```java
