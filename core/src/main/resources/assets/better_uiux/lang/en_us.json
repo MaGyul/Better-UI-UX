@@ -351,7 +351,7 @@
   "better_uiux.editor.prop.align_self": "Align self",
   "better_uiux.editor.prop.anchor": "Anchor",
   "better_uiux.editor.prop.generated": "Repeated",
-  "better_uiux.editor.prop.generated_hint": "Made by <for>: edits change the template (all rows)",
+  "better_uiux.editor.prop.generated_hint": "Made by <for>/<if>: edits change the template",
   "better_uiux.editor.prop.background": "Background",
   "better_uiux.editor.prop.bar_color": "Bar color",
   "better_uiux.editor.prop.border": "Border",

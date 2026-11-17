@@ -62,6 +62,26 @@ class DataDemoTest {
     }
 
     @Test
+    void barActuallyResizesAndRecolorsAfterTheTransition() {
+        long[] now = {1_000};
+        d.setClock(new UiClock() {
+            @Override public long nowMillis() { return now[0]; }
+        });
+        d.layout(480, 300);
+        d.paint(new dev.magyul.betteruiux.api.DrawList(), -1, -1);
+        UiElement track = d.query(".goal-track"), fill = d.query(".goal-fill");
+        int half = fill.width();
+        assertTrue(Math.abs(half - track.width() / 2) <= 1, "처음 막대는 절반: " + half + " / " + track.width());
+        d.query("slider").setAttr("value", "100");
+        for (int i = 0; i < 30; i++) {                                  // 전환(0.15s, 0.2s)이 끝날 때까지 프레임을 돌린다
+            now[0] += 20;
+            d.paint(new dev.magyul.betteruiux.api.DrawList(), -1, -1);
+        }
+        assertEquals(track.width(), d.query(".goal-fill").width(), "전환이 끝나면 막대가 꽉 찬다");
+        assertEquals("#4CAF50FF", d.query(".goal-fill").style("background"), "high 클래스의 색");
+    }
+
+    @Test
     void sliderDrivesTheBar() {
         UiElement fill = d.query(".goal-fill");
         assertTrue(fill.attr("style").contains("width: 50%"), fill.attr("style"));

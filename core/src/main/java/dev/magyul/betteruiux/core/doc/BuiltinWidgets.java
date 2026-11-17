@@ -329,14 +329,21 @@ public final class BuiltinWidgets {
 
         private int maxLen() { return (int) Math.max(1, num("maxlength", 256)); }
 
-        /** XML 의 value 가 바뀌었으면(Java API 등) 모델에 반영한다. */
+        /** 이 위젯이 마지막으로 쓰거나 읽은 value. 속성이 이것과 다르면 바깥(스크립트, 바인딩, Java API)이 바꾼 것이다. */
+        private String synced;
+
+        /**
+         * XML 의 value 가 바뀌었으면 모델에 반영한다. 포커스가 있어도 바깥에서 바꾼 값은 받는다(Enter 로 보낸 뒤 스크립트가 칸을 비우는 경우).
+         * 사용자가 친 글자는 곧바로 속성에 쓰이므로({@link #commit}) 덮어쓰지 않는다.
+         */
         private void sync() {
             String v = el.attr("value");
             if (v == null) v = "";
-            if (!loaded || (!focused() && !v.equals(model.text()))) {
+            if (!loaded || (!v.equals(model.text()) && (!focused() || !v.equals(synced)))) {
                 model.set(v);
                 loaded = true;
             }
+            synced = v;
         }
 
         private void commit() {
@@ -345,6 +352,7 @@ public final class BuiltinWidgets {
                 el.setAttr("value", v);
                 changed();
             }
+            synced = el.attr("value") == null ? "" : el.attr("value");
         }
 
         @Override public int intrinsicWidth() { return 120; }

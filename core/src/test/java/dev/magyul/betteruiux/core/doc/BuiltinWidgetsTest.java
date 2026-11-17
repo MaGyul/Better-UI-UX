@@ -148,6 +148,23 @@ class BuiltinWidgetsTest {
     }
 
     @Test
+    void focusedTextfieldTakesValuesSetFromOutside() throws Exception {
+        UiDocument d = doc("<textfield id=\"t\" x=\"20\" y=\"20\" width=\"100\"/>");
+        UiElement t = d.query("#t");
+        paint(d, -1, -1);
+        click(d, t.x() + 5, t.y() + 5);
+        for (char c : "hello".toCharArray()) d.charTyped(c);
+        paint(d, -1, -1);
+        t.setAttr("value", "");                                         // Enter 로 보낸 뒤 스크립트가 칸을 비운다(포커스는 그대로)
+        paint(d, -1, -1);
+        d.charTyped('a');
+        assertEquals("a", t.attr("value"), "비운 칸에 이어서 쳐야 한다(옛 글자 'hello' 가 되살아나면 안 된다)");
+        paint(d, -1, -1);
+        d.charTyped('b');
+        assertEquals("ab", t.attr("value"), "사용자가 친 글자는 그대로 남는다");
+    }
+
+    @Test
     void textfieldClipboardAndMaxLength() throws Exception {
         UiDocument d = doc("<textfield id=\"t\" x=\"20\" y=\"20\" width=\"100\" maxlength=\"4\" value=\"ab\"/>");
         String[] clip = {""};
