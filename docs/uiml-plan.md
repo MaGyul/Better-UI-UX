@@ -1,6 +1,6 @@
 # UIML 언어 확장 계획 (검증 · 바인딩 · 반복/조건 · 컴포넌트 · 스키마)
 
-> 상태: 1단계 완료(2026-11-17). D1~D5 는 추천안으로 확정. 다음은 2단계.
+> 상태: 1~2단계 완료(2026-11-17). D1~D5 는 추천안으로 확정. 다음은 3단계.
 
 ## Context
 
@@ -38,7 +38,7 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 | 단계 | 내용 | 규모 | 상태 |
 |---|---|---|---|
 | 1 | 태그 메타데이터(`TagSpec`) + 모르는 태그/속성 경고 + 값 검사 | M | **완료** (2026-11-17) |
-| 2 | 바인딩 원시 값 + 경로 접근 + 스크립트 데이터 API(`document.data`) | M | 대기 |
+| 2 | 바인딩 원시 값 + 경로 접근 + 스크립트 데이터 API(`document.data`) | M | **완료** (2026-11-17) |
 | 3 | `<if>`/`<else-if>`/`<else>`, `<for>` (런타임 구조 지시자) | L | 대기 |
 | 4 | 바인딩 식 + 필터(`|`) + 클래스/스타일 바인딩 + 양방향 | M | 대기 |
 | 5 | 이름 있는 slot + 사용자 정의 태그(`<import>`) | M | 대기 |
@@ -55,6 +55,18 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
   모드는 `UiApi.registerWidget(tag, factory, TagSpec)` 로 설명을 더한다. 설명 없이 등록한 태그는 속성을 검사하지 않는다.
 - 비슷한 이름 제안은 `Stylesheet.closest` 로 CSS 와 같이 쓴다(거리가 같으면 사전 순, 속성은 그 태그만의 속성을 먼저 본다).
 - 검증: `UiValidatorTest` 12개. 기본 제공 .uiml 전부(`backend-mc26/src/main/resources` 아래 30여 개)가 경고 0개다. 고칠 오타는 없었다.
+
+2단계 구현 메모:
+- `UiDocument`: `bindingRaw`(Java 값 그대로), `scriptData`, `pathCache`. 공개 API `setScriptData/removeScriptData/data(path)`, `DATA_NAME`.
+  변화 판정은 계획의 "얕은 equals" 대신 **지금처럼 `String.valueOf` 글자 비교**를 쓴다. Java 쪽이 같은 목록을 제자리에서 고쳐도 바뀐 것으로 잡힌다.
+  3단계의 `structureDirty` 는 아직 없다(글자만 바뀌므로 `placeDirty`).
+- Java 바인딩 값 자체의 글자는 예전처럼 `String.valueOf`(`20.0`)이다. 스크립트 데이터와 경로로 읽은 값만 `dataText`(정수는 `120`, 배열·객체는 JSON, null 은 빈 글자)를 쓴다.
+- 경로: Map 키, List 번호, `length`. 리플렉션(getter/record)은 쓰지 않는다. 앞 이름은 있는데 경로가 없으면 빈 글자, 모르는 이름은 원문을 유지한다.
+- Java 우선: 이름이 같거나 Java 이름이 앞부분(`coins.x`)이면 거부하고 이름마다 경고 한 번. 기본 제공 값은 `player.health` 처럼 점 든 이름 그대로 묶여 있다.
+  그래서 `document.data.player = {...}` 는 받지만 `{player.health}` 는 계속 Java 값이다.
+- JS: `30-dom.js` 의 `document.data` Proxy(+`set/get/has/delete/keys`). 대입할 때마다 바로 보낸다(프레임 묶음은 하지 않았다, 문서 잠금 아래 한 번 쓰기라 싸다).
+  읽으면 얼린 복사본이 나오고, 제자리 수정은 `TypeError` 다. 브리지 `dataSet/dataRemove` → `ScriptDom.dataSet`(JSON 256KB, `Json.parse` 깊이 24).
+- 검증: `BindingDataTest` 7개(core), `DocumentDataTest` 5개(script-graal).
 
 새 위젯(`icon`, `textarea`, `number`, `toggle`, `keybind`, 가상 스크롤 `list`, 가로 `scroll`, `popover`/`toast`, `form`)은 이 계획 밖이다.
 1단계의 `TagSpec` 이 생긴 뒤 위젯 하나마다 따로 진행한다(맨 아래 "이후" 참고).

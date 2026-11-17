@@ -117,6 +117,13 @@ public final class UiDocument {
     private final List<HandlerReg> handlers = new ArrayList<>();
     private final Map<String, Supplier<?>> bindings = new LinkedHashMap<>();
     private final Map<String, String> bindingValues = new LinkedHashMap<>();
+    /** 바인딩이 마지막으로 돌려준 값 그대로(배열·객체를 경로 {@code {a.0.b}} 로 읽는다). */
+    private final Map<String, Object> bindingRaw = new LinkedHashMap<>();
+    /** 스크립트가 {@code document.data} 로 준 값(JSON 으로 받아 만든 Map/List/String/Double/Boolean/null). Java 바인딩이 같은 이름이면 그쪽이 이긴다. */
+    private final Map<String, Object> scriptData = new LinkedHashMap<>();
+    /** 경로 이름 → 글자. 값이 바뀌면 비운다. */
+    private final Map<String, String> pathCache = new java.util.HashMap<>();
+    private final java.util.Set<String> shadowWarned = new java.util.HashSet<>();
     private UiClock clock = UiClock.SYSTEM;
     private ActionHandler actionHandler;
     private Runnable onClose = () -> { };
@@ -779,6 +786,8 @@ public final class UiDocument {
     public void unbind(String name) {
         bindings.remove(name);
         bindingValues.remove(name);
+        bindingRaw.remove(name);
+        pathCache.clear();
         placeDirty = true;
     }
 
@@ -786,14 +795,155 @@ public final class UiDocument {
         refreshLang();
         for (Map.Entry<String, Supplier<?>> e : bindings.entrySet()) {
             String v;
+            Object raw;
             try {
-                v = String.valueOf(e.getValue().get());
+                raw = e.getValue().get();
+                v = String.valueOf(raw);
             } catch (RuntimeException ex) {
-                v = "?";
+                raw = v = "?";
                 addRuntimeWarning(I18n.tr("better_uiux.doc.binding_error", e.getKey(), ex));
             }
-            if (!v.equals(bindingValues.put(e.getKey(), v))) placeDirty = true;   // 글자만 달라진다: 스타일 해석은 그대로 쓴다
+            bindingRaw.put(e.getKey(), raw);
+            if (!v.equals(bindingValues.put(e.getKey(), v))) {   // 글자만 달라진다: 스타일 해석은 그대로 쓴다
+                placeDirty = true;
+                pathCache.clear();                                // 글자로 비교하므로 제자리에서 고친 목록도 바뀐 것으로 본다
+            }
         }
+    }
+
+    // ---- 스크립트 데이터: document.data ----
+
+    /** 데이터 이름: 바인딩 이름과 같은 글자, 128자까지. */
+    public static final java.util.regex.Pattern DATA_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9_.\\-]{1,128}");
+
+    /**
+     * 스크립트 데이터 하나를 정한다({@code document.data.이름 = 값}). {@code {이름}}, {@code {이름.경로}} 로 문서에서 읽는다.
+     * 같은 이름(또는 그 앞부분)의 Java 바인딩이 있으면 바꾸지 않고 경고를 한 번 남긴다(스크립트가 HUD 값을 속이지 못하게).
+     *
+     * @param value JSON 값({@code Map List String Double Boolean null})
+     * @return 정했으면 true, Java 바인딩에 가려져 거부했으면 false
+     */
+    public boolean setScriptData(String name, Object value) {
+        lock.lock();
+        try {
+            String javaName = javaBindingCovering(name);
+            if (javaName != null) {
+                if (shadowWarned.add(name)) addRuntimeWarning(I18n.tr("better_uiux.doc.data_shadowed", name, javaName));
+                return false;
+            }
+            scriptData.put(name, value);
+            pathCache.clear();
+            placeDirty = true;
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 스크립트 데이터 하나를 지운다({@code delete document.data.이름}). */
+    public void removeScriptData(String name) {
+        lock.lock();
+        try {
+            if (scriptData.containsKey(name)) {
+                scriptData.remove(name);
+                pathCache.clear();
+                placeDirty = true;
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 이름이 {@code name} 이거나 그 앞부분({@code a.b} 의 {@code a})인 Java 바인딩. 없으면 null. */
+    private String javaBindingCovering(String name) {
+        if (bindings.containsKey(name)) return name;
+        for (int dot = name.indexOf('.'); dot > 0; dot = name.indexOf('.', dot + 1)) {
+            String head = name.substring(0, dot);
+            if (bindings.containsKey(head)) return head;
+        }
+        return null;
+    }
+
+    /** 경로를 따라갈 수 없는 이름(맨 앞 이름 자체가 없음). */
+    private static final Object MISSING = new Object();
+
+    /**
+     * 바인딩/스크립트 데이터의 값을 경로로 읽는다: {@code quests.0.name}, {@code quests.length}.
+     * 맨 앞 이름은 가장 긴 일치를 쓴다(점이 든 이름 {@code player.health} 와 호환). 앞 이름은 있는데 경로가 없거나 모르는 이름이면 null.
+     * Java 바인딩은 마지막으로 그린 때의 값이다.
+     */
+    public Object data(String path) {
+        lock.lock();
+        try {
+            Object v = resolve(path);
+            return v == MISSING ? null : v;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private Object resolve(String name) {
+        if (bindingRaw.containsKey(name)) return bindingRaw.get(name);
+        if (scriptData.containsKey(name)) return scriptData.get(name);
+        for (int dot = name.lastIndexOf('.'); dot > 0; dot = name.lastIndexOf('.', dot - 1)) {
+            String head = name.substring(0, dot);
+            Object base = bindingRaw.containsKey(head) ? bindingRaw.get(head) : scriptData.containsKey(head) ? scriptData.get(head) : MISSING;
+            if (base != MISSING) return walk(base, name.substring(dot + 1));
+        }
+        return MISSING;
+    }
+
+    private static Object walk(Object v, String rest) {
+        for (String seg : rest.split("\\.", -1)) {
+            if (v instanceof Map<?, ?> m) {
+                v = m.get(seg);
+            } else if (v instanceof List<?> l) {
+                if (seg.equals("length")) {
+                    v = (double) l.size();
+                } else {
+                    int i = index(seg);
+                    v = i >= 0 && i < l.size() ? l.get(i) : null;
+                }
+            } else if (v instanceof CharSequence cs && seg.equals("length")) {
+                v = (double) cs.length();
+            } else {
+                return null;
+            }
+        }
+        return v;
+    }
+
+    private static int index(String seg) {
+        if (seg.isEmpty() || seg.length() > 9) return -1;
+        for (int i = 0; i < seg.length(); i++) if (seg.charAt(i) < '0' || seg.charAt(i) > '9') return -1;
+        return Integer.parseInt(seg);
+    }
+
+    /** 데이터 값 → 문서에 보일 글자: null 은 빈 글자, 정수인 수는 소수점 없이, 배열·객체는 JSON. */
+    static String dataText(Object v) {
+        if (v == null) return "";
+        if (v instanceof Double || v instanceof Float) {
+            double d = ((Number) v).doubleValue();
+            if (Double.isFinite(d) && d == Math.rint(d) && Math.abs(d) < 1e15) return Long.toString((long) d);
+            return String.valueOf(d);
+        }
+        if (v instanceof Map<?, ?> || v instanceof List<?>) return dev.magyul.betteruiux.core.script.Json.write(v);
+        return String.valueOf(v);
+    }
+
+    /** 경로 캐시의 "모르는 이름" 표시. */
+    private static final String MISSING_TEXT = "\u0000missing";
+
+    /** {@code {이름}} 의 글자. Java 바인딩은 예전처럼 {@code String.valueOf}, 스크립트 데이터와 경로는 {@link #dataText}. 모르는 이름이면 null. */
+    private String bindingText(String name) {
+        String v = bindingValues.get(name);
+        if (v != null) return v;
+        String cached = pathCache.get(name);
+        if (cached != null) return cached == MISSING_TEXT ? null : cached;
+        Object raw = resolve(name);
+        String text = raw == MISSING ? null : dataText(raw);
+        if (pathCache.size() < 1024) pathCache.put(name, text == null ? MISSING_TEXT : text);
+        return text;
     }
 
     // ---- 번역: 텍스트의 {t:키} 를 지금 언어의 문구로 ----
@@ -853,7 +1003,7 @@ public final class UiDocument {
     String interpolate(String s) {
         if (s == null || s.indexOf('{') < 0) return s;
         s = I18n.expandTokens(s, this::translation);   // 문구 안의 {이름} 은 이어서 바인딩으로 풀린다
-        if (bindingValues.isEmpty() || s.indexOf('{') < 0) return s;
+        if ((bindingValues.isEmpty() && scriptData.isEmpty()) || s.indexOf('{') < 0) return s;
         StringBuilder out = new StringBuilder();
         int i = 0;
         while (i < s.length()) {
@@ -862,7 +1012,7 @@ public final class UiDocument {
             int close = s.indexOf('}', open + 1);
             if (close < 0) break;
             String name = s.substring(open + 1, close);
-            String v = name.matches("[A-Za-z0-9_.\\-]+") ? bindingValues.get(name) : null;
+            String v = name.matches("[A-Za-z0-9_.\\-]+") ? bindingText(name) : null;
             out.append(s, i, open);
             out.append(v != null ? v : s.substring(open, close + 1));
             i = close + 1;

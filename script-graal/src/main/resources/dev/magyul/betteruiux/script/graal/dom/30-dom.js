@@ -909,6 +909,61 @@
   const document = Object.create(Document.prototype);
   Object.defineProperty(globalThis, 'document', {value: document, writable: false, configurable: true});
 
+  // ---- document.data: 문서의 {이름} 바인딩에 값을 준다 ----
+  // 값은 JSON 으로 보내고, 읽을 때는 얼린 복사본을 돌려준다(제자리에서 고쳐도 문서에 반영되지 않으므로 아예 막는다 → 다시 대입한다).
+  const DATA_NAME = /^[A-Za-z0-9_.\-]{1,128}$/;
+  const dataValues = Object.create(null);
+  function deepFreeze(v) {
+    if (v !== null && typeof v === 'object' && !Object.isFrozen(v)) {
+      Object.freeze(v);
+      for (const k of Object.keys(v)) deepFreeze(v[k]);
+    }
+    return v;
+  }
+  function dataName(name) {
+    const n = String(name);
+    if (!DATA_NAME.test(n)) throw new DOMException('invalid data name: ' + n, 'SyntaxError');
+    return n;
+  }
+  function dataSet(name, value) {
+    const n = dataName(name);
+    if (value === undefined) {
+      D.dataRemove(n);
+      delete dataValues[n];
+      return true;
+    }
+    const json = R.jsonStringify(value);
+    if (json === undefined) throw new TypeError('document.data.' + n + ': value is not JSON-serializable');
+    if (!D.dataSet(n, json)) return false;              // 같은 이름의 Java 바인딩(HUD 값 등)이 있어 거부됐다
+    dataValues[n] = deepFreeze(R.jsonParse(json));
+    return true;
+  }
+  const dataApi = Object.freeze({
+    set: dataSet,
+    get: function (name) { return dataValues[dataName(name)]; },
+    has: function (name) { return Object.prototype.hasOwnProperty.call(dataValues, dataName(name)); },
+    delete: function (name) { return dataSet(name, undefined); },
+    keys: function () { return Object.keys(dataValues); }
+  });
+  const data = new Proxy(dataValues, {
+    get: function (t, p) {
+      if (typeof p !== 'string') return undefined;
+      if (Object.prototype.hasOwnProperty.call(dataApi, p)) return dataApi[p];
+      return t[p];
+    },
+    set: function (t, p, v) {
+      if (typeof p !== 'string') return false;
+      dataSet(p, v);
+      return true;
+    },
+    deleteProperty: function (t, p) {
+      if (typeof p === 'string') dataSet(p, undefined);
+      return true;
+    },
+    defineProperty: function () { return false; }
+  });
+  Object.defineProperty(Document.prototype, 'data', {get: function () { return data; }, configurable: true});
+
   // window = globalThis. 리스너는 내부 대상(uid -2)이 받는다.
   const windowTarget = Object.create(EventTarget.prototype);
   windowTarget[R.HOST_UID] = function () { return -2; };

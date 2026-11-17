@@ -208,6 +208,29 @@ window.addEventListener('storage', (e) => console.log(e.key, e.oldValue, e.newVa
 - 크기 한도는 실제 파일 바이트로 센다. 넘으면 `QuotaExceededError`(맵은 바뀌지 않는다). 한도를 낮춰도 기존 파일은 그대로 불러온다(늘리는 쓰기만 막힌다).
 - `storage.uidat` 는 팩 파일이 아니다: 핫 리로드, 팩 업로드, 서버 배포, `require()` 에서 빠진다. 워커에는 저장소가 없다.
 
+## 문서 데이터: `document.data`
+
+문서의 `{이름}` 바인딩에 스크립트가 값을 준다. DOM 을 직접 고치지 않아도 글자·진행 막대 값이 바뀐다.
+
+```xml
+<label text="코인 {coins} · 첫 퀘스트 {quests.0.name} ({quests.length}개)"/>
+<progress value="{quests.0.progress}" max="100"/>
+```
+```js
+document.data.coins = 120;
+document.data.quests = [{ id: 1, name: '나무 캐기', progress: 40 }];
+document.data.set('shop.open', true);      // 점이 든 이름
+document.data.get('coins');                // 120
+delete document.data.coins;                // {coins} 는 다시 글자 그대로
+```
+
+- 값은 JSON 으로 보낸다(함수·`undefined` 는 못 보냄, 한 값의 JSON 은 256KB까지). 이름은 `영문 숫자 _ . -`, 128자까지.
+- 경로: `{a.b}`(객체 필드), `{a.0}`(배열 번호), `{a.length}`(배열·글자 길이). 앞 이름은 있는데 경로가 없으면 빈 글자, 아예 모르는 이름은 `{이름}` 그대로 둔다.
+- 글자: 정수인 수는 소수점 없이(`120`), 배열·객체는 JSON, `null` 은 빈 글자.
+- 읽으면 **얼린 복사본**이 나온다. 제자리에서 고치는 것(`document.data.quests.push(...)`)은 `TypeError` 가 난다. 새 값을 다시 대입한다(`document.data.quests = [...old, item]`).
+- 기본 제공·모드 값(`player.health`, `server.*`, `UiApi.registerDataSource`)과 이름이 같으면 바꾸지 않는다(`set` 이 `false`, 경고 한 번). 스크립트가 HUD 값을 속이지 못하게 하려는 것이다.
+- 문서마다 따로이고, 문서를 닫거나 다시 불러오면 사라진다. 계속 남길 값은 `storage` 에 둔다.
+
 ## 모듈(`require`)과 Worker
 
 ```js

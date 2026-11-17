@@ -38,6 +38,7 @@ ids = "hud_demo,my_hud"      # config/better-uiux/ui/<id>.uiml (없으면 기본
 
 모드는 자기 값을 추가한다: `UiApi.registerDataSource("mymod.coins", () -> coins)` (이름은 `[A-Za-z0-9_.-]`).
 쓰기는 지원하지 않는다 — 값을 바꾸는 일은 등록된 액션이나 스크립트만 한다.
+값이 배열·객체(`List`/`Map`)면 경로로 읽는다: `{mymod.quests.0.name}`, `{mymod.quests.length}`. 스크립트도 `document.data` 로 값을 줄 수 있다([scripting.md](scripting.md#문서-데이터-documentdata)).
 
 ## 외부 이미지
 
