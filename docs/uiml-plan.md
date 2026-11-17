@@ -1,6 +1,6 @@
 # UIML 언어 확장 계획 (검증 · 바인딩 · 반복/조건 · 컴포넌트 · 스키마)
 
-> 상태: 1~4단계 완료(2026-11-17). D1~D5 는 추천안으로 확정. 다음은 5단계.
+> 상태: 1~5단계 완료(2026-11-17). D1~D5 는 추천안으로 확정. 다음은 6단계.
 
 ## Context
 
@@ -41,7 +41,7 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 | 2 | 바인딩 원시 값 + 경로 접근 + 스크립트 데이터 API(`document.data`) | M | **완료** (2026-11-17) |
 | 3 | `<if>`/`<else-if>`/`<else>`, `<for>` (런타임 구조 지시자) | L | **완료** (2026-11-17) |
 | 4 | 바인딩 식 + 필터(`|`) + 클래스/스타일 바인딩 + 양방향 | M | **완료** (2026-11-17) |
-| 5 | 이름 있는 slot + 사용자 정의 태그(`<import>`) | M | 대기 |
+| 5 | 이름 있는 slot + 사용자 정의 태그(`<import>`) | M | **완료** (2026-11-17) |
 | 6 | XSD 스키마 생성 + IDE 연결 안내 | S | 대기 |
 | 7 | 에디터 연동, 문서, 데모, 골든 테스트 정리 | M | 대기 |
 
@@ -94,6 +94,15 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 - 작성 검사: 모르는 필터, `style:모르는속성`. 비슷한 이름 제안의 편집 거리에 이웃 글자 맞바꿈을 넣었다(`widht → width`).
 - 모드 API: `UiApi.registerFilter`.
 - 검증: `AttrBindingTest` 7개(core), `DocumentDataTest` 에 양방향 1개.
+
+5단계 구현 메모:
+- 코드: `UiExpander.expandImports/importAll/expandComponent`, `fillSlots` 를 이름별로 나누게 고쳤다. 순서: include → import → template/use.
+- `slot="이름"` 은 **그 이름의 `<slot name>` 이 있을 때만** slot 지정으로 본다. `<item-slot slot="0">` 이 내용으로 들어와도 깨지지 않는다.
+- component 파일은 `load()`(include 와 같은 경로: 원문 위치 지움, 팩 상대 주소 풀기)로 읽고, 그 안의 include/import 는 그 파일 기준으로 먼저 푼다.
+  `<style>`/`<link>` 는 파일마다 한 번 문서 앞쪽에 넣는다(문서의 시트보다 낮은 우선순위).
+- 선언하지 않은 매개변수는 **작성 검사 경고(lint)**, 필수 매개변수 누락은 보통 경고.
+- 기존 `config/better-uiux/ui` 폴더는 하위 폴더를 받지 않는다(`UiSources.validName`). component 를 폴더로 정리하려면 UI 팩을 쓴다.
+- 검증: `ComponentTest` 5개.
 
 새 위젯(`icon`, `textarea`, `number`, `toggle`, `keybind`, 가상 스크롤 `list`, 가로 `scroll`, `popover`/`toast`, `form`)은 이 계획 밖이다.
 1단계의 `TagSpec` 이 생긴 뒤 위젯 하나마다 따로 진행한다(맨 아래 "이후" 참고).

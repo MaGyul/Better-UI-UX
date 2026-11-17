@@ -111,7 +111,8 @@ public final class TagSpecs {
         builtin(TagSpec.of("link", Kind.META, AttrSpec.of("rel", Type.STRING), AttrSpec.of("href", Type.SRC)));
         builtin(TagSpec.of("script", Kind.META, src, AttrSpec.of("type", Type.STRING)));
         builtin(TagSpec.of("slot", Kind.META, AttrSpec.of("name", Type.STRING)));
-        for (String t : List.of("template", "use", "include", "fragment")) builtin(TagSpec.open(t, Kind.META));
+        for (String t : List.of("template", "use", "include", "fragment", "component")) builtin(TagSpec.open(t, Kind.META));
+        builtin(TagSpec.of("import", Kind.META, AttrSpec.of("src", Type.SRC), AttrSpec.of("as", Type.STRING)));
 
         // 런타임 지시자(UiDirectives)
         builtin(TagSpec.of("for", Kind.META, AttrSpec.of("each", Type.STRING), AttrSpec.of("as", Type.STRING), AttrSpec.of("index", Type.STRING),

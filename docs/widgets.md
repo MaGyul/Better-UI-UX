@@ -43,6 +43,36 @@
 - `tooltip="설명"` — 마우스를 잠시 올리면 툴팁이 뜬다(`\n` 으로 줄바꿈).
 - `enabled="false"`, `visible="false"`.
 
+## 조각과 컴포넌트
+
+불러올 때 한 번 펼쳐지는 재사용 방법이다(값에 따라 바뀌는 것은 아래 `<for>`/`<if>`).
+
+| 방법 | 쓰는 법 | 설명 |
+|---|---|---|
+| `include` | `<include src="card" title="Hi"/>` | 다른 파일(`card.uiml`)을 그 자리에 넣는다. 나머지 속성은 매개변수 |
+| `template` + `use` | `<template id="item" text="기본">…</template>` `<use template="item" text="A"/>` | 같은 문서 안에서 반복하는 조각. template 의 속성(id 빼고)은 매개변수 기본값 |
+| `import` + 사용자 태그 | `<import src="card.uiml" as="ui-card"/>` `<ui-card title="상점"/>` | 루트가 `<component>` 인 파일을 태그로 쓴다 |
+
+- 매개변수: 조각 안의 `${이름}`, `${이름:기본값}` 이 치환된다.
+- `<slot/>`: 쓰는 쪽 요소의 자식(내용)이 들어갈 자리. 비어 있으면 slot 안의 내용이 기본값이다.
+  **이름 있는 slot**: 틀에 `<slot name="footer"/>`, 쓰는 쪽 자식에 `slot="footer"`. 이름 없는 slot 은 나머지 자식을 받는다.
+  그런 이름의 slot 이 없으면 `slot` 은 보통 속성으로 남는다(`<item-slot slot="0">`).
+- **component 파일**:
+  ```xml
+  <component title="제목 없음" required="body">        <!-- 속성 = 매개변수 기본값, required = 꼭 줘야 하는 것 -->
+    <style>.card { padding: 4; }</style>               <!-- 문서에 한 번만 들어간다 -->
+    <column class="card">
+      <label class="title" text="${title}"/><label text="${body}"/>
+      <row class="foot"><slot name="footer"/></row>
+    </column>
+  </component>
+  ```
+  - 태그 이름(`as`)에는 `-` 가 있어야 하고 내장·모드 태그와 겹치면 안 된다.
+  - 쓰는 쪽의 `class`(덧붙임), `id`, `style`(덧붙임)은 component 의 뿌리 요소가 하나일 때 그 요소에 붙는다.
+  - 선언하지 않은 매개변수를 주면 작성 검사가 알려 준다(오타 방지). 필수 매개변수가 빠져도 경고한다.
+  - component 안에서 다른 `<import>` 를 쓸 수 있다(그 파일 기준). 서로 부르는 순환은 막는다.
+  - `src` 는 쓰는 파일 기준이다. `config/better-uiux/ui` 폴더는 하위 폴더 없이 파일 이름만 쓰고, UI 팩은 폴더 경로를 쓸 수 있다([ui-packs.md](ui-packs.md)).
+
 ## 반복과 조건: `<for>` / `<if>`
 
 바인딩 값(`document.data`, 데이터 소스)에 따라 요소를 반복하거나 고른다. 값이 바뀌면 다음 그리기에서 다시 펼친다.
