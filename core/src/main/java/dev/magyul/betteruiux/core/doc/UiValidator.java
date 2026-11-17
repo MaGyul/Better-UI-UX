@@ -84,6 +84,9 @@ public final class UiValidator {
         }
         if (value == null || value.contains("{")) return;          // {바인딩}, ${매개변수}: 그릴 때/조립할 때 정해진다
         String problem = a != null ? problem(a, value) : cssProblem(low, value);
+        if (problem == null && n.tag().equals("shortcut") && low.equals("key") && Shortcuts.parse(value) == null) {
+            problem = I18n.tr("better_uiux.xml.value.shortcut");
+        }
         if (problem != null) warn(n, I18n.tr("better_uiux.xml.bad_value", n.tag(), name, value, problem));
     }
 

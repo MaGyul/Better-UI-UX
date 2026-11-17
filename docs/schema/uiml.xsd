@@ -796,4 +796,12 @@
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
     </xs:complexType>
   </xs:element>
+  <xs:element name="shortcut">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="key" type="xs:string"/>
+      <xs:attribute name="onPress" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+    </xs:complexType>
+  </xs:element>
 </xs:schema>
