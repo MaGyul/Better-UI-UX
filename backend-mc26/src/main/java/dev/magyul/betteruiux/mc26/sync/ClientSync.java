@@ -244,14 +244,14 @@ public final class ClientSync {
     public static void bindState(UiDocument doc) {
         for (String key : latestState.keySet()) {
             if (!key.matches("[A-Za-z0-9_.\\-]+")) continue;
-            doc.bind("server." + key, () -> latestState.getOrDefault(key, ""));
+            doc.bindJson("server." + key, () -> latestState.getOrDefault(key, ""));   // JSON 배열·객체 글자면 <for each="server.키"> 로 쓸 수 있다
         }
         // 문서가 쓰는데 서버가 아직 보내지 않은 {server.키} 는 {server.키} 글자 그대로 보이지 않게 빈 값으로 둔다.
         java.util.Set<String> used = new java.util.HashSet<>();
         collectServerKeys(doc.root(), used);
         for (String name : used) {
             String key = name.substring(7);
-            if (!latestState.containsKey(key)) doc.bind(name, () -> latestState.getOrDefault(key, ""));
+            if (!latestState.containsKey(key)) doc.bindJson(name, () -> latestState.getOrDefault(key, ""));
         }
     }
 

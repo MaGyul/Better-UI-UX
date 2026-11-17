@@ -46,6 +46,8 @@
 
 모드 코드에서는 `ServerSync.open/close/set` 과 `ServerSync.core().registerAction(id, ActionSchema, handler)`.
 값이 아직 없을 때 `{server.키}` 는 빈 문자열로 보인다.
+값이 JSON 배열·객체 글자(`[...]`, `{...}`)면 경로와 반복에 쓸 수 있다: `{server.top.0.name}`, `<for each="server.top" as="p">{p.name}</for>`
+([widgets.md](widgets.md#반복과-조건-for--if)). `{server.top}` 자체는 받은 글자 그대로 보인다. Java 에서는 `UiDocument.bindJson(이름, 공급자)`.
 
 ## 버튼 동작
 

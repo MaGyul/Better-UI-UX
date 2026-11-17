@@ -36,7 +36,7 @@
 | X8 | `color-input`(색 칸 + 팝업 고르개), `keybind`(키 하나 입력) | M | **완료** |
 | X9 | 가상 스크롤 `list`(보이는 줄만 만든다) | L | **완료** |
 | X10 | 내레이터: 포커스·호버한 요소의 `aria-label`/글자를 마인크래프트 내레이터로 읽는다 | M | **완료** |
-| X11 | 서버 값 → 배열·객체(E-d) | S | 대기 |
+| X11 | 서버 값 → 배열·객체(E-d) | S | **완료** |
 | X12 | 문서·스키마·에디터 팔레트·데모, 전체 GameTest | M | 대기 |
 
 각 단계 공통: `TagSpecs` 에 태그 설명(작성 검사·스키마), `PropertyModel` 의 속성 행, `widgets.md`/`uiml-reference.md`, 단위 테스트,
@@ -68,4 +68,5 @@
   `UiDirectives` 의 블록·별칭을 그대로 쓴다(상한 1,000 이 없다).
 - **X10**(구현): `UiNarration`(글 만들기) + `UiDocument.setNarrator`. 백엔드는 `UiScreen` 에서 `mc.getNarrator().saySystemNow`(켜져 있을 때만). 호버는 같은 대상이면 다시 읽지 않는다. HUD 는 연결하지 않았다.
 - **X10**(계획): 백엔드가 포커스 변경(Tab)과 버튼 호버에서 요소의 `aria-label` → `tooltip` → 글자 순으로 읽을 글을 정해 내레이터에 넘긴다(내레이터가 켜져 있을 때만).
-- **X11**: `ClientSync.bindState` 의 공급자가 JSON 배열·객체 글자를 풀어 돌려준다. `UiDocument` 는 이런 값의 글자를 JSON 으로 보인다(예전과 같은 모양).
+- **X11**(구현): `UiDocument.bindJson`(보이는 글자는 그대로, `bindingRaw` 만 풀린 값). `ClientSync.bindState` 가 이것을 쓴다.
+- **X11**(계획): `ClientSync.bindState` 의 공급자가 JSON 배열·객체 글자를 풀어 돌려준다. `UiDocument` 는 이런 값의 글자를 JSON 으로 보인다(예전과 같은 모양).
