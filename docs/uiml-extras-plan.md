@@ -1,6 +1,6 @@
 # UIML 확장 2차 계획 (uiml-plan.md 의 "범위 밖" 항목)
 
-> 상태: 계획(2026-11-17). [uiml-plan.md](uiml-plan.md) 1~7단계가 끝난 뒤의 후속. 단계마다 커밋하고,
+> 상태: **X1~X12 모두 완료**(2026-11-18). 전체 GameTest 16개 통과(Fabric). [uiml-plan.md](uiml-plan.md) 1~7단계가 끝난 뒤의 후속. 단계마다 커밋하고,
 > GameTest 는 바뀐 부분만(`-PgameTests=...`) 돌리고 전체는 마지막에 한 번 돌린다.
 
 ## Context
@@ -37,7 +37,7 @@
 | X9 | 가상 스크롤 `list`(보이는 줄만 만든다) | L | **완료** |
 | X10 | 내레이터: 포커스·호버한 요소의 `aria-label`/글자를 마인크래프트 내레이터로 읽는다 | M | **완료** |
 | X11 | 서버 값 → 배열·객체(E-d) | S | **완료** |
-| X12 | 문서·스키마·에디터 팔레트·데모, 전체 GameTest | M | 대기 |
+| X12 | 문서·스키마·에디터 팔레트·데모, 전체 GameTest | M | **완료** |
 
 각 단계 공통: `TagSpecs` 에 태그 설명(작성 검사·스키마), `PropertyModel` 의 속성 행, `widgets.md`/`uiml-reference.md`, 단위 테스트,
 인게임으로 확인할 것이 있으면 GameTest(`UimlExtrasClientGameTest`).
@@ -70,3 +70,9 @@
 - **X10**(계획): 백엔드가 포커스 변경(Tab)과 버튼 호버에서 요소의 `aria-label` → `tooltip` → 글자 순으로 읽을 글을 정해 내레이터에 넘긴다(내레이터가 켜져 있을 때만).
 - **X11**(구현): `UiDocument.bindJson`(보이는 글자는 그대로, `bindingRaw` 만 풀린 값). `ClientSync.bindState` 가 이것을 쓴다.
 - **X11**(계획): `ClientSync.bindState` 의 공급자가 JSON 배열·객체 글자를 풀어 돌려준다. `UiDocument` 는 이런 값의 글자를 JSON 으로 보인다(예전과 같은 모양).
+
+## 인게임 확인 (2026-11-18, Fabric GameTest)
+- `UimlExtrasClientGameTest`(`-PgameTests=UimlExtras`): 데모 "추가 위젯" 페이지(`uiux/api_demo/extras.uiml`)를 GraalJS 를 켜고 진짜 입력으로 조작한다
+  (toggle, number +, keybind, 색 팝업 누르기, form required → :invalid → 보내기 토스트, textarea 줄바꿈, popover 열기·고르기, 오른쪽 클릭 메뉴·Esc, Ctrl+S, 가로 스크롤 휠, 가상 목록 휠).
+- 이 테스트가 **popover 자식이 겹쳐 놓이는 문제**(기본 stack 배치)를 찾아, popover 를 column 처럼 세로로 쌓게 고쳤다.
+- 전체 GameTest 16개 통과. NeoForge 실기와 내레이터 소리는 확인하지 않았다(내레이터는 글 만들기·호출 시점만 단위 테스트).
