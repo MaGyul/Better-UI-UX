@@ -1489,6 +1489,12 @@ public final class UiDocument {
         UiNode old = hoverNode;
         hoverNode = now;
         hoverSince = frameNow;
+        LayoutBox speak = UiNarration.target(this, hit);                // 누를 수 있는 요소에 올라가면 내레이터가 읽는다
+        UiNode speakNode = speak == null ? null : speak.node;
+        if (speakNode != narratedHover) {
+            narratedHover = speakNode;
+            if (speakNode != null) narrate(speakNode);
+        }
         if (old != null) dispatch(UiEvent.Type.HOVER_LEAVE, old, mouseX, mouseY, 0);
         if (now != null) dispatch(UiEvent.Type.HOVER_ENTER, now, mouseX, mouseY, 0);
         if (scriptEvents == null) return;
@@ -1670,6 +1676,7 @@ public final class UiDocument {
         focusNode = next;
         notifyFocus(old, false);
         notifyFocus(next, true);
+        if (next != null) narrate(next);
         if (scriptEvents == null) return;
         if (old != null) {
             Map<String, Object> f = new LinkedHashMap<>();
@@ -1683,6 +1690,31 @@ public final class UiDocument {
             fire("focus", next, f, false, null);
             fire("focusin", next, new LinkedHashMap<>(), false, null);
         }
+    }
+
+    // ---- 내레이터(화면 낭독) ----
+
+    private volatile java.util.function.Consumer<String> narrator;
+    private UiNode narratedHover;
+
+    /** 내레이터에 글을 넘기는 곳(백엔드가 게임 내레이터를 연결한다, 켜져 있을 때만 읽는다). */
+    public void setNarrator(java.util.function.Consumer<String> n) { this.narrator = n; }
+
+    /** 요소를 읽을 글: 이름({@code aria-label}/글자/placeholder/tooltip) + 역할 + 상태. 읽을 것이 없으면 null. */
+    public String narration(UiElement el) {
+        lock.lock();
+        try {
+            return UiNarration.text(this, el.node());
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void narrate(UiNode n) {
+        java.util.function.Consumer<String> sink = narrator;
+        if (sink == null) return;
+        String t = UiNarration.text(this, n);
+        if (t != null && !t.isBlank()) sink.accept(t);
     }
 
     private void notifyFocus(UiNode n, boolean focused) {
