@@ -19,6 +19,8 @@
 | `progress` | `value` `min` `max` `text` | 진행 막대. `value="{health}"` 처럼 바인딩 가능 |
 | `toggle` | `text` `checked` `enabled` `onChange` | 켜고 끄는 스위치. 값은 checkbox 와 같다(`checked`, `:checked`, 양방향 `checked="{=x}"`). 클릭 / Enter / Space, ←(끄기) →(켜기). 켜진 색은 `check-color`/`accent-color` |
 | `textarea` | `value` `placeholder` `rows`(기본 4) `maxlength`(기본 2048) `required` `enabled` `onChange` `onSubmit` | 여러 줄 입력. 긴 줄은 단어 단위로 접고 세로로 스크롤(휠). Enter 는 줄바꿈, **Ctrl+Enter 는 onSubmit**. ↑/↓ 는 보이는 줄 단위, Home/End 는 줄의 처음/끝(Ctrl 이면 글 전체). 선택·복사·붙여넣기(줄바꿈 유지)·IME 는 textfield 와 같다 |
+| `color-input` | `value`(`#RRGGBB`, 투명도가 있으면 `#RRGGBBAA`) `alpha` `enabled` `onChange` | 색 칸 + 글자. 누르거나 Enter/Space 로 팝업을 열고 채도·명도 판, 색상 막대, (`alpha="true"`) 투명도 막대를 누르거나 끌어서 고른다. 바깥 클릭·Esc·Enter 로 닫는다 |
+| `keybind` | `value` `placeholder` `enabled` `onChange` | 키 하나 입력. 누르거나 Enter/Space 로 기다리기 시작 → 다음 키(수정키 포함)를 `ctrl+k`, `shift+f1` 처럼 값으로 둔다(`<shortcut key>` 와 같은 형식). 기다리는 중 Esc 취소, Backspace/Delete 지우기 |
 | `number` | `value` `min` `max` `step` `enabled` `onChange` `onSubmit` | 수 입력. 오른쪽 위/아래 단추(+/−), 휠, ↑/↓(Shift ×10), Home/End(최소·최대). 숫자를 쳐서 고치고 Enter·포커스를 잃을 때 범위·간격에 맞춰 확정(Esc 는 취소). 간격에 맞지 않는 값에서 한 칸 움직이면 그 방향의 다음 맞는 값으로 간다 |
 
 `onClick` 은 `button` 이 아닌 요소(`stack`, `panel` 등)에도 붙일 수 있다. 자식 위에서 눌러도 onClick 이 붙은 가장 가까운 조상이 받는다

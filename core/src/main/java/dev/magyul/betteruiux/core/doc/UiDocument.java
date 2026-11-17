@@ -1744,7 +1744,11 @@ public final class UiDocument {
         if (layout == null) return false;
         if (popupNode != null) {                                   // 열린 드롭다운이 먼저 받는다(어디를 눌러도 닫힌다)
             LayoutBox pb = boxes.get(popupNode);
-            if (pb != null && pb.widget != null) pb.widget.popupPressed(element(popupNode), x, y);
+            boolean inside = pb != null && pb.widget != null && pb.widget.popupPressed(element(popupNode), x, y);
+            if (inside && pb.widget.popupStaysOpen()) {            // 끌어서 고르는 팝업(색 고르개): 열어 둔 채 끌기를 준다
+                popupDrag = pb;
+                return true;
+            }
             closePopupNow();
             return true;
         }
@@ -1785,7 +1789,14 @@ public final class UiDocument {
 
     public boolean mouseDragged(int x, int y) { return input(() -> doMouseDragged(x, y)); }
 
+    /** 팝업 안에서 누른 채 끄는 위젯(없으면 null). */
+    private LayoutBox popupDrag;
+
     private boolean doMouseDragged(int x, int y) {
+        if (popupDrag != null) {
+            if (popupDrag.widget != null) popupDrag.widget.popupDragged(element(popupDrag.node), x, y);
+            return true;
+        }
         if (pressWidget == null && defaults.isEmpty()) return false;
         perform(() -> {                                          // 보류된 누름이 있으면 그 뒤에 처리한다
             if (pressWidget == null) return;
@@ -1834,6 +1845,7 @@ public final class UiDocument {
         return input(() -> {
             UiKeyInfo k = info != null ? info : UiKeyInfo.of(key);
             setModifiers(shift, ctrl, k.alt(), k.meta());
+            currentKey = k;
             boolean[] used = {false};
             keyDefaultRan = false;
             Runnable def = () -> {
@@ -1854,6 +1866,11 @@ public final class UiDocument {
             return fire("keyup", keyTarget(), keyFields(k, false), false, null);
         });
     }
+
+    /** 지금 처리 중인 키의 정보(위젯이 UiKey 로 알 수 없는 키 이름을 볼 때, {@code keybind}). */
+    private volatile UiKeyInfo currentKey = UiKeyInfo.of(UiKey.OTHER);
+
+    UiKeyInfo currentKey() { return currentKey; }
 
     /** 키 이벤트를 받을 요소: 포커스가 있는 요소, 없으면 루트. */
     private UiNode keyTarget() { return focusNode != null ? focusNode : root; }
@@ -1966,6 +1983,10 @@ public final class UiDocument {
     /** 누른 버튼 위에서 뗐을 때 {@code onClick} 액션을, 같은 요소에서 뗐을 때 CLICK 이벤트를 발생시킨다. */
     private boolean doMouseReleased(int x, int y, int button) {
         if (layout == null) return false;
+        if (popupDrag != null) {
+            popupDrag = null;
+            return true;
+        }
         UiNode downNode = pressNode, downButton = pressButton;
         LayoutBox widgetBox = pressWidget;
         pressNode = null;
