@@ -800,6 +800,7 @@
   "better_uiux.script.command_sink_missing": "Command execution is not connected",
   "better_uiux.script.console_flood": "Too much console output; the rest is omitted (%s lines per call)",
   "better_uiux.script.dom.bad_child": "This node cannot be inserted as a child",
+  "better_uiux.script.dom.not_popover": "Not a <popover> element",
   "better_uiux.script.data.bad_name": "Invalid data name '%s' (letters, digits, _ . - only, up to 128 characters)",
   "better_uiux.script.data.not_json": "document.data.%s: the value is not JSON",
   "better_uiux.script.data.too_large": "document.data.%s: the value is too large (JSON up to %s characters)",

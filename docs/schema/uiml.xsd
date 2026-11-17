@@ -200,6 +200,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -220,6 +221,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -238,6 +240,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -256,6 +259,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -274,6 +278,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -292,6 +297,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -310,6 +316,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -331,6 +338,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -350,6 +358,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -369,6 +378,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -388,6 +398,31 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="popover">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="for" type="xs:string"/>
+      <xs:attribute name="open" type="bool"/>
+      <xs:attribute name="placement">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="bottom"/><xs:enumeration value="top"/><xs:enumeration value="left"/><xs:enumeration value="right"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -407,6 +442,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -426,6 +462,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -445,6 +482,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -466,6 +504,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -484,6 +523,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -502,6 +542,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -523,6 +564,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -546,6 +588,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -568,6 +611,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -589,6 +633,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -610,6 +655,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -634,6 +680,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -656,6 +703,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -681,6 +729,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -706,6 +755,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -729,6 +779,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -755,6 +806,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -781,6 +833,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -803,6 +856,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -824,6 +878,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -848,6 +903,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -868,6 +924,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -890,6 +947,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
@@ -909,6 +967,7 @@
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>
       <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>

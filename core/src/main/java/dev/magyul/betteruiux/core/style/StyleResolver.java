@@ -341,6 +341,16 @@ public final class StyleResolver {
                 base.put("width", "fill");
                 base.put("height", "fill");
             }
+            case "popover" -> {                              // 화면 기준으로 떠 있는 상자. open 일 때만 보인다(자리는 UiPopovers 가 정한다)
+                base.put("position", "fixed");
+                base.put("z-index", "1000");
+                base.put("background", "#161820F0");
+                base.put("border", "1");
+                base.put("border-color", "#8A8FA8FF");
+                base.put("padding", "3");
+                base.put("gap", "1");
+                if (!dev.magyul.betteruiux.core.doc.UiPopovers.isOpenAttr(box.node.attr("open"))) base.put("visible", "false");
+            }
             case "dialog" -> {
                 base.put("anchor", "center");
                 base.put("background", "#161820F0");

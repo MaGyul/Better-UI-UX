@@ -129,6 +129,13 @@ public final class UiElement {
         
     }
 
+    /** 인라인 스타일({@code style=""})에 적힌 값(없으면 null). */
+    public String inlineStyle(String prop) {
+        String p = prop.toLowerCase();
+        for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(node.attr("style"))) if (d.prop().equals(p)) return d.value();
+        return null;
+    }
+
     /** 해석된(computed) 스타일 값. 레이아웃 전이면 null. */
     public String style(String prop) {
         LayoutBox b = box();

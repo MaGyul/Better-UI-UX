@@ -24,7 +24,7 @@ public final class TagSpecs {
     public static final Map<String, AttrSpec> COMMON = specs(
             AttrSpec.of("name", Type.STRING), AttrSpec.oneOf("type", "button", "submit", "reset"),
             AttrSpec.of("id", Type.STRING), AttrSpec.of("class", Type.STRING), AttrSpec.of("style", Type.STRING),
-            AttrSpec.of("tooltip", Type.STRING), AttrSpec.of("enabled", Type.BOOL), AttrSpec.of("visible", Type.BOOL),
+            AttrSpec.of("tooltip", Type.STRING), AttrSpec.of("context-menu", Type.STRING), AttrSpec.of("enabled", Type.BOOL), AttrSpec.of("visible", Type.BOOL),
             AttrSpec.of("onClick", Type.ACTION));
 
     /** 예전 레이아웃 속성의 값(CSS 검사표에 없는 것). anchor 는 {@link #anchorOk} 로 따로 검사한다. */
@@ -73,6 +73,8 @@ public final class TagSpecs {
         builtin(TagSpec.of("grid", Kind.CONTAINER, AttrSpec.of("columns", Type.INT)));
         builtin(TagSpec.of("tab", Kind.CONTAINER, AttrSpec.of("title", Type.STRING)));
         builtin(TagSpec.of("dialog", Kind.CONTAINER, AttrSpec.of("modal", Type.BOOL)));
+        builtin(TagSpec.of("popover", Kind.CONTAINER, AttrSpec.of("for", Type.STRING), AttrSpec.of("open", Type.BOOL),
+                AttrSpec.oneOf("placement", "bottom", "top", "left", "right")));
         builtin(TagSpec.of("form", Kind.CONTAINER, AttrSpec.of("onSubmit", Type.ACTION)));
 
         // 표시

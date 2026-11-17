@@ -578,6 +578,9 @@
     focus() { D.focus(this[UID]); }
     blur() { D.blur(this[UID]); }
     /** 합성 click(isTrusted = false)을 보내고, 취소되지 않았으면 기본 동작(버튼 onClick, 체크박스 토글)을 한다. */
+    showPopover() { D.popover(this[UID], 'show'); }
+    hidePopover() { D.popover(this[UID], 'hide'); }
+    togglePopover() { D.popover(this[UID], 'toggle'); }
     click() {
       if (this.disabled) return;
       const ev = new MouseEvent('click', {bubbles: true, cancelable: true, composed: true, detail: 1});
@@ -981,6 +984,13 @@
     defineProperty: function () { return false; }
   });
   Object.defineProperty(Document.prototype, 'data', {get: function () { return data; }, configurable: true});
+  // document.toast('저장했습니다', {type: 'success', duration: 2000}): 화면 오른쪽 위에 잠깐 뜨는 알림
+  Object.defineProperty(Document.prototype, 'toast', {
+    value: function toast(text, opts) {
+      const o = opts || {};
+      D.toast(String(text), o.type == null ? 'info' : String(o.type), o.duration == null ? 0 : Number(o.duration));
+    }, writable: true, configurable: true
+  });
 
   // window = globalThis. 리스너는 내부 대상(uid -2)이 받는다.
   const windowTarget = Object.create(EventTarget.prototype);

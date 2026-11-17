@@ -800,6 +800,7 @@
   "better_uiux.script.command_sink_missing": "명령 실행이 연결되지 않았습니다",
   "better_uiux.script.console_flood": "콘솔 출력이 너무 많아 나머지는 생략합니다(호출당 %s줄)",
   "better_uiux.script.dom.bad_child": "이 노드는 자식으로 넣을 수 없습니다",
+  "better_uiux.script.dom.not_popover": "<popover> 요소가 아닙니다",
   "better_uiux.script.data.bad_name": "잘못된 데이터 이름 '%s' (영문, 숫자, _ . - 만, 128자까지)",
   "better_uiux.script.data.not_json": "document.data.%s: 값이 JSON 이 아닙니다",
   "better_uiux.script.data.too_large": "document.data.%s: 값이 너무 큽니다(JSON %s자까지)",

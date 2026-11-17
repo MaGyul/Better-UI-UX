@@ -215,6 +215,10 @@ public final class GraalDomBridge {
 
     @HostAccess.Export public void click(int uid) { d().click(uid); }
 
+    @HostAccess.Export public void popover(int uid, String action) { d().popover(uid, action); }
+
+    @HostAccess.Export public void toast(String text, String type, double durationMs) { d().toast(text, type, durationMs); }
+
     // ---- mc-viewer ----
 
     private volatile java.util.function.Function<java.util.Map<String, Object>, Object> mcv;

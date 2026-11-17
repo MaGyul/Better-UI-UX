@@ -139,6 +139,28 @@
   기본 제공·모드 값(`player.*` 등)과 계산한 목록의 항목에는 쓸 수 없다(경고). 불러온 뒤 그 속성은 `bind:value="draft"` 로 보이고 실제 `value` 에 지금 값이 들어 있다.
 - 값이 바뀌면 다음 그리기에서 반영된다. `class:`/`style:` 는 데이터가 바뀔 때만 다시 계산한다.
 
+## 떠 있는 상자: `<popover>`, 오른쪽 클릭 메뉴, 토스트
+
+```xml
+<button id="more" text="⋯" onClick="script:toggleMenu"/>
+<popover id="menu" for="#more" placement="bottom" open="{=menuOpen}">
+  <button text="복사" onClick="script:copy"/><button text="삭제" onClick="script:remove"/>
+</popover>
+
+<panel context-menu="#ctx"> … </panel>                 <!-- 오른쪽 클릭하면 #ctx 를 마우스 자리에 연다 -->
+<popover id="ctx"><button text="새로 고침"/></popover>
+```
+
+- `popover` 는 `open` 이 `true` 일 때만 보인다. 여는 법: `open="true"`/양방향 `open="{=x}"`, 스크립트 `el.showPopover()`/`hidePopover()`/`togglePopover()`,
+  Java `doc.openPopover(el, x, y)`. 열고 닫힐 때 스크립트에 `toggle`(`event.newState` = `open`/`closed`).
+- 자리: `for` 요소의 `placement`(`bottom` 기본, `top` `left` `right`) 쪽. 화면 밖이면 반대쪽으로 뒤집고 화면 안으로 민다. `for` 가 없으면 화면 가운데.
+- **바깥을 누르거나 Esc** 를 누르면 닫힌다(`open="false"`, 양방향이면 데이터도 false). 붙은 요소를 누르는 것은 바깥으로 치지 않는다(그 요소의 onClick 이 여닫는다).
+- 문서를 만들 때 **문서 맨 끝으로 옮겨진다**: 맨 위에 그려지고 `scroll` 등의 잘라내기에 잘리지 않지만, 선택자에서 부모가 바뀐다(`.toolbar .menu` 대신 `#menu .item` 처럼 쓴다).
+  `<for>` 안에서 만든 popover 는 옮기지 않는다.
+- `context-menu="#id"`: 그 요소(또는 자손)를 오른쪽 클릭하면 그 popover 를 마우스 자리에 연다.
+- **토스트**: 스크립트 `document.toast('저장했습니다', {type: 'success', duration: 2000})`, Java `doc.toast(글자, 종류, ms)`.
+  화면 오른쪽 위에 쌓이고(최대 5개) 시간이 지나면 사라진다. 종류 `info`(기본) `success` `warn` `error`. 누를 수 없다.
+
 ## 폼: `<form>`
 
 ```xml
