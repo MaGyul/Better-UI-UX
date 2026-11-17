@@ -306,7 +306,7 @@ public final class LayoutEngine {
         if (isGrid(b)) return 0;
         switch (b.tag()) {
             case "row": return 1;
-            case "column": return 2;
+            case "column", "form": return 2;
             case "scroll": case "grid": case "tabs": return 0;
             default: break;
         }

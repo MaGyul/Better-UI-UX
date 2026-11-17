@@ -22,6 +22,7 @@ public final class TagSpecs {
 
     /** 화면에 그려지는 모든 태그가 받는 속성(CSS 속성 이름 말고). */
     public static final Map<String, AttrSpec> COMMON = specs(
+            AttrSpec.of("name", Type.STRING), AttrSpec.oneOf("type", "button", "submit", "reset"),
             AttrSpec.of("id", Type.STRING), AttrSpec.of("class", Type.STRING), AttrSpec.of("style", Type.STRING),
             AttrSpec.of("tooltip", Type.STRING), AttrSpec.of("enabled", Type.BOOL), AttrSpec.of("visible", Type.BOOL),
             AttrSpec.of("onClick", Type.ACTION));
@@ -71,6 +72,7 @@ public final class TagSpecs {
         builtin(TagSpec.of("grid", Kind.CONTAINER, AttrSpec.of("columns", Type.INT)));
         builtin(TagSpec.of("tab", Kind.CONTAINER, AttrSpec.of("title", Type.STRING)));
         builtin(TagSpec.of("dialog", Kind.CONTAINER, AttrSpec.of("modal", Type.BOOL)));
+        builtin(TagSpec.of("form", Kind.CONTAINER, AttrSpec.of("onSubmit", Type.ACTION)));
 
         // 표시
         builtin(TagSpec.of("label", Kind.LEAF, text));
