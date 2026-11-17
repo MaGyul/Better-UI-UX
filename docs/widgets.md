@@ -51,6 +51,19 @@
 - `tooltip="설명"` — 마우스를 잠시 올리면 툴팁이 뜬다(`\n` 으로 줄바꿈).
 - `enabled="false"`, `visible="false"`.
 
+## 가상 스크롤 목록: `<list>`
+
+```xml
+<list each="players" as="p" index="i" key="p.uuid" item-height="12" width="200" height="120">
+  <row class="player"><label text="{i}. {p.name}"/></row>
+</list>
+```
+
+- `scroll` 과 `<for>` 를 합친 것: **보이는 줄(± 3줄)만** 만들고, 위아래는 빈 자리(`spacer`)로 채워 스크롤 길이를 맞춘다. 항목 수 상한(1,000)이 없다.
+- `item-height` 가 꼭 있어야 한다(모든 항목이 같은 높이). 항목의 뿌리 요소에 `height` 가 없으면 그 높이로 둔다. 항목 사이 간격은 항목 안 여백으로 준다(`gap` 을 쓰면 길이가 어긋난다).
+- `each as index key` 와 바인딩은 `<for>` 와 같다. 스크롤하면 겹치는 줄은 같은 노드를 그대로 쓰고 가장자리만 새로 만든다(`key` 가 없으면 자리 번호로).
+- 스크롤 막대·휠·`scrollbar-*` 스타일은 `scroll` 과 같다. 스크립트로 `<list>` 를 만들 수는 없다.
+
 ## 조각과 컴포넌트
 
 불러올 때 한 번 펼쳐지는 재사용 방법이다(값에 따라 바뀌는 것은 아래 `<for>`/`<if>`).
@@ -220,4 +233,4 @@ doc.setVariable("accent", "#55FF55FF");         // CSS 변수(var(--accent)) 바
 
 ## 아직 없는 것
 
-가상 스크롤 목록(보이는 줄만 만드는 `list`). 반복은 `<for>`(위). 계획: [uiml-extras-plan.md](uiml-extras-plan.md). (블록/엔티티 3D 표시는 `mc-viewer` 로 할 수 있다.)
+계획: [uiml-extras-plan.md](uiml-extras-plan.md). (블록/엔티티 3D 표시는 `mc-viewer` 로 할 수 있다.)

@@ -21,7 +21,7 @@ public final class BuiltinWidgets {
 
     /** 위젯으로 구현된 내장 태그. */
     public static final Set<String> TAGS = Set.of("checkbox", "radio", "slider", "progress", "textfield", "scroll", "tabs", "select", "audio", "video",
-            "toggle", "number", "textarea", "color-input", "keybind");
+            "toggle", "number", "textarea", "color-input", "keybind", "list");
 
     static boolean has(String tag) { return TAGS.contains(tag); }
 
@@ -32,7 +32,7 @@ public final class BuiltinWidgets {
             case "slider" -> new Slider(el, doc, tm);
             case "progress" -> new Progress(el, doc, tm);
             case "textfield" -> new TextField(el, doc, tm);
-            case "scroll" -> new Scroll(el, doc, tm);
+            case "scroll", "list" -> new Scroll(el, doc, tm);
             case "tabs" -> new Tabs(el, doc, tm);
             case "select" -> new Select(el, doc, tm);
             case "audio", "video" -> new MediaControls(el, doc, tm);

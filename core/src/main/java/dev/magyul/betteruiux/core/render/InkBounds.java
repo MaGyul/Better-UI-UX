@@ -60,7 +60,7 @@ public final class InkBounds {
         b.inkUnbounded = unbounded;
     }
 
-    static boolean clips(StyleMap s, String tag) { return "hidden".equals(s.get("overflow")) || tag.equals("scroll"); }
+    static boolean clips(StyleMap s, String tag) { return "hidden".equals(s.get("overflow")) || tag.equals("scroll") || tag.equals("list"); }
 
     /** 그릴 때 칠하는 영역이 레이아웃 때와 달라질 수 있는 상자인가. */
     private static boolean dynamic(LayoutBox b) {

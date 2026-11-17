@@ -20,7 +20,7 @@
 | 입력 | `checkbox` `radio` `toggle` `slider` `number` `textfield` `textarea` `select` `color-input` `keybind` |
 | 컨테이너 화면 | `item-slot` `item-grid` `player-model` `mod-widgets` |
 | 조립(불러올 때) | `include` `template`/`use` `slot` `fragment` `import`/`component` |
-| 지시자(값을 따라) | `for` `for-empty` `if` `else-if` `else` |
+| 지시자(값을 따라) | `for` `for-empty` `if` `else-if` `else`, 가상 스크롤 `list` |
 | 문서 | `style` `link` `script` `shortcut`(단축키) |
 
 태그별 속성은 [widgets.md](widgets.md), 스키마 파일, 또는 에디터의 속성 패널에서 볼 수 있다. 모드는 `UiApi.registerWidget` 로 태그를 더한다.
