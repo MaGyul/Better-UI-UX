@@ -16,8 +16,8 @@
 |---|---|
 | 루트 | `screen` `hud` |
 | 배치 | `panel` `row` `column` `stack` `grid` `scroll` `tabs`/`tab` `dialog` `spacer` `separator` |
-| 표시 | `label` `button` `image` `item` `progress` `rich-text` `video` `audio` `mc-viewer` |
-| 입력 | `checkbox` `radio` `slider` `textfield` `select` |
+| 표시 | `label` `button` `image` `icon` `item` `progress` `rich-text` `video` `audio` `mc-viewer` |
+| 입력 | `checkbox` `radio` `toggle` `slider` `number` `textfield` `select` |
 | 컨테이너 화면 | `item-slot` `item-grid` `player-model` `mod-widgets` |
 | 조립(불러올 때) | `include` `template`/`use` `slot` `fragment` `import`/`component` |
 | 지시자(값을 따라) | `for` `for-empty` `if` `else-if` `else` |

@@ -50,12 +50,12 @@ public final class EditorController {
     /** 속성 패널에서 값 칸이 시작하는 x 오프셋(패널 왼쪽 기준). */
     static final int FIELD_OFFSET = 60;
     static final int TAB_W = 10, TAB_H = 26;
-    static final List<String> PALETTE_TAGS = List.of("label", "button", "panel", "column", "row", "image", "spacer", "separator", "item",
-            "checkbox", "radio", "slider", "textfield", "select", "progress",
+    static final List<String> PALETTE_TAGS = List.of("label", "button", "panel", "column", "row", "image", "spacer", "separator", "item", "icon",
+            "checkbox", "radio", "slider", "textfield", "select", "progress", "toggle", "number",
             "grid", "scroll", "tabs", "dialog", "video", "audio", "stack", "mc-viewer");
     /** 팔레트 탭: {이름의 번역 키, 시작 번호, 끝 번호(미포함)}. */
-    static final Object[][] PALETTE_TABS = {{"better_uiux.editor.palette.tab.basic", 0, 9}, {"better_uiux.editor.palette.tab.input", 9, 15},
-            {"better_uiux.editor.palette.tab.layout", 15, 19}, {"better_uiux.editor.palette.tab.misc", 19, 23}};
+    static final Object[][] PALETTE_TABS = {{"better_uiux.editor.palette.tab.basic", 0, 10}, {"better_uiux.editor.palette.tab.input", 10, 18},
+            {"better_uiux.editor.palette.tab.layout", 18, 22}, {"better_uiux.editor.palette.tab.misc", 22, 26}};
 
     /** 팔레트 블록에 보이는 이름(지금 언어). 팔레트에 없는 태그는 태그 이름 그대로. */
     static String paletteLabel(String tag) {

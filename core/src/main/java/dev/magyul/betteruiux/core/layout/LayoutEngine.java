@@ -179,7 +179,7 @@ public final class LayoutEngine {
     private static boolean isLeaf(LayoutBox b) {
         if (b.widget != null) return !b.widget.container();
         return switch (b.tag()) {
-            case "label", "button", "image", "video", "spacer", "item", "separator" -> true;
+            case "label", "button", "image", "video", "spacer", "item", "icon", "separator" -> true;
             default -> false;
         };
     }
@@ -438,7 +438,7 @@ public final class LayoutEngine {
         switch (b.tag()) {
             case "label", "button": return TextStyle.of(b.style, text).maxWidth(textOf(b));
             case "image", "video": return naturalSize(b, 0);
-            case "item": return Math.max(1, b.style.integer("size", 16));
+            case "item", "icon": return Math.max(1, b.style.integer("size", 16));
             case "spacer", "separator": return 0;
             default: break;
         }
@@ -463,7 +463,7 @@ public final class LayoutEngine {
                 return ts.height(ts.lines(textOf(b), 0).size());
             }
             case "image", "video": return naturalSize(b, 1);
-            case "item": return Math.max(1, b.style.integer("size", 16));
+            case "item", "icon": return Math.max(1, b.style.integer("size", 16));
             case "spacer", "separator": return 0;
             default: break;
         }

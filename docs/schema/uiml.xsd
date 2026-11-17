@@ -440,6 +440,25 @@
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
   </xs:element>
+  <xs:element name="icon">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="src" type="xs:string"/>
+      <xs:attribute name="item" type="xs:string"/>
+      <xs:attribute name="size" type="xs:string"/>
+      <xs:attribute name="uv" type="xs:string"/>
+      <xs:attribute name="tex" type="xs:string"/>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
   <xs:element name="progress">
     <xs:complexType mixed="true">
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
@@ -464,6 +483,43 @@
       <xs:attribute name="text" type="xs:string"/>
       <xs:attribute name="checked" type="bool"/>
       <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="toggle">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="text" type="xs:string"/>
+      <xs:attribute name="checked" type="bool"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="number">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="value" type="number"/>
+      <xs:attribute name="min" type="number"/>
+      <xs:attribute name="max" type="number"/>
+      <xs:attribute name="step" type="number"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="onSubmit" type="xs:string"/>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
       <xs:attribute name="style" type="xs:string"/>

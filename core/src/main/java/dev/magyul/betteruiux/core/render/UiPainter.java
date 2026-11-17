@@ -450,19 +450,24 @@ public final class UiPainter {
         switch (b.tag()) {
             case "label", "button" -> paintText(b, s, g, opacity, button && !b.enabled());
             case "image", "video" -> paintImage(b, s, g, opacity);
-            case "item" -> {
-                String item = s.get("item");
-                if (item != null && !item.isBlank()) {
-                    // 상자 크기에 맞춰 키우고 가운데에 놓는다(아이콘 기본 크기 16)
-                    float iconScale = Math.max(0.1f, Math.min(b.w, b.h) / 16f);
-                    boolean scaled = Math.abs(iconScale - 1f) > 0.01f;
-                    if (scaled) g.pushTransform((b.w - 16 * iconScale) / 2f, (b.h - 16 * iconScale) / 2f, iconScale, 0f, b.x, b.y);
-                    g.drawItem(item.trim(), b.x, b.y, Math.max(1, s.integer("count", 1)));
-                    if (scaled) g.popTransform();
-                }
+            case "icon" -> {                                              // 정사각 아이콘: item 이 있으면 아이템, 아니면 image 와 같은 src
+                if (s.get("item") == null || s.get("item").isBlank()) paintImage(b, s, g, opacity);
+                else paintItem(b, s, g);
             }
+            case "item" -> paintItem(b, s, g);
             default -> { }
         }
+    }
+
+    /** 아이템 아이콘: 상자 크기에 맞춰 키우고 가운데에 놓는다(아이콘 기본 크기 16). */
+    private void paintItem(LayoutBox b, StyleMap s, UiGfx g) {
+        String item = s.get("item");
+        if (item == null || item.isBlank()) return;
+        float iconScale = Math.max(0.1f, Math.min(b.w, b.h) / 16f);
+        boolean scaled = Math.abs(iconScale - 1f) > 0.01f;
+        if (scaled) g.pushTransform((b.w - 16 * iconScale) / 2f, (b.h - 16 * iconScale) / 2f, iconScale, 0f, b.x, b.y);
+        g.drawItem(item.trim(), b.x, b.y, Math.max(1, s.integer("count", 1)));
+        if (scaled) g.popTransform();
     }
 
     private void paintChildren(LayoutBox b, UiGfx g, PaintState state, float opacity, UiWidget.Frame frame, Cull cull, boolean over, boolean occl) {
