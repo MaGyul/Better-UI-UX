@@ -133,6 +133,19 @@
   기본 제공·모드 값(`player.*` 등)과 계산한 목록의 항목에는 쓸 수 없다(경고). 불러온 뒤 그 속성은 `bind:value="draft"` 로 보이고 실제 `value` 에 지금 값이 들어 있다.
 - 값이 바뀌면 다음 그리기에서 반영된다. `class:`/`style:` 는 데이터가 바뀔 때만 다시 계산한다.
 
+## 단축키: `<shortcut>`
+
+```xml
+<shortcut key="ctrl+s" onPress="script:save"/>
+<shortcut key="F1" onPress="script:help"/>
+<shortcut key="escape" onPress="close"/>
+```
+
+- `key`: 수정키(`ctrl shift alt meta`)와 키 하나를 `+` 로 잇는다. 키는 글자·숫자(`s`, `1`), `F1`~`F12`, `Enter`, `ArrowUp` 같은 이름(대소문자 무관),
+  줄임말 `esc space up down left right del`. `onPress` 는 `onClick` 과 같은 액션(`script:함수`, 등록된 id, `server:`).
+- 포커스된 위젯이 키를 먼저 쓴다. **무언가에 포커스가 있으면**(글자 입력 중일 수 있다) Ctrl/Alt/Meta 가 붙은 단축키만 동작한다.
+- 화면에 상자가 없다(어디에 두어도 된다). `enabled="false"` 면 쉰다. 문서 순서로 처음 맞는 것 하나만 부른다.
+
 ## 작성 검사
 
 문서를 불러올 때 모르는 태그·속성과 명백히 잘못된 값을 경고로 알려 준다. 동작은 바뀌지 않는다(그 속성은 지금처럼 무시된다).

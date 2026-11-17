@@ -986,6 +986,7 @@
   "better_uiux.xml.value.enum_hint": "혹시 '%s'? (가능한 값: %s)",
   "better_uiux.xml.value.int": "정수여야 합니다",
   "better_uiux.xml.value.number": "숫자여야 합니다",
+  "better_uiux.xml.value.shortcut": "수정키와 키 하나를 '+' 로 이은 값이어야 합니다(예: ctrl+s, shift+F1, escape)",
   "better_uiux.screens.cmd.active": "화면 대체 팩([screens] packs): %s",
   "better_uiux.screens.cmd.current": "지금 화면: %s (%s) — 대체하지 않음",
   "better_uiux.screens.cmd.last": "마지막으로 연 화면: %s → %s",

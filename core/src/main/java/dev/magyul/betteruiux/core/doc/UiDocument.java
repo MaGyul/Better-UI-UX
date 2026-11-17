@@ -1820,7 +1820,7 @@ public final class UiDocument {
             keyDefaultRan = false;
             Runnable def = () -> {
                 keyDefaultRan = true;
-                used[0] = doKeyPressed(key, ctrl, shift);
+                used[0] = doKeyPressed(key, ctrl, shift, k);
             };
             boolean cancelable = key != UiKey.ESCAPE;                // Esc 는 막을 수 없다(화면 닫기가 게임 쪽 처리라서)
             boolean sent = fire("keydown", keyTarget(), keyFields(k, false), cancelable, def);
@@ -1850,7 +1850,7 @@ public final class UiDocument {
     }
 
     /** 포커스가 있는 위젯에 키를 준다. Tab/Shift+Tab 은 포커스 이동, Esc 는 포커스 해제. @return 처리했으면 true */
-    private boolean doKeyPressed(UiKey key, boolean ctrl, boolean shift) {
+    private boolean doKeyPressed(UiKey key, boolean ctrl, boolean shift, UiKeyInfo k) {
         if (layout == null) return false;
         if (popupNode != null) {
             LayoutBox pb = boxes.get(popupNode);
@@ -1862,6 +1862,15 @@ public final class UiDocument {
         }
         LayoutBox fb = focusNode == null ? null : boxes.get(focusNode);
         if (fb != null && fb.widget != null && fb.widget.keyPressed(element(focusNode), key, ctrl, shift)) {
+            applyDirty();
+            return true;
+        }
+        // <shortcut key="ctrl+s" onPress="...">: 무언가에 포커스가 있으면(글자 입력 중일 수 있다) Ctrl/Alt/Meta 가 붙은 것만
+        UiNode sc = k == null ? null : Shortcuts.find(root, k, ctrl, shift, focusNode != null);
+        if (sc != null) {
+            String a = sc.attr("onPress");
+            if (a == null) a = sc.attr("onpress");
+            if (a != null && !a.isBlank()) fireAction(element(sc), a.trim());
             applyDirty();
             return true;
         }

@@ -986,6 +986,7 @@
   "better_uiux.xml.value.enum_hint": "did you mean '%s'? (allowed values: %s)",
   "better_uiux.xml.value.int": "must be a whole number",
   "better_uiux.xml.value.number": "must be a number",
+  "better_uiux.xml.value.shortcut": "must be modifiers and one key joined with '+' (e.g. ctrl+s, shift+F1, escape)",
   "better_uiux.screens.cmd.active": "Screen replacement packs ([screens] packs): %s",
   "better_uiux.screens.cmd.current": "Current screen: %s (%s) — not replaced",
   "better_uiux.screens.cmd.last": "Last opened: %s → %s",

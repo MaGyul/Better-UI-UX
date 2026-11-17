@@ -438,7 +438,7 @@ public final class Selector {
     /** 레이아웃 대상이 아닌 메타 요소(형제 순서 계산에서 제외). */
     private static boolean isMeta(UiNode n) {
         return switch (n.tag()) {
-            case "style", "link", "template", "for", "for-empty", "if", "else-if", "else" -> true;   // 지시자 표시는 형제 순서에 넣지 않는다
+            case "style", "link", "template", "shortcut", "for", "for-empty", "if", "else-if", "else" -> true;   // 지시자 표시는 형제 순서에 넣지 않는다
             default -> false;
         };
     }

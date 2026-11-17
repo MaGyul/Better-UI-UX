@@ -121,6 +121,7 @@ public final class TagSpecs {
         builtin(TagSpec.of("if", Kind.META, AttrSpec.of("test", Type.STRING)));
         builtin(TagSpec.of("else-if", Kind.META, AttrSpec.of("test", Type.STRING)));
         builtin(TagSpec.of("else", Kind.META));
+        builtin(TagSpec.of("shortcut", Kind.META, AttrSpec.of("key", Type.STRING), AttrSpec.of("onPress", Type.ACTION), AttrSpec.of("enabled", Type.BOOL)));
     }
 
     /** 내장 또는 등록된 태그의 설명. 모르는 태그면 null(설명 없이 등록한 모드 위젯 포함). */
