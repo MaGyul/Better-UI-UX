@@ -14,6 +14,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +33,11 @@ import java.util.regex.Pattern;
  *   <li>{@code <template id="item" text="기본값"> ... </template>} + {@code <use template="item" text="Hi"/>} —
  *       같은 문서 안에서 반복해서 쓰는 조각. template 의 속성(id 제외)은 매개변수 기본값.</li>
  *   <li>매개변수: 속성값과 텍스트의 {@code ${이름}}, {@code ${이름:기본값}} 가 치환된다.</li>
- *   <li>{@code <slot/>}: include/use 요소의 자식(내용)이 들어갈 자리. slot 안의 내용은 비었을 때의 기본값.</li>
+ *   <li>{@code <slot/>}: include/use 요소의 자식(내용)이 들어갈 자리. slot 안의 내용은 비었을 때의 기본값.
+ *       {@code <slot name="footer"/>} 에는 쓰는 쪽에서 {@code slot="footer"} 를 붙인 자식만 들어간다(이름 없는 slot 은 나머지).</li>
+ *   <li>{@code <import src="card.uiml" as="ui-card"/>} + {@code <ui-card title="Hi">...</ui-card>} — 루트가 {@code <component>} 인 파일을
+ *       태그로 쓴다. component 의 속성은 매개변수 기본값, {@code required="a,b"} 는 꼭 줘야 하는 매개변수다.
+ *       쓰는 쪽의 {@code class id style} 은 component 의 뿌리 요소(하나일 때)에 붙는다. component 안의 {@code <style>} 은 문서에 한 번만 들어간다.</li>
  * </ul>
  * 문제는 예외가 아니라 경고로 모은다(해당 요소만 빠지고 문서는 계속 표시된다).
  */
@@ -71,6 +77,7 @@ public final class UiExpander {
     public static void expandDiagnostics(UiNode root, UiLocation at, List<UiDiagnostic> warnings) {
         UiExpander x = new UiExpander(warnings, at == null ? "" : at.path());
         x.expandIncludes(root, at, new ArrayDeque<>());
+        x.expandImports(root, at);
         x.expandTemplates(root);
     }
 
@@ -147,6 +154,136 @@ public final class UiExpander {
         UiNode holder = new UiNode("fragment");
         holder.append(root);
         return holder;
+    }
+
+    // ---- import / component ----
+
+    private static final Pattern COMPONENT_TAG = Pattern.compile("[a-z][a-z0-9]*(-[a-z0-9]+)+");
+    private static final int MAX_COMPONENTS = 64;
+
+    /** 불러온 component: 틀(자식), 매개변수 기본값, 필수 매개변수. */
+    private record Component(String tag, String file, UiNode body, Map<String, String> defaults, List<String> required) {}
+
+    private void expandImports(UiNode root, UiLocation at) {
+        Map<String, Component> components = new LinkedHashMap<>();
+        Set<String> styledFiles = new LinkedHashSet<>();
+        List<UiNode> hoisted = new ArrayList<>();
+        importAll(root, at, components, styledFiles, hoisted, new ArrayDeque<>());
+        if (components.isEmpty()) return;
+        UiNode firstChild = root.childNodes().isEmpty() ? null : root.childNodes().get(0);
+        for (UiNode st : hoisted) root.insertBefore(st, firstChild);   // component 의 <style>: 문서의 시트보다 앞(낮은 우선순위)
+        for (int pass = 0; pass < MAX_DEPTH; pass++) {
+            List<UiNode> uses = new ArrayList<>();
+            collectTags(root, components.keySet(), uses);
+            if (uses.isEmpty()) return;
+            for (UiNode use : uses) expandComponent(use, components.get(use.tag()));
+        }
+        List<UiNode> left = new ArrayList<>();
+        collectTags(root, components.keySet(), left);
+        for (UiNode leftover : left) {
+            warn(leftover, I18n.tr("better_uiux.doc.use_too_deep"));
+            leftover.detach();
+        }
+    }
+
+    /** {@code tree} 안의 {@code <import>} 를 읽어 {@code components} 에 더하고 지운다. component 파일 안의 import 는 그 파일 기준. */
+    private void importAll(UiNode tree, UiLocation at, Map<String, Component> components, Set<String> styledFiles,
+                           List<UiNode> hoisted, Deque<String> stack) {
+        for (UiNode imp : find(tree, "import")) {
+            imp.detach();
+            String src = imp.attr("src"), as = imp.attr("as");
+            if (src == null || src.isBlank() || as == null || as.isBlank()) {
+                warn(imp, I18n.tr("better_uiux.doc.import_missing"));
+                continue;
+            }
+            as = as.trim();
+            if (!COMPONENT_TAG.matcher(as).matches() || TagSpecs.known(as)) {
+                warn(imp, I18n.tr("better_uiux.doc.import_bad_name", as));
+                continue;
+            }
+            if (components.containsKey(as)) {
+                if (!components.get(as).file().equals(src)) warn(imp, I18n.tr("better_uiux.doc.import_duplicate", as));
+                continue;
+            }
+            if (components.size() >= MAX_COMPONENTS) {
+                warn(imp, I18n.tr("better_uiux.doc.include_too_deep", src));
+                continue;
+            }
+            String file = src.endsWith(".uiml") ? src : src + ".uiml";
+            UiLocation target = at == null ? null : at.resolve(file);
+            String key = target == null ? file : target.key();
+            if (stack.contains(key) || stack.size() >= MAX_DEPTH) {
+                warn(imp, I18n.tr(stack.contains(key) ? "better_uiux.doc.include_cycle" : "better_uiux.doc.include_too_deep", src));
+                continue;
+            }
+            UiNode parsed = load(target, src, imp);
+            if (parsed == null) continue;
+            if (!parsed.tag().equals("component")) {
+                warn(imp, I18n.tr("better_uiux.doc.import_root", src));
+                continue;
+            }
+            stack.push(key);
+            expandIncludes(parsed, target, new ArrayDeque<>(List.of(key)));
+            importAll(parsed, target, components, styledFiles, hoisted, stack);   // component 안에서 쓰는 다른 component
+            stack.pop();
+            boolean firstUse = styledFiles.add(key);                          // 같은 파일을 다른 이름으로 불러와도 스타일은 한 번
+            for (UiNode st : new ArrayList<>(parsed.children())) {
+                if (!st.tag().equals("style") && !st.tag().equals("link")) continue;
+                st.detach();
+                if (firstUse) hoisted.add(st);
+            }
+            Map<String, String> defaults = new LinkedHashMap<>(parsed.attributes());
+            String req = defaults.remove("required");
+            List<String> required = new ArrayList<>();
+            if (req != null) for (String r : req.split("[,\\s]+")) if (!r.isBlank()) required.add(r.trim());
+            components.put(as, new Component(as, src, parsed, defaults, required));
+        }
+    }
+
+    private static void collectTags(UiNode n, Set<String> tags, List<UiNode> out) {
+        for (UiNode c : n.children()) {
+            if (tags.contains(c.tag())) out.add(c);
+            else collectTags(c, tags, out);                              // 안쪽은 다음 단계에서(펼친 결과 안의 것도 함께)
+        }
+    }
+
+    private static final Set<String> ROOT_ATTRS = Set.of("class", "id", "style");
+
+    private void expandComponent(UiNode use, Component c) {
+        UiNode holder = new UiNode("fragment");
+        for (UiNode n : c.body().childNodes()) holder.append(n.copy());
+        Map<String, String> params = new HashMap<>(c.defaults());
+        for (Map.Entry<String, String> e : use.attributes().entrySet()) {
+            String k = e.getKey();
+            params.put(k, e.getValue());
+            if (!c.defaults().containsKey(k) && !c.required().contains(k) && !ROOT_ATTRS.contains(k) && !TagSpecs.alwaysAllowed(k.toLowerCase(java.util.Locale.ROOT))
+                    && reportedMissing.add("unknown/" + c.tag() + "/" + k)) {
+                UiDiagnostic d = UiDiagnostic.lintWarning(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.doc.component_unknown_param", c.tag(), k));
+                warnings.add(at(use, d));
+            }
+        }
+        for (String r : c.required()) {
+            if (!use.attributes().containsKey(r) && reportedMissing.add("required/" + c.tag() + "/" + r + "/" + use.sourceLine())) {
+                warn(use, I18n.tr("better_uiux.doc.component_required", c.tag(), r));
+            }
+        }
+        substitute(holder, params, "<" + c.tag() + ">", use);
+        fillSlots(holder, use.childNodes());
+        List<UiNode> roots = holder.children();
+        if (roots.size() == 1) {                                              // class/id/style 는 뿌리 요소에
+            UiNode r = roots.get(0);
+            String cls = use.attr("class");
+            if (cls != null && !cls.isBlank()) r.attributes().put("class", r.attr("class") == null ? cls : r.attr("class") + " " + cls);
+            if (use.attr("id") != null) r.attributes().put("id", use.attr("id"));
+            String st = use.attr("style");
+            if (st != null && !st.isBlank()) r.attributes().put("style", r.attr("style") == null ? st : r.attr("style") + "; " + st);
+        }
+        if (use.sourceIndex() >= 0) for (UiNode root : holder.children()) root.setSourceIndex(use.sourceIndex());
+        replace(use, new ArrayList<>(holder.childNodes()));
+    }
+
+    private UiDiagnostic at(UiNode n, UiDiagnostic d) {
+        return n != null && n.sourceLine() > 0 ? d.at(SourcePos.of(n.sourceFile() != null ? n.sourceFile() : docFile, n.sourceLine())) : d;
     }
 
     // ---- template / use ----
@@ -250,12 +387,33 @@ public final class UiExpander {
         return out.toString();
     }
 
-    /** holder 안의 {@code <slot/>} 을 content 의 복사본으로 바꾼다. content 가 비어 있으면 slot 의 기본 내용을 쓴다. */
+    /**
+     * holder 안의 {@code <slot/>} 을 content 의 복사본으로 바꾼다. {@code slot="이름"} 을 붙인 자식은 같은 이름의 {@code <slot name>} 으로,
+     * 나머지는 이름 없는 slot 으로 간다. 들어갈 것이 없으면 slot 의 기본 내용을 쓴다.
+     * 그런 이름의 slot 이 없으면 {@code slot} 속성은 보통 속성이다({@code <item-slot slot="0">}).
+     */
     private static void fillSlots(UiNode holder, List<UiNode> content) {
-        for (UiNode slot : find(holder, "slot")) {
+        List<UiNode> slots = find(holder, "slot");
+        if (slots.isEmpty()) return;
+        Set<String> names = new HashSet<>();
+        for (UiNode s : slots) if (s.attr("name") != null) names.add(s.attr("name"));
+        Map<String, List<UiNode>> named = new HashMap<>();
+        List<UiNode> rest = new ArrayList<>();
+        for (UiNode c : content) {
+            String to = c.isText() ? null : c.attr("slot");
+            if (to != null && names.contains(to)) named.computeIfAbsent(to, k -> new ArrayList<>()).add(c);
+            else rest.add(c);
+        }
+        for (UiNode slot : slots) {
+            String name = slot.attr("name");
+            List<UiNode> source = name == null ? rest : named.getOrDefault(name, List.of());
+            if (source.isEmpty()) source = slot.childNodes();
             List<UiNode> repl = new ArrayList<>();
-            List<UiNode> source = content.isEmpty() ? slot.childNodes() : content;
-            for (UiNode c : source) repl.add(c.copy());
+            for (UiNode c : source) {
+                UiNode copy = c.copy();
+                if (name != null && source != slot.childNodes()) copy.attributes().remove("slot");
+                repl.add(copy);
+            }
             replace(slot, repl);
         }
     }
