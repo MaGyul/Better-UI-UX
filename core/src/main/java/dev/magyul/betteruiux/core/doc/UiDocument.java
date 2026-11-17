@@ -798,6 +798,39 @@ public final class UiDocument {
     /** 상수 값 바인딩. */
     public void set(String name, Object value) { bind(name, () -> value); }
 
+    /**
+     * {@link #bind} 와 같고, 값이 JSON 배열·객체 모양의 글자({@code [..]}, {@code {..}})면 풀어서 경로({@code {name.0.x}})와
+     * {@code <for each="name">} 에 쓸 수 있게 한다. 보이는 글자({@code {name}})는 받은 글자 그대로다. 서버 값({@code {server.키}})이 쓴다.
+     */
+    public void bindJson(String name, Supplier<?> value) { bind(name, new JsonBinding(value)); }
+
+    /** {@link #bindJson} 의 공급자: 같은 글자는 다시 풀지 않는다. */
+    private static final class JsonBinding implements Supplier<Object> {
+        private final Supplier<?> source;
+        private String lastText;
+        private Object lastParsed;
+
+        JsonBinding(Supplier<?> source) { this.source = source; }
+
+        @Override public Object get() { return source.get(); }
+
+        /** 풀린 값(JSON 이 아니면 받은 값 그대로). */
+        Object parsed(Object v) {
+            if (!(v instanceof String s)) return v;
+            String t = s.trim();
+            if (!(t.startsWith("[") && t.endsWith("]") || t.startsWith("{") && t.endsWith("}"))) return v;
+            if (!t.equals(lastText)) {
+                lastText = t;
+                try {
+                    lastParsed = dev.magyul.betteruiux.core.script.Json.parse(t);
+                } catch (IllegalArgumentException e) {
+                    lastParsed = v;
+                }
+            }
+            return lastParsed;
+        }
+    }
+
     public void unbind(String name) {
         bindings.remove(name);
         bindingValues.remove(name);
@@ -815,6 +848,7 @@ public final class UiDocument {
             try {
                 raw = e.getValue().get();
                 v = String.valueOf(raw);
+                if (e.getValue() instanceof JsonBinding jb) raw = jb.parsed(raw);   // 글자는 받은 그대로, 경로는 풀린 값으로
             } catch (RuntimeException ex) {
                 raw = v = "?";
                 addRuntimeWarning(I18n.tr("better_uiux.doc.binding_error", e.getKey(), ex));
