@@ -190,6 +190,14 @@ public final class UiApi {
     public static void registerWidget(String tag, Function<UiElement, UiWidget> factory) { UiWidgets.register(tag, factory); }
 
     /**
+     * 바인딩 필터를 더한다: {@code {mymod.mana | bars:10}}. 인자는 {@code :} 뒤의 값들이다. 내장 필터 이름은 쓸 수 없다.
+     * <pre>{@code UiApi.registerFilter("bars", (v, args) -> "|".repeat((int) Math.round(((Number) v).doubleValue())));}</pre>
+     */
+    public static void registerFilter(String name, dev.magyul.betteruiux.core.doc.BindFilters.Filter filter) {
+        dev.magyul.betteruiux.core.doc.BindFilters.register(name, filter);
+    }
+
+    /**
      * 위젯과 함께 받는 속성의 설명을 등록한다. 작성 검사가 이 태그의 모르는 속성·잘못된 값을 알려 준다(설명이 없으면 속성을 검사하지 않는다).
      * <pre>{@code UiApi.registerWidget("minimap", el -> new MinimapWidget(),
      *     TagSpec.of("minimap", TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("zoom", TagSpec.Type.NUMBER)));}</pre>

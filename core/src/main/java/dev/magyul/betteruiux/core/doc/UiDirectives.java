@@ -424,7 +424,10 @@ final class UiDirectives {
         for (Map.Entry<String, String> a : n.attributes().entrySet()) {
             String name = a.getKey(), v = a.getValue();
             String r;
-            if (n.tag().equals("for") && name.equals("each")) r = rewriteExpr(v, vars);
+            String low = name.toLowerCase(java.util.Locale.ROOT);
+            if (low.startsWith("class:")) r = rewriteExpr(v, vars);                       // class:done="q.done"
+            else if (low.startsWith("bind:")) r = java.util.Objects.requireNonNullElse(mapPath(v.trim(), vars), v);
+            else if (n.tag().equals("for") && name.equals("each")) r = rewriteExpr(v, vars);
             else if (n.tag().equals("for") && name.equals("key")) r = rewriteExpr(v, inner);
             else if ((n.tag().equals("if") || n.tag().equals("else-if")) && name.equals("test")) r = rewriteExpr(v, vars);
             else r = rewriteText(v, vars);
@@ -461,6 +464,9 @@ final class UiDirectives {
             if (PATH.matcher(body).matches()) {
                 String m = mapPath(body, vars);
                 if (m != null) r = m;
+            } else if (body.startsWith("=") && PATH.matcher(body.substring(1).trim()).matches()) {   // 양방향 {=q.name}
+                String m = mapPath(body.substring(1).trim(), vars);
+                if (m != null) r = "=" + m;
             } else if (body.indexOf(':') < 0 || body.contains("?")) {
                 BindExpr e = BindExpr.tryParse(body);
                 if (e != null) {

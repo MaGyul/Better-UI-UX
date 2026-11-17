@@ -47,7 +47,8 @@ public final class TagSpecs {
     /** 어떤 태그에서든 검사하지 않는 속성: 앞붙이({@code data- aria- vanilla})와 XML 스키마 연결. */
     public static boolean alwaysAllowed(String lowName) {
         return lowName.startsWith("data-") || lowName.startsWith("aria-") || lowName.startsWith("vanilla")
-                || lowName.equals("nonamespaceschemalocation") || lowName.equals("schemalocation");
+                || lowName.equals("nonamespaceschemalocation") || lowName.equals("schemalocation")
+                || lowName.startsWith("xmlns") || lowName.startsWith("xsi:") || lowName.startsWith("bind:");
     }
 
     private static final Map<String, TagSpec> BUILTIN = new LinkedHashMap<>();

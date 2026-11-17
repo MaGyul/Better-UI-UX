@@ -13,7 +13,7 @@ import java.util.function.UnaryOperator;
  *
  * <p>지원: 숫자, 문자열({@code '..'} {@code ".."}), {@code true false null}, 경로({@code player.health}, {@code quests.0.name},
  * {@code {player.health}} 처럼 중괄호로 감싸도 된다), {@code + - * / %}, {@code == != === !== < <= > >=}, {@code && || !}, {@code ? :}, 괄호.
- * 함수 호출·대입은 없다. 경로 조각은 {@code [A-Za-z_][A-Za-z0-9_]*} 또는 숫자다({@code -} 는 빼기라 이름에 쓸 수 없다).
+ * 필터: {@code 값 | 이름[:인자[:인자]]} ({@link BindFilters}). 함수 호출·대입은 없다. 경로 조각은 {@code [A-Za-z_][A-Za-z0-9_]*} 또는 숫자다({@code -} 는 빼기라 이름에 쓸 수 없다).
  *
  * <p>값: {@code Double String Boolean null List Map}(Java 바인딩의 다른 수 타입은 수로 본다). 참/거짓은 JS 와 같고,
  * <b>빈 배열·빈 객체는 거짓</b>이다(UI 에서 "목록이 있으면" 을 쓰기 쉽게). 0 으로 나누면 null.
@@ -28,7 +28,7 @@ public final class BindExpr {
     /** 경로 토큰의 원문 위치: 고쳐 쓰기({@link #rewrite})에 쓴다. */
     private record Span(int start, int end, String path) {}
 
-    private sealed interface Node permits Lit, Path, Un, Bin, Cond {}
+    private sealed interface Node permits Lit, Path, Un, Bin, Cond, Filt {}
 
     private record Lit(Object value) implements Node {}
 
@@ -40,15 +40,22 @@ public final class BindExpr {
 
     private record Cond(Node test, Node yes, Node no) implements Node {}
 
+    private record Filt(String name, Node input, List<Node> args) implements Node {}
+
     private final String source;
     private final Node root;
     private final List<Span> spans;
+    private final List<String> filters;
 
-    private BindExpr(String source, Node root, List<Span> spans) {
+    private BindExpr(String source, Node root, List<Span> spans, List<String> filters) {
         this.source = source;
         this.root = root;
         this.spans = List.copyOf(spans);
+        this.filters = List.copyOf(filters);
     }
+
+    /** 식에 쓴 필터 이름(원문 순서). */
+    public List<String> filters() { return filters; }
 
     /** @throws IllegalArgumentException 식이 아니면(메시지는 사람이 읽을 이유) */
     public static BindExpr parse(String src) {
@@ -57,10 +64,10 @@ public final class BindExpr {
         if (cached != null) return cached;
         if (src.length() > MAX_LENGTH) throw new IllegalArgumentException("expression too long");
         Parser p = new Parser(src);
-        Node n = p.expr(0);
+        Node n = p.pipe(0);
         p.ws();
         if (p.i < src.length()) throw p.error("unexpected '" + src.charAt(p.i) + "'");
-        BindExpr e = new BindExpr(src, n, p.spans);
+        BindExpr e = new BindExpr(src, n, p.spans, p.filters);
         PARSED.put(src, e);
         return e;
     }
@@ -160,6 +167,12 @@ public final class BindExpr {
             };
         }
         if (n instanceof Cond c) return truthy(eval(c.test(), lookup, d)) ? eval(c.yes(), lookup, d) : eval(c.no(), lookup, d);
+        if (n instanceof Filt f) {
+            Object in = eval(f.input(), lookup, d);
+            List<Object> args = new ArrayList<>(f.args().size());
+            for (Node a : f.args()) args.add(eval(a, lookup, d));
+            return BindFilters.apply(f.name(), in, args);
+        }
         Bin b = (Bin) n;
         switch (b.op()) {
             case "&&": {
@@ -214,8 +227,28 @@ public final class BindExpr {
         final String s;
         int i;
         final List<Span> spans = new ArrayList<>();
+        final List<String> filters = new ArrayList<>();
 
         Parser(String s) { this.s = s; }
+
+        /** {@code 식 | 필터[:인자]...} (가장 낮은 우선순위, {@code ||} 와 구분한다). */
+        Node pipe(int depth) {
+            Node n = expr(depth + 1);
+            while (true) {
+                ws();
+                if (i >= s.length() || s.charAt(i) != '|' || (i + 1 < s.length() && s.charAt(i + 1) == '|')) return n;
+                i++;
+                ws();
+                int start = i;
+                if (i >= s.length() || !identStart(s.charAt(i))) throw error("expected a filter name");
+                while (i < s.length() && (identPart(s.charAt(i)) || s.charAt(i) == '-')) i++;
+                String name = s.substring(start, i);
+                filters.add(name);
+                List<Node> args = new ArrayList<>();
+                while (eat(":")) args.add(unary(depth + 1));
+                n = new Filt(name, n, args);
+            }
+        }
 
         IllegalArgumentException error(String m) { return new IllegalArgumentException(m + " (" + (i + 1) + ")"); }
 

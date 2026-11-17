@@ -230,6 +230,9 @@ delete document.data.coins;                // {coins} 는 다시 글자 그대�
 - 읽으면 **얼린 복사본**이 나온다. 제자리에서 고치는 것(`document.data.quests.push(...)`)은 `TypeError` 가 난다. 새 값을 다시 대입한다(`document.data.quests = [...old, item]`).
 - 기본 제공·모드 값(`player.health`, `server.*`, `UiApi.registerDataSource`)과 이름이 같으면 바꾸지 않는다(`set` 이 `false`, 경고 한 번). 스크립트가 HUD 값을 속이지 못하게 하려는 것이다.
 - 문서마다 따로이고, 문서를 닫거나 다시 불러오면 사라진다. 계속 남길 값은 `storage` 에 둔다.
+- 양방향 바인딩(`<textfield value="{=draft}"/>`)으로 사용자가 바꾼 값도 `document.data.draft` 로 읽힌다. 값이 바뀐 것을 알고 싶으면
+  그 요소의 `change` 이벤트(`onChange`)를 듣는다(`document.data` 자체의 변경 이벤트는 없다).
+- 읽을 때마다 문서에서 지금 값을 가져온다(같은 값이면 같은 객체). 아주 큰 값을 자주 읽으면 비용이 든다.
 
 ## 모듈(`require`)과 Worker
 

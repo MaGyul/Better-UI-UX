@@ -48,7 +48,10 @@ public final class UiElement {
             if (value == null) node.attributes().remove(name);
             else node.attributes().put(name, value);
             doc.markDirty();
-            if (!java.util.Objects.equals(old, value)) doc.notifyAttribute(node, name, old);
+            if (!java.util.Objects.equals(old, value)) {
+                doc.notifyAttribute(node, name, old);
+                doc.attributeWritten(node, name, value);           // value="{=draft}" 같은 양방향 바인딩이면 데이터로 돌려 쓴다
+            }
         } finally {
             doc.lock().unlock();
         }

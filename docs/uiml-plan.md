@@ -1,6 +1,6 @@
 # UIML 언어 확장 계획 (검증 · 바인딩 · 반복/조건 · 컴포넌트 · 스키마)
 
-> 상태: 1~3단계 완료(2026-11-17). D1~D5 는 추천안으로 확정. 다음은 4단계.
+> 상태: 1~4단계 완료(2026-11-17). D1~D5 는 추천안으로 확정. 다음은 5단계.
 
 ## Context
 
@@ -40,7 +40,7 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 | 1 | 태그 메타데이터(`TagSpec`) + 모르는 태그/속성 경고 + 값 검사 | M | **완료** (2026-11-17) |
 | 2 | 바인딩 원시 값 + 경로 접근 + 스크립트 데이터 API(`document.data`) | M | **완료** (2026-11-17) |
 | 3 | `<if>`/`<else-if>`/`<else>`, `<for>` (런타임 구조 지시자) | L | **완료** (2026-11-17) |
-| 4 | 바인딩 식 + 필터(`|`) + 클래스/스타일 바인딩 + 양방향 | M | 대기 |
+| 4 | 바인딩 식 + 필터(`|`) + 클래스/스타일 바인딩 + 양방향 | M | **완료** (2026-11-17) |
 | 5 | 이름 있는 slot + 사용자 정의 태그(`<import>`) | M | 대기 |
 | 6 | XSD 스키마 생성 + IDE 연결 안내 | S | 대기 |
 | 7 | 에디터 연동, 문서, 데모, 골든 테스트 정리 | M | 대기 |
@@ -81,6 +81,19 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 - 경고(고아 `else`, 식 오류, 목록 아님, 상한, 겹친 key)는 `directiveWarning`(XML, 위치 포함). 문서를 만드는 동안 난 것은 첫 갱신 때 보낸다(파일 이름을 그때 안다).
 - 에디터: 펼친 복사본은 틀의 `sourceIndex` 를 물려받는다. 선택·편집 연동은 7단계.
 - 검증: `BindExprTest` 5개, `UiDirectivesTest` 12개(core), `DocumentDataTest` 에 스크립트 연동 1개.
+
+4단계 구현 메모(계획에서 바뀐 점):
+- 코드: `core/.../doc/{BindFilters,UiBindings}.java`, `BindExpr` 에 필터(`pipe`), `UiDocument.exprText/evaluate/writePath`.
+- 글자 안 식: 경로가 아닌 `{...}` 는 `BindExpr` 로 읽어, **경로 중 하나라도 알려진 값일 때만** 계산한다(그 밖은 원문 유지). 결과는 `pathCache` 에 둔다.
+- `class:`/`style:`/`bind:` 를 쓰려고 **파서를 네임스페이스 비인식으로** 바꿨다(`IS_NAMESPACE_AWARE=false`, 속성 이름은 `접두어:이름`).
+  `xsi:noNamespaceSchemaLocation` 같은 이름도 접두어째 저장된다(작성 검사가 `xmlns*`, `xsi:*`, `bind:*` 를 받는다).
+- 양방향은 계획의 "`{=경로}` 를 그대로 두기" 대신, 불러올 때 `bind:속성="경로"` 로 옮기고 **실제 속성에 값을 쓴다**
+  (위젯·`:checked` 선택자·스크립트가 보통 속성처럼 본다). 쓰기는 `UiElement.setAttr` → `UiDocument.attributeWritten` → `UiBindings.written` → `writePath`
+  (별칭을 풀고, 스크립트 데이터 안의 자리는 복사해서 바꾼다).
+- 계획의 `document.data.addEventListener('change')` 는 만들지 않았다. 요소의 `change` 이벤트로 충분하다. 대신 `document.data` 읽기가 **문서에서 지금 값**을 가져오게 바꿨다(`dataGet/dataKeys`).
+- 작성 검사: 모르는 필터, `style:모르는속성`. 비슷한 이름 제안의 편집 거리에 이웃 글자 맞바꿈을 넣었다(`widht → width`).
+- 모드 API: `UiApi.registerFilter`.
+- 검증: `AttrBindingTest` 7개(core), `DocumentDataTest` 에 양방향 1개.
 
 새 위젯(`icon`, `textarea`, `number`, `toggle`, `keybind`, 가상 스크롤 `list`, 가로 `scroll`, `popover`/`toast`, `form`)은 이 계획 밖이다.
 1단계의 `TagSpec` 이 생긴 뒤 위젯 하나마다 따로 진행한다(맨 아래 "이후" 참고).
