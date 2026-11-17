@@ -567,4 +567,309 @@ final class MoreWidgets {
             return new int[] {innerX + xOf(model.cursor()), innerY + lineOf(model.cursor()) * lh - scroll, lh};
         }
     }
+
+    // ---- color-input ----
+
+    /**
+     * 색 입력: 색 칸 + {@code #RRGGBB} 글자. 누르면(또는 Enter/Space) 팝업이 열려 채도·명도 판, 색상 막대, ({@code alpha="true"} 면) 투명도 막대를
+     * 누르거나 끌어서 고른다. 값은 {@code value="#RRGGBB"}(투명도가 있으면 {@code #RRGGBBAA}). 바깥을 누르거나 Esc/Enter 로 닫는다.
+     */
+    static final class ColorInput extends BuiltinWidgets.Base {
+        private static final int PW = 100, SV_H = 60, BAR_H = 8, GAP = 4;
+        private boolean open;
+        private float hue, sat, val, alpha = 1f;
+        /** 끄는 중인 곳: 0 판, 1 색상, 2 투명도. */
+        private int dragPart = -1;
+
+        ColorInput(UiElement el, UiDocument doc, TextMetrics tm) { super(el, doc, tm); }
+
+        private boolean withAlpha() { return flag("alpha"); }
+
+        private int argb() {
+            String v = attr("value", "#FFFFFF").trim();
+            return dev.magyul.betteruiux.core.layout.Colors.parse(v, 0xFFFFFFFF);
+        }
+
+        @Override public int intrinsicWidth() { return 70; }
+
+        @Override public int intrinsicHeight() { return Math.max(12, tm.lineHeight() + 4); }
+
+        @Override public boolean focusable() { return enabled(); }
+
+        @Override public Cursor cursor() { return enabled() ? Cursor.POINTER : null; }
+
+        @Override
+        public void paint(UiGfx g, int x, int y, int w, int h, Frame f) {
+            boolean en = enabled();
+            g.fillRect(x, y, w, h, !en ? C_DIM : f.hovered() || open ? C_BORDER_HOT : style("border-color", C_BORDER));
+            g.fillRect(x + 1, y + 1, w - 2, h - 2, style("background", 0xFF202230));
+            int sw = h - 4;
+            checker(g, x + 2, y + 2, sw, sw);
+            g.fillRect(x + 2, y + 2, sw, sw, argb());
+            drawStyled(g, hex(argb(), withAlpha()), x + sw + 6, y + (h - styledLine()) / 2 + 1, en ? style("color", C_TEXT) : C_DIM, false);
+            if (focused()) outline(g, x - 1, y - 1, w + 2, h + 2, C_FOCUS);
+        }
+
+        private static void checker(UiGfx g, int x, int y, int w, int h) {
+            for (int cy = 0; cy < h; cy += 3) {
+                for (int cx = 0; cx < w; cx += 3) {
+                    g.fillRect(x + cx, y + cy, Math.min(3, w - cx), Math.min(3, h - cy), ((cx + cy) / 3 % 2 == 0) ? 0xFF999999 : 0xFF666666);
+                }
+            }
+        }
+
+        static String hex(int argb, boolean alpha) {
+            String rgb = String.format(java.util.Locale.ROOT, "#%06X", argb & 0xFFFFFF);
+            return alpha ? rgb + String.format(java.util.Locale.ROOT, "%02X", (argb >>> 24) & 0xFF) : rgb;
+        }
+
+        private void openPicker() {
+            if (!enabled()) return;
+            int c = argb();
+            float[] hsv = rgbToHsv((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+            if (hsv[1] > 0.001f) hue = hsv[0];                             // 회색이면 고르던 색상을 그대로 둔다
+            sat = hsv[1];
+            val = hsv[2];
+            alpha = ((c >>> 24) & 0xFF) / 255f;
+            open = true;
+            doc.openPopup(el);
+        }
+
+        private int[] popupRect() {
+            LayoutBox b = box();
+            if (b == null) return new int[] {0, 0, 0, 0};
+            int h = GAP + SV_H + GAP + BAR_H + (withAlpha() ? GAP + BAR_H : 0) + GAP, w = PW + GAP * 2, y = b.y + b.h + 1;
+            if (y + h > doc.viewHeight() && b.y - h - 1 >= 0) y = b.y - h - 1;
+            int x = Math.min(b.x, Math.max(0, doc.viewWidth() - w));
+            return new int[] {x, y, w, h};
+        }
+
+        @Override public boolean popupOpen() { return open; }
+
+        @Override public boolean popupStaysOpen() { return true; }
+
+        @Override
+        public void paintPopup(UiGfx g, Frame f) {
+            if (!open) return;
+            int[] r = popupRect();
+            g.fillRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, C_BORDER_HOT);
+            g.fillRect(r[0], r[1], r[2], r[3], 0xFF161820);
+            int px = r[0] + GAP, py = r[1] + GAP;
+            for (int i = 0; i < PW; i += 2) {                                 // 채도(→) · 명도(↓) 판
+                int top = 0xFF000000 | hsvToRgb(hue, i / (float) (PW - 1), 1f);
+                g.fillGradient(px + i, py, 2, SV_H, top, 0xFF000000);
+            }
+            int mx = px + Math.round(sat * (PW - 1)), my = py + Math.round((1 - val) * (SV_H - 1));
+            outline(g, mx - 2, my - 2, 5, 5, 0xFFFFFFFF);
+            int hy = py + SV_H + GAP;
+            for (int i = 0; i < PW; i++) g.fillRect(px + i, hy, 1, BAR_H, 0xFF000000 | hsvToRgb(i / (float) PW, 1f, 1f));
+            g.fillRect(px + Math.round(hue * (PW - 1)), hy - 1, 1, BAR_H + 2, 0xFFFFFFFF);
+            if (withAlpha()) {
+                int ay = hy + BAR_H + GAP, rgb = hsvToRgb(hue, sat, val);
+                checker(g, px, ay, PW, BAR_H);
+                for (int i = 0; i < PW; i += 2) g.fillRect(px + i, ay, 2, BAR_H, (Math.round(255f * i / (PW - 1)) << 24) | rgb);
+                g.fillRect(px + Math.round(alpha * (PW - 1)), ay - 1, 1, BAR_H + 2, 0xFFFFFFFF);
+            }
+        }
+
+        private int partAt(int x, int y) {
+            int[] r = popupRect();
+            int px = r[0] + GAP, py = r[1] + GAP, hy = py + SV_H + GAP, ay = hy + BAR_H + GAP;
+            if (x < px - 2 || x > px + PW + 2) return -1;
+            if (y >= py && y < py + SV_H) return 0;
+            if (y >= hy - 1 && y < hy + BAR_H + 1) return 1;
+            if (withAlpha() && y >= ay - 1 && y < ay + BAR_H + 1) return 2;
+            return -1;
+        }
+
+        private void pick(int part, int x, int y) {
+            int[] r = popupRect();
+            int px = r[0] + GAP, py = r[1] + GAP;
+            float fx = Math.max(0, Math.min(1, (x - px) / (float) (PW - 1)));
+            switch (part) {
+                case 0 -> {
+                    sat = fx;
+                    val = 1 - Math.max(0, Math.min(1, (y - py) / (float) (SV_H - 1)));
+                }
+                case 1 -> hue = Math.min(fx, 0.999f);
+                case 2 -> alpha = fx;
+                default -> { return; }
+            }
+            int a = withAlpha() ? Math.round(alpha * 255) : 0xFF;
+            String v = hex((a << 24) | hsvToRgb(hue, sat, val), withAlpha());
+            if (!v.equalsIgnoreCase(el.attr("value"))) {
+                el.setAttr("value", v);
+                changed();
+            }
+        }
+
+        @Override
+        public boolean popupPressed(UiElement e, int x, int y) {
+            int[] r = popupRect();
+            if (x < r[0] || x >= r[0] + r[2] || y < r[1] || y >= r[1] + r[3]) return false;
+            dragPart = partAt(x, y);
+            pick(dragPart, x, y);
+            return true;
+        }
+
+        @Override public void popupDragged(UiElement e, int x, int y) { pick(dragPart, x, y); }
+
+        @Override public void closePopup() { open = false; }
+
+        @Override
+        public boolean popupKey(UiElement e, UiKey key) {
+            if (key == UiKey.ESCAPE || key == UiKey.ENTER) {
+                open = false;
+                return false;                                                  // 문서가 팝업을 닫는다
+            }
+            return true;
+        }
+
+        @Override
+        public boolean mousePressed(UiElement e, int x, int y, int button) {
+            if (button != 0 || !enabled()) return false;
+            openPicker();
+            return true;
+        }
+
+        @Override
+        public boolean keyPressed(UiElement e, UiKey key, boolean ctrl, boolean shift) {
+            if (key != UiKey.ENTER && key != UiKey.SPACE) return false;
+            openPicker();
+            return true;
+        }
+
+        static float[] rgbToHsv(int r, int g, int b) {
+            float rf = r / 255f, gf = g / 255f, bf = b / 255f;
+            float max = Math.max(rf, Math.max(gf, bf)), min = Math.min(rf, Math.min(gf, bf)), d = max - min, h = 0;
+            if (d > 0) {
+                if (max == rf) h = ((gf - bf) / d) % 6;
+                else if (max == gf) h = (bf - rf) / d + 2;
+                else h = (rf - gf) / d + 4;
+                h /= 6;
+                if (h < 0) h += 1;
+            }
+            return new float[] {h, max == 0 ? 0 : d / max, max};
+        }
+
+        static int hsvToRgb(float h, float s, float v) {
+            float c = v * s, hp = (h % 1f) * 6, x = c * (1 - Math.abs(hp % 2 - 1)), m = v - c, r, g, b;
+            switch ((int) hp) {
+                case 0 -> { r = c; g = x; b = 0; }
+                case 1 -> { r = x; g = c; b = 0; }
+                case 2 -> { r = 0; g = c; b = x; }
+                case 3 -> { r = 0; g = x; b = c; }
+                case 4 -> { r = x; g = 0; b = c; }
+                default -> { r = c; g = 0; b = x; }
+            }
+            return (Math.round((r + m) * 255) << 16) | (Math.round((g + m) * 255) << 8) | Math.round((b + m) * 255);
+        }
+    }
+
+    // ---- keybind ----
+
+    /**
+     * 키 하나 입력: 누르면(또는 Enter/Space) 다음 키를 기다려 {@code value} 를 {@code ctrl+k}, {@code shift+f1} 처럼 둔다
+     * ({@code <shortcut key>} 와 같은 형식). 기다리는 중 Esc 는 취소, Backspace/Delete 는 지운다. 수정키만 누르면 계속 기다린다.
+     */
+    static final class Keybind extends BuiltinWidgets.Base {
+        private boolean capturing;
+
+        Keybind(UiElement el, UiDocument doc, TextMetrics tm) { super(el, doc, tm); }
+
+        @Override public int intrinsicWidth() { return 80; }
+
+        @Override public int intrinsicHeight() { return Math.max(12, tm.lineHeight() + 6); }
+
+        @Override public boolean focusable() { return enabled(); }
+
+        @Override public Cursor cursor() { return enabled() ? Cursor.POINTER : null; }
+
+        /** {@code ctrl+shift+k} → {@code Ctrl + Shift + K}. */
+        static String pretty(String v) {
+            if (v == null || v.isBlank()) return "";
+            StringBuilder sb = new StringBuilder();
+            for (String p : v.split("\\+")) {
+                if (p.isEmpty()) continue;
+                if (sb.length() > 0) sb.append(" + ");
+                sb.append(p.length() == 1 ? p.toUpperCase(java.util.Locale.ROOT) : Character.toUpperCase(p.charAt(0)) + p.substring(1));
+            }
+            return sb.toString();
+        }
+
+        @Override
+        public void paint(UiGfx g, int x, int y, int w, int h, Frame f) {
+            boolean en = enabled();
+            g.fillRect(x, y, w, h, !en ? C_DIM : capturing ? C_FOCUS : f.hovered() ? C_BORDER_HOT : style("border-color", C_BORDER));
+            g.fillRect(x + 1, y + 1, w - 2, h - 2, capturing ? 0xFF2A2D10 : style("background", 0xFF202230));
+            String v = attr("value", "");
+            String text = capturing ? dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.widget.keybind.waiting") : v.isBlank() ? attr("placeholder", "") : pretty(v);
+            int color = !en ? C_DIM : capturing ? C_FOCUS : v.isBlank() ? C_DIM : style("color", C_TEXT);
+            int tw = styledWidth(text);
+            drawStyled(g, text, x + Math.max(3, (w - tw) / 2), y + (h - styledLine()) / 2 + 1, color, false);
+            if (focused() && !capturing) outline(g, x - 1, y - 1, w + 2, h + 2, C_FOCUS);
+        }
+
+        @Override
+        public boolean mousePressed(UiElement e, int x, int y, int button) {
+            if (button != 0 || !enabled()) return false;
+            capturing = !capturing;
+            return true;
+        }
+
+        @Override
+        public boolean keyPressed(UiElement e, UiKey key, boolean ctrl, boolean shift) {
+            if (!capturing) {
+                if (key != UiKey.ENTER && key != UiKey.SPACE) return false;
+                capturing = true;
+                return true;
+            }
+            if (key == UiKey.TAB) {                                            // Tab 은 포커스 이동(기다림을 끝낸다)
+                capturing = false;
+                return false;
+            }
+            if (key == UiKey.ESCAPE) {
+                capturing = false;
+                return true;
+            }
+            if (key == UiKey.BACKSPACE || key == UiKey.DELETE) {
+                capturing = false;
+                set(null);
+                return true;
+            }
+            UiKeyInfo k = doc.currentKey();
+            String name = k == null || k.key() == null ? "" : k.key().toLowerCase(java.util.Locale.ROOT);
+            if (name.isEmpty() || name.equals("unidentified") || name.equals("shift") || name.equals("control") || name.equals("alt")
+                    || name.equals("meta")) {
+                return true;                                                   // 수정키만: 계속 기다린다
+            }
+            if (name.equals(" ")) name = "space";
+            if (name.equals("+")) name = "plus";
+            if (name.startsWith("arrow")) name = name.substring(5);
+            StringBuilder sb = new StringBuilder();
+            if (ctrl) sb.append("ctrl+");
+            if (k.alt()) sb.append("alt+");
+            if (k.meta()) sb.append("meta+");
+            if (shift && !(name.length() == 1 && !Character.isLetterOrDigit(name.charAt(0)))) sb.append("shift+");
+            sb.append(name);
+            capturing = false;
+            set(sb.toString());
+            return true;
+        }
+
+        @Override public boolean charTyped(UiElement e, char c) { return capturing; }   // 기다리는 중의 글자는 삼킨다
+
+        @Override
+        public void focusChanged(UiElement e, boolean focused) {
+            if (!focused) capturing = false;
+        }
+
+        private void set(String v) {
+            if (java.util.Objects.equals(v, el.attr("value"))) return;
+            el.setAttr("value", v);
+            changed();
+        }
+
+        boolean capturing() { return capturing; }
+    }
 }

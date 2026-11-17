@@ -180,6 +180,18 @@ final class PropertyModel {
                 rows.add(attr(b, "item"));
                 rows.add(attr(b, "size"));
             }
+            case "color-input" -> {
+                rows.add(attr(b, "value"));
+                rows.add(attr(b, "alpha"));
+                rows.add(attr(b, "enabled"));
+                rows.add(attr(b, "onChange"));
+            }
+            case "keybind" -> {
+                rows.add(attr(b, "value"));
+                rows.add(attr(b, "placeholder"));
+                rows.add(attr(b, "enabled"));
+                rows.add(attr(b, "onChange"));
+            }
             case "textarea" -> {
                 rows.add(attr(b, "value"));
                 rows.add(attr(b, "placeholder"));

@@ -71,6 +71,12 @@ public interface UiWidget {
 
     default void closePopup() { }
 
+    /** true 면 팝업 안을 눌러도 닫지 않고, 이어지는 끌기를 {@link #popupDragged} 로 준다(색 고르개처럼 끌어서 고르는 팝업). */
+    default boolean popupStaysOpen() { return false; }
+
+    /** 팝업 안에서 누른 채 끄는 중(문서 좌표). */
+    default void popupDragged(UiElement el, int x, int y) { }
+
     /** 팝업이 열려 있는 동안의 키(↑/↓ 로 고르기, Enter 선택, Esc 닫기). 처리했으면 true. */
     default boolean popupKey(UiElement el, UiKey key) { return false; }
 }

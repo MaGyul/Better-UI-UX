@@ -51,11 +51,11 @@ public final class EditorController {
     static final int FIELD_OFFSET = 60;
     static final int TAB_W = 10, TAB_H = 26;
     static final List<String> PALETTE_TAGS = List.of("label", "button", "panel", "column", "row", "image", "spacer", "separator", "item", "icon",
-            "checkbox", "radio", "slider", "textfield", "select", "progress", "toggle", "number", "textarea",
+            "checkbox", "radio", "slider", "textfield", "select", "progress", "toggle", "number", "textarea", "color-input", "keybind",
             "grid", "scroll", "tabs", "dialog", "video", "audio", "stack", "mc-viewer");
     /** 팔레트 탭: {이름의 번역 키, 시작 번호, 끝 번호(미포함)}. */
-    static final Object[][] PALETTE_TABS = {{"better_uiux.editor.palette.tab.basic", 0, 10}, {"better_uiux.editor.palette.tab.input", 10, 19},
-            {"better_uiux.editor.palette.tab.layout", 19, 23}, {"better_uiux.editor.palette.tab.misc", 23, 27}};
+    static final Object[][] PALETTE_TABS = {{"better_uiux.editor.palette.tab.basic", 0, 10}, {"better_uiux.editor.palette.tab.input", 10, 21},
+            {"better_uiux.editor.palette.tab.layout", 21, 25}, {"better_uiux.editor.palette.tab.misc", 25, 29}};
 
     /** 팔레트 블록에 보이는 이름(지금 언어). 팔레트에 없는 태그는 태그 이름 그대로. */
     static String paletteLabel(String tag) {

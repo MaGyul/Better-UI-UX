@@ -100,6 +100,8 @@ public final class TagSpecs {
                 AttrSpec.of("required", Type.BOOL), onChange, AttrSpec.of("onSubmit", Type.ACTION)));
         builtin(TagSpec.of("textarea", Kind.LEAF, value, placeholder, AttrSpec.of("rows", Type.INT), AttrSpec.of("maxlength", Type.INT),
                 AttrSpec.of("required", Type.BOOL), onChange, AttrSpec.of("onSubmit", Type.ACTION)));
+        builtin(TagSpec.of("color-input", Kind.LEAF, value, AttrSpec.of("alpha", Type.BOOL), onChange));
+        builtin(TagSpec.of("keybind", Kind.LEAF, value, placeholder, onChange));
         builtin(TagSpec.of("select", Kind.LEAF, AttrSpec.of("options", Type.STRING), AttrSpec.of("values", Type.STRING), value, placeholder, onChange));
 
         // 영상·소리

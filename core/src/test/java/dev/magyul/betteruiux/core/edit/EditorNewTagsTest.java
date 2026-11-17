@@ -38,12 +38,12 @@ class EditorNewTagsTest {
 
     @Test
     void thePaletteHasAnOtherTabWithBothTags() throws Exception {
-        assertEquals(27, EditorController.PALETTE_TAGS.size());
+        assertEquals(29, EditorController.PALETTE_TAGS.size());
         assertEquals(4, EditorController.PALETTE_TABS.length);
-        assertEquals(23, EditorController.PALETTE_TAGS.indexOf("video"));
-        assertEquals(24, EditorController.PALETTE_TAGS.indexOf("audio"));
-        assertEquals(25, EditorController.PALETTE_TAGS.indexOf("stack"));
-        assertEquals(26, EditorController.PALETTE_TAGS.indexOf("mc-viewer"));
+        assertEquals(25, EditorController.PALETTE_TAGS.indexOf("video"));
+        assertEquals(26, EditorController.PALETTE_TAGS.indexOf("audio"));
+        assertEquals(27, EditorController.PALETTE_TAGS.indexOf("stack"));
+        assertEquals(28, EditorController.PALETTE_TAGS.indexOf("mc-viewer"));
         for (Object[] tab : EditorController.PALETTE_TABS) {                // 탭 범위가 목록과 맞는다(블록마다 스니펫이 있다)
             for (int i = (int) tab[1]; i < (int) tab[2]; i++) EditorOps.snippet(EditorController.PALETTE_TAGS.get(i));
         }

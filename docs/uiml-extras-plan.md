@@ -33,7 +33,7 @@
 | X5 | 가로 `scroll`(`direction="horizontal"`) | M | **완료** |
 | X6 | `popover`(요소 옆에 뜨는 상자), `context-menu`(오른쪽 클릭), 토스트 | L | **완료** |
 | X7 | `textarea`(여러 줄 입력) | L | **완료** |
-| X8 | `color-input`(색 칸 + 팝업 고르개), `keybind`(키 하나 입력) | M | 대기 |
+| X8 | `color-input`(색 칸 + 팝업 고르개), `keybind`(키 하나 입력) | M | **완료** |
 | X9 | 가상 스크롤 `list`(보이는 줄만 만든다) | L | 대기 |
 | X10 | 내레이터: 포커스·호버한 요소의 `aria-label`/글자를 마인크래프트 내레이터로 읽는다 | M | 대기 |
 | X11 | 서버 값 → 배열·객체(E-d) | S | 대기 |
@@ -60,7 +60,8 @@
 - **X6**(계획): `popover` 는 `for="#id"`(붙을 요소) `open`(참/거짓, 양방향 가능) `placement="bottom|top|left|right"`. 열리면 맨 위에 그리고 바깥을 누르면 닫는다.
   `context-menu="#메뉴id"` 속성을 단 요소를 오른쪽 클릭하면 그 popover 를 마우스 자리에 연다. 토스트는 E-b.
 - **X7 textarea**: 여러 줄 `TextEditModel` 확장(줄바꿈, ↑↓, Home/End 는 줄 단위), 세로 스크롤, `rows`, Enter 는 줄바꿈 / Ctrl+Enter 는 onSubmit.
-- **X8**: `color-input` 은 `value="#RRGGBB[AA]"` + 팝업(색상·채도/명도 판·투명도). `keybind` 는 누르면 다음 키를 기다려 `value="ctrl+k"` 로 둔다(Esc 취소).
+- **X8**(구현): 팝업 안을 끌 수 있게 `UiWidget.popupStaysOpen/popupDragged` 를 더했다(기본값은 예전처럼 누르면 닫힘). 위젯이 키 이름을 알 수 있게 `UiDocument.currentKey()`.
+- **X8**(계획): `color-input` 은 `value="#RRGGBB[AA]"` + 팝업(색상·채도/명도 판·투명도). `keybind` 는 누르면 다음 키를 기다려 `value="ctrl+k"` 로 둔다(Esc 취소).
 - **X9 list**: `<list each="items" as="it" item-height="16">` — `scroll` + `<for>` 를 합친 것. 보이는 범위 ± 여유만 블록을 만들고 위아래는 빈 자리로 채운다.
   `UiDirectives` 의 블록·별칭을 그대로 쓴다(상한 1,000 이 없다).
 - **X10**: 백엔드가 포커스 변경(Tab)과 버튼 호버에서 요소의 `aria-label` → `tooltip` → 글자 순으로 읽을 글을 정해 내레이터에 넘긴다(내레이터가 켜져 있을 때만).

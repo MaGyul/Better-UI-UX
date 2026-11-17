@@ -21,7 +21,7 @@ public final class BuiltinWidgets {
 
     /** 위젯으로 구현된 내장 태그. */
     public static final Set<String> TAGS = Set.of("checkbox", "radio", "slider", "progress", "textfield", "scroll", "tabs", "select", "audio", "video",
-            "toggle", "number", "textarea");
+            "toggle", "number", "textarea", "color-input", "keybind");
 
     static boolean has(String tag) { return TAGS.contains(tag); }
 
@@ -39,6 +39,8 @@ public final class BuiltinWidgets {
             case "toggle" -> new MoreWidgets.Toggle(el, doc, tm);
             case "number" -> new MoreWidgets.NumberInput(el, doc, tm);
             case "textarea" -> new MoreWidgets.TextArea(el, doc, tm);
+            case "color-input" -> new MoreWidgets.ColorInput(el, doc, tm);
+            case "keybind" -> new MoreWidgets.Keybind(el, doc, tm);
             default -> null;
         };
     }
