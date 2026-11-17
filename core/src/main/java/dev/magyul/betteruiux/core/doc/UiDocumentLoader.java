@@ -4,6 +4,9 @@ import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.core.doc.source.PackAssets;
 import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import dev.magyul.betteruiux.core.doc.source.UiSource;
+import dev.magyul.betteruiux.core.diag.Diagnostics;
+import dev.magyul.betteruiux.core.diag.SourcePos;
+import dev.magyul.betteruiux.core.diag.UiDiagnostic;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.style.MediaQuery;
 import dev.magyul.betteruiux.core.style.Stylesheet;
@@ -52,21 +55,26 @@ public final class UiDocumentLoader {
 
     /** @param loc 이 텍스트가 있는(있을) 위치: include/스타일시트/이미지의 상대 참조 기준 */
     public static UiDocument loadText(UiLocation loc, String xml, TextMetrics text) throws IOException, UiParseException {
-        UiNode root = UiParser.parse(xml);
+        UiNode root;
+        try {
+            root = UiParser.parse(xml);
+        } catch (UiParseException e) {
+            throw e.located(loc.path(), xml);                      // 오류 화면이 파일 이름과 코드 프레임을 보여 줄 수 있게
+        }
 
         List<Stylesheet> sheets = new ArrayList<>();
-        List<String> warnings = new ArrayList<>();
-        UiExpander.expand(root, loc, warnings);   // include / template / use / slot
+        List<UiDiagnostic> diags = new ArrayList<>();
+        UiExpander.expandDiagnostics(root, loc, diags);   // include / template / use / slot
         UiSource source = loc.source();
         for (String global : source.globalStyles()) {                // 팩 manifest 의 styles: 문서의 시트보다 앞(낮은 우선순위)
             UiLocation at = new UiLocation(source, global);
             Optional<String> css = at.readText();
-            if (css.isPresent()) addSheet(css.get(), List.of(), at, sheets, warnings, 0, new HashSet<>(Set.of(at.key())));
-            else warnings.add(I18n.tr("better_uiux.doc.global_stylesheet_not_found", global));
+            if (css.isPresent()) addSheet(new SheetText(css.get(), at.path(), 0, css.get()), List.of(), at, sheets, diags, 0, new HashSet<>(Set.of(at.key())));
+            else diags.add(UiDiagnostic.warning(UiDiagnostic.Kind.CSS, I18n.tr("better_uiux.doc.global_stylesheet_not_found", global)));
         }
-        collect(root, loc, sheets, warnings);
-        for (Stylesheet s : sheets) warnings.addAll(s.warnings());
-        UiDocument doc = new UiDocument(root, text, sheets, warnings);
+        new Collector(loc, xml, sheets, diags).collect(root);
+        UiDocument doc = new UiDocument(root, text, sheets, new Diagnostics(diags));
+        doc.setSource(loc.path(), xml);
         doc.setLangSource(source::lang);
         if (source.rewritesAssets()) doc.setInlineAssets((key, value) -> PackAssets.rewriteAttr(key, value, loc));
         return doc;
@@ -75,43 +83,63 @@ public final class UiDocumentLoader {
     private static final int MAX_IMPORT_DEPTH = 8;
 
     /**
+     * 시트 글자와 그 위치.
+     *
+     * @param lineOffset  시트 첫 줄 앞의 파일 줄 수(문서 안 {@code <style>})
+     * @param frameSource 코드 프레임을 뽑을 파일 전체 텍스트
+     */
+    private record SheetText(String css, String file, int lineOffset, String frameSource) {}
+
+    /**
      * 시트를 파싱해 추가한다. {@code @import} 한 시트는 가져오는 시트보다 앞(= 낮은 우선순위)에 끼워 넣는다.
      *
      * @param at 이 시트가 있는 위치({@code @import} 와 {@code url()} 의 기준)
      */
-    private static void addSheet(String css, List<MediaQuery> media, UiLocation at, List<Stylesheet> sheets,
-                                 List<String> warnings, int depth, Set<String> chain) throws IOException {
-        Stylesheet sheet = Stylesheet.parse(PackAssets.rewriteCss(css, at), media);
+    private static void addSheet(SheetText t, List<MediaQuery> media, UiLocation at, List<Stylesheet> sheets,
+                                 List<UiDiagnostic> diags, int depth, Set<String> chain) throws IOException {
+        Stylesheet sheet = Stylesheet.parse(PackAssets.rewriteCss(t.css(), at), media);
+        diags.addAll(sheet.diagnostics(t.file(), t.lineOffset(), t.frameSource()));
         for (Stylesheet.Import imp : sheet.imports()) {
             UiLocation target = at.resolve(imp.href());
             String key = target == null ? imp.href() : target.key();
             if (depth >= MAX_IMPORT_DEPTH || !chain.add(key)) {
-                warnings.add(I18n.tr("better_uiux.doc.import_cycle", imp.href()));
+                diags.add(UiDiagnostic.warning(UiDiagnostic.Kind.CSS, I18n.tr("better_uiux.doc.import_cycle", imp.href())).at(SourcePos.of(t.file(), 0)));
                 continue;
             }
             Optional<String> text = target == null ? Optional.empty() : target.readText();
-            if (text.isPresent()) addSheet(text.get(), imp.media(), target, sheets, warnings, depth + 1, chain);
-            else warnings.add(I18n.tr("better_uiux.doc.import_not_found", imp.href()));
+            if (text.isPresent()) addSheet(new SheetText(text.get(), target.path(), 0, text.get()), imp.media(), target, sheets, diags, depth + 1, chain);
+            else diags.add(UiDiagnostic.warning(UiDiagnostic.Kind.CSS, I18n.tr("better_uiux.doc.import_not_found", imp.href())).at(SourcePos.of(t.file(), 0)));
             chain.remove(key);
         }
         sheets.add(sheet);
     }
 
-    private static void collect(UiNode n, UiLocation loc, List<Stylesheet> sheets, List<String> warnings) throws IOException {
-        switch (n.tag()) {
-            case "style" -> addSheet(n.text(), List.of(), loc, sheets, warnings, 0, new HashSet<>());
-            case "link" -> {
-                String rel = n.attr("rel");
-                String href = n.attr("href");
-                if ((rel == null || rel.equals("style") || rel.equals("stylesheet")) && href != null) {
-                    UiLocation target = loc.resolve(href);
-                    Optional<String> css = target == null ? Optional.empty() : target.readText();
-                    if (css.isPresent()) addSheet(css.get(), List.of(), target, sheets, warnings, 0, new HashSet<>());
-                    else warnings.add(I18n.tr("better_uiux.doc.stylesheet_not_found", href));
+    /** 문서 순서대로 {@code <style>}/{@code <link>} 를 모은다. */
+    private record Collector(UiLocation loc, String xml, List<Stylesheet> sheets, List<UiDiagnostic> diags) {
+        void collect(UiNode n) throws IOException {
+            String file = n.sourceFile() != null ? n.sourceFile() : loc.path();
+            switch (n.tag()) {
+                case "style" -> {
+                    boolean here = n.sourceFile() == null;                            // include 로 온 블록은 그 파일의 텍스트가 없다
+                    addSheet(new SheetText(n.text(), file, Math.max(0, n.sourceLine() - 1), here ? xml : null), List.of(), loc, sheets, diags, 0, new HashSet<>());
                 }
+                case "link" -> {
+                    String rel = n.attr("rel");
+                    String href = n.attr("href");
+                    if ((rel == null || rel.equals("style") || rel.equals("stylesheet")) && href != null) {
+                        UiLocation target = loc.resolve(href);
+                        Optional<String> css = target == null ? Optional.empty() : target.readText();
+                        if (css.isPresent()) addSheet(new SheetText(css.get(), target.path(), 0, css.get()), List.of(), target, sheets, diags, 0, new HashSet<>());
+                        else {
+                            UiDiagnostic d = UiDiagnostic.warning(UiDiagnostic.Kind.CSS, I18n.tr("better_uiux.doc.stylesheet_not_found", href))
+                                    .at(SourcePos.of(file, n.sourceLine()));
+                            diags.add(n.sourceFile() == null ? d.withFrameFrom(xml) : d);
+                        }
+                    }
+                }
+                default -> { }
             }
-            default -> { }
+            for (UiNode c : n.children()) collect(c);
         }
-        for (UiNode c : n.children()) collect(c, loc, sheets, warnings);
     }
 }

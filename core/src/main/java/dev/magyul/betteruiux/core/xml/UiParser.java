@@ -33,6 +33,14 @@ public final class UiParser {
         return out.toString();
     }
 
+    /** StAX 메시지 앞의 "ParseError at [row,col]:[3,5]
+Message: " 를 뗀다(위치는 따로 보여 준다). */
+    static String cleanMessage(String m) {
+        if (m == null) return "";
+        int at = m.indexOf("Message:");
+        return (at >= 0 ? m.substring(at + "Message:".length()) : m).trim();
+    }
+
     public static UiNode parse(String xml) throws UiParseException {
         xml = escapeStyleAmpersands(xml);
         XMLInputFactory f = XMLInputFactory.newFactory();
@@ -49,6 +57,7 @@ public final class UiParser {
                     case XMLStreamConstants.START_ELEMENT -> {
                         UiNode n = new UiNode(r.getLocalName());
                         n.setSourceIndex(counter++);
+                        if (r.getLocation() != null) n.setSourceLine(r.getLocation().getLineNumber());
                         for (int i = 0; i < r.getAttributeCount(); i++) {
                             n.attributes().put(r.getAttributeLocalName(i), r.getAttributeValue(i));
                         }
@@ -67,7 +76,8 @@ public final class UiParser {
             return root;
         } catch (XMLStreamException e) {
             int line = e.getLocation() != null ? e.getLocation().getLineNumber() : -1;
-            throw new UiParseException(e.getMessage(), line);
+            int column = e.getLocation() != null ? e.getLocation().getColumnNumber() : -1;
+            throw new UiParseException(cleanMessage(e.getMessage()), line, column);
         }
     }
 }

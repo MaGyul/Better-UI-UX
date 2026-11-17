@@ -58,7 +58,7 @@ public final class UiApi {
     public static void init(Path configBaseDir) { init(configBaseDir, null, List.of()); }
 
     /** 설정 폴더(초기화 전이면 null). */
-    static Path baseDirOrNull() { return baseDir; }
+    public static Path baseDirOrNull() { return baseDir; }
 
     /**
      * @param packsDir UI 팩 폴더({@code <게임 폴더>/uiuxpacks}: 폴더/zip 팩 → {@code packs:<이름>})
@@ -95,12 +95,20 @@ public final class UiApi {
         LOG.info("[better-uiux] ui packs: {}", UiPacks.all().stream().map(UiPack::id).toList());
     }
 
+    /** {@code /uiux errors}: 최근 오류(HUD, 열기 실패)를 오류 화면으로 보인다. */
+    public static int errorsCommand() {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> mc.gui.setScreen(dev.magyul.betteruiux.mc26.screen.UiErrorScreen.hub(mc.gui.screen())));
+        return 1;
+    }
+
     /** UI 팩을 다시 찾는다({@code /uiux packs reload}). @return 건너뛴 팩과 manifest 경고 */
     public static List<String> reloadPacks() {
         List<String> problems = UiPacks.rescan();
         logPacks(problems);
         screenIdCacheAt = 0;
         HudManager.reset();                                            // 팩의 HUD 목록이 바뀌었을 수 있다
+        dev.magyul.betteruiux.mc26.screen.ScreenReplacer.clearReported();
         return problems;
     }
 

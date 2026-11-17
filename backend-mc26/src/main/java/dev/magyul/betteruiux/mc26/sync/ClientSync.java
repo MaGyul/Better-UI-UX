@@ -321,7 +321,9 @@ public final class ClientSync {
             // 문서 id 는 서버가 보낸 그대로 둔다(정규화하지 않는다): 서버는 그 id 로 동작과 닫힘을 추적한다
             mc.gui.setScreen(new UiScreen(Component.literal(id), id, loc, baseDir, metrics, doc, null, options));
         } catch (java.io.IOException | UiParseException e) {
-            UiOpener.say(mc, I18n.tr("better_uiux.client.server_screen_failed", id, e.getMessage()));
+            String msg = I18n.tr("better_uiux.client.server_screen_failed", id, e.getMessage());
+            dev.magyul.betteruiux.mc26.screen.DevErrors.openFailed(mc, "server UI " + id,
+                    e instanceof UiParseException pe ? pe.diagnostic() : dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, msg), msg);
             c0.closedUi(id);
         }
     }

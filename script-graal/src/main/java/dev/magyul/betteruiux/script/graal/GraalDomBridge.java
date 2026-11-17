@@ -56,6 +56,12 @@ public final class GraalDomBridge {
 
     @HostAccess.Export public boolean hasDocument() { return dom != null; }
 
+    /** 잡히지 않은 스크립트 오류를 오류 화면으로 보낸다. 받을 문서가 없으면(Worker 등) false: 스크립트가 콘솔로 남긴다. */
+    @HostAccess.Export public boolean reportError(String text) {
+        ScriptDom x = dom;
+        return x != null && x.reportError(text);
+    }
+
     @HostAccess.Export public int root() { return d().root(); }
 
     @HostAccess.Export public int byId(String id) { return d().byId(id); }

@@ -230,7 +230,8 @@ w.postMessage(21);
 
 GraalJS 가 기본으로 주는 것은 그대로 쓴다(직접 만들지 않았다): `console.*`(log/info/debug/warn/error/assert/time/group ...; warn/error 는 화면 경고로도 보인다),
 Promise, `Proxy`, `Reflect`, `WeakRef`, `Intl`, `Iterator` 헬퍼, `performance.now()`, `TextEncoder/TextDecoder`, `crypto.getRandomValues/randomUUID`,
-`DisposableStack`/`using`, 정규식 `v` 플래그, 클래스 필드, `global`. 처리되지 않은 Promise 거부는 콘솔 오류로 보인다.
+`DisposableStack`/`using`, 정규식 `v` 플래그, 클래스 필드, `global`. 처리되지 않은 Promise 거부와 이벤트 핸들러·타이머의 잡히지 않은 오류는
+오류 화면에 파일·줄·코드 프레임·JS 스택과 함께 보인다([error-overlay.md](error-overlay.md)).
 그 밖에 `structuredClone`, `queueMicrotask`, `MutationObserver`, `AbortController`, `i18n.t(키, 인자...)`(번역, [i18n.md](i18n.md)), `mc.command(줄)` 이 있다.
 
 `eval` / `new Function` 은 막혀 있다(`EvalError`).

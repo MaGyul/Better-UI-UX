@@ -78,8 +78,24 @@ public interface ScriptRuntime extends AutoCloseable {
 
     /** 스크립트 쪽 오류(문법, 실행 중 예외, 시간/메모리 한도 초과). 메시지는 사용자에게 경고로 보인다. */
     class ScriptException extends Exception {
-        public ScriptException(String message) { super(message); }
+        private final dev.magyul.betteruiux.core.diag.SourcePos pos;
+        private final java.util.List<String> scriptStack;
 
-        public ScriptException(String message, Throwable cause) { super(message, cause); }
+        public ScriptException(String message) { this(message, null, null, java.util.List.of()); }
+
+        public ScriptException(String message, Throwable cause) { this(message, cause, null, java.util.List.of()); }
+
+        /** @param pos 스크립트 안의 위치(소스 이름 = 불러올 때 준 이름), @param stack 스크립트 스택("at fn (file:line:col)") */
+        public ScriptException(String message, Throwable cause, dev.magyul.betteruiux.core.diag.SourcePos pos, java.util.List<String> stack) {
+            super(message, cause);
+            this.pos = pos;
+            this.scriptStack = stack == null ? java.util.List.of() : java.util.List.copyOf(stack);
+        }
+
+        /** 오류가 난 곳(모르면 null). */
+        public dev.magyul.betteruiux.core.diag.SourcePos pos() { return pos; }
+
+        /** 스크립트 스택(가장 안쪽부터). */
+        public java.util.List<String> scriptStack() { return scriptStack; }
     }
 }

@@ -42,6 +42,8 @@ public final class HudManager {
     private static final Map<String, ScriptBridge.Attached> SCRIPTS = new LinkedHashMap<>();
     private static final List<UiFileWatcher> WATCHERS = new ArrayList<>();
     private static boolean loadedConfig;
+    /** 개발 모드 오류 표시({@code [errors] overlay}): HUD 는 입력을 못 받으니 오른쪽 위 배지 + {@code /uiux errors}. */
+    private static boolean devErrors;
     private static int lastW = -1, lastH = -1;
 
     private HudManager() {}
@@ -85,6 +87,7 @@ public final class HudManager {
         if (loadedConfig || baseDir == null) return;
         loadedConfig = true;
         UiConfig cfg = UiConfig.load(baseDir.resolve("config.toml"));
+        devErrors = dev.magyul.betteruiux.mc26.screen.DevErrors.enabled(cfg);
         String raw = cfg.get("hud.ids");
         java.util.Set<String> list = new java.util.LinkedHashSet<>();
         if (raw != null) for (String part : raw.split(",")) if (!part.isBlank()) list.add(part.trim());
@@ -112,6 +115,8 @@ public final class HudManager {
                 if (loc == null) throw new IOException("UI 팩 화면을 찾을 수 없습니다");
                 if (UiRef.parse(id) == null && !dev.magyul.betteruiux.core.doc.UiSources.validId(id)) throw new IOException("잘못된 UI id");
                 UiDocument doc = UiDocumentLoader.load(loc, metrics);
+                doc.diagnosticStore().setStickyErrors(devErrors);
+                dev.magyul.betteruiux.core.diag.DiagnosticsHub.clear(source(id));   // 다시 읽었으니 이전 읽기 오류는 지운다
                 UiApi.fireOpened(id, doc);                       // 데이터 소스 바인딩과 모드의 훅을 적용한다
                 doc.layout(lastW, lastH);
                 UiDocument old = DOCS.put(id, doc);
@@ -129,6 +134,11 @@ public final class HudManager {
                 for (String w : doc.warnings()) LOG.warn("[better-uiux] hud '{}': {}", id, w);
             } catch (IOException | dev.magyul.betteruiux.core.xml.UiParseException | RuntimeException e) {
                 LOG.warn("[better-uiux] hud '{}' 을(를) 불러오지 못했습니다(이전 것 유지): {}", id, e.toString());
+                dev.magyul.betteruiux.core.diag.UiDiagnostic d = e instanceof dev.magyul.betteruiux.core.xml.UiParseException pe ? pe.diagnostic()
+                        : e instanceof RuntimeException re ? dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.RUNTIME, re.toString()).withStack(dev.magyul.betteruiux.core.diag.UiDiagnostic.javaStack(re, 16))
+                        : dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, e.toString());
+                dev.magyul.betteruiux.core.diag.DiagnosticsHub.clear(source(id));
+                dev.magyul.betteruiux.core.diag.DiagnosticsHub.report(source(id), d, System.currentTimeMillis());
             }
         }
     }
@@ -153,5 +163,35 @@ public final class HudManager {
         }
         McGfx gfx = new McGfx(graphics, mc.font);
         for (UiDocument d : DOCS.values()) d.paint(gfx, -1, -1);
+        if (devErrors) paintBadge(gfx, new McTextMetrics(mc.font), w, h);
+    }
+
+    /** 오류 화면·로그에 보일 출처 이름. */
+    private static String source(String id) { return "HUD '" + id + "'"; }
+
+    /** HUD 문서의 오류/경고와 읽기 실패({@code /uiux errors} 가 함께 보여 준다). */
+    public static List<dev.magyul.betteruiux.core.diag.ErrorPanel.Item> diagnosticItems() {
+        List<dev.magyul.betteruiux.core.diag.ErrorPanel.Item> out = new ArrayList<>();
+        for (Map.Entry<String, UiDocument> e : DOCS.entrySet()) {
+            for (var en : e.getValue().diagnostics()) out.add(new dev.magyul.betteruiux.core.diag.ErrorPanel.Item(source(e.getKey()), en.diagnostic(), en.count()));
+        }
+        return out;
+    }
+
+    private static void paintBadge(McGfx gfx, McTextMetrics tm, int w, int h) {
+        int errors = 0, warnings = 0;
+        for (var i : diagnosticItems()) {
+            if (i.diagnostic().isError()) errors++;
+            else warnings++;
+        }
+        for (String id : ids) {
+            for (var i : dev.magyul.betteruiux.core.diag.DiagnosticsHub.items(source(id))) {
+                if (i.diagnostic().isError()) errors++;
+                else warnings++;
+            }
+        }
+        if (errors + warnings == 0) return;
+        String text = "HUD: " + dev.magyul.betteruiux.core.diag.ErrorPanel.badgeText(errors, warnings) + " — /uiux errors";
+        dev.magyul.betteruiux.core.diag.ErrorPanel.paintBadge(gfx, tm, w, h, text, errors > 0, true);
     }
 }

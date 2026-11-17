@@ -8,6 +8,7 @@ import dev.magyul.betteruiux.mc26.script.module.KeybindsModule;
 import dev.magyul.betteruiux.mc26.script.module.ScreenModule;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.magyul.betteruiux.api.TextMetrics;
+import dev.magyul.betteruiux.core.diag.ErrorView;
 import dev.magyul.betteruiux.core.doc.ErrorOverlay;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
@@ -58,6 +59,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     private ScriptBridge.Attached scriptHost;
     private boolean docPressed, wasRemoved;
     private Object placedFor;                                             // 이 레이아웃으로 슬롯을 놓았다(같으면 다시 놓지 않는다)
+    /** 개발 모드 오류 화면({@code [errors] overlay}). 꺼져 있으면 예전처럼 위쪽 띠. */
+    private final boolean devErrors = DevErrors.enabled();
+    private final ErrorView errorView = new ErrorView();
+
+    /** 입력을 오류 화면이 막고 있는지. */
+    private boolean blocked() { return devErrors && errorView.blocksInput(); }
 
     UiContainerScreen(AbstractContainerMenu menu, Inventory inventory, Component title, String id, UiLocation loc, Path baseDir,
                       TextMetrics metrics, UiDocument doc, UiScreen.Options options) {
@@ -104,6 +111,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     private void bind() {
         doc.setOnClose(this::onClose);
+        doc.diagnosticStore().setStickyErrors(devErrors);
         if (scriptHost != null) scriptHost.close();
         scriptHost = ScriptBridge.attach(doc, loc, options);
         doc.setClipboardHandler(() -> net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard(),
@@ -458,9 +466,16 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             shadow.paintOverlay(graphics, mouseX, mouseY, a);
             shadow.afterExtract(graphics, mouseX, mouseY, a);
         }
-        List<ErrorOverlay.Message> messages = new ArrayList<>();
-        for (String w : doc.warnings()) messages.add(new ErrorOverlay.Message(false, w));
-        if (!messages.isEmpty()) ErrorOverlay.paint(new McGfx(graphics, this.font), metrics, this.width, messages);
+        if (devErrors) {
+            errorView.update(ErrorView.items(doc.diagnostics(), null));
+            graphics.nextStratum();                                         // 슬롯/아이템/툴팁 위에
+            McGfx gfx = new McGfx(graphics, this.font);
+            errorView.paint(gfx, metrics, this.width, this.height, mouseX, mouseY);
+            if (errorView.isOpen()) gfx.requestCursor(dev.magyul.betteruiux.api.Cursor.DEFAULT);
+        } else {
+            List<ErrorOverlay.Message> messages = ErrorOverlay.messages(null, doc.diagnostics());
+            if (!messages.isEmpty()) ErrorOverlay.paint(new McGfx(graphics, this.font), metrics, this.width, messages);
+        }
     }
 
     // ---- 입력: 슬롯 위는 바닐라, 그 밖은 문서가 먼저 ----
@@ -469,6 +484,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (devErrors && errorView.mouseClicked(event.x(), event.y())) return true;   // 오류 화면 또는 오류 배지
         if (KeybindsModule.capture(doc, InputConstants.Type.MOUSE.getOrCreate(event.button()))) return true;
         if (shadow != null && shadow.overlayPressed(event, doubleClick)) return true;
         var rb = recipeBook();
@@ -490,6 +506,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (blocked()) return true;
         if (docPressed) {
             docPressed = false;
             doc.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
@@ -501,6 +518,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (blocked()) return true;
         if (docPressed) return doc.mouseDragged((int) event.x(), (int) event.y());
         var rb = recipeBook();
         if (rb != null && rb.mouseDragged(event, dx, dy)) return true;
@@ -510,12 +528,14 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        if (devErrors && errorView.mouseScrolled(scrollY)) return true;
         if (!slotAt(x, y) && doc.mouseScrolled((int) x, (int) y, scrollY)) return true;
         return super.mouseScrolled(x, y, scrollX, scrollY);
     }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (devErrors && errorView.keyPressed(DevErrors.key(event))) return true;   // 오류 화면: Esc 닫기, ←/→ 넘기기, 나머지 키는 막는다
         if (KeybindsModule.capture(doc, InputConstants.getKey(event))) return true;
         var rb = recipeBook();
         if (rb != null && rb.keyPressed(event)) return true;                 // 레시피 책 검색 칸
@@ -527,6 +547,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (blocked()) return true;
         var rb = recipeBook();
         if (rb != null && rb.charTyped(event)) return true;
         if (event.codepoint() <= 0xFFFF && doc.charTyped((char) event.codepoint())) return true;
@@ -534,5 +555,5 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     }
 
     @Override
-    public boolean shouldCloseOnEsc() { return doc.focusedElement() == null; }
+    public boolean shouldCloseOnEsc() { return doc.focusedElement() == null && !blocked(); }
 }

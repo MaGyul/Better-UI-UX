@@ -24,6 +24,11 @@ public final class UiConfig {
             # 인게임 에디터(개발 중). 모드팩 배포 시 false 권장.
             enabled = false
 
+            [errors]
+            # UI 오류 화면(Vite 처럼 화면을 덮고 파일:줄, 코드, 스택을 보여 준다): auto | on | off
+            # auto 면 hotReload 나 editor 가 켜져 있을 때(UI 를 만드는 중) 켜진다. off 면 화면 위쪽의 한 줄 띠만 쓴다.
+            overlay = "auto"
+
             [hud]
             # 게임 화면(HUD)에 항상 그릴 XML 문서 id(쉼표로 구분). 예: ids = "hud_demo"  (비워 두면 HUD 없음)
             ids = ""

@@ -15,6 +15,8 @@ import dev.magyul.betteruiux.mc26.sync.ClientSync;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.magyul.betteruiux.api.TextMetrics;
+import dev.magyul.betteruiux.core.diag.ErrorView;
+import dev.magyul.betteruiux.core.diag.UiDiagnostic;
 import dev.magyul.betteruiux.core.doc.ErrorOverlay;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiDocumentLoader;
@@ -74,7 +76,11 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     private EditorController editor;
     private boolean startInEditor;
-    private String error;
+    /** 문서를 읽지 못한 오류(이전 문서를 그대로 보여 주는 중). */
+    private UiDiagnostic error;
+    /** 개발 모드 오류 화면({@code [errors] overlay}). 꺼져 있으면 예전처럼 위쪽 띠. */
+    private final boolean devErrors;
+    private final ErrorView errorView = new ErrorView();
     private boolean loggedFirstFrame;
     private boolean selfTestDone;
     /** -Dbetteruiux.selftest=true : 에디터가 켜지면 게임 안에서 "속성 클릭 → 입력 → Enter" 를 스스로 수행해 결과를 로그에 남긴다(개발용). */
@@ -100,9 +106,22 @@ public final class UiScreen extends Screen implements UiHostScreen {
         this.options = options;
         this.startInEditor = options.startInEditor();
         this.doc = doc != null ? doc : new UiDocument(new UiNode("screen"), metrics);
-        this.error = initialError;
+        this.error = initialError == null ? null : UiDiagnostic.error(UiDiagnostic.Kind.XML, initialError);
+        this.devErrors = DevErrors.enabled();
         bind(this.doc);
     }
+
+    /** 처음 읽기에 실패한 오류를 위치·코드 프레임과 함께 보인다({@link UiOpener}). */
+    public void setLoadError(UiDiagnostic d) { this.error = d; }
+
+    /** 개발 모드 오류 화면이 열려 있는지(GameTest 용). */
+    public boolean errorPanelOpen() { return devErrors && errorView.isOpen(); }
+
+    /** 오류 화면에 지금 보이는 항목(GameTest 용). */
+    public java.util.List<dev.magyul.betteruiux.core.diag.ErrorPanel.Item> errorPanelItems() { return errorView.panel().items(); }
+
+    /** 입력을 오류 화면이 막고 있는지. */
+    private boolean blocked() { return editor == null && devErrors && errorView.blocksInput(); }
 
     /** 지금 보여주는 문서(핫리로드/편집 시 교체될 수 있으니 오래 들고 있지 말 것). */
     public UiDocument document() { return activeDoc(); }
@@ -148,6 +167,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
             shadow.bind(d);
         }
         d.setOnClose(this::onClose);
+        d.diagnosticStore().setStickyErrors(devErrors);                    // 오류 화면에서는 실행 중 오류가 저절로 사라지지 않는다
         if (options.serverUi()) d.setServerDispatcher((el, action) -> ClientSync.sendUiAction(id, el, action));
         if (scriptHost != null) scriptHost.close();                       // 문서가 바뀌면(핫리로드 등) 스크립트도 새로 시작한다
         scriptHost = ScriptBridge.attach(d, loc, options);
@@ -237,6 +257,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
     }
 
     private void reload() {
+        errorView.reset();                                                  // 다시 읽을 때마다 닫았던 오류도 다시 보인다(Vite 와 같다)
         try {
             UiDocument next = UiDocumentLoader.load(loc, metrics);
             bind(next);
@@ -246,13 +267,13 @@ public final class UiScreen extends Screen implements UiHostScreen {
             error = null;
             LOG.info("[better-uiux] reloaded '{}'", id);
         } catch (NoSuchFileException e) {
-            error = I18n.tr("better_uiux.ui.file_missing", loc.path());
+            error = UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.ui.file_missing", loc.path()));
         } catch (UiParseException e) {
-            error = I18n.tr("better_uiux.ui.xml_error", e.line(), e.getMessage());
+            error = devErrors ? e.diagnostic() : UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.ui.xml_error", e.line(), e.getMessage()));
         } catch (IOException e) {
-            error = I18n.tr("better_uiux.ui.read_failed", e.getMessage());
+            error = UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.ui.read_failed", e.getMessage()));
         }
-        if (error != null) LOG.warn("[better-uiux] reload failed ('{}' 유지): {}", id, error);
+        if (error != null) LOG.warn("[better-uiux] reload failed ('{}' 유지): {}", id, error.describe());
     }
 
     // ---- 에디터 ----
@@ -273,7 +294,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
         } catch (NoSuchFileException e) {
             UiOpener.say(this.minecraft, I18n.tr("better_uiux.host.editor.open_missing", id));
         } catch (UiParseException e) {
-            error = I18n.tr("better_uiux.host.editor.open_xml_error", e.line(), e.getMessage());
+            error = UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.host.editor.open_xml_error", e.line(), e.getMessage()));
         } catch (IOException e) {
             UiOpener.say(this.minecraft, I18n.tr("better_uiux.host.editor.open_read_failed", e.getMessage()));
         }
@@ -363,6 +384,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         super.extractRenderState(graphics, mouseX, mouseY, a);
+        int realMouseX = mouseX, realMouseY = mouseY;
         McGfx gfx = new McGfx(graphics, this.font);
         if (editor != null) {
             editor.paintDocument(gfx);   // 편집 중에는 호버/클릭 효과를 끄고, 화면 이동(팬) 위치에 맞춰 그린다
@@ -374,6 +396,11 @@ public final class UiScreen extends Screen implements UiHostScreen {
                 runEditorSelfTest();
             }
         } else {
+            if (devErrors) errorView.update(ErrorView.items(doc.diagnostics(), error));
+            if (blocked()) {                                                   // 오류 화면 아래의 문서는 호버/클릭을 받지 않는다
+                mouseX = -1;
+                mouseY = -1;
+            }
             if (shadow != null) {
                 shadow.beginFrame();
                 shadow.binding.apply(doc, mouseX, mouseY, a);                                      // vanilla="..." 요소를 바닐라 위젯 자리에 맞춘다
@@ -385,10 +412,13 @@ public final class UiScreen extends Screen implements UiHostScreen {
                 shadow.paintOverlay(graphics, mouseX, mouseY, a);              // <mod-widgets> 가 놓지 않은 다른 모드의 위젯
                 shadow.afterExtract(graphics, mouseX, mouseY, a);              // 다른 모드가 원래 화면 위에 그리던 것
             }
-            List<ErrorOverlay.Message> messages = new ArrayList<>();
-            if (error != null) messages.add(new ErrorOverlay.Message(true, error));
-            for (String w : doc.warnings()) messages.add(new ErrorOverlay.Message(false, w));
-            if (!messages.isEmpty()) ErrorOverlay.paint(gfx, metrics, this.width, messages);
+            if (devErrors) {
+                errorView.paint(gfx, metrics, this.width, this.height, realMouseX, realMouseY);
+                if (errorView.isOpen()) gfx.requestCursor(dev.magyul.betteruiux.api.Cursor.DEFAULT);
+            } else {
+                List<ErrorOverlay.Message> messages = ErrorOverlay.messages(error, doc.diagnostics());
+                if (!messages.isEmpty()) ErrorOverlay.paint(gfx, metrics, this.width, messages);
+            }
             paintPreedit(graphics, mouseX, mouseY, a);
         }
         if (!loggedFirstFrame) {
@@ -430,6 +460,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
             else toggleEditor();
             return true;
         }
+        if (editor == null && devErrors && errorView.keyPressed(DevErrors.key(event))) return true;   // 오류 화면: Esc 닫기, ←/→ 넘기기, 나머지 키는 막는다
         if (editor != null) {
             var mapped = McEditorKeys.map(event);
             boolean used = editor.keyPressed(mapped, event.hasControlDown(), event.hasShiftDown());
@@ -454,6 +485,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean keyReleased(KeyEvent event) {
+        if (blocked()) return true;
         if (vanillaInput() && shadow.original.keyReleased(event)) return true;
         if (editor == null && shadow != null && shadow.binding.keyReleased(event)) return true;
         if (editor == null && doc.keyReleased(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
@@ -462,6 +494,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (blocked()) return true;
         if (editor != null) {
             boolean used = event.codepoint() <= 0xFFFF && editor.charTyped((char) event.codepoint());
             if (DEBUG) LOG.info("[better-uiux] editor char U+{} used={} editing={}", Integer.toHexString(event.codepoint()), used, editor.isEditingField());
@@ -475,6 +508,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (editor == null && devErrors && errorView.mouseClicked(event.x(), event.y())) return true;   // 오류 화면 또는 오류 배지
         if (editor != null) {
             editor.setModifiers(event.hasControlDown(), event.hasShiftDown());   // Ctrl/Shift+클릭으로 여러 개 선택
             boolean used = editor.mousePressed((int) event.x(), (int) event.y(), uiButton(event));
@@ -497,6 +531,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (blocked()) return true;
         if (editor != null) return editor.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
         if (vanillaPressed) {
             vanillaPressed = false;
@@ -511,6 +546,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (blocked()) return true;
         if (editor != null) return editor.mouseDragged((int) event.x(), (int) event.y());
         if (vanillaPressed && shadow.original.mouseDragged(event, dx, dy)) return true;   // 발전과제 나무 끌기
         if (shadow != null && (shadow.overlayDragged(event, dx, dy) || shadow.binding.mouseDragged(event, dx, dy))) return true;
@@ -519,6 +555,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        if (editor == null && devErrors && errorView.mouseScrolled(scrollY)) return true;
         if (editor != null) return editor.mouseScrolled((int) x, (int) y, scrollY);
         if (vanillaInput() && shadow.original.mouseScrolled(x, y, scrollX, scrollY)) return true;
         if (shadow != null && shadow.binding.mouseScrolled(x, y, scrollX, scrollY)) return true;

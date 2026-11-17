@@ -58,6 +58,7 @@ public final class ExternalImages {
         long stamp;                       // 불러온 파일의 수정 시각
         long checkedAt;                   // 마지막으로 수정 시각을 확인한 때
         ImageDecoder.Decoded image;
+        String error;                     // 실패 까닭(오류 화면용)
         DynamicTexture texture;
         Identifier id;
         int shownFrame = -1;
@@ -88,6 +89,13 @@ public final class ExternalImages {
         if (!handles(src)) return null;
         Entry e = entry(nameOf(src), onReady);
         return e.state == State.READY ? new int[] {e.image.width(), e.image.height()} : null;
+    }
+
+    /** 불러오지 못한 이미지면 그 까닭, 아니면(불러오는 중, 성공) null. */
+    static String failure(String src) {
+        if (!handles(src)) return null;
+        Entry e = CACHE.get(nameOf(src));
+        return e != null && e.state == State.FAILED ? e.error : null;
     }
 
     /** 지금 그릴 텍스처 id 와 이미지 크기. 준비되지 않았으면 null(그 자리는 비어 있다). */
@@ -150,19 +158,23 @@ public final class ExternalImages {
         DECODER.execute(() -> {
             ImageDecoder.Decoded decoded = null;
             long stamp = 0;
+            String why = null;
             try {
                 byte[] bytes = readBytes(e.name);
                 stamp = fileStamp(e.name);
                 decoded = ImageDecoder.decode(bytes);
             } catch (IOException | RuntimeException ex) {
                 LOG.warn("[better-uiux] image '{}' 을(를) 불러오지 못했습니다: {}", e.name, ex.getMessage());
+                why = String.valueOf(ex.getMessage());
             }
+            String failure = decoded == null && why == null ? "?" : why;
             ImageDecoder.Decoded result = decoded;
             long st = stamp;
             mc.execute(() -> {
                 e.image = result;
                 e.stamp = st;
                 e.state = result == null ? State.FAILED : State.READY;
+                e.error = failure;
                 e.startMs = System.currentTimeMillis();
                 List<Runnable> callbacks = new ArrayList<>(e.onReady);
                 e.onReady.clear();

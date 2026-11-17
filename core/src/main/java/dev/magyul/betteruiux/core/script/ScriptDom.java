@@ -1140,5 +1140,20 @@ public final class ScriptDom {
     }
 
     /** 문서에 경고를 남긴다(스크립트 콘솔의 warn/error). */
+    private volatile Consumer<String> errorSink;
+
+    /** 스크립트의 잡히지 않은 오류("Uncaught Error: ...
+    at ...")를 받을 곳. ScriptHost 가 연결한다. */
+    public void setErrorSink(Consumer<String> sink) { this.errorSink = sink; }
+
+    /** 잡히지 않은 스크립트 오류. 받을 곳이 없으면 false(스크립트가 콘솔로 대신 남긴다). */
+    public boolean reportError(String text) {
+        Consumer<String> s = errorSink;
+        if (s == null) return false;
+        String t = text == null ? "" : text;
+        s.accept(t.length() > MAX_STRING ? t.substring(0, MAX_STRING) : t);
+        return true;
+    }
+
     public void warn(String message) { doc.warn(checkString(message == null ? "" : message.length() > MAX_STRING ? message.substring(0, MAX_STRING) : message, MAX_STRING)); }
 }
