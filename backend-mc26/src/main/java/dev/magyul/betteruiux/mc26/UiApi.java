@@ -190,6 +190,15 @@ public final class UiApi {
     public static void registerWidget(String tag, Function<UiElement, UiWidget> factory) { UiWidgets.register(tag, factory); }
 
     /**
+     * 위젯과 함께 받는 속성의 설명을 등록한다. 작성 검사가 이 태그의 모르는 속성·잘못된 값을 알려 준다(설명이 없으면 속성을 검사하지 않는다).
+     * <pre>{@code UiApi.registerWidget("minimap", el -> new MinimapWidget(),
+     *     TagSpec.of("minimap", TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("zoom", TagSpec.Type.NUMBER)));}</pre>
+     */
+    public static void registerWidget(String tag, Function<UiElement, UiWidget> factory, dev.magyul.betteruiux.core.doc.TagSpec spec) {
+        UiWidgets.register(tag, factory, spec);
+    }
+
+    /**
      * 스크립트가 {@code require('모드id:이름')} 으로 불러 쓸 모듈을 등록한다. 모듈은 문서가 처음 불러올 때 세션을 열고 문서가 닫히면 닫는다.
      * {@code uiux:} 이름공간은 Better UI/UX 전용이라 쓸 수 없다. 서버가 연 화면은 {@link ScriptModule.Access#READ} 모듈과 함수만 쓴다.
      *

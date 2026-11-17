@@ -17,7 +17,7 @@ public final class ErrorOverlay {
     public static List<Message> messages(dev.magyul.betteruiux.core.diag.UiDiagnostic loadError, List<dev.magyul.betteruiux.core.diag.Diagnostics.Entry> entries) {
         List<Message> out = new java.util.ArrayList<>();
         if (loadError != null) out.add(message(loadError));
-        for (var e : entries) out.add(message(e.diagnostic()));
+        for (var e : entries) if (!e.diagnostic().lint()) out.add(message(e.diagnostic()));   // 작성 검사 경고는 로그에만(개발 모드는 오류 화면 배지)
         return out;
     }
 

@@ -1,0 +1,141 @@
+package dev.magyul.betteruiux.core.doc;
+
+import dev.magyul.betteruiux.core.diag.SourcePos;
+import dev.magyul.betteruiux.core.diag.UiDiagnostic;
+import dev.magyul.betteruiux.core.doc.TagSpec.AttrSpec;
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.style.Stylesheet;
+import dev.magyul.betteruiux.core.xml.UiNode;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * UIML 작성 검사: 모르는 태그·속성(비슷한 이름 제안)과 명백히 잘못된 값(참/거짓, 숫자, 정해진 값)을 경고로 알려 준다.
+ * {@link UiExpander} 로 조립한 다음, 레이아웃 전에 한 번 돈다. 동작은 바꾸지 않는다(경고만, {@link UiDiagnostic#lint()}).
+ *
+ * <ul>
+ *   <li>화면 태그는 {@link TagSpecs#COMMON} 과 모든 CSS 속성 이름({@link Stylesheet#KNOWN_PROPS})을 속성으로 받는다.</li>
+ *   <li>{@code data-* aria-* vanilla*} 와 스키마 연결 속성은 검사하지 않는다.</li>
+ *   <li>설명 없이 등록한 모드 위젯, 매개변수를 받는 태그({@code use include template fragment})는 속성을 검사하지 않는다.</li>
+ *   <li>바인딩/매개변수가 든 값({@code {..}}, {@code ${..}})은 값 검사를 건너뛴다.</li>
+ * </ul>
+ */
+public final class UiValidator {
+    private final String docFile;
+    private final String xml;
+    private final List<UiDiagnostic> out;
+    private final Set<String> seen = new HashSet<>();
+
+    private UiValidator(String docFile, String xml, List<UiDiagnostic> out) {
+        this.docFile = docFile == null ? "" : docFile;
+        this.xml = xml;
+        this.out = out;
+    }
+
+    /**
+     * @param docFile 문서 파일(위치 표시용)
+     * @param xml     문서 원문(이 문서에 적힌 요소의 코드 프레임용, 없으면 null)
+     */
+    public static void validate(UiNode root, String docFile, String xml, List<UiDiagnostic> out) {
+        if (root == null) return;
+        new UiValidator(docFile, xml, out).visit(root);
+    }
+
+    private void visit(UiNode n) {
+        if (n.isText()) return;
+        String tag = n.tag();
+        TagSpec spec = TagSpecs.get(tag);
+        if (spec == null && !UiWidgets.has(tag)) {
+            String hint = Stylesheet.closest(tag, TagSpecs.names());
+            warn(n, hint == null ? I18n.tr("better_uiux.xml.unknown_tag", tag) : I18n.tr("better_uiux.xml.unknown_tag_hint", tag, hint));
+        } else if (spec != null && !spec.openAttrs()) {
+            for (Map.Entry<String, String> a : n.attributes().entrySet()) checkAttr(n, spec, a.getKey(), a.getValue());
+        }
+        for (UiNode c : n.children()) visit(c);
+    }
+
+    private void checkAttr(UiNode n, TagSpec spec, String name, String value) {
+        String low = name.toLowerCase(Locale.ROOT);
+        if (TagSpecs.alwaysAllowed(low)) return;
+        AttrSpec a = spec.attr(low);
+        if (a == null && spec.visual()) a = TagSpecs.COMMON.get(low);
+        boolean css = spec.visual() && Stylesheet.KNOWN_PROPS.contains(low);
+        if (a == null && !css) {
+            String hint = Stylesheet.closest(low, own(spec));        // 이 태그만의 속성을 먼저(stpe → step, size 가 아니라)
+            if (hint == null) hint = Stylesheet.closest(low, candidates(spec));
+            warn(n, hint == null ? I18n.tr("better_uiux.xml.unknown_attr", n.tag(), name)
+                    : I18n.tr("better_uiux.xml.unknown_attr_hint", n.tag(), name, hint));
+            return;
+        }
+        if (value == null || value.contains("{")) return;          // {바인딩}, ${매개변수}: 그릴 때/조립할 때 정해진다
+        String problem = a != null ? problem(a, value) : cssProblem(low, value);
+        if (problem != null) warn(n, I18n.tr("better_uiux.xml.bad_value", n.tag(), name, value, problem));
+    }
+
+    private static Set<String> own(TagSpec spec) {
+        Set<String> c = new TreeSet<>();
+        for (AttrSpec a : spec.attrs().values()) c.add(a.name());
+        return c;
+    }
+
+    /** 이 태그에서 쓸 수 있는 속성 이름 전부(비슷한 이름 제안용). */
+    private static Set<String> candidates(TagSpec spec) {
+        Set<String> c = new TreeSet<>();
+        for (AttrSpec a : spec.attrs().values()) c.add(a.name());
+        if (spec.visual()) {
+            for (AttrSpec a : TagSpecs.COMMON.values()) c.add(a.name());
+            c.addAll(Stylesheet.KNOWN_PROPS);
+        }
+        return c;
+    }
+
+    static String problem(AttrSpec a, String value) {
+        String v = value.trim();
+        return switch (a.type()) {
+            case BOOL -> v.isEmpty() || v.equalsIgnoreCase("true") || v.equalsIgnoreCase("false") || v.equalsIgnoreCase(a.name())
+                    ? null : I18n.tr("better_uiux.xml.value.bool");
+            case NUMBER -> number(v) ? null : I18n.tr("better_uiux.xml.value.number");
+            case INT -> v.matches("[+-]?\\d+") ? null : I18n.tr("better_uiux.xml.value.int");
+            case ENUM -> oneOf(v, a.values());
+            default -> null;
+        };
+    }
+
+    private static String cssProblem(String prop, String value) {
+        if (prop.equals("anchor")) return TagSpecs.anchorOk(value) ? null : I18n.tr("better_uiux.xml.value.anchor");
+        List<String> legacy = TagSpecs.LAYOUT_VALUES.get(prop);
+        if (legacy != null) return oneOf(value.trim(), legacy);
+        return Stylesheet.valueProblem(prop, value);
+    }
+
+    private static String oneOf(String v, List<String> values) {
+        String low = v.toLowerCase(Locale.ROOT);
+        if (values.contains(low) || Set.of("inherit", "initial", "unset").contains(low) || low.contains("var(")) return null;
+        String allowed = String.join(", ", values);
+        String hint = Stylesheet.closest(low, values);
+        return hint == null ? I18n.tr("better_uiux.style.value.allowed", allowed) : I18n.tr("better_uiux.xml.value.enum_hint", hint, allowed);
+    }
+
+    private static boolean number(String v) {
+        if (v.isEmpty()) return false;
+        try {
+            return Double.isFinite(Double.parseDouble(v));
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    private void warn(UiNode at, String message) {
+        String file = at.sourceFile() != null ? at.sourceFile() : docFile;
+        UiDiagnostic d = UiDiagnostic.lintWarning(UiDiagnostic.Kind.XML, message);
+        if (at.sourceLine() > 0) {
+            d = d.at(SourcePos.of(file, at.sourceLine()));
+            if (at.sourceFile() == null) d = d.withFrameFrom(xml);
+        }
+        if (seen.add(d.key())) out.add(d);                          // 템플릿을 여러 번 써도 같은 자리의 경고는 한 번만
+    }
+}

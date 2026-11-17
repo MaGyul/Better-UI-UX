@@ -21,9 +21,29 @@ public final class UiWidgets {
         FACTORIES.put(tag, factory);
     }
 
-    public static void unregister(String tag) { FACTORIES.remove(tag); }
+    /**
+     * {@link #register(String, Function)} 와 같고, 태그가 받는 속성의 설명도 함께 등록한다. 작성 검사가 이 태그의 모르는 속성·잘못된 값을 알려 준다.
+     * 설명 없이 등록한 태그는 속성을 검사하지 않는다.
+     */
+    public static void register(String tag, Function<UiElement, UiWidget> factory, TagSpec spec) {
+        if (spec != null && !spec.tag().equals(tag)) throw new IllegalArgumentException("TagSpec tag mismatch: " + spec.tag() + " != " + tag);
+        if (spec != null) TagSpecs.register(spec);   // 내장 설명이 있는 태그(rich-text 등)면 여기서 거부된다
+        try {
+            register(tag, factory);
+        } catch (IllegalArgumentException e) {
+            if (spec != null) TagSpecs.unregister(tag);
+            throw e;
+        }
+    }
+
+    public static void unregister(String tag) {
+        FACTORIES.remove(tag);
+        TagSpecs.unregister(tag);
+    }
 
     static boolean has(String tag) { return FACTORIES.containsKey(tag); }
+
+    static java.util.Set<String> tags() { return java.util.Set.copyOf(FACTORIES.keySet()); }
 
     /** 노드에 붙은 위젯을 돌려주고, 없으면 만들어 붙인다. 등록되지 않은 태그면 null. */
     static UiWidget instance(UiElement element) {
