@@ -324,6 +324,7 @@
   "better_uiux.editor.palette.block.mc_viewer": "World",
   "better_uiux.editor.palette.block.panel": "Panel",
   "better_uiux.editor.palette.block.progress": "Progress",
+  "better_uiux.editor.palette.block.textarea": "Text box",
   "better_uiux.editor.palette.block.toggle": "Switch",
   "better_uiux.editor.palette.block.number": "Number",
   "better_uiux.editor.palette.block.radio": "Radio",

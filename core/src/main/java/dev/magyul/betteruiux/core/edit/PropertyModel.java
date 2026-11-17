@@ -180,6 +180,15 @@ final class PropertyModel {
                 rows.add(attr(b, "item"));
                 rows.add(attr(b, "size"));
             }
+            case "textarea" -> {
+                rows.add(attr(b, "value"));
+                rows.add(attr(b, "placeholder"));
+                rows.add(numRow(b, "rows"));
+                rows.add(numRow(b, "maxlength"));
+                rows.add(attr(b, "enabled"));
+                rows.add(attr(b, "onChange"));
+                rows.add(attr(b, "onSubmit"));
+            }
             case "number" -> {
                 rows.add(attr(b, "value"));
                 rows.add(numRow(b, "min"));

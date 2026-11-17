@@ -18,6 +18,7 @@
 | `select` | `options`(쉼표로 구분) `values` `value` `placeholder` `enabled` `onChange` | 드롭다운. ↑/↓ 로 바로 변경. `values` 를 주면 `options` 는 보여 줄 문구이고 값은 `values` 의 것이다(문구를 `{t:키}` 로 번역해도 값이 그대로, [i18n.md](i18n.md)) |
 | `progress` | `value` `min` `max` `text` | 진행 막대. `value="{health}"` 처럼 바인딩 가능 |
 | `toggle` | `text` `checked` `enabled` `onChange` | 켜고 끄는 스위치. 값은 checkbox 와 같다(`checked`, `:checked`, 양방향 `checked="{=x}"`). 클릭 / Enter / Space, ←(끄기) →(켜기). 켜진 색은 `check-color`/`accent-color` |
+| `textarea` | `value` `placeholder` `rows`(기본 4) `maxlength`(기본 2048) `required` `enabled` `onChange` `onSubmit` | 여러 줄 입력. 긴 줄은 단어 단위로 접고 세로로 스크롤(휠). Enter 는 줄바꿈, **Ctrl+Enter 는 onSubmit**. ↑/↓ 는 보이는 줄 단위, Home/End 는 줄의 처음/끝(Ctrl 이면 글 전체). 선택·복사·붙여넣기(줄바꿈 유지)·IME 는 textfield 와 같다 |
 | `number` | `value` `min` `max` `step` `enabled` `onChange` `onSubmit` | 수 입력. 오른쪽 위/아래 단추(+/−), 휠, ↑/↓(Shift ×10), Home/End(최소·최대). 숫자를 쳐서 고치고 Enter·포커스를 잃을 때 범위·간격에 맞춰 확정(Esc 는 취소). 간격에 맞지 않는 값에서 한 칸 움직이면 그 방향의 다음 맞는 값으로 간다 |
 
 `onClick` 은 `button` 이 아닌 요소(`stack`, `panel` 등)에도 붙일 수 있다. 자식 위에서 눌러도 onClick 이 붙은 가장 가까운 조상이 받는다

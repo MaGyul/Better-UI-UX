@@ -1700,6 +1700,7 @@ public final class UiDocument {
         lock.lock();
         try {
             LayoutBox b = focusNode == null ? null : boxes.get(focusNode);
+            if (b != null && b.widget instanceof MoreWidgets.TextArea ta) return ta.caret();
             return b != null && b.widget instanceof BuiltinWidgets.TextField t ? t.caret() : null;
         } finally {
             lock.unlock();

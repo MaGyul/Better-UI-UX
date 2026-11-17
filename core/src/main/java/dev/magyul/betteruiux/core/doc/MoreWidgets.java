@@ -262,4 +262,309 @@ final class MoreWidgets {
             if (!focused) commit();
         }
     }
+
+    // ---- textarea ----
+
+    /**
+     * 여러 줄 입력. 긴 줄은 단어 단위로 접고(자동 줄바꿈), 세로로 스크롤한다. Enter 는 줄바꿈, Ctrl+Enter 는 {@code onSubmit}.
+     * ↑/↓ 는 보이는 줄 단위(같은 x 근처), Home/End 는 보이는 줄의 처음/끝(Ctrl 이면 글 전체). 선택·복사·붙여넣기는 textfield 와 같다.
+     * {@code rows}(기본 4)가 기본 높이, {@code maxlength}(기본 2048).
+     */
+    static final class TextArea extends BuiltinWidgets.Base {
+        private static final int PAD = 4;
+        private final TextEditModel model = new TextEditModel();
+        private boolean loaded, dragging;
+        private String synced;
+        private int scroll;                                   // 위로 넘긴 픽셀
+        private int innerX, innerY, innerW, innerH;
+        private long lastClick;
+        private int lastClickIndex = -1;
+        /** 보이는 줄 [시작, 끝) (끝은 줄바꿈 글자 앞, 접힌 줄은 다음 줄 시작). */
+        private int[][] lines = new int[0][];
+        private int linesWidth = -1;
+        private String linesText;
+
+        TextArea(UiElement el, UiDocument doc, TextMetrics tm) {
+            super(el, doc, tm);
+            model.multiline = true;
+        }
+
+        private int tw(String s) { return textStyle().width(s); }
+
+        private int maxLen() { return (int) Math.max(1, num("maxlength", 2048)); }
+
+        private int rows() { return (int) Math.max(1, Math.min(50, num("rows", 4))); }
+
+        private void sync() {
+            String v = el.attr("value");
+            if (v == null) v = "";
+            v = doc.interpolate(v);
+            if (!loaded || (!v.equals(model.text()) && (!focused() || !v.equals(synced)))) {
+                model.set(v);
+                loaded = true;
+            }
+            synced = v;
+        }
+
+        private void commit() {
+            String v = model.text();
+            if (!v.equals(el.attr("value"))) {
+                el.setAttr("value", v);
+                changed();
+            }
+            synced = el.attr("value") == null ? "" : el.attr("value");
+        }
+
+        @Override public int intrinsicWidth() { return 160; }
+
+        @Override public int intrinsicHeight() { return rows() * styledLine() + PAD * 2; }
+
+        @Override public boolean focusable() { return enabled(); }
+
+        @Override public Cursor cursor() { return enabled() ? Cursor.TEXT : null; }
+
+        /** 글을 보이는 줄로 나눈다(너비가 같고 글이 같으면 다시 계산하지 않는다). */
+        private void wrap(int width) {
+            String s = model.text();
+            if (width == linesWidth && s.equals(linesText)) return;
+            java.util.List<int[]> out = new java.util.ArrayList<>();
+            int start = 0;
+            while (true) {
+                int nl = s.indexOf('\n', start);
+                int end = nl < 0 ? s.length() : nl;
+                int a = start;
+                do {                                                  // 한 줄을 너비에 맞춰 접는다
+                    int b = a;
+                    while (b < end && tw(s.substring(a, b + 1)) <= width) b++;
+                    if (b < end) {
+                        int sp = s.lastIndexOf(' ', b - 1);
+                        if (sp >= a && sp > a) b = sp + 1;            // 단어 앞에서 접는다
+                        if (b == a) b = a + 1;                        // 한 글자도 안 들어가면 한 글자
+                    }
+                    out.add(new int[] {a, b});
+                    a = b;
+                } while (a < end);
+                if (nl < 0) break;
+                start = nl + 1;
+            }
+            if (out.isEmpty() || (s.endsWith("\n") && out.get(out.size() - 1)[0] != s.length())) out.add(new int[] {s.length(), s.length()});
+            lines = out.toArray(new int[0][]);
+            linesWidth = width;
+            linesText = s;
+        }
+
+        /** 글자 위치가 있는 보이는 줄 번호. */
+        private int lineOf(int pos) {
+            for (int i = lines.length - 1; i >= 0; i--) if (pos >= lines[i][0]) return i;
+            return 0;
+        }
+
+        private int lineEnd(int i) {
+            String s = model.text();
+            int e = lines[i][1];
+            return e > lines[i][0] && e <= s.length() && i + 1 < lines.length && lines[i + 1][0] == e && e > 0 && s.charAt(e - 1) == ' ' ? e - 1 : e;
+        }
+
+        private int xOf(int pos) {
+            int i = lineOf(pos);
+            return tw(model.text().substring(lines[i][0], Math.max(lines[i][0], Math.min(pos, lineEnd(i)))));
+        }
+
+        /** (줄, x) 에 가장 가까운 글자 사이. */
+        private int indexAt(int line, int x) {
+            line = Math.max(0, Math.min(lines.length - 1, line));
+            String s = model.text();
+            int a = lines[line][0], e = lineEnd(line), prev = 0;
+            for (int i = a + 1; i <= e; i++) {
+                int w = tw(s.substring(a, i));
+                if (x < w) return (x - prev < w - x) ? i - 1 : i;
+                prev = w;
+            }
+            return e;
+        }
+
+        private int indexAtPoint(int mx, int my) {
+            return indexAt((my - innerY + scroll) / Math.max(1, styledLine()), mx - innerX);
+        }
+
+        /** 커서가 보이게 스크롤을 맞춘다. */
+        private void keepCursorVisible() {
+            int lh = styledLine(), cy = lineOf(model.cursor()) * lh;
+            if (cy < scroll) scroll = cy;
+            if (cy + lh > scroll + innerH) scroll = cy + lh - innerH;
+            clampScroll();
+        }
+
+        private void clampScroll() { scroll = Math.max(0, Math.min(scroll, Math.max(0, lines.length * styledLine() - innerH))); }
+
+        @Override
+        public void paint(UiGfx g, int x, int y, int w, int h, Frame f) {
+            sync();
+            boolean foc = focused(), en = enabled();
+            g.fillRect(x, y, w, h, foc ? C_BORDER_HOT : f.hovered() && en ? 0xFFC0C4D8 : style("border-color", C_BORDER));
+            g.fillRect(x + 1, y + 1, w - 2, h - 2, en ? style("background", 0xFF000000) : 0xFF1A1A22);
+            innerX = x + PAD;
+            innerY = y + PAD;
+            innerW = Math.max(8, w - PAD * 2 - 3);
+            innerH = Math.max(1, h - PAD * 2);
+            wrap(innerW);
+            clampScroll();
+            String s = model.text();
+            int lh = styledLine();
+            if (s.isEmpty() && !foc) {
+                String ph = attr("placeholder", "");
+                if (!ph.isEmpty()) textStyle().draw(g, ph, innerX, innerY, C_DIM, false);
+                return;
+            }
+            g.pushClip(x + 1, y + 1, w - 2, h - 2);
+            int first = scroll / lh, last = Math.min(lines.length - 1, (scroll + innerH) / lh);
+            int color = en ? style("color", C_TEXT) : C_DIM;
+            for (int i = first; i <= last; i++) {
+                int ly = innerY + i * lh - scroll, a = lines[i][0], e = lineEnd(i);
+                if (foc && model.hasSelection()) {
+                    int sa = Math.max(a, model.selStart()), sb = Math.min(e, model.selEnd());
+                    boolean nl = model.selEnd() > e && model.selStart() <= e;   // 줄 끝을 넘어 이어지는 선택
+                    if (sb > sa || nl) {
+                        int x1 = innerX + tw(s.substring(a, Math.max(a, sa))), x2 = innerX + tw(s.substring(a, Math.max(a, sb))) + (nl ? 3 : 0);
+                        g.fillRect(x1, ly, Math.max(1, x2 - x1), lh, 0xFF3A62B0);
+                    }
+                }
+                textStyle().draw(g, s.substring(a, e), innerX, ly + 1, color, false);
+            }
+            if (foc && (f.nowMillis() / 500) % 2 == 0) {
+                int cl = lineOf(model.cursor());
+                g.fillRect(innerX + xOf(model.cursor()), innerY + cl * lh - scroll, 1, lh, C_TEXT);
+            }
+            g.popClip();
+            int total = lines.length * lh;
+            if (total > innerH) {                                      // 얇은 세로 막대
+                int th = Math.max(6, innerH * innerH / total), ty = innerY + (innerH - th) * scroll / Math.max(1, total - innerH);
+                g.fillRect(x + w - 3, ty, 2, th, 0xA0C0C4D8);
+            }
+        }
+
+        @Override
+        public boolean mousePressed(UiElement e, int x, int y, int button) {
+            if (button != 0 || !enabled()) return false;
+            sync();
+            doc.focus(el);
+            int idx = indexAtPoint(x, y);
+            long now = System.nanoTime();
+            boolean dbl = now - lastClick < 350_000_000L && Math.abs(idx - lastClickIndex) <= 1;
+            lastClick = now;
+            lastClickIndex = idx;
+            if (dbl) model.selectWordAt(idx);
+            else {
+                model.placeCursor(idx, false);
+                dragging = true;
+            }
+            return true;
+        }
+
+        @Override public void mouseDragged(UiElement e, int x, int y) { if (dragging) model.placeCursor(indexAtPoint(x, y), true); }
+
+        @Override public void mouseReleased(UiElement e, int x, int y, int button) { dragging = false; }
+
+        @Override
+        public boolean mouseScrolled(UiElement e, int x, int y, double amount) {
+            int before = scroll;
+            scroll -= (int) Math.signum(amount) * styledLine() * 2;
+            clampScroll();
+            return scroll != before || lines.length * styledLine() > innerH;
+        }
+
+        /** 보이는 줄을 dl 만큼 옮긴다(같은 x 근처). */
+        private void vertical(int dl, boolean shift) {
+            int cur = model.cursor(), line = lineOf(cur), x = xOf(cur);
+            int target = line + dl;
+            int idx = target < 0 ? 0 : target >= lines.length ? model.length() : indexAt(target, x);
+            model.placeCursor(idx, shift);
+        }
+
+        @Override
+        public boolean keyPressed(UiElement e, UiKey key, boolean ctrl, boolean shift) {
+            sync();
+            if (innerW > 0) wrap(innerW);
+            boolean edited = false;
+            switch (key) {
+                case ENTER -> {
+                    if (ctrl) {
+                        commit();
+                        doc.fireSubmit(el);
+                        return true;
+                    }
+                    edited = model.insert("\n", maxLen());
+                }
+                case BACKSPACE -> edited = model.backspace(ctrl);
+                case DELETE -> edited = model.delete(ctrl);
+                case LEFT -> model.left(shift, ctrl);
+                case RIGHT -> model.right(shift, ctrl);
+                case UP -> vertical(-1, shift);
+                case DOWN -> vertical(1, shift);
+                case HOME -> {
+                    if (ctrl) model.home(shift);
+                    else model.placeCursor(lines.length == 0 ? 0 : lines[lineOf(model.cursor())][0], shift);
+                }
+                case END -> {
+                    if (ctrl) model.end(shift);
+                    else model.placeCursor(lines.length == 0 ? model.length() : lineEnd(lineOf(model.cursor())), shift);
+                }
+                case A -> {
+                    if (!ctrl) return false;
+                    model.selectAll();
+                }
+                case C -> {
+                    if (!ctrl) return false;
+                    if (model.hasSelection()) doc.setClipboard(model.selected());
+                }
+                case X -> {
+                    if (!ctrl) return false;
+                    if (model.hasSelection()) {
+                        doc.setClipboard(model.selected());
+                        model.deleteSelection();
+                        edited = true;
+                    }
+                }
+                case V -> {
+                    if (!ctrl) return false;
+                    edited = model.insert(doc.clipboard(), maxLen());
+                }
+                default -> { return false; }
+            }
+            if (edited) commit();
+            if (innerW > 0) {
+                wrap(innerW);
+                keepCursorVisible();
+            }
+            return true;
+        }
+
+        @Override
+        public boolean charTyped(UiElement e, char c) {
+            if (c < 32 || c == 127) return false;
+            sync();
+            if (model.insert(String.valueOf(c), maxLen())) commit();
+            if (innerW > 0) {
+                wrap(innerW);
+                keepCursorVisible();
+            }
+            return true;
+        }
+
+        @Override
+        public void focusChanged(UiElement e, boolean focused) {
+            if (focused) sync();
+            else dragging = false;
+            LayoutBox b = box();
+            if (b != null) doc.textInput(focused, b.x, b.y, b.w, b.h);
+            else doc.textInput(focused, 0, 0, 0, 0);
+        }
+
+        /** IME 조합창을 띄울 글자 커서 위치 {x, y, 높이}. */
+        int[] caret() {
+            if (lines.length == 0) return null;
+            int lh = styledLine();
+            return new int[] {innerX + xOf(model.cursor()), innerY + lineOf(model.cursor()) * lh - scroll, lh};
+        }
+    }
 }

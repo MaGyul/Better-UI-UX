@@ -32,7 +32,7 @@
 | X4 | `<form>`: `name` 값 모으기, `required` 검사(`:invalid`), Enter/`type="submit"`/`type="reset"` | M | **완료** |
 | X5 | 가로 `scroll`(`direction="horizontal"`) | M | **완료** |
 | X6 | `popover`(요소 옆에 뜨는 상자), `context-menu`(오른쪽 클릭), 토스트 | L | **완료** |
-| X7 | `textarea`(여러 줄 입력) | L | 대기 |
+| X7 | `textarea`(여러 줄 입력) | L | **완료** |
 | X8 | `color-input`(색 칸 + 팝업 고르개), `keybind`(키 하나 입력) | M | 대기 |
 | X9 | 가상 스크롤 `list`(보이는 줄만 만든다) | L | 대기 |
 | X10 | 내레이터: 포커스·호버한 요소의 `aria-label`/글자를 마인크래프트 내레이터로 읽는다 | M | 대기 |

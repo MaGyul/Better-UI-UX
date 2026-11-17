@@ -103,6 +103,7 @@ public final class EditorOps {
             case "icon" -> "<icon src=\"sprite:minecraft:icon/accessibility\"/>";
             case "toggle" -> "<toggle text=\"" + word("option") + "\"/>";
             case "number" -> "<number value=\"1\" min=\"0\" max=\"64\" width=\"60\"/>";
+            case "textarea" -> "<textarea placeholder=\"" + word("placeholder") + "\" width=\"160\" rows=\"4\"/>";
             case "checkbox" -> "<checkbox text=\"" + word("option") + "\"/>";
             case "radio" -> "<radio group=\"group1\" text=\"" + word("option") + "\"/>";
             case "slider" -> "<slider min=\"0\" max=\"100\" value=\"50\" width=\"100\"/>";
