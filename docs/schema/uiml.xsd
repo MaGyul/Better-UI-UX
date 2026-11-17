@@ -762,6 +762,7 @@
     <xs:complexType mixed="true">
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="type" type="xs:string"/>
+      <xs:attribute name="scoped" type="bool"/>
     </xs:complexType>
   </xs:element>
   <xs:element name="link">

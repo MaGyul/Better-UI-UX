@@ -28,7 +28,7 @@
 |---|---|---|---|
 | X1 | `<shortcut key="ctrl+s" onPress="...">` 선언형 단축키 | S | **완료** |
 | X2 | 새 위젯 1: `toggle`(스위치), `number`(± 칸), `icon`(정사각 스프라이트/텍스처/아이템) | M | **완료** |
-| X3 | 컴포넌트 `<style scoped>`, 컴포넌트 안 `<script>` | M | 대기 |
+| X3 | 컴포넌트 `<style scoped>`, 컴포넌트 안 `<script>` | M | **완료** |
 | X4 | `<form>`: `name` 값 모으기, `required` 검사(`:invalid`), Enter/`type="submit"`/`type="reset"` | M | 대기 |
 | X5 | 가로 `scroll`(`direction="horizontal"`, Shift+휠) | M | 대기 |
 | X6 | `popover`(요소 옆에 뜨는 상자), `context-menu`(오른쪽 클릭), 토스트 | L | 대기 |
@@ -48,7 +48,8 @@
   `key` 는 `ctrl+s`, `shift+f1`, `escape` 처럼 수정키 + `UiKey` 이름. 글자 입력 중(textfield 포커스)에는 수정키가 있는 것만.
 - **X2**: `toggle` 은 checkbox 와 같은 값 모델(`checked`), 모양만 스위치. `number` 는 `value min max step`, ±버튼·휠·↑↓·직접 입력.
   `icon` 은 `src`(image 와 같은 주소 규칙: `sprite:`, 텍스처, `file:`) 또는 `item`, `size`(기본 16), 글자색으로 물들이기(`tint`).
-- **X3**: scoped 는 E-c. 컴포넌트의 `<script>` 는 `<style>` 처럼 파일당 한 번 문서로 옮긴다(주소는 컴포넌트 파일 기준).
+- **X3**(구현): `:is()` 하나로 감싸는 대신 선택자를 두 갈래(`.범위 S`, `첫부분.범위 나머지`)로 바꿨다(`ScopedCss`). XML 에서는 값이 있어야 해서 `scoped="true"`. 범위 클래스는 파일당 하나.
+- **X3**(계획): scoped 는 E-c. 컴포넌트의 `<script>` 는 `<style>` 처럼 파일당 한 번 문서로 옮긴다(주소는 컴포넌트 파일 기준).
 - **X4 form**: `<form onSubmit="...">` 안의 입력(`name` 이 있는 textfield/number/checkbox/radio/select/slider/toggle/textarea)을 모아
   이벤트의 `detail`(스크립트)과 `UiActions.Context` 의 값으로 준다. `required` 가 비면 제출하지 않고 `:invalid` 를 단다. `form.reset()` 은 처음 값으로.
 - **X5**: `scroll` 에 `direction="horizontal"`(또는 `both` 는 나중). 레이아웃은 가로 흐름 + x 오프셋, 막대는 아래쪽.

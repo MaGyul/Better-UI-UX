@@ -162,7 +162,10 @@ public final class UiExpander {
     private static final int MAX_COMPONENTS = 64;
 
     /** 불러온 component: 틀(자식), 매개변수 기본값, 필수 매개변수. */
-    private record Component(String tag, String file, UiNode body, Map<String, String> defaults, List<String> required) {}
+    private record Component(String tag, String file, UiNode body, Map<String, String> defaults, List<String> required, String scopeClass) {}
+
+    /** component 파일 → {@code <style scoped>} 의 범위 클래스(파일당 하나, 처음 불러온 이름으로). */
+    private final Map<String, String> scopeOf = new HashMap<>();
 
     private void expandImports(UiNode root, UiLocation at) {
         Map<String, Component> components = new LinkedHashMap<>();
@@ -226,17 +229,23 @@ public final class UiExpander {
             expandIncludes(parsed, target, new ArrayDeque<>(List.of(key)));
             importAll(parsed, target, components, styledFiles, hoisted, stack);   // component 안에서 쓰는 다른 component
             stack.pop();
-            boolean firstUse = styledFiles.add(key);                          // 같은 파일을 다른 이름으로 불러와도 스타일은 한 번
+            boolean firstUse = styledFiles.add(key);                          // 같은 파일을 다른 이름으로 불러와도 스타일·스크립트는 한 번
             for (UiNode st : new ArrayList<>(parsed.children())) {
-                if (!st.tag().equals("style") && !st.tag().equals("link")) continue;
+                if (!st.tag().equals("style") && !st.tag().equals("link") && !st.tag().equals("script")) continue;
                 st.detach();
+                String scoped = st.tag().equals("style") ? st.attributes().remove("scoped") : null;
+                if (scoped != null && !scoped.equalsIgnoreCase("false")) {       // <style scoped="true">: 이 컴포넌트의 인스턴스 안으로 좁힌다
+                    String scopeTag = as;
+                    String cls = scopeOf.computeIfAbsent(key, k -> "uiux-c-" + scopeTag);
+                    if (firstUse) st.setText(ScopedCss.scope(st.text(), cls));
+                }
                 if (firstUse) hoisted.add(st);
             }
             Map<String, String> defaults = new LinkedHashMap<>(parsed.attributes());
             String req = defaults.remove("required");
             List<String> required = new ArrayList<>();
             if (req != null) for (String r : req.split("[,\\s]+")) if (!r.isBlank()) required.add(r.trim());
-            components.put(as, new Component(as, src, parsed, defaults, required));
+            components.put(as, new Component(as, src, parsed, defaults, required, scopeOf.get(key)));
         }
     }
 
@@ -270,6 +279,9 @@ public final class UiExpander {
         substitute(holder, params, "<" + c.tag() + ">", use);
         fillSlots(holder, use.childNodes());
         List<UiNode> roots = holder.children();
+        if (c.scopeClass() != null) {                                         // <style scoped>: 인스턴스의 뿌리마다 범위 클래스
+            for (UiNode r : roots) r.attributes().put("class", r.attr("class") == null ? c.scopeClass() : r.attr("class") + " " + c.scopeClass());
+        }
         if (roots.size() == 1) {                                              // class/id/style 는 뿌리 요소에
             UiNode r = roots.get(0);
             String cls = use.attr("class");
