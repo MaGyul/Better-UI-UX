@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.core.doc;
 
 import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -44,6 +45,8 @@ final class UiDirectives {
     private final Set<String> warned = new HashSet<>();
     /** 문서를 만드는 중(파일 이름을 아직 모름)에 난 경고: 첫 갱신 때 보낸다. */
     private List<Object[]> pending = new ArrayList<>();
+    /** 가상 목록({@code <list>}): 데이터가 그대로여도 스크롤하면 보이는 범위를 다시 본다. */
+    private final List<ForDirective> windowed = new ArrayList<>();
 
     private UiDirectives(UiDocument doc) {
         this.doc = doc;
@@ -59,7 +62,7 @@ final class UiDirectives {
     }
 
     private static boolean hasDirective(UiNode n) {
-        for (UiNode c : n.children()) if (TAGS.contains(c.tag()) || hasDirective(c)) return true;
+        for (UiNode c : n.children()) if (TAGS.contains(c.tag()) || c.tag().equals("list") || hasDirective(c)) return true;
         return false;
     }
 
@@ -69,7 +72,11 @@ final class UiDirectives {
             for (Object[] w : pending) doc.directiveWarning((UiNode) w[0], (String) w[1]);
             pending = null;
         }
-        if (version == seenVersion) return;
+        if (version == seenVersion) {                             // 값은 그대로: 가상 목록만 스크롤에 맞춰 보이는 범위를 다시 본다
+            windowed.removeIf(w -> w.disposed);
+            for (ForDirective w : new ArrayList<>(windowed)) if (doc.rootNode().isAncestorOf(w.marker)) w.update();
+            return;
+        }
         seenVersion = version;
         for (Directive d : top) d.update();
     }
@@ -101,6 +108,7 @@ final class UiDirectives {
                     }
                     out.add(new IfDirective(chain));
                 }
+                case "list" -> out.add(new ForDirective(c, null, true));   // 가상 목록: 상자는 그대로 두고 보이는 줄만 만든다
                 case "else-if", "else", "for-empty" -> {
                     warn(c, I18n.tr("better_uiux.doc.directive_orphan", c.tag(), c.tag().equals("for-empty") ? "<for>" : "<if>"));
                     takeTemplate(c);                                   // 내용을 보이지 않게 한다
@@ -253,8 +261,15 @@ final class UiDirectives {
         private List<String> keys = null;
         private List<Block> blocks = new ArrayList<>();
         private Block empty;
+        /** 가상 목록이면 위/아래 빈 자리(spacer)와 항목 높이. */
+        private final UiNode topSpacer, bottomSpacer;
+        private final int itemH;
+        private int from;
+        boolean disposed;
 
-        ForDirective(UiNode marker, UiNode emptyMarker) {
+        ForDirective(UiNode marker, UiNode emptyMarker) { this(marker, emptyMarker, false); }
+
+        ForDirective(UiNode marker, UiNode emptyMarker, boolean virtual) {
             this.marker = marker;
             this.emptyMarker = emptyMarker;
             this.template = takeTemplate(marker);
@@ -267,6 +282,50 @@ final class UiDirectives {
             this.asVar = as == null || as.isBlank() ? "item" : as.trim();
             String idx = marker.attr("index");
             this.indexVar = idx == null || idx.isBlank() ? null : idx.trim();
+            if (virtual) {
+                int h;
+                try {
+                    h = Integer.parseInt(String.valueOf(marker.attr("item-height")).trim());
+                } catch (NumberFormatException e) {
+                    h = 0;
+                }
+                if (h <= 0) {
+                    warn(marker, I18n.tr("better_uiux.doc.directive_missing", "list", "item-height"));
+                    h = 16;
+                }
+                this.itemH = h;
+                this.topSpacer = spacer("top");
+                this.bottomSpacer = spacer("bottom");
+                marker.append(topSpacer);
+                marker.append(bottomSpacer);
+                windowed.add(this);
+            } else {
+                this.itemH = 0;
+                this.topSpacer = this.bottomSpacer = null;
+            }
+        }
+
+        private UiNode spacer(String which) {
+            UiNode s = new UiNode("spacer");
+            s.attributes().put("data-list-spacer", which);
+            s.attributes().put("height", "0");
+            return s;
+        }
+
+        private boolean virtual() { return topSpacer != null; }
+
+        /** 가상 목록의 보이는 범위 [처음, 끝) ± 여유 3줄. 아직 배치 전이면 앞의 20줄. */
+        private int[] window(int n) {
+            LayoutBox b = doc.boxOf(marker);
+            int view = b == null || b.h <= 0 ? 20 * itemH : b.h;
+            int off = b != null && b.widget instanceof BuiltinWidgets.Scroll s ? s.scrollY() : 0;
+            int first = Math.max(0, off / itemH - 3), last = Math.min(n, (off + view) / itemH + 1 + 3);
+            return new int[] {Math.min(first, last), last};
+        }
+
+        private void setSpacer(UiNode s, int h) {
+            String v = String.valueOf(Math.max(0, h));
+            if (!v.equals(s.attr("height"))) doc.elementOf(s).setAttr("height", v);
         }
 
         @Override void update() {
@@ -278,26 +337,38 @@ final class UiDirectives {
                 if (v != null) warnOnce(marker, "notlist|" + System.identityHashCode(this), I18n.tr("better_uiux.doc.for_not_list", marker.attr("each")));
                 items = List.of();
             }
-            if (items.size() > MAX_ITEMS) {
+            if (!virtual() && items.size() > MAX_ITEMS) {
                 warnOnce(marker, "max|" + System.identityHashCode(this), I18n.tr("better_uiux.doc.for_too_many", items.size(), MAX_ITEMS));
                 items = items.subList(0, MAX_ITEMS);
             }
-            List<String> next = keysOf(items);
-            if (!next.equals(keys)) {
-                reconcile(items, next);
+            int start = 0, end = items.size();
+            if (virtual()) {
+                int[] w = window(items.size());
+                start = w[0];
+                end = w[1];
+            }
+            List<String> next = keysOf(items, start, end);
+            if (!next.equals(keys) || start != from) {
+                reconcile(items, next, start);
                 keys = next;
+                from = start;
             } else if (listPath == null) {
                 for (Block b : blocks) doc.setAlias(b.itemAlias, new Object[] {items.get(b.index)});   // 계산한 목록: 값이 바뀌었을 수 있다
             }
-            showEmpty(items.isEmpty());
+            if (virtual()) {
+                setSpacer(topSpacer, start * itemH);
+                setSpacer(bottomSpacer, (items.size() - end) * itemH);
+            } else {
+                showEmpty(items.isEmpty());
+            }
             for (Block b : blocks) b.updateNested();
             if (empty != null) empty.updateNested();
         }
 
-        private List<String> keysOf(List<?> items) {
-            List<String> out = new ArrayList<>(items.size());
+        private List<String> keysOf(List<?> items, int start, int end) {
+            List<String> out = new ArrayList<>(Math.max(0, end - start));
             Set<String> seen = new HashSet<>();
-            for (int n = 0; n < items.size(); n++) {
+            for (int n = start; n < end; n++) {
                 String k;
                 if (key == null) {
                     k = "#" + n;
@@ -323,12 +394,13 @@ final class UiDirectives {
             return out;
         }
 
-        private void reconcile(List<?> items, List<String> next) {
+        private void reconcile(List<?> items, List<String> next, int start) {
             Map<String, Block> old = new LinkedHashMap<>();
             for (int i = 0; i < blocks.size(); i++) old.put(keys.get(i), blocks.get(i));
             List<Block> now = new ArrayList<>(next.size());
-            for (int n = 0; n < next.size(); n++) {
-                Block b = old.remove(next.get(n));
+            for (int i = 0; i < next.size(); i++) {
+                int n = start + i;                                         // 목록 안의 번호(가상 목록은 보이는 범위의 처음부터)
+                Block b = old.remove(next.get(i));
                 if (b == null) {
                     if (!budget(marker, template)) break;
                     String alias = "__uiux" + (++aliasCounter);
@@ -338,6 +410,9 @@ final class UiDirectives {
                     if (indexVar != null) vars.put(indexVar, indexAlias);
                     setAliases(alias, indexAlias, items, n);
                     b = new Block(template, vars, alias, indexAlias, n);
+                    if (virtual()) {                                       // 가상 목록: 항목마다 같은 높이(스크롤 길이 계산이 맞게)
+                        for (UiNode r : b.nodes) if (!r.isText() && r.attr("height") == null) r.attributes().put("height", String.valueOf(itemH));
+                    }
                 } else if (b.index != n || listPath == null) {
                     b.index = n;
                     setAliases(b.itemAlias, b.indexAlias, items, n);
@@ -346,7 +421,7 @@ final class UiDirectives {
             }
             for (Block gone : old.values()) gone.dispose();
             blocks = now;
-            place(marker, blocks);
+            place(virtual() ? topSpacer : marker, blocks);
         }
 
         private void setAliases(String alias, String indexAlias, List<?> items, int n) {
@@ -365,6 +440,7 @@ final class UiDirectives {
         }
 
         @Override void dispose() {
+            disposed = true;
             for (Block b : blocks) b.dispose();
             blocks = new ArrayList<>();
             keys = null;
@@ -415,7 +491,8 @@ final class UiDirectives {
             return;
         }
         Map<String, String> inner = vars;
-        if (n.tag().equals("for")) {
+        boolean loop = n.tag().equals("for") || n.tag().equals("list");
+        if (loop) {
             inner = new HashMap<>(vars);
             String as = n.attr("as");
             inner.remove(as == null || as.isBlank() ? "item" : as.trim());
@@ -428,8 +505,8 @@ final class UiDirectives {
             String low = name.toLowerCase(java.util.Locale.ROOT);
             if (low.startsWith("class:") || low.startsWith("class.")) r = rewriteExpr(v, vars);   // class:done="q.done"
             else if (low.startsWith("bind:")) r = java.util.Objects.requireNonNullElse(mapPath(v.trim(), vars), v);
-            else if (n.tag().equals("for") && name.equals("each")) r = rewriteExpr(v, vars);
-            else if (n.tag().equals("for") && name.equals("key")) r = rewriteExpr(v, inner);
+            else if (loop && name.equals("each")) r = rewriteExpr(v, vars);
+            else if (loop && name.equals("key")) r = rewriteExpr(v, inner);
             else if ((n.tag().equals("if") || n.tag().equals("else-if")) && name.equals("test")) r = rewriteExpr(v, vars);
             else r = rewriteText(v, vars);
             if (!r.equals(v)) a.setValue(r);

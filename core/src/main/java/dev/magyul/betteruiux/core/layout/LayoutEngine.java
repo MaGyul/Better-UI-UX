@@ -299,7 +299,7 @@ public final class LayoutEngine {
         if (b.tag().equals("grid")) return true;
         String d = b.style.get("display", "");
         if (!d.equalsIgnoreCase("grid") && !d.equalsIgnoreCase("inline-grid")) return false;
-        return !isLeaf(b) && !b.tag().equals("scroll") && !b.tag().equals("tabs");
+        return !isLeaf(b) && !b.tag().equals("scroll") && !b.tag().equals("list") && !b.tag().equals("tabs");
     }
 
     private static int axisOf(LayoutBox b) {
@@ -307,7 +307,7 @@ public final class LayoutEngine {
         switch (b.tag()) {
             case "row": return 1;
             case "column", "form": return 2;
-            case "scroll": case "grid": case "tabs": return 0;
+            case "scroll": case "list": case "grid": case "tabs": return 0;
             default: break;
         }
         String d = b.style.get("display", "");
@@ -505,7 +505,7 @@ public final class LayoutEngine {
             for (LayoutBox c : kids) v = Math.max(v, childOuterH(c, -1, align));
             return v + BuiltinWidgets.Scroll.barSpace(b.style);
         }
-        if (axisOf(b) == 2 || b.tag().equals("scroll")) {
+        if (axisOf(b) == 2 || b.tag().equals("scroll") || b.tag().equals("list")) {
             for (LayoutBox c : kids) v += childOuterH(c, innerW, align);
             if (!kids.isEmpty()) v += b.style.integer("row-gap", gap) * (kids.size() - 1);
         } else if (axisOf(b) == 1) {
@@ -550,7 +550,7 @@ public final class LayoutEngine {
             return;
         }
         switch (b.tag()) {
-            case "scroll" -> {
+            case "scroll", "list" -> {
                 if (b.widget instanceof BuiltinWidgets.Scroll hs && hs.horizontal()) {     // 가로 스크롤: 가로로 흐르고 x 로 민다, 막대는 아래
                     int content = contentWFor(b), bar = 0;
                     hs.setContent(content, cw);
