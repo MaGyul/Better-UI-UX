@@ -20,8 +20,9 @@ const pd = require('./packdata');
 /**
  * @param {vscode.ExtensionContext} context
  * @param {(file: string) => PackLike | undefined} packFor
+ * @param {(pack: PackLike) => { locale: string, values: Record<string, string>, en: Record<string, string> } | null} [liveLang] 연결된 게임의 번역 표(C3b)
  */
-function register(context, packFor) {
+function register(context, packFor, liveLang = (/** @type {PackLike} */ _p) => /** @type {any} */ (null)) {
   const diags = vscode.languages.createDiagnosticCollection('better-uiux-pack');
   context.subscriptions.push(diags);
 
@@ -57,6 +58,8 @@ function register(context, packFor) {
 
   /** 게임이 만든 번역 스냅샷(팩이 게임 설치 안일 때만). @param {PackLike} pack */
   function snapshot(pack) {
+    const live = liveLang(pack);                             // ① 연결된 게임의 지금 번역 표가 먼저
+    if (live) return live;
     if (pack.typesFrom !== 'game' || !pack.types.length) return null;
     try {
       const j = JSON.parse(fs.readFileSync(path.join(path.dirname(pack.types[0]), 'uiux-lang.json'), 'utf8'));

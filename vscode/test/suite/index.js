@@ -175,12 +175,93 @@ async function run() {
       }
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     }
+    await liveChecks(api, check);
     report.ok = report.checks.every((c) => c.ok);
   } catch (e) {
     report.checks.push({ name: 'exception', ok: false, detail: String(e && e.stack ? e.stack : e) });
   }
   if (RESULT) fs.writeFileSync(RESULT, JSON.stringify(report, null, 2));
   if (!report.ok) throw new Error('확장 시험 실패: ' + report.checks.filter((c) => !c.ok).map((c) => c.name).join(', '));
+}
+
+/**
+ * C3b: 가짜 게임(브리지 프로토콜을 말하는 TCP 서버)을 이 프로세스에서 띄우고 찾기 파일을 쓴다 → 확장이 알아서 붙어야 한다.
+ * 가짜 게임은 팩 B 를 쓴다고 알린다. console 한 줄과 shop.uijs 3번 줄의 스크립트 오류를 보내고, 번역 표에 menu.singleplayer 를 준다.
+ */
+async function liveChecks(api, check) {
+  const net = require('net');
+  const dir = process.env.BETTERUIUX_BRIDGE_DIR || '';
+  const B = FOLDERS[1].dir;
+  const token = 'test-token-' + Date.now();
+  /** @type {string[]} */
+  const calls = [];
+  /** @type {Set<import('net').Socket>} */
+  const sockets = new Set();
+  const send = (s, m) => s.write(JSON.stringify(m) + '\n');
+  const server = net.createServer((s) => {
+    sockets.add(s);
+    s.on('close', () => sockets.delete(s));
+    let buf = '', authed = false;
+    s.setEncoding('utf8');
+    s.on('data', (chunk) => {
+      buf += chunk;
+      let nl;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const m = JSON.parse(buf.slice(0, nl));
+        buf = buf.slice(nl + 1);
+        if (!authed) {
+          if (m.t !== 'hello' || m.token !== token) {
+            s.destroy();
+            return;
+          }
+          authed = true;
+          send(s, { t: 'welcome', format: 1, state: 'world', screen: 'packs:pack/index', hotReload: true });
+          setTimeout(() => {
+            send(s, { t: 'console', screen: 'packs:pack/index', line: 'hello from game' });
+            send(s, { t: 'diagnostics', items: [{ severity: 'error', kind: 'script', message: 'TypeError: boom', file: path.join(B, 'shop.uijs'), absolute: true, line: 3, column: 1, count: 1 }] });
+          }, 300);
+          continue;
+        }
+        calls.push(m.t + (m.screen ? ':' + m.screen : ''));
+        const body = m.t === 'state' ? { state: 'world', screen: 'packs:pack/index', diagnostics: [] }
+          : m.t === 'lang' ? { locale: 'ko_kr', values: { 'menu.singleplayer': '싱글플레이' }, en_us: { 'menu.singleplayer': 'Singleplayer' } }
+            : m.t === 'reload' ? { reloaded: 'packs:pack/index' } : m.t === 'open' ? { queued: true } : {};
+        send(s, Object.assign({ t: 'reply', id: m.id, ok: true }, body));
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = /** @type {any} */ (server.address()).port;
+  fs.mkdirSync(dir, { recursive: true });
+  const discovery = path.join(dir, process.pid + '.json');
+  fs.writeFileSync(discovery, JSON.stringify({ format: 1, pid: process.pid, port, token, gameDir: path.dirname(B),
+    packs: [{ id: 'packs:pack', kind: 'folder', root: B, writable: true }] }));
+
+  const connected = await waitFor(() => api.live().connected, 15_000);
+  check('C3b: 팩이 맞는 실행 중인 게임에 알아서 붙는다', connected, api.live());
+  check('C3b: 게임 상태(월드, 열린 화면)를 안다', api.live().state === 'world' && api.live().screen === 'packs:pack/index', api.live());
+  const shop = vscode.Uri.file(path.join(B, 'shop.uijs'));
+  const boom = await waitFor(() => vscode.languages.getDiagnostics(shop).find((d) => d.source === 'Minecraft' && d.message.includes('boom')), 10_000);
+  check('C3b: 게임의 스크립트 오류가 문제 패널에(shop.uijs 3번 줄)', boom && boom.range.start.line === 2 && boom.severity === vscode.DiagnosticSeverity.Error, boom && boom.message);
+  check('C3b: 게임 console 줄이 출력 창에', await waitFor(() => api.live().consoleLines.some((l) => l.includes('hello from game')), 5_000));
+
+  const index = vscode.Uri.file(path.join(B, 'index.uiml'));
+  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(index));
+  const liveUnknown = await waitFor(() => vscode.languages.getDiagnostics(index).find((d) => d.code === 'unknown-lang-key'), 10_000);
+  check('C3b: 연결된 게임의 번역 표로 없는 키 경고(스냅샷 없는 B 에서도)', liveUnknown && liveUnknown.range.start.line === 7, liveUnknown && liveUnknown.message);
+  check('C3b: 게임에 있는 키(menu.singleplayer)는 경고하지 않는다', vscode.languages.getDiagnostics(index).filter((d) => d.code === 'unknown-lang-key').length === 1);
+
+  await vscode.commands.executeCommand('betterUiux.openInGame', index);
+  await vscode.commands.executeCommand('betterUiux.reloadInGame');
+  check('C3b: 게임에서 열기 → open 요청(화면 id packs:pack/index)', await waitFor(() => calls.includes('open:packs:pack/index'), 5_000), calls);
+  check('C3b: 게임 화면 다시 읽기 → reload 요청', calls.includes('reload'), calls);
+
+  fs.rmSync(discovery, { force: true });                          // 게임이 끝났다
+  for (const s of sockets) s.destroy();
+  server.close();
+  const gone = await waitFor(() => !api.live().connected, 10_000);
+  check('C3b: 게임이 끝나면 끊기고 게임 오류를 지운다', gone && !vscode.languages.getDiagnostics(shop).some((d) => d.source === 'Minecraft'));
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }
 
 module.exports = { run };
