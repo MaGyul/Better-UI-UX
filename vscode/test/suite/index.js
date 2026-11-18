@@ -106,6 +106,29 @@ async function run() {
       const fnList = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', index, new vscode.Position(5, sellCol));
       const fnLabels = (fnList ? fnList.items : []).map((i) => (typeof i.label === 'string' ? i.label : i.label.label));
       check(`${f.name}: script: 다음 자동 완성에 buy`, fnLabels.includes('buy'), fnLabels.slice(0, 10));
+      const uimlColors = await vscode.commands.executeCommand('vscode.executeDocumentColorProvider', index);
+      check(`${f.name}: .uiml 속성 색 미리보기(#20304080)`, (uimlColors || []).some((c) => c.range.start.line === 4 && Math.abs(c.color.alpha - 0x80 / 255) < 0.01));
+
+      // C2c: .uicss
+      const theme = vscode.Uri.file(path.join(f.dir, 'theme.uicss'));
+      const tdoc = await vscode.workspace.openTextDocument(theme);
+      await vscode.window.showTextDocument(tdoc);
+      check(`${f.name}: .uicss 는 uicss 언어로 열린다`, tdoc.languageId === 'uicss', tdoc.languageId);
+      const unknown = await waitFor(() => vscode.languages.getDiagnostics(theme).find((d) => d.code === 'unknown-property'), 20_000);
+      check(`${f.name}: 모르는 속성 경고(colr → color?)`, unknown && unknown.range.start.line === 3 && unknown.message.includes('color'), unknown && unknown.message);
+      check(`${f.name}: 아는 속성·--변수는 경고하지 않는다`, vscode.languages.getDiagnostics(theme).filter((d) => d.code === 'unknown-property').length === 1);
+      /** @type {vscode.CompletionList} */
+      const propList = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', theme, new vscode.Position(2, '  pad'.length));
+      const propLabels = (propList ? propList.items : []).map((i) => (typeof i.label === 'string' ? i.label : i.label.label));
+      check(`${f.name}: 속성 자동 완성 pad → padding`, propLabels.includes('padding'));
+      /** @type {vscode.CompletionList} */
+      const valList = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', theme, new vscode.Position(5, '  overflow: hid'.length));
+      const valLabels = (valList ? valList.items : []).map((i) => (typeof i.label === 'string' ? i.label : i.label.label));
+      check(`${f.name}: 값 자동 완성 overflow: → hidden, scroll`, valLabels.includes('hidden') && valLabels.includes('scroll'), valLabels.slice(0, 10));
+      const cssColorsFound = await vscode.commands.executeCommand('vscode.executeDocumentColorProvider', theme);
+      check(`${f.name}: .uicss 색 미리보기(#FF000080, 알파가 뒤)`, (cssColorsFound || []).some((c) => c.range.start.line === 1 && c.color.red === 1 && Math.abs(c.color.alpha - 0x80 / 255) < 0.01));
+      const varDefs = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', theme, new vscode.Position(4, tdoc.lineAt(4).text.indexOf('--accent') + 3));
+      check(`${f.name}: var(--accent) 정의로 이동 → 2번 줄`, (varDefs || []).some((d) => (d.targetRange || d.range).start.line === 1));
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     }
     report.ok = report.checks.every((c) => c.ok);

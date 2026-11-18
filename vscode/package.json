@@ -16,7 +16,8 @@
   "activationEvents": [
     "workspaceContains:**/*.uiml",
     "workspaceContains:**/*.uijs",
-    "workspaceContains:**/manifest.json"
+    "workspaceContains:**/manifest.json",
+    "onLanguage:uicss"
   ],
   "contributes": {
     "languages": [
@@ -31,6 +32,17 @@
         "extensions": [
           ".uiml"
         ]
+      },
+      {
+        "id": "uicss",
+        "aliases": [
+          "UICSS",
+          "uicss"
+        ],
+        "extensions": [
+          ".uicss"
+        ],
+        "configuration": "./uicss-language-configuration.json"
       }
     ],
     "typescriptServerPlugins": [
@@ -49,6 +61,13 @@
         "command": "betterUiux.refresh",
         "title": "Find UI packs again",
         "category": "Better UI/UX"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "uicss",
+        "scopeName": "source.uicss",
+        "path": "./syntaxes/uicss.tmLanguage.json"
       }
     ]
   },
