@@ -23,6 +23,9 @@ public final class UiConfig {
             [editor]
             # 인게임 에디터(개발 중). 모드팩 배포 시 false 권장.
             enabled = false
+            # 에디터의 "외부 편집기로 열기"(Ctrl+E): auto(VS Code → VSCodium → OS 기본) | system(OS 기본) | 명령 템플릿.
+            # 템플릿 예: "code -g {file}:{line}"  ({file} {line} {dir} 을 바꿔 넣는다. 공백이 든 경로는 큰따옴표로 묶는다)
+            externalEditor = "auto"
 
             [errors]
             # UI 오류 화면(Vite 처럼 화면을 덮고 파일:줄, 코드, 스택을 보여 준다): auto | on | off

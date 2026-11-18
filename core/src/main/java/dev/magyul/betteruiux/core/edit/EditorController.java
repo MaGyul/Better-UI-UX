@@ -186,6 +186,7 @@ public final class EditorController {
         }
         try {
             host.writeFile(href, next);
+            linkedSig = linkedSignature();
         } catch (IOException e) {
             setStatus(I18n.tr("better_uiux.editor.status.sheet_save_failed", e.getMessage()), true);
             return;
@@ -203,6 +204,7 @@ public final class EditorController {
     private boolean writeExt(ExtEdit e, String text) {
         try {
             host.writeFile(e.href(), text);
+            linkedSig = linkedSignature();
             return true;
         } catch (IOException ex) {
             setStatus(I18n.tr("better_uiux.editor.status.sheet_save_failed", ex.getMessage()), true);
@@ -249,6 +251,7 @@ public final class EditorController {
         toolbarHidden = "true".equalsIgnoreCase(prefs.get("toolbarHidden"));
         lastPrefs = currentPrefs();
         diskBase = host.diskText();
+        linkedSig = linkedSignature();
         String rec = host.readAutosave();
         if (rec != null && !rec.equals(text)) {                      // 지난번에 저장하지 못하고 끝난 편집이 있다
             recovery = rec;
@@ -1566,6 +1569,11 @@ public final class EditorController {
                     save();
                     return true;
                 }
+                case E -> {                                       // Ctrl+E 문서, Ctrl+Shift+E 첫 스크립트를 바깥 편집기로
+                    String script = shift ? CodeRefs.firstScript(session.text()) : null;
+                    openExternal(script, 1);
+                    return true;
+                }
                 case D -> {
                     duplicate();
                     return true;
@@ -1810,6 +1818,87 @@ public final class EditorController {
             setStatus(I18n.tr("better_uiux.editor.status.save_failed", e.getMessage()), true);
             return false;
         }
+    }
+
+    // ---- 외부 편집기 ----
+
+    /**
+     * 감시 폴더의 파일이 에디터 밖에서 바뀌었다(외부 편집기 저장 등). 문서 파일이 바뀌었고 저장하지 않은 변경이 없으면 그 내용을 받아들인다
+     * (되돌리기 한 단계). 변경이 있으면 받아들이지 않고 알린다(저장할 때 덮어쓸지 다시 묻는다). 스타일시트·스크립트만 바뀌었으면 지금 글로 다시 그린다.
+     */
+    public void externalChanged() {
+        if (blank) return;
+        String disk = host.diskText();
+        boolean docChanged = disk != null && !java.util.Objects.equals(disk, diskBase);
+        if (docChanged && (session.isDirty() || session.inTransient() || editKey != null)) {
+            sheetCache.clear();
+            setStatus(I18n.tr("better_uiux.editor.status.external_conflict"), true);
+            return;
+        }
+        if (docChanged) {
+            String before = session.text();
+            if (session.adopt(disk)) {
+                if (!reload()) {                                    // 밖에서 깨진 XML 을 저장했다: 지금 화면을 유지하고 reload 가 오류를 알린다
+                    session.undo();
+                    session.clearRedo();
+                    session.markSaved();
+                    reload();
+                    return;                                         // diskBase 는 그대로: 저장하면 "밖에서 바뀜" 확인을 거친다
+                }
+                if (XmlSource.parse(before).all().size() != XmlSource.parse(disk).all().size()) multi.clear();
+                hist.push(false);
+                redoHist.clear();
+                extRedo.clear();
+            }
+            diskBase = disk;
+            overwriteArmed = false;
+            setStatus(I18n.tr("better_uiux.editor.status.external_reloaded", host.title()), false);
+            return;
+        }
+        String sig = linkedSignature();
+        if (sig.equals(linkedSig)) return;                          // 에디터가 직접 쓴 파일이거나 상관없는 파일: 알릴 것이 없다
+        linkedSig = sig;
+        if (reload()) setStatus(I18n.tr("better_uiux.editor.status.external_files"), false);
+    }
+
+    /** 연결된 파일들의 내용 지문(바뀌었는지만 본다). */
+    private String linkedSig = "";
+
+    private String linkedSignature() {
+        if (blank) return "";
+        StringBuilder sb = new StringBuilder();
+        for (String f : codeFiles()) {
+            String t = host.readFile(f);
+            sb.append(f).append('|').append(t == null ? -1 : t.length()).append(':').append(t == null ? 0 : t.hashCode()).append(';');
+        }
+        return sb.toString();
+    }
+
+    /** 문서가 불러오는 파일들(문서에 적힌 참조 그대로). File 메뉴의 "외부 편집기로 열기" 항목이 된다. */
+    public List<String> codeFiles() { return blank ? List.of() : CodeRefs.files(session.text()); }
+
+    /** 파일을 바깥 편집기로 연다({@code ref} 가 null 이면 문서). 결과는 알림 줄에 보인다. */
+    public void openExternal(String ref, int line) {
+        if (blank) return;
+        String name = ref == null ? host.title() : ref;
+        try {
+            boolean copied = host.openExternal(ref, line);
+            if (copied && ref == null) diskBase = host.diskText();   // 복사본은 원래 내용과 같다: 밖에서 바뀐 것으로 보지 않는다
+            setStatus(I18n.tr(copied ? "better_uiux.editor.status.external_opened_copy" : "better_uiux.editor.status.external_opened", name), false);
+        } catch (IOException e) {
+            setStatus(I18n.tr("better_uiux.editor.status.external_failed", name, e.getMessage()), true);
+        }
+    }
+
+    /** {@code script:이름} 함수가 정의된 곳을 바깥 편집기로 연다. 못 찾으면 첫 스크립트 파일(없으면 문서)을 연다. */
+    public void openFunction(String fn) {
+        CodeRefs.Spot spot = CodeRefs.function(session.text(), fn, host::readFile);
+        if (spot != null) {
+            openExternal(spot.ref(), spot.line());
+            return;
+        }
+        openExternal(CodeRefs.firstScript(session.text()), 1);
+        if (!status.isEmpty() && !statusError) setStatus(I18n.tr("better_uiux.editor.status.function_not_found", fn), true);
     }
 
     /** 선택한 컨테이너(리프면 그 부모) 맨 뒤에 요소를 추가한다. 팔레트 블록을 끌지 않고 클릭했을 때도 이 경로. */
@@ -2842,6 +2931,12 @@ public final class EditorController {
                     if (!collapsedSections.remove(key)) collapsedSections.add(key);
                 }));
             }
+            String file = headerFile(row.key());
+            if (file != null) {                                    // 외부 파일 구역: 오른쪽 끝 » 로 바깥 편집기 열기
+                Rect open = new Rect(r.right() - 13, r.y(), 12, r.h());
+                g.drawText(EXTERNAL_MARK, open.x() + 2, y + 1, open.contains(mouseX, mouseY) ? C_TEXT : C_DIM, false);
+                if (sees(panel, r)) regions.add(new Region(open, () -> openExternal(file.isEmpty() ? null : file, 1)));
+            }
             return;
         }
         g.drawText(row.label(), x0 + 5, y + 1, C_DIM, false);
@@ -2896,6 +2991,8 @@ public final class EditorController {
                 }
             }
             default -> {
+                String fn = scriptFunction(value);
+                if (fn != null) reserve = Math.max(reserve, 13);
                 g.drawText(fit(row.value(), fieldW - reserve), fieldX + 2, y + 1, row.editable() ? C_TEXT : C_DIM, false);
                 if (key.equals("item") || (key.equals("src") && isMediaTag())) {   // 아이템/이미지·영상 칸: 목록에서 고르기
                     g.drawText("▦", field.right() - 9, y + 1, C_DIM, false);
@@ -2903,8 +3000,41 @@ public final class EditorController {
                 } else if (row.editable() && sees(panel, field)) {
                     regions.add(new Region(field, () -> startEdit(key, value, field)));
                 }
+                if (fn != null) {                                   // script:함수 칸: » 로 함수가 있는 곳을 바깥 편집기로
+                    Rect open = new Rect(field.right() - 12, field.y(), 12, field.h());
+                    g.drawText(EXTERNAL_MARK, open.x() + 2, y + 1, open.contains(mouseX, mouseY) ? C_TEXT : C_DIM, false);
+                    if (sees(panel, field)) regions.add(new Region(open, () -> openFunction(fn)));
+                }
             }
         }
+    }
+
+    /** 이벤트 칸 값 {@code script:이름} 의 함수 이름(아니면 null). */
+    static String scriptFunction(String value) {
+        if (value == null) return null;
+        String v = value.trim();
+        if (!v.startsWith("script:")) return null;
+        String fn = v.substring("script:".length()).trim();
+        return fn.matches("[A-Za-z_$][A-Za-z0-9_$]*") ? fn : null;
+    }
+
+    /** 바깥 편집기로 여는 단추의 글자. */
+    public static final String EXTERNAL_MARK = "»";
+
+    /**
+     * 속성 패널 구역 머리말이 가리키는 파일: {@code §sheet:<href>} 는 그 파일, {@code §keyframes:<sheet>:<이름>} 은 그 시트
+     * (문서 안 {@code <style>} 이면 빈 문자열 = 문서). 파일 구역이 아니면 null.
+     */
+    static String headerFile(String key) {
+        if (key.startsWith("§sheet:")) return key.substring("§sheet:".length());
+        if (key.startsWith("§keyframes:")) {
+            String rest = key.substring("§keyframes:".length());
+            int cut = rest.lastIndexOf(':');                       // 이름에는 ':' 가 없고, 시트 참조(ns:pack/x)에는 있을 수 있다
+            if (cut < 0) return null;
+            String sheet = rest.substring(0, cut);
+            return StyleText.INLINE_SHEET.equals(sheet) ? "" : sheet;
+        }
+        return null;
     }
 
     private void stepper(UiGfx g, Rect r, String label) {
@@ -3011,11 +3141,26 @@ public final class EditorController {
             items.add(new MenuOverlay.Item(OPEN_ID + screens.get(i), I18n.tr("better_uiux.editor.file.open", screens.get(i))));
         }
         for (int k = 0; k < NEW_KIND_KEYS.length; k++) items.add(new MenuOverlay.Item(NEW_ID + k, I18n.tr(NEW_KIND_KEYS[k])));
+        if (!blank) {
+            items.add(new MenuOverlay.Item(EXT_ID, I18n.tr("better_uiux.editor.file.external", host.title())));
+            List<String> files = codeFiles();
+            for (int i = 0; i < files.size() && i < 16; i++) {
+                items.add(new MenuOverlay.Item(EXT_ID + files.get(i), I18n.tr("better_uiux.editor.file.external", files.get(i))));
+            }
+        }
         return items;
     }
 
-    /** File 메뉴(또는 빈 에디터의 목록)에서 고른 항목(id): 열기 / 새 화면. 새 화면은 저장하기 전에는 파일로 만들어지지 않는다. */
+    /** File 메뉴 "외부 편집기로 열기" 항목의 id: "ext:" + 참조(문서 자신은 "ext:"). */
+    private static final String EXT_ID = "ext:";
+
+    /** File 메뉴(또는 빈 에디터의 목록)에서 고른 항목(id): 열기 / 새 화면 / 외부 편집기. 새 화면은 저장하기 전에는 파일로 만들어지지 않는다. */
     private void pickFileItem(String id) {
+        if (id.startsWith(EXT_ID)) {                               // 바깥 편집기로 열기는 저장하지 않은 변경과 상관없다
+            String ref = id.substring(EXT_ID.length());
+            openExternal(ref.isEmpty() ? null : ref, 1);
+            return;
+        }
         if (session.isDirty()) {
             setStatus(I18n.tr("better_uiux.editor.status.unsaved_switch"), true);
             return;

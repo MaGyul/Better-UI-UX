@@ -1,6 +1,6 @@
 # 스크립트·스타일 코드 편집 계획 (외부 편집기 + 인게임 편집기 + VS Code 확장)
 
-> 상태: **V0 완료**(2026-11-18), 다음은 A. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
+> 상태: **V0, A 완료**(2026-11-18), 다음은 C1. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
 > [script-modules.md](script-modules.md), [error-overlay-plan.md](error-overlay-plan.md), [uicss-reference.md](uicss-reference.md).
 
 지금 에디터는 속성 패널에서 CSS 규칙(문서 안 `<style>`, `<link>` 외부 파일, `@keyframes`)만 값 단위로 고칠 수 있고,
@@ -18,7 +18,7 @@ headless AWT, macOS 메인 스레드 충돌, 네이티브 배포 때문에 하�
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | V0 | 검증: `.uijs` 를 tsserver 가 JS 로 분석하는지(구성 프로젝트 포함·`checkJs`·전역 `.d.ts`) | **완료** (2026-11-18) — 확장의 TS 플러그인이 필요(아래 V0 결과) |
-| A | 외부 편집기로 열기(버튼·단축키·명령), 편집기 설정, 외부 저장 → 핫리로드 확인 | 대기 |
+| A | 외부 편집기로 열기(버튼·단축키·명령), 편집기 설정, 외부 저장 → 핫리로드 확인 | **완료** (2026-11-18) — 사용법은 [editor.md](editor.md#외부-편집기로-열기-스크립트스타일-파일-전체-편집) |
 | C1 | 게임이 `.d.ts` + `jsconfig.json` 생성(DOM·전역·모듈·레지스트리 스냅샷) | 대기 |
 | C1b | 최소 VS Code 확장: `.uijs` 언어 등록 + TS 서버 플러그인(V0 결과의 세 가지 처리) | 대기 |
 | B | 인게임 코드 편집기 오버레이(줄 번호·하이라이트·찾기·저장·오류 줄) | 대기 |
@@ -37,6 +37,16 @@ B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필
 ### 변경 기록
 - **C1b 추가**(2026-11-18, V0 결과): 확장 없이 `jsconfig.json` 만으로는 `.uijs` 가 분석되지 않아, 원래 C2 에 있던 확장 중 "언어 등록 + TS 플러그인" 만 떼어 C1 바로 뒤로 당겼다.
   `jsconfig.json` 에는 `strict` 를 명시한다(TS 5.9 와 6.0 의 기본값이 달라 같은 코드에 다른 오류가 나왔다).
+- **A / 안전 장치 추가**(2026-11-18): Windows 에서 `code.cmd` 를 `ProcessBuilder` 로 그냥 실행하면 cmd.exe 가 따옴표 없는 `&` 를 명령 구분으로 해석한다
+  (시험: 경로 `C:/a&b/x.uijs` 에서 `b` 를 명령으로 실행하려 했다. 자바는 공백이 있을 때만 따옴표로 묶는다). 팩 폴더 이름은 바깥(내려받은 팩)에서 오므로
+  - VS Code/VSCodium 의 `code.cmd` 는 안의 줄(`"%~dp0..\Code.exe" "%~dp0..\<버전>\resources\app\out\cli.js" %*`)을 읽어 `ELECTRON_RUN_AS_NODE=1` 로 실행 파일을 직접 부른다
+    (실제 VS Code 1.146 으로 `--version` 확인),
+  - 그 밖의 `.cmd/.bat` 에는 `& | < > ^ % ! "` 가 든 인자를 넘기지 않고 오류를 알린다,
+  - OS 기본 연결로 실행 파일을 "열면" 실행되므로 UI 글 파일 확장자만 연다.
+- **A / 단추 글자**(2026-11-18): `↗` 는 마인크래프트 글꼴에서 거의 보이지 않아(GUI 배율 1 스크린샷) `»` 를 쓴다.
+- **A / 에디터 중 핫리로드**: 원래 에디터가 열려 있으면 파일 감시를 무시했다. 이제 `EditorController.externalChanged()` 로 넘긴다
+  (문서가 바뀌었고 변경이 없으면 받아들임·되돌리기 한 단계, 변경이 있으면 알리기만, 연결 파일만 바뀌었으면 다시 그리기. 에디터가 직접 쓴 파일은 내용 지문으로 걸러 알림을 덮지 않는다).
+- **A / 미룬 것**: 오류 오버레이의 파일:줄 누르면 열기는 C3(실시간 브리지)과 같이 한다(오버레이 쪽 클릭 처리 정리가 필요).
 
 ---
 

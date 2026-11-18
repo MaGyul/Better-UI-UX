@@ -15,6 +15,7 @@ import dev.magyul.betteruiux.core.doc.source.PackSource;
 import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import dev.magyul.betteruiux.core.edit.EditorController;
 import dev.magyul.betteruiux.core.edit.EditorHost;
+import dev.magyul.betteruiux.core.edit.ExternalEditor;
 import dev.magyul.betteruiux.core.xml.UiParseException;
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
@@ -156,6 +157,34 @@ public final class EditorBackend {
                 UiLocation target = loc.resolve(name);
                 if (target == null) throw new IOException(I18n.tr("better_uiux.host.editor.bad_file_name", name));
                 target.source().write(target.path(), text);
+            }
+
+            /**
+             * 바깥 편집기로 열기. 기본 제공 파일(디스크에 없음)은 쓰기와 같은 규칙으로 사용자 폴더에 복사본을 만든 뒤 연다.
+             * VS Code 계열이면 소스의 감시 폴더(사용자 UI 폴더 또는 팩 루트)를 작업 폴더로 함께 열어 jsconfig.json 이 잡히게 한다.
+             */
+            @Override public boolean openExternal(String ref, int line) throws IOException {
+                if (blank) throw new IOException(I18n.tr("better_uiux.host.editor.nothing_to_save"));
+                UiLocation target = ref == null ? loc : loc.resolve(ref);
+                String name = ref == null ? loc.path() : ref;
+                if (target == null) throw new IOException(I18n.tr("better_uiux.host.editor.bad_file_name", name));
+                boolean copied = false;
+                if (!target.onDisk()) {
+                    String text = target.readText().or(() -> java.util.Optional.ofNullable(ref == null ? NewDocs.get(loc) : null))
+                            .orElseThrow(() -> new IOException(I18n.tr("better_uiux.host.editor.external_missing", name)));
+                    if (!target.source().writable() || target.source().file(target.path()).isEmpty()) {
+                        throw new IOException(I18n.tr("better_uiux.host.editor.external_readonly", name));
+                    }
+                    target.source().write(target.path(), text);
+                    if (ref == null) NewDocs.remove(loc);          // 새 화면을 열면 그 내용으로 파일이 생긴다
+                    copied = true;
+                }
+                Path file = target.source().file(target.path())
+                        .orElseThrow(() -> new IOException(I18n.tr("better_uiux.host.editor.external_readonly", name)));
+                Path dir = target.source().watchRoot().orElse(file.getParent());
+                var cfg = dev.magyul.betteruiux.core.doc.UiConfig.load(baseDir.resolve("config.toml"));
+                ExternalEditor.open(cfg.get("editor.externalEditor"), file.toAbsolutePath(), line, dir == null ? null : dir.toAbsolutePath());
+                return copied;
             }
 
             @Override public String createScreen(int kind) throws IOException {

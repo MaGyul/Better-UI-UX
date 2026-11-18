@@ -25,7 +25,8 @@ public class EditorClientGameTest implements FabricClientGameTest {
             KEY_ESCAPE = com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE,
             KEY_Z = com.mojang.blaze3d.platform.InputConstants.KEY_Z,
             KEY_Y = com.mojang.blaze3d.platform.InputConstants.KEY_Y,
-            KEY_S = com.mojang.blaze3d.platform.InputConstants.KEY_S;
+            KEY_S = com.mojang.blaze3d.platform.InputConstants.KEY_S,
+            KEY_E = com.mojang.blaze3d.platform.InputConstants.KEY_E;
 
     private Path base;
 
@@ -46,6 +47,7 @@ public class EditorClientGameTest implements FabricClientGameTest {
             sizePreview(ctx);
             blankEditorAndLazyNewFile(ctx);
             autosaveRecovery(ctx);
+            externalEditor(ctx);
         }
     }
 
@@ -204,6 +206,94 @@ public class EditorClientGameTest implements FabricClientGameTest {
         ctx.takeScreenshot("9-exit-confirm");
     }
 
+    /**
+     * 외부 편집기: Ctrl+E(문서) / Ctrl+Shift+E(스크립트) / File 메뉴 / script: 칸이 가짜 실행기에 올바른 파일·줄을 넘기고,
+     * 밖에서 저장한 문서는 실제 파일 감시로 에디터에 들어오며, 기본 제공 스크립트는 사용자 폴더에 복사된 뒤 열린다.
+     */
+    private void externalEditor(ClientGameTestContext ctx) {
+        java.util.List<java.util.List<String>> launched = new java.util.concurrent.CopyOnWriteArrayList<>();
+        dev.magyul.betteruiux.core.edit.ExternalEditor.setLauncherForTests(c -> launched.add(c.args()));
+        try {
+            openEditor(ctx, "gt_code");
+            ctrl(ctx, KEY_E);
+            check(!launched.isEmpty() && String.join(" ", last(launched)).contains("gt_code.uiml"), "Ctrl+E 는 문서를 연다: " + launched);
+            key(ctx, KEY_E, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL | com.mojang.blaze3d.platform.InputConstants.MOD_SHIFT);
+            check(String.join(" ", last(launched)).contains("gt_code.uijs"), "Ctrl+Shift+E 는 스크립트를 연다: " + last(launched));
+
+            int[] file = find(ctx, "File");
+            click(ctx, file[0] + 2, file[1] + 2);
+            ctx.waitTicks(2);
+            ctx.takeScreenshot("10-file-menu-external");
+            int[] item = find(ctx, "외부 편집기로 열기: gt_ext.uicss");
+            check(item != null, "File 메뉴에 '외부 편집기로 열기: gt_ext.uicss' 가 있어야 한다");
+            click(ctx, item[0] + 2, item[1] + 2);
+            ctx.waitTicks(2);
+            check(String.join(" ", last(launched)).contains("gt_ext.uicss"), "메뉴 항목은 스타일시트를 연다: " + last(launched));
+
+            ctx.runOnClient(mc -> ((UiScreen) mc.gui.screen()).editor().openFunction("buy"));
+            check(String.join(" ", last(launched)).contains("gt_code.uijs") && launched.size() >= 4, "script:buy 는 스크립트를 연다");
+            if (String.join(" ", last(launched)).contains("-g")) {
+                check(last(launched).get(last(launched).size() - 1).endsWith("gt_code.uijs:3"), "VS Code 면 함수 줄(3)로 연다: " + last(launched));
+            }
+
+            // 밖에서 저장(외부 편집기 흉내): 저장하지 않은 변경이 없으니 에디터가 받아들인다
+            try {
+                Files.writeString(base.resolve("ui/gt_code.uiml"), read("ui/gt_code.uiml").replace("Buy", "Bought outside"));
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+            ctx.waitFor(mc -> ((UiScreen) mc.gui.screen()).editor().text().contains("Bought outside"), 200);
+            check(editor(ctx, ed -> !ed.isDirty()), "받아들인 내용은 저장된 상태");
+            selectById(ctx, "box");
+            ctx.runOnClient(mc -> {                                     // 버튼(패널의 자식)을 골라 script: 칸과 스타일시트 머리말의 » 를 보인다
+                EditorController ed = ((UiScreen) mc.gui.screen()).editor();
+                ed.select(ed.selectedIndex() + 1);
+            });
+            ctx.waitTicks(2);
+            check(find(ctx, EditorController.EXTERNAL_MARK) != null, "» 단추가 그려져야 한다");
+            ctx.takeScreenshot("11-external-change-adopted");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
+
+            // 기본 제공 화면의 스크립트: 사용자 폴더에 복사한 뒤 연다
+            Path copy = base.resolve("ui/scripting.uijs");
+            try {
+                Files.deleteIfExists(copy);
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+            openEditor(ctx, "scripting");
+            key(ctx, KEY_E, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL | com.mojang.blaze3d.platform.InputConstants.MOD_SHIFT);
+            check(Files.isRegularFile(copy), "기본 제공 스크립트가 사용자 폴더에 복사돼야 한다");
+            check(String.join(" ", last(launched)).contains("scripting.uijs"), "복사본을 연다: " + last(launched));
+            check(editor(ctx, ed -> ed.status().contains("scripting.uijs")), "복사했다고 알린다");
+            ctx.takeScreenshot("12-builtin-script-copied");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
+            try {
+                Files.deleteIfExists(copy);
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+        } finally {
+            dev.magyul.betteruiux.core.edit.ExternalEditor.setLauncherForTests(null);
+        }
+    }
+
+    private static java.util.List<String> last(java.util.List<java.util.List<String>> l) {
+        check(!l.isEmpty(), "실행된 명령이 없다");
+        return l.get(l.size() - 1);
+    }
+
+    /** 수정키가 붙은 키 이벤트를 화면에 직접 보낸다({@link #ctrl} 와 같은 이유). */
+    private void key(ClientGameTestContext ctx, int key, int mods) {
+        ctx.runOnClient(mc -> mc.gui.screen().keyPressed(new net.minecraft.client.input.KeyEvent(key, 0, mods)));
+        ctx.waitTicks(2);
+    }
+
+
     // ---- 준비 ----
 
     private void writeFixtures() {
@@ -220,6 +310,11 @@ public class EditorClientGameTest implements FabricClientGameTest {
                             + "  <panel id=\"box\" class=\"p\" anchor=\"center\" width=\"120\" height=\"50\" background=\"#181A24E0\"/>\n</screen>\n");
             Files.writeString(base.resolve("ui/gt_other.uiml"), "<screen>\n  <label text=\"other\"/>\n</screen>\n");
             Files.writeString(base.resolve("ui/gt_auto.uiml"), "<screen>\n  <label text=\"saved\"/>\n</screen>\n");
+            Files.writeString(base.resolve("ui/gt_code.uiml"),
+                    "<screen>\n  <link rel=\"style\" href=\"gt_ext.uicss\"/>\n  <script src=\"gt_code.uijs\"/>\n"
+                            + "  <panel id=\"box\" class=\"card\" anchor=\"center\" width=\"160\" height=\"70\">\n"
+                            + "    <button id=\"buy\" text=\"Buy\" onClick=\"script:buy\"/>\n  </panel>\n</screen>\n");
+            Files.writeString(base.resolve("ui/gt_code.uijs"), "// gt\n\nfunction buy(e) { }\n");
             Files.writeString(base.resolve("autosave/gt_auto.uiml"), "<screen>\n  <label text=\"recovered\"/>\n</screen>\n");
         } catch (IOException e) {
             throw new AssertionError("테스트 파일을 만들지 못했다: " + e, e);

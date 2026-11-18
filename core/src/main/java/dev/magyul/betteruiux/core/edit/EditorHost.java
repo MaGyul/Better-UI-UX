@@ -68,6 +68,18 @@ public interface EditorHost {
     /** 스타일시트 파일을 바로 저장한다(편집기에서 외부 규칙을 고칠 때). */
     default void writeFile(String name, String text) throws IOException { throw new IOException(I18n.tr("better_uiux.editor.error.write_unsupported")); }
 
+    /**
+     * 파일을 바깥 편집기(설정 {@code [editor] externalEditor}, {@link ExternalEditor})로 연다. 기본 제공 파일이면 먼저 사용자 폴더에 복사한다.
+     *
+     * @param ref  문서에 적힌 참조({@code <link href>}, {@code <script src>} …). null 이면 지금 문서 파일
+     * @param line 열 줄(1부터)
+     * @return 기본 제공 파일을 사용자 폴더에 복사했으면 true(에디터가 알린다)
+     * @throws IOException 파일이 없거나, 읽기 전용 팩(zip/jar)이거나, 편집기를 실행하지 못했을 때
+     */
+    default boolean openExternal(String ref, int line) throws IOException {
+        throw new IOException(I18n.tr("better_uiux.editor.error.external_unsupported"));
+    }
+
     /** 열린 화면이 하나도 없는 빈 에디터인가(파일 고르기 안내만 보이고, 저장·패널은 없다). */
     default boolean isBlank() { return false; }
 
