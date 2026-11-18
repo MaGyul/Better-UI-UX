@@ -1,6 +1,6 @@
 # 스크립트·스타일 코드 편집 계획 (외부 편집기 + 인게임 편집기 + VS Code 확장)
 
-> 상태: **V0, A, C1, C1b, B, C2, C3a 완료**(2026-11-18), 다음은 C3b. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
+> 상태: **V0, A, C1, C1b, B, C2, C3a, C3b 완료**(2026-11-18), 다음은 C3c. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
 > [script-modules.md](script-modules.md), [error-overlay-plan.md](error-overlay-plan.md), [uicss-reference.md](uicss-reference.md).
 
 지금 에디터는 속성 패널에서 CSS 규칙(문서 안 `<style>`, `<link>` 외부 파일, `@keyframes`)만 값 단위로 고칠 수 있고,
@@ -112,6 +112,11 @@ B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필
     클라이언트 GameTest 는 시험 스레드와 게임이 함께 걷기 때문에 탐침이 도는 동안 틱을 넘겨야 게임 스레드의 답이 나간다.
     이 시험이 실제 버그를 잡았다: `open` 의 화면 id 를 `id` 로 받았는데 `id` 는 요청 번호라 덮어써졌다 → 화면 id 는 `screen`.
   - GameTest 는 `BETTERUIUX_BRIDGE_DIR` 로 찾기 파일을 빌드 폴더에 쓴다(사용자 홈을 건드리지 않게). 게임이 끝나면 파일이 지워지는 것도 확인.
+- **C3b / 만든 것**(2026-11-18): `vscode/live.js`(2초마다 찾기 → 팩이 맞는 게임에 자동 연결, 상태 표시줄, 문제 패널 `Minecraft`, 출력 창, 번역 출처 ①,
+  게임에서 열기·다시 읽기, 사람이 고른/끊은 게임 기억), `bridgeClient.screenIdFor`(게임의 `idOf` 와 같은 화면 id), packfiles 는 연결된 게임의 표를 스냅샷보다 먼저 쓴다.
+  - 시험: 확장 시험 마지막에 시험 자체가 가짜 게임(같은 프로토콜의 TCP 서버)을 띄우고 찾기 파일을 쓴다 → 자동 연결, 상태, 게임 오류(줄), console, 실시간 번역 표로
+    스냅샷 없는 팩 B 에서도 없는 키 경고, 열기/다시 읽기 요청, 게임이 끝나면 끊기고 오류 지우기 — 110가지 모두 통과(개발 폴더와 설치한 .vsix 둘 다).
+    실제 게임 쪽은 C3a 의 GameTest 탐침이 같은 클라이언트 코드로 확인한다.
 - **A / 미룬 것**: 오류 오버레이의 파일:줄 누르면 열기는 C3(실시간 브리지)과 같이 한다(오버레이 쪽 클릭 처리 정리가 필요).
 
 ---
@@ -210,7 +215,7 @@ C3 도 나눠 커밋한다(2026-11-18):
 | 단계 | 내용 |
 |---|---|
 | C3a | 게임 쪽: core `BridgeServer`(127.0.0.1, 임의 포트·토큰, 첫 줄 hello+토큰, 줄 크기·연결 수 제한) + 찾기 파일(D2) + 상태·진단·콘솔·번역 표·열기/다시 불러오기  **완료** |
-| C3b | VS Code 쪽: `bridgeClient.js`(순수 Node, 확장과 시험 탐침이 같이 쓴다) → 자동 연결, 문제 패널·출력 창, 상태 표시줄, 번역 출처 ①, "게임에서 열기" |
+| C3b | VS Code 쪽: `bridgeClient.js`(순수 Node, 확장과 시험 탐침이 같이 쓴다) → 자동 연결, 문제 패널·출력 창, 상태 표시줄, 번역 출처 ①, "게임에서 열기"  **완료** |
 | C3c | 게임 밖 폴더 연결(D2 link, 게임 화면에서 허락), DOM 트리·요소 강조, eval(기본 꺼짐) |
 
 **전송 방식 변경**(2026-11-18): WebSocket 대신 **TCP 위 JSON 한 줄씩**. JDK 에 WebSocket 서버가 없고 양쪽 모두 로컬 프로그램(게임, VS Code 확장의 Node)이다.

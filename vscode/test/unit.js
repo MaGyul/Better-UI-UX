@@ -170,4 +170,30 @@ test('langEntries', () => {
   assert.strictEqual(t.slice(e.get('c').start, e.get('c').end), 'c');
 });
 
+const bc = require('../bridgeClient');
+const pathMod = require('path');
+
+test('bridgeClient: matchGames, screenIdFor, discover', () => {
+  const root = pathMod.resolve('/games/a');
+  const games = [
+    { file: '', pid: 1, port: 1, token: 't', gameDir: root, packs: [
+      { id: 'ui', kind: 'legacy', root: pathMod.join(root, 'config/better-uiux/ui'), writable: true },
+      { id: 'packs:shop', kind: 'folder', root: pathMod.join(root, 'uiuxpacks/shop'), writable: true }] },
+    { file: '', pid: 2, port: 2, token: 't', gameDir: '/other', packs: [{ id: 'packs:x', kind: 'folder', root: pathMod.resolve('/other/x'), writable: true }] },
+  ];
+  const m = bc.matchGames(games, [pathMod.join(root, 'uiuxpacks/shop')]);
+  assert.deepStrictEqual(m.map((x) => x.game.pid + ':' + x.packs.map((p) => p.id).join()), ['1:packs:shop']);
+  assert.strictEqual(bc.matchGames(games, [pathMod.join(root, 'uiuxpacks')]).length, 1, '팩 여럿이 든 폴더를 열어도');
+  assert.strictEqual(bc.matchGames(games, [pathMod.resolve('/elsewhere')]).length, 0);
+  assert.strictEqual(bc.screenIdFor(pathMod.join(root, 'uiuxpacks/shop/menus/main.uiml'), games[0].packs), 'packs:shop/menus/main');
+  assert.strictEqual(bc.screenIdFor(pathMod.join(root, 'config/better-uiux/ui/demo.uiml'), games[0].packs), 'demo');
+  assert.strictEqual(bc.screenIdFor(pathMod.join(root, 'uiuxpacks/shop/a.uicss'), games[0].packs), null);
+  assert.deepStrictEqual(bc.discover(pathMod.resolve('/no/such/dir')), []);
+  const tmp = require('fs').mkdtempSync(pathMod.join(require('os').tmpdir(), 'uiux-unit-'));
+  require('fs').writeFileSync(pathMod.join(tmp, process.pid + '.json'), JSON.stringify({ format: 1, pid: process.pid, port: 5, token: 'x', packs: [] }));
+  require('fs').writeFileSync(pathMod.join(tmp, '999999999.json'), JSON.stringify({ format: 1, pid: 999999999, port: 5, token: 'x', packs: [] }));
+  require('fs').writeFileSync(pathMod.join(tmp, '7.json'), '{ broken');
+  assert.deepStrictEqual(bc.discover(tmp).map((g) => g.pid), [process.pid], '살아 있는 프로세스의, 형식이 맞는 파일만');
+});
+
 console.log(`단위 시험 ${n}개 통과`);

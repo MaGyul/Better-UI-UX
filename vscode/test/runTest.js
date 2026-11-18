@@ -115,7 +115,8 @@ async function main() {
       vscodeExecutablePath: code,
       extensionDevelopmentPath: vsix ? path.join(__dirname, 'devstub') : ext,
       extensionTestsPath: path.join(__dirname, 'suite', 'index.js'),
-      extensionTestsEnv: { UIUX_TEST_RESULT: result, UIUX_TEST_A: a, UIUX_TEST_B: b, UIUX_TEST_C: c, UIUX_TEST_GAME_TYPES: gameTypes },
+      extensionTestsEnv: { UIUX_TEST_RESULT: result, UIUX_TEST_A: a, UIUX_TEST_B: b, UIUX_TEST_C: c, UIUX_TEST_GAME_TYPES: gameTypes,
+        BETTERUIUX_BRIDGE_DIR: path.join(work, 'bridges') },   // 찾기 폴더: 사용자 홈 대신 시험 폴더
       launchArgs: [workspaceFile, ...(vsix ? [] : ['--disable-extensions']), '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust',
         '--user-data-dir', path.join(work, 'user'), '--extensions-dir', extensionsDir],
     });

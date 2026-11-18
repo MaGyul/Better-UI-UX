@@ -60,6 +60,22 @@
         "command": "betterUiux.refresh",
         "title": "Find UI packs again",
         "category": "Better UI/UX"
+      },
+      {
+        "command": "betterUiux.connectGame",
+        "title": "Connect to / disconnect from the running game",
+        "category": "Better UI/UX"
+      },
+      {
+        "command": "betterUiux.openInGame",
+        "title": "Open this screen in the game",
+        "category": "Better UI/UX",
+        "icon": "$(play)"
+      },
+      {
+        "command": "betterUiux.reloadInGame",
+        "title": "Reload the open screen in the game",
+        "category": "Better UI/UX"
       }
     ],
     "grammars": [
@@ -68,7 +84,29 @@
         "scopeName": "source.uicss",
         "path": "./syntaxes/uicss.tmLanguage.json"
       }
-    ]
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "betterUiux.openInGame",
+          "when": "resourceExtname == .uiml",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "betterUiux.openInGame",
+          "when": "resourceExtname == .uiml",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "betterUiux.openInGame",
+          "when": "resourceExtname == .uiml"
+        }
+      ]
+    }
   },
   "dependencies": {
     "uiux-ts-plugin": "file:ts-plugin"

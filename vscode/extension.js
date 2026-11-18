@@ -52,10 +52,13 @@ async function activate(context) {
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(later));
   const links = require('./links').register(context);        // UIML ↔ 스크립트(C2b)
   require('./styles').register(context, packFor);             // .uicss(C2c)
-  const pack = require('./packfiles').register(context, packFor);   // manifest.json, 번역 키(C2d)
+  /** @type {{ recheckOpen: () => void } | null} */
+  let pack = null;
+  const live = require('./live').register(context, () => packs, () => pack && pack.recheckOpen());   // 게임 자동 연결(C3b)
+  pack = require('./packfiles').register(context, packFor, (p) => live.langFor(p));   // manifest.json, 번역 키(C2d, 번역 출처 ① 은 live)
   await refresh(context);
   pack.recheckOpen();                                          // 팩 목록이 생긴 뒤 열린 문서를 다시 본다
-  return { packs: () => packs, refresh: () => refresh(context), checkLinks: () => links.checkAll() };
+  return { packs: () => packs, refresh: () => refresh(context), checkLinks: () => links.checkAll(), live: () => live.info(), pollLive: () => live.poll() };
 }
 
 function deactivate() {}

@@ -83,6 +83,18 @@ function matchGames(games, roots) {
   return out;
 }
 
+/**
+ * .uiml 파일의 화면 id(게임의 UiSource.idOf 와 같게): 팩이면 `<팩 id>/<팩 안 경로, .uiml 빼고>`, 기존 UI 폴더면 `<경로, .uiml 빼고>`.
+ * 파일을 품는 가장 안쪽 팩을 쓴다. 맞는 팩이 없으면 null. @param {string} file @param {GamePack[]} packs
+ */
+function screenIdFor(file, packs) {
+  const hits = packs.filter((p) => inside(file, p.root)).sort((a, b) => b.root.length - a.root.length);
+  if (!hits.length || !/\.uiml$/i.test(file)) return null;
+  const p = hits[0];
+  const rel = path.relative(path.resolve(p.root), path.resolve(file)).replace(/\\/g, '/').replace(/\.uiml$/i, '');
+  return p.kind === 'legacy' ? rel : `${p.id}/${rel}`;
+}
+
 class BridgeClient extends EventEmitter {
   /** @param {GameInfo} info */
   constructor(info) {
@@ -185,4 +197,4 @@ class BridgeClient extends EventEmitter {
   }
 }
 
-module.exports = { FORMAT, bridgeDir, alive, discover, matchGames, inside, BridgeClient };
+module.exports = { FORMAT, bridgeDir, alive, discover, matchGames, inside, screenIdFor, BridgeClient };
