@@ -4,7 +4,7 @@
   "version": "${version}",
   "name": "Better UI/UX",
   "description": "XML/CSS-style declarative UI system with in-game live editor.",
-  "license": "All-Rights-Reserved",
+  "license": "Apache-2.0",
   "environment": "*",
   "entrypoints": {
     "main": ["dev.magyul.betteruiux.fabric.BetterUiuxFabric"],
