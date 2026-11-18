@@ -10,3 +10,8 @@ out/
 docs/진행해야될 노트.txt
 docs/진행해야될 노트.txt.bak
 docs/필요 작업.txt
+
+# VS Code 확장(vscode/)
+vscode/node_modules/
+vscode/.vscode-test/
+vscode/*.vsix
