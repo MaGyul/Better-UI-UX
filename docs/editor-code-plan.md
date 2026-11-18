@@ -1,6 +1,6 @@
 # 스크립트·스타일 코드 편집 계획 (외부 편집기 + 인게임 편집기 + VS Code 확장)
 
-> 상태: **V0, A, C1, C1b, B, C2a 완료**(2026-11-18), 다음은 C2b. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
+> 상태: **V0, A, C1, C1b, B, C2a, C2b 완료**(2026-11-18), 다음은 C2c. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
 > [script-modules.md](script-modules.md), [error-overlay-plan.md](error-overlay-plan.md), [uicss-reference.md](uicss-reference.md).
 
 지금 에디터는 속성 패널에서 CSS 규칙(문서 안 `<style>`, `<link>` 외부 파일, `@keyframes`)만 값 단위로 고칠 수 있고,
@@ -85,6 +85,10 @@ B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필
     **추론 프로젝트는 `getExternalFiles` 를 프로그램 루트로 쓰지 않는다**(구성 프로젝트만) → 추론 프로젝트는 호스트의 `getScriptFileNames` 에 타입을 붙인다.
     VS Code 의 jsconfig 없는 기본값은 `strictNullChecks`/`strictFunctionTypes` 를 따로 켜므로 `strict: false` 만으로는 꺼지지 않는다 → 따로 끈다.
   - 시험: 여러 루트 작업 영역(A 게임 jsconfig / B manifest 만 / C 게임 설치 안의 팩 + 게임 타입에만 있는 모듈)으로 30가지 확인 모두 통과.
+- **C2b / 만든 것**(2026-11-18): `vscode/uiml.js`(정규식 분석, node 단위 시험 6개), `vscode/links.js`(정의로 이동·자동 완성·진단), 플러그인은 `script:` 로 불리는 이름과 훅의 6133 을 숨긴다.
+  - 결정: 문서별 id **타입**(`getElementById('buy')` → 위젯 타입)은 하지 않았다. 런타임 `Element` 가 이미 모든 위젯 멤버를 가져서(C1) 얻는 것이 적고, 대신 없는 id 를 경고한다.
+  - 알려진 한계: 게임은 한 화면의 `<script src>` 들을 같은 전역 범위에서 돌리지만 TS 는 `require` 가 있는 파일을 모듈로 본다 → 그런 파일에서 다른 스크립트의 전역 함수는 "찾을 수 없음".
+  - 시험: 세 작업 영역 폴더마다 확인을 더해 54가지 모두 통과.
 - **A / 미룬 것**: 오류 오버레이의 파일:줄 누르면 열기는 C3(실시간 브리지)과 같이 한다(오버레이 쪽 클릭 처리 정리가 필요).
 
 ---
@@ -161,7 +165,7 @@ C2 는 커서 다섯 덩어리로 나눠 하나씩 커밋한다(2026-11-18):
 | 단계 | 내용 |
 |---|---|
 | C2a | 확장 본체(extension.js) + 팩 폴더 감지(D1) + 타입 넣기: 게임이 만든 타입(게임 설치 안의 팩) → 확장에 든 기준 타입 순. `jsconfig.json` 없이도 TS 플러그인이 타입 파일과 컴파일 설정(checkJs·lib)을 넣는다  **완료** |
-| C2b | UIML ↔ 스크립트: `script:fn` 정의로 이동·없는 함수 경고·자동 완성, `script:` 로 쓰이는 함수의 "읽지 않음" 표시 없애기, `getElementById('id')` 의 없는 id 경고 |
+| C2b | UIML ↔ 스크립트: `script:fn` 정의로 이동·없는 함수 경고·자동 완성, `script:` 로 쓰이는 함수의 "읽지 않음" 표시 없애기, `getElementById('id')` 의 없는 id 경고  **완료** |
 | C2c | `.uicss`: 속성·값 자동 완성과 검사(`uiux-css.json`), 색 미리보기, `var(--x)` 정의로 이동 |
 | C2d | `manifest.json` 스키마·파일 검사(D1), 번역 키(D3) |
 | C2e | `.vsix` 만들기와 배포 준비 |

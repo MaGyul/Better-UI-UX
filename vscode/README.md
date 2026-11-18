@@ -13,6 +13,11 @@ Better UI/UX(마인크래프트 모드)의 UI 팩을 VS Code 에서 고칠 때 �
 - `.uijs` 에서는 "ES 모듈로 바꾸기" 제안을 숨긴다(게임 스크립트는 `require` 만 된다).
 - 플러그인은 VS Code 의 모든 JS/TS 프로젝트에 붙지만 팩 폴더와 `.uijs` 에만 영향을 준다. 다른 플러그인이 등록한 확장자(예: `.svelte`)는 그대로 둔다.
 - `.uiml` 은 XML 로 연다.
+- **UIML ↔ 스크립트**: `.uiml` 의 `onClick="script:buy"` 에서 정의로 이동, `script:` 다음 함수 이름 자동 완성, 없는 함수·없는 `<script src>` 파일 경고,
+  `<script src>` 에서 그 파일로 이동. `.uijs` 에서는 `script:` 로만 불리는 함수(와 `onInit` 같은 훅)에 "읽지 않음" 표시를 하지 않고,
+  `getElementById('x')`/`querySelector('#x')` 의 id 가 그 스크립트를 불러오는 화면 어디에도 없으면 경고한다(스크립트가 그 id 를 직접 만들면 경고하지 않는다).
+- 알려진 한계: 게임은 한 화면의 `<script src>` 파일들을 같은 전역 범위에서 돌리지만, TypeScript 는 `require(...)` 가 있는 파일을 따로 된 모듈로 본다.
+  그래서 그런 파일에서는 다른 `<script>` 파일의 전역 함수를 부르면 "찾을 수 없다" 가 나올 수 있다(공유할 함수는 모듈로 빼서 `require` 하면 정확하다).
 
 명령: `Better UI/UX: Show UI packs`, `Better UI/UX: Find UI packs again`. 로그는 출력 창의 `Better UI/UX`.
 

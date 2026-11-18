@@ -17,3 +17,4 @@ mc.nope();             // ERR: 없는 메서드
 undefinedVar + 1;      // ERR: 없는 변수
 util.missing();        // ERR: util.uijs 가 내보내지 않는 함수
 player.nope();         // ERR: 모듈에 없는 함수
+document.getElementById('nosuch');   // WARN: 화면에 없는 id

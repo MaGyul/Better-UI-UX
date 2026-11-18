@@ -113,6 +113,35 @@ function init(mod) {
 
   /** "CommonJS 파일을 ES 모듈로 바꿀 수 있다" 제안. */
   const CONVERT_TO_ESM = 80001;
+  /** "선언했지만 읽지 않음". UIML 의 `script:함수` 로만 불리는 함수에서는 틀린 표시다. */
+  const UNUSED = 6133;
+  /** 게임이 이름으로 부르는 훅(links.js/uiml.js 의 HOOKS 와 같다). */
+  const HOOKS = ['onInit', 'onTick', 'onBlockClick', 'onBlockHover', 'onEntityClick', 'onEntityHover', 'onMessage'];
+
+  /** 폴더(팩 루트) → { at, names }: 그 아래 .uiml 이 `script:` 로 부르는 이름들(2초 동안 기억). */
+  const scriptNamesCache = new Map();
+
+  /** @param {string} file 스크립트 파일 */
+  function scriptNames(file) {
+    const n = norm(file);
+    const pack = config.roots.find((r) => n.startsWith(norm(r.root) + '/'));
+    const dir = pack ? pack.root : path.dirname(file);
+    const hit = scriptNamesCache.get(dir);
+    if (hit && Date.now() - hit.at < 2000) return hit.names;
+    const names = new Set(HOOKS);
+    try {
+      for (const f of ts.sys.readDirectory(dir, ['.uiml'], ['**/node_modules/**'], undefined, 8)) {
+        const text = ts.sys.readFile(f) || '';
+        const re = /script:([A-Za-z_$][\w$]*)/g;
+        let m;
+        while ((m = re.exec(text))) names.add(m[1]);
+      }
+    } catch (e) {
+      // 읽지 못하면 훅만
+    }
+    scriptNamesCache.set(dir, { at: Date.now(), names });
+    return names;
+  }
 
   /** @param {any} ls */
   function decorate(ls) {
@@ -120,7 +149,15 @@ function init(mod) {
     for (const k of Object.keys(ls)) out[k] = typeof ls[k] === 'function' ? ls[k].bind(ls) : ls[k];
     out.getSuggestionDiagnostics = (/** @type {string} */ fileName) => {
       const all = ls.getSuggestionDiagnostics(fileName);
-      return isUijs(fileName) ? all.filter((/** @type {any} */ d) => d.code !== CONVERT_TO_ESM) : all;
+      if (!isUijs(fileName)) return all;
+      let names;
+      return all.filter((/** @type {any} */ d) => {
+        if (d.code === CONVERT_TO_ESM) return false;
+        if (d.code !== UNUSED || !d.file || d.start == null) return true;
+        const name = d.file.text.slice(d.start, d.start + d.length);
+        names = names || scriptNames(fileName);
+        return !names.has(name);
+      });
     };
     return out;
   }

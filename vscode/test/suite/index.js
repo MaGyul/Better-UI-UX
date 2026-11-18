@@ -12,7 +12,7 @@ const RESULT = process.env.UIUX_TEST_RESULT || '';
 const FOLDERS = [
   { name: 'A withconfig', dir: process.env.UIUX_TEST_A || '', extra: [] },
   { name: 'B pack', dir: process.env.UIUX_TEST_B || '', extra: [] },
-  { name: 'C game', dir: process.env.UIUX_TEST_C || '', extra: [{ line: 20, text: "Property 'nope' does not exist on type 'typeof import(\"testmod:extra\")'" }] },
+  { name: 'C game', dir: process.env.UIUX_TEST_C || '', extra: [{ line: 21, text: "Property 'nope' does not exist on type 'typeof import(\"testmod:extra\")'" }] },
 ];
 
 /** 모든 폴더에 공통인, 있어야 하는 오류(메시지 일부)와 줄(0부터). */
@@ -24,6 +24,17 @@ const EXPECTED = [
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** 값이 생길 때까지 기다린다(없으면 undefined). @template T @param {() => T} fn @param {number} ms @returns {Promise<T | undefined>} */
+async function waitFor(fn, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const v = fn();
+    if (v) return v;
+    await sleep(250);
+  }
+  return undefined;
+}
 
 async function diagnosticsFor(uri, expected, timeoutMs) {
   const end = Date.now() + timeoutMs;
@@ -47,7 +58,7 @@ async function run() {
     const byDir = (d) => packs.find((p) => p.root.toLowerCase() === d.toLowerCase());
     check('B: manifest.json 팩을 찾고 기준 타입을 쓴다', byDir(FOLDERS[1].dir) && byDir(FOLDERS[1].dir).typesFrom === 'baseline', packs.map((p) => `${p.root} ${p.typesFrom}`));
     check('C: 게임 설치 안의 팩은 게임이 만든 타입을 쓴다', byDir(FOLDERS[2].dir) && byDir(FOLDERS[2].dir).typesFrom === 'game');
-    check('A: manifest·.uiml 이 없으면 팩으로 보지 않는다(jsconfig 가 맡는다)', !byDir(FOLDERS[0].dir));
+    check('A: manifest 없이 .uiml 이 있으면 기존 폴더 방식 팩(타입은 jsconfig 가 넣어 중복되지 않아야 한다)', byDir(FOLDERS[0].dir) && byDir(FOLDERS[0].dir).kind === 'legacy');
 
     for (const f of FOLDERS) {
       const shop = vscode.Uri.file(path.join(f.dir, 'shop.uijs'));
@@ -71,6 +82,30 @@ async function run() {
       const defs = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', shop, new vscode.Position(8, '  util.a'.length));
       const targets = (defs || []).map((d) => (d.targetUri || d.uri).fsPath);
       check(`${f.name}: 정의로 이동 util.add → util.uijs`, targets.some((t) => t.toLowerCase().endsWith('util.uijs')), targets);
+
+      // C2b: UIML ↔ 스크립트
+      check(`${f.name}: script:buy 로 불리는 buy 에는 "읽지 않음" 표시가 없다`, !diags.some((d) => d.range.start.line === 6 && d.message.includes("'buy' is declared")),
+        diags.filter((d) => d.range.start.line === 6).map((d) => d.message));
+      const idWarn = await waitFor(() => vscode.languages.getDiagnostics(shop).find((d) => d.code === 'unknown-id'), 20_000);
+      check(`${f.name}: 화면에 없는 id 경고(줄 20 'nosuch')`, idWarn && idWarn.range.start.line === 19 && idWarn.message.includes('nosuch'), idWarn && idWarn.message);
+      check(`${f.name}: 화면에 있는 id('buy')는 경고하지 않는다`, !vscode.languages.getDiagnostics(shop).some((d) => d.code === 'unknown-id' && d.range.start.line === 11));
+
+      const index = vscode.Uri.file(path.join(f.dir, 'index.uiml'));
+      const idoc = await vscode.workspace.openTextDocument(index);
+      await vscode.window.showTextDocument(idoc);
+      const missingFn = await waitFor(() => vscode.languages.getDiagnostics(index).find((d) => d.code === 'missing-function'), 20_000);
+      check(`${f.name}: .uiml 의 없는 script 함수 경고(nosuchFn)`, missingFn && missingFn.range.start.line === 5 && missingFn.message.includes('nosuchFn'));
+      check(`${f.name}: .uiml 의 없는 스크립트 파일 경고(missing.uijs)`, vscode.languages.getDiagnostics(index).some((d) => d.code === 'missing-script' && d.range.start.line === 2));
+      check(`${f.name}: 있는 함수(script:buy)는 경고하지 않는다`, !vscode.languages.getDiagnostics(index).some((d) => d.code === 'missing-function' && d.range.start.line === 4));
+      const buyCol = idoc.lineAt(4).text.indexOf('script:buy') + 'script:'.length + 1;
+      const fnDefs = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', index, new vscode.Position(4, buyCol));
+      const fnTarget = (fnDefs || []).map((d) => `${path.basename((d.targetUri || d.uri).fsPath)}:${(d.targetRange || d.range).start.line}`);
+      check(`${f.name}: script:buy 정의로 이동 → shop.uijs 7번 줄`, fnTarget.includes('shop.uijs:6'), fnTarget);
+      const sellCol = idoc.lineAt(5).text.indexOf('script:') + 'script:'.length;
+      /** @type {vscode.CompletionList} */
+      const fnList = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', index, new vscode.Position(5, sellCol));
+      const fnLabels = (fnList ? fnList.items : []).map((i) => (typeof i.label === 'string' ? i.label : i.label.label));
+      check(`${f.name}: script: 다음 자동 완성에 buy`, fnLabels.includes('buy'), fnLabels.slice(0, 10));
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     }
     report.ok = report.checks.every((c) => c.ok);
