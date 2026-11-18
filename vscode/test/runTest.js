@@ -1,13 +1,15 @@
 // @ts-check
 'use strict';
 /**
- * 실제 VS Code 로 확장을 시험한다: 시험 폴더(fixture + 기준 타입 + jsconfig)를 임시 폴더에 만들고, 확장 개발 모드로 VS Code 를 띄워
- * test/suite 를 실행한다. 사용자 설정·확장과 섞이지 않게 빈 사용자/확장 폴더를 쓴다.
+ * 실제 VS Code 로 확장을 시험한다. 임시 폴더에 세 작업 영역 폴더를 만들고(여러 루트 작업 영역) 확장 개발 모드로 VS Code 를 띄워 test/suite 를 실행한다.
+ * 사용자 설정·확장과 섞이지 않게 빈 사용자/확장 폴더를 쓴다.
+ *
+ *  A withconfig — 게임이 만든 jsconfig.json + 타입(C1b 경로). 확장이 타입을 또 넣지 않아야 한다(중복 선언 없음).
+ *  B pack       — manifest.json 만 있는 팩 폴더(jsconfig·타입 없음). 확장에 든 기준 타입으로 검사돼야 한다(C2a).
+ *  C game       — 게임 설치 안의 팩(game/uiuxpacks/gp) + game/config/better-uiux/types(모드 모듈 testmod:extra 포함). 게임이 만든 타입을 써야 한다.
  *
  *   npm test                         설치된 VS Code(있으면) 또는 내려받은 VS Code 로
  *   VSCODE_PATH=<Code.exe> npm test  이 실행 파일로
- *
- * 기준 타입은 `./gradlew :core:baselineTypes` 가 만든 core/build/uiux-types 를 쓴다(없으면 먼저 만들라고 알린다).
  */
 const fs = require('fs');
 const os = require('os');
@@ -15,7 +17,6 @@ const path = require('path');
 const { runTests } = require('@vscode/test-electron');
 
 const ext = path.resolve(__dirname, '..');
-const repo = path.resolve(ext, '..');
 
 function installedCode() {
   if (process.env.VSCODE_PATH) return process.env.VSCODE_PATH;
@@ -45,6 +46,8 @@ const JSCONFIG = `// @uiux-generated 1 — test
 }
 `;
 
+const MANIFEST = JSON.stringify({ format: 1, name: 'Test Pack', entry: 'index.uiml' }, null, 2);
+
 function copyDir(from, to) {
   fs.mkdirSync(to, { recursive: true });
   for (const e of fs.readdirSync(from, { withFileTypes: true })) {
@@ -55,26 +58,46 @@ function copyDir(from, to) {
 }
 
 async function main() {
-  const types = path.join(repo, 'core', 'build', 'uiux-types');
-  if (!fs.existsSync(path.join(types, 'uiux-modules.d.ts'))) {
-    throw new Error('기준 타입이 없습니다. 먼저 ./gradlew :core:baselineTypes 를 실행하세요: ' + types);
-  }
+  const types = path.join(ext, 'types');
+  if (!fs.existsSync(path.join(types, 'uiux-modules.d.ts'))) throw new Error('기준 타입이 없습니다. 먼저 npm run types 를 실행하세요: ' + types);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'uiux-vscode-test-'));
-  const workspace = path.join(work, 'pack');
-  copyDir(path.join(__dirname, 'fixture'), workspace);
-  copyDir(types, path.join(workspace, 'types'));
-  fs.writeFileSync(path.join(workspace, 'jsconfig.json'), JSCONFIG);
+  const fixture = path.join(__dirname, 'fixture');
+
+  const a = path.join(work, 'withconfig');                   // A
+  copyDir(fixture, a);
+  copyDir(types, path.join(a, 'types'));
+  fs.writeFileSync(path.join(a, 'jsconfig.json'), JSCONFIG);
+
+  const b = path.join(work, 'pack');                         // B
+  copyDir(fixture, b);
+  fs.writeFileSync(path.join(b, 'manifest.json'), MANIFEST);
+
+  const game = path.join(work, 'game');                      // C
+  const c = path.join(game, 'uiuxpacks', 'gp');
+  copyDir(fixture, c);
+  fs.writeFileSync(path.join(c, 'manifest.json'), MANIFEST);
+  fs.appendFileSync(path.join(c, 'shop.uijs'), "require('testmod:extra').special().toFixed();\nrequire('testmod:extra').nope();        // ERR: 게임 타입에만 있는 모듈\n");
+  const gameTypes = path.join(game, 'config', 'better-uiux', 'types');
+  copyDir(types, gameTypes);
+  fs.appendFileSync(path.join(gameTypes, 'uiux-modules.d.ts'), '\ndeclare module "testmod:extra" {\n    export function special(): number;\n}\n');
+
+  const workspaceFile = path.join(work, 'test.code-workspace');
+  fs.writeFileSync(workspaceFile, JSON.stringify({ folders: [{ path: a }, { path: b }, { path: c }] }, null, 2));
   const result = path.join(work, 'result.json');
+  if (process.env.UIUX_TSLOG) {                              // 디버깅: tsserver 로그를 사용자 폴더의 logs 아래에 남긴다
+    fs.mkdirSync(path.join(work, 'user', 'User'), { recursive: true });
+    fs.writeFileSync(path.join(work, 'user', 'User', 'settings.json'), JSON.stringify({ 'typescript.tsserver.log': 'verbose' }));
+  }
 
   const code = installedCode();
-  console.log('VS Code:', code || '(내려받기)', '\n작업 폴더:', workspace);
+  console.log('VS Code:', code || '(내려받기)', '\n작업 폴더:', work);
   try {
     await runTests({
       vscodeExecutablePath: code,
       extensionDevelopmentPath: ext,
       extensionTestsPath: path.join(__dirname, 'suite', 'index.js'),
-      extensionTestsEnv: { UIUX_TEST_RESULT: result, UIUX_TEST_WORKSPACE: workspace },
-      launchArgs: [workspace, '--disable-extensions', '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust',
+      extensionTestsEnv: { UIUX_TEST_RESULT: result, UIUX_TEST_A: a, UIUX_TEST_B: b, UIUX_TEST_C: c, UIUX_TEST_GAME_TYPES: gameTypes },
+      launchArgs: [workspaceFile, '--disable-extensions', '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust',
         '--user-data-dir', path.join(work, 'user'), '--extensions-dir', path.join(work, 'extensions')],
     });
   } finally {
