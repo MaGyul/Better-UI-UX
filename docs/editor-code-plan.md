@@ -1,6 +1,6 @@
 # 스크립트·스타일 코드 편집 계획 (외부 편집기 + 인게임 편집기 + VS Code 확장)
 
-> 상태: **V0, A, C1, C1b, B, C2a~C2d 완료**(2026-11-18), 다음은 C2e. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
+> 상태: **V0, A, C1, C1b, B, C2 완료**(2026-11-18), 다음은 C3. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
 > [script-modules.md](script-modules.md), [error-overlay-plan.md](error-overlay-plan.md), [uicss-reference.md](uicss-reference.md).
 
 지금 에디터는 속성 패널에서 CSS 규칙(문서 안 `<style>`, `<link>` 외부 파일, `@keyframes`)만 값 단위로 고칠 수 있고,
@@ -22,7 +22,7 @@ headless AWT, macOS 메인 스레드 충돌, 네이티브 배포 때문에 하�
 | C1 | 게임이 `.d.ts` + `jsconfig.json` 생성(DOM·전역·모듈·레지스트리 스냅샷) | **완료** (2026-11-18) — 사용법은 [scripting.md](scripting.md#vs-code-에서-쓰기-자동-완성오류-표시) |
 | C1b | 최소 VS Code 확장: `.uijs` 언어 등록 + TS 서버 플러그인(V0 결과의 세 가지 처리) | **완료** (2026-11-18) — [vscode/README.md](../vscode/README.md) |
 | B | 인게임 코드 편집기 오버레이(줄 번호·하이라이트·찾기·저장·오류 줄) | **완료** (2026-11-18) — 사용법은 [editor.md](editor.md#게임-안의-코드-편집기) |
-| C2 | VS Code 확장(정적): 문서별 id 타입, `script:fn` 연결·검사, UIML/UICSS 자동 완성, **팩 폴더 바로 열기(D1)** | 대기 |
+| C2 | VS Code 확장(정적): 문서별 id 타입, `script:fn` 연결·검사, UIML/UICSS 자동 완성, **팩 폴더 바로 열기(D1)** | **완료** (2026-11-18) — C2a~C2e, [vscode/README.md](../vscode/README.md) |
 | C3 | 실시간 브리지(개발 모드): 런타임 오류·콘솔·DOM 보기·즉시 반영, **게임 자동 찾기·연결과 게임 밖 폴더 연결(D2)** | 대기 |
 
 순서 이유: V0 결과가 C1 의 파일 배치(확장자, jsconfig 모양)를 정한다. A + C1 + C1b 까지 하면 외부 편집기에서 자동 완성·오류가 나오므로 체감이 가장 크다(V0 결과: `.uijs` 는 확장 없이는 분석되지 않는다).
@@ -99,6 +99,12 @@ B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필
     팩으로 알아본 폴더의 format 1 manifest 에만 진단을 붙인다.
   - 번역 키 출처는 D3 대로 ② 게임 스냅샷(팩이 게임 설치 안) → ③ 팩 언어 파일. ①(연결된 게임)은 C3 에서. 없는 키 경고는 ② 가 있을 때만.
   - 시험: 101가지 모두 통과(C 폴더에 게임 번역 스냅샷을 두어 없는 키 경고/바닐라 키 통과를 확인, B 는 경고 없음).
+- **C2e / 만든 것**(2026-11-18): `npm run package`(`@vscode/vsce` 4.1.0 고정 — 4.1.1 은 나온 지 6일이라 피했다) + .vsix 내용 확인, `npm run test:vsix`(만든 .vsix 를 VS Code CLI 로 빈 확장 폴더에
+  설치해 같은 101가지 시험 — 통과). 게시는 하지 않았다(게시자 계정·토큰이 필요한 바깥 일).
+  - 알게 된 것: npm 의 `file:` 의존성(ts-plugin)은 vsce 가 `node_modules/uiux-ts-plugin` 으로 제대로 넣는다. vsce 는 LICENSE 를 `LICENSE.txt` 로 넣는다.
+    시험에서 `code.cmd` 를 셸로 부르면 공백 든 경로가 깨져(A 의 cmd.exe 문제와 같은 뿌리) Code.exe + cli.js 를 직접 부른다.
+  - `npm audit`: 런타임 의존성은 0건, 개발 도구(vsce 의 minimatch/picomatch)에만 알림 — .vsix 에 들어가지 않는다.
+  - 결정: 문서별 id **타입**은 C2b 에서 경고로 대신했다(위 C2b 기록).
 - **A / 미룬 것**: 오류 오버레이의 파일:줄 누르면 열기는 C3(실시간 브리지)과 같이 한다(오버레이 쪽 클릭 처리 정리가 필요).
 
 ---
@@ -178,7 +184,7 @@ C2 는 커서 다섯 덩어리로 나눠 하나씩 커밋한다(2026-11-18):
 | C2b | UIML ↔ 스크립트: `script:fn` 정의로 이동·없는 함수 경고·자동 완성, `script:` 로 쓰이는 함수의 "읽지 않음" 표시 없애기, `getElementById('id')` 의 없는 id 경고  **완료** |
 | C2c | `.uicss`: 속성·값 자동 완성과 검사(`uiux-css.json`), 색 미리보기, `var(--x)` 정의로 이동  **완료** |
 | C2d | `manifest.json` 스키마·파일 검사(D1), 번역 키(D3)  **완료** |
-| C2e | `.vsix` 만들기와 배포 준비 |
+| C2e | `.vsix` 만들기와 배포 준비  **완료** |
 
 저장소에 `vscode/` 폴더(TypeScript, Gradle 과 따로 `npm` 빌드). 배포는 VS Code Marketplace + Open VSX.
 
