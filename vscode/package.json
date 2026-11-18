@@ -1,0 +1,46 @@
+{
+  "name": "better-uiux",
+  "displayName": "Better UI/UX",
+  "description": "Editing support for Better UI/UX (Minecraft mod) UI packs: .uijs scripts analyzed as JavaScript with the game's type definitions.",
+  "version": "0.1.0",
+  "publisher": "magyul",
+  "license": "Apache-2.0",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "javascript",
+        "extensions": [
+          ".uijs"
+        ]
+      },
+      {
+        "id": "xml",
+        "extensions": [
+          ".uiml"
+        ]
+      }
+    ],
+    "typescriptServerPlugins": [
+      {
+        "name": "uiux-ts-plugin",
+        "enableForWorkspaceTypeScriptVersions": true
+      }
+    ]
+  },
+  "dependencies": {
+    "uiux-ts-plugin": "file:ts-plugin"
+  },
+  "devDependencies": {
+    "@vscode/test-electron": "2.5.2"
+  },
+  "scripts": {
+    "test": "node test/runTest.js"
+  }
+}

@@ -1,6 +1,6 @@
 # 스크립트·스타일 코드 편집 계획 (외부 편집기 + 인게임 편집기 + VS Code 확장)
 
-> 상태: **V0, A, C1 완료**(2026-11-18), 다음은 C1b. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
+> 상태: **V0, A, C1, C1b 완료**(2026-11-18), 다음은 B. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
 > [script-modules.md](script-modules.md), [error-overlay-plan.md](error-overlay-plan.md), [uicss-reference.md](uicss-reference.md).
 
 지금 에디터는 속성 패널에서 CSS 규칙(문서 안 `<style>`, `<link>` 외부 파일, `@keyframes`)만 값 단위로 고칠 수 있고,
@@ -20,7 +20,7 @@ headless AWT, macOS 메인 스레드 충돌, 네이티브 배포 때문에 하�
 | V0 | 검증: `.uijs` 를 tsserver 가 JS 로 분석하는지(구성 프로젝트 포함·`checkJs`·전역 `.d.ts`) | **완료** (2026-11-18) — 확장의 TS 플러그인이 필요(아래 V0 결과) |
 | A | 외부 편집기로 열기(버튼·단축키·명령), 편집기 설정, 외부 저장 → 핫리로드 확인 | **완료** (2026-11-18) — 사용법은 [editor.md](editor.md#외부-편집기로-열기-스크립트스타일-파일-전체-편집) |
 | C1 | 게임이 `.d.ts` + `jsconfig.json` 생성(DOM·전역·모듈·레지스트리 스냅샷) | **완료** (2026-11-18) — 사용법은 [scripting.md](scripting.md#vs-code-에서-쓰기-자동-완성오류-표시) |
-| C1b | 최소 VS Code 확장: `.uijs` 언어 등록 + TS 서버 플러그인(V0 결과의 세 가지 처리) | 대기 |
+| C1b | 최소 VS Code 확장: `.uijs` 언어 등록 + TS 서버 플러그인(V0 결과의 세 가지 처리) | **완료** (2026-11-18) — [vscode/README.md](../vscode/README.md) |
 | B | 인게임 코드 편집기 오버레이(줄 번호·하이라이트·찾기·저장·오류 줄) | 대기 |
 | C2 | VS Code 확장(정적): 문서별 id 타입, `script:fn` 연결·검사, UIML/UICSS 자동 완성, **팩 폴더 바로 열기(D1)** | 대기 |
 | C3 | 실시간 브리지(개발 모드): 런타임 오류·콘솔·DOM 보기·즉시 반영, **게임 자동 찾기·연결과 게임 밖 폴더 연결(D2)** | 대기 |
@@ -64,6 +64,13 @@ B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필
   - 확인: 저장소의 실제 스크립트 17개(.uijs → .js)를 게임이 만든 타입(실제 레지스트리 유니온 포함)과 기준 타입으로 TS 5.9·6.0 검사 → 오류 0(데모의 일부러 틀린 호출 하나는 `@ts-expect-error`).
     strict 로도 타입 파일 자체의 오류는 0. 일부러 틀린 호출 19개(없는 메서드·인자 수·읽기 전용·잘못된 키 이름 등)는 모두 잡힌다.
   - 알아 둔 런타임 특이점: 엔티티 클릭/호버 이벤트의 `e.type` 은 이벤트 이름이 아니라 엔티티 종류(`minecraft:cow`)다(문서와 다름 — 타입은 string 으로 두고 주석).
+- **C1b / 만든 것**(2026-11-18): 저장소 `vscode/`(코드 없는 기여 전용 확장 + `ts-plugin/`, 빌드 단계 없는 JS). `.uijs` 는 새 언어가 아니라
+  **기존 `javascript` 언어에 확장자를 더해** VS Code 의 TS 기능이 그대로 붙게 했다. `.uiml` 은 XML 로.
+  - V0 시제품에서 바꾼 것: 다른 플러그인이 등록한 `extraFileExtensions` 를 지우지 않고 합친다(사용자 환경에 Svelte 확장이 있다),
+    확장자 없는 `require('./x')` 도 `.uijs`(→ `index.uijs`)로 해석(게임의 `.js → .cjs → .uijs` 순서), `.uijs` 에서만 "ES 모듈로 바꾸기" 제안(80001)을 숨긴다.
+  - 시험: `npm test` 가 설치된 VS Code 1.146 을 빈 사용자/확장 폴더로 띄워 9가지 확인(언어, 일부러 틀린 4줄의 오류, 다른 줄 오류 없음, 80001 없음,
+    `mc.` 자동 완성, `util.add` 정의로 이동 → util.uijs). **대조 실험**: 플러그인 기여를 뺀 채로 돌리면 분석 6가지가 모두 실패한다(플러그인이 하는 일임을 확인).
+  - 남은 것(C2): `script:buy` 로만 불리는 함수의 "선언했지만 읽지 않음" 표시, 문서별 id 타입, 배포(`.vsix`/마켓).
 - **A / 미룬 것**: 오류 오버레이의 파일:줄 누르면 열기는 C3(실시간 브리지)과 같이 한다(오버레이 쪽 클릭 처리 정리가 필요).
 
 ---

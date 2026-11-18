@@ -75,8 +75,8 @@ function buy(event) {                        // onClick="script:buy"
 - `jsconfig.json`: `config/better-uiux/ui/` 와 쓸 수 있는 폴더 팩(`uiuxpacks/<폴더>/`)에 둔다. 첫 줄의 `@uiux-generated` 표시가 있는 파일만 게임이 고친다.
   직접 설정하고 싶으면 그 줄을 지우면 된다(다시 덮어쓰지 않는다). `strict` 는 꺼 두었고, `using`/`DisposableStack` 도 검사된다.
 - `onInit` 같은 훅 함수는 전역으로 선언하지 않았다(스크립트가 직접 `function onInit()` 을 만든다).
-- **`.uijs` 파일**: VS Code 는 모르는 확장자를 프로젝트에 넣지 않아서, 지금은 **`.js` 모듈 파일**(`require('./lib/x.js')`)만 이 설정으로 검사된다.
-  `.uijs` 는 Better UI/UX VS Code 확장(준비 중, [editor-code-plan.md](editor-code-plan.md) C1b)이 있어야 같은 검사를 받는다.
+- **`.uijs` 파일**: VS Code 는 모르는 확장자를 프로젝트에 넣지 않아서, 확장 없이는 **`.js` 모듈 파일**(`require('./lib/x.js')`)만 검사된다.
+  저장소의 Better UI/UX VS Code 확장([vscode/README.md](../vscode/README.md), 아직 마켓 배포 전)을 설치하면 `.uijs` 도 같은 검사·자동 완성·정의로 이동을 받는다.
 
 ## DOM API
 
