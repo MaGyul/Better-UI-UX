@@ -121,7 +121,7 @@ public final class TypesWriter {
      * 게임이 언어를 불러오는 방식({@code ClientLanguage.loadFrom})대로: 모든 이름공간의 {@code lang/<언어>.json} 을 리소스팩 순서대로 겹친다.
      * 뒤의 언어가 앞의 것을 덮는다({@code en_us} 다음 지금 언어). 번역 표를 나열하는 공개 API 가 없어서 리소스에서 직접 읽는다.
      */
-    static Map<String, String> lang(List<String> codes) {
+    public static Map<String, String> lang(List<String> codes) {
         var rm = Minecraft.getInstance().getResourceManager();
         Map<String, String> out = new java.util.HashMap<>();
         for (String code : codes) {

@@ -1,6 +1,6 @@
 # 스크립트·스타일 코드 편집 계획 (외부 편집기 + 인게임 편집기 + VS Code 확장)
 
-> 상태: **V0, A, C1, C1b, B, C2 완료**(2026-11-18), 다음은 C3. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
+> 상태: **V0, A, C1, C1b, B, C2, C3a 완료**(2026-11-18), 다음은 C3b. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
 > [script-modules.md](script-modules.md), [error-overlay-plan.md](error-overlay-plan.md), [uicss-reference.md](uicss-reference.md).
 
 지금 에디터는 속성 패널에서 CSS 규칙(문서 안 `<style>`, `<link>` 외부 파일, `@keyframes`)만 값 단위로 고칠 수 있고,
@@ -105,6 +105,13 @@ B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필
     시험에서 `code.cmd` 를 셸로 부르면 공백 든 경로가 깨져(A 의 cmd.exe 문제와 같은 뿌리) Code.exe + cli.js 를 직접 부른다.
   - `npm audit`: 런타임 의존성은 0건, 개발 도구(vsce 의 minimatch/picomatch)에만 알림 — .vsix 에 들어가지 않는다.
   - 결정: 문서별 id **타입**은 C2b 에서 경고로 대신했다(위 C2b 기록).
+- **C3a / 만든 것**(2026-11-18): core `bridge/BridgeServer`·`BridgeDiscovery`(단위 시험 5개: 토큰, HTTP 거절, 요청/답, 알림은 인증된 연결만, 줄 길이 제한, 찾기 파일·남은 파일 정리),
+  게임 쪽 `mc26/bridge/GameBridge`(`[editor] bridge = auto|on|off`, `/uiux bridge`), 스크립트 console → 브리지, `vscode/bridgeClient.js` + `vscode/test/bridgeProbe.js`.
+  - 상태·진단은 1초마다 보고 바뀐 것만 알린다(새 이벤트 버스를 만들지 않았다). 진단의 파일은 열린 화면의 소스로 절대 경로를 만든다.
+  - **끝에서 끝 시험**(GameTest `editorBridge`): 실제 게임 브리지에 Node 탐침이 붙어 hello → state(월드, 열린 화면) → lang(10,213개, 바닐라 키) → open → reload → 모르는 요청 오류.
+    클라이언트 GameTest 는 시험 스레드와 게임이 함께 걷기 때문에 탐침이 도는 동안 틱을 넘겨야 게임 스레드의 답이 나간다.
+    이 시험이 실제 버그를 잡았다: `open` 의 화면 id 를 `id` 로 받았는데 `id` 는 요청 번호라 덮어써졌다 → 화면 id 는 `screen`.
+  - GameTest 는 `BETTERUIUX_BRIDGE_DIR` 로 찾기 파일을 빌드 폴더에 쓴다(사용자 홈을 건드리지 않게). 게임이 끝나면 파일이 지워지는 것도 확인.
 - **A / 미룬 것**: 오류 오버레이의 파일:줄 누르면 열기는 C3(실시간 브리지)과 같이 한다(오버레이 쪽 클릭 처리 정리가 필요).
 
 ---
@@ -197,6 +204,18 @@ C2 는 커서 다섯 덩어리로 나눠 하나씩 커밋한다(2026-11-18):
 - 형식 버전이 안 맞으면 "게임 쪽 Better UI/UX 를 업데이트하세요/확장을 업데이트하세요" 안내.
 
 ## C3. 실시간 브리지 (개발 모드)
+
+C3 도 나눠 커밋한다(2026-11-18):
+
+| 단계 | 내용 |
+|---|---|
+| C3a | 게임 쪽: core `BridgeServer`(127.0.0.1, 임의 포트·토큰, 첫 줄 hello+토큰, 줄 크기·연결 수 제한) + 찾기 파일(D2) + 상태·진단·콘솔·번역 표·열기/다시 불러오기  **완료** |
+| C3b | VS Code 쪽: `bridgeClient.js`(순수 Node, 확장과 시험 탐침이 같이 쓴다) → 자동 연결, 문제 패널·출력 창, 상태 표시줄, 번역 출처 ①, "게임에서 열기" |
+| C3c | 게임 밖 폴더 연결(D2 link, 게임 화면에서 허락), DOM 트리·요소 강조, eval(기본 꺼짐) |
+
+**전송 방식 변경**(2026-11-18): WebSocket 대신 **TCP 위 JSON 한 줄씩**. JDK 에 WebSocket 서버가 없고 양쪽 모두 로컬 프로그램(게임, VS Code 확장의 Node)이다.
+브라우저의 웹 페이지는 localhost 의 HTTP/WebSocket 에는 닿을 수 있지만 생 TCP 를 말하지 못하고, HTTP 요청 줄은 hello JSON 이 아니라 바로 끊긴다(DNS rebinding·CSRF 걱정이 줄어든다).
+끝에서 끝 확인: GameTest 가 실제 게임의 브리지에 `vscode/` 의 같은 Node 클라이언트(탐침)를 붙인다(node 가 없으면 건너뛴다).
 
 - 게임: 개발 모드(오류 오버레이와 같은 조건)에서만 `127.0.0.1:<포트>` WebSocket 을 연다. 포트와 임의 토큰은 **찾기 파일**(아래 D2 — 사용자 홈의 정해진 폴더)에 쓴다.
   외부 주소는 받지 않고, 토큰이 틀리면 끊는다.

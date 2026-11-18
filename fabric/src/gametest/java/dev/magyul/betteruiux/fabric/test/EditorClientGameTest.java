@@ -50,6 +50,7 @@ public class EditorClientGameTest implements FabricClientGameTest {
             externalEditor(ctx);
             scriptTypes(ctx);
             codeEditor(ctx);
+            editorBridge(ctx);
         }
     }
 
@@ -324,6 +325,67 @@ public class EditorClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
+    }
+
+    /**
+     * 편집기 브리지(C3a): 게임이 브리지를 열고 찾기 파일을 쓰면, VS Code 확장과 같은 Node 클라이언트(vscode/test/bridgeProbe.js)가 붙어
+     * hello/토큰 → 상태·번역 표·화면 열기·다시 읽기 요청을 주고받는다. node 가 없으면 건너뛴다.
+     * 클라이언트 GameTest 는 시험 스레드와 게임이 함께 걷는다: 탐침이 도는 동안 틱을 계속 넘겨야 게임 스레드의 답이 나간다.
+     */
+    private void editorBridge(ClientGameTestContext ctx) {
+        ctx.waitFor(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.server() != null, 200);
+        Path discovery = dev.magyul.betteruiux.mc26.bridge.GameBridge.discoveryFile();
+        check(discovery != null && Files.isRegularFile(discovery), "찾기 파일이 있어야 한다: " + discovery);
+        Path probe = null;
+        for (Path p = Path.of("").toAbsolutePath(); p != null; p = p.getParent()) {
+            if (Files.isRegularFile(p.resolve("vscode/test/bridgeProbe.js"))) {
+                probe = p.resolve("vscode/test/bridgeProbe.js");
+                break;
+            }
+        }
+        if (probe == null || !hasNode()) {
+            System.out.println("[EditorClientGameTest] node 또는 탐침이 없어 브리지 끝에서 끝 확인을 건너뜀");
+            return;
+        }
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.open("gt_ext"));
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals("gt_ext"));
+        String out;
+        try {
+            Process p = new ProcessBuilder("node", probe.toString(), discovery.getParent().toString(), "gt_other").redirectErrorStream(true).start();
+            int waited = 0;
+            while (p.isAlive() && waited < 1200) {                    // 최대 약 1분: 그동안 게임이 요청에 답하도록 틱을 넘긴다
+                ctx.waitTick();
+                waited++;
+            }
+            if (p.isAlive()) p.destroyForcibly();
+            out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+        } catch (IOException e) {
+            throw new AssertionError("탐침을 실행하지 못했다: " + e, e);
+        }
+        System.out.println("[EditorClientGameTest] bridge probe: " + out);
+        String last = out.contains("\n") ? out.substring(out.lastIndexOf('\n') + 1) : out;
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> r = (java.util.Map<String, Object>) dev.magyul.betteruiux.core.script.Json.parse(last);
+        check(Boolean.TRUE.equals(r.get("ok")), "탐침 실패: " + out);
+        check(Double.valueOf(1).equals(r.get("format")), "형식 1");
+        check(String.valueOf(r.get("packs")).contains("legacy:ui"), "팩 목록에 기존 UI 폴더: " + r.get("packs"));
+        check(java.util.List.of("world", "paused").contains(r.get("state")), "월드 안: " + r.get("state"));
+        check("gt_ext".equals(r.get("screen")), "열린 화면 id: " + r.get("screen"));
+        check(((Double) r.get("langSize")) > 1000 && Boolean.TRUE.equals(r.get("hasSingleplayer")), "번역 표(바닐라 키 포함): " + r.get("langSize"));
+        check(Boolean.TRUE.equals(r.get("opened")), "화면 열기 요청");
+        check(String.valueOf(r.get("unknownRequest")).contains("unknown request"), "모르는 요청은 오류로 답한다: " + r.get("unknownRequest"));
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals("gt_other"), 100);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
+    }
+
+    private static boolean hasNode() {
+        try {
+            Process p = new ProcessBuilder("node", "--version").redirectErrorStream(true).start();
+            return p.waitFor(10, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0;
+        } catch (IOException | InterruptedException e) {
+            return false;
+        }
     }
 
     /** 로딩 뒤 게임이 스크립트 타입 정의(내장 모듈 + 실제 레지스트리 id)와 UI 폴더의 jsconfig.json 을 쓴다(C1). */

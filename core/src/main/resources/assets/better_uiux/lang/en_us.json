@@ -804,6 +804,8 @@
   "better_uiux.pack.read_only": "Pack is read-only: %s",
   "better_uiux.pack.unreadable": "Could not read the pack: %s",
   "better_uiux.pack.zip_unopenable": "%s: could not open the zip: %s",
+  "better_uiux.bridge.cmd.on": "Editor bridge: 127.0.0.1:%s, %s connection(s), discovery file %s",
+  "better_uiux.bridge.cmd.off": "Could not start the editor bridge (see the log)",
   "better_uiux.types.cmd.done": "Script type definitions written to %s (%s file(s) changed, %s new jsconfig.json)",
   "better_uiux.types.cmd.failed": "Could not write script type definitions: %s",
   "better_uiux.packs.cmd.count": "%s UI pack(s)",

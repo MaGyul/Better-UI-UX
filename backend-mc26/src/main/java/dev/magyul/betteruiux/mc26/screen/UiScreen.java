@@ -264,6 +264,15 @@ public final class UiScreen extends Screen implements UiHostScreen {
         }
     }
 
+    /** 편집기 브리지가 요청한 다시 불러오기: 에디터가 열려 있으면 바깥 변경 처리(저장하지 않은 변경 보호), 아니면 다시 읽는다. 렌더 스레드에서. */
+    public void reloadNow() {
+        if (editor != null) editor.externalChanged();
+        else reload();
+    }
+
+    /** 다시 읽기에 실패해 이전 화면을 유지 중이면 그 오류(아니면 null). */
+    public UiDiagnostic loadError() { return error; }
+
     private void reload() {
         errorView.reset();                                                  // 다시 읽을 때마다 닫았던 오류도 다시 보인다(Vite 와 같다)
         try {

@@ -103,6 +103,19 @@ public final class UiApi {
         return 1;
     }
 
+    /** {@code /uiux bridge}: 편집기 브리지 상태. 꺼져 있으면 이 명령으로 연다({@code [editor] bridge} 가 off 여도). */
+    public static int bridgeCommand() {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            if (dev.magyul.betteruiux.mc26.bridge.GameBridge.server() == null) dev.magyul.betteruiux.mc26.bridge.GameBridge.start();
+            var s = dev.magyul.betteruiux.mc26.bridge.GameBridge.server();
+            String msg = s == null ? I18n.tr("better_uiux.bridge.cmd.off")
+                    : I18n.tr("better_uiux.bridge.cmd.on", s.port(), s.clients(), String.valueOf(dev.magyul.betteruiux.mc26.bridge.GameBridge.discoveryFile()));
+            mc.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal("[better-uiux] " + msg));
+        });
+        return 1;
+    }
+
     /** {@code /uiux types}: 스크립트 타입 정의와 jsconfig.json 을 지금 다시 만든다({@code [editor] types} 설정과 상관없이). */
     public static int typesCommand() {
         Minecraft mc = Minecraft.getInstance();

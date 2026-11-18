@@ -29,6 +29,8 @@ public final class UiConfig {
             # 스크립트 타입 정의(config/better-uiux/types/*.d.ts)와 jsconfig.json 을 써서 VS Code 가 .uijs 를 검사·자동 완성하게 한다.
             # auto(핫리로드나 에디터가 켜져 있을 때) | on | off. 언제든 /uiux types 로 다시 만들 수 있다.
             types = "auto"
+            # VS Code 확장과 잇는 개발용 브리지(127.0.0.1, 토큰 필요, 찾기 파일 ~/.better-uiux/bridges/<pid>.json). auto(핫리로드나 에디터가 켜져 있을 때) | on | off
+            bridge = "auto"
 
             [errors]
             # UI 오류 화면(Vite 처럼 화면을 덮고 파일:줄, 코드, 스택을 보여 준다): auto | on | off

@@ -79,6 +79,7 @@ public final class BetterUiuxNeoForgeClient {
         dev.magyul.betteruiux.mc26.render.MediaSoundInstance.setFactory(NeoMediaSound::new);   // <video>/<audio> 소리
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.render.MediaPlayers.tick());   // 안 그려지는 문서의 소리 정리
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.script.TypesWriter.tick());   // 스크립트 타입 정의(로딩 뒤 한 번)
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.bridge.GameBridge.tick());   // 편집기 브리지(개발 중일 때)
         // 바닐라(와 모드) HUD 레이어 숨기기(<hud hide>, uiux:hud.hide)
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre e) -> {
             if (dev.magyul.betteruiux.mc26.hud.HudLayers.hidden(e.getName())) e.setCanceled(true);
@@ -92,6 +93,8 @@ public final class BetterUiuxNeoForgeClient {
                                             UiApi.open(StringArgumentType.getString(ctx, "id").trim());
                                             return 1;
                                         })))
+                        .then(Commands.literal("bridge")                       // 편집기 브리지 상태(포트, 연결 수, 찾기 파일)
+                                .executes(ctx -> UiApi.bridgeCommand()))
                         .then(Commands.literal("types")                        // 스크립트 타입 정의(.d.ts)와 jsconfig.json 다시 만들기
                                 .executes(ctx -> UiApi.typesCommand()))
                         .then(Commands.literal("errors")                       // 최근 UI 오류(HUD, 열기 실패)를 오류 화면으로
