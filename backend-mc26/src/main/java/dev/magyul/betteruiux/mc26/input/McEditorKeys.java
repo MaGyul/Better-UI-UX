@@ -34,6 +34,10 @@ public final class McEditorKeys {
         if (k == InputConstants.KEY_D) return EditorKey.D;
         if (k == InputConstants.KEY_G) return EditorKey.G;
         if (k == InputConstants.KEY_E) return EditorKey.E;
+        if (k == InputConstants.KEY_F) return EditorKey.F;
+        if (k == InputConstants.KEY_H) return EditorKey.H;
+        if (k == InputConstants.KEY_PAGEUP) return EditorKey.PAGE_UP;
+        if (k == InputConstants.KEY_PAGEDOWN) return EditorKey.PAGE_DOWN;
         if (k == InputConstants.KEY_F1) return EditorKey.F1;
         return EditorKey.OTHER;
     }

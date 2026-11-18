@@ -80,6 +80,9 @@ public interface EditorHost {
         throw new IOException(I18n.tr("better_uiux.editor.error.external_unsupported"));
     }
 
+    /** 설정 {@code [editor] externalEditor = "ingame"}: 바깥 편집기 대신 게임 안의 코드 편집기로 연다(Ctrl+E, », File 메뉴). */
+    default boolean preferInGameCode() { return false; }
+
     /** 열린 화면이 하나도 없는 빈 에디터인가(파일 고르기 안내만 보이고, 저장·패널은 없다). */
     default boolean isBlank() { return false; }
 

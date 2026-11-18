@@ -187,6 +187,11 @@ public final class EditorBackend {
                 return copied;
             }
 
+            @Override public boolean preferInGameCode() {
+                String v = dev.magyul.betteruiux.core.doc.UiConfig.load(baseDir.resolve("config.toml")).get("editor.externalEditor");
+                return v != null && v.trim().equalsIgnoreCase("ingame");
+            }
+
             @Override public String createScreen(int kind) throws IOException {
                 String body = kind == 1 ? """
                         <screen use="blur,dim">
