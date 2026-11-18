@@ -78,4 +78,54 @@ test('position', () => {
 
 test('HOOKS 에 onInit', () => assert.ok(HOOKS.includes('onInit')));
 
+const css = require('../uicss');
+
+test('uicss.declarations: 블록·중첩·@media·주석·문자열', () => {
+  const text = `/* a { b: c } */
+.card { padding: 8; background: #181A24E0 }
+.btn {
+  color: red;
+  &:hover { color: #FFF; }
+  content: "a;b";
+}
+@media (min-gui-scale: 2) { .x { gap: 4 } }
+--root-ish: 1;`;
+  const d = css.declarations(text);
+  assert.deepStrictEqual(d.map((x) => `${x.prop}=${x.value}`), ['padding=8', 'background=#181A24E0', 'color=red', 'color=#FFF', 'content="a;b"', 'gap=4']);
+  assert.strictEqual(text.slice(d[1].propStart, d[1].propEnd), 'background');
+  assert.strictEqual(text.slice(d[1].valueStart, d[1].valueEnd), '#181A24E0');
+});
+
+test('uicss.completionContext', () => {
+  const t = '.a {\n  pad';
+  assert.deepStrictEqual(css.completionContext(t, t.length), { kind: 'property', prefix: 'pad' });
+  const v = '.a { color: re';
+  assert.deepStrictEqual(css.completionContext(v, v.length), { kind: 'value', prop: 'color', prefix: 're' });
+  assert.strictEqual(css.completionContext('.a', 2), null, '블록 밖');
+  const nested = '.a { &:hov';
+  assert.strictEqual(css.completionContext(nested, nested.length), null, '중첩 선택자');
+  const cm = '.a { /* pad';
+  assert.strictEqual(css.completionContext(cm, cm.length), null, '주석 안');
+});
+
+test('uicss.colors: 선언 값만, 알파가 뒤', () => {
+  const t = '#bad { color: #FF000080; border: 1 solid #0f0 }';
+  const cs = css.cssColors(t);
+  assert.deepStrictEqual(cs.map((c) => t.slice(c.start, c.end)), ['#FF000080', '#0f0'], '선택자 #bad 는 색이 아니다');
+  assert.ok(Math.abs(cs[0].a - 128 / 255) < 1e-9 && cs[0].r === 1 && cs[0].g === 0);
+  assert.strictEqual(css.formatHex({ r: 1, g: 0, b: 0, a: 1 }), '#FF0000');
+  assert.strictEqual(css.formatHex({ r: 0, g: 1, b: 0, a: 0.5 }), '#00FF0080');
+  assert.strictEqual(css.parseHex('#12'), null);
+  const x = '<panel background="#181A24E0" style="color: #fff; x: y"/><!-- <a b="#123"/> -->';
+  assert.deepStrictEqual(css.uimlColors(x).map((c) => x.slice(c.start, c.end)), ['#181A24E0', '#fff']);
+});
+
+test('uicss.var: 정의와 쓰는 곳', () => {
+  const t = '.r { --accent: #F00; color: var(--accent); }';
+  assert.deepStrictEqual(css.customPropertyDefs(t).map((d) => d.name), ['--accent']);
+  const at = css.varAt(t, t.indexOf('var(--') + 6);
+  assert.strictEqual(at && at.name, '--accent');
+  assert.strictEqual(css.varAt(t, 2), null);
+});
+
 console.log(`단위 시험 ${n}개 통과`);

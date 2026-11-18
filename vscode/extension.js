@@ -51,6 +51,7 @@ async function activate(context) {
   }
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(later));
   const links = require('./links').register(context);        // UIML ↔ 스크립트(C2b)
+  require('./styles').register(context, packFor);             // .uicss(C2c)
   await refresh(context);
   return { packs: () => packs, refresh: () => refresh(context), checkLinks: () => links.checkAll() };
 }
@@ -203,6 +204,11 @@ async function showPacks() {
     p,
   })));
   if (pick) vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(pick.p.root));
+}
+
+/** 파일이 든 팩(안쪽 팩이 먼저, 없으면 undefined). @param {string} file */
+function packFor(file) {
+  return packs.find((p) => inside(file, p.root));
 }
 
 /** @param {string} p */
