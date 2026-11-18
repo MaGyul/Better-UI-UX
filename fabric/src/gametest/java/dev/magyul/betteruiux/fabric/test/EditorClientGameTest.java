@@ -49,6 +49,7 @@ public class EditorClientGameTest implements FabricClientGameTest {
             autosaveRecovery(ctx);
             externalEditor(ctx);
             scriptTypes(ctx);
+            codeEditor(ctx);
         }
     }
 
@@ -281,6 +282,48 @@ public class EditorClientGameTest implements FabricClientGameTest {
         } finally {
             dev.magyul.betteruiux.core.edit.ExternalEditor.setLauncherForTests(null);
         }
+    }
+
+    /**
+     * 인게임 코드 편집기(B): File 메뉴로 스타일시트를 열어 실제 키 입력(한글 포함)으로 고치고 Ctrl+S 로 저장하면 파일과 화면이 바뀐다.
+     * 문서(XML)와 스크립트(JS)도 열어 구문 강조를 스크린샷으로 남긴다.
+     */
+    private void codeEditor(ClientGameTestContext ctx) {
+        openEditor(ctx, "gt_code");
+        int[] file = find(ctx, "File");
+        click(ctx, file[0] + 2, file[1] + 2);
+        ctx.waitTicks(2);
+        int[] item = find(ctx, "게임 안에서 편집: gt_ext.uicss");
+        check(item != null, "File 메뉴에 '게임 안에서 편집: gt_ext.uicss' 가 있어야 한다");
+        click(ctx, item[0] + 2, item[1] + 2);
+        ctx.waitTicks(2);
+        check(editor(ctx, EditorController::isCodeOpen), "코드 편집기가 열려야 한다");
+
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_END);
+        ctx.getInput().pressKey(KEY_ENTER);
+        ctx.getInput().typeChars("/* 한글 주석 */");
+        ctx.waitTicks(2);
+        ctx.takeScreenshot("13-code-editor-css");
+        check(editor(ctx, ed -> ed.codeText().contains("/* 한글 주석 */")), "입력이 들어가야 한다: " + ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).editor().codeText()));
+        ctrl(ctx, KEY_S);
+        check(read("ui/gt_ext.uicss").contains("/* 한글 주석 */"), "Ctrl+S 로 파일에 저장: " + read("ui/gt_ext.uicss"));
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitTicks(2);
+        check(editor(ctx, ed -> !ed.isCodeOpen()), "저장했으니 Esc 한 번에 닫힌다");
+
+        ctx.runOnClient(mc -> ((UiScreen) mc.gui.screen()).editor().openCode(null, 3));
+        ctx.waitTicks(2);
+        ctx.takeScreenshot("14-code-editor-xml");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.runOnClient(mc -> ((UiScreen) mc.gui.screen()).editor().openCode("gt_code.uijs", 3));
+        ctx.waitTicks(2);
+        ctx.takeScreenshot("15-code-editor-js");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitTicks(2);
+        check(editor(ctx, ed -> !ed.isCodeOpen()), "닫혀야 한다");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
     }
 
     /** 로딩 뒤 게임이 스크립트 타입 정의(내장 모듈 + 실제 레지스트리 id)와 UI 폴더의 jsconfig.json 을 쓴다(C1). */

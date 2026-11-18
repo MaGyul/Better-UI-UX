@@ -1,6 +1,6 @@
 # 스크립트·스타일 코드 편집 계획 (외부 편집기 + 인게임 편집기 + VS Code 확장)
 
-> 상태: **V0, A, C1, C1b 완료**(2026-11-18), 다음은 B. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
+> 상태: **V0, A, C1, C1b, B 완료**(2026-11-18), 다음은 C2. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
 > [script-modules.md](script-modules.md), [error-overlay-plan.md](error-overlay-plan.md), [uicss-reference.md](uicss-reference.md).
 
 지금 에디터는 속성 패널에서 CSS 규칙(문서 안 `<style>`, `<link>` 외부 파일, `@keyframes`)만 값 단위로 고칠 수 있고,
@@ -21,7 +21,7 @@ headless AWT, macOS 메인 스레드 충돌, 네이티브 배포 때문에 하�
 | A | 외부 편집기로 열기(버튼·단축키·명령), 편집기 설정, 외부 저장 → 핫리로드 확인 | **완료** (2026-11-18) — 사용법은 [editor.md](editor.md#외부-편집기로-열기-스크립트스타일-파일-전체-편집) |
 | C1 | 게임이 `.d.ts` + `jsconfig.json` 생성(DOM·전역·모듈·레지스트리 스냅샷) | **완료** (2026-11-18) — 사용법은 [scripting.md](scripting.md#vs-code-에서-쓰기-자동-완성오류-표시) |
 | C1b | 최소 VS Code 확장: `.uijs` 언어 등록 + TS 서버 플러그인(V0 결과의 세 가지 처리) | **완료** (2026-11-18) — [vscode/README.md](../vscode/README.md) |
-| B | 인게임 코드 편집기 오버레이(줄 번호·하이라이트·찾기·저장·오류 줄) | 대기 |
+| B | 인게임 코드 편집기 오버레이(줄 번호·하이라이트·찾기·저장·오류 줄) | **완료** (2026-11-18) — 사용법은 [editor.md](editor.md#게임-안의-코드-편집기) |
 | C2 | VS Code 확장(정적): 문서별 id 타입, `script:fn` 연결·검사, UIML/UICSS 자동 완성, **팩 폴더 바로 열기(D1)** | 대기 |
 | C3 | 실시간 브리지(개발 모드): 런타임 오류·콘솔·DOM 보기·즉시 반영, **게임 자동 찾기·연결과 게임 밖 폴더 연결(D2)** | 대기 |
 
@@ -71,6 +71,14 @@ B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필
   - 시험: `npm test` 가 설치된 VS Code 1.146 을 빈 사용자/확장 폴더로 띄워 9가지 확인(언어, 일부러 틀린 4줄의 오류, 다른 줄 오류 없음, 80001 없음,
     `mc.` 자동 완성, `util.add` 정의로 이동 → util.uijs). **대조 실험**: 플러그인 기여를 뺀 채로 돌리면 분석 6가지가 모두 실패한다(플러그인이 하는 일임을 확인).
   - 남은 것(C2): `script:buy` 로만 불리는 함수의 "선언했지만 읽지 않음" 표시, 문서별 id 타입, 배포(`.vsix`/마켓).
+- **B / 만든 것**(2026-11-18): `CodeText`(글·커서·되돌리기 묶음·들여쓰기·찾기/바꾸기, CRLF 보존), `CodeHighlighter`/`CodeLang`(줄 단위 손 스캐너, 줄 사이 상태,
+  저장소의 실제 UI 파일 전부로 시험), `CodeEditorOverlay`(화면 전체, 보이는 줄만 그림). `XmlViewOverlay` 를 키우지 않고 새로 만들었다(읽기 전용 보기는 그대로 둔다).
+  - 계획에서 바꾼 것: 글자 편집은 `TextEditModel` 대신 새 `CodeText`(여러 줄 커서 이동·되돌리기 묶음·들여쓰기가 필요). 찾기 칸은 `FieldText` 재사용.
+    문서를 저장하면 비주얼 에디터 세션에 한 번의 편집으로 넣고 기존 `save()`(밖의 변경 확인 포함)를 그대로 탄다. 깨진 XML 은 저장하지 않는다(비주얼 에디터가 그 글을 다룰 수 없다).
+  - 열기: File 메뉴 "게임 안에서 편집", `[editor] externalEditor = "ingame"` 이면 Ctrl+E·»·바깥 편집기 메뉴도. 새 키 `F H PAGE_UP PAGE_DOWN`.
+  - IME: 열려 있는 동안 `isEditingField()`/`caretScreen()` 이 코드 편집기 커서를 알린다. 조합 창 자리는 커서가 움직일 때만 다시 알린다(매 프레임 부르지 않게).
+  - 시험: 단위 41개(CodeText 15, 하이라이터 17, 컨트롤러 흐름 9) + GameTest(File 메뉴로 열기 → 실제 키 입력(한글 포함) → Ctrl+S → 파일 확인, XML/JS 강조 스크린샷).
+  - 미룬 것: `.uijs`/`.uicss` 저장 전 문법 검사(JS 는 GraalJS 가 core 에 없다), 자동 완성(C2 의 타입 정보를 쓸 수 있으면), 코드 편집 글의 자동 저장, 실제 한글 IME 조합 위치는 눈으로 확인 필요.
 - **A / 미룬 것**: 오류 오버레이의 파일:줄 누르면 열기는 C3(실시간 브리지)과 같이 한다(오버레이 쪽 클릭 처리 정리가 필요).
 
 ---

@@ -23,7 +23,7 @@ public final class UiConfig {
             [editor]
             # 인게임 에디터(개발 중). 모드팩 배포 시 false 권장.
             enabled = false
-            # 에디터의 "외부 편집기로 열기"(Ctrl+E): auto(VS Code → VSCodium → OS 기본) | system(OS 기본) | 명령 템플릿.
+            # 에디터의 "외부 편집기로 열기"(Ctrl+E): auto(VS Code → VSCodium → OS 기본) | system(OS 기본) | ingame(게임 안의 코드 편집기) | 명령 템플릿.
             # 템플릿 예: "code -g {file}:{line}"  ({file} {line} {dir} 을 바꿔 넣는다. 공백이 든 경로는 큰따옴표로 묶는다)
             externalEditor = "auto"
             # 스크립트 타입 정의(config/better-uiux/types/*.d.ts)와 jsconfig.json 을 써서 VS Code 가 .uijs 를 검사·자동 완성하게 한다.

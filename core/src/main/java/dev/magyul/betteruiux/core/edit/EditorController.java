@@ -239,6 +239,7 @@ public final class EditorController {
         this.animatePan = host.panAnimation();
         this.tm = tm;
         this.help = new HelpOverlay(tm);
+        this.code = new CodeEditorOverlay(tm, host, () -> clock.getAsLong());
         this.session = new EditSession(text);
         this.viewW = viewW;
         this.viewH = viewH;
@@ -364,10 +365,11 @@ public final class EditorController {
 
     public String status() { return status; }
 
-    public boolean isEditingField() { return editKey != null; }
+    public boolean isEditingField() { return editKey != null || code.isOpen(); }
 
     /** 편집 중인 칸의 글자 커서 화면 위치 {x, 칸 위쪽 y, 칸 높이}. 편집 중이 아니면 null. IME 조합창을 띄울 위치. */
     public int[] caretScreen() {
+        if (code.isOpen()) return code.caretScreen();
         if (editKey == null || editRect == null) return null;
         int start = Math.min(editViewStart, fieldText.buf.length()), cur = Math.min(fieldText.cursor, fieldText.buf.length());
         return new int[] {editTextX + tm.width(fieldText.buf.substring(Math.min(start, cur), cur)), editRect.y(), editRect.h()};
@@ -523,6 +525,10 @@ public final class EditorController {
 
     /** 에디터를 닫는다. 저장하지 않은 변경이 있으면 먼저 물어본다. */
     public void requestExit() {
+        if (code.isOpen()) {                                     // F8/Exit: 먼저 코드 편집기를 닫는다(저장하지 않았으면 한 번 묻는다)
+            code.keyPressed(EditorKey.ESCAPE, false, false);
+            return;
+        }
         if (!session.isDirty()) {
             host.clearAutosave();
             host.requestExit();
@@ -835,6 +841,7 @@ public final class EditorController {
     // ================= 입력: 마우스 =================
 
     public boolean mouseMoved(int x, int y) {
+        if (code.isOpen()) return code.mouseMoved(x, y);
         mouseX = x;
         mouseY = y;
         return true;
@@ -908,6 +915,7 @@ public final class EditorController {
     }
 
     public boolean mousePressed(int x, int y, int button) {
+        if (code.isOpen()) return code.mousePressed(x, y, button);
         mouseX = x;
         mouseY = y;
         if (button == 1) {                                  // 가운데 버튼: 화면 이동
@@ -1008,6 +1016,7 @@ public final class EditorController {
     }
 
     public boolean mouseDragged(int x, int y) {
+        if (code.isOpen()) return code.mouseDragged(x, y);
         mouseX = x;
         mouseY = y;
         if (panning) {
@@ -1046,6 +1055,7 @@ public final class EditorController {
     }
 
     public boolean mouseReleased(int x, int y, int button) {
+        if (code.isOpen()) return code.mouseReleased(x, y, button);
         mouseX = x;
         mouseY = y;
         mouseDown = false;
@@ -1105,6 +1115,7 @@ public final class EditorController {
 
     /** 휠: 왼쪽 구조 트리 위에서는 목록 스크롤, 캔버스에서는 화면 이동. */
     public boolean mouseScrolled(int x, int y, double amount) {
+        if (code.isOpen()) return code.mouseScrolled(x, y, amount);
         if (itemPicker.isOpen()) {
             itemPicker.scroll(amount);
             return true;
@@ -1489,6 +1500,7 @@ public final class EditorController {
     // ================= 입력: 키보드 =================
 
     public boolean charTyped(char c) {
+        if (code.isOpen()) return code.charTyped(c);
         if (itemPicker.isOpen()) {
             itemPicker.type(c);
             return true;
@@ -1508,6 +1520,7 @@ public final class EditorController {
     }
 
     public boolean keyPressed(EditorKey key, boolean ctrl, boolean shift) {
+        if (code.isOpen()) return code.keyPressed(key, ctrl, shift);
         if (exitDialog) {
             if (dialogRecover) {
                 if (key == EditorKey.ESCAPE) {
@@ -1828,6 +1841,10 @@ public final class EditorController {
      */
     public void externalChanged() {
         if (blank) return;
+        if (code.isOpen() && code.ref() != null) {                // 코드 편집기로 연 연결 파일
+            String now = host.readFile(code.ref());
+            if (code.externalChanged(now)) codeBase = now;
+        }
         String disk = host.diskText();
         boolean docChanged = disk != null && !java.util.Objects.equals(disk, diskBase);
         if (docChanged && (session.isDirty() || session.inTransient() || editKey != null)) {
@@ -1880,6 +1897,10 @@ public final class EditorController {
     /** 파일을 바깥 편집기로 연다({@code ref} 가 null 이면 문서). 결과는 알림 줄에 보인다. */
     public void openExternal(String ref, int line) {
         if (blank) return;
+        if (host.preferInGameCode()) {                            // [editor] externalEditor = "ingame"
+            openCode(ref, line);
+            return;
+        }
         String name = ref == null ? host.title() : ref;
         try {
             boolean copied = host.openExternal(ref, line);
@@ -1888,6 +1909,87 @@ public final class EditorController {
         } catch (IOException e) {
             setStatus(I18n.tr("better_uiux.editor.status.external_failed", name, e.getMessage()), true);
         }
+    }
+
+    // ---- 인게임 코드 편집기 ----
+
+    private CodeEditorOverlay code;
+    /** 코드 편집기로 연 연결 파일의 디스크 내용(밖에서 바뀌었는지 저장할 때 본다). */
+    private String codeBase;
+    private boolean codeOverwriteArmed;
+
+    /** 코드 편집기가 열려 있는가. */
+    public boolean isCodeOpen() { return code.isOpen(); }
+
+    /** 코드 편집기의 글(열려 있지 않으면 빈 글). */
+    public String codeText() { return code.text(); }
+
+    /** 코드 편집기의 알림 줄. */
+    public String codeMessage() { return code.message(); }
+
+    /**
+     * 파일을 게임 안의 코드 편집기로 연다. {@code ref} 가 null 이면 문서(지금 편집 중인 글, 저장하지 않은 변경 포함)이고,
+     * 저장하면 비주얼 에디터의 글이 된다(되돌리기 한 단계) — XML 이 깨졌으면 저장하지 않고 오류 줄을 보인다.
+     * 연결 파일은 저장하면 그 파일에 바로 쓰고 화면을 다시 그린다.
+     */
+    public void openCode(String ref, int line) {
+        if (blank) return;
+        commitFieldQuietly();
+        String content = ref == null ? session.text() : host.readFile(ref);
+        if (content == null) {
+            setStatus(I18n.tr("better_uiux.editor.code.unreadable", ref), true);
+            return;
+        }
+        codeBase = ref == null ? null : content;
+        codeOverwriteArmed = false;
+        menu.close();
+        code.open(ref == null ? host.title() : ref, ref, content, ref == null ? CodeLang.XML : CodeLang.of(ref), line,
+                ref == null ? this::saveDocFromCode : t -> saveLinkedFromCode(ref, t));
+    }
+
+    private CodeEditorOverlay.SaveResult saveDocFromCode(String t) {
+        try {
+            host.load(t);
+        } catch (UiParseException e) {
+            return CodeEditorOverlay.SaveResult.fail(I18n.tr("better_uiux.editor.code.xml_error", e.line(), e.getMessage()), e.line());
+        }
+        if (!t.equals(session.text())) {
+            int before = XmlSource.parse(session.text()).all().size();
+            if (session.edit(s -> t)) {
+                if (XmlSource.parse(t).all().size() != before) {
+                    multi.clear();
+                    selected = -1;
+                }
+                if (!reload()) {
+                    session.undo();
+                    reload();
+                    return CodeEditorOverlay.SaveResult.fail(status, 0);
+                }
+                hist.push(false);
+                redoHist.clear();
+                extRedo.clear();
+            }
+        }
+        boolean ok = save();
+        return ok ? CodeEditorOverlay.SaveResult.ok(status) : CodeEditorOverlay.SaveResult.fail(status, 0);
+    }
+
+    private CodeEditorOverlay.SaveResult saveLinkedFromCode(String ref, String t) {
+        String disk = host.readFile(ref);
+        if (!codeOverwriteArmed && disk != null && codeBase != null && !disk.equals(codeBase)) {
+            codeOverwriteArmed = true;
+            return CodeEditorOverlay.SaveResult.fail(I18n.tr("better_uiux.editor.status.changed_on_disk"), 0);
+        }
+        try {
+            host.writeFile(ref, t);
+        } catch (IOException e) {
+            return CodeEditorOverlay.SaveResult.fail(I18n.tr("better_uiux.editor.status.sheet_save_failed", e.getMessage()), 0);
+        }
+        codeBase = t;
+        codeOverwriteArmed = false;
+        linkedSig = linkedSignature();
+        reload();
+        return CodeEditorOverlay.SaveResult.ok(I18n.tr("better_uiux.editor.code.saved", ref));
     }
 
     /** {@code script:이름} 함수가 정의된 곳을 바깥 편집기로 연다. 못 찾으면 첫 스크립트 파일(없으면 문서)을 연다. */
@@ -2405,6 +2507,11 @@ public final class EditorController {
     }
 
     public void paint(UiGfx g) {
+        if (code.isOpen()) {                                     // 코드 편집기는 화면 전체를 덮는다
+            regions.clear();
+            code.paint(g, viewW, viewH);
+            return;
+        }
         regions.clear();
         revealSelectedTab();
         revealSelectedInScroll();
@@ -3142,6 +3249,8 @@ public final class EditorController {
         }
         for (int k = 0; k < NEW_KIND_KEYS.length; k++) items.add(new MenuOverlay.Item(NEW_ID + k, I18n.tr(NEW_KIND_KEYS[k])));
         if (!blank) {
+            items.add(new MenuOverlay.Item(CODE_ID, I18n.tr("better_uiux.editor.file.code", host.title())));
+            for (String f : codeFiles()) items.add(new MenuOverlay.Item(CODE_ID + f, I18n.tr("better_uiux.editor.file.code", f)));
             items.add(new MenuOverlay.Item(EXT_ID, I18n.tr("better_uiux.editor.file.external", host.title())));
             List<String> files = codeFiles();
             for (int i = 0; i < files.size() && i < 16; i++) {
@@ -3153,9 +3262,16 @@ public final class EditorController {
 
     /** File 메뉴 "외부 편집기로 열기" 항목의 id: "ext:" + 참조(문서 자신은 "ext:"). */
     private static final String EXT_ID = "ext:";
+    /** File 메뉴 "게임 안에서 편집" 항목의 id: "code:" + 참조(문서 자신은 "code:"). */
+    private static final String CODE_ID = "code:";
 
     /** File 메뉴(또는 빈 에디터의 목록)에서 고른 항목(id): 열기 / 새 화면 / 외부 편집기. 새 화면은 저장하기 전에는 파일로 만들어지지 않는다. */
     private void pickFileItem(String id) {
+        if (id.startsWith(CODE_ID)) {
+            String ref = id.substring(CODE_ID.length());
+            openCode(ref.isEmpty() ? null : ref, 1);
+            return;
+        }
         if (id.startsWith(EXT_ID)) {                               // 바깥 편집기로 열기는 저장하지 않은 변경과 상관없다
             String ref = id.substring(EXT_ID.length());
             openExternal(ref.isEmpty() ? null : ref, 1);
