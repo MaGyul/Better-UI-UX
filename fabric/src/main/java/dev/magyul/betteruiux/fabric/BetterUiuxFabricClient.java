@@ -68,6 +68,7 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
         dev.magyul.betteruiux.mc26.render.MediaSoundInstance.setFactory(FabricMediaSound::new);   // <video>/<audio> 소리
         ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.render.MediaPlayers.tick());   // 안 그려지는 문서의 소리 정리
         ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.script.TypesWriter.tick());   // 스크립트 타입 정의(로딩 뒤 한 번)
+        ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.bridge.GameBridge.tick());   // 편집기 브리지(개발 중일 때)
         FabricHudLayers.install();                                     // 바닐라 HUD 레이어 숨기기(<hud hide>, uiux:hud.hide)
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 dispatcher.register(ClientCommands.literal("uiux")
@@ -78,6 +79,8 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
                                             UiApi.open(StringArgumentType.getString(ctx, "id").trim());
                                             return 1;
                                         })))
+                        .then(ClientCommands.literal("bridge")                       // 편집기 브리지 상태(포트, 연결 수, 찾기 파일)
+                                .executes(ctx -> UiApi.bridgeCommand()))
                         .then(ClientCommands.literal("types")                        // 스크립트 타입 정의(.d.ts)와 jsconfig.json 다시 만들기
                                 .executes(ctx -> UiApi.typesCommand()))
                         .then(ClientCommands.literal("errors")                       // 최근 UI 오류(HUD, 열기 실패)를 오류 화면으로

@@ -105,6 +105,8 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
     (this as JavaExec).args("--width", "1920", "--height", "1080")
     // GameTest 는 화면의 문구(한국어)를 단정한다: 게임 언어와 상관없이 모드의 문구를 한국어로 고정한다(-Plang=en_us 로 바꿀 수 있다).
     (this as JavaExec).jvmArgs("-Dbetteruiux.lang=" + (project.findProperty("lang") ?: "ko_kr"))
+    // 편집기 브리지의 찾기 파일을 사용자 홈(~/.better-uiux/bridges)이 아니라 빌드 폴더에 쓴다(GameTest 가 탐침으로 붙는다)
+    (this as JavaExec).environment("BETTERUIUX_BRIDGE_DIR", layout.buildDirectory.dir("run/clientGameTest/bridges").get().asFile.absolutePath)
     // -PgfxBackend=vulkan|opengl : 그래픽 백엔드를 실행 인자로 고정해서 같은 GameTest(픽셀 검사 포함)를 돌린다(없으면 게임 기본값).
     providers.gradleProperty("gfxBackend").orNull?.let { (this as JavaExec).args("--graphicsBackend", it) }   // 전체화면 모니터 크기: GUI 배율 3·4 까지 확인한다
     doFirst {

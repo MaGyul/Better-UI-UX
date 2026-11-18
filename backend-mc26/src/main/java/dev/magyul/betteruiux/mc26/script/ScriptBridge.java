@@ -207,7 +207,11 @@ public final class ScriptBridge {
                     return;
                 }
                 ScriptHost host = new ScriptHost(doc, rt, policy, ScriptBridge::runCommand);
-                host.setLogSink(line -> LOG.info("[better-uiux][script] {}", line));
+                String consoleId = loc.id();
+                host.setLogSink(line -> {
+                    LOG.info("[better-uiux][script] {}", line);
+                    dev.magyul.betteruiux.mc26.bridge.GameBridge.console(consoleId, line);   // 편집기 브리지의 출력 창
+                });
                 host.setThreading(handle.scriptThread, mc);          // 스크립트는 전용 스레드, 명령/경고는 렌더 스레드(mc.execute)
                 // 내장 모듈(require('uiux:...')): 서버가 연 화면은 READ 모듈만, 사용자는 [scripting] modules 로 고른다
                 String origin = loc.id();

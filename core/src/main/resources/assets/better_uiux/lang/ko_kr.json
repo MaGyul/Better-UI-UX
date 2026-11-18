@@ -804,6 +804,8 @@
   "better_uiux.pack.read_only": "읽기 전용 팩입니다: %s",
   "better_uiux.pack.unreadable": "팩을 읽을 수 없습니다: %s",
   "better_uiux.pack.zip_unopenable": "%s: zip 을 열 수 없습니다: %s",
+  "better_uiux.bridge.cmd.on": "편집기 브리지: 127.0.0.1:%s, 연결 %s개, 찾기 파일 %s",
+  "better_uiux.bridge.cmd.off": "편집기 브리지를 열지 못했습니다(로그를 보세요)",
   "better_uiux.types.cmd.done": "스크립트 타입 정의를 만들었습니다: %s (바뀐 파일 %s개, 새 jsconfig.json %s개)",
   "better_uiux.types.cmd.failed": "스크립트 타입 정의를 만들지 못했습니다: %s",
   "better_uiux.packs.cmd.count": "UI 팩 %s개",
