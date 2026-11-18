@@ -2,31 +2,258 @@
 
 # 내장 태그
 
+Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이다. 그려지는 태그는 모두
+[공통 속성](UIML-Reference-ko#공통-속성)(`id class style tooltip enabled visible onClick context-menu name type`)과 모든 CSS 속성을 속성으로 받는다.
+이벤트·바인딩·재사용·지시자 같은 언어 자체는 [UIML 레퍼런스](UIML-Reference-ko)에 있다.
+
+`/uiux open widgets` 를 치면 이 태그들 대부분이 든 데모 화면이 열린다.
+
 ## 입력
 
-<!-- TODO -->
+입력 위젯의 값은 속성(`value`, `checked`)에 들어 있으므로 선택자·스크립트·Java 가 다른 속성처럼 본다.
+사용자가 값을 바꾸면 `onChange` 가 실행된다. 모두 `enabled="false"` 를 받는다.
+
+| 태그 | 속성 | 동작 |
+|---|---|---|
+| `checkbox` | `text` `checked` `onChange` | 클릭, Enter, Space 로 `checked` 를 바꾼다 |
+| `toggle` | `text` `checked` `onChange` | 켜고 끄는 스위치. 값은 체크박스와 같다. 클릭, Enter, Space, ←(끄기) →(켜기) |
+| `radio` | `text` `checked` `group` `onChange` | 같은 `group` 안에서 하나만 켜진다 |
+| `slider` | `min`(0) `max`(100) `step`(1) `value` `text` `show-value` `onChange` | 끌어서 조절. 포커스가 있으면 ←/→(Shift ×10), Home/End, 휠. `text: 값` 을 보여 주고, `show-value="false"` 면 `text` 만 보인다(글에 값을 직접 넣을 때) |
+| `number` | `value` `min` `max` `step`(1) `onChange` `onSubmit` | 수 입력. +/− 단추, 휠, ↑/↓(Shift ×10), Home/End(최소·최대). 친 숫자는 Enter 나 포커스를 잃을 때 범위와 간격에 맞춰 확정하고 Esc 는 취소한다. 간격에 맞지 않는 값에서 한 칸 움직이면 그 방향의 다음 맞는 값으로 간다 |
+| `textfield` | `value` `placeholder` `maxlength`(256) `readonly` `required` `onChange` `onSubmit` | 한 줄 입력. 선택·복사·붙여넣기·IME 는 채팅창과 같다. Enter 는 `onSubmit` |
+| `textarea` | `value` `placeholder` `rows`(4) `maxlength`(2048) `required` `onChange` `onSubmit` | 여러 줄 입력. 긴 줄은 낱말 단위로 접고 상자는 세로로 스크롤한다(휠). Enter 는 줄바꿈, **Ctrl+Enter 는 `onSubmit`**. ↑/↓ 는 보이는 줄 단위, Home/End 는 줄의 처음·끝(Ctrl 을 누르면 글 전체) |
+| `select` | `options` `values` `value` `placeholder` `onChange` | 드롭다운. `options` 는 쉼표로 나눈 목록이다. `values` 를 주면 `options` 는 보여 줄 문구이고 `value` 에는 `values` 의 같은 자리 값이 들어간다. 그래서 문구를 `{t:키}` 로 번역해도 값은 그대로다. ↑/↓ 로 바로 바꾼다 |
+| `color-input` | `value` `alpha` `onChange` | 색 칸과 글. `#RRGGBB`(투명도가 있으면 `#RRGGBBAA`). 클릭, Enter, Space 로 고르개를 연다: 채도·명도 판, 색상 막대, `alpha="true"` 면 투명도 막대. 바깥 클릭, Esc, Enter 로 닫는다 |
+| `keybind` | `value` `placeholder` `onChange` | 키 하나를 받는다. 클릭, Enter, Space 로 기다리기 시작하면 다음 키(수정키 포함)가 값이 된다(`ctrl+k`, `shift+f1` — `<shortcut key>` 와 같은 형식). 기다리는 중 Esc 는 취소, Backspace/Delete 는 지우기 |
+
+괄호 안 수는 기본값이다.
+
+**키보드**: Tab / Shift+Tab 으로 포커스를 옮긴다(단추도 된다. Enter 나 Space 로 누른다). Esc 는 포커스를 푼다.
+
+**색**은 스타일 속성으로 바꾼다: `fill-color`(slider), `bar-color`(progress), `check-color`(checkbox, radio, toggle — toggle 은 `accent-color` 도 된다),
+`border-color`, `background-color`, `color`. [UICSS 레퍼런스](UICSS-Reference-ko) 참고.
 
 ## 레이아웃과 표시
 
-<!-- TODO -->
+### 컨테이너
+
+| 태그 | 속성 | 동작 |
+|---|---|---|
+| `panel`, `stack` | | 자식을 `anchor` 와 `x`/`y` 로 따로따로 놓는다. 겹쳐도 된다 |
+| `row` | | 자식을 왼쪽에서 오른쪽으로 놓는다(flex). `gap`, `justify`, `align` 등 flex 속성이 걸린다 |
+| `column` | | 자식을 위에서 아래로 놓는다(flex) |
+| `grid` | `columns`(2) | 칸 배열. 열 너비와 행 높이는 그 칸의 가장 큰 자식에 맞춘다. `grid-template-columns` 등도 된다 |
+| `scroll` | `direction`(`vertical`, `horizontal`) | 스크롤 컨테이너. 휠과 막대 끌기. 내용이 넘쳐도 커지지 않는다. 세로는 `column` 처럼 쌓는다. `horizontal` 은 자식을 가로로 놓고 옆으로 스크롤한다(막대는 아래, 휠도 가로, 높이는 가장 높은 자식 + 막대). 막대 모양은 `scrollbar-*` 속성 |
+| `tabs` + `tab` | `tab` 의 `title` | 머리글을 눌러 탭을 바꾼다. `tab` 은 기본으로 탭 영역을 가득 채운다. `title` 이 없으면 머리글에 탭의 `id`, 그것도 없으면 "Tab N" 이 보인다 |
+| `dialog` | `modal`(true) | 화면 가운데의 상자. 뒤의 화면을 어둡게 한다. modal 이면 상자 바깥 클릭을 막는다 |
+| `spacer` | | 빈 자리. `width="fill"`/`height="fill"` 로 형제를 밀어낸다 |
+| `separator` | | 구분선. column 안에서는 가로선, row 안에서는 세로선 |
+
+루트 태그 `<screen>`, `<hud>` 와 그 속성은 [UIML 레퍼런스 → 루트 속성](UIML-Reference-ko#루트-속성)에 있다.
+
+### 표시
+
+| 태그 | 속성 | 동작 |
+|---|---|---|
+| `label` | `text` | 글 |
+| `button` | `text` | 누르는 단추. 클릭하거나 포커스가 있을 때 Enter/Space 로 `onClick` 을 실행한다 |
+| `image` | `src` `uv` `tex` | 그림. `src` 는 팩 경로, 게임 텍스처(`minecraft:textures/...`), GUI 스프라이트 `sprite:`, `config/better-uiux/images` 의 `file:`([이미지·영상·소리](Images-Video-Audio-ko)). `uv="u v w h"` 는 크기가 `tex="w h"` 인 텍스처의 그 영역만 그린다. `tint` 로 물들인다 |
+| `icon` | `src` 또는 `item`, `size`(16), `uv` `tex` | 정사각 아이콘. `src` 는 `image` 와 같고, `item` 을 주면 아이템 아이콘이다. `tint` 로 물들인다 |
+| `item` | `item` `count` `size`(16) | 아이템 아이콘(`item="minecraft:diamond"`). 상자 크기에 맞춰 커지고 가운데에 놓인다. `count` 가 2 이상이면 인벤토리처럼 개수를 그린다 |
+| `progress` | `value` `min`(0) `max`(100) `text` | 진행 막대. `value="{player.health}"` 처럼 바인딩한다 |
+| `rich-text` | `text` 또는 `json`, `max-lines` `shadow` | 서버 MOTD·채팅처럼 게임 서식이 든 글: 색, 굵게, 기울임, 밑줄, 취소선, 난독화, 글꼴. `text="§a초록 §l굵게"` 또는 `json='{"text":"Hi","color":"gold"}'`. 서식이 없는 부분은 CSS `color`, 상자 너비에서 줄을 바꾸고 `max-lines` 로 줄 수를 제한한다. `shadow="false"` 면 그림자가 없다 |
+
+`onClick` 은 어느 요소에나 붙는다. 단추를 직접 만들려면 컨테이너에 붙인다. 자식을 눌러도 `onClick` 이 있는 가장 가까운 조상이 받는다.
+
+```xml
+<screen>
+  <stack onClick="script:go" width="60" height="20">
+    <image src="sprite:minecraft:widget/button" width="fill" height="fill"/>
+    <label text="Go" anchor="center"/>
+  </stack>
+</screen>
+```
+
+### 미디어와 3D
+
+| 태그 | 속성 | 동작 |
+|---|---|---|
+| `video` | `src` `autoplay` `loop` `muted` `controls` `volume` `poster` `category` | 영상 파일을 재생한다. 속성이 없으면 자동·반복·무음으로 재생한다 |
+| `audio` | `video` 와 같음 | 소리를 재생한다. `controls` 가 없으면 보이지 않고 자리도 차지하지 않는다 |
+| `mc-viewer` | `light`(`3d`, `flat`, `entity`) | 스크립트가 만든 가상 마인크래프트 월드를 등각 시점으로 보여 준다. 끌어서 회전, 휠로 확대. 스크립트가 `world.attach('#id')` 로 월드를 붙인다 |
+
+형식, 해독기, 미디어 속성 하나하나의 뜻은 [이미지·영상·소리](Images-Video-Audio-ko), 월드 만들기는 [mc-viewer](MC-Viewer-ko)에 있다.
+
+### 대체 화면과 컨테이너 화면
+
+바닐라 화면을 대체한 화면에서만 쓸모가 있다([바닐라 화면 대체](Replacing-Vanilla-Screens-ko)).
+
+| 태그 | 속성 | 동작 |
+|---|---|---|
+| `mod-widgets` | `direction`(`column`, `row`) `fill` `mod` `exclude` | 대체한 화면에 다른 모드가 붙인 단추를 놓는 자리. `row` 는 넘치면 다음 줄로 간다. `fill="true"` 면 column 에서 위젯 너비를 자리 너비에 맞춘다. `mod`/`exclude` 는 모드 id 나 번역 키(쉼표로 구분)로 고르거나 뺀다. `gap` 기본 4 |
+| `item-slot` | `slot` `frame` | 컨테이너 메뉴의 슬롯 하나(번호로). `frame="false"` 면 바닐라 슬롯 틀을 그리지 않는다 |
+| `item-grid` | `from` `count` `columns`(9) `frame` | 이어진 슬롯들을 18×18 칸으로 |
+| `player-model` | `scale`(30) | 마우스를 바라보는 플레이어 모델 |
+
+### 문서 태그
+
+아무것도 그리지 않는 태그다. 자세한 것은 [UIML 레퍼런스](UIML-Reference-ko)에 있다.
+
+| 태그 | 속성 | 참고 |
+|---|---|---|
+| `style` | `scoped` `type` | [파일과 루트 태그](UIML-Reference-ko#파일과-루트-태그), [컴포넌트](UIML-Reference-ko#컴포넌트) |
+| `link` | `rel` `href` | [파일과 루트 태그](UIML-Reference-ko#파일과-루트-태그) |
+| `script` | `src` `type` | [스크립트](Scripting-ko) |
+| `include`, `fragment` | `src` + 매개변수 | [include](UIML-Reference-ko#include) |
+| `template`, `use` | `id`; `template` + 매개변수 | [template 과 use](UIML-Reference-ko#template-과-use) |
+| `slot` | `name` | [slot](UIML-Reference-ko#slot) |
+| `import`, `component` | `src` `as`; 매개변수, `required` | [컴포넌트](UIML-Reference-ko#컴포넌트) |
+| `for`, `for-empty` | `each` `as` `index` `key` | [지시자](UIML-Reference-ko#지시자-for-와-if) |
+| `if`, `else-if`, `else` | `test` | [지시자](UIML-Reference-ko#지시자-for-와-if) |
+| `shortcut` | `key` `onPress` `enabled` | 아래 [&lt;shortcut&gt;](#shortcut) |
 
 ## <list>
 
-<!-- TODO -->
+가상 스크롤 목록이다. `scroll` 과 `<for>` 를 합친 것으로, 보이는 줄(위아래 3줄 여유 포함)만 만들고 위아래는 빈 자리로 채워 스크롤 길이를 맞춘다.
+1,000항목 상한이 없다.
+
+```xml
+<screen>
+  <list each="players" as="p" index="i" key="p.uuid" item-height="12" width="200" height="120">
+    <row class="player"><label text="{i}. {p.name}"/></row>
+  </list>
+</screen>
+```
+
+| 속성 | 뜻 |
+|---|---|
+| `item-height` | **꼭 필요하다.** 모든 줄의 높이(px, 모든 줄이 같은 높이). 없거나 잘못되면 16 으로 두고 경고한다 |
+| `each` `as` `index` `key` | [`<for>`](UIML-Reference-ko#지시자-for-와-if) 와 같다 |
+
+- 줄의 뿌리 요소에 `height` 가 없으면 `item-height` 가 그 높이가 된다. 줄 사이 간격은 줄 안 여백(padding)으로 준다. `gap` 을 쓰면 스크롤 길이가 어긋난다.
+- 스크롤하면 계속 보이는 줄은 노드를 그대로 쓰고 가장자리 줄만 새로 만들거나 지운다(`key` 로, 없으면 자리 번호로 맞춘다).
+- 스크롤 막대, 휠, `scrollbar-*` 스타일은 `scroll` 과 같다.
 
 ## <popover>, 오른쪽 클릭 메뉴, 토스트
 
-<!-- TODO -->
+### popover
+
+```xml
+<screen>
+  <button id="more" text="..." onClick="script:toggleMenu"/>
+  <popover id="menu" for="#more" placement="bottom" open="{=menuOpen}">
+    <button text="복사" onClick="script:copy"/>
+    <button text="삭제" onClick="script:remove"/>
+  </popover>
+</screen>
+```
+
+| 속성 | 뜻 |
+|---|---|
+| `open` | `true` 일 때만 보인다(빈 값이나 `open` 도 연 것으로 본다). 양방향 `open="{=x}"` 도 된다 |
+| `for` | 붙을 요소의 선택자(예: `#more`). 없으면 화면 가운데에 뜬다 |
+| `placement` | 그 요소의 어느 쪽: `bottom`(기본), `top`, `left`, `right` |
+
+- 자식은 `column` 처럼 세로로 쌓인다(메뉴). 기본 상자 모양(어두운 배경, 테두리, 여백)이 있다.
+- 화면 밖으로 나가면 반대쪽으로 뒤집고, 그래도 넘치면 화면 안으로 민다.
+- **바깥을 누르거나 Esc** 를 누르면 닫힌다(`open="false"`, 양방향이면 데이터도). 붙은 요소를 누르는 것은 바깥으로 치지 않는다. 그 요소의 `onClick` 이 여닫는다.
+- 스크립트에서 열기: `el.showPopover()`, `hidePopover()`, `togglePopover()`. 열고 닫힐 때 `toggle` 이벤트가 온다(`event.newState` 는 `open` 또는 `closed`).
+- **문서를 만들 때 popover 는 문서 맨 끝으로 옮겨진다.** 그래서 맨 위에 그려지고 `scroll` 에 잘리지 않지만, 선택자에서 부모가 바뀐다.
+  `.toolbar .menu .item` 대신 `#menu .item` 처럼 쓴다. `<for>` 안에서 만든 popover 는 옮기지 않는다.
+
+### 오른쪽 클릭 메뉴
+
+어느 요소에든 `context-menu="#id"` 를 달면 그 요소(또는 자식)를 오른쪽 클릭할 때 그 popover 가 마우스 자리에 열린다.
+
+```xml
+<screen>
+  <panel context-menu="#ctx" width="100" height="60"/>
+  <popover id="ctx"><button text="새로 고침" onClick="script:refresh"/></popover>
+</screen>
+```
+
+### 토스트
+
+스크립트에서 띄우는 짧은 알림: `document.toast('저장했습니다', {type: 'success', duration: 2000})`.
+
+- 화면 오른쪽 위에 쌓이고(최대 5개, 넘치면 오래된 것부터 빠진다) 시간이 지나면 흐려지며 사라진다. 누를 수 없다.
+- `type`: `info`(기본), `success`, `warn`(또는 `warning`), `error` — 강조 색이 바뀐다.
+- `duration` 은 밀리초. 기본 3초, 최대 30초.
 
 ## <form>
 
-<!-- TODO -->
+```xml
+<screen>
+  <form onSubmit="script:save" gap="4">
+    <textfield name="name" required="true" placeholder="이름"/>
+    <number name="age" value="20" min="0" max="120"/>
+    <toggle name="news" text="소식 받기"/>
+    <row gap="4"><button type="submit" text="저장"/><button type="reset" text="되돌리기"/></row>
+  </form>
+</screen>
+```
+
+`form` 은 자식을 `column` 처럼 쌓고, 안에 든 입력 중 `name` 이 있는 것의 값을 모은다
+(`textfield textarea number slider select checkbox toggle radio color-input keybind`. 안쪽에 든 다른 폼의 입력은 빼고).
+
+| 입력 | 값 |
+|---|---|
+| `textfield` `textarea` `select` `color-input` `keybind` | 글 |
+| `number` `slider` | 수(수가 아니면 빈 값) |
+| `checkbox` `toggle` | 참/거짓. `value` 가 있으면 켜졌을 때 그 글, 꺼지면 빠진다 |
+| `radio` | 같은 `name` 중 켜진 라디오의 `value`(없으면 `text`) |
+
+**보내기**: `<button type="submit">`, 또는 폼 안 칸에서 Enter(그 칸에 자기 `onSubmit` 이 없을 때).
+
+1. `required="true"` 이고 켜져 있는 입력이 비어 있으면(체크박스는 꺼짐, 라디오는 그 이름 중 켜진 것이 없음) 보내지 않는다. 그 입력에
+   `aria-invalid="true"`(선택자 `:invalid`)를 달고 첫 번째에 포커스를 준다. 고치는 즉시 표시가 풀린다.
+   `required` 는 `textfield`, `textarea` 에만 선언되어 있다. 다른 입력에도 동작하지만 작성 검사가 모르는 속성이라고 알린다.
+2. 다 맞으면 스크립트에 `submit` 이벤트가 간다. `event.detail` 이 값이고, `event.preventDefault()` 로 막을 수 있다.
+3. 그 뒤 폼의 `onSubmit` 액션이 실행된다.
+
+**되돌리기**: `<button type="reset">` 은 모든 입력을 화면을 열었을 때의 값으로 되돌리고 `:invalid` 표시를 지운다. 양방향(`{=경로}`) 입력이면 데이터도 되돌아간다. 스크립트에는 `reset` 이벤트가 간다.
+
+`type` 이 없는(또는 `type="button"`) 단추는 둘 다 하지 않고 `onClick` 만 실행한다. submit·reset 단추도 `onClick` 을 먼저 실행한다.
 
 ## <shortcut>
 
-<!-- TODO -->
+```xml
+<screen>
+  <shortcut key="ctrl+s" onPress="script:save"/>
+  <shortcut key="F1" onPress="script:help"/>
+  <shortcut key="escape" onPress="close"/>
+</screen>
+```
+
+| 속성 | 뜻 |
+|---|---|
+| `key` | 수정키와 키 하나를 `+` 로 잇는다 |
+| `onPress` | `onClick` 과 같은 액션(`script:이름`, `close`, `server:이름`, 모드 액션) |
+| `enabled` | `false` 면 쉰다 |
+
+- 수정키: `ctrl`(`control`), `shift`, `alt`(`option`), `meta`(`cmd`, `command`, `super`).
+- 키(대소문자 무관): 글자·숫자(`s`, `1`), `F1`~`F12`, `Enter`, `Tab`, `ArrowUp`, `Delete` 같은 키 이름, `KeyS`, `Digit1` 같은 키 코드.
+  줄임말 `esc space up down left right del return plus`(`ctrl++` 도 Ctrl 과 더하기다).
+- 글자 키는 `shift` 를 적지 않으면 Shift 와 상관없이 맞는다. 그 밖의 키는 Shift 까지 똑같아야 한다.
+- 포커스된 위젯이 키를 먼저 쓴다. **무언가에 포커스가 있으면**(글을 치는 중일 수 있다) Ctrl, Alt, Meta 가 붙은 단축키만 동작한다.
+- 화면에 자리를 차지하지 않으니 어디에 두어도 된다. 여러 개가 맞으면 문서 순서로 처음 것 하나만 실행한다.
 
 ## 내레이터
 
-<!-- TODO -->
+게임 설정에서 내레이터를 켜면, **포커스가 옮겨질 때**(Tab, 클릭)와 **누를 수 있는 것에 마우스가 올라갈 때**(단추, `onClick` 이 있는 요소, 입력 위젯) 그 요소를 읽는다.
 
+- 읽는 글: 이름, 역할, 상태. 예: `소리, 체크 상자, 켜짐`, `음량, 슬라이더, 30`.
+- 이름은 `aria-label`, `text` 나 자식 label·button 의 글, `placeholder`, `tooltip` 중 처음 있는 것이다. 게임 서식 코드(`§`)는 뺀다.
+- 역할: 버튼, 체크 상자(toggle 포함), 라디오 버튼, 슬라이더(number 포함), 입력 칸(textarea 포함), 목록(select). 상태: 켜짐/꺼짐, 또는 지금 값.
+- 그림만 있는 단추에는 이름을 단다: `aria-label="설정 열기"`. `aria-hidden="true"` 인 요소와 그 안의 것은 읽지 않는다.
+
+## Java API
+
+모드는 입력 값을 읽고 바꾸고, 변경 이벤트를 듣고, popover 를 열고, 토스트를 띄우고, 폼을 읽고 보내고, 내레이터로 가는 글을 바꿀 수 있다.
+속성 설명과 함께 자기 태그를 등록하면 작성 검사와 스키마도 그 태그를 안다. [Java API](Java-API-ko) 참고.
+
+## 아직 안 되는 것
+
+- `<textfield>` 의 `readonly` 는 받아들이고 `:read-only` 선택자에도 맞지만, 아직 글 입력을 막지는 않는다. 입력을 막으려면 `enabled="false"` 를 쓴다.
+- `<list>` 뒤의 `<for-empty>` 는 동작하지 않는다.
+- 스크립트로 `<list>` 를 만들 수는 없다.
