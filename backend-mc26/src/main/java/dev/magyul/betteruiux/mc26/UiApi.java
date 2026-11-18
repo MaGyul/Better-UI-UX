@@ -103,6 +103,25 @@ public final class UiApi {
         return 1;
     }
 
+    /** {@code /uiux types}: 스크립트 타입 정의와 jsconfig.json 을 지금 다시 만든다({@code [editor] types} 설정과 상관없이). */
+    public static int typesCommand() {
+        Minecraft mc = Minecraft.getInstance();
+        Thread t = new Thread(() -> {
+            String msg;
+            try {
+                var r = dev.magyul.betteruiux.mc26.script.TypesWriter.generate();
+                msg = I18n.tr("better_uiux.types.cmd.done", r.dir().toAbsolutePath(), r.changed(), r.jsconfigs().size());
+            } catch (java.io.IOException | RuntimeException e) {
+                msg = I18n.tr("better_uiux.types.cmd.failed", e.getMessage());
+            }
+            String line = "[better-uiux] " + msg;
+            mc.execute(() -> mc.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal(line)));
+        }, "better-uiux-types");
+        t.setDaemon(true);
+        t.start();
+        return 1;
+    }
+
     /** UI 팩을 다시 찾는다({@code /uiux packs reload}). @return 건너뛴 팩과 manifest 경고 */
     public static List<String> reloadPacks() {
         List<String> problems = UiPacks.rescan();

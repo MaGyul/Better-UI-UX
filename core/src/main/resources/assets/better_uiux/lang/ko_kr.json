@@ -781,6 +781,8 @@
   "better_uiux.pack.read_only": "읽기 전용 팩입니다: %s",
   "better_uiux.pack.unreadable": "팩을 읽을 수 없습니다: %s",
   "better_uiux.pack.zip_unopenable": "%s: zip 을 열 수 없습니다: %s",
+  "better_uiux.types.cmd.done": "스크립트 타입 정의를 만들었습니다: %s (바뀐 파일 %s개, 새 jsconfig.json %s개)",
+  "better_uiux.types.cmd.failed": "스크립트 타입 정의를 만들지 못했습니다: %s",
   "better_uiux.packs.cmd.count": "UI 팩 %s개",
   "better_uiux.packs.cmd.count_reloaded": "UI 팩 %s개 (다시 불러옴)",
   "better_uiux.packs.cmd.kind_readonly": "%s, 읽기 전용",

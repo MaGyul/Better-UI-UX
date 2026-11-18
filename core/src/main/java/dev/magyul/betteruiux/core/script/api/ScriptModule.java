@@ -31,6 +31,25 @@ public interface ScriptModule {
      */
     default String wrapper() { return null; }
 
+    /**
+     * 편집기용 TypeScript 타입 정의(선택): {@code declare module "이름" { … }} 의 본문({@code export function f(x: number): string;} 등).
+     * 기본은 모듈 클래스와 같은 jar 의 리소스 {@code /assets/<이름공간>/types/modules/<이름>.d.ts}({@code /} 는 {@code _}). 없으면 null 이고,
+     * 그러면 {@link #functions()} 이름으로 any 타입이 만들어진다(docs/editor-code-plan.md C1).
+     */
+    default String typings() {
+        String n = name();
+        int c = n == null ? -1 : n.indexOf(':');
+        if (c <= 0) return null;
+        String ns = n.substring(0, c);
+        if (ns.equals("uiux")) ns = "better_uiux";                 // uiux: 이름공간은 Better UI/UX(모드 id better_uiux)의 것
+        String res = "/assets/" + ns + "/types/modules/" + n.substring(c + 1).replace('/', '_') + ".d.ts";
+        try (java.io.InputStream in = getClass().getResourceAsStream(res)) {
+            return in == null ? null : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            return null;
+        }
+    }
+
     /** 문서 하나를 위한 세션을 연다(그 문서가 처음 require 할 때 한 번, 스크립트 스레드에서). */
     Session open(ModuleContext ctx);
 

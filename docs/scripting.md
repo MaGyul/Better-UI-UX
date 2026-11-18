@@ -61,6 +61,23 @@ function buy(event) {                        // onClick="script:buy"
 }
 ```
 
+## VS Code 에서 쓰기 (자동 완성·오류 표시)
+
+게임이 스크립트 API 의 타입 정의를 만들어 둔다. VS Code(TypeScript 언어 기능)가 이것을 보고 `document`, `mc`, `require('uiux:player')` 등의
+자동 완성과 **없는 함수·변수·속성 오류**를 보여 준다.
+
+- 만드는 때: 게임 로딩이 끝난 뒤 한 번(`[editor] types = "auto"` 면 핫리로드나 에디터가 켜져 있을 때만), 그리고 `/uiux types` 로 언제든.
+  내용이 같으면 다시 쓰지 않는다.
+- `config/better-uiux/types/`: `uiux-dom.d.ts`(DOM), `uiux-globals.d.ts`(전역), `uiux-modules.d.ts`(내장·모드 모듈),
+  `uiux-registry.d.ts`(이 게임의 아이템·블록·소리·엔티티 id → `Uiux.ItemId` 등), `uiux-css.json`(스타일 속성 목록),
+  `uiux-lang.json`(지금 언어와 en_us 의 번역 키·값 — 편집기 확장이 게임이 꺼져 있을 때 쓴다).
+  다른 모드의 모듈도 들어간다. 그 모드가 타입(`/assets/<모드id>/types/modules/<이름>.d.ts` 리소스 또는 `ScriptModule.typings()`)을 주지 않으면 함수 이름만 알고 인자·결과는 `any`.
+- `jsconfig.json`: `config/better-uiux/ui/` 와 쓸 수 있는 폴더 팩(`uiuxpacks/<폴더>/`)에 둔다. 첫 줄의 `@uiux-generated` 표시가 있는 파일만 게임이 고친다.
+  직접 설정하고 싶으면 그 줄을 지우면 된다(다시 덮어쓰지 않는다). `strict` 는 꺼 두었고, `using`/`DisposableStack` 도 검사된다.
+- `onInit` 같은 훅 함수는 전역으로 선언하지 않았다(스크립트가 직접 `function onInit()` 을 만든다).
+- **`.uijs` 파일**: VS Code 는 모르는 확장자를 프로젝트에 넣지 않아서, 지금은 **`.js` 모듈 파일**(`require('./lib/x.js')`)만 이 설정으로 검사된다.
+  `.uijs` 는 Better UI/UX VS Code 확장(준비 중, [editor-code-plan.md](editor-code-plan.md) C1b)이 있어야 같은 검사를 받는다.
+
 ## DOM API
 
 스크립트는 **실제 문서를 직접(동기로)** 읽고 쓴다: 쓴 값은 바로 다시 읽히고, 같은 노드는 언제나 같은 객체(`===`)다.

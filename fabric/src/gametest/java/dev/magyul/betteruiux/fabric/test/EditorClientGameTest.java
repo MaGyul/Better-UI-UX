@@ -48,6 +48,7 @@ public class EditorClientGameTest implements FabricClientGameTest {
             blankEditorAndLazyNewFile(ctx);
             autosaveRecovery(ctx);
             externalEditor(ctx);
+            scriptTypes(ctx);
         }
     }
 
@@ -280,6 +281,23 @@ public class EditorClientGameTest implements FabricClientGameTest {
         } finally {
             dev.magyul.betteruiux.core.edit.ExternalEditor.setLauncherForTests(null);
         }
+    }
+
+    /** 로딩 뒤 게임이 스크립트 타입 정의(내장 모듈 + 실제 레지스트리 id)와 UI 폴더의 jsconfig.json 을 쓴다(C1). */
+    private void scriptTypes(ClientGameTestContext ctx) {
+        Path types = base.resolve("types");
+        ctx.waitFor(mc -> Files.isRegularFile(types.resolve("uiux-registry.d.ts")) && Files.isRegularFile(base.resolve("ui/jsconfig.json")), 400);
+        String modules = read("types/uiux-modules.d.ts"), registry = read("types/uiux-registry.d.ts"), jsconfig = read("ui/jsconfig.json");
+        for (String m : new String[] {"player", "screen", "sound", "item", "chat"}) {
+            check(modules.contains("declare module \"uiux:" + m + "\""), "uiux:" + m + " 모듈 선언이 있어야 한다");
+        }
+        check(modules.contains("PlayerInfo") && modules.contains("export { _delete as delete }"),
+                "내장 모듈은 손으로 쓴 타입(모드 리소스 assets/better_uiux/types/modules)을 써야 한다");
+        check(registry.contains("\"minecraft:stone\"") && registry.contains("\"minecraft:ui.button.click\""), "실제 레지스트리 id 가 들어가야 한다");
+        check(jsconfig.contains("@uiux-generated") && jsconfig.contains("../types/*.d.ts"), "UI 폴더에 jsconfig.json: " + jsconfig);
+        check(read("types/uiux-dom.d.ts").startsWith("// @uiux-types") && read("types/uiux-dom.d.ts").contains("interface Element"), "DOM 타입");
+        String lang = read("types/uiux-lang.json");
+        check(lang.contains("\"menu.singleplayer\"") && lang.contains("\"better_uiux.editor.file.external\""), "번역 스냅샷에 바닐라와 모드 키가 있어야 한다");
     }
 
     private static java.util.List<String> last(java.util.List<java.util.List<String>> l) {
