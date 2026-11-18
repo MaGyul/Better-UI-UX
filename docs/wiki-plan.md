@@ -87,8 +87,17 @@ GitHub 위키는 폴더가 있어도 페이지 이름이 평면(파일 이름 = 
   `editor.md` 에 없던 자동 저장·복구, View → 크기, 스타일 규칙·키프레임 편집, Pub 버튼은 `editor-roadmap.md`·`server-sync.md` 에서 가져옴.
 
 ### W2. 레퍼런스
-- [ ] `UIML-Reference`, `Built-in-Tags`, `UICSS-Reference`, `Script-Modules`.
-- [ ] 표의 태그·속성·모듈 목록을 코드와 대조(누락/폐기 확인). 가능하면 게임이 만드는 `uiux-css.json`, `.d.ts`, `uiml.xsd` 에서 목록을 뽑아 빠진 것을 찾는 작은 스크립트.
+- [x] `UIML-Reference`, `Built-in-Tags`, `UICSS-Reference`, `Script-Modules` — 영어·한국어.
+- [x] 코드와 대조: 태그는 `TagSpecs`(전부 실림, 없는 태그 없음), CSS 는 `Stylesheet.KNOWN_PROPS` 202개(= `uiux-css.json`), 모듈은 `BuiltinModules`·각 `FUNCTIONS`·`access()`(15개 모듈, 권한 일치).
+- [x] 예제 XML 24개 XSD 통과, 위키 링크·앵커 검사 통과.
+- 원본 문서의 틀린 곳(위키에는 바로잡음): `class:low="hp < 6"` 은 XML 이 깨짐(`&lt;` 필요), 툴팁 `
+` 은 실제 줄바꿈 문자(`&#10;`)만 됨,
+  `uicss-reference.md` 의 `:has()`·`font-style: italic`·`font-family` "안 됨"은 낡음, 폼이 모으는 입력에 textarea/color-input/keybind 빠짐 등.
+- **코드 쪽에서 찾은 것**(위키에는 "효과 없음"으로 적음, 고칠지는 따로 결정):
+  `<screen title>` 은 선언만 되고 읽지 않음, `<hud use>` 는 배경을 그리지 않음, `textfield readonly` 는 `:read-only` 선택자만 바뀌고 입력은 됨,
+  `required` 가 textfield/textarea 에만 선언돼 다른 입력에서는 동작하지만 lint 가 모르는 속성이라 경고,
+  CSS `display: block|inline|inline-block|contents`·`overflow: scroll|auto|clip`·`overflow-wrap`·`border-style: double`·`background-repeat: space|round` 는 검사는 통과하지만 효과 없음,
+  `prefers-reduced-motion` 은 어느 백엔드도 설정하지 않아 늘 false.
 
 ### W3. 나머지 가이드와 도구
 - [ ] `Scripting`, `MC-Viewer`, `HUD`, `Images-Video-Audio`, `Replacing-Vanilla-Screens`, `Translations`, `Server-Sync`.
@@ -118,4 +127,4 @@ GitHub 위키는 폴더가 있어도 페이지 이름이 평면(파일 이름 = 
 
 ## 진행 기록
 
-- 2026-11-18: 계획 작성. 언어·docs 정리·배포처 결정 반영. W0 끝(뼈대 생성, 위키 저장소 확인). W1 끝(스크린샷만 W5 로 미룸).
+- 2026-11-18: 계획 작성. 언어·docs 정리·배포처 결정 반영. W0 끝(뼈대 생성, 위키 저장소 확인). W1 끝(스크린샷만 W5 로 미룸). W2 끝.
