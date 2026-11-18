@@ -46,7 +46,10 @@ const JSCONFIG = `// @uiux-generated 1 — test
 }
 `;
 
-const MANIFEST = JSON.stringify({ format: 1, name: 'Test Pack', entry: 'index.uiml' }, null, 2);
+/** 팩 manifest: missing.uicss 는 없는 파일, colour 는 모르는 키(경고가 나야 한다). */
+const MANIFEST = JSON.stringify({ format: 1, name: '{t:pack.name}', entry: 'index.uiml', styles: ['theme.uicss', 'missing.uicss'], colour: 1 }, null, 2);
+/** 게임이 만든 번역 스냅샷(C 만): 바닐라 키 하나. */
+const LANG_SNAPSHOT = JSON.stringify({ format: 1, locale: 'ko_kr', values: { 'menu.singleplayer': '싱글플레이' }, en_us: { 'menu.singleplayer': 'Singleplayer' } }, null, 2);
 
 function copyDir(from, to) {
   fs.mkdirSync(to, { recursive: true });
@@ -80,6 +83,7 @@ async function main() {
   const gameTypes = path.join(game, 'config', 'better-uiux', 'types');
   copyDir(types, gameTypes);
   fs.appendFileSync(path.join(gameTypes, 'uiux-modules.d.ts'), '\ndeclare module "testmod:extra" {\n    export function special(): number;\n}\n');
+  fs.writeFileSync(path.join(gameTypes, 'uiux-lang.json'), LANG_SNAPSHOT);
 
   const workspaceFile = path.join(work, 'test.code-workspace');
   fs.writeFileSync(workspaceFile, JSON.stringify({ folders: [{ path: a }, { path: b }, { path: c }] }, null, 2));

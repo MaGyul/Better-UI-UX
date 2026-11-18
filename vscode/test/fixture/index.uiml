@@ -4,5 +4,8 @@
   <panel>
     <button id="buy" text="Buy" onClick="script:buy" background="#20304080"/>
     <button id="sell" text="Sell" onClick="script:nosuchFn"/>
+    <label text="{t:shop.title}"/>
+    <label text="{t:shop.unknown}"/>
+    <label text="{t:menu.singleplayer}"/>
   </panel>
 </screen>
