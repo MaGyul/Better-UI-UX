@@ -347,17 +347,36 @@ public class EditorClientGameTest implements FabricClientGameTest {
             System.out.println("[EditorClientGameTest] node 또는 탐침이 없어 브리지 끝에서 끝 확인을 건너뜀");
             return;
         }
-        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.open("gt_ext"));
-        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals("gt_ext"));
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.open("gt_code"));            // 스크립트가 있는 화면(eval)
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals("gt_code"));
+        ctx.waitTicks(10);
+        Path linkDir = base.getParent().resolve("gt-linked-pack");                          // 게임 밖 폴더(D2 link)
+        try {
+            Files.createDirectories(linkDir);
+            Files.writeString(linkDir.resolve("manifest.json"), "{\"format\": 1, \"name\": \"Linked\"}");
+            Files.writeString(linkDir.resolve("index.uiml"), "<screen>\n  <label text=\"linked\"/>\n</screen>\n");
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
         String out;
         try {
-            Process p = new ProcessBuilder("node", probe.toString(), discovery.getParent().toString(), "gt_other").redirectErrorStream(true).start();
+            Process p = new ProcessBuilder("node", probe.toString(), discovery.getParent().toString(), "gt_other", linkDir.toString())
+                    .redirectErrorStream(true).start();
             int waited = 0;
-            while (p.isAlive() && waited < 1200) {                    // 최대 약 1분: 그동안 게임이 요청에 답하도록 틱을 넘긴다
+            boolean confirmed = false;
+            while (p.isAlive() && waited < 2400) {                    // 최대 약 2분: 그동안 게임이 요청에 답하도록 틱을 넘긴다
                 ctx.waitTick();
                 waited++;
+                if (!confirmed && ctx.computeOnClient(mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmScreen)) {
+                    ctx.takeScreenshot("16-bridge-link-confirm");
+                    ctx.clickScreenButton("gui.yes");                    // 게임 화면에서 사람이 허락한다
+                    confirmed = true;
+                }
             }
-            if (p.isAlive()) p.destroyForcibly();
+            boolean killed = p.isAlive();
+            if (killed) p.destroyForcibly();
+            System.out.println("[EditorClientGameTest] probe waited " + waited + " tick(s), confirmed=" + confirmed + ", killed=" + killed
+                    + (killed ? "" : ", exit=" + p.exitValue()));
             out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
         } catch (IOException e) {
             throw new AssertionError("탐침을 실행하지 못했다: " + e, e);
@@ -370,11 +389,22 @@ public class EditorClientGameTest implements FabricClientGameTest {
         check(Double.valueOf(1).equals(r.get("format")), "형식 1");
         check(String.valueOf(r.get("packs")).contains("legacy:ui"), "팩 목록에 기존 UI 폴더: " + r.get("packs"));
         check(java.util.List.of("world", "paused").contains(r.get("state")), "월드 안: " + r.get("state"));
-        check("gt_ext".equals(r.get("screen")), "열린 화면 id: " + r.get("screen"));
+        check("gt_code".equals(r.get("screen")), "열린 화면 id: " + r.get("screen"));
+        check("gt_code".equals(r.get("domScreen")) && ((Double) r.get("domNodes")) >= 3 && String.valueOf(r.get("domFile")).endsWith("gt_code.uiml"),
+                "요소 트리(화면·파일): " + r.get("domScreen") + " " + r.get("domNodes") + " " + r.get("domFile"));
+        check(((Double) r.get("highlighted")) >= 0, "요소 강조 요청");
+        check(String.valueOf(r.get("evalResult")).contains("\u21D0 3"), "eval 1+2 → console ⇐ 3: " + r.get("evalResult"));
+        check(Boolean.TRUE.equals(r.get("linked")) && "packs:gt-linked-pack".equals(r.get("linkedId")), "게임 화면에서 허락한 폴더 연결: " + r.get("linked") + " " + r.get("linkedId"));
+        var linkedPack = dev.magyul.betteruiux.core.doc.source.UiPacks.get("packs:gt-linked-pack");
+        check(linkedPack != null && linkedPack.root().toAbsolutePath().normalize().equals(linkDir.toAbsolutePath().normalize()), "연결한 폴더가 팩으로 등록: " + linkedPack);
+        check(read("config.toml").contains("linkedPacks") && read("config.toml").contains("gt-linked-pack"), "config 에 연결 기억: " + read("config.toml"));
         check(((Double) r.get("langSize")) > 1000 && Boolean.TRUE.equals(r.get("hasSingleplayer")), "번역 표(바닐라 키 포함): " + r.get("langSize"));
         check(Boolean.TRUE.equals(r.get("opened")), "화면 열기 요청");
         check(String.valueOf(r.get("unknownRequest")).contains("unknown request"), "모르는 요청은 오류로 답한다: " + r.get("unknownRequest"));
         ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals("gt_other"), 100);
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.open("packs:gt-linked-pack/index"));   // 연결한 팩의 화면이 열린다
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals("packs:gt-linked-pack/index"), 100);
+        ctx.takeScreenshot("17-bridge-linked-pack-screen");
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
     }
@@ -423,7 +453,8 @@ public class EditorClientGameTest implements FabricClientGameTest {
         try {
             Files.createDirectories(base.resolve("ui"));
             Files.createDirectories(base.resolve("autosave"));
-            Files.writeString(base.resolve("config.toml"), "[editor]\nenabled = true\n");
+            // bridgeEval/scripting: 브리지 끝에서 끝 시험이 스크립트 화면(gt_code)에서 eval 을 확인한다
+            Files.writeString(base.resolve("config.toml"), "[editor]\nenabled = true\nbridgeEval = true\n\n[scripting]\nenabled = true\n");
             Files.writeString(base.resolve("ui/gt_ext.uiml"),
                     "<screen>\n  <link rel=\"style\" href=\"gt_ext.uicss\"/>\n  <panel id=\"box\" class=\"card\" anchor=\"center\" width=\"160\" height=\"70\">\n"
                             + "    <label text=\"external style\"/>\n  </panel>\n</screen>\n");

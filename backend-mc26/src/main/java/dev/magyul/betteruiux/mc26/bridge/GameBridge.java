@@ -95,6 +95,7 @@ public final class GameBridge {
     public static synchronized void start() {
         if (server != null) return;
         try {
+            loadLinked();                                            // 지난번에 허락한 게임 밖 팩 폴더
             server = new BridgeServer(GameBridge::handle, GameBridge::state);
             Path dir = BridgeDiscovery.dir();
             int stale = BridgeDiscovery.cleanStale(dir, BridgeDiscovery::alive);
@@ -251,8 +252,159 @@ public final class GameBridge {
                     throw new IllegalArgumentException(e.getMessage());
                 }
             }
+            case "link" -> link(mc, req);
+            case "unlink" -> onMain(mc, () -> {
+                Path dir = folderArg(req);
+                List<Path> list = new ArrayList<>(UiPacks.linked());
+                boolean removed = list.removeIf(p -> p.toAbsolutePath().normalize().equals(dir));
+                if (removed) applyLinked(list);
+                return Map.of("unlinked", removed);
+            });
+            case "dom" -> onMain(mc, () -> {
+                if (!(mc.gui.screen() instanceof UiScreen u) || u.document() == null || u.document().layout() == null) return Map.of("screen", "");
+                int[] budget = {5000};
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("screen", u.uiId());
+                u.location().source().file(u.location().path()).ifPresent(f -> m.put("file", f.toAbsolutePath().normalize().toString()));
+                m.put("root", node(u.document().layout(), budget));
+                return m;
+            });
+            case "highlight" -> onMain(mc, () -> {
+                if (!(req.get("index") instanceof Double d)) throw new IllegalArgumentException("index required");
+                if (mc.gui.screen() instanceof UiScreen u) u.highlight(d.intValue());
+                return Map.of();
+            });
+            case "eval" -> {
+                Path base = UiApi.baseDirOrNull();
+                if (base == null || !UiConfig.load(base.resolve("config.toml")).bool("editor.bridgeEval", false)) {
+                    throw new IllegalArgumentException("eval is off: set [editor] bridgeEval = true in config.toml");
+                }
+                if (!(req.get("code") instanceof String code) || code.isBlank()) throw new IllegalArgumentException("code required");
+                yield onMain(mc, () -> Map.of("sent", mc.gui.screen() instanceof UiScreen u && u.evalScript(code)));
+            }
             default -> throw new IllegalArgumentException("unknown request: " + type);
         };
+    }
+
+    // ---- 게임 밖 폴더 연결(D2) ----
+
+    private static Path folderArg(Map<String, Object> req) {
+        if (!(req.get("root") instanceof String r) || r.isBlank()) throw new IllegalArgumentException("root required");
+        return Path.of(r).toAbsolutePath().normalize();
+    }
+
+    /** 폴더를 개발 팩으로 연결한다: 게임 화면에서 사람이 허락해야 한다(2분 안에 답이 없으면 거절). 연결 스레드에서 답을 기다린다. */
+    private static Map<String, Object> link(Minecraft mc, Map<String, Object> req) {
+        Path dir = folderArg(req);
+        if (!Files.isDirectory(dir)) throw new IllegalArgumentException("not a folder: " + dir);
+        try {
+            dev.magyul.betteruiux.core.doc.source.PackManifest.parse(Files.readString(dir.resolve("manifest.json")));
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalArgumentException("not a UI pack (manifest.json format 1): " + e.getMessage());
+        }
+        String id = dev.magyul.betteruiux.core.doc.source.UiRef.PACKS_NS + ":" + UiPacks.linkedName(dir);
+        if (UiPacks.linked().stream().anyMatch(p -> p.toAbsolutePath().normalize().equals(dir))) return Map.of("linked", true, "pack", id);
+        CompletableFuture<Boolean> answer = new CompletableFuture<>();
+        mc.execute(() -> {
+            var previous = mc.gui.screen();
+            mc.gui.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+                answer.complete(ok);
+                mc.gui.setScreen(previous);
+            }, net.minecraft.network.chat.Component.literal(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.bridge.link.title")),
+                    net.minecraft.network.chat.Component.literal(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.bridge.link.message", dir, id))));
+        });
+        boolean ok;
+        try {
+            ok = answer.get(120, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            ok = false;
+            mc.execute(() -> {
+                if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmScreen) mc.gui.setScreen(null);
+            });
+        }
+        if (!ok) return Map.of("linked", false, "pack", id);
+        onMain(mc, () -> {
+            List<Path> list = new ArrayList<>(UiPacks.linked());
+            list.add(dir);
+            applyLinked(list);
+            return Map.of();
+        });
+        LOG.info("[better-uiux] linked development pack {} -> {}", id, dir);
+        return Map.of("linked", true, "pack", id);
+    }
+
+    /** 연결 목록을 적용하고 config 에 남기고, 팩을 다시 찾고, 찾기 파일을 다시 쓴다. 렌더 스레드에서. */
+    private static void applyLinked(List<Path> list) {
+        for (String p : UiPacks.setLinked(list)) LOG.warn("[better-uiux] ui pack: {}", p);
+        UiApi.reloadPacks();
+        Path base = UiApi.baseDirOrNull();
+        if (base != null) {
+            try {
+                UiConfig.update(base.resolve("config.toml"), Map.of("editor.linkedPacks",
+                        String.join("|", list.stream().map(p -> p.toAbsolutePath().normalize().toString()).toList())));
+            } catch (IOException e) {
+                LOG.warn("[better-uiux] linkedPacks not saved: {}", e.toString());
+            }
+        }
+        lastPacks = dev.magyul.betteruiux.core.script.Json.write(packs());
+        writeDiscovery();
+    }
+
+    /** 시작할 때 config 의 linkedPacks 를 적용한다(브리지가 켜질 때만 — 개발 중일 때). */
+    private static void loadLinked() {
+        Path base = UiApi.baseDirOrNull();
+        String v = base == null ? null : UiConfig.load(base.resolve("config.toml")).get("editor.linkedPacks");
+        if (v == null || v.isBlank()) return;
+        List<Path> list = new ArrayList<>();
+        for (String s : v.split("\\|")) if (!s.isBlank()) list.add(Path.of(s.trim()).toAbsolutePath().normalize());
+        for (String p : UiPacks.setLinked(list)) LOG.warn("[better-uiux] ui pack: {}", p);
+        UiApi.reloadPacks();
+    }
+
+    // ---- DOM 트리 ----
+
+    private static Map<String, Object> node(dev.magyul.betteruiux.core.layout.LayoutBox b, int[] budget) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        budget[0]--;
+        m.put("i", b.node == null ? -1 : b.node.sourceIndex());
+        m.put("tag", b.tag());
+        String id = b.id(), cls = b.node == null ? null : b.node.attr("class");
+        if (id != null && !id.isEmpty()) m.put("id", id);
+        if (cls != null && !cls.isEmpty()) m.put("class", cls);
+        if (b.node != null && b.node.sourceLine() > 0) m.put("line", b.node.sourceLine());
+        m.put("rect", List.of(b.x, b.y, b.w, b.h));
+        if (!b.children.isEmpty() && budget[0] > 0) {
+            List<Object> kids = new ArrayList<>();
+            for (var c : b.children) {
+                if (budget[0] <= 0) break;
+                kids.add(node(c, budget));
+            }
+            m.put("children", kids);
+        }
+        return m;
+    }
+
+    // ---- 오류 위치 열기 ----
+
+    /**
+     * 오류 화면의 위치(파일:줄)를 눌렀을 때: 브리지에 연결된 편집기가 있으면 그쪽에 {@code reveal} 을 보내고, 없으면 바깥 편집기({@code [editor] externalEditor})로 연다.
+     */
+    public static void reveal(UiLocation loc, dev.magyul.betteruiux.core.diag.SourcePos pos) {
+        if (loc == null || pos == null || pos.file().isEmpty()) return;
+        Path file = loc.source().file(pos.file()).map(p -> p.toAbsolutePath().normalize()).orElse(null);
+        if (file == null) return;
+        BridgeServer s = server;
+        if (s != null && s.clients() > 0) {
+            s.broadcast("reveal", Map.of("file", file.toString(), "line", pos.line(), "column", pos.column()));
+            return;
+        }
+        Path base = UiApi.baseDirOrNull();
+        try {
+            dev.magyul.betteruiux.core.edit.ExternalEditor.open(base == null ? null : UiConfig.load(base.resolve("config.toml")).get("editor.externalEditor"),
+                    file, Math.max(1, pos.line()), loc.source().watchRoot().orElse(file.getParent()));
+        } catch (IOException e) {
+            LOG.warn("[better-uiux] could not open {}: {}", file, e.toString());
+        }
     }
 
     private static Map<String, Object> onMain(Minecraft mc, java.util.function.Supplier<Map<String, Object>> work) {

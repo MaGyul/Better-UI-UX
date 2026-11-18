@@ -89,10 +89,39 @@ public final class UiPacks {
         for (UiPack p : discovered) p.close();
     }
 
+    /** 편집기 브리지로 연결한 게임 밖 폴더 팩(docs/editor-code-plan.md D2). 같은 id 의 uiuxpacks 팩보다 먼저 쓰인다. */
+    private static List<Path> linked = List.of();
+
+    /**
+     * 게임 밖 폴더를 개발 팩({@code packs:<폴더 이름>})으로 연결한다(전부 바꾼다). 폴더에 {@code manifest.json} 이 있어야 한다.
+     * 폴더 이름이 id 로 쓸 수 없는 글자를 가지면 소문자로 바꾸고 나머지는 {@code _} 로 바꾼다.
+     *
+     * @return 건너뛴 폴더와 manifest 경고(로그용)
+     */
+    public static synchronized List<String> setLinked(List<Path> dirs) {
+        linked = List.copyOf(dirs);
+        return rebuild();
+    }
+
+    /** 연결된 폴더들. */
+    public static synchronized List<Path> linked() { return linked; }
+
+    /** 게임 밖 폴더를 팩 이름으로: 소문자, 쓸 수 없는 글자는 {@code _}. */
+    public static String linkedName(Path dir) {
+        String n = dir.getFileName() == null ? "linked" : dir.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        n = n.replaceAll("[^a-z0-9_.-]", "_");
+        if (n.length() > 64) n = n.substring(0, 64);
+        return n.isEmpty() || !UiRef.validName(n) ? "linked" : n;
+    }
+
     private static List<String> rebuild() {
         Map<String, UiPack> old = packs;
         Map<String, UiPack> next = new LinkedHashMap<>();
         List<String> problems = new ArrayList<>();
+        for (Path d : linked) {                                       // 연결한 폴더가 먼저(같은 id 의 uiuxpacks 팩은 중복으로 빠진다)
+            if (Files.isDirectory(d)) add(next, folder(UiRef.PACKS_NS, linkedName(d), UiPack.Kind.FOLDER, d, problems), problems);
+            else problems.add(I18n.tr("better_uiux.pack.linked_missing", d));
+        }
         discoverInto(next, packsDir, modRoots, old, problems);
         if (serverRoot != null) serverPacks(next, problems);
         for (UiPack p : next.values()) {

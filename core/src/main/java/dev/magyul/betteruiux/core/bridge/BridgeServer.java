@@ -137,15 +137,16 @@ public final class BridgeServer implements AutoCloseable {
                 if (req == null || !(req.get("t") instanceof String type)) continue;
                 Object id = req.get("id");
                 Map<String, Object> reply = new LinkedHashMap<>();
-                reply.put("id", id);
                 try {
                     Map<String, Object> r = handler.apply(type, req);
-                    reply.put("ok", true);
                     if (r != null) reply.putAll(r);
+                    reply.put("ok", true);
                 } catch (RuntimeException e) {
+                    reply.clear();
                     reply.put("ok", false);
                     reply.put("error", String.valueOf(e.getMessage()));
                 }
+                reply.put("id", id);                                  // 처리기 답이 "id" 를 덮지 못하게 마지막에(요청 번호로 답을 찾는다)
                 if (id != null) c.send(line("reply", reply));
             }
         } catch (SocketTimeoutException e) {

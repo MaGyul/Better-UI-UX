@@ -20,7 +20,8 @@ public final class ErrorPanel {
     public enum Key { ESCAPE, LEFT, RIGHT, UP, DOWN, PAGE_UP, PAGE_DOWN, HOME, END, OTHER }
 
     /** 입력의 결과. */
-    public enum Action { NONE, CLOSE }
+    /** {@code OPEN}: 위치 줄(파일:줄)을 눌렀다 — {@link #clickedPos()} 를 편집기로 연다. */
+    public enum Action { NONE, CLOSE, OPEN }
 
     static final int BACKDROP = 0xC0000000;
     static final int PANEL_BG = 0xF2181A20;
@@ -45,7 +46,8 @@ public final class ErrorPanel {
     public void setReloadHint(boolean on) { this.reloadHint = on; }
 
     // 마지막으로 그린 자리(입력 판정용)
-    private int[] closeBtn = new int[4], prevBtn = new int[4], nextBtn = new int[4], moreRow = new int[4];
+    private int[] closeBtn = new int[4], prevBtn = new int[4], nextBtn = new int[4], moreRow = new int[4], linkRow = new int[4];
+    private SourcePos shownPos, clickedPos;
     private int bodyH, contentH;
     private int lineH = 10;
 
@@ -134,10 +136,13 @@ public final class ErrorPanel {
         clampScroll();
         g.pushClip(bx, bodyTop, bwid, bodyH);
         moreRow = new int[4];
+        linkRow = new int[4];
+        shownPos = item.diagnostic().pos();
         int y = bodyTop - scroll;
         for (Row r : rows) {
             if (y + lineH >= bodyTop && y <= bodyTop + bodyH) r.paint(g, tm, bx, y, bwid, lineH);
             if (r.more) moreRow = new int[] {bx, y, bwid, lineH};
+            if (r.link && y + lineH >= bodyTop && y <= bodyTop + bodyH) linkRow = new int[] {bx, y, Math.min(bwid, tm.width(r.text) + 4), lineH};
             y += lineH;
         }
         g.popClip();
@@ -167,6 +172,8 @@ public final class ErrorPanel {
         int caretCol;            // >0 이면 이 줄은 ^ 표시 줄: 그 앞 글자 폭만큼 들여 찍는다
         String caretLine;
         boolean more;
+        /** 위치 줄(누르면 편집기로 연다). */
+        boolean link;
 
         void paint(UiGfx g, TextMetrics tm, int x, int y, int w, int lineH) {
             if (bg != 0) g.fillRect(x, y, w, lineH, bg);
@@ -192,7 +199,9 @@ public final class ErrorPanel {
         if (item.count() > 1) out.add(row(I18n.tr("better_uiux.diag.repeated", item.count()), DIM, 0));
         if (d.pos() != null && !d.pos().toString().isEmpty()) {
             out.add(row("", TEXT, 0));
-            out.add(row(fit(tm, d.pos().toString(), width - 4), LINK, 0));
+            Row link = row(fit(tm, d.pos().toString(), width - 4), LINK, 0);
+            link.link = true;
+            out.add(link);
         }
         CodeFrame f = d.frame();
         if (f != null && !f.lines().isEmpty()) {
@@ -272,8 +281,15 @@ public final class ErrorPanel {
         if (inside(prevBtn, x, y)) show(index - 1);
         else if (inside(nextBtn, x, y)) show(index + 1);
         else if (inside(moreRow, x, y)) stackExpanded = true;
+        else if (inside(linkRow, x, y) && shownPos != null) {
+            clickedPos = shownPos;
+            return Action.OPEN;
+        }
         return Action.NONE;
     }
+
+    /** 마지막으로 누른 위치({@link Action#OPEN}). */
+    public SourcePos clickedPos() { return clickedPos; }
 
     public void mouseScrolled(double amount) {
         scroll -= (int) Math.round(amount * lineH * 3);

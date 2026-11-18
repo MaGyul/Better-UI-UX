@@ -31,6 +31,10 @@ public final class UiConfig {
             types = "auto"
             # VS Code 확장과 잇는 개발용 브리지(127.0.0.1, 토큰 필요, 찾기 파일 ~/.better-uiux/bridges/<pid>.json). auto(핫리로드나 에디터가 켜져 있을 때) | on | off
             bridge = "auto"
+            # 브리지로 VS Code 가 연 화면의 스크립트에서 코드를 돌리게 할지(편집기의 "Evaluate in game"). 기본 꺼짐.
+            bridgeEval = false
+            # 브리지로 연결한 게임 밖 팩 폴더(| 로 구분). 게임 화면에서 허락하면 여기에 남는다. 지우면 연결이 풀린다(개발 중일 때만 쓰인다).
+            linkedPacks = ""
 
             [errors]
             # UI 오류 화면(Vite 처럼 화면을 덮고 파일:줄, 코드, 스택을 보여 준다): auto | on | off

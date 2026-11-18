@@ -1,6 +1,6 @@
 # 스크립트·스타일 코드 편집 계획 (외부 편집기 + 인게임 편집기 + VS Code 확장)
 
-> 상태: **V0, A, C1, C1b, B, C2, C3a, C3b 완료**(2026-11-18), 다음은 C3c. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
+> 상태: **전 단계 완료**(V0, A, C1, C1b, B, C2, C3 — 2026-11-18). 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
 > [script-modules.md](script-modules.md), [error-overlay-plan.md](error-overlay-plan.md), [uicss-reference.md](uicss-reference.md).
 
 지금 에디터는 속성 패널에서 CSS 규칙(문서 안 `<style>`, `<link>` 외부 파일, `@keyframes`)만 값 단위로 고칠 수 있고,
@@ -23,7 +23,7 @@ headless AWT, macOS 메인 스레드 충돌, 네이티브 배포 때문에 하�
 | C1b | 최소 VS Code 확장: `.uijs` 언어 등록 + TS 서버 플러그인(V0 결과의 세 가지 처리) | **완료** (2026-11-18) — [vscode/README.md](../vscode/README.md) |
 | B | 인게임 코드 편집기 오버레이(줄 번호·하이라이트·찾기·저장·오류 줄) | **완료** (2026-11-18) — 사용법은 [editor.md](editor.md#게임-안의-코드-편집기) |
 | C2 | VS Code 확장(정적): 문서별 id 타입, `script:fn` 연결·검사, UIML/UICSS 자동 완성, **팩 폴더 바로 열기(D1)** | **완료** (2026-11-18) — C2a~C2e, [vscode/README.md](../vscode/README.md) |
-| C3 | 실시간 브리지(개발 모드): 런타임 오류·콘솔·DOM 보기·즉시 반영, **게임 자동 찾기·연결과 게임 밖 폴더 연결(D2)** | 대기 |
+| C3 | 실시간 브리지(개발 모드): 런타임 오류·콘솔·DOM 보기·즉시 반영, **게임 자동 찾기·연결과 게임 밖 폴더 연결(D2)** | **완료** (2026-11-18) — C3a~C3c |
 
 순서 이유: V0 결과가 C1 의 파일 배치(확장자, jsconfig 모양)를 정한다. A + C1 + C1b 까지 하면 외부 편집기에서 자동 완성·오류가 나오므로 체감이 가장 크다(V0 결과: `.uijs` 는 확장 없이는 분석되지 않는다).
 B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필요해서 뒤로 둔다.
@@ -117,7 +117,15 @@ B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필
   - 시험: 확장 시험 마지막에 시험 자체가 가짜 게임(같은 프로토콜의 TCP 서버)을 띄우고 찾기 파일을 쓴다 → 자동 연결, 상태, 게임 오류(줄), console, 실시간 번역 표로
     스냅샷 없는 팩 B 에서도 없는 키 경고, 열기/다시 읽기 요청, 게임이 끝나면 끊기고 오류 지우기 — 110가지 모두 통과(개발 폴더와 설치한 .vsix 둘 다).
     실제 게임 쪽은 C3a 의 GameTest 탐침이 같은 클라이언트 코드로 확인한다.
-- **A / 미룬 것**: 오류 오버레이의 파일:줄 누르면 열기는 C3(실시간 브리지)과 같이 한다(오버레이 쪽 클릭 처리 정리가 필요).
+- **C3c / 만든 것**(2026-11-18): `UiPacks.setLinked`(게임 밖 폴더 → `packs:<폴더>`, uiuxpacks 보다 먼저), 브리지 요청 `link`(게임 화면의 확인 창 — 사람이 허락해야, 2분 안 답 없으면 거절, config `[editor] linkedPacks` 에 기억, 브리지가 켜질 때만 적용)·`unlink`·`dom`·`highlight`·`eval`(`[editor] bridgeEval`, 기본 꺼짐),
+  `ScriptHost.evalForBridge`(같은 샌드박스·스크립트 스레드, 식이면 결과를 `console.log('⇐ …')`, 아니면 프로그램으로, 실행 중 오류는 다시 돌리지 않는다),
+  오류 화면의 위치 줄 누르기 → `reveal`(연결된 VS Code) 또는 바깥 편집기(**A 에서 미룬 것 완료**). VS Code: 연결 제안·link/unlink 명령, 요소 트리 뷰(고르면 강조 + .uiml 줄), eval 명령, reveal 처리.
+  - 끝에서 끝(GameTest): 실제 게임 브리지에 탐침이 붙어 dom(gt_code 3개 요소, 파일) → highlight → eval `1+2` → 실제 스크립트 런타임의 console `⇐ 3` → open → reload → link → 게임의
+    확인 창(스크린샷)을 시험이 "예" → `packs:gt-linked-pack` 등록·config 기억 → 그 팩의 화면이 열린다.
+  - 이 시험이 잡은 버그: 처리기 답의 `id`(link 의 팩 id)가 답의 요청 번호를 덮어 클라이언트가 답을 영영 못 찾았다(C3a 의 `screen` 과 같은 뿌리).
+    → 서버가 처리기 답을 합친 **뒤에** `id`/`ok` 를 쓰고(단위 시험 추가), link 답은 `pack`.
+  - VS Code 시험 116가지(가짜 게임으로 reveal·요소 트리·강조·link·eval 포함) 모두 통과.
+- **A / 미룬 것**: 오류 오버레이의 파일:줄 누르면 열기는 C3(실시간 브리지)과 같이 한다(오버레이 쪽 클릭 처리 정리가 필요). → C3c 에서 완료.
 
 ---
 
@@ -216,7 +224,7 @@ C3 도 나눠 커밋한다(2026-11-18):
 |---|---|
 | C3a | 게임 쪽: core `BridgeServer`(127.0.0.1, 임의 포트·토큰, 첫 줄 hello+토큰, 줄 크기·연결 수 제한) + 찾기 파일(D2) + 상태·진단·콘솔·번역 표·열기/다시 불러오기  **완료** |
 | C3b | VS Code 쪽: `bridgeClient.js`(순수 Node, 확장과 시험 탐침이 같이 쓴다) → 자동 연결, 문제 패널·출력 창, 상태 표시줄, 번역 출처 ①, "게임에서 열기"  **완료** |
-| C3c | 게임 밖 폴더 연결(D2 link, 게임 화면에서 허락), DOM 트리·요소 강조, eval(기본 꺼짐) |
+| C3c | 게임 밖 폴더 연결(D2 link, 게임 화면에서 허락), DOM 트리·요소 강조, eval(기본 꺼짐)  **완료** |
 
 **전송 방식 변경**(2026-11-18): WebSocket 대신 **TCP 위 JSON 한 줄씩**. JDK 에 WebSocket 서버가 없고 양쪽 모두 로컬 프로그램(게임, VS Code 확장의 Node)이다.
 브라우저의 웹 페이지는 localhost 의 HTTP/WebSocket 에는 닿을 수 있지만 생 TCP 를 말하지 못하고, HTTP 요청 줄은 hello JSON 이 아니라 바로 끊긴다(DNS rebinding·CSRF 걱정이 줄어든다).
