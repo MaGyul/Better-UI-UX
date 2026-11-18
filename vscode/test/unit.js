@@ -128,4 +128,46 @@ test('uicss.var: 정의와 쓰는 곳', () => {
   assert.strictEqual(css.varAt(t, 2), null);
 });
 
+const pd = require('../packdata');
+
+test('checkManifest: 모르는 키, 없는 파일, 형식', () => {
+  const text = `{
+  "format": 1,
+  "name": "{t:pack.name}",
+  "entry": "index",
+  "styles": ["assets/a.uicss", "missing.uicss"],
+  "replaces": {"minecraft:title": "title.uiml", "Bad Id": "index.uiml"},
+  "dependencies": ["packs:common", "nope"],
+  "foreignWidgets": "show",
+  "colour": 1
+}`;
+  const have = new Set(['index.uiml', 'assets/a.uicss', 'title.uiml']);
+  const ps = pd.checkManifest(text, (r) => have.has(r));
+  assert.deepStrictEqual(ps.map((p) => `${p.code}:${text.slice(p.start, p.end)}`), [
+    'manifest-missing-file:missing.uicss', 'manifest-bad-screen:Bad Id', 'manifest-bad-dependency:nope', 'manifest-bad-value:show', 'manifest-unknown-key:colour']);
+  assert.strictEqual(pd.checkManifest('{"format": 2}', () => true), null, '다른 형식의 manifest.json 은 건드리지 않는다');
+  assert.strictEqual(pd.checkManifest('{"name": "chrome ext"}', () => true), null);
+  assert.strictEqual(pd.checkManifest('{ broken', () => true), null);
+  assert.deepStrictEqual(pd.manifestFiles(text).map((f) => f.rel), ['index.uiml', 'assets/a.uicss', 'missing.uicss', 'title.uiml', 'index.uiml']);
+});
+
+test('keyRefs / keyPrefix', () => {
+  const uiml = '<label text="{t:shop.title}"/><select options="{t:a.b},{t:c}"/>';
+  assert.deepStrictEqual(pd.keyRefs(uiml, false).map((r) => uiml.slice(r.start, r.end)), ['shop.title', 'a.b', 'c']);
+  const js = "i18n.t('shop.title', 3); text.translate(\"menu.x\"); map.has('nope'); el.textContent = '{t:k.v}';";
+  assert.deepStrictEqual(pd.keyRefs(js, true).map((r) => r.key).sort(), ['k.v', 'menu.x', 'shop.title']);
+  assert.strictEqual(pd.keyPrefix('<label text="{t:sh', false), 'sh');
+  assert.strictEqual(pd.keyPrefix("x = i18n.t('me", true), 'me');
+  assert.strictEqual(pd.keyPrefix("x = i18n.t('me", false), null);
+  assert.strictEqual(pd.keyPrefix('{t:done} more', false), null);
+});
+
+test('langEntries', () => {
+  const t = '{\n  "a.b": "에이",\n  "c": "씨\\n줄"\n}';
+  const e = pd.langEntries(t);
+  assert.strictEqual(e.get('a.b').value, '에이');
+  assert.strictEqual(e.get('c').value, '씨\n줄');
+  assert.strictEqual(t.slice(e.get('c').start, e.get('c').end), 'c');
+});
+
 console.log(`단위 시험 ${n}개 통과`);

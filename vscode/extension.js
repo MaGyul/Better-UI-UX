@@ -52,7 +52,9 @@ async function activate(context) {
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(later));
   const links = require('./links').register(context);        // UIML ↔ 스크립트(C2b)
   require('./styles').register(context, packFor);             // .uicss(C2c)
+  const pack = require('./packfiles').register(context, packFor);   // manifest.json, 번역 키(C2d)
   await refresh(context);
+  pack.recheckOpen();                                          // 팩 목록이 생긴 뒤 열린 문서를 다시 본다
   return { packs: () => packs, refresh: () => refresh(context), checkLinks: () => links.checkAll() };
 }
 

@@ -1,6 +1,6 @@
 # 스크립트·스타일 코드 편집 계획 (외부 편집기 + 인게임 편집기 + VS Code 확장)
 
-> 상태: **V0, A, C1, C1b, B, C2a, C2b, C2c 완료**(2026-11-18), 다음은 C2d. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
+> 상태: **V0, A, C1, C1b, B, C2a~C2d 완료**(2026-11-18), 다음은 C2e. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
 > [script-modules.md](script-modules.md), [error-overlay-plan.md](error-overlay-plan.md), [uicss-reference.md](uicss-reference.md).
 
 지금 에디터는 속성 패널에서 CSS 규칙(문서 안 `<style>`, `<link>` 외부 파일, `@keyframes`)만 값 단위로 고칠 수 있고,
@@ -94,6 +94,11 @@ B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필
     모두 `uiux-css.json` 속성 목록에 있어 "모르는 속성" 경고가 실제 파일에서 헛경고를 내지 않음을 확인했다.
   - 값 검사(속성별 값 형식)는 하지 않는다(게임의 값 해석이 넓다: 숫자만 쓰면 px 등). 인라인 `<style>` 안은 아직 대상이 아니다.
   - 시험: 78가지 모두 통과.
+- **C2d / 만든 것**(2026-11-18): `vscode/packdata.js`(위치를 아는 작은 JSON 읽기, manifest 검사, 번역 키 찾기, 단위 시험 3개), `vscode/packfiles.js`.
+  - 결정: manifest 검사는 JSON 스키마(`jsonValidation`)로 하지 않았다 — 파일 이름만으로 연결하면 다른 프로젝트의 `manifest.json`(브라우저 확장 등)까지 검사한다.
+    팩으로 알아본 폴더의 format 1 manifest 에만 진단을 붙인다.
+  - 번역 키 출처는 D3 대로 ② 게임 스냅샷(팩이 게임 설치 안) → ③ 팩 언어 파일. ①(연결된 게임)은 C3 에서. 없는 키 경고는 ② 가 있을 때만.
+  - 시험: 101가지 모두 통과(C 폴더에 게임 번역 스냅샷을 두어 없는 키 경고/바닐라 키 통과를 확인, B 는 경고 없음).
 - **A / 미룬 것**: 오류 오버레이의 파일:줄 누르면 열기는 C3(실시간 브리지)과 같이 한다(오버레이 쪽 클릭 처리 정리가 필요).
 
 ---
@@ -172,7 +177,7 @@ C2 는 커서 다섯 덩어리로 나눠 하나씩 커밋한다(2026-11-18):
 | C2a | 확장 본체(extension.js) + 팩 폴더 감지(D1) + 타입 넣기: 게임이 만든 타입(게임 설치 안의 팩) → 확장에 든 기준 타입 순. `jsconfig.json` 없이도 TS 플러그인이 타입 파일과 컴파일 설정(checkJs·lib)을 넣는다  **완료** |
 | C2b | UIML ↔ 스크립트: `script:fn` 정의로 이동·없는 함수 경고·자동 완성, `script:` 로 쓰이는 함수의 "읽지 않음" 표시 없애기, `getElementById('id')` 의 없는 id 경고  **완료** |
 | C2c | `.uicss`: 속성·값 자동 완성과 검사(`uiux-css.json`), 색 미리보기, `var(--x)` 정의로 이동  **완료** |
-| C2d | `manifest.json` 스키마·파일 검사(D1), 번역 키(D3) |
+| C2d | `manifest.json` 스키마·파일 검사(D1), 번역 키(D3)  **완료** |
 | C2e | `.vsix` 만들기와 배포 준비 |
 
 저장소에 `vscode/` 폴더(TypeScript, Gradle 과 따로 `npm` 빌드). 배포는 VS Code Marketplace + Open VSX.

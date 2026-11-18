@@ -129,6 +129,50 @@ async function run() {
       check(`${f.name}: .uicss 색 미리보기(#FF000080, 알파가 뒤)`, (cssColorsFound || []).some((c) => c.range.start.line === 1 && c.color.red === 1 && Math.abs(c.color.alpha - 0x80 / 255) < 0.01));
       const varDefs = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', theme, new vscode.Position(4, tdoc.lineAt(4).text.indexOf('--accent') + 3));
       check(`${f.name}: var(--accent) 정의로 이동 → 2번 줄`, (varDefs || []).some((d) => (d.targetRange || d.range).start.line === 1));
+
+      // C2d: 번역 키
+      await vscode.window.showTextDocument(idoc);
+      const keyCol = idoc.lineAt(6).text.indexOf('{t:sh') + '{t:sh'.length;
+      /** @type {vscode.CompletionList} */
+      const keyList = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', index, new vscode.Position(6, keyCol));
+      const keyLabels = (keyList ? keyList.items : []).map((i) => (typeof i.label === 'string' ? i.label : i.label.label));
+      check(`${f.name}: {t: 자동 완성에 팩 키 shop.title`, keyLabels.includes('shop.title'), keyLabels.slice(0, 10));
+      if (f.name.startsWith('C')) check(`${f.name}: {t: 자동 완성에 게임 키 menu.singleplayer`, keyLabels.includes('menu.singleplayer'));
+      /** @type {vscode.Hover[]} */
+      const hovers = await vscode.commands.executeCommand('vscode.executeHoverProvider', index, new vscode.Position(6, keyCol));
+      const hoverText = (hovers || []).map((h) => h.contents.map((c) => (typeof c === 'string' ? c : c.value)).join(' ')).join(' ');
+      check(`${f.name}: 키에 마우스 → 팩 번역(Shop, 상점)`, hoverText.includes('Shop') && hoverText.includes('상점'), hoverText.slice(0, 200));
+      const keyDefs = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', index, new vscode.Position(6, keyCol));
+      check(`${f.name}: 키 정의로 이동 → lang/*.json`, (keyDefs || []).some((d) => /[\\/]lang[\\/](en_us|ko_kr)\.json$/i.test((d.targetUri || d.uri).fsPath)));
+      if (f.name.startsWith('C')) {
+        const unknownKey = await waitFor(() => vscode.languages.getDiagnostics(index).find((d) => d.code === 'unknown-lang-key'), 20_000);
+        check(`${f.name}: 게임 스냅샷이 있으면 없는 키 경고(shop.unknown)`, unknownKey && unknownKey.range.start.line === 7, unknownKey && unknownKey.message);
+        check(`${f.name}: 게임에 있는 키(menu.singleplayer)·팩 키는 경고하지 않는다`, vscode.languages.getDiagnostics(index).filter((d) => d.code === 'unknown-lang-key').length === 1);
+      } else {
+        await sleep(1500);
+        check(`${f.name}: 게임 스냅샷이 없으면 없는 키를 경고하지 않는다(바닐라 키를 모른다)`, !vscode.languages.getDiagnostics(index).some((d) => d.code === 'unknown-lang-key'));
+      }
+      const ko = vscode.Uri.file(path.join(f.dir, 'lang', 'ko_kr.json'));
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(ko));
+      const onlyKo = await waitFor(() => vscode.languages.getDiagnostics(ko).find((d) => d.code === 'lang-missing-in-locale'), 20_000);
+      check(`${f.name}: 다른 언어 파일에 없는 키 알림(shop.only_ko → en_us.json)`, onlyKo && onlyKo.range.start.line === 3 && onlyKo.message.includes('en_us'), onlyKo && onlyKo.message);
+
+      // C2d: manifest.json(B, C 만 있다)
+      if (!f.name.startsWith('A')) {
+        const man = vscode.Uri.file(path.join(f.dir, 'manifest.json'));
+        const mdoc = await vscode.workspace.openTextDocument(man);
+        await vscode.window.showTextDocument(mdoc);
+        const manDiag = await waitFor(() => {
+          const ds = vscode.languages.getDiagnostics(man).filter((d) => String(d.code).startsWith('manifest-'));
+          return ds.length >= 2 ? ds : undefined;
+        }, 20_000) || [];
+        check(`${f.name}: manifest 의 없는 파일(missing.uicss)과 모르는 키(colour) 경고`, manDiag.some((d) => d.code === 'manifest-missing-file' && mdoc.getText(d.range) === 'missing.uicss')
+          && manDiag.some((d) => d.code === 'manifest-unknown-key' && mdoc.getText(d.range) === 'colour'), manDiag.map((d) => d.message));
+        check(`${f.name}: 있는 파일(theme.uicss, index.uiml)은 경고하지 않는다`, manDiag.length === 2);
+        const themeAt = mdoc.positionAt(mdoc.getText().indexOf('theme.uicss') + 2);
+        const manDefs = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', man, themeAt);
+        check(`${f.name}: manifest 의 styles 값 정의로 이동 → theme.uicss`, (manDefs || []).some((d) => (d.targetUri || d.uri).fsPath.toLowerCase().endsWith('theme.uicss')));
+      }
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     }
     report.ok = report.checks.every((c) => c.ok);
