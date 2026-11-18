@@ -56,6 +56,23 @@ public final class EditSession {
         return true;
     }
 
+    /**
+     * 에디터 밖에서 바뀐 파일 내용을 받아들인다(저장하지 않은 변경이 없을 때). 되돌리기 한 단계로 기록하고, 받아들인 글을 저장된 상태로 본다.
+     *
+     * @return 텍스트가 바뀌었으면 true
+     */
+    public boolean adopt(String external) {
+        if (external == null || external.equals(text)) {
+            if (external != null) savedText = external;
+            return false;
+        }
+        push(text);
+        redo.clear();
+        text = external;
+        savedText = external;
+        return true;
+    }
+
     public boolean undo() {
         if (undo.isEmpty()) return false;
         redo.push(text);

@@ -222,7 +222,10 @@ public final class UiScreen extends Screen implements UiHostScreen {
     public void tick() {
         super.tick();
         if (shadow != null) shadow.tick();
-        if (watcher != null && watcher.pollChanged(RELOAD_QUIET_MS) && editor == null) reload();
+        if (watcher != null && watcher.pollChanged(RELOAD_QUIET_MS)) {
+            if (editor == null) reload();
+            else editor.externalChanged();        // 외부 편집기 저장: 저장하지 않은 변경이 없으면 받아들이고, 있으면 알리기만 한다
+        }
     }
 
     /** 한 번 닫혔다가(하위 화면을 열었다가) 다시 열렸는가. */
