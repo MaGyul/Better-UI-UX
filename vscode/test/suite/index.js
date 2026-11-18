@@ -222,11 +222,17 @@ async function liveChecks(api, check) {
           }, 300);
           continue;
         }
-        calls.push(m.t + (m.screen ? ':' + m.screen : ''));
+        calls.push(m.t + (m.screen ? ':' + m.screen : '') + (m.root ? ':' + m.root : '') + (m.index != null ? ':' + m.index : '') + (m.code ? ':' + m.code : ''));
+        const domTree = { i: 0, tag: 'screen', line: 1, rect: [0, 0, 320, 240], children: [
+          { i: 4, tag: 'button', id: 'buy', line: 5, rect: [10, 10, 60, 20] }] };
         const body = m.t === 'state' ? { state: 'world', screen: 'packs:pack/index', diagnostics: [] }
           : m.t === 'lang' ? { locale: 'ko_kr', values: { 'menu.singleplayer': '싱글플레이' }, en_us: { 'menu.singleplayer': 'Singleplayer' } }
-            : m.t === 'reload' ? { reloaded: 'packs:pack/index' } : m.t === 'open' ? { queued: true } : {};
+            : m.t === 'reload' ? { reloaded: 'packs:pack/index' } : m.t === 'open' ? { queued: true }
+              : m.t === 'dom' ? { screen: 'packs:pack/index', file: path.join(B, 'index.uiml'), root: domTree }
+                : m.t === 'link' ? { linked: true, pack: 'packs:extra' } : m.t === 'unlink' ? { unlinked: true }
+                  : m.t === 'eval' ? { sent: true } : {};
         send(s, Object.assign({ t: 'reply', id: m.id, ok: true }, body));
+        if (m.t === 'eval') send(s, { t: 'console', screen: 'packs:pack/index', line: '⇐ 3' });
       }
     });
   });
@@ -255,6 +261,29 @@ async function liveChecks(api, check) {
   await vscode.commands.executeCommand('betterUiux.reloadInGame');
   check('C3b: 게임에서 열기 → open 요청(화면 id packs:pack/index)', await waitFor(() => calls.includes('open:packs:pack/index'), 5_000), calls);
   check('C3b: 게임 화면 다시 읽기 → reload 요청', calls.includes('reload'), calls);
+
+  // C3c: 오류 위치 → 편집기, 요소 트리 → 강조, 폴더 연결, eval
+  for (const s of sockets) send(s, { t: 'reveal', file: path.join(B, 'shop.uijs'), line: 5, column: 3 });
+  const revealed = await waitFor(() => {
+    const e = vscode.window.activeTextEditor;
+    return e && e.document.uri.fsPath.toLowerCase() === path.join(B, 'shop.uijs').toLowerCase() && e.selection.active.line === 4 ? e : undefined;
+  }, 10_000);
+  check('C3c: 게임의 오류 화면에서 누른 위치(shop.uijs 5번 줄)를 편집기가 연다', revealed);
+  const roots = await api.domRoots();
+  const top = roots && roots[0];
+  check('C3c: 게임 화면의 요소 트리(screen > button#buy)', top && top.node.tag === 'screen' && top.node.children[0].id === 'buy', roots);
+  await vscode.commands.executeCommand('betterUiux.revealElement', { node: top.node.children[0], file: top.file });
+  check('C3c: 요소를 고르면 게임에 강조 요청(소스 번호 4)', await waitFor(() => calls.includes('highlight:4'), 5_000), calls);
+  const elemEditor = await waitFor(() => {
+    const e = vscode.window.activeTextEditor;
+    return e && e.document.uri.fsPath.toLowerCase().endsWith('index.uiml') && e.selection.active.line === 4 ? e : undefined;
+  }, 5_000);
+  check('C3c: 고른 요소의 .uiml 줄로 간다(5번 줄)', elemEditor);
+  const extraRoot = path.join(path.dirname(B), 'extra-pack');
+  await vscode.commands.executeCommand('betterUiux.linkFolder', extraRoot);
+  check('C3c: 폴더 연결 요청(link + 폴더 경로)', calls.includes('link:' + extraRoot), calls);
+  await vscode.commands.executeCommand('betterUiux.evalInGame', '1+2');
+  check('C3c: eval 요청과 결과(console ⇐ 3)', calls.includes('eval:1+2') && await waitFor(() => api.live().consoleLines.some((l) => l.includes('⇐ 3')), 5_000), calls);
 
   fs.rmSync(discovery, { force: true });                          // 게임이 끝났다
   for (const s of sockets) s.destroy();

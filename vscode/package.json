@@ -76,6 +76,32 @@
         "command": "betterUiux.reloadInGame",
         "title": "Reload the open screen in the game",
         "category": "Better UI/UX"
+      },
+      {
+        "command": "betterUiux.linkFolder",
+        "title": "Link this pack folder to the running game",
+        "category": "Better UI/UX"
+      },
+      {
+        "command": "betterUiux.unlinkFolder",
+        "title": "Unlink this pack folder from the game",
+        "category": "Better UI/UX"
+      },
+      {
+        "command": "betterUiux.evalInGame",
+        "title": "Evaluate in the game screen's script",
+        "category": "Better UI/UX"
+      },
+      {
+        "command": "betterUiux.refreshGameDom",
+        "title": "Refresh",
+        "category": "Better UI/UX",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "betterUiux.revealElement",
+        "title": "Highlight element in the game",
+        "category": "Better UI/UX"
       }
     ],
     "grammars": [
@@ -104,6 +130,38 @@
         {
           "command": "betterUiux.openInGame",
           "when": "resourceExtname == .uiml"
+        },
+        {
+          "command": "betterUiux.revealElement",
+          "when": "false"
+        },
+        {
+          "command": "betterUiux.refreshGameDom",
+          "when": "betterUiux.connected"
+        },
+        {
+          "command": "betterUiux.evalInGame",
+          "when": "betterUiux.connected"
+        },
+        {
+          "command": "betterUiux.unlinkFolder",
+          "when": "betterUiux.connected"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "betterUiux.refreshGameDom",
+          "when": "view == betterUiux.gameDom",
+          "group": "navigation"
+        }
+      ]
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "betterUiux.gameDom",
+          "name": "Game screen (Better UI/UX)",
+          "when": "betterUiux.connected"
         }
       ]
     }

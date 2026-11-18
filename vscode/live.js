@@ -99,6 +99,8 @@ function register(context, workspacePacks, onLang) {
         if (consoleLines.length > 500) consoleLines.shift();
         out.appendLine(line);
       });
+      c.on('state', () => dom.refresh());
+      c.on('reveal', (m) => reveal(m.file, m.line, m.column));
       c.on('close', () => {
         if (client !== c) return;
         client = null;
@@ -107,9 +109,13 @@ function register(context, workspacePacks, onLang) {
         lang = null;
         diags.clear();
         out.appendLine('[브리지] 끊김');
+        vscode.commands.executeCommand('setContext', 'betterUiux.connected', false);
+        dom.refresh();
         render();
         onLang();
       });
+      vscode.commands.executeCommand('setContext', 'betterUiux.connected', true);
+      dom.refresh();
       const full = await c.request('state');
       state = full;
       showDiagnostics(full.diagnostics);
@@ -142,8 +148,70 @@ function register(context, workspacePacks, onLang) {
       if (m.length) target = m[0].game;
     }
     if (target) await connect(target);
-    else render();
+    else {
+      render();
+      if (games.length && roots.length && !offeredLink) {          // 게임은 도는데 이 팩을 모른다: 한 번만 연결을 제안
+        offeredLink = true;
+        vscode.window.showInformationMessage('Better UI/UX: 실행 중인 게임이 이 팩 폴더를 모릅니다. 게임에 연결할까요? (게임 화면에서 한 번 허락)', '연결')
+          .then((a) => a && vscode.commands.executeCommand('betterUiux.linkFolder'));
+      }
+    }
   }
+  let offeredLink = false;
+
+  /** 파일의 줄로 간다(게임의 오류 화면에서 위치를 눌렀을 때 등). @param {string} file @param {number} line @param {number} [column] */
+  async function reveal(file, line, column) {
+    try {
+      const l = Math.max(0, (line || 1) - 1), c = Math.max(0, (column || 1) - 1);
+      const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+      await vscode.window.showTextDocument(doc, { selection: new vscode.Range(l, c, l, c), preview: false });
+    } catch (e) {
+      out.appendLine('[브리지] 열지 못함: ' + file + ' — ' + e);
+    }
+  }
+
+  // ---- 게임 화면의 요소 트리(C3c) ----
+
+  /** @typedef {{ i: number, tag: string, id?: string, class?: string, line?: number, rect: number[], children?: DomNode[] }} DomNode */
+  const domChanged = new vscode.EventEmitter();
+  /** @type {{ screen: string, file?: string, root?: DomNode } | null} */
+  let domCache = null;
+  const dom = {
+    refresh() {
+      domCache = null;
+      domChanged.fire(undefined);
+    },
+    /** @returns {Promise<{ screen: string, file?: string, root?: DomNode } | null>} */
+    async load() {
+      if (domCache) return domCache;
+      if (!client || !client.connected) return null;
+      try {
+        domCache = await client.request('dom');
+      } catch (e) {
+        domCache = null;
+      }
+      return domCache;
+    },
+  };
+  /** @type {vscode.TreeDataProvider<{ node: DomNode, file?: string }>} */
+  const domProvider = {
+    onDidChangeTreeData: domChanged.event,
+    async getChildren(el) {
+      if (el) return (el.node.children || []).map((n) => ({ node: n, file: el.file }));
+      const d = await dom.load();
+      return d && d.root ? [{ node: d.root, file: d.file }] : [];
+    },
+    getTreeItem(el) {
+      const n = el.node;
+      const label = n.tag + (n.id ? '#' + n.id : '') + (n.class ? '.' + n.class.trim().split(/\s+/).join('.') : '');
+      const item = new vscode.TreeItem(label, n.children && n.children.length ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+      item.description = n.rect ? `${n.rect[0]},${n.rect[1]} ${n.rect[2]}×${n.rect[3]}` : '';
+      item.tooltip = n.line ? `${label} — 줄 ${n.line}` : label;
+      item.command = { title: '', command: 'betterUiux.revealElement', arguments: [el] };
+      return item;
+    },
+  };
+  context.subscriptions.push(vscode.window.registerTreeDataProvider('betterUiux.gameDom', domProvider), domChanged);
 
   const timer = setInterval(() => poll().catch(() => { }), 2000);
   context.subscriptions.push({ dispose: () => clearInterval(timer) }, { dispose: () => client && client.close() });
@@ -189,7 +257,76 @@ function register(context, workspacePacks, onLang) {
     vscode.window.setStatusBarMessage(r.reloaded ? `Minecraft: ${r.reloaded} 다시 읽음` : 'Minecraft: 열린 UI 화면이 없다', 3000);
   }));
 
+  context.subscriptions.push(vscode.commands.registerCommand('betterUiux.refreshGameDom', () => dom.refresh()));
+
+  context.subscriptions.push(vscode.commands.registerCommand('betterUiux.revealElement', async (/** @type {{ node: DomNode, file?: string }} */ el) => {
+    if (!el || !client || !client.connected) return;
+    if (el.node.i >= 0) await client.request('highlight', { index: el.node.i }).catch(() => { });
+    if (el.file && el.node.line && el.node.i >= 0) await reveal(el.file, el.node.line);
+  }));
+
+  /** 게임 밖 팩 폴더를 게임에 연결(게임 화면에서 사람이 허락해야 한다). @param {string} [rootArg] */
+  context.subscriptions.push(vscode.commands.registerCommand('betterUiux.linkFolder', async (rootArg) => {
+    if (!client || !client.connected) {
+      const games = discover();
+      const g = games.length === 1 ? games[0] : games.length ? (await vscode.window.showQuickPick(games.map((x) => ({ label: `pid ${x.pid}`, description: x.gameDir, x })), { placeHolder: '연결할 게임' }))?.x : undefined;
+      if (!g) {
+        vscode.window.showWarningMessage('Better UI/UX: 실행 중인 게임이 없습니다.');
+        return;
+      }
+      pinned = g.pid;
+      dismissed = 0;
+      await connect(g);
+      if (!client || !client.connected) return;
+    }
+    const known = (game ? game.packs : []).map((p) => path.resolve(p.root).toLowerCase());
+    const candidates = workspacePacks().map((p) => p.root).filter((r) => !known.includes(path.resolve(r).toLowerCase()));
+    const root = typeof rootArg === 'string' ? rootArg : candidates.length === 1 ? candidates[0]
+      : candidates.length ? await vscode.window.showQuickPick(candidates, { placeHolder: '게임에 연결할 팩 폴더' }) : undefined;
+    if (!root) {
+      vscode.window.showInformationMessage('Better UI/UX: 게임이 이미 이 작업 영역의 팩을 모두 압니다.');
+      return;
+    }
+    vscode.window.setStatusBarMessage('Minecraft: 게임 화면에서 연결을 허락하세요…', 10000);
+    try {
+      const r = await client.request('link', { root }, 130_000);
+      if (r.linked) {
+        vscode.window.showInformationMessage(`Better UI/UX: ${r.pack} 로 연결했습니다.`);
+        const fresh = discover().find((g) => game && g.pid === game.pid);
+        if (fresh && game) game.packs = fresh.packs;
+      } else {
+        vscode.window.showWarningMessage('Better UI/UX: 게임에서 연결을 거절했습니다.');
+      }
+    } catch (e) {
+      vscode.window.showErrorMessage('Better UI/UX: 연결하지 못했습니다 — ' + /** @type {any} */ (e).message);
+    }
+  }));
+
+  context.subscriptions.push(vscode.commands.registerCommand('betterUiux.unlinkFolder', async (rootArg) => {
+    if (!client || !client.connected) return;
+    const root = typeof rootArg === 'string' ? rootArg : workspacePacks()[0]?.root;
+    if (!root) return;
+    const r = await client.request('unlink', { root });
+    vscode.window.setStatusBarMessage(r.unlinked ? 'Minecraft: 연결을 풀었습니다' : 'Minecraft: 연결된 폴더가 아닙니다', 4000);
+  }));
+
+  /** 연결된 게임의 열린 화면 스크립트에서 코드 돌리기(게임 config 의 [editor] bridgeEval = true 일 때만). 결과는 출력 창. @param {string} [codeArg] */
+  context.subscriptions.push(vscode.commands.registerCommand('betterUiux.evalInGame', async (codeArg) => {
+    if (!client || !client.connected) return;
+    const code = typeof codeArg === 'string' ? codeArg : await vscode.window.showInputBox({ prompt: '열린 화면의 스크립트에서 돌릴 코드(결과는 "Better UI/UX: 게임 콘솔")' });
+    if (!code) return;
+    try {
+      const r = await client.request('eval', { code });
+      out.show(true);
+      if (!r.sent) out.appendLine('[브리지] 열린 화면에 스크립트가 없습니다');
+    } catch (e) {
+      vscode.window.showWarningMessage('Better UI/UX: ' + /** @type {any} */ (e).message);
+    }
+  }));
+
   return {
+    /** 시험용: 요소 트리의 맨 위 항목들. */
+    async domRoots() { return domProvider.getChildren(undefined); },
     /** 연결된 게임의 번역 표(그 게임이 이 팩을 쓸 때만). @param {{ root: string }} pack */
     langFor(pack) {
       if (!lang || !game || !client || !client.connected) return null;

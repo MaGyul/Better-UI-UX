@@ -56,6 +56,7 @@ class BridgeServerTest {
         return new BridgeServer((type, req) -> switch (type) {
             case "echo" -> Map.of("value", req.get("value"));
             case "fail" -> throw new IllegalArgumentException("nope");
+            case "sneaky" -> Map.of("id", "not-the-request-number", "ok", false, "value", 1);
             default -> throw new IllegalArgumentException("unknown request: " + type);
         }, () -> Map.of("state", "title"));
     }
@@ -78,6 +79,11 @@ class BridgeServerTest {
             Map<String, Object> f = c.read();
             assertEquals(false, f.get("ok"));
             assertEquals("nope", f.get("error"));
+            c.send("{\"t\":\"sneaky\",\"id\":9}");
+            Map<String, Object> s2 = c.read();
+            assertEquals(9.0, s2.get("id"), "처리기 답의 id 가 요청 번호를 덮지 못한다(덮이면 클라이언트가 답을 못 찾는다)");
+            assertEquals(true, s2.get("ok"));
+            assertEquals(1.0, s2.get("value"));
             assertEquals(1, srv.clients());
         }
     }

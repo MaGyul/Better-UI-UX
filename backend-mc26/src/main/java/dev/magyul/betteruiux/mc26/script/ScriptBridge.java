@@ -87,6 +87,14 @@ public final class ScriptBridge {
             if (mcv != null) mcv.clear();
         }
 
+        /** 편집기 브리지의 eval(설정으로 켰을 때만 GameBridge 가 부른다). 스크립트가 없거나 아직 준비 전이면 false. */
+        public boolean eval(String code) {
+            ScriptHost h = host;
+            if (h == null) return false;
+            h.evalForBridge(code);
+            return true;
+        }
+
         /** 월드 틱 같은 주기 신호를 스크립트의 onTick 으로 보낸다(스크립트가 바쁘면 그 틱은 버려진다). */
         void call(String fn, java.util.Map<String, Object> event) {
             ScriptHost h = host;

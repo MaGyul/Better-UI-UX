@@ -58,7 +58,7 @@ async function activate(context) {
   pack = require('./packfiles').register(context, packFor, (p) => live.langFor(p));   // manifest.json, 번역 키(C2d, 번역 출처 ① 은 live)
   await refresh(context);
   pack.recheckOpen();                                          // 팩 목록이 생긴 뒤 열린 문서를 다시 본다
-  return { packs: () => packs, refresh: () => refresh(context), checkLinks: () => links.checkAll(), live: () => live.info(), pollLive: () => live.poll() };
+  return { packs: () => packs, refresh: () => refresh(context), checkLinks: () => links.checkAll(), live: () => live.info(), pollLive: () => live.poll(), domRoots: () => live.domRoots() };
 }
 
 function deactivate() {}

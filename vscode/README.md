@@ -27,6 +27,12 @@ Better UI/UX(마인크래프트 모드)의 UI 팩을 VS Code 에서 고칠 때 �
   작업 영역의 팩을 쓰는 게임에 알아서 붙는다(127.0.0.1, 토큰). 상태 표시줄 `Minecraft: 월드 · 화면` — 누르면 끊기/다른 게임 고르기.
   게임의 스크립트·스타일 오류는 문제 패널(출처 `Minecraft`), 스크립트 `console` 은 출력 창 `Better UI/UX: 게임 콘솔`.
   연결된 동안 번역 키는 게임의 지금 번역 표를 쓴다(게임 설치 밖의 팩에서도 없는 키 경고). 명령: `Open this screen in the game`(.uiml 편집기 제목 줄의 ▶), `Reload the open screen in the game`.
+- **게임 밖 폴더 연결**: 게임은 도는데 이 팩 폴더(예: git 저장소)를 모르면 한 번 묻는다 → `Link this pack folder to the running game` → 게임 화면에 확인 창이 뜨고
+  **사람이 허락해야** `packs:<폴더 이름>` 개발 팩이 된다(같은 id 의 uiuxpacks 팩보다 먼저). 허락한 경로는 게임 config 의 `[editor] linkedPacks` 에 남는다.
+- **게임 화면의 요소 트리**: 연결된 동안 탐색기에 `Game screen (Better UI/UX)` — 요소를 고르면 게임 화면에 2초 동안 외곽선을 그리고 .uiml 의 그 줄로 간다.
+- **게임의 오류 화면에서 위치(파일:줄)를 누르면** 연결된 VS Code 에서 그 파일·줄이 열린다(연결이 없으면 게임의 `[editor] externalEditor` 로).
+- **Evaluate in the game screen's script**: 열린 화면의 스크립트 샌드박스에서 코드를 돌려 결과(`⇐ …`)를 게임 콘솔 출력 창에 낸다.
+  게임 config 의 `[editor] bridgeEval = true` 일 때만(기본 꺼짐).
 - 알려진 한계: 게임은 한 화면의 `<script src>` 파일들을 같은 전역 범위에서 돌리지만, TypeScript 는 `require(...)` 가 있는 파일을 따로 된 모듈로 본다.
   그래서 그런 파일에서는 다른 `<script>` 파일의 전역 함수를 부르면 "찾을 수 없다" 가 나올 수 있다(공유할 함수는 모듈로 빼서 `require` 하면 정확하다).
 

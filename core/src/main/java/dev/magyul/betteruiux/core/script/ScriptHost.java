@@ -433,6 +433,34 @@ public final class ScriptHost {
         scriptThread.execute(() -> invoke(entry, args));
     }
 
+    /**
+     * 편집기 브리지의 eval(docs/editor-code-plan.md C3c, 설정 {@code [editor] bridgeEval} 이 켜져 있을 때만 불린다).
+     * 이 문서의 스크립트 샌드박스(같은 전역·같은 제한) 안에서 스크립트 스레드로 돌린다. 먼저 식으로 보고 결과를 {@code console.log("⇐ …")} 로 내고,
+     * 식이 아니면(문법 오류) 프로그램으로 한 번 더 돌린다. 오류는 {@code console.error} 로 — 결과와 오류 모두 콘솔 받이(브리지 출력 창)로 간다.
+     */
+    public void evalForBridge(String code) {
+        if (broken || code == null || code.isBlank()) return;
+        String expr = "(function () { const __uiuxR = (\n" + code + "\n);"
+                + " let __s; try { __s = typeof __uiuxR === 'string' ? __uiuxR : JSON.stringify(__uiuxR); } catch (e) { __s = String(__uiuxR); }"
+                + " console.log('⇐ ' + (__s === undefined ? String(__uiuxR) : __s)); })();";
+        scriptThread.execute(() -> {
+            doc.setScriptBusy(true);
+            dom.beginTask();
+            try {
+                try {
+                    runtime.load("bridge-eval.js", expr);
+                } catch (ScriptRuntime.ScriptException e) {
+                    if (!String.valueOf(e.getMessage()).contains("SyntaxError")) throw e;   // 실행 중 오류는 다시 돌리지 않는다(부작용이 두 번 생긴다)
+                    runtime.load("bridge-eval.js", code);
+                }
+            } catch (ScriptRuntime.ScriptException | RuntimeException e) {
+                console("error", "⇐ " + e.getMessage());
+            } finally {
+                doc.setScriptBusy(false);
+            }
+        });
+    }
+
     /** 스크립트 스레드에서: 진입점을 부르고, 다음 타이머를 예약한다. */
     private void invoke(String entry, Object... args) {
         if (broken) return;

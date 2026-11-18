@@ -96,9 +96,16 @@ public final class ErrorView {
 
     // ---- 입력: true 면 소비했다(화면으로 넘기지 않는다) ----
 
+    private java.util.function.Consumer<SourcePos> onOpen;
+
+    /** 오류 위치(파일:줄)를 누르면 부른다(편집기로 열기). */
+    public void setOnOpen(java.util.function.Consumer<SourcePos> onOpen) { this.onOpen = onOpen; }
+
     public boolean mouseClicked(double x, double y) {
         if (open) {
-            if (panel.mouseClicked(x, y) == ErrorPanel.Action.CLOSE) close();
+            ErrorPanel.Action a = panel.mouseClicked(x, y);
+            if (a == ErrorPanel.Action.CLOSE) close();
+            else if (a == ErrorPanel.Action.OPEN && onOpen != null && panel.clickedPos() != null) onOpen.accept(panel.clickedPos());
             return true;
         }
         if (ErrorPanel.inside(badge, (int) x, (int) y)) {
