@@ -95,14 +95,29 @@ async function main() {
 
   const code = installedCode();
   console.log('VS Code:', code || '(내려받기)', '\n작업 폴더:', work);
+  const extensionsDir = path.join(work, 'extensions');
+  // UIUX_VSIX=<파일>: 만든 .vsix 를 빈 확장 폴더에 설치해 그것으로 시험한다(개발 폴더 대신). 개발 경로에는 빈 확장을 둔다.
+  const vsix = process.env.UIUX_VSIX || (process.argv.includes('--vsix') ? path.join(ext, `${require('../package.json').name}-${require('../package.json').version}.vsix`) : undefined);
+  if (vsix) {
+    if (!code) throw new Error('.vsix 시험은 설치된 VS Code 가 필요합니다(VSCODE_PATH)');
+    // code.cmd 를 셸로 부르면 공백 든 경로가 깨진다: 안의 실행 파일과 cli.js 를 직접(ELECTRON_RUN_AS_NODE) 부른다
+    const dir = path.dirname(code);
+    const cliJs = [path.join(dir, 'resources', 'app', 'out', 'cli.js'),
+      ...fs.readdirSync(dir).map((d) => path.join(dir, d, 'resources', 'app', 'out', 'cli.js'))].find((f) => fs.existsSync(f));
+    if (!cliJs) throw new Error('VS Code 의 cli.js 를 찾지 못했습니다: ' + dir);
+    const r = require('child_process').spawnSync(code, [cliJs, '--install-extension', path.resolve(vsix), '--extensions-dir', extensionsDir, '--force'],
+      { encoding: 'utf8', env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1' }) });
+    console.log((r.stdout || '') + (r.stderr || ''));
+    if (r.status !== 0) throw new Error('.vsix 설치 실패');
+  }
   try {
     await runTests({
       vscodeExecutablePath: code,
-      extensionDevelopmentPath: ext,
+      extensionDevelopmentPath: vsix ? path.join(__dirname, 'devstub') : ext,
       extensionTestsPath: path.join(__dirname, 'suite', 'index.js'),
       extensionTestsEnv: { UIUX_TEST_RESULT: result, UIUX_TEST_A: a, UIUX_TEST_B: b, UIUX_TEST_C: c, UIUX_TEST_GAME_TYPES: gameTypes },
-      launchArgs: [workspaceFile, '--disable-extensions', '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust',
-        '--user-data-dir', path.join(work, 'user'), '--extensions-dir', path.join(work, 'extensions')],
+      launchArgs: [workspaceFile, ...(vsix ? [] : ['--disable-extensions']), '--skip-welcome', '--skip-release-notes', '--disable-workspace-trust',
+        '--user-data-dir', path.join(work, 'user'), '--extensions-dir', extensionsDir],
     });
   } finally {
     if (fs.existsSync(result)) console.log(fs.readFileSync(result, 'utf8'));

@@ -5,7 +5,6 @@
   "version": "0.1.0",
   "publisher": "magyul",
   "license": "Apache-2.0",
-  "private": true,
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -75,10 +74,18 @@
     "uiux-ts-plugin": "file:ts-plugin"
   },
   "devDependencies": {
-    "@vscode/test-electron": "2.5.2"
+    "@vscode/test-electron": "2.5.2",
+    "@vscode/vsce": "4.1.0"
   },
   "scripts": {
     "types": "node scripts/types.js",
-    "test": "node test/unit.js && node scripts/types.js && node test/runTest.js"
+    "test": "node test/unit.js && node scripts/types.js && node test/runTest.js",
+    "package": "node scripts/types.js && node scripts/package.js",
+    "test:vsix": "node scripts/types.js && node scripts/package.js && node test/runTest.js --vsix"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MaGyul/Better-UI-UX.git",
+    "directory": "vscode"
   }
 }

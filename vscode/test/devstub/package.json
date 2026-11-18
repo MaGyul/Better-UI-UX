@@ -1,0 +1,7 @@
+{
+  "name": "uiux-test-stub",
+  "publisher": "test",
+  "version": "0.0.0",
+  "engines": { "vscode": "^1.90.0" },
+  "description": "Empty extension used only to run the test suite against an installed .vsix"
+}

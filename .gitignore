@@ -16,3 +16,4 @@ vscode/node_modules/
 vscode/.vscode-test/
 vscode/*.vsix
 vscode/types/
+vscode/LICENSE

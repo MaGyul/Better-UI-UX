@@ -47,4 +47,15 @@ cd vscode && npm test     # 기준 타입을 만들고 실제 VS Code 를 띄워
 - 경우마다 일부러 틀린 줄의 오류, 다른 줄 오류 없음(중복 선언 없음), 자동 완성, `.uijs` 정의로 이동.
 - `VSCODE_PATH=<실행 파일>` 로 다른 VS Code, `UIUX_TSLOG=1` 이면 tsserver 로그를 시험 폴더의 `user/logs` 에 남긴다.
 
-마켓플레이스/Open VSX 배포와 `.vsix` 만들기는 C2e 에서 정한다.
+## 패키지와 배포
+
+```sh
+cd vscode
+npm run package      # 기준 타입 → LICENSE 복사 → better-uiux-<버전>.vsix, 그리고 .vsix 안에 TS 플러그인·타입이 들었는지 확인
+npm run test:vsix    # 만든 .vsix 를 빈 확장 폴더에 설치해(개발 폴더 대신) 같은 통합 시험을 돌린다
+```
+
+- 설치: VS Code 의 확장 보기 `...` → `Install from VSIX...`, 또는 `code --install-extension better-uiux-<버전>.vsix`.
+- 게시(사람이 한다 — 게시자 계정과 토큰이 필요): VS Code Marketplace 는 `npx vsce publish --packagePath better-uiux-<버전>.vsix`(게시자 `magyul` 을 먼저 만든다),
+  Open VSX 는 `npx ovsx publish better-uiux-<버전>.vsix -p <토큰>`. 버전은 `package.json` 의 `version` 을 올린다.
+- `.vsix` 에는 시험·도구·`@vscode/*` 개발 의존성이 들어가지 않는다(`.vscodeignore`). 런타임 의존성은 `ts-plugin` 하나뿐이다.
