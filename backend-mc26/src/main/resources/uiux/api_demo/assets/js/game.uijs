@@ -13,5 +13,6 @@ function onInit() {
   demo.call(body, "game.openVanilla('minecraft:options')", () => game.openVanilla('minecraft:options'));
   demo.call(body, "game.openLink('https://www.minecraft.net')", () => game.openLink('https://www.minecraft.net'));
   demo.call(body, "game.openFolder('screenshots')", () => game.openFolder('screenshots'));
+  // @ts-expect-error 일부러 잘못된 폴더: 실행 중 오류를 보여 주는 예시(편집기도 빨간 줄로 알린다)
   demo.call(body, "game.openFolder('nope')", () => game.openFolder('nope'));                // 오류: 정해진 폴더만
 }

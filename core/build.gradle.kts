@@ -48,3 +48,14 @@ tasks.register<JavaExec>("generateUimlSchema") {
     mainClass.set("dev.magyul.betteruiux.core.doc.UimlSchema")
     args(rootProject.file("docs/schema/uiml.xsd").absolutePath)
 }
+
+// 스크립트 기준 타입(.d.ts, 게임 없이: 레지스트리 id 는 string)을 만든다: ./gradlew :core:baselineTypes → core/build/uiux-types
+// VS Code 확장이 게임에 연결되기 전에 쓰는 타입(docs/editor-code-plan.md D1). 내장 모듈 타입은 backend-mc26 리소스에서 읽는다.
+tasks.register<JavaExec>("baselineTypes") {
+    group = "build"
+    description = "Generates baseline script type definitions into build/uiux-types"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("dev.magyul.betteruiux.core.types.BaselineTypes")
+    args(layout.buildDirectory.dir("uiux-types").get().asFile.absolutePath,
+        rootProject.file("backend-mc26/src/main/resources/assets/better_uiux/types/modules").absolutePath)
+}

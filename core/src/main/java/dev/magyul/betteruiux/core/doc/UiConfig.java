@@ -26,6 +26,9 @@ public final class UiConfig {
             # 에디터의 "외부 편집기로 열기"(Ctrl+E): auto(VS Code → VSCodium → OS 기본) | system(OS 기본) | 명령 템플릿.
             # 템플릿 예: "code -g {file}:{line}"  ({file} {line} {dir} 을 바꿔 넣는다. 공백이 든 경로는 큰따옴표로 묶는다)
             externalEditor = "auto"
+            # 스크립트 타입 정의(config/better-uiux/types/*.d.ts)와 jsconfig.json 을 써서 VS Code 가 .uijs 를 검사·자동 완성하게 한다.
+            # auto(핫리로드나 에디터가 켜져 있을 때) | on | off. 언제든 /uiux types 로 다시 만들 수 있다.
+            types = "auto"
 
             [errors]
             # UI 오류 화면(Vite 처럼 화면을 덮고 파일:줄, 코드, 스택을 보여 준다): auto | on | off
