@@ -15,3 +15,4 @@ docs/필요 작업.txt
 vscode/node_modules/
 vscode/.vscode-test/
 vscode/*.vsix
+vscode/types/

@@ -1,6 +1,6 @@
 # 스크립트·스타일 코드 편집 계획 (외부 편집기 + 인게임 편집기 + VS Code 확장)
 
-> 상태: **V0, A, C1, C1b, B 완료**(2026-11-18), 다음은 C2. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
+> 상태: **V0, A, C1, C1b, B, C2a 완료**(2026-11-18), 다음은 C2b. 관련 문서: [editor.md](editor.md), [editor-roadmap.md](editor-roadmap.md), [scripting.md](scripting.md),
 > [script-modules.md](script-modules.md), [error-overlay-plan.md](error-overlay-plan.md), [uicss-reference.md](uicss-reference.md).
 
 지금 에디터는 속성 패널에서 CSS 규칙(문서 안 `<style>`, `<link>` 외부 파일, `@keyframes`)만 값 단위로 고칠 수 있고,
@@ -79,6 +79,12 @@ B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필
   - IME: 열려 있는 동안 `isEditingField()`/`caretScreen()` 이 코드 편집기 커서를 알린다. 조합 창 자리는 커서가 움직일 때만 다시 알린다(매 프레임 부르지 않게).
   - 시험: 단위 41개(CodeText 15, 하이라이터 17, 컨트롤러 흐름 9) + GameTest(File 메뉴로 열기 → 실제 키 입력(한글 포함) → Ctrl+S → 파일 확인, XML/JS 강조 스크린샷).
   - 미룬 것: `.uijs`/`.uicss` 저장 전 문법 검사(JS 는 GraalJS 가 core 에 없다), 자동 완성(C2 의 타입 정보를 쓸 수 있으면), 코드 편집 글의 자동 저장, 실제 한글 IME 조합 위치는 눈으로 확인 필요.
+- **C2a / 만든 것**(2026-11-18): `vscode/extension.js`(팩 찾기 → 타입 고르기 → `configurePlugin`, 파일 감시, 상태 표시줄)와 플러그인의 팩 처리.
+  기준 타입은 `npm run types` 가 `vscode/types/` 로 복사(생성물이라 커밋하지 않는다).
+  - 알게 된 것(tsserver 로그로 확인): VS Code 는 플러그인이 올라오기 **전에** `configurePlugin` 을 보낼 수 있고, 그러면 `onConfigurationChanged` 가 아니라 create() 의 `info.config` 로 들어온다.
+    **추론 프로젝트는 `getExternalFiles` 를 프로그램 루트로 쓰지 않는다**(구성 프로젝트만) → 추론 프로젝트는 호스트의 `getScriptFileNames` 에 타입을 붙인다.
+    VS Code 의 jsconfig 없는 기본값은 `strictNullChecks`/`strictFunctionTypes` 를 따로 켜므로 `strict: false` 만으로는 꺼지지 않는다 → 따로 끈다.
+  - 시험: 여러 루트 작업 영역(A 게임 jsconfig / B manifest 만 / C 게임 설치 안의 팩 + 게임 타입에만 있는 모듈)으로 30가지 확인 모두 통과.
 - **A / 미룬 것**: 오류 오버레이의 파일:줄 누르면 열기는 C3(실시간 브리지)과 같이 한다(오버레이 쪽 클릭 처리 정리가 필요).
 
 ---
@@ -149,6 +155,16 @@ B 는 독립적이라 C1 다음에 한다. C2/C3 은 확장 배포가 따로 필
 테스트: 토크나이저 단위 테스트(골든), 편집 명령(들여쓰기·찾기/바꾸기) 단위 테스트, GameTest(열기→입력→저장→핫리로드 반영, 한글 입력).
 
 ## C2. VS Code 확장 (정적)
+
+C2 는 커서 다섯 덩어리로 나눠 하나씩 커밋한다(2026-11-18):
+
+| 단계 | 내용 |
+|---|---|
+| C2a | 확장 본체(extension.js) + 팩 폴더 감지(D1) + 타입 넣기: 게임이 만든 타입(게임 설치 안의 팩) → 확장에 든 기준 타입 순. `jsconfig.json` 없이도 TS 플러그인이 타입 파일과 컴파일 설정(checkJs·lib)을 넣는다  **완료** |
+| C2b | UIML ↔ 스크립트: `script:fn` 정의로 이동·없는 함수 경고·자동 완성, `script:` 로 쓰이는 함수의 "읽지 않음" 표시 없애기, `getElementById('id')` 의 없는 id 경고 |
+| C2c | `.uicss`: 속성·값 자동 완성과 검사(`uiux-css.json`), 색 미리보기, `var(--x)` 정의로 이동 |
+| C2d | `manifest.json` 스키마·파일 검사(D1), 번역 키(D3) |
+| C2e | `.vsix` 만들기와 배포 준비 |
 
 저장소에 `vscode/` 폴더(TypeScript, Gradle 과 따로 `npm` 빌드). 배포는 VS Code Marketplace + Open VSX.
 

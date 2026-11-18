@@ -12,6 +12,12 @@
   "categories": [
     "Programming Languages"
   ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.uiml",
+    "workspaceContains:**/*.uijs",
+    "workspaceContains:**/manifest.json"
+  ],
   "contributes": {
     "languages": [
       {
@@ -32,6 +38,18 @@
         "name": "uiux-ts-plugin",
         "enableForWorkspaceTypeScriptVersions": true
       }
+    ],
+    "commands": [
+      {
+        "command": "betterUiux.showPacks",
+        "title": "Show UI packs",
+        "category": "Better UI/UX"
+      },
+      {
+        "command": "betterUiux.refresh",
+        "title": "Find UI packs again",
+        "category": "Better UI/UX"
+      }
     ]
   },
   "dependencies": {
@@ -41,6 +59,7 @@
     "@vscode/test-electron": "2.5.2"
   },
   "scripts": {
-    "test": "node test/runTest.js"
+    "types": "node scripts/types.js",
+    "test": "node scripts/types.js && node test/runTest.js"
   }
 }
