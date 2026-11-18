@@ -60,6 +60,6 @@
   },
   "scripts": {
     "types": "node scripts/types.js",
-    "test": "node scripts/types.js && node test/runTest.js"
+    "test": "node test/unit.js && node scripts/types.js && node test/runTest.js"
   }
 }

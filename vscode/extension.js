@@ -50,8 +50,9 @@ async function activate(context) {
     context.subscriptions.push(w);
   }
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(later));
+  const links = require('./links').register(context);        // UIML ↔ 스크립트(C2b)
   await refresh(context);
-  return { packs: () => packs, refresh: () => refresh(context) };
+  return { packs: () => packs, refresh: () => refresh(context), checkLinks: () => links.checkAll() };
 }
 
 function deactivate() {}

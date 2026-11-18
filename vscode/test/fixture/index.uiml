@@ -1,0 +1,8 @@
+<screen>
+  <script src="shop.uijs"/>
+  <script src="missing.uijs"/>
+  <panel>
+    <button id="buy" text="Buy" onClick="script:buy"/>
+    <button id="sell" text="Sell" onClick="script:nosuchFn"/>
+  </panel>
+</screen>
