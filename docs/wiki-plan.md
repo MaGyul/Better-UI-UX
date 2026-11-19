@@ -93,11 +93,7 @@ GitHub 위키는 폴더가 있어도 페이지 이름이 평면(파일 이름 = 
 - 원본 문서의 틀린 곳(위키에는 바로잡음): `class:low="hp < 6"` 은 XML 이 깨짐(`&lt;` 필요), 툴팁 `
 ` 은 실제 줄바꿈 문자(`&#10;`)만 됨,
   `uicss-reference.md` 의 `:has()`·`font-style: italic`·`font-family` "안 됨"은 낡음, 폼이 모으는 입력에 textarea/color-input/keybind 빠짐 등.
-- **코드 쪽에서 찾은 것**(위키에는 "효과 없음"으로 적음, 고칠지는 따로 결정):
-  `<screen title>` 은 선언만 되고 읽지 않음, `<hud use>` 는 배경을 그리지 않음, `textfield readonly` 는 `:read-only` 선택자만 바뀌고 입력은 됨,
-  `required` 가 textfield/textarea 에만 선언돼 다른 입력에서는 동작하지만 lint 가 모르는 속성이라 경고,
-  CSS `display: block|inline|inline-block|contents`·`overflow: scroll|auto|clip`·`overflow-wrap`·`border-style: double`·`background-repeat: space|round` 는 검사는 통과하지만 효과 없음,
-  `prefers-reduced-motion` 은 어느 백엔드도 설정하지 않아 늘 false.
+- 코드 쪽에서 찾은 문제는 [code-issues.md](code-issues.md) 로 옮김.
 
 ### W3. 나머지 가이드와 도구
 - [x] `Scripting`, `MC-Viewer`, `HUD`, `Images-Video-Audio`, `Replacing-Vanilla-Screens`, `Translations`, `Server-Sync` — 영어·한국어.
@@ -106,21 +102,13 @@ GitHub 위키는 폴더가 있어도 페이지 이름이 평면(파일 이름 = 
 - 원본 문서의 틀린 곳(위키에는 바로잡음): `scripting.md` 의 `commands = "say"` 는 기본값이 아님(기본 `""` = 모두 거부),
   JVM 덮어쓰기는 키를 **소문자로**(`-Dbetteruiux.hotreload.enabled`, `UiConfig.get` 이 소문자로 찾음), 기본 `config.toml` 에 `[server]`·`[scripting.storage]`·스크립트 한도가 없어 손으로 넣어야 함,
   번역 찾는 순서(팩 현재 언어 → 팩 en_us → 게임 언어표 → 모드 파일 → 키)와 `packs = "*"` 는 문서에 없었음, "대부분 바로 적용"은 과장.
-- **코드 쪽에서 찾은 것**(고칠지 따로 결정):
-  - 보안: `ScriptDom.EVENT_ATTRS` 가 `onclick/onchange/onsubmit` 뿐이라 `<shortcut onPress>` 는 스크립트가 `script:` 아닌 동작(`server:…` 등)으로 바꿀 수 있어 보인다(미시험).
-  - 보안/문서: 서버 `[server] scripts = "off"` 여도 플레이어가 `allowScripts = true` 면 서버 화면 스크립트가 돈다(`ScriptConsentClient.scriptsAllowed` 는 클라이언트 설정만 본다, `ServerConsent.scriptsAllowed` 는 아무도 안 부름).
-  - 스크립트에서 `<audio>/<video>` 의 `src`·`poster` 를 바꾸면 `SecurityError`(`ScriptDom.checkAttr` 가 `file:`·팩 경로를 막음) — 문서는 쓸 수 있다고 했음.
-  - HUD 안 영상이 1.5초 넘게 안 그려졌다가(F1 등) 다시 그려지면 추적에서 빠진 Host 에 플레이어가 다시 생겨 소리가 안 멈출 수 있음(`MediaPlayers.tick`/`doc.mediaHost`, 미재현).
-  - Fabric `FabricHudLayers.wrap`: `replaceElement` 가 실패해도 `WRAPPED` 에 남아 다시 시도하지 않음.
-  - 크리에이티브 인벤토리가 `class:…CreativeModeInventoryScreen` id 로는 대체될 수 있음(막는 곳 없음).
-  - 설정 파싱: 따옴표 안의 ` #` 도 주석으로 자름, 불린은 `true` 만 참(`on` 은 거짓), `media.remote`·`screens.foreignWidgets` 는 대소문자·공백을 다듬지 않음.
-  - `Publisher.publish` 가 깨진 manifest 를 다시 검사하지 않음, `server-ui/<이름>/` 과 `<이름>.zip` 이 함께 있으면 어느 쪽이 이길지 정해지지 않음.
-  - `/serverui close`·`state` 는 결과를 알려 주지 않음, 동의를 거절한 서버 화면에서 "[scripting] enabled 를 켜라" 는 틀린 안내.
-  - `/uiux bridge` 는 `[editor] bridge = "off"` 여도 브리지를 켬, VS Code 확장의 메시지는 한국어만.
+- 코드 쪽에서 찾은 문제는 [code-issues.md](code-issues.md) 로 옮김(위키 작성이 끝난 뒤 따로 수정).
 
 ### W4. 모드 개발자·기타
-- [ ] `Java-API` (각 문서의 Java 절 + `api` 모듈 공개 클래스 기준).
-- [ ] `FAQ`, `Troubleshooting`, `Known-Limitations`.
+- [x] `Java-API`(의존 방법 — Maven 배포물 없음, `compileOnly(files(...))` —, 동작·문서·데이터 소스·위젯·스크립트 모듈·서버 API·번역·스레드).
+- [x] `FAQ`, `Troubleshooting`, `Known-Limitations` — 다른 페이지와 [code-issues.md](code-issues.md) 의 사용자에게 보이는 항목을 지금 동작으로 정리(보안 구멍 1.1 은 싣지 않음).
+- [x] 위키 전체: 예제 XML 58개 XSD 통과, 링크·앵커 통과, 영어/한국어 절 수 일치, `TODO` 없음(약 10,100줄).
+- 찾은 것: **배포 jar 에 `api` 클래스가 없다**(code-issues 0.1, 릴리스 전에 고쳐야 함), Java API 의 틈(code-issues 5.5), 서버 화면·컨테이너 화면의 F8 안내(code-issues 5).
 
 ### W5. 검증, 게시, `docs/` 정리
 - [ ] 링크 검사: 위키 안 링크·앵커(한국어 절 제목의 GitHub 앵커 규칙)·저장소 링크가 모두 열리는지 확인하는 스크립트.
@@ -142,4 +130,4 @@ GitHub 위키는 폴더가 있어도 페이지 이름이 평면(파일 이름 = 
 
 ## 진행 기록
 
-- 2026-11-18: 계획 작성. 언어·docs 정리·배포처 결정 반영. W0 끝(뼈대 생성, 위키 저장소 확인). W1 끝(스크린샷만 W5 로 미룸). W2 끝. 2026-11-19: W3 끝.
+- 2026-11-18: 계획 작성. 언어·docs 정리·배포처 결정 반영. W0 끝(뼈대 생성, 위키 저장소 확인). W1 끝(스크린샷만 W5 로 미룸). W2 끝. 2026-11-19: W3 끝. W4 끝, 코드 문제는 code-issues.md 로 분리.

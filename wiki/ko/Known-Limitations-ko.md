@@ -2,11 +2,121 @@
 
 # 알려진 한계
 
+Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기대와 다르게 동작하는 것을 모으고, 자세한 설명이 있는 페이지로 잇는다.
+되어야 하는데 안 되는 것은 [문제 해결](Troubleshooting-ko)을 본다.
+
 ## 플랫폼 상태
 
-<!-- TODO -->
+| 분야 | 상태 |
+|---|---|
+| 마인크래프트 | 26.3 만([지원 버전](Home-ko#지원-버전)) |
+| Fabric | 주로 시험하는 플랫폼이다. 기능은 여기서 먼저 확인하고, 게임 안 자동 테스트도 여기서 돈다 |
+| NeoForge | 같은 코드로 빌드·실행되지만 직접 확인한 범위가 좁다. Fabric 과 다르게 동작하는 것이 있으면 알려 주기 바란다 |
+| 렌더러 | 마인크래프트 자체의 렌더링 계층으로만 그리므로 OpenGL 과 Vulkan 렌더러에서 똑같이 동작해야 한다. 다만 기능 자체보다 확인한 범위가 좁다 |
+| IME 입력(한국어, 일본어, 중국어 …) | 글자 칸은 채팅창과 같은 입력 경로를 쓰지만, 일반 입력보다 확인한 범위가 좁다 |
+| 로더 차이 | NeoForge 에는 화면별 tick 이벤트가 없어서 대체된 화면에서 다른 모드의 tick 훅이 전달되지 않고, 다른 모드 위젯의 모드 id 는 Fabric 에서만 알 수 있다([다른 모드가 붙인 버튼](Replacing-Vanilla-Screens-ko#다른-모드가-붙인-버튼)). Fabric 에서는 다른 모드의 HUD 레이어를 그 모드가 HUD 를 불러오기 전에 등록했을 때만 숨길 수 있다([바닐라 HUD 숨기기](HUD-ko#바닐라-hud-숨기기)) |
+| 배포 | 지금은 GitHub Releases 에만 있고 Modrinth 는 나중이다. VS Code 확장도 아직 Marketplace 에 없다([설치](VS-Code-Extension-ko#설치)) |
 
 ## 기능별
 
-<!-- TODO -->
+### UIML 과 내장 태그
 
+- `<textfield>` 의 `readonly` 는 `:read-only` 선택자만 바꾸고 입력은 그대로 된다. `enabled="false"` 를 쓴다([내장 태그 → 아직 안 되는 것](Built-in-Tags-ko#아직-안-되는-것)).
+- `<list>` 뒤의 `<for-empty>` 는 동작하지 않고, 스크립트는 `<list>` 요소를 만들 수 없다([내장 태그 → 아직 안 되는 것](Built-in-Tags-ko#아직-안-되는-것)).
+- `required` 는 `textfield` 와 `textarea` 에만 선언돼 있다. 다른 입력에서도 동작하지만 작성 검사가 모르는 속성이라고 알린다([&lt;form&gt;](Built-in-Tags-ko#form)).
+- `<screen>` 의 `title` 은 받기만 하고 효과가 없고, `<hud>` 루트의 `use` 는 배경을 그리지 않는다([루트 속성](UIML-Reference-ko#루트-속성)).
+- `<dialog modal="false">` 도 뒤를 어둡게 한다. `modal` 은 바깥 클릭을 막을지만 정한다([컨테이너](Built-in-Tags-ko#컨테이너)).
+- XML 도구(XSD, IDE)는 `class:이름`, `style:속성` 을 선언되지 않은 네임스페이스 접두어로 보고 거절한다. 게임은 받는다. 점 형태 `class.이름` 을 쓴다([속성 바인딩](UIML-Reference-ko#속성-바인딩)).
+- `tooltip` 의 줄바꿈은 실제 줄바꿈 문자(`&#10;`, 또는 번역 문자열 안의 `\n`)여야 한다. XML 에 글자로 친 `\n` 은 그대로 보인다([공통 속성](UIML-Reference-ko#공통-속성)).
+
+### UICSS
+
+전체 목록은 [UICSS 레퍼런스 → 아직 없는 것](UICSS-Reference-ko#아직-없는-것)에 있다. 줄이면 다음과 같다.
+
+- `blur()` 필터와 `backdrop-filter`(대신 `<screen use="blur">`), 3D 변환, 블렌드 모드, `clip-path: polygon()/path()` 가 없다.
+- `@container`, `@layer`, `@property`, `@scope`, `@font-face`, `@page` 가 없고, 가상 요소는 `::before`/`::after` 만 있다.
+- 문서 흐름 레이아웃이 없다. `display: block/inline/inline-block/contents` 는 받기만 하고 바뀌는 것이 없으며, flex 와 grid 만 배치한다([위치와 보이기](UICSS-Reference-ko#위치와-보이기)).
+- `overflow: scroll|auto|clip` 은 바뀌는 것이 없다. `<scroll>` 을 쓴다. 논리 속성과 `inset` 단축 속성도 없다.
+- 받기는 하지만 다른 값처럼 동작하는 것이 있다([그리기](UICSS-Reference-ko#그리기), [grid](UICSS-Reference-ko#grid)). `border-style: double` 은 실선, `background-repeat: space|round` 는 `repeat`,
+  `min-content`/`max-content`/`fit-content()` 트랙은 `auto` 처럼 동작하고, `text-shadow` 는 `none` 만 알아들으며, `overflow-wrap` 은 그 자체로는 효과가 없다.
+- `@media (prefers-reduced-motion)` 은 지금 늘 거짓이다([규칙과 at-rule](UICSS-Reference-ko#규칙과-at-rule)).
+
+### 바닐라 화면 대체
+
+- 크리에이티브 인벤토리는 아직 대체하지 않는다([화면 id](Replacing-Vanilla-Screens-ko#화면-id)).
+- 바닐라 화면을 상속한 모드 화면은 바닐라 id 를 받지 않는다. `class:` 로 이름을 적는다([화면 id](Replacing-Vanilla-Screens-ko#화면-id)).
+- 다른 모드의 위젯은 마우스 입력만 받는다. 포커스를 받은 모드의 글자 칸에는 키보드 입력이 가지 않는다. 그리기만 하는 요소는 모으지 않고, 바닐라 번역 키로
+  바닐라 `Button` 을 붙이는 모드는 바닐라 위젯으로 본다([다른 모드가 붙인 버튼](Replacing-Vanilla-Screens-ko#다른-모드가-붙인-버튼)).
+- 대체 화면이 원래 화면 위에 그려지므로 다른 모드가 그리는 것 일부가 안 보일 수 있다([켜기](Replacing-Vanilla-Screens-ko#켜기)).
+- 서버가 보낸 팩은 화면을 대체할 수 없다.
+
+### HUD
+
+- HUD 는 입력을 받지 않는다. 버튼, 글자 칸, hover 스타일은 효과가 없다([작성](HUD-ko#작성)).
+- `[hud] ids` 목록은 한 번만 읽는다. 파일을 손으로 고쳤으면 `/uiux packs reload` 를 한다([HUD 켜기](HUD-ko#hud-켜기)).
+- 모드가 늦게 등록한 데이터 소스는 이미 열린 문서(HUD 포함)에 그 문서를 다시 읽기 전까지 보이지 않는다([데이터 소스](HUD-ko#데이터-소스)).
+
+### 이미지·영상·소리
+
+- 이미지는 png, jpg, bmp, gif 만 된다. WebP 와 APNG 는 안 된다. 8MB, 한 변 4096px, GIF 256프레임이 상한이다([이미지](Images-Video-Audio-ko#이미지)).
+- FFmpeg 없이는 webm, mkv, avi, ADTS `.aac` 가 재생되지 않는다. FFmpeg 는 Windows x86-64, Linux x86-64/arm64, macOS x86-64/arm64 에만 있다([해독기](Images-Video-Audio-ko#해독기)).
+- 영상은 긴 변 960px 까지로 해독하고, 동시에 영상 3개 해독, 소리 4개 재생까지다([재생](Images-Video-Audio-ko#재생)).
+- `width`/`height` 가 없는 `<video poster>` 는 영상 크기를 알기 전까지 0×0 이다. 크기를 준다.
+- 스크립트는 `<video>`/`<audio>` 의 `src`, `poster` 를 바꿀 수 없다(`SecurityError`). 파일마다 요소를 따로 둔다. `playbackRate`, `buffered`, `textTracks`, `load()`, `new Audio()` 는 없다([스크립트 → 영상과 소리](Scripting-ko#영상과-소리)).
+- `https://` 다운로드의 크기 상한은 태그가 아니라 파일 확장자를 따른다. `<audio src="https://….webm">` 은 영상 상한을 받는다.
+- 순수 Java 해독기로 넘어간다는 로그 줄은 한국어(`— 순수 Java 해독기를 씁니다`)로 고정돼 있다.
+
+### 스크립트
+
+- JavaScript 런타임은 스크립트의 메모리 사용을 제한할 수 없다. 믿을 수 있는 팩에서만 스크립트를 켠다([한계와 보안](Scripting-ko#한계와-보안)).
+- 스크립트는 `src` 에 파일·팩·네트워크 주소를 쓸 수 없고, `<script>`, `<include>`, `<link>`, 지시자를 만들 수 없으며, `eval`/`new Function` 을 쓸 수 없다([한계와 보안](Scripting-ko#한계와-보안)).
+- Worker 에는 `document`, 저장소, 내장 모듈이 없다([모듈과 Worker](Scripting-ko#모듈과-worker)).
+- `document.data` 에는 변경 이벤트가 없다. 입력 요소의 `change` 이벤트를 듣는다([document.data](Scripting-ko#documentdata)).
+- 스크립트를 거절한 서버 화면에서도 경고는 `[scripting] enabled` 를 켜라고 안내한다. 이 설정은 서버 화면에 적용되지 않는다.
+
+### 인게임 에디터
+
+- 코드 편집기에는 `.uijs`/`.uicss` 문법 검사, 자동 완성, 자동 저장이 없다([코드 편집기](In-Game-Editor-ko#코드-편집기)).
+- `<include>` 나 `<use>` 로 펼쳐진 요소는 따로 고를 수 없다. 누르면 파일에 있는 가장 가까운 요소가 골라진다([알아둘 것](In-Game-Editor-ko#알아둘-것)).
+- zip·jar 팩은 열리지만 저장은 거절된다. 그 안의 파일은 외부 편집기로 열 수 없다([외부 편집기](In-Game-Editor-ko#외부-편집기)).
+- 대체된 컨테이너 화면(인벤토리, 상자, 화로)과 서버가 연 화면은 F8 로 고칠 수 없다.
+
+### mc-viewer
+
+- 가상 월드는 저장되지 않고 서버와 동기화되지 않는다([mc-viewer](MC-Viewer-ko)).
+- 구조물 파일의 엔티티는 무시되고, 회전·뒤집기는 지원하지 않는다([구조물 파일](MC-Viewer-ko#구조물-파일)). 바이옴은 섞이지 않는다([바이옴 색조](MC-Viewer-ko#바이옴-색조)).
+- 바닐라 몹의 목표와 길찾기는 쓰지 않는다. 모든 엔티티가 같은 단순한 걷기·배회 동작을 한다([길찾기와 AI](MC-Viewer-ko#길찾기와-ai)).
+- 소리에 위치감이 없다. 포인터 이벤트에는 터치, 펜, 여러 포인터, 포인터 캡처가 없다([포인터 이벤트](MC-Viewer-ko#포인터-이벤트)).
+- 월드는 뷰어가 화면에 있을 때만 틱이 돈다([알아둘 점](MC-Viewer-ko#알아둘-점)).
+
+### 서버 UI 동기화
+
+- 발행은 파일을 더하거나 덮어쓰기만 한다. 팩에서 지운 파일은 서버에 그대로 남는다([알려진 한계](Server-Sync-ko#알려진-한계)).
+- 서버는 `server-ui/` 와 `[server]` 설정을 시작할 때만 읽는다. 번들을 바로 고치는 것은 에디터에서 발행하는 것뿐이다.
+- 다른 팩을 참조하는(`<include src>` 나 `<link href>` 에 `packs:…`) 낱개 화면을 발행하면 "bad file name" 으로 거절된다. 팩으로 발행한다.
+- 번들 안의 미디어 파일은 UI 팩 안에서만 쓸 수 있다. 낱개 서버 화면은 https 를 써야 한다([이미지·영상·소리](Server-Sync-ko#이미지영상소리)).
+- 같은 id 의 팩이 있는 클라이언트는 서버의 것을 받지 않으므로, 버전이 다르면 서버가 의도한 모습과 다를 수 있다.
+- 클라이언트가 `[server] allowScripts = true` 면 서버가 `scripts = "off"` 여도 서버 화면의 스크립트가 돈다([스크립트 동의](Server-Sync-ko#스크립트-동의)).
+- `/serverui close` 와 `/serverui state` 는 결과를 알려 주지 않고, 모드가 없는 플레이어에게는 조용히 아무 일도 하지 않는다.
+- 서버는 클라이언트의 동의 답을 믿는다. 스크립트가 실제로 도는지 확인할 방법은 없다.
+
+### 설정
+
+- 만들어진 `config.toml` 에는 `[server]`, `[scripting.storage]`, 스크립트 한도(`maxCallMillis` …)가 없다. 직접 적는다([설정](Configuration-ko)).
+- JVM 덮어쓰기는 키를 소문자로 써야 한다. `hotReload` 가 아니라 `-Dbetteruiux.hotreload.enabled`([모드팩용 값 고정](Configuration-ko#모드팩용-값-고정)).
+- 켬/끔 값은 `true` 만 참이고, 따옴표 안의 ` #` 도 주석의 시작이며, 값에 `"` 를 넣을 수 없다.
+- `config.toml` 의 `[media] remote` 와 `[screens] foreignWidgets` 는 대소문자를 가린다. `"Off"` 는 `pinned`, `"Hide"` 는 경고 없이 `overlay` 로 처리된다.
+- 설정마다 적용 시점이 다르다. 대부분은 다음에 화면을 열 때, 일부는 다시 켠 뒤다([저장](Configuration-ko#저장)).
+- `/uiux bridge` 는 `[editor] bridge = "off"` 여도 VS Code 브리지를 켠다.
+
+### 번역과 언어
+
+- 문서를 불러올 때 생긴 경고는 그때의 언어로 남는다. 언어를 바꾼 뒤에는 화면을 다시 연다([번역 → 알려진 한계](Translations-ko#알려진-한계)).
+- `<mc-viewer>` 의 오류 메시지는 클라이언트 언어를 따른다. 스크립트에서 비교하지 않는다.
+- 새로 만든 `config.toml` 의 설명 주석은 한국어다.
+- VS Code 확장의 메시지(알림, 경고, 게임 콘솔 채널) 상당수가 한국어다([VS Code 확장](VS-Code-Extension-ko#설치)).
+
+### VS Code 확장
+
+- TypeScript 는 `require(...)` 가 든 `.uijs` 파일을 따로 된 모듈로 보므로, 다른 `<script>` 의 전역이 "cannot find name" 으로 나올 수 있다([알려진 한계](VS-Code-Extension-ko#알려진-한계)).
+- 게임 폴더 밖에서는 확장에 든 기본 타입을 쓰므로 내 게임의 아이템, 블록, 모드 모듈을 모른다([스크립트 타입의 출처](VS-Code-Extension-ko#스크립트-타입의-출처)).

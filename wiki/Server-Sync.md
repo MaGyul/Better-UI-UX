@@ -75,7 +75,7 @@ When the player closes a server screen (a button, Esc, disconnecting, the server
 
 When a local file has the same id as a server screen (`config/better-uiux/ui/<id>.uiml`), one of them must win.
 
-- **Default: local-first.** The player's file wins, so players can restyle a server screen. Server values and actions still work.
+- **In practice the player's file wins** unless the player opted in (below), so players can restyle a server screen. Server values and actions still work.
 - Packs work the same way, per pack: when opening `server:<pack>`, if a local `packs:<same name>` pack contains the same screen, the local one opens.
   `uiuxpacks/` and mod packs from the server are not affected: a client that has the same pack id always uses its own (it never downloads it).
 - The server states its intent with `[server] policy = "server-first"` (default) or `"local-first"`.
