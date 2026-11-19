@@ -2,7 +2,7 @@
 
 GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대조하다 찾은 코드 쪽 문제를 모았다.
 위키에는 **지금 동작 그대로**("효과 없음", "소문자로 쓸 것" 등) 적었으므로, 여기 항목을 고치면 해당 위키 페이지도 같이 고친다(항목마다 "위키" 줄).
-위키 작성이 끝난 뒤 따로 수정한다. 8절은 위키와 별개로 코드 전체를 다시 점검해 찾은 것이고, 8.0 에 고칠 순서를 적었다.
+위키 작성이 끝난 뒤 따로 수정한다. 화면 대체 기능은 없애기로 했으므로([screen-replace-removal.md](screen-replace-removal.md)) 그 코드에만 있는 항목은 〔화면 대체 제거로 해소 → [제거 계획](screen-replace-removal.md)〕 로 표시했다(고치지 않고 기능과 함께 지운다). 8절은 위키와 별개로 코드 전체를 다시 점검해 찾은 것이고, 8.0 에 고칠 순서를 적었다.
 
 표시: **확인** = 코드를 직접 읽어 확인함, **추정** = 코드를 읽고 추정했지만 게임에서 재현하지 않음.
 
@@ -53,7 +53,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - 또 `HudLayers.SEEN` 은 감싼 레이어만 채워서, Fabric 에서 `uiux:hud` 의 `layers()` 는 바닐라와 이미 감싼 레이어만 보인다.
 - 위키: [HUD](../wiki/HUD.md) "Hiding the vanilla HUD".
 
-### 2.4 크리에이티브 인벤토리가 대체된다 — 확인
+### 2.4 크리에이티브 인벤토리가 대체된다 — 확인 〔화면 대체 제거로 해소 → [제거 계획](screen-replace-removal.md)〕
 - `containerId()` 가 `CreativeModeInventoryScreen` 에 null 을 돌려줘 id 가 `class:net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen` 이 되고, 이를 막는 곳이 없다. 문서는 크리에이티브는 대체하지 않는다고 한다. — 추정
 - 더 흔한 경로(2차 점검, 확인): `minecraft:inventory` 를 대체하면 크리에이티브에서 E 를 눌러도 `new InventoryScreen` 이 가로채지고, `ScreenReplacer.java:178` `shadow.init` 이 `InventoryScreen.init()` 을 불러 그 안에서 `setScreen(new CreativeModeInventoryScreen)` 이 일어난 뒤 `build` 가 `inventoryMenu` 위의 `UiContainerScreen` 으로 덮는다. 크리에이티브 탭 없는 서바이벌 인벤토리가 열린다. NeoForge 는 `Opening` 이벤트 전에 `old` 를 잡아 두어 크리에이티브 화면의 `removed()` 가 불리지 않는다(슬롯 리스너 누수).
 - 고칠 방향: `player.hasInfiniteMaterials()` 면 `minecraft:inventory` 를 건너뛰고, `shadow.init` 중에 `mc.gui.screen()` 이 바뀌면 대체를 포기한다. `ScreenReplacer.intercept` 에서 크리에이티브 화면을 명시적으로 뺀다.
@@ -100,7 +100,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - **JVM 덮어쓰기 키가 소문자여야 한다**: `UiConfig.java:168` `System.getProperty("betteruiux." + key.toLowerCase())`. `-Dbetteruiux.hotReload.enabled` 는 무시되고 `-Dbetteruiux.hotreload.enabled` 만 된다. 문서·Javadoc 은 `<섹션>.<키>` 라고 한다. 고칠 방향: 원래 키와 소문자 키를 모두 본다. — 확인
 - **따옴표 안의 ` #` 도 주석으로 자른다**: `UiConfig.parse`. `scriptsMessage = "See #rules"` → `"See`. — 확인(보고 기준)
 - **불린은 `true` 만 참**: `UiConfig.bool`. `enabled = on` 은 조용히 거짓이 된다(열거형 키는 `on` 도 받는다). — 확인(보고 기준)
-- **다듬지 않는 값**: `media.remote` 는 대소문자·공백을 다듬지 않아 `"Off"` 가 pinned 로 처리되고, `config.toml` 의 `screens.foreignWidgets` 도 그렇다(`"Hide"` → 경고 없이 overlay. manifest 쪽은 다듬는다).
+- **다듬지 않는 값**: `media.remote` 는 대소문자·공백을 다듬지 않아 `"Off"` 가 pinned 로 처리되고, `config.toml` 의 `screens.foreignWidgets` 도 그렇다(`"Hide"` → 경고 없이 overlay. manifest 쪽은 다듬는다; 이 반쪽은 〔화면 대체 제거로 해소 → [제거 계획](screen-replace-removal.md)〕).
 - **기본 파일에 없는 섹션**: `UiConfig.DEFAULT_TEXT` 에 `[server]`, `[scripting.storage]`, 스크립트 한도(`maxCallMillis` 등)가 없다. `ConfigScreen` Javadoc 의 "기본값은 DEFAULT_TEXT 와 같다" 도 `[server]` 에는 틀리다.
 - **적용 시점이 키마다 다르다**: 화면 설정은 화면을 열 때, `[hud] ids` 는 설정 화면 저장이나 `/uiux packs reload` 때, `[editor] bridge`·`types` 는 시작할 때 한 번, `linkedPacks` 는 브리지가 켜질 때. 설정 화면의 "대부분 바로 적용" 안내를 맞추거나, 다시 읽게 한다.
 - 위키: [Configuration](../wiki/Configuration.md), [Troubleshooting](../wiki/Troubleshooting.md).
@@ -114,7 +114,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - 확장 `betterUiux.unlinkFolder` 를 인자 없이 부르면 `workspacePacks()[0]`(작업 폴더의 가장 깊은 팩)을 끊는데, 연결된 팩이 아닐 수 있다.
 - 폴더 연결 확인 창이 2분 지나면 이전 화면 대신 `setScreen(null)` 로 닫는다.
 - 서버 화면·설정 화면·동의 창은 `editorEnabled=false` 로 만들어져, 에디터를 켜 두었어도 F8 이 "에디터가 꺼져 있다" 고 안내한다. "이 화면은 편집할 수 없다" 로 바꾼다.
-- 대체된 컨테이너 화면(`UiContainerScreen`: 인벤토리·상자·화로)에는 에디터가 없어 F8 이 아무 반응이 없다. 안내라도 띄우거나 에디터를 붙인다.
+- 대체된 컨테이너 화면(`UiContainerScreen`: 인벤토리·상자·화로)에는 에디터가 없어 F8 이 아무 반응이 없다. 안내라도 띄우거나 에디터를 붙인다. 〔화면 대체 제거로 해소 → [제거 계획](screen-replace-removal.md)〕
 
 ## 5.5 Java API 의 틈
 
@@ -122,7 +122,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - 서버 동작 처리기는 플레이어 UUID 문자열만 받고 공개된 조회 방법이 없어 모드가 `MinecraftServer` 를 따로 들고 있어야 한다.
 - 등록한 클라이언트 동작(`UiActions`)이 서버가 연 화면에서도 불리고, 처리기가 그것을 구별할 공개 방법이 없다. 서버 화면에서 모든 모드 동작에 닿을 수 있다(보안 고려, 위키에 경고).
 - 모드용 "문서 닫힘" 훅이 없다(`setOnClose` 는 내부용).
-- `UiWidgets.register` 를 `TagSpec` 없이 부르면 자기 `BUILTIN` 집합만 거절하는데, 거기에 `checkbox`·`slider`·`textfield`·`select` 등이 없고, 백엔드가 등록한 태그(`mc-viewer`, `rich-text`, `item-slot` …)도 `put` 으로 덮어쓴다.
+- `UiWidgets.register` 를 `TagSpec` 없이 부르면 자기 `BUILTIN` 집합만 거절하는데, 거기에 `checkbox`·`slider`·`textfield`·`select` 등이 없고, 백엔드가 등록한 태그(`mc-viewer`, `rich-text`, `player-model` …)도 `put` 으로 덮어쓴다.
 - `UiActions.register` 가 내장 `close` 를, `registerDataSource` 가 `player.health` 같은 내장 소스를 조용히 덮어쓴다.
 - `ScriptModules.global().register(...)` 를 직접 부르면 `uiux:` 예약을 비켜 간다(`UiApi.registerScriptModule` 만 검사).
 - `McI18n.component(msg)` 는 모드 자신의 키에 영어 대체가 없다(`I18n.englishPattern` 이 내장 `better_uiux` 문구만 안다).
@@ -153,18 +153,18 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 | 순서 | 항목 | 왜 |
 |---|---|---|
-| 1 | 8.1-1 `vanillaValue` 리플렉션, 8.1-3 `poster` 미검사 | 둘을 합치면 화면 대체 팩 스크립트가 계정 토큰을 읽어 밖으로 보낼 수 있다. 대체 팩은 `[scripting] enabled` 와 상관없이 스크립트가 돈다 |
+| 1 | 8.1-3 `poster` 미검사(8.1-1 `vanillaValue` 는 화면 대체 제거로 해소) | 스크립트가 검사 없이 네트워크 요청을 보내고 `file:`·다른 팩 주소를 읽는다. 제거 전에 릴리스한다면 8.1-1 도 먼저 막는다(계정 토큰 유출 경로) |
 | 2 | 8.1-2 `uiux:worlds` 가 아무 경로나 지움 | 스크립트 하나가 월드 폴더 밖(게임 폴더 등)을 지울 수 있다 |
 | 3 | 8.2-1 번들 요청 반복으로 서버 메모리 고갈 | 모드를 깐 아무 클라이언트가 서버를 OOM 으로 내릴 수 있다 |
 | 4 | 8.1-4~6, 8.2-2, 8.2-3 | 스크립트·서버 권한 경계 |
 | 5 | 8.4-1 `var()` 자기 참조, 8.3-11 컴포넌트 자기 재귀, 8.4-9 grid 줄 번호, 8.4-10 카운터, 8.1-7 DOM 깊이 | 서버가 보낸 화면 하나로 클라이언트가 멈추거나 튕긴다 |
-| 6 | 8.5-2 컨테이너를 스크립트로 닫으면 서버에 안 알림, 8.5-3 슬롯 위치가 남음, 2.4 크리에이티브, 8.7-1 팩의 상대 경로 미디어, 8.7-2 끝난 소리가 칸을 차지 | 일반 플레이에서 바로 보인다 |
+| 6 | 8.5-2 남은 부분(HUD 스크립트의 `game.resume()`), 8.7-1 팩의 상대 경로 미디어, 8.7-2 끝난 소리가 칸을 차지 | 일반 플레이에서 바로 보인다(8.5-3·2.4 는 화면 대체 제거로 해소) |
 | 7 | 8.3-2 팩 안 중첩 `<import>`, 8.4-2 `var()` 대소문자 | 흔한 작성 방식이 조용히 깨진다 |
 | 8 | 8.6-1, 8.6-4 에디터가 바깥 편집을 덮어씀 | 작성자 데이터 손실 |
 
 ### 8.1 스크립트 보안·모듈
 
-1. **`screen.vanillaValue` 가 아무 private 필드를 읽고 인자 없는 메서드를 부른다** — 확인. `mc26/…/script/module/ScreenModule.java:175-181` → `mc26/…/screen/VanillaBinding.java:544-585` `path()` 가 점 경로를 따라 모든 객체의 private·정적 필드를 `setAccessible(true)` 로 읽고 인자 없는 메서드를 `invoke` 한다(`field()`/`method()` 276-300). 대체 화면에서 `vanillaValue('minecraft.user.accessToken')` 이 계정 토큰 문자열을 돌려준다(26.x 는 난독화가 없어 이름 그대로). 끝이 부수 효과 메서드(`stop`, `save` …)면 실행도 된다. 모듈은 READ 이고, 화면 대체 팩은 `[scripting] enabled` 와 상관없이 스크립트를 켠다(`ScreenReplacer.java:189`). 문서는 "값을 읽기만" 한다고 한다.
+1. **`screen.vanillaValue` 가 아무 private 필드를 읽고 인자 없는 메서드를 부른다** — 확인. 〔화면 대체 제거로 해소 → [제거 계획](screen-replace-removal.md)〕 제거보다 릴리스가 먼저면 이것만은 막아 둔다. `mc26/…/script/module/ScreenModule.java:175-181` → `mc26/…/screen/VanillaBinding.java:544-585` `path()` 가 점 경로를 따라 모든 객체의 private·정적 필드를 `setAccessible(true)` 로 읽고 인자 없는 메서드를 `invoke` 한다(`field()`/`method()` 276-300). 대체 화면에서 `vanillaValue('minecraft.user.accessToken')` 이 계정 토큰 문자열을 돌려준다(26.x 는 난독화가 없어 이름 그대로). 끝이 부수 효과 메서드(`stop`, `save` …)면 실행도 된다. 모듈은 READ 이고, 화면 대체 팩은 `[scripting] enabled` 와 상관없이 스크립트를 켠다(`ScreenReplacer.java:189`). 문서는 "값을 읽기만" 한다고 한다.
    고칠 방향: 시작점과 경로 조각을 허용 목록으로(알려진 화면 형식의 공개 getter 만), 목록 밖의 필드 읽기·메서드 호출은 하지 않는다. UIML `vanilla="…"` 쪽이 같은 `path()` 를 쓰는지도 함께 본다.
 2. **`uiux:worlds` 의 `delete`/`rename`/`backup` 이 아무 경로나 받는다** — 확인. `mc26/…/script/module/WorldsModule.java:98-111, 176-208` 는 `id` 를 목록의 월드와 대조하지 않고 `levelExists(id)` → `createAccess(id)` 를 부른다. 바닐라는 둘 다 `baseDir.resolve(id)` 만 하고 검사하지 않으므로(검사는 `validateAndCreateAccess`), `delete("..")` 이나 절대 경로가 그 폴더 트리를 지운다. `rename` 은 거기에 level.dat 를 쓰고 `backup` 은 압축한다.
    고칠 방향: `findLevelCandidates()` 에 있는 id 만, 구분자·`..` 없는 이름만 받고 `validateAndCreateAccess` 를 쓴다.
@@ -210,7 +210,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 8. **Windows 장치 이름이 번들 경로 검사를 통과한다** — 추정. `core/…/sync/Bundle.java` `checkPath` 가 `CON`, `NUL`, `COM1`, `nul.png` 등을 받는다. Windows 클라이언트에서 저장이 실패해 `bundle.hash` 를 못 쓰고 접속할 때마다 번들 전체를 다시 받는다(캐시 폴더를 벗어나지는 않음).
    고칠 방향: `checkPathMsg` 에서 예약 장치 이름(확장자 포함)을 거절한다.
 
-괜찮았던 것: `..`·`:`·`\`·선행 `/` 경로 탈출과 `DiskCache.store` 의 `startsWith` 재검사, 코덱 길이·개수 상한, 조각 재조립 상한, 파일별 SHA-256, 두 로더 모두 메인 스레드에서 패킷 처리, 서버 팩의 바닐라 화면·HUD 금지, zip 을 디스크에 풀지 않음.
+괜찮았던 것: `..`·`:`·`\`·선행 `/` 경로 탈출과 `DiskCache.store` 의 `startsWith` 재검사, 코덱 길이·개수 상한, 조각 재조립 상한, 파일별 SHA-256, 두 로더 모두 메인 스레드에서 패킷 처리, 서버 팩의 HUD 금지(바닐라 화면 금지는 대체 기능과 함께 사라짐), zip 을 디스크에 풀지 않음.
 
 ### 8.3 UIML 문서 처리
 
@@ -270,28 +270,28 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 14. **일부 미디어 범위 형식이 조용히 늘 거짓이다** — 확인. `style/MediaQuery.java` `parseFeature` 가 연산자 왼쪽을 이름으로 본다. `(400px <= width)`, `(400px <= width <= 800px)` 는 이름이 `400px` 이 돼 경고 없이 거짓. `(width >= X)` 만 된다.
     고칠 방향: 값이 앞에 오는 형식과 양쪽 범위를 지원하거나 경고한다.
 
-### 8.5 화면 대체·HUD·입력
+### 8.5 화면·HUD·입력
 
-1. 크리에이티브 인벤토리 → 2.4 에 합쳤다.
-2. **스크립트 `close()`/`resume()` 로 대체된 컨테이너를 닫으면 서버에 알리지 않는다** — 확인(서버 쪽 효과는 추정). `mc26/…/script/module/ScreenModule.java:152-156`, `GameModule.java:138` 이 `setScreen(null)` 만 불러 `removed()`(`menu.removed`)만 돈다. `AbstractContainerScreen.onClose()` → `player.closeContainer()` 를 건너뛰어 닫기 패킷이 안 가고, 서버의 `containerMenu` 는 상자 그대로다(뚜껑 열림). 그 뒤 인벤토리 클릭이 containerId 불일치로 무시될 수 있다.
+1. 크리에이티브 인벤토리 → 2.4 에 합쳤다. 〔화면 대체 제거로 해소 → [제거 계획](screen-replace-removal.md)〕
+2. **스크립트 `close()`/`resume()` 로 대체된 컨테이너를 닫으면 서버에 알리지 않는다** — 확인(서버 쪽 효과는 추정). 화면 대체를 없애면 `screen.close()` 쪽은 사라지고(자기 팩 `UiScreen` 에서만 돈다), **`game.resume()` 쪽은 남는다**: HUD 문서의 스크립트는 바닐라 상자·화로 화면이 열린 동안에도 붙어 있어, `game.resume()`(`GameModule.java:138-143`, `setScreen(null)`)이 닫기 패킷 없이 컨테이너를 닫는다. `mc26/…/script/module/ScreenModule.java:152-156`, `GameModule.java:138` 이 `setScreen(null)` 만 불러 `removed()`(`menu.removed`)만 돈다. `AbstractContainerScreen.onClose()` → `player.closeContainer()` 를 건너뛰어 닫기 패킷이 안 가고, 서버의 `containerMenu` 는 상자 그대로다(뚜껑 열림). 그 뒤 인벤토리 클릭이 containerId 불일치로 무시될 수 있다.
    고칠 방향: 지금 화면이 `AbstractContainerScreen` 이면 `onClose()`(또는 `player.closeContainer()`)로 닫는다.
-3. **옮긴 슬롯 위치가 공유 `player.inventoryMenu` 에 남는다** — 확인. `mc26/…/screen/UiContainerScreen.java:255` 가 `Slot.x/y` 를 바꾸고(자리 없는 슬롯은 -10000) `removed()` 에서 되돌리지 않는다. 나중에 바닐라 `InventoryScreen` 이 열리면(openVanilla, 불러오기 실패로 바닐라 유지, 대체 끄기, 팩 다시 읽기) 슬롯이 화면 밖이거나 엉뚱한 곳에 있다.
+3. **옮긴 슬롯 위치가 공유 `player.inventoryMenu` 에 남는다** — 확인. 〔화면 대체 제거로 해소 → [제거 계획](screen-replace-removal.md)〕 `mc26/…/screen/UiContainerScreen.java:255` 가 `Slot.x/y` 를 바꾸고(자리 없는 슬롯은 -10000) `removed()` 에서 되돌리지 않는다. 나중에 바닐라 `InventoryScreen` 이 열리면(openVanilla, 불러오기 실패로 바닐라 유지, 대체 끄기, 팩 다시 읽기) 슬롯이 화면 밖이거나 엉뚱한 곳에 있다.
    고칠 방향: 처음 옮길 때 원래 값을 저장해 `removed()` 에서 되돌린다.
 4. **처음 불러오기에 실패한 HUD 를 매 프레임 다시 불러온다** — 확인. `mc26/…/hud/HudManager.java:155` `DOCS.isEmpty()` 가 늘 참이라 `[hud] ids` 오타·파싱 오류·서버 팩 id 면 초당 약 60번 파일을 읽고 파싱하고 WARN 을 남기고 DiagnosticsHub 를 비웠다 다시 채운다.
    고칠 방향: "시도함" 표시를 두고 감시자가 알릴 때나 초기화 때만 다시 시도한다.
 5. **다른 화면에 갔다 돌아온 `UiScreen` 은 핫리로드가 멈춘다** — 확인. `UiScreen.java:262-264` `removed()` 가 감시자를 닫는데 감시자는 `init()`(처음 한 번만 불림)에서만 만든다. `uiux:screen.open` 자식이나 `UiErrorScreen` 에서 돌아오면 `watcher == null` 로 남는다.
    고칠 방향: `added()` 에서 다시 연 경우 감시자를 다시 시작한다.
-6. **컨테이너 화면의 바닐라 연결 입력칸에 글이 안 들어가고 E 가 화면을 닫는다** — 확인. `UiContainerScreen.java:537-555` 는 `mouseClicked` 만 `shadow.binding` 으로 보내고 `keyPressed`/`charTyped`/`mouseScrolled` 는 안 보낸다. 모루 팩의 `vanilla="kind:edit"` 등.
+6. **컨테이너 화면의 바닐라 연결 입력칸에 글이 안 들어가고 E 가 화면을 닫는다** — 확인. 〔화면 대체 제거로 해소 → [제거 계획](screen-replace-removal.md)〕 `UiContainerScreen.java:537-555` 는 `mouseClicked` 만 `shadow.binding` 으로 보내고 `keyPressed`/`charTyped`/`mouseScrolled` 는 안 보낸다. 모루 팩의 `vanilla="kind:edit"` 등.
    고칠 방향: `UiScreen` 의 `binding.wantsKey/keyPressed/charTyped` 처리를 옮겨 온다.
-7. **대체된 컨테이너 화면은 핫리로드가 안 된다(위키는 된다고 함)** — 확인. `UiContainerScreen.java:57` `final UiDocument doc`, 감시자 없음. `Replacing-Vanilla-Screens.md` 의 "폴더 팩은 핫리로드되므로 열어 둔 채 고칠 수 있다" 와 다르다.
+7. **대체된 컨테이너 화면은 핫리로드가 안 된다(위키는 된다고 함)** — 확인. 〔화면 대체 제거로 해소 → [제거 계획](screen-replace-removal.md)〕 `UiContainerScreen.java:57` `final UiDocument doc`, 감시자 없음. `Replacing-Vanilla-Screens.md` 의 "폴더 팩은 핫리로드되므로 열어 둔 채 고칠 수 있다" 와 다르다.
    고칠 방향: 감시자를 두고 문서를 다시 만들거나(`placeSlots` 재실행) 위키에 한계로 적는다.
-8. **`openVanilla` 가 처음 한 번만 건너뛴다** — 확인. `ScreenReplacer.java:127` `BYPASS.remove(next)`. `openVanilla('minecraft:options')` → 비디오 설정 → 완료가 같은 Options 인스턴스로 `setScreen(lastScreen)` 하면 이번엔 가로채져 대체 UI 가 열린다.
+8. **`openVanilla` 가 처음 한 번만 건너뛴다** — 확인. 〔화면 대체 제거로 해소 → [제거 계획](screen-replace-removal.md)〕 `ScreenReplacer.java:127` `BYPASS.remove(next)`. `openVanilla('minecraft:options')` → 비디오 설정 → 완료가 같은 Options 인스턴스로 `setScreen(lastScreen)` 하면 이번엔 가로채져 대체 UI 가 열린다.
    고칠 방향: 건너뛸 인스턴스를 약한 집합에 버려질 때까지 두고 가로챌 때 지우지 않는다.
-9. **핫리로드 중 RuntimeException 이 게임을 튕긴다** — 추정(던지는 입력은 못 찾음). `UiScreen.java:306-324` `reload()` 는 IOException·UiParseException 만 잡고 `tick()` 에서 불린다. HudManager·ScreenReplacer 는 같은 경로에서 RuntimeException 도 잡는다. `bind(next)` 가 `layout` 전에 돌아, 던지면 스크립트·그림자 화면이 보이지 않을 문서에 붙은 채 남는다.
+9. **핫리로드 중 RuntimeException 이 게임을 튕긴다** — 추정(던지는 입력은 못 찾음). `UiScreen.java:306-324` `reload()` 는 IOException·UiParseException 만 잡고 `tick()` 에서 불린다. HudManager·ScreenReplacer 는 같은 경로에서 RuntimeException 도 잡는다. `bind(next)` 가 `layout` 전에 돌아, 던지면 스크립트·그림자 화면이 보이지 않을 문서에 붙은 채 남는다(화면 대체를 없애면 그림자 화면은 빠지고 스크립트·미디어만 남는다).
    고칠 방향: RuntimeException 도 `error` 로 받고, 레이아웃이 성공한 뒤에 bind 한다.
 10. **FFmpeg 내려받기가 멈추면 이번 실행에서는 다시 시도하지 않는다** — 추정. `core/…/media/NativeFfmpeg.java:422` `HttpRequest.timeout(30s)` 는 응답 헤더까지만 덮어, `ofInputStream` 본문 읽기가 멈추면 영원히 막힌다. `running` 이 참·상태가 DOWNLOADING 으로 남아 위키의 1→30분 재시도가 없다.
     고칠 방향: 본문 복사에 읽기 기한이나 감시를 두거나, 전체 시간 제한과 함께 `BodyHandlers.ofFile` 을 쓴다.
-11. **컨테이너 화면에서 자식 화면을 열면 부모가 이미 정리된 채 남는다** — 추정. `ScreenModule.java:162-166` → `UiOpener.openChild` 가 `UiContainerScreen` 을 부모로 두면, 자식을 열 때 `removed()`(`menu.removed`, 제작 칸 비우기 등)가 돌고, 자식을 닫으면 메뉴가 정리된 컨테이너를 다시 보인다.
+11. **컨테이너 화면에서 자식 화면을 열면 부모가 이미 정리된 채 남는다** — 추정. 〔화면 대체 제거로 해소 → [제거 계획](screen-replace-removal.md)〕 `ScreenModule.java:162-166` → `UiOpener.openChild` 가 `UiContainerScreen` 을 부모로 두면, 자식을 열 때 `removed()`(`menu.removed`, 제작 칸 비우기 등)가 돌고, 자식을 닫으면 메뉴가 정리된 컨테이너를 다시 보인다.
     고칠 방향: 컨테이너에서는 `open` 을 거절하거나 부모로 두지 않는다.
 
 괜찮았던 것: McViewerPip 버퍼 닫기, McvWorld 스레드, FfmpegDecoder 열기·닫기, SHA·크기 검사, `.part` 임시 파일.
@@ -349,7 +349,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: 상한 있는 열기 실행기를 쓰고, 연 뒤 `cancelled` 를 다시 봐서 그때 스트림을 닫는다.
 7. **영상 해독이 실패하면 프레임마다 새 스레드를 띄운다** — 확인(계기는 추정). `MediaPlayer.java:247, 262, 305-316, 351` `videoLoop` 가 실패해도 상태는 READY 이고 실패를 기록하지 않아, `frame()`·`texture()` 가 프레임마다(초당 약 60번) 새 스레드로 해독기를 열고(순수 Java 는 파일 전체 읽기) WARN 을 남긴다. 계기: 중간의 JCodec 예외(재시작이 같은 곳으로 탐색), 파일 교체·삭제(`MediaSources.trim` 이 쓰는 중인 캐시 파일을 지우는 경우 포함).
    고칠 방향: 간격을 늘려 다시 시도하고, 연달아 N 번 실패하면 FAILED 로 둔다.
-8. **게임 일시 정지 때 HUD 미디어가 어긋나고 볼륨 변경이 무시된다** — 확인. 바닐라 `Minecraft.runTick` 의 `pauseAllExcept(MUSIC, UI)` 는 다른 범주(`category="ambient"` 등)의 소리를 멈추지만 `MediaClock` 은 벽시계 시간이라 시계와 영상은 계속 간다. 재개하면 소리는 멈춘 곳부터 이어져 영원히 뒤처지고 `ended` 가 일찍 온다. 일시 정지 중(바닐라 일시 정지·옵션 화면을 대체한 경우 포함)에는 `MediaSoundInstance.java:83-86` `tick()` 이 불리지 않아 스크롤·`volume` 변경이 적용되지 않는다(0 으로 내려도 들린다).
+8. **게임 일시 정지 때 HUD 미디어가 어긋나고 볼륨 변경이 무시된다** — 확인. 바닐라 `Minecraft.runTick` 의 `pauseAllExcept(MUSIC, UI)` 는 다른 범주(`category="ambient"` 등)의 소리를 멈추지만 `MediaClock` 은 벽시계 시간이라 시계와 영상은 계속 간다. 재개하면 소리는 멈춘 곳부터 이어져 영원히 뒤처지고 `ended` 가 일찍 온다. 일시 정지 중에는 `MediaSoundInstance.java:83-86` `tick()` 이 불리지 않아 스크롤·`volume` 변경이 적용되지 않는다(0 으로 내려도 들린다).
    고칠 방향: 엔진이 그 범주를 멈추면 시계도 멈추거나, 재개 때 소리를 다시 시작한다.
 9. **실패한 불러오기를 다시 시도하지 않는다** — 확인. `render/ExternalVideos.java:99, 122` 실패 항목은 5초 동안 안 그려져야 다시 시도하는데 `texture()` 가 매 프레임 `lastUse` 를 갱신하고, "FFmpeg 준비됨"(`MediaNatives.java:32`)은 `MediaSources` 의 실패만 지운다. 첫 실행 내려받기 중 실패한 배경 `url(x.webm)` 은 화면에 있는 동안 계속 빈다. `render/ExternalImages.java:138-143, 224-232` 의 https 항목은 stamp 가 0 이라 늘 현재 값과 같아, 실패한 https 이미지(시간 초과, 고정 안 됨, `remote = "off"`)는 다시 받지 않는다. 위키와 달리 `[media] remote` 변경이 바로 적용되지 않는다.
    고칠 방향: 실패 항목을 타이머로, 그리고 FFmpeg 가 준비될 때 다시 시도한다.
