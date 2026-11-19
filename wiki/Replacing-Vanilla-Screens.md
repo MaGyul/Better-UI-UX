@@ -2,27 +2,301 @@
 
 # Replacing Vanilla Screens
 
+A UI pack can swap Minecraft's own screens (title, pause, options, inventory, ...) for `.uiml` screens.
+Buttons and overlays that other mods add to those screens do not disappear: the original screen keeps running invisibly behind the replacement.
+
 ## Turning it on
 
-<!-- TODO -->
+Replacement is **off by default** — no screen is touched until the player turns it on, in `config.toml` or on the Screens/HUD tab of the
+in-game config screen ([Configuration](Configuration)).
+
+```toml
+[screens]
+enabled = true                    # turn screen replacement on (default false)
+packs = "better_uiux:vanilla"     # comma-separated, earlier packs win; empty means better_uiux:vanilla
+foreignWidgets = "overlay"        # where other mods' buttons go when the screen has no place for them: overlay | vanilla | hide
+```
+
+- An older config file without `enabled` counts as on if `packs` is filled in.
+- `packs = "*"` uses every loaded pack. Packs sent by a server ([Server Sync](Server-Sync)) can never replace screens.
+- Because the replacement draws over the vanilla screen, some things other mods add may not show. The config screen shows this warning too.
+- Scripts on a replacement screen run **regardless of `[scripting] enabled`** — the player chose the pack. The command allow-list (`[scripting] commands`) still applies.
+- The vanilla screen is used as is when the replacement cannot be used:
+  - the pack screen fails to load (missing file, XML error) — the error is logged once with its location and a code frame, no error screen is shown ([Error Overlay](Error-Overlay));
+  - the screen has a `<script>` but the script runtime (script-graal) is not installed;
+  - `foreignWidgets` is `vanilla` and another mod added a widget (see below).
+
+### The built-in vanilla pack
+
+The mod ships a pack, `better_uiux:vanilla`, that rebuilds these screens. It is what `packs` falls back to when empty.
+
+| Screen | Screen ids | File |
+|---|---|---|
+| Title | `minecraft:title` | `title.uiml` |
+| Pause (game menu) | `minecraft:pause` | `pause.uiml` |
+| Options | `minecraft:options` | `options.uiml` |
+| Option lists: video, sound, chat, mouse, accessibility, font, controls, key binds | `minecraft:video_settings`, `minecraft:sound_options`, `minecraft:chat_options`, `minecraft:mouse_settings`, `minecraft:accessibility`, `minecraft:font_options`, `minecraft:controls`, `minecraft:keybinds` | `option-list.uiml` (one file for all) |
+| Select world | `minecraft:select_world` | `select-world.uiml` |
+| Multiplayer | `minecraft:multiplayer` | `multiplayer.uiml` |
+| Player inventory | `minecraft:inventory` | `inventory.uiml` |
+| Chests, barrels, ender chests, ... (1–6 rows) | `minecraft:container/generic_9x1` … `generic_9x6` | `chest.uiml` |
+| Furnace, blast furnace, smoker | `minecraft:container/furnace`, `blast_furnace`, `smoker` | `furnace.uiml` |
+| Chat | `minecraft:chat` | `chat.uiml` |
+| Advancements | `minecraft:advancements` | `advancements.uiml` |
+
+It also contains a HUD example, `hud.uiml`, turned on separately with `[hud] ids = "better_uiux:vanilla/hud"` ([HUD](HUD)).
+Shared styles are in `assets/css/vanilla.uicss`; `assets/js/vanilla-list.uijs` is a generic script that builds option-list rows.
+
+Most of these screens are 1:1 with vanilla: their elements are bound to the original screen's widgets (see [Binding to vanilla widgets](#binding-to-vanilla-widgets)),
+so the pack only decides how things look. That makes the pack a good starting point:
+
+1. Copy the folder `uiux/vanilla/` out of the mod jar (or from
+   [the source tree](https://github.com/MaGyul/Better-UI-UX/tree/main/backend-mc26/src/main/resources/uiux/vanilla)) to `<game folder>/uiuxpacks/myvanilla/`.
+2. Delete the screens you don't want to change from the files and from `replaces` in `manifest.json`.
+3. List your pack first and the built-in one after it, so screens you removed still get the built-in version:
+   `packs = "packs:myvanilla, better_uiux:vanilla"`.
+
+A folder pack hot-reloads, so you can edit the copy while the screen is open ([UI Packs](UI-Packs#editing-and-hot-reload)).
 
 ## Choosing screens in manifest.json
 
-<!-- TODO -->
+```json
+{
+  "format": 1,
+  "replaces": {
+    "minecraft:title": "title.uiml",
+    "minecraft:pause": "pause.uiml"
+  },
+  "foreignWidgets": "overlay"
+}
+```
+
+- Each key is a screen id, each value a `.uiml` path in the pack (`.uiml` may be left out). Several ids can point at the same file.
+- `foreignWidgets` in the manifest wins over the config value. An unknown value is ignored with a warning.
+- Only `replaces` of packs listed in `[screens] packs` take effect; the first listed pack that replaces a screen id wins.
+
+### Screen ids
+
+| id | Screen |
+|---|---|
+| `minecraft:title` | Title |
+| `minecraft:pause` | Pause (game menu) |
+| `minecraft:options` | Options |
+| `minecraft:select_world` | Select world |
+| `minecraft:multiplayer` | Multiplayer |
+| `minecraft:realms` | Realms |
+| `minecraft:language` | Language |
+| `minecraft:accessibility` | Accessibility |
+| `minecraft:credits` | Credits and attribution |
+| `minecraft:advancements` | Advancements |
+| `minecraft:stats` | Statistics |
+| `minecraft:chat` | Chat |
+| `minecraft:video_settings` | Video settings |
+| `minecraft:sound_options` | Music & sounds |
+| `minecraft:controls` | Controls |
+| `minecraft:keybinds` | Key binds |
+| `minecraft:mouse_settings` | Mouse settings |
+| `minecraft:chat_options` | Chat settings |
+| `minecraft:skin_customization` | Skin customization |
+| `minecraft:online_options` | Online |
+| `minecraft:font_options` | Font |
+| `minecraft:inventory` | Player inventory (survival) |
+| `<namespace>:container/<menu>` | A container screen, by its menu type: `minecraft:container/generic_9x3` (chest), `minecraft:container/furnace`, a mod menu such as `mymod:container/backpack` |
+| `class:<class name>` | Any other screen, including other mods' screens |
+
+- Ids match the **exact class**. A mod screen that extends a vanilla screen does not get the vanilla id, so it is left alone by default.
+  To replace it as well, name it: `class:com.example.FancyTitleScreen`.
+- The same goes for containers: a mod container screen gets the menu id only if it extends `AbstractContainerScreen` or `AbstractRecipeBookScreen` directly.
+- The creative inventory is not replaced yet.
+- `/uiux screens` prints the current screen's id and class, whether it was replaced and by what, the foreign widgets on it, and the result for the last screen that opened.
+  It is the quickest way to find the id of a mod's screen.
 
 ## Buttons added by other mods
 
-<!-- TODO -->
+When a screen is replaced, the original screen is created invisibly and `init` runs on it as usual (the *shadow screen*). All other mods' init hooks run too,
+so the widgets they add can be collected. These are **foreign widgets**. A widget counts as foreign if
+
+1. it was not there yet at the loader's earliest post-init hook (an early phase of Fabric `AFTER_INIT`, NeoForge `Init.Post` at HIGHEST), or
+2. its class is outside the Minecraft packages (a mod widget added with a mixin), or
+3. on a known screen, it is a plain `Button` whose translation key is not one of that screen's vanilla keys.
+
+Foreign widgets are placed where the document has a `<mod-widgets>` element ([attributes](Built-in-Tags#replaced-and-container-screens)):
+
+```xml
+<screen>
+  <column gap="4">
+    <label text="My title screen" />
+    <mod-widgets direction="column" gap="4" fill="true" exclude="modmenu" />
+  </column>
+</screen>
+```
+
+- The widgets keep their own look, and mouse input goes to the original widget.
+- Without `<mod-widgets>`, the `foreignWidgets` policy decides:
+  - `overlay` (default): drawn at the position the original screen gave them, and they receive input there;
+  - `vanilla`: if there is at least one foreign widget, the screen is not replaced and the vanilla screen opens;
+  - `hide`: not drawn (a warning is logged).
+- What other mods draw on top of the original screen (Fabric `ScreenEvents.afterExtract`, NeoForge `ScreenEvent.Render.Post`), tick and close events are still fired on the original screen.
+- From a script, `require('uiux:screen').foreignWidgets()` lists them and `press(id)` presses one (local packs only), so you can redraw mod buttons in your own style
+  ([uiux:screen](Script-Modules#uiuxscreen)).
+
+Limits:
+
+- Foreign widgets get mouse input only; keyboard input for a focused text field is not forwarded yet.
+- Draw-only elements (`addRenderableOnly`) are not collected.
+- A mod that adds a vanilla `Button` with a mixin and uses a vanilla translation key is taken for a vanilla widget.
+- NeoForge has no per-screen tick event, so tick is not forwarded there. A widget's mod id is only known on Fabric.
 
 ## Binding to vanilla widgets
 
-<!-- TODO -->
+To rebuild a screen 1:1, bind elements to the original screen's widgets with `vanilla="..."`. A bound element follows the widget's position and size
+(as `position: fixed`), visibility, active state (`:disabled`) and tooltip, and clicks, drags, scrolling and typing are **handled by the vanilla widget itself**.
+So window size, GUI scale, demo mode, singleplayer/multiplayer buttons and buttons moved by other mods all behave like vanilla — the pack only sets the look.
+The built-in title and pause screens work this way.
+
+```xml
+<screen use="panorama">
+  <stack class="mc-btn" vanilla="menu.singleplayer|menu.playdemo"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.language"><image /><image vanilla-icon="" /></stack>
+  <stack class="mc-btn" vanilla="menu.quit"><image /><label vanilla-message="" /></stack>
+  <stack vanilla="type:EditBox" vanilla-render="true" />
+</screen>
+```
+
+| Selector | Picks |
+|---|---|
+| `menu.options`, `key:menu.options` | The widget whose text has this translation key. For repeats: `key:menu.options#2` |
+| `text:...` | The widget showing exactly this text |
+| `index:3` | The widget at this position in the screen's widget order (widgets inside lists included, from 0) |
+| `type:EditBox` | The widget class's simple name (`#n` allowed) |
+| `kind:list` | Widget kind: `list`, `slider`, `edit`, `checkbox`, `cycle`, `icon`, `button`, `text`, `other` (`#n` allowed) |
+| `entry:4` | A list row (rows of all lists, in screen order). Follows the row's inner rectangle; `vanilla-message` is the row's name (e.g. the action name in key binds) |
+| `a\|b` | The first of the alternatives that is found |
+
+If no widget is found, the element is hidden. Bound widgets are removed from the foreign-widget list and from the overlay.
+A 1:1 screen usually has no `<mod-widgets>`, so other mods' buttons show up in their original place through the `overlay` policy.
+
+### Inside a bound element
+
+| Attribute | Effect |
+|---|---|
+| `vanilla-message` | The element shows the widget's text. On `<rich-text>`, with formatting (colour, bold, underline) — e.g. "> key <" in key binds, option-list headers |
+| `vanilla-icon` | On `<image>`: the icon button's sprite (active, inactive, hover) and size |
+| `vanilla-handle` | In an element bound to a slider: its `left` follows the value (handle width 8). The slider element gets `vanilla-value` |
+| `vanilla-list-background`, `vanilla-separator="top\|bottom"`, `vanilla-scroll-track`, `vanilla-scroller` | In an element bound to a list: placed exactly like the vanilla list's background tile (scrolls with the list), separators and scroll bar. The list element gets `vanilla-in-world`, `vanilla-scroll`, `vanilla-scroll-max` |
+| `vanilla-render="true"` | The element draws nothing; the vanilla widget (or list row) itself is drawn in its place — for text fields, checkboxes, rows other mods added |
+| `vanilla-field="serverData.motd"` | Shows a value of the bound row/widget, by a dotted path of fields or no-argument methods (see below) |
+| `vanilla-same="selectedTab"` | With `vanilla-field`: sets `vanilla-selected="true"` when the value is the same object as this path's value |
+
+`vanilla-field` puts the value where it fits: text into `text` (formatted on `<rich-text>`), an Identifier into `src` (a GUI sprite when `vanilla-sprite` is present),
+world and server icons as their texture, a text widget drawn by the row (StringWidget) as its position and text, and anything else (booleans, states) into the
+`vanilla-value` attribute. Paths can step into the n-th item of a list or map (`tabs.0`) and into static fields. The built-in world and server rows are built this way.
+
+Rows and the widgets inside them also get the row's boolean fields as `data-<name>` attributes (`data-has-collision` in key binds). Row elements get
+`vanilla-selected` (the selected row) and `vanilla-focused` (the list has focus), so CSS can style them with attribute selectors.
+
+### Lists and scripts
+
+- List rows differ per screen and per mod, so a script builds them: `require('uiux:screen').vanilla()` returns the screen's widgets and rows, and you create
+  `vanilla="entry:n"` / `vanilla="index:n"` elements from them. The built-in `assets/js/vanilla-list.uijs` does this for option lists, controls and key binds.
+- When the original screen's widgets or rows change (world list finished loading, a server was added or removed), `uiux:screen` fires a `vanilla` event; rebuild the rows then.
+- `uiux:screen.vanillaValue('tabs.0.type')` reads a value from the original screen (text, numbers, enum names, item ids, lists). The built-in advancement tabs use it.
+- Put row elements inside an `overflow: hidden` element bound to the list to clip them to the list's rectangle. Input to widgets inside a list goes through the list, as in vanilla.
+  Widgets of rows that are scrolled out of view are moved off-screen.
+- A text field the original screen focused first (world search) is focused in the replacement too. While key binds wait for a key, the original screen gets keys and mouse.
+
+### Backgrounds
+
+`<screen use="...">` can reproduce vanilla backgrounds: `vanilla` draws the background the original screen drew, at that point in the order; `panorama`
+draws only the title panorama (outside a world, no blur). The blur the original screen applies only "when it is the top screen" (pause) is lost, so write it
+first: `use="blur, vanilla"`. Blur can be applied once per frame, so on screens that blur by themselves (options, ...) `blur, vanilla` skips the original background and logs a warning.
+
+### Leaving parts to the original screen: vanilla-input, vanilla-paint
+
+Screens that aren't made of vanilla widgets (chat, advancements) hand the parts vanilla draws and handles itself to the original screen, so those parts keep
+following vanilla across game versions. This is the built-in chat screen:
+
+```xml
+<screen use="none" vanilla-input="true">
+  <stack vanilla="screen" vanilla-paint="chat" />
+  <stack vanilla="kind:edit" vanilla-render="true" />
+  <stack vanilla="screen" vanilla-paint="commandSuggestions.extractRenderState" />
+</screen>
+```
+
+- `<screen vanilla-input="true">`: keys, typed characters and mouse (press, release, drag, scroll) go to the original screen first; only what it does not use reaches the document.
+- `vanilla="screen"` binds to the original screen itself. `vanilla-paint="method"` on it draws just that part with the original screen's method (first argument the
+  draw context, then mouse x, y and frame time); `path.method` works too. `vanilla-paint-layer="below"` draws under the document, otherwise it draws in document order.
+- `vanilla-paint="chat"` is the chat screen's input bar background and chat history. With chat replaced, the history still shows in its "chat open" form (all lines, scrolling).
+
+## Screen behaviour
+
+- Closing (Esc, `uiux:screen.back()`) works the way the original screen closes: options go back to their parent, pause goes back to the game.
+- `<screen pause="true|false">` decides whether the game pauses in singleplayer. Without it, the original screen decides.
+- After opening a sub-screen (options, ...) and coming back, the same replacement opens again and its scripts start over.
+- `uiux:screen.openVanilla(id)` opens a vanilla screen without replacing it ([uiux:screen](Script-Modules#uiuxscreen)).
 
 ## Container screens
 
-<!-- TODO -->
+Screens with a menu — inventory, chests, furnaces, mod containers — become a container screen that uses the same menu. Slot clicks, drag-splitting, double-click
+collecting, number keys, dropping, and drawing items, tooltips and the carried item are all **done by vanilla**. The document only decides where slots go,
+with `<item-slot>`, `<item-grid>` and `<player-model>` ([Built-in Tags](Built-in-Tags#replaced-and-container-screens)).
+
+```xml
+<screen>
+  <column class="panel" container-area="true">
+    <item-slot slot="0" />
+    <item-grid from="9" count="27" columns="9" />
+    <player-model scale="30" />
+  </column>
+</screen>
+```
+
+- `<item-slot>` and `<item-grid>` draw vanilla-style slot frames (`frame="false"` to hide them). Slots with no place in the document are moved off-screen.
+- Elements with `container-area="true"` make up the GUI area (without any, the rectangle around the slots). Clicking outside it drops the carried item as in vanilla,
+  and other mods (JEI, REI, EMI, ...) attach beside it.
+- Input over a slot goes to vanilla, elsewhere to the document first. When no text field has focus, E, Q, number keys and Esc do the vanilla container actions.
+
+### 1:1 with vanilla: vanilla-slots
+
+`<screen vanilla-slots="true">` leaves the slots where vanilla puts them, and the GUI area (`leftPos`/`topPos`/`imageWidth`/`imageHeight`) follows the
+original screen every frame. The document only draws. This is the built-in furnace screen, shortened:
+
+```xml
+<screen vanilla-slots="true" use="none">
+  <stack class="gui" vanilla="screen">
+    <image class="bg" vanilla-field="texture" />
+    <stack class="burn-clip" vanilla-field="menu.getBurnProgress" vanilla-scale="width 24">
+      <image class="burn-sprite" vanilla-field="burnProgressSprite" vanilla-sprite="" />
+    </stack>
+    <label vanilla-field="title" vanilla-left="titleLabelX" vanilla-top="titleLabelY" />
+  </stack>
+  <stack vanilla="type:ImageButton" vanilla-render="true" />
+</screen>
+```
+
+- `vanilla="screen"` is the GUI area here; `vanilla-field` inside it reads the screen's values (title, `menu.isLit`, `containerRows`, the background `texture`, ...).
+- `vanilla-scale="property factor [add]"` turns a number into `ceil(value × factor) + add` px on that property (progress bars, a height per chest row).
+  Put a sprite in an `overflow: hidden` box to show only part of it (furnace flame, arrow).
+- `vanilla-left` / `vanilla-top` use a number field (`titleLabelX`, ...) as the position.
+- If the original screen has a recipe book (inventory, furnace, crafting table), its recipe book handles drawing, input, ghost recipes and recipe updates from
+  the server, and the inventory's status-effect list is drawn by the original screen too. The built-in inventory, chest and furnace screens work this way.
 
 ## Vanilla GUI sprites
 
-<!-- TODO -->
+`sprite:<id>` draws a sprite from the game's GUI atlas, with the sprite's own scaling (nine-slice, tile):
 
+```xml
+<screen>
+  <stack class="mc-btn"><image src="sprite:minecraft:widget/button" /><label text="Play" /></stack>
+</screen>
+```
+
+It works in CSS too, so each state can use a different sprite:
+
+```css
+.mc-btn > image { width: fill; height: fill; src: "sprite:minecraft:widget/button"; }
+.mc-btn:hover > image { src: "sprite:minecraft:widget/button_highlighted"; }
+```
+
+Sprites are drawn over the whole box at once, without rounded corners or colour filters (`tint` does apply).
