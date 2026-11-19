@@ -114,7 +114,7 @@ GitHub 위키는 폴더가 있어도 페이지 이름이 평면(파일 이름 = 
 - [ ] 링크 검사: 위키 안 링크·앵커(한국어 절 제목의 GitHub 앵커 규칙)·저장소 링크가 모두 열리는지 확인하는 스크립트.
 - [ ] 예제 코드 블록의 `.uiml` 을 XSD/lint 로 검사.
 - [ ] `wiki/` → 위키 저장소로 미는 스크립트(`scripts/publish-wiki.sh`: wiki 저장소 clone → `wiki/` 와 똑같이 맞추기(없는 페이지는 지움) → 커밋 → push). 덮어쓰기만 하면 `wiki/` 에서 지운 페이지가 위키에 남는다. 미는 것은 사용자 확인 후.
-- [ ] 컨테이너 화면 대체 제거([container-replace-removal.md](container-replace-removal.md)): 메뉴 화면 대체는 남으므로 `Replacing-Vanilla-Screens` 페이지도 남는다. 첫 게시 전에 그 문서 5절의 컨테이너 부분을 위키에서 뺄지 정한다(빼면 코드를 지울 때까지 위키와 실제 동작이 어긋난다).
+- [ ] 컨테이너 화면 대체 제거([container-replace-removal.md](container-replace-removal.md)): 메뉴 화면 대체는 남으므로 `Replacing-Vanilla-Screens` 페이지도 남는다. 첫 게시 전에 그 문서 5절의 컨테이너 부분을 위키에서 뺄지 정한다(빼면 코드를 지울 때까지 위키와 실제 동작이 어긋난다). `Built-in-Tags` 의 `item-slot`·`item-grid`·`player-model` 은 지우지 않고 새 절 "Player inventory" 로 다시 쓴다(그 문서 9.12). 이 절은 9절 1단계 코드가 들어가는 릴리스와 같이 게시한다(먼저 게시하면 지금 동작인 빈 틀과 어긋난다).
 - [ ] 폴더별 사이드바 동작 확인(위 "언어와 파일 이름").
 - [ ] (선택) `main` 에 `wiki/**` 변경이 들어오면 자동으로 미는 GitHub Action.
 - [ ] `docs/` 정리: 위키로 옮긴 사용자 문서(`ui-packs.md`, `uiml-reference.md`, `widgets.md`, `uicss-reference.md`, `scripting.md`, `script-modules.md`,
@@ -129,7 +129,8 @@ GitHub 위키는 폴더가 있어도 페이지 이름이 평면(파일 이름 = 
 3. 스크린샷·GIF 는 페이지마다 알맞게 고른다.
 4. 받는 곳은 GitHub Releases(Modrinth 는 나중에).
 5. (2026-11-19) 컨테이너 화면 대체만 없애고 메뉴 화면 대체는 남긴다([container-replace-removal.md](container-replace-removal.md)).
+6. (2026-11-20) `<item-slot>`·`<item-grid>`·`<player-model>` 은 플레이어 인벤토리를 그리는 일반 태그로 남긴다(같은 문서 9절).
 
 ## 진행 기록
 
-- 2026-11-18: 계획 작성. 언어·docs 정리·배포처 결정 반영. W0 끝(뼈대 생성, 위키 저장소 확인). W1 끝(스크린샷만 W5 로 미룸). W2 끝. 2026-11-19: W3 끝. W4 끝, 코드 문제는 code-issues.md 로 분리. 코드 전체 2차 점검(code-issues 8절). 화면 대체 전체 제거를 정했다가 컨테이너 화면 대체만 없애기로 좁힘(범위와 메뉴 대체 보안 설계는 container-replace-removal.md).
+- 2026-11-18: 계획 작성. 언어·docs 정리·배포처 결정 반영. W0 끝(뼈대 생성, 위키 저장소 확인). W1 끝(스크린샷만 W5 로 미룸). W2 끝. 2026-11-19: W3 끝. W4 끝, 코드 문제는 code-issues.md 로 분리. 코드 전체 2차 점검(code-issues 8절). 화면 대체 전체 제거를 정했다가 컨테이너 화면 대체만 없애기로 좁힘(범위와 메뉴 대체 보안 설계는 container-replace-removal.md). 2026-11-20: 막는 기준 `MenuAccess`, 대체 팩 스크립트 신뢰 규칙 C 결정. 컨테이너 태그를 일반 태그로 남기는 설계(그 문서 9절) — 고칠 위키 페이지가 늘어남(Built-in-Tags·HUD·Script-Modules·Known-Limitations·Scripting·In-Game-Editor).

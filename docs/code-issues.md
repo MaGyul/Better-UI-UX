@@ -56,7 +56,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 ### 2.4 크리에이티브 인벤토리가 대체된다 — 확인 〔컨테이너 대체 제거로 해소 → [제거 계획](container-replace-removal.md)〕
 - `containerId()` 가 `CreativeModeInventoryScreen` 에 null 을 돌려줘 id 가 `class:net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen` 이 되고, 이를 막는 곳이 없다. 문서는 크리에이티브는 대체하지 않는다고 한다. — 추정
 - 더 흔한 경로(2차 점검, 확인): `minecraft:inventory` 를 대체하면 크리에이티브에서 E 를 눌러도 `new InventoryScreen` 이 가로채지고, `ScreenReplacer.java:178` `shadow.init` 이 `InventoryScreen.init()` 을 불러 그 안에서 `setScreen(new CreativeModeInventoryScreen)` 이 일어난 뒤 `build` 가 `inventoryMenu` 위의 `UiContainerScreen` 으로 덮는다. 크리에이티브 탭 없는 서바이벌 인벤토리가 열린다. NeoForge 는 `Opening` 이벤트 전에 `old` 를 잡아 두어 크리에이티브 화면의 `removed()` 가 불리지 않는다(슬롯 리스너 누수).
-- 고칠 방향: 컨테이너 대체 제거에서 `ScreenReplacer.intercept` 가 `build()` 전에 **형식으로**(`MenuAccess`/`AbstractContainerScreen`) 막으면 두 경로가 모두 닫힌다(id 로 막으면 `class:` id 로 다시 닿는다). `shadow.init` 중 화면이 바뀌면 대체를 포기하는 검사는 `class:` 메뉴 대상용 보강으로 남겨도 된다.
+- 고칠 방향: 컨테이너 대체 제거에서 `ScreenReplacer.intercept` 가 `build()` 전에 **형식으로**(`MenuAccess`, 2026-11-20 결정) 막으면 두 경로가 모두 닫힌다(id 로 막으면 `class:` id 로 다시 닿는다). `shadow.init` 중 화면이 바뀌면 대체를 포기하는 검사는 `class:` 메뉴 대상용 보강으로 남겨도 된다.
 - 위키: [Replacing Vanilla Screens](../wiki/Replacing-Vanilla-Screens.md) "Screen ids".
 
 ### 2.5 나중에 등록된 데이터 소스가 이미 열린 문서에 안 붙는다 — 추정
@@ -122,7 +122,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - 서버 동작 처리기는 플레이어 UUID 문자열만 받고 공개된 조회 방법이 없어 모드가 `MinecraftServer` 를 따로 들고 있어야 한다.
 - 등록한 클라이언트 동작(`UiActions`)이 서버가 연 화면에서도 불리고, 처리기가 그것을 구별할 공개 방법이 없다. 서버 화면에서 모든 모드 동작에 닿을 수 있다(보안 고려, 위키에 경고).
 - 모드용 "문서 닫힘" 훅이 없다(`setOnClose` 는 내부용).
-- `UiWidgets.register` 를 `TagSpec` 없이 부르면 자기 `BUILTIN` 집합만 거절하는데, 거기에 `checkbox`·`slider`·`textfield`·`select` 등이 없고, 백엔드가 등록한 태그(`mc-viewer`, `rich-text`, `player-model` …)도 `put` 으로 덮어쓴다.
+- `UiWidgets.register` 를 `TagSpec` 없이 부르면 자기 `BUILTIN` 집합만 거절하는데, 거기에 `checkbox`·`slider`·`textfield`·`select` 등이 없고, 백엔드가 등록한 태그(`mc-viewer`, `rich-text`, `item-slot`·`item-grid`·`player-model` …)도 `put` 으로 덮어쓴다.
 - `UiActions.register` 가 내장 `close` 를, `registerDataSource` 가 `player.health` 같은 내장 소스를 조용히 덮어쓴다.
 - `ScriptModules.global().register(...)` 를 직접 부르면 `uiux:` 예약을 비켜 간다(`UiApi.registerScriptModule` 만 검사).
 - `McI18n.component(msg)` 는 모드 자신의 키에 영어 대체가 없다(`I18n.englishPattern` 이 내장 `better_uiux` 문구만 안다).
@@ -156,9 +156,9 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 | 1 | 8.1-1 `vanillaValue`·`vanilla-*` 의 `path()` 리플렉션, 8.1-3 `poster` 미검사, 대체 팩 스크립트 신뢰 규칙 | 합치면 화면 대체 팩 스크립트가 계정 토큰을 읽어 밖으로 보낼 수 있다. 메뉴 대체가 남으므로 릴리스 전에 고친다([설계](container-replace-removal.md) 6절) |
 | 2 | 8.1-2 `uiux:worlds` 가 아무 경로나 지움 | 스크립트 하나가 월드 폴더 밖(게임 폴더 등)을 지울 수 있다 |
 | 3 | 8.2-1 번들 요청 반복으로 서버 메모리 고갈 | 모드를 깐 아무 클라이언트가 서버를 OOM 으로 내릴 수 있다 |
-| 4 | 8.1-4~6, 8.2-2, 8.2-3 | 스크립트·서버 권한 경계 |
+| 4 | 8.1-4~6, 8.1-14, 8.2-2, 8.2-3 | 스크립트·서버 권한 경계 |
 | 5 | 8.4-1 `var()` 자기 참조, 8.3-11 컴포넌트 자기 재귀, 8.4-9 grid 줄 번호, 8.4-10 카운터, 8.1-7 DOM 깊이 | 서버가 보낸 화면 하나로 클라이언트가 멈추거나 튕긴다 |
-| 6 | 8.5-2 남은 부분(열린 바닐라 컨테이너를 `game.resume()`·자식 화면 `screen.close()` 가 닫기 패킷 없이 닫음), 8.7-1 팩의 상대 경로 미디어, 8.7-2 끝난 소리가 칸을 차지, 8.5-12 타이틀 대체 때 시작 작업이 멈춤 | 일반 플레이에서 바로 보인다(2.4·8.5-3 은 컨테이너 대체 제거로 해소) |
+| 6 | 8.5-2 남은 부분(열린 바닐라 컨테이너를 `game.resume()`·자식 화면 `screen.close()` 가 닫기 패킷 없이 닫음), 8.7-1 팩의 상대 경로 미디어, 8.7-2 끝난 소리가 칸을 차지, 8.5-12 타이틀 대체 때 시작 작업이 멈춤, 8.5-13 팩 화면을 닫을 때 커서·제작 칸 아이템을 돌려놓지 않음 | 일반 플레이에서 바로 보인다(2.4·8.5-3 은 컨테이너 대체 제거로 해소) |
 | 7 | 8.3-2 팩 안 중첩 `<import>`, 8.4-2 `var()` 대소문자 | 흔한 작성 방식이 조용히 깨진다 |
 | 8 | 8.6-1, 8.6-4 에디터가 바깥 편집을 덮어씀 | 작성자 데이터 손실 |
 
@@ -190,6 +190,8 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
     고칠 방향: `ctx.onRender` 로 옮기고, 본 적 있거나 알려진 레이어만 받고, 빈 키를 지운다.
 13. **문서가 먼저 닫히면 ChatModule 세션이 새어 남는다** — 추정. `ChatModule.java:102-110` `SESSIONS.add` 가 나중에 렌더 스레드에서 돌아, 그 전에 `close()` 가 지나갔으면 세션이 영원히 남고 틱마다 메시지 설명을 만든다.
     고칠 방향: 동기로 추가하거나, 문맥이 닫혔으면 추가하지 않는다.
+14. **HUD 스크립트가 사용자 입력 없이 `uiux:inventory` 로 아이템을 버리거나 옮길 수 있다** — 확인(2026-11-20, [인벤토리 태그 설계](container-replace-removal.md) 9.9-9 조사 중). 서버 팩이 아닌 모든 팩의 manifest `hud` 가 따로 켜지 않아도 켜지고(`UiPacks.java:302-309`, `HudManager.java:94`), `[scripting] enabled` 면 그 스크립트가 LOCAL 출처(`HudManager.java:132` → `ScriptBridge.java:226-227`)로 WRITE 인 `uiux:inventory.drop/click`(`InventoryModule.java:192-219`)을 열린 화면도 사용자 입력도 없이 부른다. `[scripting] modules` 를 좁히지 않으면 모두 허용이다(`ModulePolicy.java:28-29`).
+    고칠 방향: WRITE 함수는 지금 화면의 문서(`ctx.document() == UiApi.current()`)이거나 최근 실제 입력이 있을 때만 받는다. 읽기 함수(`menu`/`slot`/`carried`/`progress`)는 `HudModule` 처럼 READ 로 나눈다.
 
 ### 8.2 서버 동기화·네트워크
 
@@ -273,7 +275,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 ### 8.5 화면·HUD·입력
 
 1. 크리에이티브 인벤토리 → 2.4 에 합쳤다. 〔컨테이너 대체 제거로 해소 → [제거 계획](container-replace-removal.md)〕
-2. **스크립트 `close()`/`resume()` 로 대체된 컨테이너를 닫으면 서버에 알리지 않는다** — 확인(서버 쪽 효과는 추정). 컨테이너 대체를 없애면 대체된 컨테이너 쪽은 사라지지만 두 경로가 남는다. (1) HUD 문서의 스크립트는 바닐라 상자·화로가 열린 동안에도 붙어 있어 `game.resume()`(`GameModule.java:138-143`, `setScreen(null)`)이 닫기 패킷 없이 닫는다. (2) HUD 스크립트가 컨테이너 위에 `game.openScreen('packs:…')` 로 연 자식 화면(부모 = 컨테이너, `UiOpener.java:96-98`)의 `screen.close()`/`game.resume()`. 컨테이너의 `removed()` 는 이미 돌았고 `closeContainer()` 는 아무도 부르지 않아 클라이언트·서버 메뉴가 모두 상자로 남는다. 이때 `uiux:inventory` 도 상자 메뉴를 본다. 고칠 방향은 `InventoryModule.java:223-224` 방식(`containerMenu != inventoryMenu` 면 `player.closeContainer()`, 아니면 `setScreen(null)`)을 `GameModule.java:140` 과 `ScreenModule.java:155` 에 쓰는 것. `mc26/…/script/module/ScreenModule.java:152-156`, `GameModule.java:138` 이 `setScreen(null)` 만 불러 `removed()`(`menu.removed`)만 돈다. `AbstractContainerScreen.onClose()` → `player.closeContainer()` 를 건너뛰어 닫기 패킷이 안 가고, 서버의 `containerMenu` 는 상자 그대로다(뚜껑 열림). 그 뒤 인벤토리 클릭이 containerId 불일치로 무시될 수 있다.
+2. **스크립트 `close()`/`resume()` 로 대체된 컨테이너를 닫으면 서버에 알리지 않는다** — 확인(서버 쪽 효과는 추정). 컨테이너 대체를 없애면 대체된 컨테이너 쪽은 사라지지만 두 경로가 남는다. (1) HUD 문서의 스크립트는 바닐라 상자·화로가 열린 동안에도 붙어 있어 `game.resume()`(`GameModule.java:138-143`, `setScreen(null)`)이 닫기 패킷 없이 닫는다. (2) HUD 스크립트가 컨테이너 위에 `game.openScreen('packs:…')` 로 연 자식 화면(부모 = 컨테이너, `UiOpener.java:96-98`)의 `screen.close()`/`game.resume()`. 컨테이너의 `removed()` 는 이미 돌았고 `closeContainer()` 는 아무도 부르지 않아 클라이언트·서버 메뉴가 모두 상자로 남는다. 이때 `uiux:inventory` 도 상자 메뉴를 본다. 고칠 방향은 `InventoryModule.java:223-224` 방식(`containerMenu != inventoryMenu` 면 `player.closeContainer()`, 아니면 `setScreen(null)`)을 `GameModule.java:140` 과 `ScreenModule.java:155` 에 쓰는 것. `mc26/…/script/module/ScreenModule.java:152-156`, `GameModule.java:138` 이 `setScreen(null)` 만 불러 `removed()`(`menu.removed`)만 돈다. `AbstractContainerScreen.onClose()` → `player.closeContainer()` 를 건너뛰어 닫기 패킷이 안 가고, 서버의 `containerMenu` 는 상자 그대로다(뚜껑 열림). 그 뒤 인벤토리 클릭이 containerId 불일치로 무시될 수 있다. 플레이어 인벤토리 메뉴 쪽(커서·제작 칸)은 8.5-13 이고, 그 반환은 `containerMenu == inventoryMenu` 일 때만 돈다.
    고칠 방향: 지금 화면이 `AbstractContainerScreen` 이면 `onClose()`(또는 `player.closeContainer()`)로 닫는다.
 3. **옮긴 슬롯 위치가 공유 `player.inventoryMenu` 에 남는다** — 확인. 〔컨테이너 대체 제거로 해소 → [제거 계획](container-replace-removal.md)〕 `mc26/…/screen/UiContainerScreen.java:255` 가 `Slot.x/y` 를 바꾸고(자리 없는 슬롯은 -10000) `removed()` 에서 되돌리지 않는다. 나중에 바닐라 `InventoryScreen` 이 열리면(openVanilla, 불러오기 실패로 바닐라 유지, 대체 끄기, 팩 다시 읽기) 슬롯이 화면 밖이거나 엉뚱한 곳에 있다.
    고칠 방향: 처음 옮길 때 원래 값을 저장해 `removed()` 에서 되돌린다.
@@ -296,6 +298,8 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 12. **타이틀 화면이 대체돼 있으면 `TitleScreen` 을 기다리는 시작 작업이 월드에 들어갈 때까지 돌지 않는다** — 확인. `TypesWriter.java:39`(타입 정의 쓰기), `GameBridge.java:51, 168`(브리지 'loaded' 상태), `BetterUiuxFabricClient.java:61`·`BetterUiuxNeoForgeClient.java:70`(개발용 자동 열기), `NeoSmoke.java:33`·`NeoMediaSmoke.java:39` 가 모두 `mc.gui.screen() instanceof TitleScreen` 을 본다. 기본 팩이 `minecraft:title` 을 대체하면(`manifest.json:10`) 지금 화면은 `UiScreen` 이라 넷 다 기다리기만 한다.
     고칠 방향: "첫 화면이 떴다" 를 `ScreenReplacer` 가 대체한 원래 id(`replacedScreenId() == "minecraft:title"`)로도 판단하는 도우미를 하나 두고 모두 그것을 쓴다.
+13. **팩 화면을 닫으면 플레이어 인벤토리 메뉴의 커서·2x2 제작 칸 아이템이 서버에 남는다** — 확인(코드 경로, 2026-11-20). `UiScreen.removed()`(249-266)는 메뉴를 건드리지 않고, `uiux:inventory.close()` 는 id 0 이면 `setScreen(null)` 만 부른다(`InventoryModule.java:221-226`). 서버는 닫기 패킷을 받을 때만 돌려놓으므로(`AbstractContainerMenu.removed`), `inventory.click(i, 0, 'pickup')` 뒤에 닫거나 아이템을 든 채 `InventoryScreen` 위에 팩 화면을 열면 아이템이 양쪽 커서에 남고, 접속을 끊거나 리스폰하면 바닥에 떨어진다.
+    고칠 방향: [설계](container-replace-removal.md) 9.7 의 1b. 팩 화면이 스스로 닫을 때(Esc 의 `onClose`, `screen.close()`, `game.resume()`, `inventory.close()`) `containerMenu == inventoryMenu` 이고 커서·제작 칸이 비지 않았으면 `ServerboundContainerClosePacket(0)` + `inventoryMenu.removed(player)`. `LocalPlayer.closeContainer()` 는 부모 화면까지 닫으므로 쓰지 않고, 서버 닫기 패킷으로 닫힐 때는 보내지 않는다(늦게 간 닫기가 서버가 새로 연 메뉴를 닫는다).
 
 괜찮았던 것: McViewerPip 버퍼 닫기, McvWorld 스레드, FfmpegDecoder 열기·닫기, SHA·크기 검사, `.part` 임시 파일.
 
