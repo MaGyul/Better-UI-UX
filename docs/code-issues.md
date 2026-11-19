@@ -2,7 +2,7 @@
 
 GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대조하다 찾은 코드 쪽 문제를 모았다.
 위키에는 **지금 동작 그대로**("효과 없음", "소문자로 쓸 것" 등) 적었으므로, 여기 항목을 고치면 해당 위키 페이지도 같이 고친다(항목마다 "위키" 줄).
-위키 작성이 끝난 뒤 따로 수정한다.
+위키 작성이 끝난 뒤 따로 수정한다. 8절은 위키와 별개로 코드 전체를 다시 점검해 찾은 것이고, 8.0 에 고칠 순서를 적었다.
 
 표시: **확인** = 코드를 직접 읽어 확인함, **추정** = 코드를 읽고 추정했지만 게임에서 재현하지 않음.
 
@@ -36,8 +36,9 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ## 2. 동작 버그
 
-### 2.1 스크립트에서 `<audio>`/`<video>` 의 `src`·`poster` 를 바꾸면 `SecurityError` — 확인(보고 기준)
+### 2.1 스크립트에서 `<audio>`/`<video>` 의 `src` 를 바꾸면 `SecurityError` — 확인(보고 기준)
 - `script-graal` 의 `30-dom.js` setter 가 `setAttribute` 를 부르고, `ScriptDom.checkAttr` 는 `src` 를 텍스처 id·스프라이트만 통과시킨다(`file:`, 팩 경로 거부). 원래 문서는 쓸 수 있는 속성이라고 했다.
+- `poster` 는 반대로 아무 검사도 받지 않는다(2차 점검 8.1-3, 보안). 두 속성을 같은 규칙으로 맞춘다.
 - 고칠 방향: 미디어 요소의 `src`/`poster` 는 이미지·영상 주소 규칙(팩 상대 경로, `file:`, 핀 걸린 https)으로 검사한다.
 - 위키: [Scripting](../wiki/Scripting.md) "Video and audio"(지금은 "파일마다 요소 하나를 쓰라" 고 안내).
 
@@ -52,9 +53,10 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - 또 `HudLayers.SEEN` 은 감싼 레이어만 채워서, Fabric 에서 `uiux:hud` 의 `layers()` 는 바닐라와 이미 감싼 레이어만 보인다.
 - 위키: [HUD](../wiki/HUD.md) "Hiding the vanilla HUD".
 
-### 2.4 크리에이티브 인벤토리가 `class:` id 로는 대체된다 — 추정
-- `containerId()` 가 `CreativeModeInventoryScreen` 에 null 을 돌려줘 id 가 `class:net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen` 이 되고, 이를 막는 곳이 없다. 문서는 크리에이티브는 대체하지 않는다고 한다.
-- 고칠 방향: `ScreenReplacer.intercept` 에서 명시적으로 뺀다.
+### 2.4 크리에이티브 인벤토리가 대체된다 — 확인
+- `containerId()` 가 `CreativeModeInventoryScreen` 에 null 을 돌려줘 id 가 `class:net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen` 이 되고, 이를 막는 곳이 없다. 문서는 크리에이티브는 대체하지 않는다고 한다. — 추정
+- 더 흔한 경로(2차 점검, 확인): `minecraft:inventory` 를 대체하면 크리에이티브에서 E 를 눌러도 `new InventoryScreen` 이 가로채지고, `ScreenReplacer.java:178` `shadow.init` 이 `InventoryScreen.init()` 을 불러 그 안에서 `setScreen(new CreativeModeInventoryScreen)` 이 일어난 뒤 `build` 가 `inventoryMenu` 위의 `UiContainerScreen` 으로 덮는다. 크리에이티브 탭 없는 서바이벌 인벤토리가 열린다. NeoForge 는 `Opening` 이벤트 전에 `old` 를 잡아 두어 크리에이티브 화면의 `removed()` 가 불리지 않는다(슬롯 리스너 누수).
+- 고칠 방향: `player.hasInfiniteMaterials()` 면 `minecraft:inventory` 를 건너뛰고, `shadow.init` 중에 `mc.gui.screen()` 이 바뀌면 대체를 포기한다. `ScreenReplacer.intercept` 에서 크리에이티브 화면을 명시적으로 뺀다.
 - 위키: [Replacing Vanilla Screens](../wiki/Replacing-Vanilla-Screens.md) "Screen ids".
 
 ### 2.5 나중에 등록된 데이터 소스가 이미 열린 문서에 안 붙는다 — 추정
@@ -89,7 +91,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - `background-repeat: space | round` — `repeat` 처럼.
 - grid 트랙 `min-content`, `max-content`, `fit-content()` — `auto` 처럼.
 - `text-shadow` — `none` 만 효과가 있고 나머지 값은 기본 그림자.
-- `opacity` 의 `%` 값은 검사를 통과하지만 그리기에서 처리하는지 확인되지 않았다.
+- `opacity` 의 `%` 값은 검사를 통과하지만 `UiPainter.number` 가 `%` 를 못 읽어 1(불투명)로 그린다. — 확인(2차 점검)
 - `@media (prefers-reduced-motion)` — `MediaQuery.setReducedMotion` 을 부르는 백엔드가 없어 늘 false.
 - 위키: [UICSS Reference](../wiki/UICSS-Reference.md).
 
@@ -141,3 +143,215 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - `MediaPlayers` Javadoc: 끄는 값이 `"false"`, `"0"` 뿐이라고 하지만 `BuiltinWidgets.MediaAttrs.flag` 는 `off`, `no` 도 받는다.
 - `RemoteMedia` Javadoc: 허용 응답 형식에 `application/ogg` 가 빠졌다.
 - 스크립트 래퍼 주석: `game.info`(`versionText`), `screen.info`(`open`), `options.languages`(`label`) 필드가 빠졌다(코드와 `.d.ts` 는 맞다).
+
+## 8. 2차 전체 점검 (2026-11-19)
+
+위키와 관계없이 영역별로 코드를 다시 읽어 찾은 것. 1~7 과 겹치는 것은 뺐다. 경로에서 `core/…` 는 `core/src/main/java/dev/magyul/betteruiux/core/`, `mc26/…` 는 `backend-mc26/src/main/java/dev/magyul/betteruiux/mc26/` 이다.
+줄 번호는 점검 시점 기준이라 조금 어긋날 수 있다.
+
+### 8.0 먼저 고칠 것
+
+| 순서 | 항목 | 왜 |
+|---|---|---|
+| 1 | 8.1-1 `vanillaValue` 리플렉션, 8.1-3 `poster` 미검사 | 둘을 합치면 화면 대체 팩 스크립트가 계정 토큰을 읽어 밖으로 보낼 수 있다. 대체 팩은 `[scripting] enabled` 와 상관없이 스크립트가 돈다 |
+| 2 | 8.1-2 `uiux:worlds` 가 아무 경로나 지움 | 스크립트 하나가 월드 폴더 밖(게임 폴더 등)을 지울 수 있다 |
+| 3 | 8.2-1 번들 요청 반복으로 서버 메모리 고갈 | 모드를 깐 아무 클라이언트가 서버를 OOM 으로 내릴 수 있다 |
+| 4 | 8.1-4~6, 8.2-2, 8.2-3 | 스크립트·서버 권한 경계 |
+| 5 | 8.4-1 `var()` 자기 참조, 8.3-11 컴포넌트 자기 재귀, 8.4-9 grid 줄 번호, 8.4-10 카운터, 8.1-7 DOM 깊이 | 서버가 보낸 화면 하나로 클라이언트가 멈추거나 튕긴다 |
+| 6 | 8.5-2 컨테이너를 스크립트로 닫으면 서버에 안 알림, 8.5-3 슬롯 위치가 남음, 2.4 크리에이티브, 8.7-1 팩의 상대 경로 미디어, 8.7-2 끝난 소리가 칸을 차지 | 일반 플레이에서 바로 보인다 |
+| 7 | 8.3-2 팩 안 중첩 `<import>`, 8.4-2 `var()` 대소문자 | 흔한 작성 방식이 조용히 깨진다 |
+| 8 | 8.6-1, 8.6-4 에디터가 바깥 편집을 덮어씀 | 작성자 데이터 손실 |
+
+### 8.1 스크립트 보안·모듈
+
+1. **`screen.vanillaValue` 가 아무 private 필드를 읽고 인자 없는 메서드를 부른다** — 확인. `mc26/…/script/module/ScreenModule.java:175-181` → `mc26/…/screen/VanillaBinding.java:544-585` `path()` 가 점 경로를 따라 모든 객체의 private·정적 필드를 `setAccessible(true)` 로 읽고 인자 없는 메서드를 `invoke` 한다(`field()`/`method()` 276-300). 대체 화면에서 `vanillaValue('minecraft.user.accessToken')` 이 계정 토큰 문자열을 돌려준다(26.x 는 난독화가 없어 이름 그대로). 끝이 부수 효과 메서드(`stop`, `save` …)면 실행도 된다. 모듈은 READ 이고, 화면 대체 팩은 `[scripting] enabled` 와 상관없이 스크립트를 켠다(`ScreenReplacer.java:189`). 문서는 "값을 읽기만" 한다고 한다.
+   고칠 방향: 시작점과 경로 조각을 허용 목록으로(알려진 화면 형식의 공개 getter 만), 목록 밖의 필드 읽기·메서드 호출은 하지 않는다. UIML `vanilla="…"` 쪽이 같은 `path()` 를 쓰는지도 함께 본다.
+2. **`uiux:worlds` 의 `delete`/`rename`/`backup` 이 아무 경로나 받는다** — 확인. `mc26/…/script/module/WorldsModule.java:98-111, 176-208` 는 `id` 를 목록의 월드와 대조하지 않고 `levelExists(id)` → `createAccess(id)` 를 부른다. 바닐라는 둘 다 `baseDir.resolve(id)` 만 하고 검사하지 않으므로(검사는 `validateAndCreateAccess`), `delete("..")` 이나 절대 경로가 그 폴더 트리를 지운다. `rename` 은 거기에 level.dat 를 쓰고 `backup` 은 압축한다.
+   고칠 방향: `findLevelCandidates()` 에 있는 id 만, 구분자·`..` 없는 이름만 받고 `validateAndCreateAccess` 를 쓴다.
+3. **스크립트가 `poster` 를 마음대로 바꿔 네트워크 요청을 보낼 수 있다** — 확인. `core/…/script/ScriptDom.java:426-437` `checkAttr` 는 `src`·`style` 만 검사하고, `innerHTML` 용 `check()`(783-797)도 같다. `video.poster = 'https://…/?d=<자료>#sha256=<아무거나>'` 가 모든 검사를 지나 `UiPainter.java:571` → `ExternalImages` → `RemoteMedia.fetch` 로 요청이 나간다. 기본 `[media] remote = pinned` 여도 요청은 나가고 해시 검사만 나중에 실패한다. `file:`·팩 주소도 받는다. 2.1 의 "`poster` 도 `SecurityError`" 는 틀렸다(고쳐 둠).
+   고칠 방향: `TagSpecs` 에서 `Type.SRC` 인 속성 전부에 `safeImageSource` 를 적용한다(1.1 의 `Type.ACTION` 과 같은 방식).
+4. **`chat.send` 의 명령 속도 제한이 적용되지 않고, 일반 채팅은 제한이 없다** — 확인. `mc26/…/script/module/ChatModule.java:148-166` 가 호출마다 `CommandPolicy.allowing(...)` 을 새로 만들어 문서의 "호출당 8개 / 초당 20개" 창이 늘 비어 있다. 일반 채팅은 제한도 제어 문자·`§` 검사도 없어 반복문 하나로 서버에 도배하고 킥당할 수 있다.
+   고칠 방향: 문서별(또는 전역) `CommandPolicy`·속도 창을 하나 두고 명령과 채팅 모두에 쓰며, 채팅에 쓸 수 없는 글자를 거절한다.
+5. **서버 화면이 READ 인 `screen.open` 으로 로컬 팩 화면을 열 수 있다** — 확인. `ScreenModule.java:160-169` → `UiOpener.openChild` 는 `:` 가 든 참조(`packs:x/y`)면 아무 로컬 팩 화면이나 열고, 그 화면은 LOCAL 출처라 WRITE 모듈과 로컬 명령 허용 목록을 쓴다. `game.openScreen` 은 같은 일을 하는데 WRITE 다.
+   고칠 방향: 팩 id 를 여는 `open` 은 WRITE 로 하거나, 연 쪽 팩 안의 참조만 받는다.
+6. **인라인 style 의 `url()` 이 "src 는 텍스처 id 만" 규칙을 비켜 간다** — 확인. `ScriptDom.java:416-423` `safeInlineStyle` 은 `src:` 만, `setStyle`(568-586)은 `src` 속성만 본다. `style="background-image:url(uipack://other/x.png)"`, `url(file:…)` 이 통과한다(`Backgrounds.java:30-42`). 원격 http(s) 는 막힌다. `Scripting.md` "보호 규칙 … 인라인 스타일" 과 다르다.
+   고칠 방향: 스크립트가 쓴 스타일의 `url()`/`minecraft()`/`sprite()` 값을 모두 `safeImageSource` 로 검사한다.
+7. **DOM 깊이에 상한이 없다(렌더 스레드 StackOverflowError)** — 추정(재현 안 함). `ScriptDom.java:671-686` `insertBefore` 는 하위 트리 크기만 제한한다. 타이머로 노드를 앞 노드 안에 계속 넣어(틱마다 2만 변경) 수만 단계 사슬을 만들면 `LayoutEngine.java:167` 의 재귀 `resolveStyles` 가 넘치고, `BlockableEventLoop.isNonRecoverable` 이 SOE 를 다시 던져 게임이 튕길 것으로 보인다. 서버 화면 스크립트도 할 수 있다.
+   고칠 방향: 넣기·파싱에서 트리 깊이 상한, 또는 레이아웃을 반복문으로.
+8. **문맥을 다시 만들 때 모든 소스가 시간 제한 없이 돈다** — 확인(경로)·추정(멈춤). `script-graal/…/GraalScriptRuntime.java:425-427` `rebuild()` 가 감시 타이머를 걸기 전에 돈다(309-323). 문장 수 한도 초기화 뒤 문장으로 세지 않는 일(파국적 정규식, 큰 내장 정렬)이 스크립트 스레드를 끝없이 막고 문서는 "바쁨" 으로 남는다.
+   고칠 방향: `rebuild()` 전에 감시 타이머를 건다.
+9. **시간 한도를 넘으면 스크립트 상태를 초기화한다는 문서와 다르다** — 확인. `GraalScriptRuntime.java:439` `isCancelled() && !isInterrupted()` 라 감시 타이머의 `interrupt` 는 다시 만들기를 부르지 않아 반쯤 끝난 상태가 남는다. 문장 수 한도만 초기화한다. 위키 `Scripting.md` "Limits and security".
+   고칠 방향: 문서를 고치거나 interrupt 뒤에도 다시 만든다.
+10. **스크립트가 TimeoutError 를 받은 뒤에도 모듈 작업이 실행되고, 끝나지 않는 Promise 가 있다** — 확인. `core/…/script/api/ModuleSessions.java:183-195` `f.cancel` 이 대기 중인 작업을 멈추지 않아 채팅 보내기·월드 작업 등이 시간 초과를 알린 뒤에도 일어난다. `OptionsModule.java:397-431` `setResourcePacks` 는 모르는 팩 `IllegalArgumentException` 을 `ctx.async()` 뒤 `onRender` 안에서 던져 돌려준 Promise 가 끝나지 않는다.
+    고칠 방향: 작업이 실행 전에 취소 표시를 보고, 실패하면 Async 를 reject 한다.
+11. **닫힌 뒤의 문서 변경이 그 변경을 한 스레드에서 RejectedExecutionException 을 던진다** — 추정. `ScriptHost.java:87-97` `record()` 에 `broken` 검사가 없고, `ScriptHost.close`·`ScriptBridge.Attached.close`(76-82)가 변경 리스너를 지우지 않은 채 실행기를 닫는다. 스크립트가 닫힌 뒤 위젯·서버 동기화가 문서를 바꾸면 `scriptThread.execute` 가 던진다.
+    고칠 방향: `record()` 에서 `broken` 을 보고 `close()` 에서 리스너를 지운다.
+12. **`uiux:hud` 숨기기·보이기가 스크립트 스레드에서 Fabric HUD 등록부를 건드리고, 숨긴 레이어 키가 끝없이 는다** — 추정. `HudModule.java:131-138`(`onRender` 없음) → `HudLayers.java:32-35` → `FabricHudLayers.wrap`. 새 레이어 id 마다 `HIDDEN` 키가 늘고 `release` 가 지우지 않는다.
+    고칠 방향: `ctx.onRender` 로 옮기고, 본 적 있거나 알려진 레이어만 받고, 빈 키를 지운다.
+13. **문서가 먼저 닫히면 ChatModule 세션이 새어 남는다** — 추정. `ChatModule.java:102-110` `SESSIONS.add` 가 나중에 렌더 스레드에서 돌아, 그 전에 `close()` 가 지나갔으면 세션이 영원히 남고 틱마다 메시지 설명을 만든다.
+    고칠 방향: 동기로 추가하거나, 문맥이 닫혔으면 추가하지 않는다.
+
+### 8.2 서버 동기화·네트워크
+
+1. **같은 번들 요청을 반복하면 서버 메모리가 바닥난다** — 확인. `core/…/sync/ServerSyncCore.java:236-250` `need()` 는 경로가 `allowedNeed` 에 있는지만 본다. 중복·이미 보낸 경로·`pending` 크기 상한이 없고, 요청마다 `Bundle.chunks()` 가 파일을 복사해 쌓는다(16MB 번들이면 요청 하나에 16MB). 한 틱에 8조각만 비우므로 힙이 찬다. `ClientHello` 반복도 매번 매니페스트 전체를 다시 보낸다(위반으로 세지 않음). `disabled` 가 돼도 `pending` 을 비우지 않는다.
+   고칠 방향: 이번 매니페스트에 이미 보냈거나 대기 중인 경로는 거절, 세션당 `pending` 바이트 상한, hello 반복은 위반, disabled 때 비우기.
+2. **이번 접속에서 받은 스크립트 동의가 다음 서버로 이어질 수 있다** — 확인(코드 경로). `mc26/…/script/ScriptConsentClient.java` 의 `sessionAllowed` 는 `onRequest` 와 play 단계 끊김(`ClientSync.onDisconnect`)에서만 지운다. configuration 단계에서 끊기면(다른 설정 작업 실패, 시간 초과, 킥) 남고, 다음에 `scripts = "off"`(요청을 안 보냄) 서버에 들어가면 그 서버 화면 스크립트가 동의 없이 돈다. NeoForge `LoggingOut` 도 configuration 끊김을 놓치는지는 추정.
+   고칠 방향: `ClientSync.onJoin` 과 configuration 시작·끊김에서 지운다(1.2 를 고칠 때 같이).
+3. **서버 동작이 그 동작을 보낸 화면에 묶이지 않는다** — 확인. `ServerSyncCore.java:260-286` `action()` 은 "어떤 UI 든 열려 있음" 과 "등록된 동작" 만 본다. `shop` 을 연 클라이언트가 `uiId="shop"` 을 붙여 다른 모드의 동작까지 부를 수 있고, 처리기는 `uiId` 를 받지 못해 스스로 막을 수 없다. 수정 클라이언트는 `UiClosed` 를 안 보내 화면을 영원히 "열림" 으로 둘 수도 있다(위키의 "닫힌 화면의 동작은 무시" 가 성립하지 않음). 5.5 의 "플레이어 조회 방법 없음" 과 별개.
+   고칠 방향: `registerAction` 에 허용 UI id(또는 조건)를 받거나 처리기에 `uiId` 를 넘긴다.
+4. **파일이 없는 낱개 서버 화면이 대기열에 남고, 서버의 닫기도 지우지 못한다** — 확인. `mc26/…/sync/ClientSync.java` 의 낱개 id 경로는 내려받는 중이 아니어도 파일이 없으면 `pendOpen` 하고(팩 경로는 `closedUi`), `onCloseUi` 는 `PENDING_OPENS` 에서 빼지 않는다. 서버는 화면을 연 것으로 두고 동작을 계속 받으며, 나중에 `onBundleReady`(발행 후 재동기화 등) 때 이미 닫힌 화면이 튀어나온다.
+   고칠 방향: `receivingBundle()` 일 때만 대기, 아니면 `closedUi`. `CloseUi` 때 대기열에서도 뺀다.
+5. **번들이 비거나 거절되면 클라이언트가 지난 캐시 화면을 연다** — 확인. 빈 번들이면 서버가 매니페스트를 보내지 않아(`ServerSyncCore` hello) 클라이언트 캐시가 정리되지 않고, 낱개 id 는 `cacheFiles/<id>.uiml` 의 옛 화면을 연다.
+   고칠 방향: 매니페스트를 늘 보내거나, 빈 번들 해시면 캐시를 비운다.
+6. **`server-ui/` 의 파일 하나가 너무 크면 번들 전체가 꺼진다** — 확인. `core/…/sync/ServerBundleBuilder.java` 는 크기·개수를 보지 않고 `readAllBytes` 하고, 한도는 `validate` 가 예외로만 검사한다. `ServerSync.loadBundle` 이 이를 잡아 빈 번들을 보낸다. 8MB 넘는 파일 하나, 256개 초과, (Linux 에서) 대소문자만 다른 두 경로 하나로 서버 UI 전체가 사라진다. 2GB 파일도 먼저 통째로 읽는다.
+   고칠 방향: 읽기 전에 크기·형식을 보고, 문제 파일·팩만 경고와 함께 뺀다.
+7. **요청하지 않은 동의 응답이 서버 예외·로그 폭주를 부르고 `ANSWERS` 가 쌓인다** — 추정. `fabric/…/BetterUiuxFabric.java`, `neoforge/…/BetterUiuxNeoForge.java` 가 동의 작업이 없을 때(모드 `off`, 이미 끝남)도 응답을 받아 `completeTask`/`finishCurrentTask` 를 부른다. `ServerConsent.ANSWERS` 는 play 끊김에서만 지운다.
+   고칠 방향: 그 플레이어의 동의 작업이 대기 중일 때만 받고, configuration 끊김에서도 지운다.
+8. **Windows 장치 이름이 번들 경로 검사를 통과한다** — 추정. `core/…/sync/Bundle.java` `checkPath` 가 `CON`, `NUL`, `COM1`, `nul.png` 등을 받는다. Windows 클라이언트에서 저장이 실패해 `bundle.hash` 를 못 쓰고 접속할 때마다 번들 전체를 다시 받는다(캐시 폴더를 벗어나지는 않음).
+   고칠 방향: `checkPathMsg` 에서 예약 장치 이름(확장자 포함)을 거절한다.
+
+괜찮았던 것: `..`·`:`·`\`·선행 `/` 경로 탈출과 `DiskCache.store` 의 `startsWith` 재검사, 코덱 길이·개수 상한, 조각 재조립 상한, 파일별 SHA-256, 두 로더 모두 메인 스레드에서 패킷 처리, 서버 팩의 바닐라 화면·HUD 금지, zip 을 디스크에 풀지 않음.
+
+### 8.3 UIML 문서 처리
+
+1. **`<include>` 의 슬롯 내용으로 준 `<include>` 가 펼쳐지지 않는다** — 확인. `core/…/doc/UiExpander.java:87-120` 은 include 목록을 한 번에 만든 뒤 차례로 펼친다. `<include src="card"><include src="btn"/></include>` 에서 바깥이 먼저 `fillSlots` 로 안쪽을 복사하고, 원래 안쪽은 버려진 노드 안에서 펼쳐진다. 복사본은 날것의 `<include>` 로 남아 내용이 사라진다. 템플릿·컴포넌트는 여러 번 돌아 괜찮다.
+   고칠 방향: `fillSlots` 전에 슬롯 내용의 include 를 먼저 펼치거나 `expandTemplates` 처럼 반복한다.
+2. **팩 안에서 컴포넌트·include 파일의 중첩 `<import>` 가 늘 "없음" 이다** — 확인. `core/…/doc/source/PackAssets.java:74-90` `absolutize` 가 include/link/script 를 뺀 모든 태그의 `src` 를 `rewriteAttr` → `assetUrl` 로 바꿔 `<import src="button.uiml">` 이 `uipack://…` 이 되고, `UiRef.parse` 가 이를 거절한다. 옛 `ui/` 폴더에서는 되고 모든 UI 팩에서 깨진다.
+   고칠 방향: `absolutize` 에서 `import` 도 `link`/`script` 처럼 `absoluteRef` 로 처리한다.
+3. **include 한 파일의 인라인 `<script>` 안 JS 템플릿 리터럴이 깨진다** — 확인. `UiExpander` `substitute()` 가 `<script>` 본문까지 `${…}` 를 바꿔 `` `HP ${hp}` `` → `` `HP ` `` 가 되고 "매개변수 없음" 경고가 난다.
+   고칠 방향: `substitute` 에서 `script`·`style` 글은 건너뛴다.
+4. **`<for>` 안에서 인자가 있는 필터가 안 된다** — 확인. `core/…/doc/UiDirectives.java:548` 은 본문에 `:` 가 없을 때(또는 `?` 가 있을 때)만 반복 변수 이름을 바꾼다. `{q.price | fixed:2}`, `{q.name | default:'-'}` 는 `q.price` 를 못 찾아 글이 그대로 보인다. `{q.price | round}` 는 된다.
+   고칠 방향: `t:` 로 시작하지 않는 본문은 모두 `BindExpr.tryParse` 를 시도한다.
+5. **`checked=""`·`checked="checked"`·`checked="1"` 이 안 체크된 것으로 그려지지만 체크로 센다** — 확인. `BuiltinWidgets.java:87` `flag` 는 `"true"` 만 받는데 `Selector`(`:checked`), `UiForms`, `UiNarration`, `UiValidator` 는 다르게 본다. 폼은 true 를 보내고 내레이터는 "체크됨" 이라 하며, 첫 클릭이 "해제" 로 null 을 만든다. XSD 의 bool 형식은 `checked="checked"` 를 받지 않아 lint 와도 다르다.
+   고칠 방향: `checked` 참·거짓 판단을 한 곳으로 모은다.
+6. **lint 는 속성 이름 대소문자를 무시하는데 실행은 구분한다** — 확인. `UiValidator.java:295` 는 소문자로 비교, 실행은 `maxlength`, `onChange`/`onchange` 등 정해진 철자만 읽는다. `maxLength="5"`, `OnClick`, `readOnly` 는 경고 없이 무시된다(스타일 계열 속성은 소문자로 바꿔 동작).
+   고칠 방향: 파싱 때 속성 이름을 소문자로 맞추거나, lint 가 철자 차이를 경고한다.
+7. **`<shortcut enabled="{바인딩}">` 을 평가하지 않는다** — 확인. `Shortcuts.java:64` 가 날것의 값을 읽어 `enabled="{dirty}"` 가 늘 켜짐이다(위젯 `enabled` 는 바인딩을 푼다).
+   고칠 방향: `doc.interpolate` 를 거치고 같은 거짓 규칙을 쓴다.
+8. **include·컴포넌트의 `<style>` 안 `@import` 가 본 문서 기준으로 풀린다** — 확인. `PackAssets` 가 `url()`·`src:` 는 미리 풀지만 `@import` 는 두고(`PackAssets.java:95`), `UiDocumentLoader.java:125` 가 본 문서 위치로 찾는다. `sub/card.uiml` 의 `@import "card.uicss"` 가 엉뚱한 파일을 읽거나 없다고 한다.
+   고칠 방향: `absolutize` 에서 `@import` 주소도 절대로 바꾸거나 `n.sourceFile()` 기준으로 찾는다.
+9. **핫리로드가 의존 팩·다른 팩 include 를 감시하지 않는다** — 확인. `mc26/…/screen/UiScreen.java:198-202` 는 `loc.source().watchRoot()` 하나만 본다. `packs:common/card.uiml` 이나 `dependencies` 팩을 고쳐도 열린 화면이 안 바뀐다(위키는 "저장하면 열린 화면이 바뀐다").
+   고칠 방향: 로더가 읽은 소스 루트를 모아 각각 감시한다.
+10. **`escapeExpressionAttrs` 가 CDATA 스크립트 안 글까지 바꾼다** — 확인(빈도는 추정). `core/…/xml/UiParser.java:44-64` 정규식이 문서 전체에 돈다. `<script><![CDATA[ let k = "<b>"; ]]>` 가 `"&lt;b>"` 가 되고(CDATA 는 되돌리지 않음) 홀로 있는 `&` 도 `&amp;` 가 된다.
+    고칠 방향: CDATA·`<script>`·`<style>` 구간을 건너뛰거나 시작 태그 안에서만 찾는다.
+11. **자기 자신을 쓰는 컴포넌트가 지수적으로 커진다** — 추정(실행 안 함). `UiExpander.java:178-183` 은 MAX_DEPTH=8 단계 제한만 있고 노드 수 상한이 없다. 본문에서 자기 태그를 N 번 쓰면 N^8 노드(N=10 이면 10^8)로 불러올 때 메모리가 바닥난다. `MAX_NODES` 는 `<for>`/`<if>` 만 지킨다. 서버가 보낸 화면도 같다.
+    고칠 방향: 전체 노드 예산을 두거나 자기 태그를 쓰는 컴포넌트를 거절한다.
+12. **노드 예산에 걸린 `<for>` 가 나중에도 채워지지 않는다** — 확인. `UiDirectives.java:351-353, 405` 가 예산이 떨어져 중간에 멈춰도 `keys = next` 로 키 전체를 저장해, 다음 갱신에서 `next.equals(keys)` 로 건너뛴다.
+    고칠 방향: 실제로 만든 블록의 키만 저장한다.
+
+### 8.4 스타일·레이아웃·그리기
+
+1. **자기 참조 `var()` 가 지수적으로 커져 메모리가 바닥난다** — 확인. `core/…/style/StyleResolver.java:395-411` `substituteVars` 에 순환 검사가 없다. `--a: var(--a) var(--a)` 는 다섯 번째 단계에서 OOM, `--d: calc(var(--d) + 1)`(흔한 "물려받은 값 +1" 시도)는 단계마다 두 배이고 자식이 다시 펼쳐 깊이마다 256배. 2~3단계 아래에서 멈추거나 튕긴다. 서버가 보낸 화면도 같다.
+   고칠 방향: 푸는 중인 이름을 추적해 순환이면 무효(CSS 규칙대로), 결과 길이 상한.
+2. **사용자 정의 속성 이름은 소문자로 저장하는데 `var()` 는 그대로 찾는다** — 확인. `Stylesheet.java:491` 이 속성 이름을 모두 소문자로, `StyleResolver.java:446` `custom.get(name)` 은 원래 철자로 찾는다. `--mainColor: red; color: var(--mainColor)` 가 조용히 무시된다. lint 도 `var()` 값을 보지 않는다.
+   고칠 방향: `--` 로 시작하는 이름은 소문자로 바꾸지 않는다(CSS 사용자 정의 속성은 대소문자 구분).
+3. **`:hover`/`:active`/`:focus` 규칙이 더 구체적인 규칙·`!important`·인라인 값을 이긴다** — 확인. `layout/LayoutBox.java:188-190`, `LayoutEngine.java:146-157` `overlayLayoutDyn` 이 동적 규칙을 비교 없이 최종 스타일 위에 덮는다. `#play{background:green}` + `button:hover{background:gray}` 가 회색이 되고 `style="…"` 도 덮인다. 위키의 우선순위 설명과 다르다.
+   고칠 방향: 동적 선언도 (important, 구체성, 순서) 로 섞고 인라인은 그 뒤에 적용한다.
+4. **둥근 모양 파이프라인 캐시가 게임 내내 64개에서 멈춘다** — 확인. `mc26/…/render/RoundPipelines.java:21,64` 반지름·흐림·그라디언트 각도 조합마다 새로 컴파일하고 지우지 않는다. `border-radius`·`box-shadow` 흐림·각도를 애니메이션하면 금세 차고, 그 뒤로는 모든 화면의 둥근 모양·그림자·그라디언트가 재시작 전까지 근사치로 그려진다. 새 항목마다 프레임 중간 셰이더 컴파일.
+   고칠 방향: LRU 로 지우거나 키를 양자화하고, 바뀌는 값은 define 대신 uniform 으로 넘긴다.
+5. **단순 변형의 그리기 단위가 클릭 판정과 다르다** — 확인. `render/UiPainter.java:290-297` `number()` 는 px/deg 만 떼어, `scale:150%`, `rotate:0.25turn`/`1rad`, `translate-x:50%`/`1em` 을 변형 없음으로 그린다. 클릭·컬링은 `layout/Affine` 의 실제 행렬을 써서 보이는 곳과 눌리는 곳이 다르다.
+   고칠 방향: 늘 `pushMatrix(matrix)` 로 그리거나 Affine 을 분해해 쓴다.
+6. **레이아웃·그리기 단계가 애니메이션 엔진에 다른 스타일을 줘 애니메이션이 처음부터 다시 돈다** — 확인(빈도는 재배치 빈도에 따름). `doc/UiDocument.java:160` 은 `effective()`(`:hover` 포함), `:243` 은 `b.style`. `.b:hover{animation:…}` 이면 재배치(바인딩 변경 등)마다 `anim/AnimationEngine.java:170-172, 220-230` 이 실행을 지우거나 서명을 바꿔 키프레임이 0부터, 전환 상태도 사라진다.
+   고칠 방향: 같은 대상 스타일을 쓰거나 단계별 상태를 따로 두고 레이아웃 단계에서는 지우지 않는다.
+7. **그리기 중 예외가 나면 잘라내기·변형 스택이 어긋난 채 남는다** — 확인(보이는 효과는 추정). `UiPainter.java:297-328, 379-387` 에 try/finally 가 없고 `UiDocument.java:1405` 가 잡는다. 그 프레임의 나머지(바닐라 UI, 토스트)가 밀리거나 잘린다.
+   고칠 방향: push/pop 마다 try/finally, 또는 깊이를 기록해 catch 에서 되감는다.
+8. **그라디언트 텍스처를 프레임 중간에 만들고 지운다** — 추정. `mc26/…/render/GradientTextures.java:28-36`, `McGfx.java:226` 키에 불투명도를 곱한 색이 들어가 페이드·색 전환 동안 프레임마다 새 256×1 텍스처를 만들고, 한 프레임에 64개를 넘으면 지연 그리기 목록이 아직 쓰는 텍스처를 `release()` 한다.
+   고칠 방향: 불투명도는 정점 색으로 넘기고, 해제는 프레임 끝으로 미룬다.
+9. **grid 줄 번호·span 에 상한이 없다** — 확인. `layout/LayoutEngine.java:720-740, 802` `grid-row: 1000000` 이나 `span 100000000` 이 줄마다 배열·트랙을 만들어 OOM 이나 긴 멈춤.
+   고칠 방향: 줄·span 을 (예: 1000 으로) 자른다.
+10. **큰 카운터 값이 레이아웃을 깬다** — 확인. `style/Counters.java:81` `counter-reset: n 99999999999` 가 정규식을 통과한 뒤 `Integer.parseInt` 에서 던지고, 잡히지 않아 문서 전체가 레이아웃 오류가 된다.
+    고칠 방향: long 으로 읽어 자르거나 예외를 잡는다.
+11. **지워진 노드의 애니메이션 상태가 남는다** — 추정. `anim/AnimationEngine.java:72-73` `transitions`·`runs`(UiNode 키 IdentityHashMap)는 스타일에서 `transition`/`animation` 이 빠질 때만 지운다. `<for>` 재전개나 `innerHTML` 로 지운 노드와 그 하위 트리가 문서 수명 내내 남는다.
+    고칠 방향: 전체 레이아웃에서 못 본 키를 지운다.
+12. **문자열 안의 중괄호·주석 기호가 시트를 깬다** — 확인. `style/Stylesheet.java:502` `stripComments`, `:518` `matchingBrace` 가 따옴표를 건너뛰지 않는다. `content:"}"` 가 규칙을 일찍 닫고, `content:"/*"` 는 다음 `*/` 까지 지운다.
+    고칠 방향: 두 함수 모두 따옴표 문자열(이스케이프 포함)을 건너뛴다.
+13. **`%` 와 뷰포트·글꼴 단위를 섞은 `calc()` 가 `auto` 가 된다** — 확인. `layout/Size.java:115-124`, `CssMath.java:258`. `width: calc(100% - 2vw)`(`ch`, `ex`, `vmin`, `q` 도) 가 조용히 auto. 위키는 이 단위들을 적었다.
+    고칠 방향: `Size.Calc` 에 뷰포트를 넘기고 CssMath 의 단위 표를 같이 쓴다.
+14. **일부 미디어 범위 형식이 조용히 늘 거짓이다** — 확인. `style/MediaQuery.java` `parseFeature` 가 연산자 왼쪽을 이름으로 본다. `(400px <= width)`, `(400px <= width <= 800px)` 는 이름이 `400px` 이 돼 경고 없이 거짓. `(width >= X)` 만 된다.
+    고칠 방향: 값이 앞에 오는 형식과 양쪽 범위를 지원하거나 경고한다.
+
+### 8.5 화면 대체·HUD·입력
+
+1. 크리에이티브 인벤토리 → 2.4 에 합쳤다.
+2. **스크립트 `close()`/`resume()` 로 대체된 컨테이너를 닫으면 서버에 알리지 않는다** — 확인(서버 쪽 효과는 추정). `mc26/…/script/module/ScreenModule.java:152-156`, `GameModule.java:138` 이 `setScreen(null)` 만 불러 `removed()`(`menu.removed`)만 돈다. `AbstractContainerScreen.onClose()` → `player.closeContainer()` 를 건너뛰어 닫기 패킷이 안 가고, 서버의 `containerMenu` 는 상자 그대로다(뚜껑 열림). 그 뒤 인벤토리 클릭이 containerId 불일치로 무시될 수 있다.
+   고칠 방향: 지금 화면이 `AbstractContainerScreen` 이면 `onClose()`(또는 `player.closeContainer()`)로 닫는다.
+3. **옮긴 슬롯 위치가 공유 `player.inventoryMenu` 에 남는다** — 확인. `mc26/…/screen/UiContainerScreen.java:255` 가 `Slot.x/y` 를 바꾸고(자리 없는 슬롯은 -10000) `removed()` 에서 되돌리지 않는다. 나중에 바닐라 `InventoryScreen` 이 열리면(openVanilla, 불러오기 실패로 바닐라 유지, 대체 끄기, 팩 다시 읽기) 슬롯이 화면 밖이거나 엉뚱한 곳에 있다.
+   고칠 방향: 처음 옮길 때 원래 값을 저장해 `removed()` 에서 되돌린다.
+4. **처음 불러오기에 실패한 HUD 를 매 프레임 다시 불러온다** — 확인. `mc26/…/hud/HudManager.java:155` `DOCS.isEmpty()` 가 늘 참이라 `[hud] ids` 오타·파싱 오류·서버 팩 id 면 초당 약 60번 파일을 읽고 파싱하고 WARN 을 남기고 DiagnosticsHub 를 비웠다 다시 채운다.
+   고칠 방향: "시도함" 표시를 두고 감시자가 알릴 때나 초기화 때만 다시 시도한다.
+5. **다른 화면에 갔다 돌아온 `UiScreen` 은 핫리로드가 멈춘다** — 확인. `UiScreen.java:262-264` `removed()` 가 감시자를 닫는데 감시자는 `init()`(처음 한 번만 불림)에서만 만든다. `uiux:screen.open` 자식이나 `UiErrorScreen` 에서 돌아오면 `watcher == null` 로 남는다.
+   고칠 방향: `added()` 에서 다시 연 경우 감시자를 다시 시작한다.
+6. **컨테이너 화면의 바닐라 연결 입력칸에 글이 안 들어가고 E 가 화면을 닫는다** — 확인. `UiContainerScreen.java:537-555` 는 `mouseClicked` 만 `shadow.binding` 으로 보내고 `keyPressed`/`charTyped`/`mouseScrolled` 는 안 보낸다. 모루 팩의 `vanilla="kind:edit"` 등.
+   고칠 방향: `UiScreen` 의 `binding.wantsKey/keyPressed/charTyped` 처리를 옮겨 온다.
+7. **대체된 컨테이너 화면은 핫리로드가 안 된다(위키는 된다고 함)** — 확인. `UiContainerScreen.java:57` `final UiDocument doc`, 감시자 없음. `Replacing-Vanilla-Screens.md` 의 "폴더 팩은 핫리로드되므로 열어 둔 채 고칠 수 있다" 와 다르다.
+   고칠 방향: 감시자를 두고 문서를 다시 만들거나(`placeSlots` 재실행) 위키에 한계로 적는다.
+8. **`openVanilla` 가 처음 한 번만 건너뛴다** — 확인. `ScreenReplacer.java:127` `BYPASS.remove(next)`. `openVanilla('minecraft:options')` → 비디오 설정 → 완료가 같은 Options 인스턴스로 `setScreen(lastScreen)` 하면 이번엔 가로채져 대체 UI 가 열린다.
+   고칠 방향: 건너뛸 인스턴스를 약한 집합에 버려질 때까지 두고 가로챌 때 지우지 않는다.
+9. **핫리로드 중 RuntimeException 이 게임을 튕긴다** — 추정(던지는 입력은 못 찾음). `UiScreen.java:306-324` `reload()` 는 IOException·UiParseException 만 잡고 `tick()` 에서 불린다. HudManager·ScreenReplacer 는 같은 경로에서 RuntimeException 도 잡는다. `bind(next)` 가 `layout` 전에 돌아, 던지면 스크립트·그림자 화면이 보이지 않을 문서에 붙은 채 남는다.
+   고칠 방향: RuntimeException 도 `error` 로 받고, 레이아웃이 성공한 뒤에 bind 한다.
+10. **FFmpeg 내려받기가 멈추면 이번 실행에서는 다시 시도하지 않는다** — 추정. `core/…/media/NativeFfmpeg.java:422` `HttpRequest.timeout(30s)` 는 응답 헤더까지만 덮어, `ofInputStream` 본문 읽기가 멈추면 영원히 막힌다. `running` 이 참·상태가 DOWNLOADING 으로 남아 위키의 1→30분 재시도가 없다.
+    고칠 방향: 본문 복사에 읽기 기한이나 감시를 두거나, 전체 시간 제한과 함께 `BodyHandlers.ofFile` 을 쓴다.
+11. **컨테이너 화면에서 자식 화면을 열면 부모가 이미 정리된 채 남는다** — 추정. `ScreenModule.java:162-166` → `UiOpener.openChild` 가 `UiContainerScreen` 을 부모로 두면, 자식을 열 때 `removed()`(`menu.removed`, 제작 칸 비우기 등)가 돌고, 자식을 닫으면 메뉴가 정리된 컨테이너를 다시 보인다.
+    고칠 방향: 컨테이너에서는 `open` 을 거절하거나 부모로 두지 않는다.
+
+괜찮았던 것: McViewerPip 버퍼 닫기, McvWorld 스레드, FfmpegDecoder 열기·닫기, SHA·크기 검사, `.part` 임시 파일.
+
+### 8.6 에디터·브리지·VS Code 확장
+
+1. **문서(연결 파일 아님)를 코드 편집기로 연 동안 바깥에서 바뀌면 갱신되지 않고, 저장하면 조용히 덮어쓴다** — 확인. `core/…/edit/EditorController.java:1842-1849` `externalChanged()` 는 `code.ref() != null` 일 때만 코드 창을 갱신한다. 비주얼 세션은 디스크 글을 받아 `diskBase = disk` 가 되고, 코드 창의 Ctrl+S 가 낡은 글을 `saveDocFromCode` → `save()` 로 보내면 디스크와 `diskBase` 가 같아 검사를 통과한다. VS Code 에서 고친 것이 경고 없이 사라진다.
+   고칠 방향: 문서도 `code.externalChanged(disk)` 를 부르거나, 코드 창을 연 때의 디스크 글과 비교한다.
+2. **실패한 편집을 다시 실행(redo)하면 깨진 XML 이 돌아오고 저장된다** — 확인. `EditorController.java:771-774` `applyEdit` 가 `reload()` 실패 시 `session.undo()` 로 깨진 글을 redo 스택에 넣는다. Ctrl+Y 가 그 글을 세션 글로 만들고, `reload()` 실패는 무시된 채 상태는 "다시 실행" 이다. 저장하면 잘못된 문서가 쓰인다.
+   고칠 방향: 되돌린 뒤 `session.clearRedo()`, `redo()`/`undo()` 에서 `reload()` 결과를 본다.
+3. **브리지 방송이 게임을 멈출 수 있다** — 확인. `core/…/bridge/BridgeServer.java:215-221` `broadcast()` 가 클라이언트 틱(렌더) 스레드와 스크립트 스레드(`console`)에서 소켓마다 동기로 쓴다(시간 제한 없음). VS Code 가 읽기를 멈추면(확장 호스트가 중단점에 걸림 등) 스크립트가 로그를 많이 남길 때 송신 버퍼가 차서 렌더 스레드가 막힌다.
+   고칠 방향: 클라이언트별 상한 있는 송신 큐와 쓰기 스레드, 넘치면 연결을 끊는다.
+4. **바깥 스타일시트 편집의 되돌리기/다시 실행이 그 뒤의 바깥 편집을 덮어쓴다** — 확인. `EditorController.java:1767-1771, 1793-1796`(`writeExt` 204-206). 게임에서 연결된 `.uicss` 속성을 바꾸고 VS Code 에서 같은 파일을 고친 뒤 게임에서 Ctrl+Z 하면 옛 `before` 로 파일 전체를 다시 쓴다.
+   고칠 방향: 쓰기 전에 디스크 글을 `e.after()`(undo) / `e.before()`(redo) 와 비교해 다르면 거절하거나 묻는다.
+5. **화면마다 임시 저장 파일 이름이 겹친다** — 확인. `mc26/…/editor/EditorBackend.java:56-58` 이 `[A-Za-z0-9_.-]` 밖의 글자를 모두 `_` 로 바꿔 `packs:p/a b` 와 `packs:p/a_b`, `packs:p/sub/x` 와 `packs:p/sub_x` 가 한 파일을 쓴다. 두 번째 화면을 열면 첫 화면 글을 복구하라고 묻고, 받으면 문서가 바뀐다.
+   고칠 방향: id 해시나 되돌릴 수 있는 이스케이프(`_xx` 16진)를 쓴다.
+6. **대기 중인 `link` 요청이 그 연결의 다른 요청을 모두 막는다** — 확인. `BridgeServer.java:135-151` 은 요청을 하나씩 처리하고 `GameBridge.java:318` 은 최대 120초 기다리는데, 확장은 기본 15초(`vscode/bridgeClient.js:177`)에 시간 초과한다. 확인 창이 떠 있는 동안 `dom`, `state`, `highlight`, `open` 이 실패하고 트리 보기가 빈다.
+   고칠 방향: `link` 를 비동기로 처리해 답이 오면 응답하거나, 요청마다 스레드를 쓴다.
+7. **확장: 소켓 오류가 듣는 쪽 없는 `'error'` 이벤트로 나가 예외가 된다** — 확인. `vscode/bridgeClient.js:158-162`, `vscode/live.js:84-116`(`c.on('error')` 없음). Windows 에서 게임을 강제로 끄면 ECONNRESET, 낡은 포트면 ECONNREFUSED 로 확장 호스트에 잡히지 않는 예외가 난다.
+   고칠 방향: `connect()` 에서 `'error'` 를 듣거나 `listenerCount('error') > 0` 일 때만 낸다.
+8. **큰 `lang` 응답이 확장의 줄 길이 상한을 넘어 재연결을 반복한다** — 추정. `bridgeClient.js:126` `MAX_LINE` 4,000,000, `GameBridge.java:224-233` 은 지금 언어 표와 en_us 표 전체를 한 줄로 보낸다. 큰 모드팩·영어 아닌 언어면 넘을 수 있고, 끊고 2초 뒤 다시 붙어 또 `lang` 을 묻는다.
+   고칠 방향: 응답 상한을 올리거나 없애고, `lang` 을 나눠 보내거나 파일 경로로 넘긴다.
+9. **인증 전 연결 수에 상한이 없고 끝없이 붙잡아 둘 수 있다** — 확인. `BridgeServer.java:110-116, 123, 165-171` `MAX_CLIENTS` 는 인증된 것만 세고, 인증 전 소켓마다 스레드를 만든다. `SO_TIMEOUT` 은 읽기마다라 5초 안에 한 바이트씩 보내면 1M 글자까지 버틴다. 로컬 프로세스가 스레드를 고갈시킬 수 있다.
+   고칠 방향: 대기 소켓도 세고, hello 전체 기한과 hello 줄 상한(몇 KB)을 둔다.
+10. **저장소 경로에 공백이 있으면 Windows 에서 `npm run types` 가 실패한다** — 확인. `vscode/scripts/types.js:72` `spawnSync(gradle, …, { shell: true })` 가 `gradlew.bat` 경로를 따옴표 없이 cmd.exe 에 넘긴다.
+    고칠 방향: 경로를 따옴표로 감싸거나 `cmd.exe /c` + `windowsVerbatimArguments`.
+11. **토큰이 든 발견 파일이 POSIX 에서 잠깐 누구나 읽을 수 있다** — 확인(낮음). `core/…/bridge/BridgeDiscovery.java:48-49` 임시 파일을 umask 기본(흔히 644)으로 쓰고 나서 600 으로 바꾼다. Windows 는 홈 폴더 ACL 을 따른다.
+    고칠 방향: `PosixFilePermissions` 속성을 주어 만든 뒤 쓴다.
+12. **게임 상태를 렌더 스레드 밖에서 읽는다** — 확인(실제 영향은 추정). hello 응답의 `GameBridge.state()`(`mc.gui.screen()`, `uiId()`)와 `types`(`TypesWriter.generate` 가 `UiPacks.all()`·ResourceManager 순회)가 연결 스레드에서 돌아 `applyLinked`·리소스 다시 읽기와 경쟁한다.
+    고칠 방향: 둘 다 `onMain` 으로 감싼다.
+13. **코드 편집기가 파일을 연 때의 줄바꿈 방식을 계속 쓴다** — 확인. `core/…/edit/CodeText.java:38, 50, 320-321` `crlf` 가 final 이라, LF 로 연 파일이 바깥에서 CRLF 로 바뀌어 다시 읽혀도 저장하면 모두 LF 가 된다(반대도). 섞인 파일은 저장 때 모두 CRLF 가 된다.
+    고칠 방향: `reloadFrom` 에서 다시 판단하고, 손대지 않은 줄은 원래 줄바꿈을 유지한다.
+14. **팩 쓰기가 읽기의 심볼릭 링크 검사를 건너뛴다** — 확인(낮음). `core/…/doc/source/PackSource.java:168-172` `write()` 는 경로를 바로 풀고, 읽기(`target()` 64-77)는 실제 위치가 팩 밖이면 거절한다. 팩 안 하위 폴더가 다른 곳을 가리키는 링크·정션이면 에디터의 `writeFile` 이 그곳에 쓴다.
+    고칠 방향: `write()` 에서도 부모 폴더에 실제 경로 검사를 한다.
+15. **문서 편집이 200번을 넘으면 되돌리기 기록이 어긋난다** — 확인. `EditSession.java:12, 129` 는 200단계만 두고 `EditorController.java:161` `hist` 는 상한이 없다. 바깥 스타일시트 편집 뒤 문서 편집을 200번 넘게 하면 `hist.peek()` 이 `false` 인 채 세션 단계가 떨어져, 스타일시트 편집을 되돌릴 수 없고 `canUndoAny()` 가 거짓이다.
+    고칠 방향: 세션과 함께 `hist` 를 자르거나 `EditSession` 에 버릴 때 알림을 둔다.
+
+괜찮았던 것: 브리지는 루프백에만 묶이고 루프백 아닌 연결을 거절하며, 24바이트 무작위 토큰을 상수 시간으로 비교하고, 브라우저의 HTTP/WebSocket 요청은 첫 줄에서 끊는다(DNS 리바인딩·CSRF 해당 없음). 팩·폴더 쓰기는 경로 조각을 검사하고, 외부 편집기 실행은 cmd.exe 를 거치지 않는다.
+
+### 8.7 미디어 재생·텍스처
+
+경로에서 `render/…` 는 `mc26/…/render/` 이다.
+
+1. **팩 본 문서의 `<audio>`/`<video>` 상대 `src` 가 동작하지 않는다** — 확인. `PackAssets.java:13, 64-71` 은 본 문서 속성을 계산된 스타일에서만 바꾸고 트리는 그대로 둔다. `render/MediaPlayers.java:151,157,196` `scan()` 은 날것의 `n.attr("src")`("assets/bgm.ogg")를 읽어 `MediaSources.resolve` 가 지원하지 않는 주소로 거절한다. 팩 화면의 `<audio>` 는 재생되지 않는다. `<video>` 는 그리기(`UiPainter.java:571,641`)가 바뀐 `uipack://…` 를 넘겨 `ensure()` 가 다른 `src` 로 보고 플레이어를 다시 만들고, 다음 scan 이 되돌려 250ms 마다 다시 만든다. 상대 `poster` 는 아예 바뀌지 않아(`rewriteAttr` 는 `src`·`style`·`url(` 만) 없는 텍스처로 그려진다. 데모·GameTest 는 `file:` 만 쓴다.
+   고칠 방향: `scan()` 에서 문서의 자산 주소 변환을 거쳐 `src` 를 풀고, `rewriteAttr` 에 `poster` 를 더한다.
+2. **끝난 소리가 전역 소리 칸 4개 중 하나를 계속 차지한다** — 확인. `render/MediaPlayer.java:229-238, 365, 372, 382` `SOUNDS` 는 `stopSound()` 에서만 준다. 반복 없는 소리가 저절로 끝나도 센 채로 남아, 한 번 재생하고 끝나는 `<audio>` 4개가 끝까지 돌면(HUD 문서는 닫히지 않음) 모든 문서의 다른 요소가 365행에서 돌아가 소리가 나지 않는다.
+   고칠 방향: 스트림이 끝나거나 플레이어가 끝날 때 `stopSound()` 를 부른다.
+3. **뒤로 탐색하면 건너뛴 길이만큼 그림이 멈춘다** — 확인. `MediaPlayer.java:301, 348, 265` 해독 스레드는 큐가 차서 대개 `frames.offer(t, 50ms)` 에서 기다리는데, `requestVideoSeek` 의 `frames.clear()` 가 그 offer 를 깨워 탐색 전 프레임이 비운 뒤에 들어간다. `texture()` 는 맨 앞 프레임 시간이 재생 위치 이하일 때만 꺼내므로, Home·← 뒤 그 옛 프레임이 큐를 막아 시계가 옛 위치에 닿을 때까지 그림이 멈추고 소리는 새 위치에서 난다. 일시 정지 중에도 같다.
+   고칠 방향: `Timed` 에 탐색 세대를 붙여 `texture()` 에서 낡은 것을 버린다.
+4. **`ExternalVideos` 가 다시 연 영상에도 처음 `Info` 를 쓴다** — 확인. `render/ExternalVideos.java:183, 107, 115` 2.5초 쉬었다 다시 열 때 지금 고른 해독기로 열지만 `e.info` 는 그대로다. 두 해독기의 출력 크기가 달라(1280×720 이 순수 Java 는 640×360, FFmpeg 는 960×540) 그 사이 FFmpeg 내려받기가 끝나면 큰 프레임이 640×360 텍스처에 쓰여 그림이 비틀린다. 프레임이 더 작으면(파일 교체) `upload()` 가 프레임마다 ArrayIndexOutOfBounds 를 던져 문서 그리기가 중단된다.
+   고칠 방향: `Timed` 에 프레임 크기를 실어 바뀌면 텍스처를 다시 만든다.
+5. **재생·탐색·음소거 해제마다 소리가 늦게 시작해 영상보다 뒤처진다** — 확인(지연 크기는 추정). `MediaPlayer.java:367`, `render/MediaSoundInstance.java:99-104, 133-139` 시작 위치를 소리 객체를 만들 때 정하고, 해독기 열기·탐색·처음 4초 버퍼링은 나중에 다른 스레드에서 하는 동안 시계와 영상은 계속 간다. FFmpeg 는 약 0.1초, 처음부터 해독해 탐색하는 순수 Java 는 몇 초 늦을 수 있다.
+   고칠 방향: `open()` 에서 그 순간의 시계 위치로 탐색한다.
+6. **소리 다시 시작이 해독기를 끝없이 열고, 취소된 열기도 계속 돈다** — 확인(누수는 추정). `MediaSoundInstance.java:36-40, 133-138`, `core/…/media/JavaDecoders.java:45, 133` 탐색·음소거 전환·재개마다 상한 없는 캐시 스레드 풀에서 새 스트림을 열고, `cancelled` 는 `open()` 첫머리에서만 본다. ←/→ 를 누르고 있으면 수십 개가 동시에 열리고, 순수 Java 는 각각 파일 전체(최대 128MB)를 읽어 처음부터 해독해 메모리가 치솟는다. 스트림이 붙기 전에 엔진이 멈춘 채널을 놓으면 `close()` 가 안 불려 FFmpeg grabber·파일 핸들이 샐 수 있다.
+   고칠 방향: 상한 있는 열기 실행기를 쓰고, 연 뒤 `cancelled` 를 다시 봐서 그때 스트림을 닫는다.
+7. **영상 해독이 실패하면 프레임마다 새 스레드를 띄운다** — 확인(계기는 추정). `MediaPlayer.java:247, 262, 305-316, 351` `videoLoop` 가 실패해도 상태는 READY 이고 실패를 기록하지 않아, `frame()`·`texture()` 가 프레임마다(초당 약 60번) 새 스레드로 해독기를 열고(순수 Java 는 파일 전체 읽기) WARN 을 남긴다. 계기: 중간의 JCodec 예외(재시작이 같은 곳으로 탐색), 파일 교체·삭제(`MediaSources.trim` 이 쓰는 중인 캐시 파일을 지우는 경우 포함).
+   고칠 방향: 간격을 늘려 다시 시도하고, 연달아 N 번 실패하면 FAILED 로 둔다.
+8. **게임 일시 정지 때 HUD 미디어가 어긋나고 볼륨 변경이 무시된다** — 확인. 바닐라 `Minecraft.runTick` 의 `pauseAllExcept(MUSIC, UI)` 는 다른 범주(`category="ambient"` 등)의 소리를 멈추지만 `MediaClock` 은 벽시계 시간이라 시계와 영상은 계속 간다. 재개하면 소리는 멈춘 곳부터 이어져 영원히 뒤처지고 `ended` 가 일찍 온다. 일시 정지 중(바닐라 일시 정지·옵션 화면을 대체한 경우 포함)에는 `MediaSoundInstance.java:83-86` `tick()` 이 불리지 않아 스크롤·`volume` 변경이 적용되지 않는다(0 으로 내려도 들린다).
+   고칠 방향: 엔진이 그 범주를 멈추면 시계도 멈추거나, 재개 때 소리를 다시 시작한다.
+9. **실패한 불러오기를 다시 시도하지 않는다** — 확인. `render/ExternalVideos.java:99, 122` 실패 항목은 5초 동안 안 그려져야 다시 시도하는데 `texture()` 가 매 프레임 `lastUse` 를 갱신하고, "FFmpeg 준비됨"(`MediaNatives.java:32`)은 `MediaSources` 의 실패만 지운다. 첫 실행 내려받기 중 실패한 배경 `url(x.webm)` 은 화면에 있는 동안 계속 빈다. `render/ExternalImages.java:138-143, 224-232` 의 https 항목은 stamp 가 0 이라 늘 현재 값과 같아, 실패한 https 이미지(시간 초과, 고정 안 됨, `remote = "off"`)는 다시 받지 않는다. 위키와 달리 `[media] remote` 변경이 바로 적용되지 않는다.
+   고칠 방향: 실패 항목을 타이머로, 그리고 FFmpeg 가 준비될 때 다시 시도한다.
+10. **한 화면이 상한보다 많이 쓰면 이미지·영상 캐시가 쫓아내기를 반복한다** — 확인. `ExternalImages.java:187-198`, `ExternalVideos.java:132-146` 이 같은 프레임에 그리는 항목도 쫓아낸다. 한 화면에 이미지 32개 초과나 3200만 픽셀·프레임 초과(최대 크기 GIF 3개)면 쫓아내기·해독이 끝없이 돌아 깜빡이거나 안 보인다. `ExternalVideos` 는(영상 6개 초과) 쫓겨난 항목의 스레드를 `activeCount()` 가 세지 않아 `MAX_ACTIVE` 보다 많은 해독기가 돈다.
+    고칠 방향: 이번 프레임에 쓴 항목은 쫓아내지 않고, 해독 스레드는 전역으로 센다.
