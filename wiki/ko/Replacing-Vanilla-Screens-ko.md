@@ -2,27 +2,299 @@
 
 # 바닐라 화면 대체
 
+UI 팩이 마인크래프트의 기존 화면(타이틀, 일시정지, 옵션, 인벤토리 ...)을 `.uiml` 화면으로 바꿔 끼운다.
+원래 화면이 대체 화면 뒤에서 보이지 않게 계속 돌기 때문에, 다른 모드가 그 화면에 붙인 버튼과 오버레이는 사라지지 않는다.
+
 ## 켜기
 
-<!-- TODO -->
+화면 대체는 **기본으로 꺼져 있다**. 사용자가 `config.toml` 이나 게임 안 설정 화면의 화면·HUD 탭([설정](Configuration-ko))에서 켜기 전에는 아무 화면도 바꾸지 않는다.
+
+```toml
+[screens]
+enabled = true                    # 화면 대체 켜기(기본 false)
+packs = "better_uiux:vanilla"     # 쉼표로 여러 개, 앞의 팩이 우선. 비워 두면 better_uiux:vanilla
+foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 화면에 없을 때: overlay | vanilla | hide
+```
+
+- `enabled` 가 없는 예전 설정 파일은 `packs` 를 적어 두었으면 켠 것으로 본다.
+- `packs = "*"` 는 읽힌 팩 전부를 쓴다. 서버가 보낸 팩([서버 동기화](Server-Sync-ko))은 화면을 바꿀 수 없다.
+- 대체 화면이 바닐라 화면을 덮어 그리므로 다른 모드가 붙인 것 중 일부가 보이지 않을 수 있다. 설정 화면에도 이 경고가 나온다.
+- 대체 화면의 스크립트는 **`[scripting] enabled` 와 상관없이** 돈다(사용자가 팩을 직접 골랐으므로). 명령 허용 목록(`[scripting] commands`)은 그대로 적용된다.
+- 다음 경우에는 대체하지 않고 바닐라 화면을 그대로 쓴다.
+  - 팩 화면을 읽지 못했다(파일 없음, XML 오류). 오류 화면은 띄우지 않고 위치·코드 프레임과 함께 로그에 한 번 남긴다([오류 오버레이](Error-Overlay-ko)).
+  - 화면에 `<script>` 가 있는데 스크립트 런타임(script-graal)이 없다.
+  - `foreignWidgets` 가 `vanilla` 인데 다른 모드가 위젯을 붙였다(아래 참고).
+
+### 내장 바닐라 팩
+
+모드에는 다음 화면을 다시 만든 팩 `better_uiux:vanilla` 가 들어 있다. `packs` 를 비워 두면 이 팩을 쓴다.
+
+| 화면 | 화면 id | 파일 |
+|---|---|---|
+| 타이틀 | `minecraft:title` | `title.uiml` |
+| 일시정지(게임 메뉴) | `minecraft:pause` | `pause.uiml` |
+| 옵션 | `minecraft:options` | `options.uiml` |
+| 옵션 목록: 비디오, 소리, 채팅, 마우스, 접근성, 글꼴, 조작, 키 설정 | `minecraft:video_settings`, `minecraft:sound_options`, `minecraft:chat_options`, `minecraft:mouse_settings`, `minecraft:accessibility`, `minecraft:font_options`, `minecraft:controls`, `minecraft:keybinds` | `option-list.uiml`(모두 한 파일) |
+| 월드 선택 | `minecraft:select_world` | `select-world.uiml` |
+| 멀티플레이 | `minecraft:multiplayer` | `multiplayer.uiml` |
+| 플레이어 인벤토리 | `minecraft:inventory` | `inventory.uiml` |
+| 상자, 통, 엔더 상자 ...(1~6줄) | `minecraft:container/generic_9x1` … `generic_9x6` | `chest.uiml` |
+| 화로, 용광로, 훈연기 | `minecraft:container/furnace`, `blast_furnace`, `smoker` | `furnace.uiml` |
+| 채팅 | `minecraft:chat` | `chat.uiml` |
+| 발전과제 | `minecraft:advancements` | `advancements.uiml` |
+
+HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:vanilla/hud"` 로 켠다([HUD](HUD-ko)).
+공통 스타일은 `assets/css/vanilla.uicss` 에, 옵션 목록의 줄을 만드는 범용 스크립트는 `assets/js/vanilla-list.uijs` 에 있다.
+
+대부분 바닐라와 1대1 인 화면이다. 요소가 원래 화면의 위젯에 묶여 있어서([바닐라 위젯에 묶기](#바닐라-위젯에-묶기)) 팩은 모양만 정한다.
+그래서 이 팩에서 시작하기 좋다.
+
+1. 모드 jar 안의 `uiux/vanilla/` 폴더(또는 [소스 트리](https://github.com/MaGyul/Better-UI-UX/tree/main/backend-mc26/src/main/resources/uiux/vanilla))를
+   `<게임 폴더>/uiuxpacks/myvanilla/` 로 복사한다.
+2. 바꾸지 않을 화면은 파일과 `manifest.json` 의 `replaces` 에서 지운다.
+3. 내 팩을 앞에, 내장 팩을 뒤에 적는다. 지운 화면은 내장 팩의 것이 쓰인다:
+   `packs = "packs:myvanilla, better_uiux:vanilla"`.
+
+폴더 팩은 핫리로드되므로 화면을 연 채로 복사본을 고칠 수 있다([UI 팩](UI-Packs-ko#편집과-핫리로드)).
 
 ## manifest.json 에서 정하기
 
-<!-- TODO -->
+```json
+{
+  "format": 1,
+  "replaces": {
+    "minecraft:title": "title.uiml",
+    "minecraft:pause": "pause.uiml"
+  },
+  "foreignWidgets": "overlay"
+}
+```
+
+- 키는 화면 id, 값은 팩 안의 `.uiml` 경로다(`.uiml` 은 빼도 된다). 여러 id 가 같은 파일을 가리켜도 된다.
+- manifest 의 `foreignWidgets` 는 설정 값보다 우선한다. 모르는 값은 경고와 함께 무시한다.
+- `[screens] packs` 에 적힌 팩의 `replaces` 만 적용되고, 같은 화면 id 를 여러 팩이 바꾸면 앞에 적힌 팩이 이긴다.
+
+### 화면 id
+
+| id | 화면 |
+|---|---|
+| `minecraft:title` | 타이틀 |
+| `minecraft:pause` | 일시정지(게임 메뉴) |
+| `minecraft:options` | 옵션 |
+| `minecraft:select_world` | 월드 선택 |
+| `minecraft:multiplayer` | 멀티플레이 |
+| `minecraft:realms` | Realms |
+| `minecraft:language` | 언어 |
+| `minecraft:accessibility` | 접근성 |
+| `minecraft:credits` | 제작진 및 저작자 표시 |
+| `minecraft:advancements` | 발전과제 |
+| `minecraft:stats` | 통계 |
+| `minecraft:chat` | 채팅 |
+| `minecraft:video_settings` | 비디오 설정 |
+| `minecraft:sound_options` | 음악 및 소리 |
+| `minecraft:controls` | 조작 |
+| `minecraft:keybinds` | 키 설정 |
+| `minecraft:mouse_settings` | 마우스 설정 |
+| `minecraft:chat_options` | 채팅 설정 |
+| `minecraft:skin_customization` | 스킨 사용자 지정 |
+| `minecraft:online_options` | 온라인 |
+| `minecraft:font_options` | 글꼴 |
+| `minecraft:inventory` | 플레이어 인벤토리(서바이벌) |
+| `<이름공간>:container/<메뉴>` | 메뉴 종류로 정하는 컨테이너 화면: `minecraft:container/generic_9x3`(상자), `minecraft:container/furnace`, 모드 메뉴는 `mymod:container/backpack` |
+| `class:<클래스 이름>` | 그 밖의 화면(다른 모드의 화면 포함) |
+
+- id 는 **정확한 클래스**로 정한다. 바닐라 화면을 상속한 모드 화면은 바닐라 id 를 받지 않아서 기본으로는 건드리지 않는다.
+  그 화면도 바꾸려면 `class:com.example.FancyTitleScreen` 처럼 적는다.
+- 컨테이너도 같다. 모드의 컨테이너 화면은 `AbstractContainerScreen` 이나 `AbstractRecipeBookScreen` 을 바로 상속했을 때만 메뉴 id 를 받는다.
+- 크리에이티브 인벤토리는 아직 대체하지 않는다.
+- `/uiux screens` 는 지금 화면의 id 와 클래스, 대체 여부와 대체한 화면, 그 화면의 외래 위젯, 마지막으로 열린 화면의 결과를 보여 준다.
+  모드 화면의 id 를 알아내는 가장 빠른 방법이다.
 
 ## 다른 모드가 붙인 버튼
 
-<!-- TODO -->
+화면을 대체할 때 원래 화면을 보이지 않게 만들어 평소처럼 `init` 까지 돌린다(**그림자 화면**). 그동안 다른 모드의 init 훅도 모두 돌아서
+그 모드들이 붙인 위젯을 모을 수 있다. 이것을 **외래 위젯**이라고 부른다. 다음 중 하나면 외래 위젯이다.
+
+1. 로더의 가장 이른 init 후 훅(Fabric `AFTER_INIT` 의 이른 단계, NeoForge `Init.Post` HIGHEST) 때는 없던 위젯이다.
+2. 위젯 클래스가 마인크래프트 패키지 밖에 있다(mixin 으로 붙인 모드 위젯).
+3. 아는 화면에서 일반 `Button` 인데 번역 키가 그 화면의 바닐라 키가 아니다.
+
+외래 위젯은 문서의 `<mod-widgets>` 자리에 놓인다([속성](Built-in-Tags-ko#대체-화면과-컨테이너-화면)).
+
+```xml
+<screen>
+  <column gap="4">
+    <label text="내 타이틀 화면" />
+    <mod-widgets direction="column" gap="4" fill="true" exclude="modmenu" />
+  </column>
+</screen>
+```
+
+- 위젯은 원래 모양 그대로 그려지고, 마우스 입력도 원래 위젯이 받는다.
+- `<mod-widgets>` 가 없으면 `foreignWidgets` 정책을 따른다.
+  - `overlay`(기본): 원래 화면이 정한 자리에 그리고, 그 자리에서 입력도 받는다.
+  - `vanilla`: 외래 위젯이 하나라도 있으면 대체하지 않고 바닐라 화면을 연다.
+  - `hide`: 그리지 않는다(로그에 경고).
+- 다른 모드가 원래 화면 위에 그리는 것(Fabric `ScreenEvents.afterExtract`, NeoForge `ScreenEvent.Render.Post`)과 tick, 닫기 이벤트도 원래 화면에서 계속 일어난다.
+- 스크립트에서는 `require('uiux:screen').foreignWidgets()` 로 목록을 읽고 `press(id)` 로 누를 수 있다(로컬 팩만). 모드 버튼을 자기 스타일로 다시 그릴 수 있다
+  ([uiux:screen](Script-Modules-ko#uiuxscreen)).
+
+한계:
+
+- 외래 위젯은 마우스 입력만 받는다. 포커스가 있는 입력 칸의 키보드 입력은 아직 넘기지 않는다.
+- 그리기 전용 요소(`addRenderableOnly`)는 모으지 않는다.
+- mixin 으로 바닐라 `Button` 을 그대로 붙이고 바닐라 번역 키를 쓰는 모드의 버튼은 바닐라 위젯으로 판정된다.
+- NeoForge 에는 화면 단위 tick 이벤트가 없어 tick 을 넘기지 않는다. 위젯의 모드 id 는 Fabric 에서만 알 수 있다.
 
 ## 바닐라 위젯에 묶기
 
-<!-- TODO -->
+바닐라와 똑같은 화면을 만들 때는 `vanilla="..."` 로 요소를 원래 화면의 위젯에 묶는다. 묶인 요소는 그 위젯의 자리·크기(`position: fixed` 로), 보임,
+활성 상태(`:disabled`), 툴팁을 따르고, 누르기·끌기·스크롤·글자 입력은 **그 위젯이 바닐라 그대로 처리한다**. 그래서 창 크기, GUI 배율, 데모 모드,
+싱글/멀티에 따라 바뀌는 버튼, 다른 모드가 옮긴 버튼까지 바닐라와 같고, 팩은 모양만 정한다. 내장 타이틀·일시정지 화면이 이 방식이다.
+
+```xml
+<screen use="panorama">
+  <stack class="mc-btn" vanilla="menu.singleplayer|menu.playdemo"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.language"><image /><image vanilla-icon="" /></stack>
+  <stack class="mc-btn" vanilla="menu.quit"><image /><label vanilla-message="" /></stack>
+  <stack vanilla="type:EditBox" vanilla-render="true" />
+</screen>
+```
+
+| 고르기 | 고르는 것 |
+|---|---|
+| `menu.options`, `key:menu.options` | 글자의 번역 키가 이것인 위젯. 같은 키가 여럿이면 `key:menu.options#2` |
+| `text:...` | 이 글자를 그대로 보여 주는 위젯 |
+| `index:3` | 화면의 위젯 순서에서 이 자리의 위젯(목록 안의 위젯 포함, 0부터) |
+| `type:EditBox` | 위젯 클래스의 간단한 이름(`#n` 가능) |
+| `kind:list` | 위젯 종류: `list`, `slider`, `edit`, `checkbox`, `cycle`, `icon`, `button`, `text`, `other`(`#n` 가능) |
+| `entry:4` | 목록의 줄(모든 목록의 줄을 화면 순서로). 줄의 안쪽 사각형을 따르고, `vanilla-message` 는 줄의 이름(키 설정의 동작 이름 등) |
+| `a\|b` | 앞에서부터 처음 찾은 것 |
+
+위젯을 찾지 못하면 요소를 숨긴다. 묶인 위젯은 외래 위젯 목록과 overlay 에서 빠진다.
+1대1 화면에는 보통 `<mod-widgets>` 를 두지 않는다. 그러면 다른 모드의 버튼이 `overlay` 정책으로 원래 자리에 나온다.
+
+### 묶인 요소 안에서
+
+| 속성 | 하는 일 |
+|---|---|
+| `vanilla-message` | 위젯의 글자를 보여 준다. `<rich-text>` 면 서식(색, 굵게, 밑줄)째 따른다. 키 설정의 "> 키 <", 옵션 목록의 머리글에 쓴다 |
+| `vanilla-icon` | `<image>` 에: 아이콘 버튼의 스프라이트(활성, 비활성, 호버)와 크기를 따른다 |
+| `vanilla-handle` | 슬라이더에 묶인 요소 안에서: 값에 맞춰 `left` 가 바뀐다(손잡이 폭 8). 슬라이더 요소에는 `vanilla-value` 가 붙는다 |
+| `vanilla-list-background`, `vanilla-separator="top\|bottom"`, `vanilla-scroll-track`, `vanilla-scroller` | 목록에 묶인 요소 안에서: 바닐라 목록의 배경 타일(목록과 함께 스크롤), 구분선, 스크롤 막대와 같은 자리·크기가 된다. 목록 요소에는 `vanilla-in-world`, `vanilla-scroll`, `vanilla-scroll-max` 가 붙는다 |
+| `vanilla-render="true"` | 요소는 그리지 않고 바닐라 위젯(또는 목록 줄) 자체를 그 자리에 그린다. 입력 칸, 체크박스, 다른 모드가 넣은 줄에 쓴다 |
+| `vanilla-field="serverData.motd"` | 묶인 줄·위젯의 값을 필드나 인자 없는 메서드를 점으로 따라가 보여 준다(아래) |
+| `vanilla-same="selectedTab"` | `vanilla-field` 와 함께: 값이 이 경로의 값과 같은 객체면 `vanilla-selected="true"` |
+
+`vanilla-field` 는 값을 알맞은 곳에 넣는다. 글자는 `text`(`<rich-text>` 면 서식째), Identifier 는 `src`(`vanilla-sprite` 가 있으면 GUI 스프라이트),
+월드·서버 아이콘은 그 텍스처, 줄이 그리는 글자 위젯(StringWidget)은 그 자리와 글자, 그 밖의 값(참/거짓, 상태)은 `vanilla-value` 속성이 된다.
+경로는 목록·맵의 n 번째(`tabs.0`)와 정적 필드도 따라간다. 내장 팩의 월드 줄과 서버 줄이 이것으로 만들어진다.
+
+목록 줄과 그 안의 위젯 요소에는 줄의 boolean 필드가 `data-<이름>` 속성으로 붙는다(키 설정의 `data-has-collision`). 줄 요소에는 `vanilla-selected`(고른 줄),
+`vanilla-focused`(목록에 포커스)도 붙어서 CSS 속성 선택자로 꾸밀 수 있다.
+
+### 목록과 스크립트
+
+- 목록의 줄은 화면·모드마다 달라서 스크립트가 만든다. `require('uiux:screen').vanilla()` 가 화면의 위젯과 줄을 돌려주고, 그것으로
+  `vanilla="entry:n"` / `vanilla="index:n"` 요소를 만든다. 내장 `assets/js/vanilla-list.uijs` 가 옵션 목록, 조작, 키 설정에 이렇게 한다.
+- 원래 화면의 위젯·줄 구성이 바뀌면(월드 목록을 다 읽음, 서버 추가·삭제) `uiux:screen` 이 `vanilla` 이벤트를 보낸다. 그때 줄을 다시 만든다.
+- `uiux:screen.vanillaValue('tabs.0.type')` 은 원래 화면의 값(글자, 숫자, 열거형 이름, 아이템 id, 목록)을 읽는다. 내장 발전과제 탭이 이것을 쓴다.
+- 줄 요소들을 목록에 묶인 `overflow: hidden` 요소 안에 두면 목록 사각형으로 잘린다. 목록 안 위젯에 대한 입력은 바닐라처럼 목록을 거쳐 간다.
+  스크롤로 보이지 않게 된 줄의 위젯은 화면 밖으로 옮겨진다.
+- 원래 화면이 처음 포커스를 준 입력 칸(월드 검색)은 대체 화면에서도 포커스를 받는다. 키 설정이 다음 키를 기다리는 동안에는 키와 마우스를 원래 화면이 받는다.
+
+### 배경
+
+`<screen use="...">` 로 바닐라 배경을 그대로 쓸 수 있다. `vanilla` 는 원래 화면이 그리던 배경을 그 순서 자리에, `panorama` 는 타이틀 파노라마만
+(월드 밖에서, 블러 없이) 그린다. 원래 화면이 "맨 위 화면일 때만" 거는 블러(일시정지)는 빠지므로 `use="blur, vanilla"` 처럼 앞에 적는다.
+블러는 한 프레임에 한 번만 걸 수 있어서, 스스로 블러를 거는 화면(옵션 등)에 `blur, vanilla` 를 쓰면 원래 배경을 건너뛰고 로그에 경고를 남긴다.
+
+### 원래 화면에 맡기기: vanilla-input, vanilla-paint
+
+바닐라 위젯으로 이루어지지 않은 화면(채팅, 발전과제)은 바닐라가 직접 그리고 받는 부분을 원래 화면에 맡긴다. 게임 버전이 바뀌어도 그 부분은
+바닐라를 따라간다. 내장 채팅 화면이 이렇다.
+
+```xml
+<screen use="none" vanilla-input="true">
+  <stack vanilla="screen" vanilla-paint="chat" />
+  <stack vanilla="kind:edit" vanilla-render="true" />
+  <stack vanilla="screen" vanilla-paint="commandSuggestions.extractRenderState" />
+</screen>
+```
+
+- `<screen vanilla-input="true">`: 키, 글자, 마우스(누르기·떼기·끌기·스크롤)를 원래 화면이 먼저 받는다. 원래 화면이 쓰지 않은 입력만 문서로 간다.
+- `vanilla="screen"` 은 원래 화면 자신에 묶는다. 거기에 `vanilla-paint="메서드"` 를 주면 원래 화면의 그 메서드(첫 인자가 그리기 객체, 나머지는 마우스 x·y 와
+  프레임 시간)로 그 부분만 그린다. `경로.메서드` 도 된다. `vanilla-paint-layer="below"` 면 문서 아래에, 아니면 문서 순서대로 그린다.
+- `vanilla-paint="chat"` 은 채팅 화면의 입력 줄 바탕과 채팅 기록이다. 채팅을 대체해도 채팅 기록은 "채팅 중" 모양(모든 줄, 스크롤)으로 나온다.
+
+## 화면 동작
+
+- 닫기(Esc, `uiux:screen.back()`)는 원래 화면이 닫히던 대로 한다. 옵션이면 부모 화면으로, 일시정지면 게임으로 돌아간다.
+- `<screen pause="true|false">` 로 싱글플레이에서 게임을 멈출지 정한다. 없으면 원래 화면을 따른다.
+- 하위 화면(옵션 등)을 열었다가 돌아오면 같은 대체 화면이 다시 열리고 스크립트가 처음부터 다시 시작된다.
+- `uiux:screen.openVanilla(id)` 는 대체하지 않고 바닐라 화면을 연다([uiux:screen](Script-Modules-ko#uiuxscreen)).
 
 ## 컨테이너 화면
 
-<!-- TODO -->
+인벤토리, 상자, 화로, 모드 컨테이너처럼 메뉴가 있는 화면은 같은 메뉴를 쓰는 컨테이너 화면으로 바뀐다. 슬롯 클릭, 드래그로 나누기, 더블클릭 모으기,
+숫자키, 버리기, 아이템·툴팁·손에 든 아이템 그리기는 **바닐라가 그대로 한다**. 문서는 `<item-slot>`, `<item-grid>`, `<player-model>` 로
+슬롯이 놓일 자리만 정한다([내장 태그](Built-in-Tags-ko#대체-화면과-컨테이너-화면)).
+
+```xml
+<screen>
+  <column class="panel" container-area="true">
+    <item-slot slot="0" />
+    <item-grid from="9" count="27" columns="9" />
+    <player-model scale="30" />
+  </column>
+</screen>
+```
+
+- `<item-slot>` 과 `<item-grid>` 는 바닐라 모양의 슬롯 틀을 그린다(`frame="false"` 면 안 그린다). 문서에 자리가 없는 슬롯은 화면 밖으로 보낸다.
+- `container-area="true"` 인 요소들이 GUI 영역이다(없으면 슬롯들을 감싼 사각형). 이 영역 밖을 누르면 바닐라처럼 손에 든 아이템을 버리고,
+  다른 모드(JEI, REI, EMI 등)는 이 영역 옆에 붙는다.
+- 슬롯 위의 입력은 바닐라가, 그 밖은 문서가 먼저 받는다. 입력 칸에 포커스가 없으면 E, Q, 숫자키, Esc 는 바닐라 컨테이너 동작이다.
+
+### 바닐라와 똑같이(1대1): vanilla-slots
+
+`<screen vanilla-slots="true">` 는 슬롯을 바닐라 자리에 그대로 두고, GUI 영역(`leftPos`/`topPos`/`imageWidth`/`imageHeight`)은 매 프레임 원래 화면을 따른다.
+문서는 그림만 정한다. 내장 화로 화면을 줄인 것이다.
+
+```xml
+<screen vanilla-slots="true" use="none">
+  <stack class="gui" vanilla="screen">
+    <image class="bg" vanilla-field="texture" />
+    <stack class="burn-clip" vanilla-field="menu.getBurnProgress" vanilla-scale="width 24">
+      <image class="burn-sprite" vanilla-field="burnProgressSprite" vanilla-sprite="" />
+    </stack>
+    <label vanilla-field="title" vanilla-left="titleLabelX" vanilla-top="titleLabelY" />
+  </stack>
+  <stack vanilla="type:ImageButton" vanilla-render="true" />
+</screen>
+```
+
+- 여기서 `vanilla="screen"` 은 GUI 영역이다. 안의 `vanilla-field` 는 화면의 값(제목, `menu.isLit`, `containerRows`, 배경 `texture` ...)을 읽는다.
+- `vanilla-scale="속성 배수 [더할 값]"` 은 숫자 값을 `ceil(값 × 배수) + 더할 값` px 로 바꿔 그 속성에 둔다(진행도 막대, 상자 줄 수만큼의 높이).
+  `overflow: hidden` 상자 안에 스프라이트를 두면 일부만 보이게 그릴 수 있다(화로 불꽃, 화살표).
+- `vanilla-left` / `vanilla-top` 은 숫자 필드(`titleLabelX` 등)를 자리로 쓴다.
+- 원래 화면에 레시피 책이 있으면(인벤토리, 화로, 제작대) 그리기·입력·고스트 레시피·서버의 레시피 갱신을 원래 화면의 레시피 책이 처리하고,
+  인벤토리의 상태 효과 목록도 원래 화면이 그린다. 내장 인벤토리·상자·화로 화면이 이 방식이다.
 
 ## 바닐라 GUI 스프라이트
 
-<!-- TODO -->
+`sprite:<id>` 는 게임 GUI 아틀라스의 스프라이트를 그 스프라이트의 늘이기 방식(nine-slice, tile)대로 그린다.
 
+```xml
+<screen>
+  <stack class="mc-btn"><image src="sprite:minecraft:widget/button" /><label text="플레이" /></stack>
+</screen>
+```
+
+CSS 에서도 쓸 수 있어서 상태마다 다른 스프라이트를 쓸 수 있다.
+
+```css
+.mc-btn > image { width: fill; height: fill; src: "sprite:minecraft:widget/button"; }
+.mc-btn:hover > image { src: "sprite:minecraft:widget/button_highlighted"; }
+```
+
+스프라이트는 둥근 모서리와 색 필터 없이 상자 전체에 한 번에 그린다(`tint` 는 적용된다).
