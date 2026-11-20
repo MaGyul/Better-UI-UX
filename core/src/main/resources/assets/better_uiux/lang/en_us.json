@@ -851,6 +851,8 @@
   "better_uiux.script.bind_attr": "Scripts cannot bind this attribute to document.data (the value would skip the checks): %s",
   "better_uiux.script.bell_direction": "The direction must be one of %s: %s",
   "better_uiux.script.call_failed": "Script call failed: %s",
+  "better_uiux.script.chat_bad_char": "Message contains control characters or §",
+  "better_uiux.script.chat_rate_limited": "Chat messages are being sent too often",
   "better_uiux.script.cmd_control_char": "Command contains control characters",
   "better_uiux.script.cmd_empty": "Empty command",
   "better_uiux.script.cmd_not_allowed": "Command not allowed: %s",

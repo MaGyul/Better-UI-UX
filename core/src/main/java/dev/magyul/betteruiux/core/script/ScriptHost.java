@@ -187,6 +187,10 @@ public final class ScriptHost {
             @Override public void log(String line) { logSink.accept(line); }
 
             @Override public UiDocument document() { return doc; }
+
+            @Override public void admitCommand(String line) { dom.admitCommand(line); }      // 스크립트 명령과 같은 정책·창
+
+            @Override public void admitChat(String text) { dom.admitChat(text); }
         });
         this.modules = m;
         runtime.setModuleHost(m);

@@ -38,6 +38,16 @@ public final class ModuleSessions implements ModuleHost {
 
         /** 모듈을 쓰는 문서(없으면 null). */
         default dev.magyul.betteruiux.core.doc.UiDocument document() { return null; }
+
+        /** {@link ModuleContext#admitCommand} 를 문서의 명령 정책으로. 기본(문서 없음)은 모두 거절. */
+        default void admitCommand(String line) {
+            throw new DomError("NotAllowedError", dev.magyul.betteruiux.core.script.CommandPolicy.denyAll().check(line));
+        }
+
+        /** {@link ModuleContext#admitChat} 를 문서의 명령 정책으로. 기본(문서 없음)은 거절. */
+        default void admitChat(String text) {
+            throw new DomError("NotAllowedError", I18n.tr("better_uiux.script.command_sink_missing"));
+        }
     }
 
     private final ScriptModules registry;
@@ -163,6 +173,10 @@ public final class ModuleSessions implements ModuleHost {
         @Override public ModuleOrigin origin() { return origin; }
 
         @Override public dev.magyul.betteruiux.core.doc.UiDocument document() { return hooks.document(); }
+
+        @Override public void admitCommand(String line) { hooks.admitCommand(line); }
+
+        @Override public void admitChat(String text) { hooks.admitChat(text); }
 
         @Override public void emit(String event, Object payload) {
             if (event == null || isClosed()) return;
