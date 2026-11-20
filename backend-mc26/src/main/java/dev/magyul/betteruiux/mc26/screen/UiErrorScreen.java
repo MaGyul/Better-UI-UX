@@ -81,5 +81,5 @@ public final class UiErrorScreen extends Screen {
     public boolean isPauseScreen() { return false; }
 
     @Override
-    public void onClose() { this.minecraft.gui.setScreen(parent); }
+    public void onClose() { ScreenClose.toParent(this.minecraft, parent); }   // 그사이 닫힌 컨테이너 부모면 게임으로(screen-replace-plan 3.4)
 }

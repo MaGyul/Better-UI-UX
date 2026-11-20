@@ -17,6 +17,7 @@
       "dev.magyul.betteruiux.fabric.test.ScreenReplaceClientGameTest",
       "dev.magyul.betteruiux.fabric.test.ContainerPlacementClientGameTest",
       "dev.magyul.betteruiux.fabric.test.ScreenCloseClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ContainerGuardClientGameTest",
       "dev.magyul.betteruiux.fabric.test.ApiDemoClientGameTest",
       "dev.magyul.betteruiux.fabric.test.ChatModuleClientGameTest",
       "dev.magyul.betteruiux.fabric.test.MediaClientGameTest",

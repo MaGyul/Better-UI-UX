@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.mc26.script.module;
 
 
 import dev.magyul.betteruiux.mc26.UiOpener;
+import dev.magyul.betteruiux.mc26.screen.ContainerGuard;
 import dev.magyul.betteruiux.mc26.screen.ScreenClose;
 import dev.magyul.betteruiux.mc26.screen.ScreenReplacer;
 import dev.magyul.betteruiux.mc26.screen.VanillaScreens;
@@ -130,6 +131,7 @@ public final class GameModule implements ScriptModule {
                     }
                     Screen s = VanillaScreens.create(id, parent);
                     if (s == null) throw new IllegalArgumentException(I18n.tr("better_uiux.script.module.game.unknown_screen", id));
+                    ContainerGuard.armIfOpen(mc);                    // 컨테이너 위에 열었다: 그 화면이 게임으로 닫히면 서버에서도 닫는다(screen-replace-plan 3.2)
                     if (vanilla) ScreenReplacer.openWithoutReplacing(s);
                     else mc.gui.setScreen(s);
                     return null;

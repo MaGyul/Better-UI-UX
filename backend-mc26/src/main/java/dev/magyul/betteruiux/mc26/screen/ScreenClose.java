@@ -3,6 +3,7 @@ package dev.magyul.betteruiux.mc26.screen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.MenuAccess;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
 import net.minecraft.world.inventory.InventoryMenu;
@@ -41,6 +42,16 @@ public final class ScreenClose {
             returnCursor(mc);
         }
         mc.gui.setScreen(null);
+    }
+
+    /**
+     * 자식 화면(팩 하위 화면, 오류 화면)을 닫고 {@code parent} 로 돌아간다. 부모가 컨테이너 화면인데 그 메뉴가 그사이 닫혔으면(서버가 닫았다,
+     * 차원 이동으로 새 플레이어) 죽은 컨테이너를 다시 보이지 않고 게임으로 간다(screen-replace-plan 3.4, code-issues 8.5-11). 렌더 스레드에서.
+     */
+    public static void toParent(Minecraft mc, Screen parent) {
+        LocalPlayer p = mc.player;
+        if (parent instanceof MenuAccess<?> ma && (p == null || ma.getMenu() != p.containerMenu)) toGame(mc);
+        else mc.gui.setScreen(parent);
     }
 
     /**

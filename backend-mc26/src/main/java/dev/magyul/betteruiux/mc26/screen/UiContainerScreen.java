@@ -367,6 +367,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     public void added() {
         super.added();
         docPressed = false;                                                // 누른 채 떠났다 돌아오면 첫 뗌을 문서가 삼키지 않게(screen-replace-plan 4.7)
+        ContainerGuard.disarm();                                           // 컨테이너가 다시 보인다(screen-replace-plan 3.2)
         if (!wasRemoved) return;
         wasRemoved = false;
         if (shadow != null) {
@@ -379,6 +380,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public void removed() {
         super.removed();                                                   // 메뉴를 닫는다(바닐라 컨테이너 화면과 같다)
+        // 닫히지 않고 지워졌다(자식 화면, 우리 API 가 연 바닐라 화면): 그 화면이 게임으로 닫히면 서버에서도 닫는다(screen-replace-plan 3.2).
+        // Esc·E·서버의 닫기는 메뉴를 먼저 되돌리므로 여기 오지 않고, 플레이어 인벤토리 메뉴는 무장하지 않는다(닫기 패킷이 두 번 간다)
+        var p = this.minecraft == null ? null : this.minecraft.player;
+        if (p != null && menu != p.inventoryMenu && p.containerMenu == menu) ContainerGuard.arm(menu);
         wasRemoved = true;
         docPressed = false;
         if (shadow != null) {
@@ -390,6 +395,13 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             scriptHost.close();
             scriptHost = null;
         }
+    }
+
+    /** Esc·E·문서의 close 동작: 바닐라처럼 닫기 패킷을 보낸다. 무장한 감시는 풀어 두 번 닫지 않는다(screen-replace-plan 3.2). */
+    @Override
+    public void onClose() {
+        ContainerGuard.disarm();
+        super.onClose();
     }
 
     @Override
