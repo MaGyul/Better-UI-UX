@@ -1,5 +1,7 @@
 package dev.magyul.betteruiux.core.script;
 
+import dev.magyul.betteruiux.core.doc.TagSpec;
+import dev.magyul.betteruiux.core.doc.TagSpecs;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.i18n.I18n;
@@ -25,7 +27,10 @@ import java.util.regex.Pattern;
 public final class ScriptDom {
     public static final int MAX_STRING = 16_384, MAX_XML = 262_144, MAX_HANDLES = 65_536, MAX_SUBTREE = 5_000, MAX_MUTATIONS = 20_000;
     static final Set<String> BAD_TAGS = Set.of("script", "include", "use", "template", "link", "for", "for-empty", "if", "else-if", "else", "list");   // 지시자는 불러올 때만 연결된다
-    static final Set<String> EVENT_ATTRS = Set.of("onclick", "onchange", "onsubmit");
+    /** {@link TagSpecs} 에서 {@link TagSpec.Type#ACTION} 인 속성 이름(소문자, 내장 태그와 공통 속성). 스크립트는 {@code script:} 값만 넣을 수 있다. */
+    static final Set<String> ACTION_ATTRS = attrNames(TagSpec.Type.ACTION);
+    /** {@link TagSpecs} 에서 {@link TagSpec.Type#SRC} 인 속성 이름(소문자: src, poster, href ...). 스크립트는 {@link #safeImageSource} 값만 넣을 수 있다. */
+    static final Set<String> SRC_ATTRS = attrNames(TagSpec.Type.SRC);
     private static final Pattern ATTR_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_.:-]{0,63}");
     private static final Pattern TAG_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{0,63}");
     private static final Pattern STYLE_NAME = Pattern.compile("(--)?[A-Za-z-][A-Za-z0-9_-]{0,63}");
@@ -406,8 +411,7 @@ public final class ScriptDom {
     /** 스크립트가 src 로 넣어도 되는 값인가(지우기 = null 은 된다). */
     static boolean safeImageSource(String value) {
         if (value == null) return true;
-        String v = value.trim();
-        if (v.length() >= 2 && (v.charAt(0) == '"' || v.charAt(0) == '\'') && v.charAt(v.length() - 1) == v.charAt(0)) v = v.substring(1, v.length() - 1);
+        String v = unquote(value);
         if (!SAFE_IMAGE.matcher(v).matches() || v.contains("//") || v.contains("..")) return false;
         String rest = v.startsWith("sprite:") ? v.substring(7) : v;
         return !UNSAFE_NAMESPACES.contains(rest.substring(0, rest.indexOf(':')));
@@ -423,16 +427,92 @@ public final class ScriptDom {
         return true;
     }
 
-    private static void checkAttr(String name, String value) {
-        if (name == null || !ATTR_NAME.matcher(name).matches()) throw err("InvalidCharacterError", I18n.tr("better_uiux.script.bad_attr_name"));
-        String lower = name.toLowerCase(Locale.ROOT);
-        if (lower.equals("template")) throw err("SecurityError", I18n.tr("better_uiux.script.attr_protected", name));
-        // src 는 게임 텍스처와 스프라이트만(파일·네트워크·팩 주소는 문서에만 쓸 수 있다)
-        if (lower.equals("src") && !safeImageSource(value)) throw err("SecurityError", I18n.tr("better_uiux.script.attr_protected", name));
-        if (lower.equals("style") && !safeInlineStyle(value)) throw err("SecurityError", I18n.tr("better_uiux.script.attr_protected", "style src"));
-        if (value != null && EVENT_ATTRS.contains(lower) && !value.startsWith("script:")) {
-            throw err("SecurityError", I18n.tr("better_uiux.script.event_attr_value"));
+    private static String unquote(String value) {
+        String v = value.trim();
+        if (v.length() >= 2 && (v.charAt(0) == '"' || v.charAt(0) == '\'') && v.charAt(v.length() - 1) == v.charAt(0)) v = v.substring(1, v.length() - 1);
+        return v;
+    }
+
+    /** 스타일 값 안의 이미지 함수({@code url( minecraft( sprite(}, 대소문자·괄호 앞 공백 무시). */
+    private static final Pattern STYLE_IMAGE_FN = Pattern.compile("(?i)(url|minecraft|sprite)\\s*\\(");
+    private static final Pattern VAR_CALL = Pattern.compile("(?i)var\\(");
+
+    /**
+     * 스크립트가 쓴 스타일 값 안의 이미지 함수가 모두 {@link #safeImageSource} 를 지나는가(속성 이름과 상관없이, {@code --변수} 포함).
+     * {@code minecraft("block/dirt")}·{@code sprite("widget/button")} 은 그리기 때와 같은 텍스처 id 로 바꿔 본다. 상대 {@code url("a.png")} 는 막는다.
+     * {@code var()} 는 글자 그대로 치환되므로 앞뒤에 붙인 글자와 이어져 함수 이름이 되지 않게 홀로 선 토큰이어야 한다
+     * ({@code ur} 인 변수 + {@code var(--a)l(file:x)} 같은 우회).
+     */
+    static boolean safeStyleValue(String value) {
+        if (value == null) return true;
+        java.util.regex.Matcher m = STYLE_IMAGE_FN.matcher(value);
+        while (m.find()) {
+            int close = value.indexOf(')', m.end());
+            String inner = unquote(close < 0 ? value.substring(m.end()) : value.substring(m.end(), close));
+            String fn = m.group(1).toLowerCase(Locale.ROOT);
+            String id = fn.equals("url") ? inner
+                    : (fn.equals("sprite") ? "sprite:" : "") + (inner.indexOf(':') >= 0 ? inner : "minecraft:" + inner);
+            if (!safeImageSource(id)) return false;
         }
+        m = VAR_CALL.matcher(value);
+        while (m.find()) {
+            if (m.start() > 0 && identChar(value.charAt(m.start() - 1))) return false;
+            int depth = 1, i = m.end();
+            for (; i < value.length() && depth > 0; i++) {
+                if (value.charAt(i) == '(') depth++;
+                else if (value.charAt(i) == ')') depth--;
+            }
+            while (i < value.length() && identChar(value.charAt(i))) i++;
+            while (i < value.length() && Character.isWhitespace(value.charAt(i))) i++;
+            if (i < value.length() && value.charAt(i) == '(') return false;
+        }
+        return true;
+    }
+
+    private static boolean identChar(char c) { return Character.isLetterOrDigit(c) || c == '_' || c == '-'; }
+
+    private static Set<String> attrNames(TagSpec.Type type) {
+        Set<String> out = new java.util.HashSet<>();
+        for (TagSpec.AttrSpec a : TagSpecs.COMMON.values()) if (a.type() == type) out.add(a.name().toLowerCase(Locale.ROOT));
+        for (TagSpec s : TagSpecs.builtins()) for (TagSpec.AttrSpec a : s.attrs().values()) if (a.type() == type) out.add(a.name().toLowerCase(Locale.ROOT));
+        return Set.copyOf(out);
+    }
+
+    /** 이 태그에서 이 속성(소문자)의 값 종류. 내장 태그 어디서든 ACTION/SRC 인 이름은 태그와 상관없이 그 종류로 본다. 모르는 속성이면 null. */
+    private static TagSpec.Type attrType(String tag, String lower) {
+        if (ACTION_ATTRS.contains(lower)) return TagSpec.Type.ACTION;
+        if (SRC_ATTRS.contains(lower)) return TagSpec.Type.SRC;
+        TagSpec.AttrSpec a = TagSpecs.COMMON.get(lower);
+        if (a == null) {
+            TagSpec spec = TagSpecs.get(tag);
+            a = spec == null ? null : spec.attr(lower);
+        }
+        return a == null ? null : a.type();
+    }
+
+    /** 스크립트가 쓰려는 속성 값의 보안 검사(통과하면 null, 아니면 이유). innerHTML 의 {@link #check} 와 같은 규칙이다. */
+    private static String attrViolation(String tag, String name, String value) {
+        if (value == null) return null;
+        String lower = name.toLowerCase(Locale.ROOT);
+        TagSpec.Type type = attrType(tag, lower);
+        // 동작 속성(onClick, onPress ...)은 script: 만(server:·모드 동작은 문서에만 쓸 수 있다)
+        if (type == TagSpec.Type.ACTION) return value.startsWith("script:") ? null : I18n.tr("better_uiux.script.event_attr_value");
+        // 주소 속성(src, poster, href ...)은 게임 텍스처와 스프라이트만(파일·네트워크·팩 주소는 문서에만 쓸 수 있다)
+        if (type == TagSpec.Type.SRC) return safeImageSource(value) ? null : I18n.tr("better_uiux.script.attr_protected", name);
+        if (lower.equals("style")) {
+            if (!safeInlineStyle(value)) return I18n.tr("better_uiux.script.attr_protected", "style src");
+            return safeStyleValue(value) ? null : I18n.tr("better_uiux.script.style_image", name);
+        }
+        // 알려진 속성이 아니면 CSS 속성으로 스타일에 들어간다(background-image="url(...)" 등)
+        if (type == null && !TagSpecs.alwaysAllowed(lower) && !safeStyleValue(value)) return I18n.tr("better_uiux.script.style_image", name);
+        return null;
+    }
+
+    private static void checkAttr(String tag, String name, String value) {
+        if (name == null || !ATTR_NAME.matcher(name).matches()) throw err("InvalidCharacterError", I18n.tr("better_uiux.script.bad_attr_name"));
+        if (name.equalsIgnoreCase("template")) throw err("SecurityError", I18n.tr("better_uiux.script.attr_protected", name));
+        String why = attrViolation(tag, name, value);
+        if (why != null) throw err("SecurityError", why);
         checkString(value, MAX_STRING);
     }
 
@@ -440,8 +520,8 @@ public final class ScriptDom {
     public void setAttr(int uid, String name, String value) {
         lock();
         try {
-            checkAttr(name, value);
             UiNode n = elementNode(uid);
+            checkAttr(n.tag(), name, value);
             String key = existingKey(n, name);
             String old = n.attr(key);
             if (value == null ? old == null : value.equals(old)) return;
@@ -576,6 +656,7 @@ public final class ScriptDom {
             if (prop.equalsIgnoreCase("src") && !safeImageSource(value)) {          // 속성과 같은 규칙(스타일로 돌아가지 못하게)
                 throw err("SecurityError", I18n.tr("better_uiux.script.attr_protected", prop));
             }
+            if (!safeStyleValue(value)) throw err("SecurityError", I18n.tr("better_uiux.script.style_image", prop));   // 이미지 함수는 속성 이름과 상관없이(--변수 포함)
             UiNode n = elementNode(uid);
             String old = n.attr("style");
             mutation();
@@ -790,10 +871,8 @@ public final class ScriptDom {
             if (!(skipRoot && n == root)) {
                 if (BAD_TAGS.contains(n.tag().toLowerCase(Locale.ROOT))) return I18n.tr("better_uiux.script.bad_element", n.tag());
                 for (Map.Entry<String, String> a : n.attributes().entrySet()) {
-                    String k = a.getKey().toLowerCase(Locale.ROOT);
-                    if (EVENT_ATTRS.contains(k) && !a.getValue().startsWith("script:")) return I18n.tr("better_uiux.script.event_attr_prefix");
-                    if (k.equals("src") && !safeImageSource(a.getValue())) return I18n.tr("better_uiux.script.attr_protected", "src");
-                    if (k.equals("style") && !safeInlineStyle(a.getValue())) return I18n.tr("better_uiux.script.attr_protected", "style src");
+                    String why = attrViolation(n.tag(), a.getKey(), a.getValue());
+                    if (why != null) return why;
                 }
             }
             stack.addAll(n.children());
