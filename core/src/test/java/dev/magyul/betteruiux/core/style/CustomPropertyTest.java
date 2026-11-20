@@ -139,6 +139,33 @@ class CustomPropertyTest {
     }
 
     @Test
+    void manyElementsShareALargeLiteralFallback() throws Exception {
+        String lit = "x".repeat(16000);
+        StringBuilder css = new StringBuilder("panel {");
+        for (int i = 0; i < 20; i++) css.append(" --f").append(i).append(": var(--undef, ").append(lit).append(");");
+        css.append(" --g: var(--u, var(--u2, ").append(lit).append(")); width: var(--undef, ").append(lit).append(") }");
+        StringBuilder xml = new StringBuilder("<screen><style>").append(css).append("</style>");
+        int n = 100;
+        for (int i = 0; i < n; i++) xml.append("<panel id='p").append(i).append("'/>");
+        UiDocument d = doc(xml.append("</screen>").toString());
+        java.util.Set<String> distinct = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (int i = 0; i < n; i++) {
+            for (String key : new String[] {"--f0", "--f19", "--g", "width"}) {
+                String v = prop(d, "p" + i, key);
+                assertEquals(lit, v, "p" + i + " " + key);
+                distinct.add(v);
+            }
+            for (int k = 0; k < 20; k++) distinct.add(prop(d, "p" + i, "--f" + k));
+        }
+        long total = 0;
+        for (String v : distinct) total += v.length();
+        assertTrue(total <= StyleResolver.MAX_VAR_TOTAL, "fallback 글을 요소마다 복사하지 않는다: " + total);
+        assertTrue(prop(d, "p0", "--f0") == prop(d, "p" + (n - 1), "--f0"), "같은 선언의 fallback 은 같은 문자열");
+        d.layout(320, 240);
+        assertEquals(lit, prop(d, "p0", "--g"), "다음 레이아웃에서도 푼다");
+    }
+
+    @Test
     void undefinedReferenceWithoutFallbackMakesCustomPropertyInvalid() throws Exception {
         UiDocument d = doc("""
             <screen>

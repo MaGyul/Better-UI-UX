@@ -396,8 +396,22 @@ public final class StyleResolver {
     /** 이번 레이아웃에서 {@code var()} 치환으로 새로 만든 글자 수({@link #MAX_VAR_TOTAL} 까지). */
     private long varChars;
 
-    /** 레이아웃(위에서 아래로 스타일 해석) 한 번을 시작할 때 부른다. {@code var()} 치환 글자 예산을 되돌린다. */
-    public void beginLayout() { varChars = 0; }
+    /**
+     * 이번 레이아웃에서 읽은 {@code var()} 호출: (값, {@code var(} 위치) → 이름과 다듬은 fallback.
+     * 요소마다 같은 선언을 다시 잘라 복사하지 않고 같은 문자열을 쓴다. 담은 글자는 예산({@link #varChars})에서 쓴다.
+     */
+    private final Map<CallAt, Call> calls = new HashMap<>();
+
+    private record CallAt(String value, int at) {}
+
+    /** @param end 닫는 괄호 위치, @param fallback 다듬은 fallback(없으면 null), @param nested fallback 에 {@code var(} 가 있는지 */
+    private record Call(int end, String name, String fallback, boolean nested) {}
+
+    /** 레이아웃(위에서 아래로 스타일 해석) 한 번을 시작할 때 부른다. {@code var()} 치환 글자 예산과 호출 캐시를 되돌린다. */
+    public void beginLayout() {
+        varChars = 0;
+        calls.clear();
+    }
 
     private void substituteVars(StyleMap m) { substituteVars(m, m); }
 
@@ -483,29 +497,17 @@ public final class StyleResolver {
                     break;
                 }
                 out.append(value, i, at);
-                int depth = 0, end = -1;
-                for (int k = at + 3; k < value.length(); k++) {
-                    char c = value.charAt(k);
-                    if (c == '(') depth++;
-                    else if (c == ')' && --depth == 0) {
-                        end = k;
-                        break;
-                    }
-                }
-                if (end < 0) {
+                Call call = call(value, at);
+                if (call == null) {
                     out.append(value, at, value.length());
                     break;
                 }
-                String inner = value.substring(at + 4, end);
-                String name = inner, fallback = null;
-                int comma = topLevelComma(inner);
-                if (comma >= 0) {
-                    name = inner.substring(0, comma);
-                    fallback = inner.substring(comma + 1).trim();
-                }
-                String resolved = get(name.trim());
+                if (call.end() < 0) return null;   // 호출 캐시가 예산을 넘었다
+                int end = call.end();
+                String fallback = call.fallback();
+                String resolved = get(call.name());
                 if (resolved == null && fallback != null) {
-                    if (!fallback.contains("var(")) resolved = fallback;
+                    if (!call.nested()) resolved = fallback;   // 캐시의 같은 문자열: 요소마다 복사하지 않는다
                     else if (nest >= MAX_VAR_FALLBACK_DEPTH) return null;   // fallback 이 너무 깊이 겹쳤다
                     else resolved = replace(fallback, keepUnknown, nest + 1);
                 }
@@ -521,6 +523,40 @@ public final class StyleResolver {
             if (out.length() > limit()) return null;
             varChars += out.length();
             return out.toString();
+        }
+
+        /**
+         * {@code value} 의 {@code at} 에서 시작하는 {@code var()} 호출. 닫는 괄호가 없으면 null.
+         * 처음 읽을 때 이름과 fallback 을 잘라 캐시에 담고 그 길이를 예산에서 쓴다. 예산이 모자라면 {@code end} 가 -1 이다.
+         */
+        private Call call(String value, int at) {
+            CallAt key = new CallAt(value, at);
+            Call c = calls.get(key);
+            if (c != null) return c;
+            int depth = 0, end = -1;
+            for (int k = at + 3; k < value.length(); k++) {
+                char ch = value.charAt(k);
+                if (ch == '(') depth++;
+                else if (ch == ')' && --depth == 0) {
+                    end = k;
+                    break;
+                }
+            }
+            if (end < 0) return null;
+            String inner = value.substring(at + 4, end);
+            String name = inner, fallback = null;
+            int comma = topLevelComma(inner);
+            if (comma >= 0) {
+                name = inner.substring(0, comma);
+                fallback = inner.substring(comma + 1).trim();
+            }
+            name = name.trim();
+            long size = name.length() + (fallback == null ? 0 : fallback.length());
+            if (size > MAX_VAR_TOTAL - varChars) return new Call(-1, name, null, false);
+            varChars += size;
+            c = new Call(end, name, fallback, fallback != null && fallback.contains("var("));
+            calls.put(key, c);
+            return c;
         }
 
         /** 지금 새로 만들 수 있는 값의 최대 길이: 값 하나의 상한과 남은 레이아웃 예산 중 작은 것. */
