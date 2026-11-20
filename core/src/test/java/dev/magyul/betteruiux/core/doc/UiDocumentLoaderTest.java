@@ -2,13 +2,16 @@ package dev.magyul.betteruiux.core.doc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.magyul.betteruiux.api.DrawCommand;
 import dev.magyul.betteruiux.api.DrawList;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
+import dev.magyul.betteruiux.core.xml.UiNode;
 import dev.magyul.betteruiux.core.xml.UiParseException;
+import dev.magyul.betteruiux.core.xml.UiParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -132,5 +135,45 @@ class UiDocumentLoaderTest {
         try (var files = Files.list(f.getParent())) {
             assertEquals(1, files.count(), "임시 파일이 남지 않는다");
         }
+    }
+
+    private static String columns(int levels, String inner) {
+        return "<column>".repeat(levels) + inner + "</column>".repeat(levels);
+    }
+
+    /**
+     * 파서는 파일마다 깊이를 보므로, 하나하나는 상한 아래인 template/include 를 펼쳐 합친 트리도 문서를 조립할 때 다시 검사한다(code-issues 8.1-7).
+     * 서버가 보낸 화면도 이 길(UiDocumentLoader)로 오므로, 스크립트 없이도 렌더 스레드 스택을 넘기는 문서를 만들 수 없어야 한다.
+     */
+    @Test
+    void depthLimitAppliesAfterTemplateAndIncludeExpansion() throws Exception {
+        int deep = UiNode.MAX_DEPTH - 8;
+        // 자기 자신을 쓰는 template: 파싱할 때는 약 123층이지만 펼치면 수백 층이 된다
+        String selfUse = "<screen><template id=\"t\">" + columns(deep, "<use template=\"t\"/>") + "</template><use template=\"t\"/></screen>";
+        assertTrue(UiParser.parse(selfUse).height() <= UiNode.MAX_DEPTH, "파싱 단계에서는 통과한다");
+        UiParseException e = assertThrows(UiParseException.class, () -> UiDocumentLoader.loadText(dir, selfUse, new FixedMetrics()));
+        assertTrue(e.tooDeep());
+        assertNotNull(e.file(), "오류 화면이 파일을 보여 줄 수 있게");
+        assertTrue(assertThrows(UiParseException.class, () -> UiDocument.parse(selfUse, new FixedMetrics())).tooDeep());
+
+        // 서로 다른 template 둘을 이어 쓰는 경우(자기 참조 없음)
+        String chained = "<screen><template id=\"a\">" + columns(deep, "<use template=\"b\"/>") + "</template>"
+                + "<template id=\"b\">" + columns(deep, "<label text=\"x\"/>") + "</template><use template=\"a\"/></screen>";
+        assertTrue(assertThrows(UiParseException.class, () -> UiDocument.parse(chained, new FixedMetrics())).tooDeep());
+
+        // include 사슬: 파일마다 상한 아래지만 합치면 넘는다. 넘친 요소가 있는 파일을 알려 준다
+        Files.writeString(dir.resolve("inner.uiml"), "<fragment>" + columns(deep, "<label text=\"x\"/>") + "</fragment>");
+        Files.writeString(dir.resolve("outer.uiml"), "<fragment>" + columns(deep, "<include src=\"inner\"/>") + "</fragment>");
+        Files.writeString(dir.resolve("main.uiml"), "<screen><include src=\"outer\"/></screen>");
+        UiParseException inc = assertThrows(UiParseException.class, () -> UiDocumentLoader.load(dir, "main", new FixedMetrics()));
+        assertTrue(inc.tooDeep());
+        assertTrue(inc.file() != null && inc.file().contains("inner.uiml"), String.valueOf(inc.file()));
+
+        // 펼친 뒤에도 상한 안이면 그대로 읽힌다(맨 위 screen + 각각 60층 = 121층)
+        String fits = "<screen><template id=\"a\">" + columns(60, "<use template=\"b\"/>") + "</template>"
+                + "<template id=\"b\">" + columns(60, "<label id=\"leaf\" text=\"x\"/>") + "</template><use template=\"a\"/></screen>";
+        UiDocument ok = UiDocumentLoader.loadText(dir, fits, new FixedMetrics());
+        assertTrue(ok.root().height() <= UiNode.MAX_DEPTH, String.valueOf(ok.root().height()));
+        assertTrue(ok.root().height() > 120, "template 이 실제로 펼쳐졌다");
     }
 }
