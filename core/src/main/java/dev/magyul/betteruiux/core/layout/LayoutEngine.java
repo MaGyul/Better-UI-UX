@@ -705,6 +705,9 @@ public final class LayoutEngine {
         return out;
     }
 
+    /** grid 줄 번호와 span 의 상한. 더 큰 값은 이 값으로 자른다(브라우저도 비슷한 수에서 자른다). 서버가 보낸 큰 값으로 줄·트랙 배열이 끝없이 커지지 않게 한다. */
+    static final int MAX_GRID_LINE = 1000;
+
     /** {@code span 2} / {@code 3} / {@code 2 / span 2} / {@code 1 / 3} → {시작 줄(0 = 자동), 칸 수}. */
     static int[] gridLine(String v) { return gridLine(v, null, 0); }
 
@@ -718,11 +721,11 @@ public final class LayoutEngine {
         String[] p = v.toLowerCase().split("/");
         try {
             String a = p[0].trim();
-            int aSpan = a.startsWith("span") ? Math.max(1, Integer.parseInt(a.substring(4).trim())) : 0;
+            int aSpan = a.startsWith("span") ? Math.max(1, gridInt(a.substring(4).trim())) : 0;
             int start = aSpan > 0 || a.equals("auto") || a.isEmpty() ? 0 : lineNo(a, names, count);
             if (p.length == 1) return aSpan > 0 ? new int[] {0, aSpan} : new int[] {start, 1};
             String z = p[1].trim();
-            if (z.startsWith("span")) return new int[] {start, Math.max(1, Integer.parseInt(z.substring(4).trim()))};
+            if (z.startsWith("span")) return new int[] {start, Math.max(1, gridInt(z.substring(4).trim()))};
             if (z.equals("auto") || z.isEmpty()) return new int[] {start, Math.max(1, aSpan)};
             int end = lineNo(z, names, count);
             if (start == 0) {                                  // 끝 줄만 정해졌다: 끝에서 칸 수만큼 거슬러 올라간 곳이 시작
@@ -737,9 +740,19 @@ public final class LayoutEngine {
 
     private static int lineNo(String t, java.util.Map<String, Integer> names, int count) {
         if (names != null && names.containsKey(t)) return names.get(t);
-        int n = Integer.parseInt(t);
+        int n = gridInt(t);
         if (n < 0 && count > 0) n = count + 2 + n;             // -1 = 마지막 줄
-        return Math.max(1, n);
+        return Math.max(1, Math.min(MAX_GRID_LINE, n));
+    }
+
+    /** 줄 번호·span 의 정수. ±{@link #MAX_GRID_LINE} 로 자르고, int 를 넘는 숫자도 같은 끝으로 자른다. 숫자가 아니면 {@link NumberFormatException}. */
+    private static int gridInt(String t) {
+        try {
+            return Math.max(-MAX_GRID_LINE, Math.min(MAX_GRID_LINE, Integer.parseInt(t)));
+        } catch (NumberFormatException e) {
+            if (t.matches("[+-]?\\d+")) return t.startsWith("-") ? -MAX_GRID_LINE : MAX_GRID_LINE;
+            throw e;
+        }
     }
 
     /** {@code grid-template-areas} 로 정한 이름 붙은 영역. */

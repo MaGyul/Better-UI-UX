@@ -100,4 +100,33 @@ class LayoutGridTest {
         assertEquals(2, LayoutEngine.gridLine("1 / 3")[1]);
         assertEquals(0, LayoutEngine.gridLine("span 3")[0]);
     }
+
+    @Test
+    void lineNumbersAndSpansAreClamped() {
+        int max = LayoutEngine.MAX_GRID_LINE;
+        assertEquals(max, LayoutEngine.gridLine("1000000")[0]);
+        assertEquals(max, LayoutEngine.gridLine("99999999999")[0]);          // int 를 넘어도 자동 배치로 떨어지지 않고 잘린다
+        assertEquals(max, LayoutEngine.gridLine("span 100000000")[1]);
+        assertEquals(max, LayoutEngine.gridLine("span 99999999999")[1]);
+        assertEquals(max, LayoutEngine.gridLine("2 / span 100000000")[1]);
+        assertEquals(max - 1, LayoutEngine.gridLine("1 / 100000000")[1]);
+        assertEquals(1, LayoutEngine.gridLine("-1000000", null, 3)[0]);
+        assertEquals(1, LayoutEngine.gridLine("-99999999999", null, 3)[0]);
+        assertEquals(3, LayoutEngine.gridLine("-2", null, 3)[0]);            // 음수 줄은 그대로 끝에서부터
+    }
+
+    @Test
+    void hugeRowAndSpanStayBounded() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <grid id='g' grid-template-columns='10px' grid-auto-rows='1px'>
+                <panel id='a' width='fill' height='1' grid-row='1000000'/>
+              </grid>
+              <grid id='h' grid-template-columns='10px' grid-auto-rows='1px'>
+                <panel id='b' width='fill' height='1' grid-row='span 100000000'/>
+              </grid>
+            </screen>""");
+        assertEquals(LayoutEngine.MAX_GRID_LINE - 1, box(d, "a").y - box(d, "g").y);
+        assertEquals(LayoutEngine.MAX_GRID_LINE, box(d, "h").h);
+    }
 }
