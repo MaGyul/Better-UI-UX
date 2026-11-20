@@ -4,13 +4,19 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * 간단한 TOML 부분집합 설정({@code [section]} + {@code key = value}). 키는 {@code section.key} 로 조회한다.
  * 파일이 없으면 기본 파일을 만든다. JVM 속성({@code -Dbetteruiux.<section>.<key>})이 파일보다 우선한다 —
- * 모드팩 제작자가 플레이어 설정과 무관하게 값을 고정할 수 있다.
+ * 모드팩 제작자가 플레이어 설정과 무관하게 값을 고정할 수 있다. 속성 이름은 원래 대소문자({@code -Dbetteruiux.hotReload.enabled})와
+ * 소문자({@code -Dbetteruiux.hotreload.enabled}) 둘 다 받는다(둘 다 있으면 원래 대소문자).
  */
 public final class UiConfig {
     public static final String DEFAULT_TEXT = """
@@ -153,24 +159,84 @@ public final class UiConfig {
             int eq = line.indexOf('=');
             if (eq <= 0) continue;
             String key = line.substring(0, eq).trim();
-            String value = line.substring(eq + 1).trim();
-            int hash = value.indexOf(" #");
-            if (hash >= 0) value = value.substring(0, hash).trim();
-            if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
-                value = value.substring(1, value.length() - 1);
-            }
-            m.put(section.isEmpty() ? key : section + "." + key, value);
+            m.put(section.isEmpty() ? key : section + "." + key, value(line.substring(eq + 1).trim()));
         }
         return m;
     }
 
-    public String get(String key) {
-        String sys = System.getProperty("betteruiux." + key.toLowerCase());
-        return sys != null ? sys : values.get(key);
+    /**
+     * {@code =} 뒤의 글을 값으로. 큰따옴표로 시작하면 닫는 따옴표까지가 값이고 그 뒤(주석)는 버린다 — 따옴표 안의 {@code " #"} 은
+     * 주석이 아니다. {@code \"} 는 닫는 따옴표로 보지 않지만 이스케이프를 풀지는 않는다(윈도 경로의 {@code \} 를 그대로 둔다).
+     * 따옴표가 없거나 닫히지 않으면 예전처럼 {@code " #"} 에서 자르고 바깥 따옴표를 벗긴다.
+     */
+    private static String value(String value) {
+        if (value.startsWith("\"")) {
+            for (int i = 1; i < value.length(); i++) {
+                char c = value.charAt(i);
+                if (c == '\\') i++;
+                else if (c == '"') return value.substring(1, i);
+            }
+        }
+        int hash = value.indexOf(" #");
+        if (hash >= 0) value = value.substring(0, hash).trim();
+        if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+            value = value.substring(1, value.length() - 1);
+        }
+        return value;
     }
 
+    /**
+     * 키를 고정한 JVM 속성 이름. {@code betteruiux.<키>} 를 원래 대소문자로, 없으면 소문자로 찾는다. 어느 것도 없으면 null.
+     * 설정 화면이 고정된 키를 잠그고 어떤 인자인지 보여 줄 때도 쓴다.
+     */
+    public static String overrideProperty(String key) {
+        String exact = "betteruiux." + key;
+        if (System.getProperty(exact) != null) return exact;
+        String lower = exact.toLowerCase(Locale.ROOT);
+        return System.getProperty(lower) != null ? lower : null;
+    }
+
+    public String get(String key) {
+        String prop = overrideProperty(key);
+        return prop != null ? System.getProperty(prop) : values.get(key);
+    }
+
+    /** 참거짓 값: {@code true/on/yes/1} 참, {@code false/off/no/0} 거짓(대소문자·공백 무시). 그 밖은 {@code def} 와 경고(한 번). */
     public boolean bool(String key, boolean def) {
         String v = get(key);
-        return v == null ? def : v.equalsIgnoreCase("true");
+        if (v == null) return def;
+        return switch (v.trim().toLowerCase(Locale.ROOT)) {
+            case "true", "on", "yes", "1" -> true;
+            case "false", "off", "no", "0" -> false;
+            default -> {
+                warn("config " + key + ": \"" + v + "\" is not a boolean (true/false, on/off, yes/no, 1/0); using " + def);
+                yield def;
+            }
+        };
+    }
+
+    /**
+     * 정해진 낱말 중 하나인 값(앞뒤 공백을 자르고 소문자로 맞춘다). 없거나 비어 있으면 {@code def}, {@code allowed} 밖이면 {@code def} 와 경고(한 번).
+     */
+    public String choice(String key, String def, Collection<String> allowed) {
+        String v = get(key);
+        if (v == null || v.isBlank()) return def;
+        String n = v.trim().toLowerCase(Locale.ROOT);
+        if (allowed.contains(n)) return n;
+        warn("config " + key + ": unknown value \"" + v + "\" (expected " + String.join(" | ", allowed) + "); using " + def);
+        return def;
+    }
+
+    private static volatile Consumer<String> warnings = msg -> {};
+    private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
+
+    /** 잘못된 설정 값의 경고를 받을 곳(백엔드가 로그에 잇는다). 같은 경고는 한 번만 보낸다(설정은 자주 다시 읽힌다). */
+    public static void setWarningSink(Consumer<String> sink) {
+        warnings = sink == null ? msg -> {} : sink;
+        WARNED.clear();
+    }
+
+    private static void warn(String message) {
+        if (WARNED.add(message)) warnings.accept(message);
     }
 }

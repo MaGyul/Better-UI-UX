@@ -119,11 +119,12 @@ public final class ConfigScreen {
             UiElement el = doc.query("#" + f.id());
             if (el == null) continue;
             String v = value(cfg, f);
-            if (f.kind() == Kind.BOOL) el.setAttr("checked", v.equalsIgnoreCase("true") ? "true" : null);   // 위젯처럼: 꺼짐은 속성 없음
+            if (f.kind() == Kind.BOOL) el.setAttr("checked", v.equals("true") ? "true" : null);   // 위젯처럼: 꺼짐은 속성 없음
             else el.setAttr("value", v);
-            if (System.getProperty("betteruiux." + f.key().toLowerCase()) != null) {
+            String locked = UiConfig.overrideProperty(f.key());
+            if (locked != null) {
                 el.setEnabled(false);
-                el.setAttr("tooltip", I18n.tr("better_uiux.config.locked", "-Dbetteruiux." + f.key().toLowerCase()));
+                el.setAttr("tooltip", I18n.tr("better_uiux.config.locked", "-D" + locked));
             }
         }
         UiElement status = doc.query("#status");
@@ -139,7 +140,7 @@ public final class ConfigScreen {
         boolean on = c != null && !"false".equals(c);
         for (String id : new String[] {"#screens-packs", "#screens-foreignWidgets"}) {
             UiElement el = doc.query(id);
-            if (el != null && System.getProperty("betteruiux." + id.substring(1).replace('-', '.').toLowerCase()) == null) el.setEnabled(on);
+            if (el != null && UiConfig.overrideProperty(id.substring(1).replace('-', '.')) == null) el.setEnabled(on);
         }
         UiElement warn = doc.query("#screens-warning");
         if (warn != null) warn.toggleClass("on", on);
@@ -147,8 +148,10 @@ public final class ConfigScreen {
 
     private static String value(UiConfig cfg, Field f) {
         if (f.key().equals("screens.enabled")) return String.valueOf(dev.magyul.betteruiux.mc26.screen.ScreenReplacer.enabled(cfg));   // 예전 파일(키 없음)도 같은 규칙
+        if (f.kind() == Kind.BOOL) return String.valueOf(cfg.bool(f.key(), Boolean.parseBoolean(f.def())));   // on/yes/1 도 읽는 쪽과 같게
         String v = cfg.get(f.key());
-        return v == null ? f.def() : v;
+        if (f.kind() != Kind.CHOICE) return v == null ? f.def() : v;
+        return v == null || v.isBlank() ? f.def() : v.trim().toLowerCase(java.util.Locale.ROOT);   // "Off" 도 읽는 쪽처럼 off
     }
 
     /** 입력 요소의 지금 값을 설정 파일 형식(문자열은 따옴표)으로. */
@@ -167,7 +170,7 @@ public final class ConfigScreen {
     static Map<String, String> changes(UiDocument doc, UiConfig fileCfg) {
         Map<String, String> out = new LinkedHashMap<>();
         for (Field f : FIELDS) {
-            if (System.getProperty("betteruiux." + f.key().toLowerCase()) != null) continue;
+            if (UiConfig.overrideProperty(f.key()) != null) continue;
             String now = read(doc, f);
             if (now == null) continue;
             if (f.kind() == Kind.TEXT) now = now.replace("\"", "").replace("\\", "").replaceAll("\\R", " ").trim();
