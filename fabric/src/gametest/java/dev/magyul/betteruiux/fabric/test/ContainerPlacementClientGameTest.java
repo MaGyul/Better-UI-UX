@@ -239,6 +239,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
     /**
      * 5.2: 자유 배치 인벤토리 문서가 옮긴 공유 {@code player.inventoryMenu} 의 {@code Slot.x/y} 를 닫을 때, 실행 중 1대1 로 바뀔 때 되돌린다.
      * 전에는 옮긴 자리(9번은 화면 밖 -10000)가 그 뒤의 바닐라 {@code InventoryScreen}(openVanilla, 대체 실패)에 남았다.
+     * 3.6: 창 크기 바꾸기 중 원래 화면이 크리에이티브로 넘기면 지워진 호스트가 {@code init} 을 다시 돌려 되돌린 슬롯을 또 옮겼다.
      */
     private void slotsRestored(ClientGameTestContext ctx) {
         write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
@@ -276,6 +277,26 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         String live = ctx.computeOnClient(mc -> diff(home, positions(mc.player.inventoryMenu)));
         check(live.isEmpty(), "실행 중 1대1 로 바뀌면 슬롯이 바닐라 자리여야 한다:" + live);
         ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
+        // 창 크기 바꾸기에서 원래 화면의 init 이 크리에이티브로 넘긴다(screen-replace-plan 3.6): 지워진 호스트가 다시 init 해 되돌린 슬롯을 옮기지 않는다.
+        // 서버는 서바이벌이라 크리에이티브 화면이 다음 틱에 되돌아가므로 한 번의 runOnClient 안에서 본다
+        openInventory(ctx);
+        checkMoved(ctx, home);
+        String resized = ctx.computeOnClient(mc -> {
+            mc.player.getAbilities().instabuild = true;
+            try {
+                mc.gui.screen().resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+                var s = mc.gui.screen();
+                if (!(s instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen))
+                    return " screen=" + (s == null ? "null" : s.getClass().getSimpleName());
+                return diff(home, positions(mc.player.inventoryMenu));
+            } finally {
+                mc.player.getAbilities().instabuild = false;
+                mc.player.closeContainer();
+            }
+        });
+        check(resized.isEmpty(), "크리에이티브로 넘긴 뒤 슬롯이 바닐라 자리여야 한다:" + resized);
         ctx.waitFor(mc -> mc.gui.screen() == null);
 
         // 깨진 문서: 대체가 실패해 바닐라가 열린다
