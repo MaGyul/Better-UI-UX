@@ -42,8 +42,8 @@ public final class ScriptConsentClient {
     public static final String PACK_ID = "better_uiux:consent";
 
     private static volatile Path baseDir;
-    /** 이번 접속에서 서버 스크립트를 허용했는가. */
-    private static volatile boolean sessionAllowed;
+    /** 이번 접속에서 동의 요청을 받았는가, 서버 스크립트를 허용했는가(code-issues 1.2·8.2-2). */
+    private static final ScriptConsent.ClientSession SESSION = new ScriptConsent.ClientSession();
     private static Pending pending;
 
     private record Pending(ScriptConsent.Request request, Consumer<byte[]> reply, Screen previous, String serverKey, UiDocument doc) {}
@@ -90,18 +90,25 @@ public final class ScriptConsentClient {
     }
 
     /**
-     * 서버가 연 화면에서 스크립트를 돌려도 되는가. 설정이 "항상 허용" 이거나 이번 접속에서 허용한 경우.
-     * 싱글플레이(내 파일)는 묻지 않으므로 설정이 "항상 거절" 이 아니면 허용이다.
+     * 서버가 연 화면에서 스크립트를 돌려도 되는가. 이번 접속에서 서버가 동의를 물었고(서버가 {@code scripts = "off"} 면 묻지 않는다),
+     * 설정이 "항상 허용" 이거나 허용으로 답한 경우. 싱글플레이(내 파일)는 묻지 않으므로 설정이 "항상 거절" 이 아니면 허용이다.
      */
     public static boolean scriptsAllowed() {
-        ScriptConsent.Setting s = setting();
-        if (s == ScriptConsent.Setting.NEVER) return false;
-        return s == ScriptConsent.Setting.ALWAYS || sessionAllowed || Minecraft.getInstance().isLocalServer();
+        return SESSION.scriptsAllowed(setting(), Minecraft.getInstance().isLocalServer());
     }
 
-    /** 접속이 끝났다: 이번 접속의 허용을 잊고, 떠 있던 확인 창이 있으면 정리한다. */
+    /**
+     * configuration 단계가 시작됐다(새 접속, 또는 서버가 설정 단계로 되돌림): 지난 접속의 요청과 허용을 잊는다.
+     * 로더가 동의 요청보다 먼저 부른다. play 단계에 들어갈 때({@code ClientSync.onJoin})는 지우지 않는다: 요청은 그 전에 온다.
+     */
+    public static void onConfigurationStart() {
+        SESSION.reset();
+        pending = null;
+    }
+
+    /** 접속이 끝났다(configuration·play 단계 모두): 이번 접속의 허용을 잊고, 떠 있던 확인 창이 있으면 정리한다. */
     public static void onDisconnect() {
-        sessionAllowed = false;
+        SESSION.reset();
         pending = null;
     }
 
@@ -119,7 +126,7 @@ public final class ScriptConsentClient {
     public static void onRequest(byte[] data, Object listener, String address, Consumer<byte[]> reply) {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
-            sessionAllowed = false;
+            SESSION.requested();
             ScriptConsent.Request request;
             try {
                 request = ScriptConsent.decodeRequest(data);
@@ -134,7 +141,7 @@ public final class ScriptConsentClient {
             ScriptConsent.Decision decision = ScriptConsent.decide(setting(), request.mode(), remembered, ScriptBridge.runtimeAvailable());
             LOG.info("[better-uiux] 서버 스크립트 동의 요청({}): {}", request.mode(), decision);
             if (decision != ScriptConsent.Decision.ASK) {
-                sessionAllowed = decision == ScriptConsent.Decision.ALLOW;
+                SESSION.answered(decision == ScriptConsent.Decision.ALLOW);
                 reply.accept(ScriptConsent.encodeReply(ScriptConsent.replyOf(decision)));
                 return;
             }
@@ -218,7 +225,7 @@ public final class ScriptConsentClient {
                 LOG.warn("[better-uiux] 스크립트 동의를 저장하지 못했습니다: {}", e.toString());
             }
         }
-        sessionAllowed = allow;
+        SESSION.answered(allow);
         if (mc.gui.screen() instanceof UiScreen s && s.uiId().equals(SCREEN_ID)) mc.gui.setScreen(p.previous());
         p.reply().accept(ScriptConsent.encodeReply(allow ? ScriptConsent.ACCEPTED : ScriptConsent.DECLINED));
         LOG.info("[better-uiux] 서버 스크립트 동의: {}{}", allow ? "허용" : "거절", remembered ? " (기억함: " + p.serverKey() + ")" : "");
