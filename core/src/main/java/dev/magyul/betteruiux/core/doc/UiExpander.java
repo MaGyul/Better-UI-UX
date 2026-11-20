@@ -653,7 +653,7 @@ public final class UiExpander {
             List<UiNode> source = name == null ? rest : named.getOrDefault(name, List.of());
             for (UiNode c : source.isEmpty() ? slot.childNodes() : source) if (!used.add(c)) need += size(c);   // 두 번째부터만 복사본
         }
-        if (!spend(site, need)) return false;
+        if (need > 0 && !spend(site, need)) return false;                   // 옮기기만 하면 새 노드가 없다: 예산이 떨어져도 바깥 include 와 내용을 버리지 않는다
         Set<UiNode> moved = Collections.newSetFromMap(new IdentityHashMap<>());
         for (UiNode slot : slots) {
             String name = slot.attr("name");
