@@ -76,27 +76,62 @@ class ModuleSessionsTest {
         ScriptModules global = ScriptModules.global();
         String name = "uiux:reserve-test";
         assertThrows(IllegalArgumentException.class, () -> global.register(new Mod(name, ScriptModule.Access.READ)));
-        assertThrows(IllegalArgumentException.class, () -> global.replace(new Mod(name, ScriptModule.Access.READ)));
+        assertThrows(IllegalStateException.class, () -> global.replace(new Mod(name, ScriptModule.Access.READ)));
+        assertThrows(IllegalStateException.class, () -> global.unregister(name));
+        assertNull(global.lookup(name));
+        // 내장 길은 uiux: 만, 잘못된 목록은 아무것도 넣지 않고 길도 닫지 않는다
+        assertThrows(IllegalArgumentException.class, () -> global.registerBuiltins(List.of(new Mod("mymod:x", ScriptModule.Access.READ))), "내장은 uiux: 만");
+        assertThrows(IllegalArgumentException.class, () -> global.registerBuiltins(List.of(
+                new Mod(name, ScriptModule.Access.READ), new Mod(name, ScriptModule.Access.WRITE))), "목록 안의 중복");
+        assertNull(global.lookup("mymod:x"));
         assertNull(global.lookup(name));
         Mod builtin = new Mod(name, ScriptModule.Access.READ);
-        global.registerBuiltin(builtin);
+        global.registerBuiltins(List.of(builtin));
         try {
-            assertThrows(IllegalArgumentException.class, () -> global.replace(new Mod(name, ScriptModule.Access.WRITE)));
-            assertThrows(IllegalArgumentException.class, () -> global.unregister(name));
-            assertThrows(IllegalArgumentException.class, () -> global.registerBuiltin(new Mod(name, ScriptModule.Access.WRITE)), "중복");
+            assertThrows(IllegalStateException.class, () -> global.replace(new Mod(name, ScriptModule.Access.WRITE)));
+            assertThrows(IllegalStateException.class, () -> global.unregister(name));
+            // 한 번 부른 뒤에는 닫힌다: 새 uiux: 이름도, 이미 있는 이름도 넣을 수 없다
+            assertThrows(IllegalStateException.class, () -> global.registerBuiltins(List.of(new Mod("uiux:evil", ScriptModule.Access.WRITE))));
+            assertThrows(IllegalArgumentException.class, () -> global.registerBuiltins(List.of(new Mod(name, ScriptModule.Access.WRITE))), "중복");
+            assertNull(global.lookup("uiux:evil"));
             assertSame(builtin, global.lookup(name));
         } finally {
-            global.removeForTest(name);
+            global.resetForTest(name);
         }
-        assertThrows(IllegalArgumentException.class, () -> global.registerBuiltin(new Mod("mymod:x", ScriptModule.Access.READ)), "내장은 uiux: 만");
-        // 다른 이름공간은 그대로, 따로 만든 레지스트리는 막지 않는다
-        global.register(new Mod("mymod:reserve-test", ScriptModule.Access.READ));
-        global.unregister("mymod:reserve-test");
+        // 다른 이름공간은 등록할 수 있지만, global() 에서는 다른 모드가 지우거나 바꿔치기할 수 없다
+        Mod modB = new Mod("modb:reserve-test", ScriptModule.Access.READ);
+        global.register(modB);
+        try {
+            assertThrows(IllegalStateException.class, () -> global.unregister("modb:reserve-test"));
+            assertThrows(IllegalStateException.class, () -> global.replace(new Mod("modb:reserve-test", ScriptModule.Access.WRITE)));
+            assertThrows(IllegalArgumentException.class, () -> global.register(new Mod("modb:reserve-test", ScriptModule.Access.WRITE)));
+            assertSame(modB, global.lookup("modb:reserve-test"));
+        } finally {
+            global.resetForTest("modb:reserve-test");
+        }
+        // 따로 만든 레지스트리는 막지 않는다(내장 길이 한 번인 것만 같다)
         ScriptModules own = new ScriptModules();
         own.register(new Mod(name, ScriptModule.Access.READ));
         own.replace(new Mod(name, ScriptModule.Access.WRITE));
         own.unregister(name);
         assertNull(own.lookup(name));
+        own.registerBuiltins(List.of(new Mod("uiux:a", ScriptModule.Access.READ)));
+        assertThrows(IllegalStateException.class, () -> own.registerBuiltins(List.of(new Mod("uiux:b", ScriptModule.Access.READ))));
+    }
+
+    @Test
+    void modCannotPreRegisterABuiltinModuleBeforeInit() {
+        // 5.5-script-module-reserve: UiApi.init 앞에 도는 모드가 가짜 uiux:clipboard 를 먼저 넣어 두지 못하고, 내장 등록은 끝까지 간다
+        ScriptModules global = ScriptModules.global();
+        assertThrows(IllegalArgumentException.class, () -> global.register(new Mod("uiux:clipboard-test", ScriptModule.Access.WRITE)));
+        Mod real = new Mod("uiux:clipboard-test", ScriptModule.Access.READ), next = new Mod("uiux:next-test", ScriptModule.Access.READ);
+        global.registerBuiltins(List.of(real, next));
+        try {
+            assertSame(real, global.lookup("uiux:clipboard-test"));
+            assertSame(next, global.lookup("uiux:next-test"));
+        } finally {
+            global.resetForTest("uiux:clipboard-test", "uiux:next-test");
+        }
     }
 
     @Test

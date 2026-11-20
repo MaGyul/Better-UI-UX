@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.core.script.api;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -11,8 +12,9 @@ import java.util.regex.Pattern;
  * 내장 스크립트 모듈 레지스트리. 등록만 하고, 문서마다의 세션은 {@link ModuleSessions} 가 들고 있다.
  * 보통은 {@link #global()} 하나를 쓴다(테스트는 따로 만들어 쓴다).
  *
- * <p>{@link #global()} 에서는 {@code uiux:} 이름공간이 Better UI/UX 전용이다: {@link #register}·{@link #replace}·{@link #unregister} 로
- * {@code uiux:} 모듈을 만들거나 바꾸거나 지울 수 없고, 내장 모듈은 {@link #registerBuiltin} 으로만 들어간다. 따로 만든 레지스트리(테스트)는 막지 않는다.
+ * <p>{@link #global()} 에서는 {@code uiux:} 이름공간이 Better UI/UX 전용이다: {@link #register} 로 {@code uiux:} 모듈을 만들 수 없고,
+ * 내장 모듈은 {@link #registerBuiltins} 한 번으로만 들어간다. 또 {@link #global()} 의 모듈은 {@link #replace}·{@link #unregister} 로
+ * 바꾸거나 지울 수 없다(다른 모드의 모듈도). 따로 만든 레지스트리(테스트)는 막지 않는다.
  */
 public final class ScriptModules {
     /** 모듈 이름 규칙: {@code 이름공간:이름}. */
@@ -28,6 +30,8 @@ public final class ScriptModules {
     private final Map<String, ScriptModule> modules = new ConcurrentHashMap<>();
     /** {@code uiux:} 를 막는지({@link #global()} 만). */
     private final boolean reserveUiux;
+    /** {@link #registerBuiltins} 를 이미 불렀는지. */
+    private boolean builtinsDone;
 
     /** 예약 없는 새 레지스트리(테스트용). */
     public ScriptModules() { this(false); }
@@ -46,14 +50,24 @@ public final class ScriptModules {
     }
 
     /**
-     * Better UI/UX 백엔드 전용: {@code uiux:} 내장 모듈을 등록한다. 모드는 {@link #register} 를 쓴다.
+     * Better UI/UX 백엔드 전용(BuiltinModules 가 한 번 부른다): {@code uiux:} 내장 모듈을 한꺼번에 등록한다. 모드는 {@link #register} 를 쓴다.
+     * 레지스트리마다 한 번만 부를 수 있고, 부른 뒤에는 새 {@code uiux:} 모듈이 들어올 길이 없다.
+     * {@link #register} 는 {@code uiux:} 를 거절하므로 모드가 먼저 내장 이름을 차지해 둘 수도 없다.
      *
-     * @throws IllegalArgumentException 이름이 {@code uiux:} 가 아니거나, 규칙에 맞지 않거나, 이미 있을 때
+     * @throws IllegalArgumentException 이름이 {@code uiux:} 가 아니거나, 규칙에 맞지 않거나, 겹치거나, 이미 있을 때(아무것도 등록하지 않는다)
+     * @throws IllegalStateException 이미 불렀을 때
      */
-    public void registerBuiltin(ScriptModule module) {
-        String name = module.name();
-        if (name == null || !name.startsWith(RESERVED_PREFIX)) throw new IllegalArgumentException("not a built-in script module: " + name);
-        add(module);
+    public synchronized void registerBuiltins(Collection<? extends ScriptModule> builtins) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (ScriptModule m : builtins) {
+            String name = m.name();
+            if (name == null || !name.startsWith(RESERVED_PREFIX)) throw new IllegalArgumentException("not a built-in script module: " + name);
+            check(m);
+            if (!seen.add(name) || modules.containsKey(name)) throw new IllegalArgumentException("script module already registered: " + name);
+        }
+        if (builtinsDone) throw new IllegalStateException("built-in script modules are already registered");
+        builtinsDone = true;
+        for (ScriptModule m : builtins) modules.put(m.name(), m);
     }
 
     private void checkNotReserved(String name) {
@@ -62,30 +76,46 @@ public final class ScriptModules {
         }
     }
 
-    private void add(ScriptModule module) {
+    /** {@link #global()} 의 모듈은 바꾸거나 지울 수 없다(남의 모듈을 지우고 같은 이름을 차지하지 못하게). */
+    private void checkMutable(String name) {
+        if (reserveUiux) throw new IllegalStateException("script modules in the global registry cannot be replaced or removed: " + name);
+    }
+
+    private static void check(ScriptModule module) {
         String name = module.name();
         if (name == null || !NAME.matcher(name).matches()) throw new IllegalArgumentException("invalid script module name: " + name);
         for (String f : module.functions()) {
             if (f == null || !FUNCTION.matcher(f).matches()) throw new IllegalArgumentException("invalid function name in " + name + ": " + f);
         }
+    }
+
+    private void add(ScriptModule module) {
+        check(module);
+        String name = module.name();
         if (modules.putIfAbsent(name, module) != null) throw new IllegalArgumentException("script module already registered: " + name);
     }
 
-    /** 같은 이름이 있으면 바꿔 넣는다(개발 중 다시 불러올 때). {@link #global()} 의 {@code uiux:} 모듈은 바꿀 수 없다. */
+    /**
+     * 같은 이름이 있으면 바꿔 넣는다(개발 중 다시 불러올 때, 따로 만든 레지스트리에서).
+     * {@link #global()} 에서는 {@link IllegalStateException}: 등록한 쪽을 알 수 없어 다른 모드의 모듈을 바꿔치기할 수 있기 때문이다.
+     */
     public void replace(ScriptModule module) {
-        checkNotReserved(module.name());
+        checkMutable(module.name());
         modules.remove(module.name());
         add(module);
     }
 
-    /** {@link #global()} 의 {@code uiux:} 모듈은 지울 수 없다({@link IllegalArgumentException}). */
+    /** 모듈을 지운다(따로 만든 레지스트리에서). {@link #global()} 에서는 {@link #replace} 와 같은 까닭으로 {@link IllegalStateException}. */
     public void unregister(String name) {
-        checkNotReserved(name);
+        checkMutable(name);
         modules.remove(name);
     }
 
-    /** 테스트 정리용: 예약과 상관없이 지운다. */
-    void removeForTest(String name) { modules.remove(name); }
+    /** 테스트 정리용: 막는 것과 상관없이 지우고 {@link #registerBuiltins} 를 다시 열어 둔다. */
+    synchronized void resetForTest(String... names) {
+        for (String n : names) modules.remove(n);
+        builtinsDone = false;
+    }
 
     public ScriptModule lookup(String name) { return name == null ? null : modules.get(name); }
 

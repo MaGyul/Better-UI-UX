@@ -19,10 +19,11 @@ import net.minecraft.client.Minecraft;
 public final class ContainerWidgets {
     private ContainerWidgets() {}
 
-    public static void register() {
-        dev.magyul.betteruiux.core.doc.UiWidgets.registerBuiltin("item-slot", SlotWidget::new);
-        dev.magyul.betteruiux.core.doc.UiWidgets.registerBuiltin("item-grid", GridWidget::new);
-        dev.magyul.betteruiux.core.doc.UiWidgets.registerBuiltin("player-model", PlayerModelWidget::new);
+    /** 이 위젯들의 팩토리. UiApi.init 이 다른 백엔드 태그와 함께 {@code UiWidgets.registerBuiltins} 로 한 번에 붙인다. */
+    public static void addTo(java.util.Map<String, java.util.function.Function<UiElement, UiWidget>> factories) {
+        factories.put("item-slot", SlotWidget::new);
+        factories.put("item-grid", GridWidget::new);
+        factories.put("player-model", PlayerModelWidget::new);
     }
 
     /** 바닐라 슬롯 모양의 틀(18x18): 회색 바탕, 왼쪽 위는 어둡게, 오른쪽 아래는 밝게. */
