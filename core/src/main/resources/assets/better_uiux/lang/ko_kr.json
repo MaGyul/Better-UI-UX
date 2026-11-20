@@ -853,7 +853,7 @@
   "better_uiux.script.call_failed": "스크립트 호출 실패: %s",
   "better_uiux.script.chat_bad_char": "채팅에 제어 문자나 § 가 있습니다",
   "better_uiux.script.chat_rate_limited": "채팅을 너무 자주 보냅니다",
-  "better_uiux.script.cmd_control_char": "명령에 제어 문자가 있습니다",
+  "better_uiux.script.cmd_control_char": "명령에 제어 문자나 § 가 있습니다",
   "better_uiux.script.cmd_empty": "빈 명령",
   "better_uiux.script.cmd_not_allowed": "허용되지 않은 명령: %s",
   "better_uiux.script.cmd_rate_limited": "명령을 너무 자주 실행합니다",

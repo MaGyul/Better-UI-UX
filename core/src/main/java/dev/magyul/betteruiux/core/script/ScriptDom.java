@@ -1304,7 +1304,7 @@ public final class ScriptDom {
         commands++;
     }
 
-    /** 일반 채팅 한 줄을 이 문서의 정책(글자, 명령과 같은 초당 한도)에 센다. 보내지는 않는다. */
+    /** 일반 채팅 한 줄을 이 문서의 정책(글자, 채팅 한도)에 센다. 보내지는 않는다. */
     public void admitChat(String text) {
         String why = policy.checkChat(text);
         if (why != null) throw err("NotAllowedError", why);

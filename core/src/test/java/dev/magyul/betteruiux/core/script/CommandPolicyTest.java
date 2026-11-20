@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
@@ -16,9 +17,14 @@ import dev.magyul.betteruiux.core.script.api.ScriptModules;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 
-/** 명령 정책: 채팅 검사, 문서 하나에 창 하나(스크립트 명령과 {@code uiux:chat} 같은 모듈이 같이 센다). 가짜 시계로 돈다. */
+/**
+ * 명령 정책: 채팅·명령 글자 검사, 채팅 한도(바닐라 도배 킥보다 낮게), 문서끼리 같이 쓰는 한도({@link CommandPolicy#shared}),
+ * 스크립트 명령과 {@code uiux:chat} 같은 모듈이 한 문서의 정책을 같이 쓰는지. 가짜 시계로 돈다({@code shared} 만 진짜 시계).
+ * 실제 {@code uiux:chat} 모듈은 Fabric GameTest {@code ChatModuleClientGameTest} 가 확인한다.
+ */
 class CommandPolicyTest {
     private static final long SECOND = 1_000_000_000L;
 
@@ -28,22 +34,50 @@ class CommandPolicyTest {
         assertNull(p.checkChat("hello world"));
         assertNotNull(p.checkChat("a\nb"), "줄바꿈");
         assertNotNull(p.checkChat("a\u0000b"));
+        assertNotNull(p.checkChat("a\u007fb"), "DEL");
         assertNotNull(p.checkChat("§cred"), "§ 는 서버가 받지 않는다(킥)");
         assertNotNull(p.checkChat(" "));
         assertNotNull(p.checkChat("x".repeat(CommandPolicy.MAX_LINE + 1)));
     }
 
     @Test
-    void chatAndCommandsShareOnePerSecondWindow() {
+    void commandsRejectSectionSignAndDel() {
+        CommandPolicy p = new CommandPolicy(Set.of("say"), 8, 20, () -> 0L);
+        assertNotNull(p.check("say §cHi"), "명령 패킷도 서버가 같은 글자 검사로 킥한다");
+        assertNotNull(p.check("/say §cHi"));
+        assertNotNull(p.check("say a\u007fb"), "DEL");
+        assertNull(p.check("say hi"));
+    }
+
+    @Test
+    void chatAllowsABurstOfFiveThenOnePerSecond() {
+        long[] now = {0};
+        CommandPolicy p = new CommandPolicy(Set.of(), 8, 20, () -> now[0]);
+        int sent = 0;
+        for (int i = 0; i < 15; i++) if (p.checkChat("hi") == null) sent++;   // 처리기 하나의 반복문
+        assertEquals(CommandPolicy.ChatThrottle.BURST, sent, "바닐라는 한 번에 10개면 킥한다: 그 절반까지만");
+        now[0] += SECOND;
+        assertNull(p.checkChat("1초 뒤"), "1초에 하나씩 다시 생긴다");
+        assertNotNull(p.checkChat("또"));
+        now[0] += SECOND / 2;
+        assertNotNull(p.checkChat("반 초 뒤"), "1초가 안 됐다");
+        now[0] += 10 * SECOND;
+        sent = 0;
+        for (int i = 0; i < 15; i++) if (p.checkChat("hi") == null) sent++;
+        assertEquals(CommandPolicy.ChatThrottle.BURST, sent, "오래 쉬어도 한 번에 쓸 수 있는 것은 5개");
+    }
+
+    @Test
+    void chatHasItsOwnLimitApartFromCommands() {
         long[] now = {0};
         CommandPolicy p = new CommandPolicy(Set.of("say"), 8, 3, () -> now[0]);
         assertNull(p.check("say 1"));
-        assertNull(p.checkChat("hi"));
         assertNull(p.check("say 2"));
-        assertNotNull(p.checkChat("again"), "명령 둘 + 채팅 하나로 초당 3개가 찼다");
-        assertNotNull(p.check("say 3"));
+        assertNull(p.check("say 3"));
+        assertNotNull(p.check("say 4"), "명령은 초당 3개");
+        assertNull(p.checkChat("hi"), "채팅은 따로 센다");
         now[0] += SECOND;
-        assertNull(p.checkChat("later"), "1초가 지나면 다시 허용");
+        assertNull(p.check("say 5"), "1초가 지나면 다시 허용");
     }
 
     @Test
@@ -52,7 +86,43 @@ class CommandPolicyTest {
         assertNotNull(deny.check("say hi"), "명령은 모두 거절");
         int sent = 0;
         while (deny.checkChat("spam") == null && sent < 1000) sent++;
-        assertEquals(20, sent, "허용 목록이 없는 문서도 채팅은 초당 20개까지");
+        assertTrue(sent >= CommandPolicy.ChatThrottle.BURST && sent <= CommandPolicy.ChatThrottle.BURST + 1,
+                "허용 목록이 없는 문서도 채팅은 한 번에 5개까지: " + sent);
+    }
+
+    @Test
+    void policiesWithTheSameLimitersCountTogether() {
+        long[] now = {0};
+        CommandPolicy.RateWindow window = new CommandPolicy.RateWindow(3, () -> now[0]);
+        CommandPolicy.ChatThrottle chat = new CommandPolicy.ChatThrottle(() -> now[0]);
+        CommandPolicy first = new CommandPolicy(Set.of("say"), 8, window, chat);
+        CommandPolicy reopened = new CommandPolicy(Set.of("say"), 8, window, chat);     // 같은 화면을 다시 연 새 문서
+        assertNull(first.check("say 1"));
+        assertNull(first.check("say 2"));
+        assertNull(reopened.check("say 3"));
+        assertNotNull(reopened.check("say 4"), "새 문서도 창을 새로 받지 않는다");
+        for (int i = 0; i < CommandPolicy.ChatThrottle.BURST; i++) assertNull(first.checkChat("hi " + i));
+        assertNotNull(reopened.checkChat("hi"), "채팅 한도도 같이 쓴다");
+    }
+
+    @Test
+    void sharedPoliciesShareTheLimitsAcrossDocuments() {
+        // 진짜 시계: 한 쪽을 다 쓴 사이에 창이 바뀌면(드물다) 다시 해 본다. 같이 쓰지 않으면 몇 번을 해도 새 정책은 늘 허용한다.
+        assertTrue(exhaustedForTheOther(p -> p.check("say x") == null, p -> p.check("give x") == null),
+                "다른 문서의 shared 정책도 같은 명령 창을 쓴다");
+        assertTrue(exhaustedForTheOther(p -> p.checkChat("hi") == null, p -> p.checkChat("hi") == null),
+                "다른 문서의 shared 정책도 같은 채팅 한도를 쓴다");
+    }
+
+    private static boolean exhaustedForTheOther(Predicate<CommandPolicy> useFirst, Predicate<CommandPolicy> trySecond) {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            CommandPolicy first = CommandPolicy.shared(Set.of("say"));
+            int n = 0;
+            while (useFirst.test(first) && n < 1000) n++;
+            if (n >= 1000) return false;
+            if (!trySecond.test(CommandPolicy.shared(Set.of("give")))) return true;
+        }
+        return false;
     }
 
     // ---- 모듈이 문서의 정책을 쓴다 ----
@@ -112,15 +182,27 @@ class CommandPolicyTest {
         ScriptHost h = host(new CommandPolicy(Set.of("say"), 8, 3, () -> now[0]), commands, new ChatLike());
         h.dom().beginTask();
         assertEquals("NotAllowedError", send(h, "/give @s diamond"), "문서의 허용 목록 밖");
+        assertEquals("NotAllowedError", send(h, "/say §cHi"), "§ 는 명령에서도 거절");
         h.dom().command("say 1");
         assertNull(send(h, "/say 2"));
-        assertNull(send(h, "hello"));
-        assertEquals("NotAllowedError", send(h, "/say 3"), "스크립트 명령·모듈 명령·채팅이 한 창: 초당 3개");
-        assertEquals("NotAllowedError", send(h, "more chat"));
-        assertThrows(DomError.class, () -> h.dom().command("say 4"));
+        assertNull(send(h, "hello"), "채팅은 명령 창을 쓰지 않는다");
+        assertNull(send(h, "/say 3"));
+        assertEquals("NotAllowedError", send(h, "/say 4"), "스크립트 명령·모듈 명령이 한 창: 초당 3개");
+        assertNull(send(h, "more chat"));
+        assertThrows(DomError.class, () -> h.dom().command("say 5"));
         now[0] += SECOND;
-        assertNull(send(h, "/say 5"));
+        assertNull(send(h, "/say 6"));
         assertEquals(List.of("say 1"), commands, "모듈 쪽은 세기만 하고 실행은 모듈이 한다");
+    }
+
+    @Test
+    void moduleChatUsesTheDocumentChatLimit() throws Exception {
+        ScriptHost h = host(new CommandPolicy(Set.of(), 8, 20, () -> 0L), new ArrayList<>(), new ChatLike());
+        h.dom().beginTask();
+        assertEquals("NotAllowedError", send(h, "§cred"));
+        int sent = 0;
+        for (int i = 0; i < 15; i++) if (send(h, "hi") == null) sent++;
+        assertEquals(CommandPolicy.ChatThrottle.BURST, sent);
     }
 
     @Test

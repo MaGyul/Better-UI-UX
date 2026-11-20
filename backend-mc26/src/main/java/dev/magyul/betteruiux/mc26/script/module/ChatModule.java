@@ -20,8 +20,8 @@ import net.minecraft.client.multiplayer.chat.GuiMessage;
 
 /**
  * {@code uiux:chat} (WRITE): 채팅. 받은 메시지 기록, 새 메시지 이벤트 {@code message}, 보내기, 명령어 자동 완성.
- * 명령어({@code /} 로 시작)는 문서의 명령 허용 목록({@code [scripting] commands})과 한도를 스크립트 명령과 같이 쓴다(문서 하나에 창 하나).
- * 일반 채팅도 같은 초당 한도를 쓰고, 제어 문자와 {@code §} 는 거절한다.
+ * 명령어({@code /} 로 시작)는 문서의 명령 허용 목록({@code [scripting] commands})과 한도를 스크립트 명령과 같이 쓴다.
+ * 일반 채팅은 채팅 한도(한 번에 5개, 그 뒤 초당 1개, 모든 문서가 같이 씀)를 쓴다. 둘 다 제어 문자와 {@code §} 는 거절한다.
  * 메시지: {@code {text, spans, json}}.
  */
 public final class ChatModule implements ScriptModule {
@@ -101,9 +101,9 @@ public final class ChatModule implements ScriptModule {
     public ScriptModule.Session open(ModuleContext ctx) {
         Session s = new Session(ctx);
         ctx.onRenderLater(() -> {
-            List<GuiMessage> all = allMessages();
             synchronized (s) {
                 if (s.closed) return;                                       // 그 전에 문서가 닫혔다: 넣으면 영원히 남는다
+                List<GuiMessage> all = allMessages();
                 s.newest = all.isEmpty() ? null : all.get(0);               // 지금까지의 것은 history() 로 읽는다
                 SESSIONS.add(s);
             }
@@ -152,7 +152,7 @@ public final class ChatModule implements ScriptModule {
                     String text = ModuleArgs.str(args, 0, "text").trim();
                     if (text.isEmpty()) yield null;
                     if (text.length() > MAX_LENGTH) throw new IllegalArgumentException(I18n.tr("better_uiux.script.module.chat.too_long", MAX_LENGTH));
-                    if (text.startsWith("/")) ctx.admitCommand(text.substring(1));   // 문서의 허용 목록·한도(스크립트 명령과 같은 창)
+                    if (text.startsWith("/")) ctx.admitCommand(text.substring(1));   // 문서의 허용 목록·한도(스크립트 명령과 같은 창). 일반 채팅은 채팅 한도
                     else ctx.admitChat(text);
                     ctx.onRender(() -> {
                         var conn = mc.getConnection();
