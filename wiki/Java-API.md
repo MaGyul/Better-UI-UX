@@ -106,9 +106,12 @@ UiApi.registerAction("mymod:buy", ctx -> {
 </screen>
 ```
 
-- `UiActions.Context` is a record: `document()`, `source()`, `action()`. Handlers run on the client thread.
-- Use your mod id as a prefix (`mymod:buy`). `script:` and `server:` are taken (scripts and [server actions](#server-api)). Registering an id again replaces the handler.
-- Actions also fire on screens a server opened. Don't register actions that a server must not be able to trigger.
+- `UiActions.Context` is a record: `document()`, `source()`, `action()`, plus `serverUi()` (true when the screen was opened by a server). Handlers run on the client thread.
+- Use your mod id as a prefix (`mymod:buy`). Built-in ids (`close`, `hello`, `report`, `better_uiux:…`), `script:…` and `server:…` are taken
+  (scripts and [server actions](#server-api)), and so is an id another mod already registered: `registerAction` throws `IllegalArgumentException` instead of replacing the handler.
+  `UiActions.unregister(id, handler)` only removes the action when you pass the handler you registered.
+- On a screen a server opened, your actions are **not** called unless you allow it: `UiApi.registerAction("mymod:buy", handler, true)`. A blocked action shows a warning in the document.
+  The built-in `close` always works. A server can put any `onClick` on its screens, so allow only actions a server may trigger, and check `ctx.serverUi()` where it matters.
 
 ## Documents
 
@@ -174,9 +177,10 @@ UiApi.registerDataSource("mymod.quests", () -> List.of(Map.of("name", "Find iron
 </hud>
 ```
 
-- Names may use letters, digits, `_`, `.` and `-`. Prefix them with your mod id. A name that already exists is replaced.
+- Names may use letters, digits, `_`, `.` and `-`. Prefix them with your mod id. Built-in names (`fps`, `player.*`, `world.*` built-ins, `server.*`) and names already registered are refused with `IllegalArgumentException`.
 - The supplier is called on the client thread **every time the document draws**: keep it cheap. Outside a world it may run with no player; an exception shows as an empty value.
-- A document picks up the sources registered when it opens. Register them during client start-up.
+- A source registered later also reaches documents that are already open, HUDs included (on the next frame). If that document already has its own binding with the same name
+  (from an `onDocumentOpened` hook), that binding stays.
 - A source wins over a script's `document.data` value of the same name.
 
 A filter adds a `|` function for bindings ([UIML Reference](UIML-Reference#filters)). Built-in filter names can't be reused.
@@ -189,7 +193,8 @@ UiApi.registerFilter("bars", (value, args) -> "|".repeat((int) Math.round(((Numb
 
 ## Custom widgets
 
-`registerWidget` adds your own tag. The factory runs once per element; the instance stays with the element.
+`registerWidget` adds your own tag. Built-in tags (including the ones the game backend draws, such as `rich-text`, `item-slot`, `item-grid`, `player-model`, `mc-viewer`, `mod-widgets`) and tags another mod already registered cannot be registered and throw `IllegalArgumentException`. Use a tag with your mod id in it, e.g. `mymod-mana-bar`. To remove your tag, call `UiWidgets.unregister(tag, factory)` with the same factory object you registered.
+The factory runs once per element; the instance stays with the element.
 
 ```java
 public final class ManaBar implements UiWidget {
@@ -229,6 +234,18 @@ UiApi.registerWidget("mana-bar", ManaBar::new,
   (`Type`: `STRING`, `NUMBER`, `INT`, `BOOL`, `ENUM` via `AttrSpec.oneOf(name, values...)`, `ACTION`, `SRC`). Without one, the tag's attributes are not checked.
   Common attributes and CSS property names are always accepted. `Kind` is `LEAF`, `CONTAINER` or `META`.
 - Register widgets before documents that use them are opened. A document opened earlier treats the tag as unknown until it reloads.
+
+## Replaced screens
+
+Packs that replace a screen read its values with `vanilla-field` and `uiux:screen.vanillaValue`, but only through an allow-list of members
+([Replacing Vanilla Screens → Readable members](Replacing-Vanilla-Screens#readable-members)). To let packs read your own screen, open its members one by one:
+
+```java
+UiApi.allowVanillaPath(ManaScreen.class, "mana");         // a field
+UiApi.allowVanillaPath(ManaScreen.class, "getMaxMana");   // a method with no arguments
+```
+
+- Open only members that return a value and change nothing. Static members are not accepted.
 
 ## Adding script modules
 
@@ -277,7 +294,8 @@ shop.on('change', (e) => console.log(e.coins));
 ```
 
 - **Names**: `namespace:name`, lowercase letters, digits and `_ . -` (namespace up to 32 characters; the name may also use `/`, up to 64).
-  Use your mod id as the namespace; `uiux:` is reserved. A bad or duplicate name throws `IllegalArgumentException`.
+  Use your mod id as the namespace; `uiux:` is reserved. Modules in the global registry cannot be replaced or removed after registration (`IllegalStateException`); register each module once at startup.
+  A bad or duplicate name throws `IllegalArgumentException`.
 - **Levels**: `access()` is the module's level, `access(fn)` a single function's. On a screen a server opened only READ modules load, and WRITE functions throw
   `SecurityError` ([Script Modules](Script-Modules#permissions)). Players can also block your module with `[scripting] modules`.
 - **Values**: only `null`, `Boolean`, `Number`, `String` and `Map`/`List` of those cross to JavaScript. Hand out long-lived objects as integer ids with
@@ -300,16 +318,14 @@ with server features on. How the sync works for players and admins is on [Server
 
 ```java
 // Once, at mod start-up (common or server side):
-ServerSync.core().registerAction("shop:buy",
+ServerSync.registerAction("shop:buy",
         ActionSchema.none()
                 .with("item", ActionSchema.Arg.string(32))
                 .with("n", ActionSchema.Arg.integer(1, 64).optional()),
-        (playerId, args) -> {
-            // server: the MinecraftServer, kept from a server-start event
-            ServerPlayer p = server.getPlayerList().getPlayer(UUID.fromString(playerId));
-            if (p == null) return;
+        Set.of("mymod:shop"),                       // only accepted from this screen
+        (player, uiId, args) -> {
             long n = args.containsKey("n") ? (Long) args.get("n") : 1;
-            Shop.sell(p, (String) args.get("item"), (int) n);
+            Shop.sell(player, (String) args.get("item"), (int) n);
         });
 
 // For one player, on the server thread:
@@ -338,17 +354,23 @@ ServerSync.close(player, "mymod:shop");
 | `ServerSync.close(player, id)` | Closes that screen if it is open |
 | `ServerSync.set(player, key, value)` | A per-player value, read as `{server.key}`. `String`, `Boolean` or a `Number`; use JSON text for lists and objects. At most 256 keys, values about 4 KB |
 | `ServerSync.session(player).clear(key)` | Removes a value (`session` is `null` before the player joined) |
-| `ServerSync.core().registerAction(id, schema, handler)` | Receives `onClick="server:<id>"` from screens this server opened |
+| `ServerSync.registerAction(id, schema, handler)` | Receives `onClick="server:<id>"` from any screen this server opened for the player |
+| `ServerSync.registerAction(id, schema, uiIds, handler)` | The same, but only from the listed screen ids; the action sent from any other open screen is refused |
+| `ServerSync.player(uuid)` | The connected player with server features, as the current `ServerPlayer` (or `null`). Also takes the UUID as a string |
 
 - Ids may use letters, digits and `_ . : - /`, up to 128 characters. `open`/`set` throw `SyncException` for a bad id, a value of an unsupported type or one that is too long,
   or too many keys.
 - Values belong to the player's connection and are gone when the player leaves. Set them before or after `open`; a key not yet set shows as an empty string.
-- **Actions** run on the server thread. The handler gets the player's UUID as a string and arguments that already passed the schema: `Arg.string(maxLen)` → `String`,
+- **Actions** run on the server thread. The handler gets the `ServerPlayer` that sent the action (always the current one, also after a respawn), the id of the screen it came from,
+  and arguments that already passed the schema: `Arg.string(maxLen)` → `String`,
   `Arg.integer(min, max)` → `Long`, `Arg.number(min, max)` → `Double` (or `Long` for a whole number), `Arg.bool()` → `Boolean`; `.optional()` makes one optional.
-  An unknown action, an unknown or missing argument, a value out of range, or an action from a screen that is not open is dropped and counted as a violation.
-  An exception in the handler counts too. Rapid repeats are dropped silently.
+  An unknown action, an unknown or missing argument, a value out of range, an action from a screen that is not open, or an action from a screen it is not allowed for
+  (when `uiIds` were given) is dropped and counted as a violation. An exception in the handler counts too. Rapid repeats are dropped silently.
+- Pass the screen ids when you register: otherwise any screen the server opened for that player (another mod's too) can send your action.
+- Do not keep `ServerPlayer` objects: Minecraft replaces them on respawn and when leaving the End. Keep the UUID and look the player up with `ServerSync.player(uuid)` when you need it.
 - Never trust the arguments beyond the schema: check that the player may do what the action asks.
-- An action id must be a valid id (see above), otherwise `registerAction` throws `IllegalArgumentException`. Registering an id again replaces the handler.
+- An action id and every screen id must be valid ids (see above), otherwise `registerAction` throws `IllegalArgumentException`. Registering an id again replaces the handler and its screen ids.
+- `ServerSync.core().registerAction(id, schema[, uiIds], handler)` is the loader-free core form; its handler gets `(playerId, uiId, args)` with the player's UUID as a string.
 
 ## Translations
 
@@ -377,8 +399,6 @@ Msg later = I18n.msg("mymod.shop.sold", item);              // key + arguments, 
 
 - No Maven artifact and no API stability promise yet (see [Depending on Better UI/UX](#depending-on-better-uiux)).
 - There is no hook for a document closing. A script module's `Session.close()` is the only Java callback tied to a document's end.
-- An action handler can't tell whether its screen was opened by a server.
-- The server action handler gets only the player's UUID; look the player up yourself.
 - `params` of `ServerSync.open` are not used on the client.
 
 More in [Known Limitations](Known-Limitations), [FAQ](FAQ) and [Troubleshooting](Troubleshooting).

@@ -82,7 +82,7 @@ Yes: put them in `src/main/resources/uiux/<folder>/` and open them as `<modid>:<
 **Is it safe to leave the editor on in a modpack?**
 Leave it off. `[editor] enabled` is `false` by default; while it is off, F8 only shows a hint and the editor code is never loaded ([In-Game Editor](In-Game-Editor#opening-the-editor)).
 Also turn `[hotReload] enabled` off when you ship: in `auto` mode it also turns off the error overlay, the VS Code bridge and the type files.
-To force both regardless of the player's config, add `-Dbetteruiux.editor.enabled=false -Dbetteruiux.hotreload.enabled=false` to the JVM arguments — keys in lower case
+To force both regardless of the player's config, add `-Dbetteruiux.editor.enabled=false -Dbetteruiux.hotReload.enabled=false` to the JVM arguments (lower-case keys work too)
 ([Configuration → Locking values for modpacks](Configuration#locking-values-for-modpacks)).
 
 **Should I include the script runtime?**

@@ -15,6 +15,7 @@ Each file in it is a flat screen: `server-ui/shop.uiml` has the id `shop`.
 
 The bundle is tracked by a manifest (path, sha256, size). Clients download **only the files that changed** and keep them in
 `config/better-uiux/server-cache/<server address>/files/`, so rejoining is fast.
+If the server has no bundle (an empty `server-ui/`, or a bundle rejected at start), the client empties its cache for that server, so old cached screens cannot be opened.
 
 - Allowed types: `uiml`, `uicss`, `uijs`, `png`, `jpg`, `jpeg`, `gif`, video (`mp4`, `m4v`, `mov`, `webm`, `mkv`, `avi`) and sound (`ogg`, `oga`, `opus`, `mp3`, `m4a`, `aac`, `wav`, `flac`).
   JSON is allowed only as a pack's `manifest.json` and as language files (`lang/<language>.json`, [Translations](Translations)). Other files are skipped with a warning in the server log.
@@ -110,12 +111,13 @@ When a local file has the same id as a server screen (`config/better-uiux/ui/<id
 integers and decimals become numbers, anything else is text.
 
 The server converts the arguments with the action's registered **schema** and checks them. It drops the action (and counts a violation) if the action is not registered,
-an argument is unknown, missing or out of range, or the screen it came from is not open. Actions are registered in Java:
+an argument is unknown, missing or out of range, the screen it came from is not open, or the action was registered for other screens only. Actions are registered in Java:
 
 ```java
-ServerSync.core().registerAction("shop:buy",
+ServerSync.registerAction("shop:buy",
     ActionSchema.none().with("item", Arg.string(32)).with("n", Arg.integer(1, 64)),
-    (playerId, args) -> { ... });
+    Set.of("mymod:shop"),                 // optional: the screens allowed to send it
+    (player, uiId, args) -> { ... });     // the ServerPlayer, the sending screen, the checked arguments
 ```
 
 Argument types: `Arg.string(maxLen)`, `Arg.integer(min, max)`, `Arg.number(min, max)`, `Arg.bool()`, each with `.optional()`.
@@ -140,6 +142,7 @@ Details in [Images, Video and Audio](Images-Video-Audio).
 - Everything a client sends is checked (size, format, counts). Each problem counts as a violation; after more than 10 violations (the count resets after 60 seconds without one)
   the server turns off server features for that client. The connection stays.
 - Messages are limited to 100 per second (burst 200). Button actions are limited to 5 per second (burst 10); extra clicks are dropped silently and are not violations.
+- Each bundle file is sent at most once per manifest: asking again for a file that was already sent or is waiting to be sent does nothing, and listing the same file twice in one request, or sending the join hello again, counts as a violation. When a client's server features are turned off, the files still waiting to be sent to it are dropped.
 - Scripts in server screens run only if the player **allowed this server's scripts** ([Script consent](#script-consent)). They can use only READ modules ([Script Modules](Script-Modules#permissions)) and can never run Minecraft commands.
 - Server screens cannot be opened in the in-game editor.
 - Client-to-server packets must fit in 32 KB (loader/vanilla limit), so bundle requests are split.
@@ -160,7 +163,7 @@ requireModMessage = ""     # text for their disconnect screen (optional)
 
 | `scripts` | Prompt | If the player declines |
 |---|---|---|
-| `off` | Not shown | — (server-screen scripts stay off, unless the player set `allowScripts = true`) |
+| `off` | Not shown | — (server-screen scripts stay off for everyone, even with `allowScripts = true`; singleplayer is not affected) |
 | `optional` | Shown | The player joins; server-screen scripts are off for that player only |
 | `required` | Shown, saying that allowing is required and declining leaves the server | **The player is disconnected** |
 
@@ -172,6 +175,9 @@ requireModMessage = ""     # text for their disconnect screen (optional)
   `/uiux consent` lists remembered servers; `/uiux consent reset [server]` forgets one, or all.
 - **Client setting** `[server] allowScripts`: `"ask"` (default, ask per server), `true` (always allow without asking), `false` (always decline without asking).
   It can also be changed on the Server tab of the in-game settings screen ([Configuration](Configuration)). Joining a `required` server with `false` disconnects with the reason.
+- **Consent is per connection.** `allowScripts = true` only answers the prompt without asking: scripts in server screens run only when that server asked for consent on this connection and you allowed it.
+  The answer is reset when a new connection starts and when you disconnect, so it never carries over to another server or to the next connection, even when the previous connection was cut off before you entered the world.
+  A server that sends you back to the configuration phase keeps it.
 - Without the script runtime (better-uiux-script) the player cannot allow: they join `optional` servers without scripts and cannot join `required` servers.
 - In singleplayer you are never asked (the files are yours). Players joining your LAN world are asked.
 - **`requireMod`** is independent of `scripts`. With `true`, clients without the mod (or with an old version that has no consent support) cannot join;

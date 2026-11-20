@@ -144,11 +144,11 @@
 
 | 증상 | 원인과 해결 |
 |---|---|
-| `-Dbetteruiux.…` JVM 인자가 듣지 않는다 | 섹션과 키는 **소문자**로 쓴다. `hotReload.enabled` 가 아니라 `-Dbetteruiux.hotreload.enabled=false`([모드팩용 값 고정](Configuration-ko#모드팩용-값-고정)) |
+| `-Dbetteruiux.…` JVM 인자가 듣지 않는다 | 섹션과 키를 확인한다. 파일에 쓰는 대로 써도, 소문자로 써도 된다(`hotReload.enabled`, `hotreload.enabled` 둘 다 된다)([모드팩용 값 고정](Configuration-ko#모드팩용-값-고정)) |
 | 설정 화면에서 항목이 회색이다 | JVM 인자로 고정되어 있다 |
-| `enabled = on` 으로 켜지지 않는다 | 켬/끔 키는 `true` 만 참이다. `on`, `yes` 를 비롯한 나머지는 모두 `false` 다 |
-| 글자 값이 잘린다 | ` #`(공백과 `#`)는 따옴표 안에서도 주석의 시작이다. `scriptsMessage = "See #rules"` 는 `"See` 가 된다. escape 도 없다 |
-| `remote = "Off"` 나 `foreignWidgets = "Hide"` 가 듣지 않는다 | 이 값들은 대소문자를 가린다. 소문자로 쓴다 |
+| 켬/끔 키가 기본값으로 돌아간다 | `true`, `on`, `yes`, `1` 과 `false`, `off`, `no`, `0` 만 알아듣는다. 그 밖의 값은 기본값을 쓰고 로그에 경고를 남긴다 |
+| 글자 값이 잘린다 | 닫는 따옴표 뒤에 주석이 아닌 글이 있어서 ` #` 앞까지만 읽었다. 닫는 따옴표 뒤에는 주석만 둔다. escape 도 없다 |
+| `remote` 나 `foreignWidgets` 가 기본값으로 돌아간다 | 모르는 낱말이다(대소문자·공백은 상관없다). 로그에 경고가 있다. [항목](Configuration-ko#항목)에서 철자를 확인한다 |
 | `[server]` 나 `[scripting.storage]` 키가 듣지 않는다 | 만들어진 파일에는 그 섹션이 없다. 섹션 머리를 적었는지 확인한다([설정](Configuration-ko#항목)) |
 | 바꾼 것이 아직 적용되지 않았다 | 대부분은 다음에 화면을 열 때, `[media] ffmpeg`·`[editor] types`·`[editor] bridge` 는 다시 켠 뒤, `[server]` 는 다음 서버 시작 때 적용된다([저장](Configuration-ko#저장)) |
 | 설정 화면이 `설정 화면을 열 수 없습니다` 라고 한다 | `config/better-uiux/config.toml` 을 직접 고친다 |

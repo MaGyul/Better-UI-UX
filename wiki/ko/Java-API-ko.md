@@ -105,9 +105,11 @@ UiApi.registerAction("mymod:buy", ctx -> {
 </screen>
 ```
 
-- `UiActions.Context` 는 레코드다: `document()`, `source()`, `action()`. 처리기는 클라이언트 스레드에서 돈다.
-- 모드 id 를 앞에 붙인다(`mymod:buy`). `script:` 와 `server:` 는 이미 쓰인다(스크립트, [서버 동작](#서버-api)). 같은 id 를 다시 등록하면 처리기가 바뀐다.
-- 액션은 서버가 연 화면에서도 불린다. 서버가 일으키면 안 되는 일을 액션으로 등록하지 않는다.
+- `UiActions.Context` 는 레코드다: `document()`, `source()`, `action()`, 그리고 `serverUi()`(서버가 연 화면이면 true). 처리기는 클라이언트 스레드에서 돈다.
+- 모드 id 를 앞에 붙인다(`mymod:buy`). 내장 id(`close`, `hello`, `report`, `better_uiux:…`)와 `script:…`·`server:…` 는 쓸 수 없고(스크립트, [서버 동작](#서버-api)),
+  다른 모드가 이미 등록한 id 도 쓸 수 없다. 처리기를 바꾸지 않고 `IllegalArgumentException` 을 던진다. `UiActions.unregister(id, handler)` 는 등록한 그 처리기를 넘겨야 지운다.
+- 서버가 연 화면에서는 허락하지 않은 모드 액션을 부르지 **않는다**: `UiApi.registerAction("mymod:buy", handler, true)` 로 허락한다. 막힌 액션은 문서에 경고를 남긴다.
+  내장 `close` 는 늘 된다. 서버는 자기 화면에 아무 `onClick` 이나 쓸 수 있으니 서버가 불러도 되는 액션만 허락하고, 필요하면 `ctx.serverUi()` 로 구별한다.
 
 ## 문서 다루기
 
@@ -173,9 +175,9 @@ UiApi.registerDataSource("mymod.quests", () -> List.of(Map.of("name", "Find iron
 </hud>
 ```
 
-- 이름에는 영문, 숫자, `_`, `.`, `-` 를 쓴다. 모드 id 를 앞에 붙인다. 이미 있는 이름이면 바뀐다.
+- 이름에는 영문, 숫자, `_`, `.`, `-` 를 쓴다. 모드 id 를 앞에 붙인다. 내장 이름(`fps`, 내장 `player.*`·`world.*`, `server.*`)과 이미 등록된 이름은 `IllegalArgumentException` 으로 거절한다.
 - 공급자는 클라이언트 스레드에서 **문서를 그릴 때마다** 불린다. 가볍게 만든다. 월드 밖에서는 플레이어 없이 불릴 수 있고, 예외가 나면 빈 값으로 보인다.
-- 문서는 열릴 때 등록되어 있던 소스를 가져간다. 클라이언트가 시작할 때 등록한다.
+- 나중에 등록한 소스도 이미 열린 문서(HUD 포함)에 붙는다(다음 프레임). 그 문서에 같은 이름의 바인딩(`onDocumentOpened` 훅이 붙인 것)이 이미 있으면 그 바인딩은 그대로 둔다.
 - 같은 이름이면 스크립트의 `document.data` 값보다 소스가 이긴다.
 
 필터는 바인딩에 쓰는 `|` 함수를 더한다([UIML 레퍼런스](UIML-Reference-ko#필터)). 내장 필터 이름은 쓸 수 없다.
@@ -188,7 +190,8 @@ UiApi.registerFilter("bars", (value, args) -> "|".repeat((int) Math.round(((Numb
 
 ## 커스텀 위젯
 
-`registerWidget` 로 자기 태그를 더한다. 팩토리는 요소마다 한 번 불리고, 만든 객체는 요소와 함께 남는다.
+`registerWidget` 로 자기 태그를 더한다. 내장 태그(게임 백엔드가 그리는 `rich-text`, `item-slot`, `item-grid`, `player-model`, `mc-viewer`, `mod-widgets` 포함)와 다른 모드가 이미 등록한 태그는 등록할 수 없고 `IllegalArgumentException` 이 난다. 태그 이름에 자기 모드 id 를 넣는다(예: `mymod-mana-bar`). 자기 태그를 지우려면 등록할 때 넘긴 그 팩토리 객체로 `UiWidgets.unregister(tag, factory)` 를 부른다.
+팩토리는 요소마다 한 번 불리고, 만든 객체는 요소와 함께 남는다.
 
 ```java
 public final class ManaBar implements UiWidget {
@@ -228,6 +231,18 @@ UiApi.registerWidget("mana-bar", ManaBar::new,
   (`Type`: `STRING`, `NUMBER`, `INT`, `BOOL`, `AttrSpec.oneOf(이름, 값...)` 로 만드는 `ENUM`, `ACTION`, `SRC`). 없으면 그 태그의 속성은 검사하지 않는다.
   공통 속성과 CSS 속성 이름은 언제나 받는다. `Kind` 는 `LEAF`, `CONTAINER`, `META` 다.
 - 그 태그를 쓰는 문서가 열리기 전에 등록한다. 먼저 열린 문서는 다시 읽을 때까지 그 태그를 모르는 태그로 본다.
+
+## 대체 화면
+
+화면을 대체하는 팩은 `vanilla-field` 와 `uiux:screen.vanillaValue` 로 원래 화면의 값을 읽는다. 다만 허용 목록에 있는 멤버만 따라간다
+([바닐라 화면 대체 → 읽을 수 있는 멤버](Replacing-Vanilla-Screens-ko#읽을-수-있는-멤버)). 자기 모드 화면의 값을 팩이 읽게 하려면 멤버를 하나씩 연다.
+
+```java
+UiApi.allowVanillaPath(ManaScreen.class, "mana");         // 필드
+UiApi.allowVanillaPath(ManaScreen.class, "getMaxMana");   // 인자 없는 메서드
+```
+
+- 값을 돌려주기만 하고 상태를 바꾸지 않는 멤버만 연다. 정적 멤버는 받지 않는다.
 
 ## 스크립트 모듈 추가
 
@@ -276,7 +291,8 @@ shop.on('change', (e) => console.log(e.coins));
 ```
 
 - **이름**: `이름공간:이름`. 영문 소문자, 숫자, `_ . -` 를 쓴다(이름공간은 32자까지, 이름은 `/` 도 쓸 수 있고 64자까지).
-  이름공간은 자기 모드 id 로 한다. `uiux:` 는 예약되어 있다. 틀리거나 이미 있는 이름이면 `IllegalArgumentException`.
+  이름공간은 자기 모드 id 로 한다. `uiux:` 는 예약되어 있다. 전역 레지스트리에 등록한 모듈은 바꾸거나 지울 수 없다(`IllegalStateException`). 모듈은 시작할 때 한 번 등록한다.
+  틀리거나 이미 있는 이름이면 `IllegalArgumentException`.
 - **등급**: `access()` 는 모듈의 등급, `access(fn)` 은 함수 하나의 등급이다. 서버가 연 화면에서는 READ 모듈만 불러올 수 있고, WRITE 함수는
   `SecurityError` 를 던진다([스크립트 모듈](Script-Modules-ko#권한)). 플레이어가 `[scripting] modules` 로 모듈을 막을 수도 있다.
 - **값**: JavaScript 로는 `null`, `Boolean`, `Number`, `String`, 그것들로 만든 `Map`/`List` 만 넘어간다. 오래 사는 객체는
@@ -299,16 +315,14 @@ shop.on('change', (e) => console.log(e.coins));
 
 ```java
 // 모드가 시작할 때 한 번(공통 또는 서버 쪽):
-ServerSync.core().registerAction("shop:buy",
+ServerSync.registerAction("shop:buy",
         ActionSchema.none()
                 .with("item", ActionSchema.Arg.string(32))
                 .with("n", ActionSchema.Arg.integer(1, 64).optional()),
-        (playerId, args) -> {
-            // server: 서버 시작 이벤트에서 받아 둔 MinecraftServer
-            ServerPlayer p = server.getPlayerList().getPlayer(UUID.fromString(playerId));
-            if (p == null) return;
+        Set.of("mymod:shop"),                       // 이 화면에서 온 것만 받는다
+        (player, uiId, args) -> {
             long n = args.containsKey("n") ? (Long) args.get("n") : 1;
-            Shop.sell(p, (String) args.get("item"), (int) n);
+            Shop.sell(player, (String) args.get("item"), (int) n);
         });
 
 // 플레이어 한 명에게, 서버 스레드에서:
@@ -337,16 +351,21 @@ ServerSync.close(player, "mymod:shop");
 | `ServerSync.close(player, id)` | 그 화면이 열려 있으면 닫는다 |
 | `ServerSync.set(player, key, value)` | 플레이어별 값. 문서에서 `{server.key}` 로 읽는다. `String`, `Boolean`, `Number` 다. 목록과 객체는 JSON 글자로 보낸다. 키는 256개까지, 값은 4KB 정도까지 |
 | `ServerSync.session(player).clear(key)` | 값을 지운다(플레이어가 접속하기 전에는 `session` 이 `null`) |
-| `ServerSync.core().registerAction(id, schema, handler)` | 이 서버가 연 화면의 `onClick="server:<id>"` 를 받는다 |
+| `ServerSync.registerAction(id, schema, handler)` | 이 서버가 그 플레이어에게 연 화면이면 어디서든 `onClick="server:<id>"` 를 받는다 |
+| `ServerSync.registerAction(id, schema, uiIds, handler)` | 같지만 적은 화면 id 에서 온 것만 받는다. 다른 열린 화면에서 보낸 동작은 거절한다 |
+| `ServerSync.player(uuid)` | 서버 기능이 켜진 채 접속 중인 플레이어를 지금의 `ServerPlayer` 로 돌려준다(없으면 `null`). UUID 글자도 받는다 |
 
 - id 에는 영문, 숫자, `_ . : - /` 를 128자까지 쓴다. id 가 틀리거나, 값의 형식이 맞지 않거나 너무 길거나, 키가 너무 많으면 `open`/`set` 이 `SyncException` 을 던진다.
 - 값은 플레이어의 접속에 딸려 있어서 플레이어가 나가면 사라진다. `open` 앞이든 뒤든 설정해도 된다. 아직 설정하지 않은 키는 빈 글자로 보인다.
-- **동작** 처리기는 서버 스레드에서 돈다. 처리기는 플레이어 UUID 글자와 스키마를 이미 통과한 인자를 받는다: `Arg.string(최대길이)` → `String`,
-  `Arg.integer(min, max)` → `Long`, `Arg.number(min, max)` → `Double`(정수면 `Long`), `Arg.bool()` → `Boolean`. `.optional()` 은 생략할 수 있게 한다.
-  등록되지 않은 동작, 모르는 인자나 빠진 인자, 범위 밖 값, 열려 있지 않은 화면에서 온 동작은 버리고 위반으로 센다.
+- **동작** 처리기는 서버 스레드에서 돈다. 처리기는 동작을 보낸 `ServerPlayer`(리스폰한 뒤에도 늘 지금 객체), 그 동작을 보낸 화면 id, 스키마를 이미 통과한 인자를 받는다:
+  `Arg.string(최대길이)` → `String`, `Arg.integer(min, max)` → `Long`, `Arg.number(min, max)` → `Double`(정수면 `Long`), `Arg.bool()` → `Boolean`. `.optional()` 은 생략할 수 있게 한다.
+  등록되지 않은 동작, 모르는 인자나 빠진 인자, 범위 밖 값, 열려 있지 않은 화면에서 온 동작, (`uiIds` 를 준 경우) 허락하지 않은 화면에서 온 동작은 버리고 위반으로 센다.
   처리기에서 난 예외도 위반으로 센다. 연타는 조용히 버린다.
+- 등록할 때 화면 id 를 주는 것이 좋다. 주지 않으면 서버가 그 플레이어에게 연 화면(다른 모드의 것도)이면 어디서든 그 동작을 보낼 수 있다.
+- `ServerPlayer` 객체를 들고 있지 않는다. 리스폰하거나 엔드에서 나오면 마인크래프트가 새 객체로 바꾼다. UUID 를 들고 있다가 필요할 때 `ServerSync.player(uuid)` 로 찾는다.
 - 인자는 스키마 이상으로 믿지 않는다. 그 플레이어가 동작이 요구하는 일을 해도 되는지 직접 확인한다.
-- 동작 id 도 올바른 id(위 규칙)여야 하며, 아니면 `registerAction` 이 `IllegalArgumentException` 을 던진다. 같은 id 를 다시 등록하면 처리기가 바뀐다.
+- 동작 id 와 화면 id 는 모두 올바른 id(위 규칙)여야 하며, 아니면 `registerAction` 이 `IllegalArgumentException` 을 던진다. 같은 id 를 다시 등록하면 처리기와 화면 id 가 바뀐다.
+- `ServerSync.core().registerAction(id, schema[, uiIds], handler)` 는 로더와 무관한 코어 형태다. 처리기는 `(playerId, uiId, args)` 를 받으며 `playerId` 는 플레이어 UUID 글자다.
 
 ## 번역
 
@@ -375,8 +394,6 @@ Msg later = I18n.msg("mymod.shop.sold", item);              // 키 + 인자. 보
 
 - Maven 배포물이 없고 API 안정성도 아직 약속하지 않는다([Better UI/UX 에 의존하기](#better-uiux-에-의존하기)).
 - 문서가 닫힐 때의 훅이 없다. 문서의 끝에 묶인 Java 콜백은 스크립트 모듈의 `Session.close()` 뿐이다.
-- 액션 처리기는 자기 화면을 서버가 열었는지 알 수 없다.
-- 서버 동작 처리기는 플레이어 UUID 만 받는다. 플레이어는 직접 찾는다.
 - `ServerSync.open` 의 `params` 는 클라이언트에서 쓰이지 않는다.
 
 더 많은 내용은 [알려진 한계](Known-Limitations-ko), [FAQ](FAQ-ko), [문제 해결](Troubleshooting-ko)에 있다.

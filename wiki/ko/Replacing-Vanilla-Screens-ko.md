@@ -189,18 +189,38 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
 | `vanilla-same="selectedTab"` | `vanilla-field` 와 함께: 값이 이 경로의 값과 같은 객체면 `vanilla-selected="true"` |
 
 `vanilla-field` 는 값을 알맞은 곳에 넣는다. 글자는 `text`(`<rich-text>` 면 서식째), Identifier 는 `src`(`vanilla-sprite` 가 있으면 GUI 스프라이트),
-월드·서버 아이콘은 그 텍스처, 줄이 그리는 글자 위젯(StringWidget)은 그 자리와 글자, 그 밖의 값(참/거짓, 상태)은 `vanilla-value` 속성이 된다.
-경로는 목록·맵의 n 번째(`tabs.0`)와 정적 필드도 따라간다. 내장 팩의 월드 줄과 서버 줄이 이것으로 만들어진다.
+월드·서버 아이콘은 그 텍스처, 줄이 그리는 글자 위젯(StringWidget)은 그 자리와 글자, 그 밖의 값(참/거짓, 상태)은 `vanilla-value` 속성이 된다. 글자, 숫자, 참/거짓, id, 아이템 스택이 아닌 값은 `object` 로 보인다.
+경로는 아래 [읽을 수 있는 멤버](#읽을-수-있는-멤버)만 따라간다. 내장 팩의 월드 줄과 서버 줄이 이것으로 만들어진다.
 
 목록 줄과 그 안의 위젯 요소에는 줄의 boolean 필드가 `data-<이름>` 속성으로 붙는다(키 설정의 `data-has-collision`). 줄 요소에는 `vanilla-selected`(고른 줄),
 `vanilla-focused`(목록에 포커스)도 붙어서 CSS 속성 선택자로 꾸밀 수 있다.
+
+#### 읽을 수 있는 멤버
+
+`vanilla-field`, `vanilla-left`, `vanilla-top`, `vanilla-same`, `uiux:screen.vanillaValue` 는 아래 멤버만 따라간다. 그 밖의 경로는 아무것도 주지 않는다.
+
+| 객체 | 멤버 |
+|---|---|
+| 발전과제 화면 | `leftPos` `topPos` `tabs` `selectedTab` `tabPage` |
+| 발전과제 탭 | `type` `index` `icon` `title` `getPage` |
+| 월드 목록 줄 | `icon` `worldNameText` `idAndLastPlayedText` `infoText` `summary` |
+| 월드 요약(`summary`) | `isLocked` `isCompatible` `requiresManualConversion` `shouldBackup` `isDowngrade` |
+| 서버 목록 줄 | `icon` `serverData` `statusIcon` |
+| 서버 정보(`serverData`) | `name` `motd` `status` |
+| 컨테이너 화면 | `title` `playerInventoryTitle` `titleLabelX` `titleLabelY` `inventoryLabelX` `inventoryLabelY`, `menu`(그 멤버로 가는 걸음으로만) |
+| 상자 화면 | `containerRows` |
+| 화로 화면 | `texture` `litProgressSprite` `burnProgressSprite` |
+| 화로 메뉴(`menu`) | `isLit` `getLitProgress` `getBurnProgress` |
+| 목록·맵 | 숫자 index(`tabs.0`)와 `size` |
+
+모드는 `UiApi.allowVanillaPath(Class, 멤버)` 로 자기 화면의 멤버를 열 수 있다([Java API](Java-API-ko#대체-화면)).
 
 ### 목록과 스크립트
 
 - 목록의 줄은 화면·모드마다 달라서 스크립트가 만든다. `require('uiux:screen').vanilla()` 가 화면의 위젯과 줄을 돌려주고, 그것으로
   `vanilla="entry:n"` / `vanilla="index:n"` 요소를 만든다. 내장 `assets/js/vanilla-list.uijs` 가 옵션 목록, 조작, 키 설정에 이렇게 한다.
 - 원래 화면의 위젯·줄 구성이 바뀌면(월드 목록을 다 읽음, 서버 추가·삭제) `uiux:screen` 이 `vanilla` 이벤트를 보낸다. 그때 줄을 다시 만든다.
-- `uiux:screen.vanillaValue('tabs.0.type')` 은 원래 화면의 값(글자, 숫자, 열거형 이름, 아이템 id, 목록)을 읽는다. 내장 발전과제 탭이 이것을 쓴다.
+- `uiux:screen.vanillaValue('tabs.0.type')` 은 원래 화면의 값(글자, 숫자, 열거형 이름, 아이템 id, 목록)을 같은 [읽을 수 있는 멤버](#읽을-수-있는-멤버)로 읽는다. 내장 발전과제 탭이 이것을 쓴다.
 - 줄 요소들을 목록에 묶인 `overflow: hidden` 요소 안에 두면 목록 사각형으로 잘린다. 목록 안 위젯에 대한 입력은 바닐라처럼 목록을 거쳐 간다.
   스크롤로 보이지 않게 된 줄의 위젯은 화면 밖으로 옮겨진다.
 - 원래 화면이 처음 포커스를 준 입력 칸(월드 검색)은 대체 화면에서도 포커스를 받는다. 키 설정이 다음 키를 기다리는 동안에는 키와 마우스를 원래 화면이 받는다.
@@ -228,6 +248,7 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
 - `vanilla="screen"` 은 원래 화면 자신에 묶는다. 거기에 `vanilla-paint="메서드"` 를 주면 원래 화면의 그 메서드(첫 인자가 그리기 객체, 나머지는 마우스 x·y 와
   프레임 시간)로 그 부분만 그린다. `경로.메서드` 도 된다. `vanilla-paint-layer="below"` 면 문서 아래에, 아니면 문서 순서대로 그린다.
 - `vanilla-paint="chat"` 은 채팅 화면의 입력 줄 바탕과 채팅 기록이다. 채팅을 대체해도 채팅 기록은 "채팅 중" 모양(모든 줄, 스크롤)으로 나온다.
+- `vanilla-paint` 는 `extractInside`, `extractTooltips`(발전과제), `commandSuggestions.extractRenderState`, `chat` 만 부른다. 그 밖의 이름은 경고를 남기고 무시한다.
 
 ## 화면 동작
 

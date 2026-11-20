@@ -19,20 +19,20 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ## 1. 보안
 
-### 1.1 `<shortcut onPress>` 가 스크립트의 이벤트 속성 제한을 비켜 간다 — 확인(악용은 미시험)
+### 1.1 `<shortcut onPress>` 가 스크립트의 이벤트 속성 제한을 비켜 간다 — 확인(악용은 미시험) — 고침(F3, 2026-11-20).
 - `core/.../script/ScriptDom.java:28` `EVENT_ATTRS = Set.of("onclick", "onchange", "onsubmit")`. 스크립트가 이 속성에는 `script:` 만 넣을 수 있다(433, 791행).
 - `onPress`(`TagSpecs` 의 `shortcut`, `Type.ACTION`)는 목록에 없어서 스크립트가 `setAttribute('onPress', 'server:buy')` 나 `innerHTML` 로 `server:`/모드 동작을 넣을 수 있어 보인다.
 - 고칠 방향: `EVENT_ATTRS` 를 하드코딩하지 말고 `TagSpecs` 에서 `Type.ACTION` 인 속성 전부(대소문자 무시)로 만든다. `onSubmit` 등 앞으로 늘어날 동작 속성도 함께 막힌다.
 - 위키: [Scripting](../wiki/Scripting.md) "Limits and security".
 
-### 1.2 서버가 `scripts = "off"` 여도 클라이언트 설정이 `allowScripts = true` 면 서버 화면 스크립트가 돈다 — 확인
+### 1.2 서버가 `scripts = "off"` 여도 클라이언트 설정이 `allowScripts = true` 면 서버 화면 스크립트가 돈다 — 확인 — 고침(F3, 2026-11-20).
 - `backend-mc26/.../script/ScriptConsentClient.java:96` `scriptsAllowed()` 는 클라이언트 설정(`ALWAYS`)·이번 접속 허용·싱글플레이만 본다. 서버의 모드(`off/ask/require`)는 보지 않는다.
 - `backend-mc26/.../sync/ServerConsent.java:61` `scriptsAllowed(UUID)` 는 어디서도 부르지 않는다.
 - 스크립트를 보내는 것이 그 서버 자신이라 위험은 작지만, 설정 이름("서버는 스크립트를 쓰지 않는다")과 동작이 어긋난다. 서버가 `off` 를 알리면(동의 요청 패킷이나 번들 정보) 클라이언트가 그 접속에서는 스크립트를 끄게 한다.
 - 바로잡음(2026-11-20): 프로토콜을 바꾸지 않아도 된다. 서버가 `off` 면 동의 작업을 만들지 않는다(`ServerConsent.java:83-85`). 클라이언트가 "이번 접속에서 동의 요청을 받았는가" 를 기억하고, 받지 않았으면 `allowScripts = true` 여도 서버 화면 스크립트를 끈다(싱글플레이 제외). 8.2-2·8.2-7 과 한 커밋이다.
 - 위키: [Server Sync](../wiki/Server-Sync.md) "Script consent" 의 "unless the player set allowScripts = true".
 
-### 1.3 `/uiux bridge` 가 `[editor] bridge = "off"` 를 무시한다 — 확인(보고 기준)
+### 1.3 `/uiux bridge` 가 `[editor] bridge = "off"` 를 무시한다 — 확인(보고 기준) — 고침(F3, 2026-11-20).
 - `UiApi.bridgeCommand` 는 브리지가 꺼져 있으면 켜고 `linkedPacks` 도 적용한다. 브리지의 폴더 연결(`link`)은 자체 검사 없이 "브리지는 개발 중에만 켜진다" 에 기대고 있다.
 - 고칠 방향: `bridge = "off"` 면 명령도 거절하거나, `link` 에 개발 모드 검사를 직접 둔다.
 - 정함(D15): `bridge = "off"` 면 명령을 거절한다(`link` 는 이미 게임 안 확인 창을 거친다). 기본 `bridge = auto` 는 `hotReload.enabled`(기본 true)만 켜져 있어도 켜지므로 "개발 중에만 켜진다" 는 전제가 넓다. `auto` 의 뜻은 그대로 두고 위키에 분명히 적는다.
@@ -64,7 +64,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - 고칠 방향: [계획](screen-replace-plan.md) 2.1. `ScreenReplacer.intercept` 가 `build()` 전에 **형식으로** 막는다(`CreativeModeInventoryScreen`, 그리고 `hasInfiniteMaterials` 인 동안의 `InventoryScreen`). id 로 막으면 `class:` id 로 다시 닿는다. 방어로 `recipeBook()` 이 초기화되지 않은 책을 돌려주지 않게 하고, `shadow.init` 중 화면이 바뀌면 대체를 포기한다(NeoForge 는 `Opening` 취소).
 - 위키: [Replacing Vanilla Screens](../wiki/Replacing-Vanilla-Screens.md) "Screen ids".
 
-### 2.5 나중에 등록된 데이터 소스가 이미 열린 문서에 안 붙는다 — 추정
+### 2.5 나중에 등록된 데이터 소스가 이미 열린 문서에 안 붙는다 — 추정 — 고침(F3, 2026-11-20).
 - `DataSources.bindTo` 가 문서를 열 때만 돈다. 모드가 늦게 등록한 소스는 열려 있는 문서(HUD 포함)가 다시 읽힐 때까지 안 보인다.
 - 위키: [HUD](../wiki/HUD.md) "Data sources".
 
@@ -105,11 +105,11 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ## 4. 설정 파일·JVM 인자
 
-- `4-jvm-keys` **JVM 덮어쓰기 키가 소문자여야 한다**: `UiConfig.java:168` `System.getProperty("betteruiux." + key.toLowerCase())`. `-Dbetteruiux.hotReload.enabled` 는 무시되고 `-Dbetteruiux.hotreload.enabled` 만 된다. 문서·Javadoc 은 `<섹션>.<키>` 라고 한다. 고칠 방향: 원래 키와 소문자 키를 모두 본다. — 확인. 더함(2026-11-20): 같은 조회가 `ConfigScreen.java:124, 126, 142, 170` 에도 복제돼 있어(잠금 표시) 같이 고친다. `toLowerCase()` 를 Locale 없이 부르므로 `Locale.ROOT` 를 쓴다.
-- `4-quoted-hash` **따옴표 안의 ` #` 도 주석으로 자른다**: `UiConfig.parse`. `scriptsMessage = "See #rules"` → `"See`. — 확인(보고 기준). 더함: 닫는 따옴표가 잘려 여는 따옴표가 값에 남고, 설정 화면에서 `#` 이 든 글을 저장하면 다시 읽을 때마다 값이 바뀐다.
-- `4-bool` **불린은 `true` 만 참**: `UiConfig.bool`. `enabled = on` 은 조용히 거짓이 된다(열거형 키는 `on` 도 받는다). — 확인(보고 기준). 정함(D12): `true/on/yes/1` 참, `false/off/no/0` 거짓, 그 밖은 기본값 + 경고.
-- `4-trim` **다듬지 않는 값**: `media.remote` 는 대소문자·공백을 다듬지 않아 `"Off"` 가 pinned 로 처리되고, `config.toml` 의 `screens.foreignWidgets` 도 그렇다(`"Hide"` → 경고 없이 overlay. manifest 쪽은 다듬는다). 더함: `server.policy`(`ServerSync.java:63` `"local-first".equals`)도 다듬지 않는다.
-- `4-default-sections` **기본 파일에 없는 섹션**: `UiConfig.DEFAULT_TEXT` 에 `[server]`, `[scripting.storage]`, 스크립트 한도(`maxCallMillis` 등)가 없다. `ConfigScreen` Javadoc 의 "기본값은 DEFAULT_TEXT 와 같다" 도 `[server]` 에는 틀리다. 정함(D13): 주석 처리한 예로 넣는다([계획](screen-replace-plan.md) 7-4 의 `UiConfig.java:61` 문장과 같은 커밋).
+- `4-jvm-keys` (고침 F3, 2026-11-20) **JVM 덮어쓰기 키가 소문자여야 한다**: `UiConfig.java:168` `System.getProperty("betteruiux." + key.toLowerCase())`. `-Dbetteruiux.hotReload.enabled` 는 무시되고 `-Dbetteruiux.hotreload.enabled` 만 된다. 문서·Javadoc 은 `<섹션>.<키>` 라고 한다. 고칠 방향: 원래 키와 소문자 키를 모두 본다. — 확인. 더함(2026-11-20): 같은 조회가 `ConfigScreen.java:124, 126, 142, 170` 에도 복제돼 있어(잠금 표시) 같이 고친다. `toLowerCase()` 를 Locale 없이 부르므로 `Locale.ROOT` 를 쓴다.
+- `4-quoted-hash` (고침 F3, 2026-11-20) **따옴표 안의 ` #` 도 주석으로 자른다**: `UiConfig.parse`. `scriptsMessage = "See #rules"` → `"See`. — 확인(보고 기준). 더함: 닫는 따옴표가 잘려 여는 따옴표가 값에 남고, 설정 화면에서 `#` 이 든 글을 저장하면 다시 읽을 때마다 값이 바뀐다.
+- `4-bool` (고침 F3, 2026-11-20) **불린은 `true` 만 참**: `UiConfig.bool`. `enabled = on` 은 조용히 거짓이 된다(열거형 키는 `on` 도 받는다). — 확인(보고 기준). 정함(D12): `true/on/yes/1` 참, `false/off/no/0` 거짓, 그 밖은 기본값 + 경고.
+- `4-trim` (고침 F3, 2026-11-20) **다듬지 않는 값**: `media.remote` 는 대소문자·공백을 다듬지 않아 `"Off"` 가 pinned 로 처리되고, `config.toml` 의 `screens.foreignWidgets` 도 그렇다(`"Hide"` → 경고 없이 overlay. manifest 쪽은 다듬는다). 더함: `server.policy`(`ServerSync.java:63` `"local-first".equals`)도 다듬지 않는다.
+- `4-default-sections` (고침 F3, 2026-11-20) **기본 파일에 없는 섹션**: `UiConfig.DEFAULT_TEXT` 에 `[server]`, `[scripting.storage]`, 스크립트 한도(`maxCallMillis` 등)가 없다. `ConfigScreen` Javadoc 의 "기본값은 DEFAULT_TEXT 와 같다" 도 `[server]` 에는 틀리다. 정함(D13): 주석 처리한 예로 넣는다([계획](screen-replace-plan.md) 7-4 의 `UiConfig.java:61` 문장과 같은 커밋).
 - `4-apply-timing` **적용 시점이 키마다 다르다**: 화면 설정은 화면을 열 때, `[hud] ids` 는 설정 화면 저장이나 `/uiux packs reload` 때, `[editor] bridge`·`types` 는 시작할 때 한 번, `linkedPacks` 는 브리지가 켜질 때. 설정 화면의 "대부분 바로 적용" 안내를 맞추거나, 다시 읽게 한다. 바로잡음: 그 안내는 설정 화면이 아니라 위키 `Configuration.md:24, 44` 에 있고, `editor.bridge` 는 설정 화면 FIELDS 에 없다. 정함(D14): 설정 저장과 `/uiux packs reload` 에서 브리지·types 를 다시 평가한다.
 - 위키: [Configuration](../wiki/Configuration.md), [Troubleshooting](../wiki/Troubleshooting.md).
 
@@ -127,13 +127,13 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 ## 5.5 Java API 의 틈
 
 - `5.5-open-params`: `ServerSync.open(player, id, params)` 의 `params` 를 보내지만 `ClientSync.onOpenUi` 가 무시한다(위키는 `Map.of()` 를 넘기라고 안내). 정함(D26): `{params.키}` 바인딩과 스크립트 `screen.params`. 미뤄 둔 열기(`PENDING_OPENS`)도 params 를 들고 간다(8.2-4 뒤).
-- `5.5-player-lookup`: 서버 동작 처리기는 플레이어 UUID 문자열만 받고 공개된 조회 방법이 없어 모드가 `MinecraftServer` 를 따로 들고 있어야 한다. 정함(D8): 8.2-3 과 함께 처리기를 `(ServerPlayer, uiId, args)` 로 한 번에 바꾼다.
-- `5.5-client-action-origin`: 등록한 클라이언트 동작(`UiActions`)이 서버가 연 화면에서도 불리고, 처리기가 그것을 구별할 공개 방법이 없다. 서버 화면에서 모든 모드 동작에 닿을 수 있다(보안 고려, 위키에 경고). 정함(D6): 서버 화면에서는 기본으로 부르지 않고 `register(id, handler, allowFromServer)` 로 허락한다. 내장 `close` 는 허용. `Context.serverUi()` 를 둔다.
+- `5.5-player-lookup` (고침 F3, 2026-11-20): 서버 동작 처리기는 플레이어 UUID 문자열만 받고 공개된 조회 방법이 없어 모드가 `MinecraftServer` 를 따로 들고 있어야 한다. 정함(D8): 8.2-3 과 함께 처리기를 `(ServerPlayer, uiId, args)` 로 한 번에 바꾼다.
+- `5.5-client-action-origin` (고침 F3, 2026-11-20): 등록한 클라이언트 동작(`UiActions`)이 서버가 연 화면에서도 불리고, 처리기가 그것을 구별할 공개 방법이 없다. 서버 화면에서 모든 모드 동작에 닿을 수 있다(보안 고려, 위키에 경고). 정함(D6): 서버 화면에서는 기본으로 부르지 않고 `register(id, handler, allowFromServer)` 로 허락한다. 내장 `close` 는 허용. `Context.serverUi()` 를 둔다.
 - `5.5-close-hook`: 모드용 "문서 닫힘" 훅이 없다(`setOnClose` 는 내부용). [계획](screen-replace-plan.md) 3.6 뒤에 넣는다.
-- `5.5-widget-overwrite`: `UiWidgets.register` 를 `TagSpec` 없이 부르면 자기 `BUILTIN` 집합만 거절하는데, 거기에 `checkbox`·`slider`·`textfield`·`select` 등이 없고, 백엔드가 등록한 태그(`mc-viewer`, `rich-text`, `item-slot`·`item-grid`·`player-model` …)도 `put` 으로 덮어쓴다.
-- `5.5-builtin-overwrite`: `UiActions.register` 가 내장 `close` 를, `registerDataSource` 가 `player.health` 같은 내장 소스를 조용히 덮어쓴다.
+- `5.5-widget-overwrite` (고침 F3, 2026-11-20): `UiWidgets.register` 를 `TagSpec` 없이 부르면 자기 `BUILTIN` 집합만 거절하는데, 거기에 `checkbox`·`slider`·`textfield`·`select` 등이 없고, 백엔드가 등록한 태그(`mc-viewer`, `rich-text`, `item-slot`·`item-grid`·`player-model` …)도 `put` 으로 덮어쓴다.
+- `5.5-builtin-overwrite` (고침 F3, 2026-11-20): `UiActions.register` 가 내장 `close` 를, `registerDataSource` 가 `player.health` 같은 내장 소스를 조용히 덮어쓴다.
 - 정함(D7, 위 둘): 내장·이미 있는 id 를 다시 등록하면 `IllegalArgumentException` 으로 거절한다. 모드끼리 같은 id 도 거절. 백엔드 태그는 내부 `registerBuiltin` 으로 등록한다.
-- `5.5-script-module-reserve`: `ScriptModules.global().register(...)` 를 직접 부르면 `uiux:` 예약을 비켜 간다(`UiApi.registerScriptModule` 만 검사).
+- `5.5-script-module-reserve` (고침 F3, 2026-11-20): `ScriptModules.global().register(...)` 를 직접 부르면 `uiux:` 예약을 비켜 간다(`UiApi.registerScriptModule` 만 검사).
 - `5.5-i18n-fallback`: `McI18n.component(msg)` 는 모드 자신의 키에 영어 대체가 없다(`I18n.englishPattern` 이 내장 `better_uiux` 문구만 안다).
 - 위키: [Java API](../wiki/Java-API.md).
 
@@ -177,19 +177,19 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ### 8.1 스크립트 보안·모듈
 
-1. **`screen.vanillaValue` 가 아무 private 필드를 읽고 인자 없는 메서드를 부른다** — 확인. 화면 대체가 남으므로 가장 먼저 고친다. UIML 쪽(`vanilla-field/-left/-top/-same/-paint`)도 같은 `path()` 를 쓰고 스크립트가 그 속성을 만들 수 있어, `path()` 한 곳에서 막아야 한다. 허용 목록 표와 나머지 설계는 [screen-replace-plan.md](screen-replace-plan.md) 7절(내장 컨테이너 문서가 읽는 필드 포함). `mc26/…/script/module/ScreenModule.java:175-181` → `mc26/…/screen/VanillaBinding.java:544-585` `path()` 가 점 경로를 따라 모든 객체의 private·정적 필드를 `setAccessible(true)` 로 읽고 인자 없는 메서드를 `invoke` 한다(`field()`/`method()` 276-300). 대체 화면에서 `vanillaValue('minecraft.user.accessToken')` 이 계정 토큰 문자열을 돌려준다(26.x 는 난독화가 없어 이름 그대로). 끝이 부수 효과 메서드(`stop`, `save` …)면 실행도 된다. 모듈은 READ 이고, 화면 대체 팩은 `[scripting] enabled` 와 상관없이 스크립트를 켠다(`ScreenReplacer.java:189`). 문서는 "값을 읽기만" 한다고 한다.
+1. **`screen.vanillaValue` 가 아무 private 필드를 읽고 인자 없는 메서드를 부른다** — 고침(F3, 2026-11-20). — 확인. 화면 대체가 남으므로 가장 먼저 고친다. UIML 쪽(`vanilla-field/-left/-top/-same/-paint`)도 같은 `path()` 를 쓰고 스크립트가 그 속성을 만들 수 있어, `path()` 한 곳에서 막아야 한다. 허용 목록 표와 나머지 설계는 [screen-replace-plan.md](screen-replace-plan.md) 7절(내장 컨테이너 문서가 읽는 필드 포함). `mc26/…/script/module/ScreenModule.java:175-181` → `mc26/…/screen/VanillaBinding.java:544-585` `path()` 가 점 경로를 따라 모든 객체의 private·정적 필드를 `setAccessible(true)` 로 읽고 인자 없는 메서드를 `invoke` 한다(`field()`/`method()` 276-300). 대체 화면에서 `vanillaValue('minecraft.user.accessToken')` 이 계정 토큰 문자열을 돌려준다(26.x 는 난독화가 없어 이름 그대로). 끝이 부수 효과 메서드(`stop`, `save` …)면 실행도 된다. 모듈은 READ 이고, 화면 대체 팩은 `[scripting] enabled` 와 상관없이 스크립트를 켠다(`ScreenReplacer.java:189`). 문서는 "값을 읽기만" 한다고 한다.
    고칠 방향(7-1 의 (a) 닫힌 표): 미리 찾아 둔 소유 클래스·조각 표(필드와 순수 getter. 메뉴 화면과 내장 컨테이너 문서가 읽는 것)만 따라가고, 표 밖의 필드 읽기·메서드 호출은 하지 않는다. 모드 화면 필드가 필요하면 표를 늘리거나 `UiApi.allowVanillaPath(Class, member)` 같은 API 를 둔다. `vanilla-scale` 은 남긴다(7-8).
-2. **`uiux:worlds` 의 `delete`/`rename`/`backup` 이 아무 경로나 받는다** — 확인. `mc26/…/script/module/WorldsModule.java:98-111, 176-208` 는 `id` 를 목록의 월드와 대조하지 않고 `levelExists(id)` → `createAccess(id)` 를 부른다. 바닐라는 둘 다 `baseDir.resolve(id)` 만 하고 검사하지 않으므로(검사는 `validateAndCreateAccess`), `delete("..")` 이나 절대 경로가 그 폴더 트리를 지운다. `rename` 은 거기에 level.dat 를 쓰고 `backup` 은 압축한다.
+2. **`uiux:worlds` 의 `delete`/`rename`/`backup` 이 아무 경로나 받는다** — 고침(F3, 2026-11-20). — 확인. `mc26/…/script/module/WorldsModule.java:98-111, 176-208` 는 `id` 를 목록의 월드와 대조하지 않고 `levelExists(id)` → `createAccess(id)` 를 부른다. 바닐라는 둘 다 `baseDir.resolve(id)` 만 하고 검사하지 않으므로(검사는 `validateAndCreateAccess`), `delete("..")` 이나 절대 경로가 그 폴더 트리를 지운다. `rename` 은 거기에 level.dat 를 쓰고 `backup` 은 압축한다.
    고칠 방향: `findLevelCandidates()` 에 있는 id 만, 구분자·`..` 없는 이름만 받고 `validateAndCreateAccess` 를 쓴다.
-3. **스크립트가 `poster` 를 마음대로 바꿔 네트워크 요청을 보낼 수 있다** — 확인. `core/…/script/ScriptDom.java:426-437` `checkAttr` 는 `src`·`style` 만 검사하고, `innerHTML` 용 `check()`(783-797)도 같다. `video.poster = 'https://…/?d=<자료>#sha256=<아무거나>'` 가 모든 검사를 지나 `UiPainter.java:571` → `ExternalImages` → `RemoteMedia.fetch` 로 요청이 나간다. 기본 `[media] remote = pinned` 여도 요청은 나가고 해시 검사만 나중에 실패한다. `file:`·팩 주소도 받는다. 2.1 의 "`poster` 도 `SecurityError`" 는 틀렸다(고쳐 둠).
+3. **스크립트가 `poster` 를 마음대로 바꿔 네트워크 요청을 보낼 수 있다** — 고침(F3, 2026-11-20). — 확인. `core/…/script/ScriptDom.java:426-437` `checkAttr` 는 `src`·`style` 만 검사하고, `innerHTML` 용 `check()`(783-797)도 같다. `video.poster = 'https://…/?d=<자료>#sha256=<아무거나>'` 가 모든 검사를 지나 `UiPainter.java:571` → `ExternalImages` → `RemoteMedia.fetch` 로 요청이 나간다. 기본 `[media] remote = pinned` 여도 요청은 나가고 해시 검사만 나중에 실패한다. `file:`·팩 주소도 받는다. 2.1 의 "`poster` 도 `SecurityError`" 는 틀렸다(고쳐 둠).
    고칠 방향: `TagSpecs` 에서 `Type.SRC` 인 속성 전부에 `safeImageSource` 를 적용한다(1.1 의 `Type.ACTION` 과 같은 방식).
-4. **`chat.send` 의 명령 속도 제한이 적용되지 않고, 일반 채팅은 제한이 없다** — 확인. `mc26/…/script/module/ChatModule.java:148-166` 가 호출마다 `CommandPolicy.allowing(...)` 을 새로 만들어 문서의 "호출당 8개 / 초당 20개" 창이 늘 비어 있다. 일반 채팅은 제한도 제어 문자·`§` 검사도 없어 반복문 하나로 서버에 도배하고 킥당할 수 있다.
+4. **`chat.send` 의 명령 속도 제한이 적용되지 않고, 일반 채팅은 제한이 없다** — 고침(F3, 2026-11-20). — 확인. `mc26/…/script/module/ChatModule.java:148-166` 가 호출마다 `CommandPolicy.allowing(...)` 을 새로 만들어 문서의 "호출당 8개 / 초당 20개" 창이 늘 비어 있다. 일반 채팅은 제한도 제어 문자·`§` 검사도 없어 반복문 하나로 서버에 도배하고 킥당할 수 있다.
    고칠 방향: 문서별(또는 전역) `CommandPolicy`·속도 창을 하나 두고 명령과 채팅 모두에 쓰며, 채팅에 쓸 수 없는 글자를 거절한다.
    더함(2026-11-20): `chat.send` 는 문서의 명령 허용 목록(`UiScreen.Options.scriptCommands`)이 아니라 전역 `scripting.commands` 를 다시 읽는다. 문서의 정책을 `ModuleContext` 로 넘겨 같이 맞춘다.
-5. **서버 화면이 READ 인 `screen.open` 으로 로컬 팩 화면을 열 수 있다** — 확인. `ScreenModule.java:160-169` → `UiOpener.openChild` 는 `:` 가 든 참조(`packs:x/y`)면 아무 로컬 팩 화면이나 열고, 그 화면은 LOCAL 출처라 WRITE 모듈과 로컬 명령 허용 목록을 쓴다. `game.openScreen` 은 같은 일을 하는데 WRITE 다.
+5. **서버 화면이 READ 인 `screen.open` 으로 로컬 팩 화면을 열 수 있다** — 고침(F3, 2026-11-20). — 확인. `ScreenModule.java:160-169` → `UiOpener.openChild` 는 `:` 가 든 참조(`packs:x/y`)면 아무 로컬 팩 화면이나 열고, 그 화면은 LOCAL 출처라 WRITE 모듈과 로컬 명령 허용 목록을 쓴다. `game.openScreen` 은 같은 일을 하는데 WRITE 다.
    고칠 방향: 팩 id 를 여는 `open` 은 WRITE 로 하거나, 연 쪽 팩 안의 참조만 받는다.
    더함(2026-11-20): 서버 화면에서는 `screen.open` 의 상대 참조도 서버 팩으로 풀려 `UiOpener` 가 `server_only` 로 거절한다. 서버 화면의 자식 화면 열기는 지금 사실상 동작하지 않는다(따로 고칠 동작 버그).
-6. **인라인 style 의 `url()` 이 "src 는 텍스처 id 만" 규칙을 비켜 간다** — 확인. `ScriptDom.java:416-423` `safeInlineStyle` 은 `src:` 만, `setStyle`(568-586)은 `src` 속성만 본다. `style="background-image:url(uipack://other/x.png)"`, `url(file:…)` 이 통과한다(`Backgrounds.java:30-42`). 원격 http(s) 는 막힌다. `Scripting.md` "보호 규칙 … 인라인 스타일" 과 다르다.
+6. **인라인 style 의 `url()` 이 "src 는 텍스처 id 만" 규칙을 비켜 간다** — 고침(F3, 2026-11-20). — 확인. `ScriptDom.java:416-423` `safeInlineStyle` 은 `src:` 만, `setStyle`(568-586)은 `src` 속성만 본다. `style="background-image:url(uipack://other/x.png)"`, `url(file:…)` 이 통과한다(`Backgrounds.java:30-42`). 원격 http(s) 는 막힌다. `Scripting.md` "보호 규칙 … 인라인 스타일" 과 다르다.
    고칠 방향: 스크립트가 쓴 스타일의 `url()`/`minecraft()`/`sprite()` 값을 모두 `safeImageSource` 로 검사한다.
    정함(D1): 스크립트가 쓴 상대 `url("a.png")` 도 막는다(텍스처 id·스프라이트만). 속성 이름과 상관없이, 사용자 정의 `--변수` 값도 검사한다(`var()` 로 다른 곳에 쓰임).
 7. **DOM 깊이에 상한이 없다(렌더 스레드 StackOverflowError)** — 고침(F2b, 2026-11-20). — 추정(재현 안 함). `ScriptDom.java:671-686` `insertBefore` 는 하위 트리 크기만 제한한다. 타이머로 노드를 앞 노드 안에 계속 넣어(틱마다 2만 변경) 수만 단계 사슬을 만들면 `LayoutEngine.java:167` 의 재귀 `resolveStyles` 가 넘치고, `BlockableEventLoop.isNonRecoverable` 이 SOE 를 다시 던져 게임이 튕길 것으로 보인다. 서버 화면 스크립트도 할 수 있다.
@@ -207,7 +207,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
     고칠 방향: `record()` 에서 `broken` 을 보고 `close()` 에서 리스너를 지운다.
 12. **`uiux:hud` 숨기기·보이기가 스크립트 스레드에서 Fabric HUD 등록부를 건드리고, 숨긴 레이어 키가 끝없이 는다** — 추정. `HudModule.java:131-138`(`onRender` 없음) → `HudLayers.java:32-35` → `FabricHudLayers.wrap`. 새 레이어 id 마다 `HIDDEN` 키가 늘고 `release` 가 지우지 않는다.
     고칠 방향: `ctx.onRender` 로 옮기고, 본 적 있거나 알려진 레이어만 받고, 빈 키를 지운다.
-13. **문서가 먼저 닫히면 ChatModule 세션이 새어 남는다** — 추정. `ChatModule.java:102-110` `SESSIONS.add` 가 나중에 렌더 스레드에서 돌아, 그 전에 `close()` 가 지나갔으면 세션이 영원히 남고 틱마다 메시지 설명을 만든다.
+13. **문서가 먼저 닫히면 ChatModule 세션이 새어 남는다** — 고침(F3, 2026-11-20). — 추정. `ChatModule.java:102-110` `SESSIONS.add` 가 나중에 렌더 스레드에서 돌아, 그 전에 `close()` 가 지나갔으면 세션이 영원히 남고 틱마다 메시지 설명을 만든다.
     고칠 방향: 동기로 추가하거나, 문맥이 닫혔으면 추가하지 않는다.
 14. **HUD 스크립트가 사용자 입력 없이 `uiux:inventory` 로 아이템을 버리거나 옮길 수 있다** — 확인(2026-11-20, [인벤토리 태그 설계](screen-replace-plan.md) 8.9-10 조사 중). 서버 팩이 아닌 모든 팩의 manifest `hud` 가 따로 켜지 않아도 켜지고(`UiPacks.java:302-309`, `HudManager.java:94`), `[scripting] enabled` 면 그 스크립트가 LOCAL 출처(`HudManager.java:132` → `ScriptBridge.java:226-227`)로 WRITE 인 `uiux:inventory.drop/click`(`InventoryModule.java:192-219`)을 열린 화면도 사용자 입력도 없이 부른다. `[scripting] modules` 를 좁히지 않으면 모두 허용이다(`ModulePolicy.java:28-29`).
     고칠 방향: WRITE 함수는 지금 화면의 문서(`ctx.document() == UiApi.current()`)이거나 최근 실제 입력이 있을 때만 받는다. 읽기 함수(`menu`/`slot`/`carried`/`progress`)는 `HudModule` 처럼 READ 로 나눈다. 대체된 컨테이너의 스크립트가 막히지 않게 [계획](screen-replace-plan.md) 6.1(`UiApi.current()` 가 `UiHostScreen` 을 봄)을 먼저 넣는다.
@@ -218,20 +218,20 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ### 8.2 서버 동기화·네트워크
 
-1. **같은 번들 요청을 반복하면 서버 메모리가 바닥난다** — 확인. `core/…/sync/ServerSyncCore.java:236-250` `need()` 는 경로가 `allowedNeed` 에 있는지만 본다. 중복·이미 보낸 경로·`pending` 크기 상한이 없고, 요청마다 `Bundle.chunks()` 가 파일을 복사해 쌓는다(16MB 번들이면 요청 하나에 16MB). 한 틱에 8조각만 비우므로 힙이 찬다. `ClientHello` 반복도 매번 매니페스트 전체를 다시 보낸다(위반으로 세지 않음). `disabled` 가 돼도 `pending` 을 비우지 않는다.
+1. **같은 번들 요청을 반복하면 서버 메모리가 바닥난다** — 고침(F3, 2026-11-20). — 확인. `core/…/sync/ServerSyncCore.java:236-250` `need()` 는 경로가 `allowedNeed` 에 있는지만 본다. 중복·이미 보낸 경로·`pending` 크기 상한이 없고, 요청마다 `Bundle.chunks()` 가 파일을 복사해 쌓는다(16MB 번들이면 요청 하나에 16MB). 한 틱에 8조각만 비우므로 힙이 찬다. `ClientHello` 반복도 매번 매니페스트 전체를 다시 보낸다(위반으로 세지 않음). `disabled` 가 돼도 `pending` 을 비우지 않는다.
    고칠 방향: 이번 매니페스트에 이미 보냈거나 대기 중인 경로는 거절, 세션당 `pending` 바이트 상한, hello 반복은 위반, disabled 때 비우기.
-2. **이번 접속에서 받은 스크립트 동의가 다음 서버로 이어질 수 있다** — 확인(코드 경로). `mc26/…/script/ScriptConsentClient.java` 의 `sessionAllowed` 는 `onRequest` 와 play 단계 끊김(`ClientSync.onDisconnect`)에서만 지운다. configuration 단계에서 끊기면(다른 설정 작업 실패, 시간 초과, 킥) 남고, 다음에 `scripts = "off"`(요청을 안 보냄) 서버에 들어가면 그 서버 화면 스크립트가 동의 없이 돈다. NeoForge `LoggingOut` 도 configuration 끊김을 놓치는지는 추정.
+2. **이번 접속에서 받은 스크립트 동의가 다음 서버로 이어질 수 있다** — 고침(F3, 2026-11-20). — 확인(코드 경로). `mc26/…/script/ScriptConsentClient.java` 의 `sessionAllowed` 는 `onRequest` 와 play 단계 끊김(`ClientSync.onDisconnect`)에서만 지운다. configuration 단계에서 끊기면(다른 설정 작업 실패, 시간 초과, 킥) 남고, 다음에 `scripts = "off"`(요청을 안 보냄) 서버에 들어가면 그 서버 화면 스크립트가 동의 없이 돈다. NeoForge `LoggingOut` 도 configuration 끊김을 놓치는지는 추정.
    고칠 방향(바로잡음 2026-11-20): configuration 시작과 끊김에서 지운다. `ClientSync.onJoin` 에서 지우면 안 된다. 동의 요청은 configuration 단계(onJoin 전)에 오므로 방금 받은 허용이 사라진다. 1.2·8.2-7 과 같은 커밋이다.
-3. **서버 동작이 그 동작을 보낸 화면에 묶이지 않는다** — 확인. `ServerSyncCore.java:260-286` `action()` 은 "어떤 UI 든 열려 있음" 과 "등록된 동작" 만 본다. `shop` 을 연 클라이언트가 `uiId="shop"` 을 붙여 다른 모드의 동작까지 부를 수 있고, 처리기는 `uiId` 를 받지 못해 스스로 막을 수 없다. 수정 클라이언트는 `UiClosed` 를 안 보내 화면을 영원히 "열림" 으로 둘 수도 있다(위키의 "닫힌 화면의 동작은 무시" 가 성립하지 않음). 5.5 의 "플레이어 조회 방법 없음" 과 별개.
+3. **서버 동작이 그 동작을 보낸 화면에 묶이지 않는다** — 고침(F3, 2026-11-20). — 확인. `ServerSyncCore.java:260-286` `action()` 은 "어떤 UI 든 열려 있음" 과 "등록된 동작" 만 본다. `shop` 을 연 클라이언트가 `uiId="shop"` 을 붙여 다른 모드의 동작까지 부를 수 있고, 처리기는 `uiId` 를 받지 못해 스스로 막을 수 없다. 수정 클라이언트는 `UiClosed` 를 안 보내 화면을 영원히 "열림" 으로 둘 수도 있다(위키의 "닫힌 화면의 동작은 무시" 가 성립하지 않음). 5.5 의 "플레이어 조회 방법 없음" 과 별개.
    고칠 방향(정함 D8): 처리기를 `(ServerPlayer, uiId, args)` 로 바꾸고(5.5 플레이어 조회와 함께), `registerAction` 에 허용 UI id(선택)를 받는다.
 4. **파일이 없는 낱개 서버 화면이 대기열에 남고, 서버의 닫기도 지우지 못한다** — 확인. `mc26/…/sync/ClientSync.java` 의 낱개 id 경로는 내려받는 중이 아니어도 파일이 없으면 `pendOpen` 하고(팩 경로는 `closedUi`), `onCloseUi` 는 `PENDING_OPENS` 에서 빼지 않는다. 서버는 화면을 연 것으로 두고 동작을 계속 받으며, 나중에 `onBundleReady`(발행 후 재동기화 등) 때 이미 닫힌 화면이 튀어나온다.
    고칠 방향: `receivingBundle()` 일 때만 대기, 아니면 `closedUi`. `CloseUi` 때 대기열에서도 뺀다.
-5. **번들이 비거나 거절되면 클라이언트가 지난 캐시 화면을 연다** — 확인. 빈 번들이면 서버가 매니페스트를 보내지 않아(`ServerSyncCore` hello) 클라이언트 캐시가 정리되지 않고, 낱개 id 는 `cacheFiles/<id>.uiml` 의 옛 화면을 연다.
+5. **번들이 비거나 거절되면 클라이언트가 지난 캐시 화면을 연다** — 고침(F3, 2026-11-20). — 확인. 빈 번들이면 서버가 매니페스트를 보내지 않아(`ServerSyncCore` hello) 클라이언트 캐시가 정리되지 않고, 낱개 id 는 `cacheFiles/<id>.uiml` 의 옛 화면을 연다.
    고칠 방향: 매니페스트를 늘 보내거나, 빈 번들 해시면 캐시를 비운다.
 6. **`server-ui/` 의 파일 하나가 너무 크면 번들 전체가 꺼진다** — 확인. `core/…/sync/ServerBundleBuilder.java` 는 크기·개수를 보지 않고 `readAllBytes` 하고, 한도는 `validate` 가 예외로만 검사한다. `ServerSync.loadBundle` 이 이를 잡아 빈 번들을 보낸다. 8MB 넘는 파일 하나, 256개 초과, (Linux 에서) 대소문자만 다른 두 경로 하나로 서버 UI 전체가 사라진다. 2GB 파일도 먼저 통째로 읽는다.
    고칠 방향: 읽기 전에 크기·형식을 보고, 문제 파일·팩만 경고와 함께 뺀다.
    더함(2026-11-20): 2GB 넘는 파일은 `readAllBytes` 가 `OutOfMemoryError` 를 던지고 `catch(IOException|RuntimeException)` 이 잡지 않아 서버 시작(`loadBundle`)이 실패할 수 있다. `readZip` 은 `checkPath` 에 걸린 파일을 경고 없이 버린다(`ServerBundleBuilder.java:100`).
-7. **요청하지 않은 동의 응답이 서버 예외·로그 폭주를 부르고 `ANSWERS` 가 쌓인다** — 추정. `fabric/…/BetterUiuxFabric.java`, `neoforge/…/BetterUiuxNeoForge.java` 가 동의 작업이 없을 때(모드 `off`, 이미 끝남)도 응답을 받아 `completeTask`/`finishCurrentTask` 를 부른다. `ServerConsent.ANSWERS` 는 play 끊김에서만 지운다.
+7. **요청하지 않은 동의 응답이 서버 예외·로그 폭주를 부르고 `ANSWERS` 가 쌓인다** — 고침(F3, 2026-11-20). — 추정. `fabric/…/BetterUiuxFabric.java`, `neoforge/…/BetterUiuxNeoForge.java` 가 동의 작업이 없을 때(모드 `off`, 이미 끝남)도 응답을 받아 `completeTask`/`finishCurrentTask` 를 부른다. `ServerConsent.ANSWERS` 는 play 끊김에서만 지운다.
    고칠 방향: 그 플레이어의 동의 작업이 대기 중일 때만 받고, configuration 끊김에서도 지운다.
 8. **Windows 장치 이름이 번들 경로 검사를 통과한다** — 추정. `core/…/sync/Bundle.java` `checkPath` 가 `CON`, `NUL`, `COM1`, `nul.png` 등을 받는다. Windows 클라이언트에서 저장이 실패해 `bundle.hash` 를 못 쓰고 접속할 때마다 번들 전체를 다시 받는다(캐시 폴더를 벗어나지는 않음).
    고칠 방향: `checkPathMsg` 에서 예약 장치 이름(확장자 포함)을 거절한다.
@@ -372,29 +372,29 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: 문서도 `code.externalChanged(disk)` 를 부르거나, 코드 창을 연 때의 디스크 글과 비교한다.
 2. **실패한 편집을 다시 실행(redo)하면 깨진 XML 이 돌아오고 저장된다** — 확인. `EditorController.java:771-774` `applyEdit` 가 `reload()` 실패 시 `session.undo()` 로 깨진 글을 redo 스택에 넣는다. Ctrl+Y 가 그 글을 세션 글로 만들고, `reload()` 실패는 무시된 채 상태는 "다시 실행" 이다. 저장하면 잘못된 문서가 쓰인다.
    고칠 방향: 되돌린 뒤 `session.clearRedo()`, `redo()`/`undo()` 에서 `reload()` 결과를 본다. 더함(2026-11-20): `saveDocFromCode`(1962-1965)에도 같은 패턴이 있다.
-3. **브리지 방송이 게임을 멈출 수 있다** — 확인. `core/…/bridge/BridgeServer.java` `broadcast()`(81-85)와 `Client.send`(215-221)가 클라이언트 틱(렌더) 스레드와 스크립트 스레드(`console`)에서 소켓마다 동기로 쓴다(시간 제한 없음). VS Code 가 읽기를 멈추면(확장 호스트가 중단점에 걸림 등) 스크립트가 로그를 많이 남길 때 송신 버퍼가 차서 렌더 스레드가 막힌다.
+3. **브리지 방송이 게임을 멈출 수 있다** — 고침(F3, 2026-11-20). — 확인. `core/…/bridge/BridgeServer.java` `broadcast()`(81-85)와 `Client.send`(215-221)가 클라이언트 틱(렌더) 스레드와 스크립트 스레드(`console`)에서 소켓마다 동기로 쓴다(시간 제한 없음). VS Code 가 읽기를 멈추면(확장 호스트가 중단점에 걸림 등) 스크립트가 로그를 많이 남길 때 송신 버퍼가 차서 렌더 스레드가 막힌다.
    고칠 방향: 클라이언트별 상한 있는 송신 큐와 쓰기 스레드, 넘치면 연결을 끊는다.
 4. **바깥 스타일시트 편집의 되돌리기/다시 실행이 그 뒤의 바깥 편집을 덮어쓴다** — 확인. `EditorController.java:1767-1771, 1793-1796`(`writeExt` 204-206). 게임에서 연결된 `.uicss` 속성을 바꾸고 VS Code 에서 같은 파일을 고친 뒤 게임에서 Ctrl+Z 하면 옛 `before` 로 파일 전체를 다시 쓴다.
    고칠 방향: 쓰기 전에 디스크 글을 `e.after()`(undo) / `e.before()`(redo) 와 비교해 다르면 거절하거나 묻는다.
 5. **화면마다 임시 저장 파일 이름이 겹친다** — 확인. `mc26/…/editor/EditorBackend.java:56-58` 이 `[A-Za-z0-9_.-]` 밖의 글자를 모두 `_` 로 바꿔 `packs:p/a b` 와 `packs:p/a_b`, `packs:p/sub/x` 와 `packs:p/sub_x` 가 한 파일을 쓴다. 두 번째 화면을 열면 첫 화면 글을 복구하라고 묻고, 받으면 문서가 바뀐다.
    고칠 방향: id 해시나 되돌릴 수 있는 이스케이프(`_xx` 16진)를 쓴다.
-6. **대기 중인 `link` 요청이 그 연결의 다른 요청을 모두 막는다** — 확인. `BridgeServer.java:135-151` 은 요청을 하나씩 처리하고 `GameBridge.java:318` 은 최대 120초 기다리는데, 확장은 기본 15초(`vscode/bridgeClient.js:177`)에 시간 초과한다. 확인 창이 떠 있는 동안 `dom`, `state`, `highlight`, `open` 이 실패하고 트리 보기가 빈다.
+6. **대기 중인 `link` 요청이 그 연결의 다른 요청을 모두 막는다** — 고침(F3, 2026-11-20). — 확인. `BridgeServer.java:135-151` 은 요청을 하나씩 처리하고 `GameBridge.java:318` 은 최대 120초 기다리는데, 확장은 기본 15초(`vscode/bridgeClient.js:177`)에 시간 초과한다. 확인 창이 떠 있는 동안 `dom`, `state`, `highlight`, `open` 이 실패하고 트리 보기가 빈다.
    고칠 방향: `link` 를 비동기로 처리해 답이 오면 응답하거나, 요청마다 스레드를 쓴다.
 7. **확장: 소켓 오류가 듣는 쪽 없는 `'error'` 이벤트로 나가 예외가 된다** — 확인. `vscode/bridgeClient.js:158-162`, `vscode/live.js:84-116`(`c.on('error')` 없음). Windows 에서 게임을 강제로 끄면 ECONNRESET, 낡은 포트면 ECONNREFUSED 로 확장 호스트에 잡히지 않는 예외가 난다.
    고칠 방향: `connect()` 에서 `'error'` 를 듣거나 `listenerCount('error') > 0` 일 때만 낸다.
 8. **큰 `lang` 응답이 확장의 줄 길이 상한을 넘어 재연결을 반복한다** — 추정. `bridgeClient.js:126` `MAX_LINE` 4,000,000, `GameBridge.java:224-233` 은 지금 언어 표와 en_us 표 전체를 한 줄로 보낸다. 큰 모드팩·영어 아닌 언어면 넘을 수 있고, 끊고 2초 뒤 다시 붙어 또 `lang` 을 묻는다.
    고칠 방향: 응답 상한을 올리거나 없애고, `lang` 을 나눠 보내거나 파일 경로로 넘긴다. 더함(2026-11-20): 확장은 줄 하나가 아니라 쌓인 버퍼 전체 길이를 `MAX_LINE` 과 비교한다. 이것도 고친다.
-9. **인증 전 연결 수에 상한이 없고 끝없이 붙잡아 둘 수 있다** — 확인. `BridgeServer.java:110-116, 123, 165-171` `MAX_CLIENTS` 는 인증된 것만 세고, 인증 전 소켓마다 스레드를 만든다. `SO_TIMEOUT` 은 읽기마다라 5초 안에 한 바이트씩 보내면 1M 글자까지 버틴다. 로컬 프로세스가 스레드를 고갈시킬 수 있다.
+9. **인증 전 연결 수에 상한이 없고 끝없이 붙잡아 둘 수 있다** — 고침(F3, 2026-11-20). — 확인. `BridgeServer.java:110-116, 123, 165-171` `MAX_CLIENTS` 는 인증된 것만 세고, 인증 전 소켓마다 스레드를 만든다. `SO_TIMEOUT` 은 읽기마다라 5초 안에 한 바이트씩 보내면 1M 글자까지 버틴다. 로컬 프로세스가 스레드를 고갈시킬 수 있다.
    고칠 방향: 대기 소켓도 세고, hello 전체 기한과 hello 줄 상한(몇 KB)을 둔다.
 10. **저장소 경로에 공백이 있으면 Windows 에서 `npm run types` 가 실패한다** — 확인. `vscode/scripts/types.js:20-21` `spawnSync(gradle, …, { shell: true })` 가 `gradlew.bat` 경로를 따옴표 없이 cmd.exe 에 넘긴다.
     고칠 방향: 경로를 따옴표로 감싸거나 `cmd.exe /c` + `windowsVerbatimArguments`. cwd 가 저장소 루트이므로 상대 이름으로 불러도 된다.
-11. **토큰이 든 발견 파일이 POSIX 에서 잠깐 누구나 읽을 수 있다** — 확인(낮음). `core/…/bridge/BridgeDiscovery.java:48-49` 임시 파일을 umask 기본(흔히 644)으로 쓰고 나서 600 으로 바꾼다. Windows 는 홈 폴더 ACL 을 따른다.
+11. **토큰이 든 발견 파일이 POSIX 에서 잠깐 누구나 읽을 수 있다** — 고침(F3, 2026-11-20). — 확인(낮음). `core/…/bridge/BridgeDiscovery.java:48-49` 임시 파일을 umask 기본(흔히 644)으로 쓰고 나서 600 으로 바꾼다. Windows 는 홈 폴더 ACL 을 따른다.
     고칠 방향: `PosixFilePermissions` 속성을 주어 만든 뒤 쓴다. 바로잡음(2026-11-20): 임시 파일을 쓰기 전에 폴더를 700 으로 바꾸므로, 남이 읽을 수 있는 것은 폴더 권한 설정이 실패했을 때뿐이다.
 12. **게임 상태를 렌더 스레드 밖에서 읽는다** — 확인(실제 영향은 추정). hello 응답의 `GameBridge.state()`(`mc.gui.screen()`, `uiId()`)와 `types`(`TypesWriter.generate` 가 `UiPacks.all()`·ResourceManager 순회)가 연결 스레드에서 돌아 `applyLinked`·리소스 다시 읽기와 경쟁한다.
     고칠 방향: 둘 다 `onMain` 으로 감싼다.
 13. **코드 편집기가 파일을 연 때의 줄바꿈 방식을 계속 쓴다** — 확인. `core/…/edit/CodeText.java:38, 50, 320-321` `crlf` 가 final 이라, LF 로 연 파일이 바깥에서 CRLF 로 바뀌어 다시 읽혀도 저장하면 모두 LF 가 된다(반대도). 섞인 파일은 저장 때 모두 CRLF 가 된다.
     고칠 방향: `reloadFrom` 에서 다시 판단하고, 손대지 않은 줄은 원래 줄바꿈을 유지한다.
-14. **팩 쓰기가 읽기의 심볼릭 링크 검사를 건너뛴다** — 확인(낮음). `core/…/doc/source/PackSource.java:168-172` `write()` 는 경로를 바로 풀고, 읽기(`target()` 64-77)는 실제 위치가 팩 밖이면 거절한다. 팩 안 하위 폴더가 다른 곳을 가리키는 링크·정션이면 에디터의 `writeFile` 이 그곳에 쓴다.
+14. **팩 쓰기가 읽기의 심볼릭 링크 검사를 건너뛴다** — 고침(F3, 2026-11-20). — 확인(낮음). `core/…/doc/source/PackSource.java:168-172` `write()` 는 경로를 바로 풀고, 읽기(`target()` 64-77)는 실제 위치가 팩 밖이면 거절한다. 팩 안 하위 폴더가 다른 곳을 가리키는 링크·정션이면 에디터의 `writeFile` 이 그곳에 쓴다.
     고칠 방향: `write()` 에서도 부모 폴더에 실제 경로 검사를 한다.
 15. **문서 편집이 200번을 넘으면 되돌리기 기록이 어긋난다** — 확인. `EditSession.java:12, 129` 는 200단계만 두고 `EditorController.java:161` `hist` 는 상한이 없다. 바깥 스타일시트 편집 뒤 문서 편집을 200번 넘게 하면 `hist.peek()` 이 `false` 인 채 세션 단계가 떨어져, 스타일시트 편집을 되돌릴 수 없고 `canUndoAny()` 가 거짓이다.
     고칠 방향: 세션과 함께 `hist` 를 자르거나 `EditSession` 에 버릴 때 알림을 둔다.
@@ -444,3 +444,19 @@ F2b 를 고치며 리뷰가 찾은 것 가운데 이번에 고치지 않은 것.
 6. **작은 것**: slot 으로 준 include 의 `slot="이름"` 이 받는 쪽에 그 이름의 slot 이 없으면 펼친 요소에 남아 검사기가 그 요소를 탓한다. include 한 파일에서 깊이 상한을 넘으면 오류에 코드 틀이 없다(파일·줄은 있다).
 7. **`ScriptHostThreadingTest.renderThreadPaintsWhileTheScriptWritesWithoutErrors` 가 이 컴퓨터에서 늘 25초 시간 초과로 실패한다** — 확인. 세션 시작 커밋(30ba303)에서도 같다(코드 변경과 무관). 에이전트 작업 폴더에서는 통과한 적이 있어 실행 환경·순서에 따라 다르다. 시험이 렌더 스레드 흉내(그리기·스크롤)와 스크립트 스레드를 20초 동안 겨루게 해서 느린 기계에서 끝나지 않는 것으로 보인다.
    고칠 방향: 횟수를 줄이거나 끝나는 조건을 시간 대신 작업 수로 둔다.
+
+### 8.10 F3 리뷰에서 남은 것 (2026-11-20)
+
+F3(보안)를 고치며 리뷰가 찾았지만 이번에 고치지 않은 것.
+
+1. **화면 대체: 내장 팩에도 `[scripting] modules` 필터가 걸린다** — 확인(코드 경로). 사용자가 modules 를 좁히면 `title.uijs`(uiux:game, uiux:text)나 목록 스크립트(uiux:screen)의 require 가 실패해 화면이 빈 채 열린다. [계획](screen-replace-plan.md) 7-5 의 둘째 줄. 고칠 방향: 모드 jar 팩에는 그 모듈들을 늘 허용하거나, require 가 실패하면 대체를 포기한다.
+2. **컴포넌트의 `<script>` 가 다른 팩(서버가 보낸 같은 id 의 팩)에서 올 수 있다** — 추정. [계획](screen-replace-plan.md) 7-5 의 셋째 줄. 신뢰 검사가 `<script>` 노드의 출처 팩 종류를 보게 한다.
+3. **문서 자신의 style 바인딩에 데이터로 `url()` 을 넣을 수 있다** — 확인. 스크립트가 `dataSet` 으로 쓴 값이 작성자의 `style:background-image="{bg}"` 로 들어가면 `url(file:…)` 이 그대로 쓰인다(`;` 로 선언을 더하는 것은 막았다). 작성자가 묶은 속성이라 남겼다. 막으려면 스크립트가 있는 문서의 바인딩 값에도 이미지 주소 검사를 한다.
+4. **서버 쪽 `ServerSync` 의 정적 `server` 필드를 비우지 않는다** — 확인(리뷰). 싱글플레이 월드를 나가도 멈춘 내장 서버가 다음 월드까지 잡혀 있다(메모리). 서버가 멈출 때 비운다.
+5. **서버의 `openUis` 는 다른 화면을 열어도 앞 화면 id 를 지우지 않는다** — 확인(예전부터). 동작을 `uiIds` 로 묶어도 앞 화면이 "열림" 으로 남아 있으면 받는다.
+6. **번들 요청이 resync 뒤 새 매니페스트로 처리되는 경쟁** — 확인(리뷰, 예전부터). 옛 매니페스트로 보낸 need 가 resync 뒤에 오면 새 내용으로 보내고, 클라이언트 캐시에 이미 새 파일이 있으면 해시가 어긋난다. 테스트도 없다.
+7. **브리지: 느린 요청(link) 스레드가 연결이 끊겨도 최대 120초 남고, 같은 연결의 link 두 개가 확인 창을 겹쳐 띄운다** — 확인(리뷰). 끊길 때 대기를 취소하고, 확인 창이 떠 있으면 다음 link 는 기다리게 한다. POSIX 권한 테스트는 Windows 에서 건너뛰어 "600 으로 만든다" 를 고정하지 못한다.
+8. **`UiActions.unregister(String)` 이 `unregister(String, handler)` 로 바뀌었다** — 확인. 첫 릴리스 전이라 그대로 두었다(옛 시그니처로 컴파일된 모드는 NoSuchMethodError). 백엔드가 서버 화면 문서에 `markServerUi()` 를 붙이는 세 경로(ClientSync 열기, `UiScreen.bind`, 핫리로드)는 테스트가 없다.
+9. **작은 것**: 닫는 따옴표 바로 앞이 `\` 인 설정 값(`"D:\packs\"`) 뒤 주석에 따옴표가 홀수 개면 값이 그 따옴표까지 이어진다.
+10. **미디어 캐시 파일을 Windows 에서 "다른 프로세스가 사용 중" 으로 못 여는 때가 있다** — 확인(한 번 재현). 2026-11-20 전체 GameTest 에서 `MediaClientGameTest` 의 데모 재생기 넷 중 하나가 `cache/media/<해시>.mp4` 를 열지 못해 FAILED 였고, 혼자 다시 돌리면 통과했다. 같은 캐시 파일을 내려받기·다른 재생기가 잡고 있는 동안 여는 경쟁으로 보인다(F3 변경과 무관한 미디어 코드).
+   고칠 방향: 캐시 파일을 공유 읽기로 열고, 쓰기는 임시 파일에 한 뒤 옮기며, 열기가 공유 위반이면 잠깐 뒤 다시 시도한다.

@@ -17,8 +17,9 @@ commands = "say, tellraw"
 
 파일은 TOML 의 작은 부분만 쓴다. `[섹션]` 머리, 한 줄에 `키 = 값` 하나, `#` 주석이다.
 
-- 글자 값은 큰따옴표로 묶는다. escape 는 지원하지 않아서 값에 `"` 를 넣을 수 없고, ` #`(공백 다음 `#`)는 따옴표 안에서도 주석의 시작으로 읽힌다.
-- 켬/끔 값은 `true` 나 `false` 다. `true`(대소문자 무관)가 아닌 값은 모두 `false` 로 본다. 여기서는 `on`, `yes` 가 통하지 않는다.
+- 글자 값은 큰따옴표로 묶는다. escape 는 지원하지 않아서 값에 `"` 를 넣을 수 없다. 따옴표 안의 ` #` 은 글자이고, 닫는 따옴표 뒤의 ` #` 은 주석의 시작이다(`message = "See #rules" # 메모` 는 `See #rules`). 닫는 따옴표 뒤에 주석이 아닌 글이 있으면 예전처럼 ` #` 앞까지를 읽고 바깥 따옴표만 벗긴다.
+- 켬/끔 값: `true`, `on`, `yes`, `1` 은 켬, `false`, `off`, `no`, `0` 은 끔이다(대소문자·앞뒤 공백 무관). 그 밖의 값은 기본값을 쓰고 로그에 경고를 남긴다.
+- `[media] remote`, `[screens] foreignWidgets`, `[server] policy` 같은 낱말 값은 대소문자와 앞뒤 공백을 무시한다(`" Off "` 는 `off`). 모르는 낱말은 기본값을 쓰고 경고를 남긴다.
 - 글자 값 안의 목록은 쉼표로 구분한다(`"say, tellraw"`). `[editor] linkedPacks` 만 `|` 로 구분한다.
 - 없는 키는 기본값을 쓴다. 만들어진 파일에 모든 키가 들어 있지는 않다. `[server]`, `[scripting.storage]`, 스크립트 한도는 필요할 때 직접 더한다.
 - 대부분의 설정은 쓸 때마다 파일에서 읽으므로 게임이 도는 동안 파일을 고쳐도 된다(언제 적용되는지는 [저장](#저장) 참고).
@@ -49,13 +50,13 @@ commands = "say, tellraw"
 ### 모드팩용 값 고정
 
 JVM 인자 `-Dbetteruiux.<섹션>.<키>=<값>` 은 파일보다 우선한다. 모드팩 제작자는 플레이어의 설정과 상관없이 값을 고정할 때 쓴다.
-**섹션과 키는 소문자로 쓴다**: `hotReload` 가 아니라 `-Dbetteruiux.hotreload.enabled=false`.
+섹션과 키는 파일에 쓰는 대로 써도, 소문자로 써도 된다: `-Dbetteruiux.hotReload.enabled=false` 와 `-Dbetteruiux.hotreload.enabled=false` 둘 다 된다. 둘 다 있으면 파일과 같은 대소문자 쪽이 우선이고, 설정 화면의 잠금 안내는 실제로 쓴 인자 이름을 보여 준다.
 
 ```
--Dbetteruiux.hotreload.enabled=false
+-Dbetteruiux.hotReload.enabled=false
 -Dbetteruiux.editor.enabled=false
--Dbetteruiux.screens.foreignwidgets=vanilla
--Dbetteruiux.scripting.storage.maxbytes=1048576
+-Dbetteruiux.screens.foreignWidgets=vanilla
+-Dbetteruiux.scripting.storage.maxBytes=1048576
 ```
 
 고정한 설정은 설정 화면에서 흐려지고(`실행 인자(…)로 고정되어 있어 여기서 바꿀 수 없습니다.`) 저장할 때도 쓰지 않는다.

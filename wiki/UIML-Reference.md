@@ -45,7 +45,7 @@ Paths follow the pack rules ([UI Packs → Paths inside a pack](UI-Packs#paths-i
 |---|---|
 | `blur` | Blurs what was drawn so far (the world, earlier layers) |
 | `dim` | Darkens, with the same gradient as the vanilla in-game menu |
-| `block:<id>` | Tiles a block texture: `block:minecraft:dirt`, or `block:dirt` for the `minecraft` namespace. Tile size and tint come from the `block-size` (default 32) and `block-tint` (default `#808080FF`) properties |
+| `block:<id>` | Tiles a block texture: `block:minecraft:dirt`, or `block:dirt` for the `minecraft` namespace. Tile size and tint come from the `block-size` (default 32) and `block-tint` (default `#808080FF`) properties. Only block texture ids work here (not `file:`, `uipack:` or URLs) |
 | `panorama` | No layer; with no world loaded, the title-screen panorama without blur |
 | `vanilla` | When replacing a vanilla screen, the original screen's own background at that position. Its blur is not included, so write `use="blur, vanilla"` |
 | `none` | Nothing (use it alone) |
@@ -184,6 +184,7 @@ An unknown filter leaves the value unchanged and is reported by the [lint](#lint
 
 - **`class:name="expr"`** adds the class while the expression is true and removes it when false. Other classes (from `class`, or a script's `classList`) are left alone.
 - **`style:prop="text"`** puts the text (with bindings resolved) into that inline style property, or removes it when empty. Being inline, it beats stylesheet rules.
+  A bound value that contains `;`, `{` or `}` is ignored.
 - `class.name` and `style.prop` (with a dot) are the same thing. Prefer the dot form: XML tools treat `class:` as an undeclared namespace prefix.
 - `class:` and `style:` are recomputed only when data changes.
 - **Two-way `{=path}`**: when the whole attribute value is `{=path}`, the attribute follows the data value, and when the widget (input, checkbox, slider…) or a script changes

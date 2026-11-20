@@ -192,17 +192,38 @@ A 1:1 screen usually has no `<mod-widgets>`, so other mods' buttons show up in t
 
 `vanilla-field` puts the value where it fits: text into `text` (formatted on `<rich-text>`), an Identifier into `src` (a GUI sprite when `vanilla-sprite` is present),
 world and server icons as their texture, a text widget drawn by the row (StringWidget) as its position and text, and anything else (booleans, states) into the
-`vanilla-value` attribute. Paths can step into the n-th item of a list or map (`tabs.0`) and into static fields. The built-in world and server rows are built this way.
+`vanilla-value` attribute; values that are not text, numbers, booleans, ids or item stacks show as `object`. Paths follow only the [readable members](#readable-members) below.
+The built-in world and server rows are built this way.
 
 Rows and the widgets inside them also get the row's boolean fields as `data-<name>` attributes (`data-has-collision` in key binds). Row elements get
 `vanilla-selected` (the selected row) and `vanilla-focused` (the list has focus), so CSS can style them with attribute selectors.
+
+#### Readable members
+
+`vanilla-field`, `vanilla-left`, `vanilla-top`, `vanilla-same` and `uiux:screen.vanillaValue` follow only these members. Other paths give nothing.
+
+| Object | Members |
+|---|---|
+| Advancements screen | `leftPos` `topPos` `tabs` `selectedTab` `tabPage` |
+| Advancement tab | `type` `index` `icon` `title` `getPage` |
+| World list row | `icon` `worldNameText` `idAndLastPlayedText` `infoText` `summary` |
+| World summary (`summary`) | `isLocked` `isCompatible` `requiresManualConversion` `shouldBackup` `isDowngrade` |
+| Server list row | `icon` `serverData` `statusIcon` |
+| Server data (`serverData`) | `name` `motd` `status` |
+| Container screens | `title` `playerInventoryTitle` `titleLabelX` `titleLabelY` `inventoryLabelX` `inventoryLabelY`, and `menu` (only as a step to its members) |
+| Chest screen | `containerRows` |
+| Furnace screens | `texture` `litProgressSprite` `burnProgressSprite` |
+| Furnace menu (`menu`) | `isLit` `getLitProgress` `getBurnProgress` |
+| Lists and maps | A number index (`tabs.0`) and `size` |
+
+A mod can open members of its own screen with `UiApi.allowVanillaPath(Class, member)` ([Java API](Java-API#replaced-screens)).
 
 ### Lists and scripts
 
 - List rows differ per screen and per mod, so a script builds them: `require('uiux:screen').vanilla()` returns the screen's widgets and rows, and you create
   `vanilla="entry:n"` / `vanilla="index:n"` elements from them. The built-in `assets/js/vanilla-list.uijs` does this for option lists, controls and key binds.
 - When the original screen's widgets or rows change (world list finished loading, a server was added or removed), `uiux:screen` fires a `vanilla` event; rebuild the rows then.
-- `uiux:screen.vanillaValue('tabs.0.type')` reads a value from the original screen (text, numbers, enum names, item ids, lists). The built-in advancement tabs use it.
+- `uiux:screen.vanillaValue('tabs.0.type')` reads a value from the original screen (text, numbers, enum names, item ids, lists), through the same [readable members](#readable-members). The built-in advancement tabs use it.
 - Put row elements inside an `overflow: hidden` element bound to the list to clip them to the list's rectangle. Input to widgets inside a list goes through the list, as in vanilla.
   Widgets of rows that are scrolled out of view are moved off-screen.
 - A text field the original screen focused first (world search) is focused in the replacement too. While key binds wait for a key, the original screen gets keys and mouse.
@@ -230,6 +251,7 @@ following vanilla across game versions. This is the built-in chat screen:
 - `vanilla="screen"` binds to the original screen itself. `vanilla-paint="method"` on it draws just that part with the original screen's method (first argument the
   draw context, then mouse x, y and frame time); `path.method` works too. `vanilla-paint-layer="below"` draws under the document, otherwise it draws in document order.
 - `vanilla-paint="chat"` is the chat screen's input bar background and chat history. With chat replaced, the history still shows in its "chat open" form (all lines, scrolling).
+- `vanilla-paint` calls only `extractInside` and `extractTooltips` (advancements), `commandSuggestions.extractRenderState` and `chat`. Other names are ignored with a warning.
 
 ## Screen behaviour
 

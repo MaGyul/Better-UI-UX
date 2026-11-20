@@ -85,6 +85,7 @@ HUD 는 입력을 받지 않아 화면을 막는 오류 패널을 띄울 수 없
 
 - **모드**가 자기 값을 더한다: `UiApi.registerDataSource("mymod.coins", () -> coins)`. 이름에는 영문, 숫자, `_`, `.`, `-` 만 쓸 수 있다.
   값이 `List` 나 `Map` 이면 경로로 읽는다: `{mymod.quests.0.name}`, `{mymod.quests.length}`. [Java API](Java-API-ko) 참고.
+  내장 이름은 쓸 수 없고 다른 모드가 등록한 이름은 거절된다. HUD 가 이미 떠 있을 때 등록한 소스도 다시 읽지 않고 바로 보인다.
 - **스크립트**는 `document.data` 로 값을 준다([스크립트](Scripting-ko)). 이름이 같으면 내장·모드 값이 이긴다.
 - **서버**는 `{server.키}` 값을 보낸다([서버 UI 동기화](Server-Sync-ko)).
 

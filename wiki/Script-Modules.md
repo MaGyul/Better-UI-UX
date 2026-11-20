@@ -140,11 +140,11 @@ READ. The screen the script belongs to.
 | `id`, `replaces`, `width`, `height` (properties) | as in `info` | READ | Shortcuts for the `info` fields |
 | `back()` | — | READ | Closes the way the original screen would (to its parent screen, or to the game). `InvalidStateError` if the screen is already closed |
 | `close()` | — | READ | Closes the screen (to the game; outside a world the title screen reopens) |
-| `open(ref: string)` | — | READ | Opens another screen: a pack screen id (`packs:x/y`) or a path relative to this document (`./other.uiml`). Closing it returns here |
+| `open(ref: string)` | — | READ | Opens another screen: a pack screen id (`packs:x/y`) or a path relative to this document (`./other.uiml`). Closing it returns here. In a screen a server opened, a pack id throws `SecurityError`; relative paths still work |
 | `foreignWidgets()` | `ForeignWidget[]` | READ | Widgets other mods added to the original screen: `{id, mod, kind, text, key, active, x, y, width, height}`; `kind` is `button`, `checkbox`, `slider`, `edit` or `other` |
 | `press(id: number)` | boolean | **WRITE** | Presses one foreign widget (`id` from `foreignWidgets()`). `true` if it was pressed |
 | `vanilla()` | `{widgets, entries}` \| null | READ | The replaced screen's widgets and list rows, for building `vanilla="index:n"` / `vanilla="entry:n"` elements. `null` if not a replacement screen |
-| `vanillaValue(path: string)` | any | READ | One value from the original screen, by a dotted path of field/method names (`'tabs.size'`, `'tabs.0.type'`, `'selectedTab.title'`). Strings, numbers, booleans, enum names, item ids and lists (two levels); anything else is `null` |
+| `vanillaValue(path: string)` | any | READ | One value from the original screen, by a dotted path of field/method names (`'tabs.size'`, `'tabs.0.type'`, `'selectedTab.title'`). Only the [readable members](Replacing-Vanilla-Screens#readable-members) can be followed; other paths give `null`. Strings, numbers, booleans, enum names, item ids and lists (two levels); anything else is `null` |
 
 `vanilla()` widgets: `{index, type, kind, key, text, active, visible, x, y, width, height, list, entry, value?}` — `type` is the Java class name;
 `kind` is `list`, `slider`, `edit`, `checkbox`, `cycle`, `icon`, `button`, `text` or `other`; `key` is the translation key of the text (`''` if none);
@@ -276,6 +276,7 @@ No events.
 ## uiux:worlds
 
 WRITE. Singleplayer worlds. `delete` asks nothing — the screen must confirm first.
+`play`, `edit`, `rename`, `backup` and `delete` accept only a world `id` from `list()`; anything else (a path, `..`) throws as an unknown world.
 
 | Function | Returns | Level | Notes |
 |---|---|---|---|
@@ -433,7 +434,7 @@ WRITE.
 |---|---|---|---|
 | `history(limit?: number)` | ChatMessage[] | WRITE | Received messages, newest first. `limit` 1–500 (default 100) |
 | `sent()` | string[] | WRITE | What the player sent (the up/down arrow history) |
-| `send(text: string)` | — | WRITE | Sends chat (up to 256 characters; empty text is ignored). Text starting with `/` is a command and must pass `[scripting] commands`, otherwise `NotAllowedError`. Not connected: `InvalidStateError` |
+| `send(text: string)` | — | WRITE | Sends chat (up to 256 characters; empty text is ignored). Text starting with `/` is a command and must pass the document's command allow-list (`[scripting] commands`) and the same limits as `mc.command` (8 per call; in game a burst of 8, then one every 2 seconds), otherwise `NotAllowedError` / `QuotaExceededError`. Plain chat allows a burst of 5, then one every 2 seconds, otherwise `NotAllowedError`. Both counts are shared by all screens and HUDs and keep the player below the vanilla spam kick (10 in a burst for non-ops). Control characters and `§` are refused with `NotAllowedError`. Not connected: `InvalidStateError` |
 | `suggest(text: string, cursor?: number)` | `Promise<Suggestion[]>` | WRITE | Command completion: `{text, start, end, tooltip}` (replace `start` to `end`). `cursor` defaults to the end. Empty unless the text starts with `/` and you are connected (up to 100) |
 | `draft()` | string | WRITE | The text a replaced chat screen opened with (`'/'` when opened with the `/` key), or `''` |
 

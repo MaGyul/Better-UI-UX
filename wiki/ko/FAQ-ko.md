@@ -82,7 +82,7 @@ Apache License 2.0 이다. FFmpeg(LGPL)는 jar 에 들어 있지 않고 실행�
 **모드팩에서 에디터를 켜 둬도 되나?**
 꺼 두는 것이 맞다. `[editor] enabled` 는 기본으로 `false` 이고, 꺼져 있으면 F8 은 안내만 보이며 에디터 코드는 아예 읽지 않는다([인게임 에디터](In-Game-Editor-ko#켜기)).
 배포할 때는 `[hotReload] enabled` 도 끈다. `auto` 모드에서는 이것과 함께 오류 화면, VS Code 브리지, 타입 파일도 꺼진다.
-플레이어 설정과 상관없이 고정하려면 JVM 인자에 `-Dbetteruiux.editor.enabled=false -Dbetteruiux.hotreload.enabled=false` 를 더한다. 키는 소문자로 쓴다
+플레이어 설정과 상관없이 고정하려면 JVM 인자에 `-Dbetteruiux.editor.enabled=false -Dbetteruiux.hotReload.enabled=false` 를 더한다(키를 소문자로 써도 된다)
 ([설정 → 모드팩용 값 고정](Configuration-ko#모드팩용-값-고정)).
 
 **스크립트 런타임을 넣어야 하나?**

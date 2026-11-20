@@ -96,7 +96,6 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - Publishing a flat screen that refers to other packs (`packs:…` in `<include src>` or `<link href>`) is refused with "bad file name"; publish it as a pack instead.
 - Media files in the bundle work only inside UI packs; flat server screens must use https ([Images, video and audio](Server-Sync#images-video-and-audio)).
 - A client that has a pack with the same id never downloads the server's copy, so a different version may look different from what the server intended.
-- If the client sets `[server] allowScripts = true`, scripts in server screens run even when that server has `scripts = "off"` ([Script consent](Server-Sync#script-consent)).
 - `/serverui close` and `/serverui state` don't report a result, and for a player without the mod they silently do nothing.
 - The server trusts the client's consent answer; it can't check whether scripts actually run.
 
