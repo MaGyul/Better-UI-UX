@@ -374,6 +374,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             waitUntil(ctx, mc -> text(mc, "#disconnect-label").equals(net.minecraft.network.chat.Component.translatable("menu.returnToMenu").getString()),
                     "싱글플레이 문구(바닐라 버튼 글자를 따른다)여야 한다");
             boundMatchVanilla(ctx, "pause", 8);
+            blockedPaths(ctx, "pause");
             check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), "경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
             ctx.takeScreenshot("screens-4-pause");
             ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(new PauseScreen(true)));
@@ -431,6 +432,13 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> "minecraft:container/generic_9x3".equals(replacedAny(mc)) && "GT Chest".equals(guiTitle(mc)), "상자가 대체되고 제목이 채워져야 한다");
         containerMatchesVanilla(ctx, "chest");
         settled(ctx);
+        // 허용 목록(screen-replace-plan 7-1): 내장 상자 문서가 읽는 필드는 계속 풀리고, 게임 내부로 가는 경로는 막힌다
+        String chestTop = ctx.computeOnClient(mc -> {
+            var e = doc(mc).query(".chest-top");
+            return e == null ? "-" : String.valueOf(e.height());
+        });
+        check(chestTop.equals(String.valueOf(3 * 18 + 17)), "상자 위쪽 높이는 containerRows 를 따라야 한다(3줄 = 71): " + chestTop);
+        blockedPaths(ctx, "chest");
         ctx.waitTicks(2);
         int playerSlot = ctx.computeOnClient(mc -> {
             var m = mc.player.containerMenu;
@@ -463,6 +471,12 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> "minecraft:container/furnace".equals(replacedAny(mc)) && "GT Furnace".equals(guiTitle(mc)), "화로가 대체돼야 한다");
         containerMatchesVanilla(ctx, "furnace");
         settled(ctx);
+        String furnace = ctx.computeOnClient(mc -> {
+            var burn = doc(mc).query(".burn-clip");
+            var lit = doc(mc).query(".lit");
+            return (burn == null ? "-" : burn.width()) + " " + (lit == null ? "-" : lit.attr("vanilla-value"));
+        });
+        check(furnace.equals("0 false"), "화로 화살표 폭은 getBurnProgress(0), 불꽃은 isLit(false) 를 따라야 한다: " + furnace);
         ctx.takeScreenshot("screens-11-furnace");
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
@@ -628,6 +642,27 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         }
     }
 
+    /**
+     * 7-7 부정 검사: 팩이 정하는 경로(vanilla-field, screen.vanillaValue)는 허용 목록 밖으로 가지 못한다. 계정 토큰, 게임 객체, 정적 필드를 읽지 못하고
+     * {@code minecraft.stop} 같은 메서드를 부르지 못한다(불렸다면 게임이 꺼진다).
+     */
+    private void blockedPaths(ClientGameTestContext ctx, String what) {
+        String bad = ctx.computeOnClient(mc -> {
+            Screen s = mc.gui.screen();
+            Object original = s instanceof UiScreen u ? u.shadow().original
+                    : ((dev.magyul.betteruiux.mc26.screen.UiContainerScreen) s).shadow().original;
+            StringBuilder out = new StringBuilder();
+            for (String p : new String[] {"minecraft.user.accessToken", "minecraft", "font", "minecraft.stop", "minecraft.options", "menu", "lastScreen",
+                    "children", "LOGGER", "minecraft.gui.screen"}) {
+                Object v = dev.magyul.betteruiux.mc26.screen.VanillaBinding.path(original, p);
+                if (v != null) out.append(' ').append(p).append('=').append(v.getClass().getSimpleName());
+            }
+            return out.toString();
+        });
+        check(bad.isEmpty(), what + ": 허용 목록 밖의 경로는 null 이어야 한다:" + bad);
+        check(ctx.computeOnClient(mc -> mc.isRunning()), what + ": minecraft.stop 이 불리면 안 된다");
+    }
+
     /** 1대1 컨테이너: 이 화면의 GUI 영역과 문서의 .gui 가 원래 화면의 GUI 영역(leftPos, topPos, imageWidth, imageHeight)과 같아야 한다. */
     private void containerMatchesVanilla(ClientGameTestContext ctx, String what) {
         settled(ctx);
@@ -662,8 +697,13 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
 
     private static String chatInput(Minecraft mc) {
         if (!(mc.gui.screen() instanceof UiScreen u) || u.shadow() == null) return null;
-        Object v = dev.magyul.betteruiux.mc26.screen.VanillaBinding.path(u.shadow().original, "input.getValue");
-        return v == null ? null : v.toString();
+        try {                                                                     // 팩이 따라갈 수 없는 경로(허용 목록 밖)라 테스트가 직접 읽는다
+            var f = net.minecraft.client.gui.screens.ChatScreen.class.getDeclaredField("input");
+            f.setAccessible(true);
+            return ((net.minecraft.client.gui.components.EditBox) f.get(u.shadow().original)).getValue();
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
     }
 
     private static String guiTitle(Minecraft mc) { return text(mc, ".gui > label[vanilla-field=title]"); }

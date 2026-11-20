@@ -540,19 +540,77 @@ public final class VanillaBinding {
         return out;
     }
 
-    /** {@code a.b.c}: 필드(조상 클래스까지) 또는 인자 없는 메서드를 차례로 따라간다. 못 찾으면 null. */
-    public static Object path(Object o, String p) {
-        for (String seg : p.split("\\.")) {
+    // ---- 팩이 따라갈 수 있는 경로: 닫힌 허용 목록(screen-replace-plan 7-1) ----
+    //
+    // vanilla-field·vanilla-left/top/same 과 스크립트의 screen.vanillaValue 는 팩(대체 화면 팩은 스크립트가 켜진 채 돈다)이 정하는 경로다.
+    // 예전에는 아무 private·정적 필드를 읽고 인자 없는 메서드를 불러 `minecraft.user.accessToken`(계정 토큰)을 읽거나 `minecraft.stop` 을 실행할 수
+    // 있었다. 이제 아래 표의 소유 클래스·조각만 따라간다. 표는 내장 팩이 쓰는 전부다(두 로더 jar 에 있고, tabPage·getPage 는 NeoForge 에만 있다).
+    // 내부 도우미(tooltipText, sliderValue …)는 팩이 이름을 정할 수 없으므로 이 표를 거치지 않고 field()/method() 를 그대로 쓴다.
+
+    private static final Map<String, java.util.Set<String>> ALLOWED = new java.util.concurrent.ConcurrentHashMap<>(Map.ofEntries(
+            Map.entry("net.minecraft.client.gui.screens.advancements.AdvancementsScreen", java.util.Set.of("leftPos", "topPos", "tabs", "selectedTab", "tabPage")),
+            Map.entry("net.minecraft.client.gui.screens.advancements.AdvancementTab", java.util.Set.of("type", "index", "icon", "title", "getPage")),
+            Map.entry("net.minecraft.client.gui.screens.worldselection.WorldSelectionList$WorldListEntry",
+                    java.util.Set.of("icon", "worldNameText", "idAndLastPlayedText", "infoText", "summary")),
+            Map.entry("net.minecraft.world.level.storage.LevelSummary",
+                    java.util.Set.of("isLocked", "isCompatible", "requiresManualConversion", "shouldBackup", "isDowngrade")),
+            Map.entry("net.minecraft.client.gui.screens.multiplayer.ServerSelectionList$OnlineServerEntry", java.util.Set.of("icon", "serverData", "statusIcon")),
+            Map.entry("net.minecraft.client.multiplayer.ServerData", java.util.Set.of("name", "motd", "status")),
+            Map.entry("net.minecraft.client.gui.screens.inventory.AbstractContainerScreen",
+                    java.util.Set.of("playerInventoryTitle", "titleLabelX", "titleLabelY", "inventoryLabelX", "inventoryLabelY", "menu")),
+            Map.entry("net.minecraft.client.gui.screens.inventory.ContainerScreen", java.util.Set.of("containerRows")),
+            Map.entry("net.minecraft.client.gui.screens.inventory.AbstractFurnaceScreen", java.util.Set.of("texture", "litProgressSprite", "burnProgressSprite")),
+            Map.entry("net.minecraft.world.inventory.AbstractFurnaceMenu", java.util.Set.of("isLit", "getLitProgress", "getBurnProgress"))));
+
+    /** 정적 필드로 받는 것(소유 클래스#이름). NeoForge 의 발전과제 탭 쪽 하나뿐이다. */
+    private static final java.util.Set<String> ALLOWED_STATIC = java.util.Set.of("net.minecraft.client.gui.screens.advancements.AdvancementsScreen#tabPage");
+
+    /** 한 걸음으로만 받는 것: 끝에 오면 값이 아니다(메뉴 객체를 그대로 내놓지 않는다). */
+    private static final java.util.Set<String> STEP_ONLY = java.util.Set.of("net.minecraft.client.gui.screens.inventory.AbstractContainerScreen#menu");
+
+    /** vanilla-paint 의 소유 경로로만 받는 것(값으로는 읽지 못한다). */
+    private static final Map<String, java.util.Set<String>> PAINT_OWNERS = Map.of(
+            "net.minecraft.client.gui.screens.ChatScreen", java.util.Set.of("commandSuggestions"));
+
+    /** vanilla-paint 로 부를 수 있는 그리기 메서드(소유 클래스 → 이름). 그 밖은 한 번 경고하고 무시한다(screen-replace-plan 7-2). */
+    private static final Map<String, java.util.Set<String>> PAINT_METHODS = Map.of(
+            "net.minecraft.client.gui.screens.advancements.AdvancementsScreen", java.util.Set.of("extractInside", "extractTooltips"),
+            "net.minecraft.client.gui.components.CommandSuggestions", java.util.Set.of("extractRenderState"));
+
+    /**
+     * 모드 화면의 필드·순수 getter 를 팩이 읽게 허락한다({@code UiApi.allowVanillaPath}). 값을 돌려주기만 하고 상태를 바꾸지 않는 멤버만 넣는다.
+     * 정적 멤버는 받지 않는다.
+     */
+    public static void allow(Class<?> owner, String member) {
+        ALLOWED.compute(owner.getName(), (k, v) -> {
+            java.util.Set<String> out = new java.util.HashSet<>(v == null ? java.util.Set.of() : v);
+            out.add(member);
+            return java.util.Set.copyOf(out);
+        });
+    }
+
+    /** {@code a.b.c}: 허용 목록의 필드 또는 인자 없는 getter 를 차례로 따라간다. 목록·맵은 숫자 조각(n 번째)과 {@code size} 만. 못 찾거나 막히면 null. */
+    public static Object path(Object o, String p) { return path(o, p, false); }
+
+    private static Object path(Object o, String p, boolean paintOwner) {
+        if (p == null) return null;
+        String[] segs = p.split("\\.");
+        for (int i = 0; i < segs.length; i++) {
             if (o == null) return null;
-            String name = seg.trim();
+            String name = segs[i].trim();
             if (name.endsWith("()")) name = name.substring(0, name.length() - 2);
-            Object next = MISSING;
-            if (name.matches("\\d+") && (o instanceof java.util.Collection<?> || o instanceof Map<?, ?>)) {   // 목록·맵의 n 번째
+            boolean last = i == segs.length - 1;
+            if (o instanceof java.util.Collection<?> || o instanceof Map<?, ?>) {           // 목록·맵: 리플렉션 없이
                 java.util.Collection<?> items = o instanceof Map<?, ?> m ? m.values() : (java.util.Collection<?>) o;
-                int i = Integer.parseInt(name), k = 0;
-                next = null;
+                if (name.equals("size")) {
+                    o = items.size();
+                    continue;
+                }
+                if (!name.matches("\\d{1,6}")) return null;
+                int n = Integer.parseInt(name), k = 0;
+                Object next = null;
                 for (Object it : items) {
-                    if (k++ == i) {
+                    if (k++ == n) {
                         next = it;
                         break;
                     }
@@ -560,15 +618,23 @@ public final class VanillaBinding {
                 o = next;
                 continue;
             }
-            for (Class<?> c = o.getClass(); c != null && c != Object.class && next == MISSING; c = c.getSuperclass()) {
-                Field f = field(c, name);
-                if (f != null && !Modifier.isStatic(f.getModifiers())) next = get(f, o);
+            if (name.equals("title") && o instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs) {   // Screen 의 제목(공개 getter)
+                o = acs.getTitle();
+                continue;
             }
+            Object next = MISSING;
             for (Class<?> c = o.getClass(); c != null && c != Object.class && next == MISSING; c = c.getSuperclass()) {
+                String key = c.getName();
+                java.util.Set<String> allowed = ALLOWED.get(key);
+                boolean ok = allowed != null && allowed.contains(name);
+                if (!ok && paintOwner && !last) ok = PAINT_OWNERS.getOrDefault(key, java.util.Set.of()).contains(name);
+                if (!ok) continue;
+                if (last && STEP_ONLY.contains(key + "#" + name)) return null;
                 Field f = field(c, name);
-                if (f != null) next = get(f, null);                                 // 정적 필드(NeoForge 의 발전과제 탭 쪽 등)
-            }
-            for (Class<?> c = o.getClass(); c != null && c != Object.class && next == MISSING; c = c.getSuperclass()) {
+                if (f != null && (!Modifier.isStatic(f.getModifiers()) || ALLOWED_STATIC.contains(key + "#" + name))) {
+                    next = get(f, Modifier.isStatic(f.getModifiers()) ? null : o);
+                    break;
+                }
                 Method m = method(c, name);
                 if (m != null && !Modifier.isStatic(m.getModifiers())) {
                     try {
@@ -587,7 +653,9 @@ public final class VanillaBinding {
     private void applyScreen(UiElement e, net.minecraft.client.gui.screens.Screen s) {
         if (s instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> c) {
             int[] o = UiContainerScreen.origin(c);
-            Object w = path(c, "imageWidth"), h = path(c, "imageHeight");
+            // 기하는 팩이 정하는 경로가 아니라 고정 이름이라 허용 목록을 거치지 않는다(캐시한 Field)
+            Object w = get(field(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class, "imageWidth"), c);
+            Object h = get(field(net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class, "imageHeight"), c);
             rect(e, o[0], o[1], w instanceof Integer iw ? iw : 176, h instanceof Integer ih ? ih : 166);
         } else {
             rect(e, 0, 0, s.width, s.height);
@@ -632,9 +700,11 @@ public final class VanillaBinding {
             } else if (v instanceof String || v instanceof Number) {
                 if (f.tag().equals("label") || f.tag().equals("rich-text")) attr(f, "text", String.valueOf(v));
                 attr(f, "vanilla-value", String.valueOf(v));
-            } else {
-                attr(f, "vanilla-value", String.valueOf(v));
+            } else if (v == null || v instanceof Boolean || v instanceof Enum<?> || v instanceof net.minecraft.world.item.ItemStack) {
+                attr(f, "vanilla-value", String.valueOf(v));                     // 잎 형식만 글로 쓴다(screen-replace-plan 7-3)
                 if (v == null && f.tag().equals("image")) visible(f, false);
+            } else {
+                attr(f, "vanilla-value", "object");                              // 그 밖의 객체는 toString 이 새는 통로가 되지 않게 고정 표시만
             }
         }
     }
@@ -727,10 +797,11 @@ public final class VanillaBinding {
                 return;
             }
             int dot = spec.lastIndexOf('.');
-            Object owner = dot < 0 ? shadow.original : path(shadow.original, spec.substring(0, dot));
+            Object owner = dot < 0 ? shadow.original : path(shadow.original, spec.substring(0, dot), true);
             String name = dot < 0 ? spec : spec.substring(dot + 1);
             if (owner == null) return;
             for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                if (!PAINT_METHODS.getOrDefault(c.getName(), java.util.Set.of()).contains(name)) continue;   // 표에 있는 그리기 메서드만(screen-replace-plan 7-2)
                 for (Method m : c.getDeclaredMethods()) {
                     Class<?>[] ps = m.getParameterTypes();
                     if (!m.getName().equals(name) || ps.length == 0 || ps[0] != GuiGraphicsExtractor.class) continue;
@@ -747,6 +818,10 @@ public final class VanillaBinding {
                     m.invoke(owner, args);
                     return;
                 }
+            }
+            if (!failed) {
+                failed = true;
+                org.slf4j.LoggerFactory.getLogger("better_uiux").warn("[better-uiux] vanilla-paint '{}' is not an allowed paint method on {}; ignored", spec, shadow.screenId);
             }
         } catch (ReflectiveOperationException | RuntimeException e) {
             if (!failed) {

@@ -261,6 +261,13 @@ public final class UiApi {
     /** 문서가 만들어질 때마다(처음 열 때와 핫리로드 때) 호출된다. 바인딩/이벤트 핸들러 설정에 쓴다. */
     public static void onDocumentOpened(BiConsumer<String, UiDocument> listener) { OPENED.add(listener); }
 
+    /**
+     * 화면 대체 팩이 {@code vanilla-field}·{@code screen.vanillaValue} 로 모드 화면의 이 필드(또는 인자 없는 getter)를 읽게 허락한다.
+     * 팩이 따라갈 수 있는 경로는 닫힌 목록이라(계정 토큰 같은 게임 내부를 읽지 못하게) 모드 화면의 값은 여기서 하나씩 연다.
+     * 값을 돌려주기만 하고 상태를 바꾸지 않는 멤버만 넣는다. 정적 멤버는 받지 않는다.
+     */
+    public static void allowVanillaPath(Class<?> owner, String member) { dev.magyul.betteruiux.mc26.screen.VanillaBinding.allow(owner, member); }
+
     /** 지금 열려 있는 UI 문서(없으면 null). */
     public static UiDocument current() {
         return Minecraft.getInstance().gui.screen() instanceof UiScreen s ? s.document() : null;
