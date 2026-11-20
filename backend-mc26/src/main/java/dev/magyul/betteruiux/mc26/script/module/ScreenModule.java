@@ -50,7 +50,7 @@ public final class ScreenModule implements ScriptModule {
                   back() { host.call('back'); },
                   /** 화면을 닫는다(게임으로, 월드 밖이면 타이틀 화면으로). */
                   close() { host.call('close'); },
-                  /** 다른 화면을 연다: 팩 화면 id(packs:x/y) 또는 이 문서 기준 상대 경로('./other.uiml'). 닫으면 이 화면으로 돌아온다. */
+                  /** 다른 화면을 연다: 팩 화면 id(packs:x/y) 또는 이 문서 기준 상대 경로('./other.uiml'). 닫으면 이 화면으로 돌아온다. 서버가 연 화면에서는 팩 id 를 쓸 수 없다(SecurityError). */
                   open(ref) { host.call('open', String(ref)); },
                   /** 다른 모드가 원래 화면에 붙인 위젯: [{id, mod, kind, text, key, active, x, y, width, height}]. */
                   foreignWidgets() { return host.call('foreignWidgets'); },
@@ -159,6 +159,12 @@ public final class ScreenModule implements ScriptModule {
                 }
                 case "open" -> {
                     String ref = ModuleArgs.str(args, 0, "ref").trim();
+                    // 팩 id(packs:x/y)로 여는 화면은 로컬 출처라 WRITE 모듈과 로컬 명령 허용 목록을 쓴다. 서버 화면이 READ 인 open 으로 그것을 열면
+                    // 권한이 올라가므로(game.openScreen 은 WRITE) 서버 화면에서는 팩 id 를 받지 않는다(code-issues 8.1-5)
+                    if (ref.contains(":") && ctx.origin().serverPack()) {
+                        throw new dev.magyul.betteruiux.core.script.ScriptDom.DomError("SecurityError",
+                                dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.script.module.function_denied_server", NAME, "open(\"" + ref + "\")"));
+                    }
                     ctx.onRender(() -> {
                         UiHostScreen parent = requireScreen();
                         String id = ref.contains(":") ? ref : parent.location().resolve(ref).id();

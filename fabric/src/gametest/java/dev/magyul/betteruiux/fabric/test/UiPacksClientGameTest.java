@@ -191,6 +191,13 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         ctx.waitFor(mc -> box(mc, "img") != null && box(mc, "img").w == 6);            // 번들에 실려 온 이미지
         ctx.takeScreenshot("packs-9-server-pack");
 
+        serverOpen(ctx, "server:gt_srvpack/opener");
+        ctx.waitFor(mc -> !"-".equals(text(mc, "#r")));
+        String opened = ctx.computeOnClient(mc -> text(mc, "#r"));
+        check(opened.equals("SecurityError"), "서버 화면의 스크립트는 팩 id 로 로컬 화면을 열 수 없다: " + opened);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiScreen s && s.isServerUi()), "서버 화면이 그대로여야 한다");
+
         serverOpen(ctx, "packs:gt_folder");                                             // 내가 가진 팩을 서버가 연다: id 는 서버가 보낸 그대로
         check("index".equals(ctx.computeOnClient(mc -> text(mc, "#title"))), "로컬 팩 화면이 서버 화면으로 열려야 한다");
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
@@ -319,6 +326,17 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
             server.put("manifest.json", utf8("{\"format\": 1, \"name\": \"GameTest Server Pack\"}"));
             server.put("css/main.uicss", utf8("#title { color: #55FFFFFF; }\n"));
             server.put("img/dot.png", png());
+            // 서버 화면의 스크립트가 로컬 팩 화면(로컬 권한)을 열려고 한다: 막혀야 한다(code-issues 8.1-5)
+            server.put("opener.uiml", utf8("""
+                    <screen>
+                      <label id="r" text="-"/>
+                      <script><![CDATA[
+                    const screen = require('uiux:screen');
+                    try { screen.open('packs:gt_folder/index'); document.getElementById('r').setAttribute('text', 'opened'); }
+                    catch (e) { document.getElementById('r').setAttribute('text', String(e.name)); }
+                      ]]></script>
+                    </screen>
+                    """));
             server.put("index.uiml", utf8("""
                     <screen use="dim">
                       <link href="css/main.uicss"/>
