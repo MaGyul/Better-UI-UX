@@ -357,8 +357,11 @@ Unhandled Promise rejections and uncaught errors in handlers and timers appear i
 | Document changes | 20,000 |
 | Text of one attribute or text node | 16,384 characters |
 | UIML fragment | 256 KB, 5,000 nodes |
+| Tree depth | 128 elements (inserting deeper throws `QuotaExceededError`) |
 | Console | 500 lines |
 
-  Going over stops that call or throws `QuotaExceededError`, and a short warning appears. Exceeding the time or statement limit also resets the script's state.
+  Going over stops that call or throws `QuotaExceededError`, and a short warning appears. After the **time** limit the script state stays as the call left it
+  (a half-finished update can remain). After the **statement** limit the script files are run again from scratch, so all script state is reset;
+  `onInit` is not run again, so listeners and timers added there are not restored. A script file that fails while being run again is reported and the others still load.
 - **Run to completion**: scripts run on their own thread, but while one task runs, input is queued and the screen is not laid out again,
   so user input and widgets never change values under a running script (as in browsers). Drawing continues with the previous layout; changes appear on the next frame after the task ends.

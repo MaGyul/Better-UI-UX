@@ -192,13 +192,14 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 6. **인라인 style 의 `url()` 이 "src 는 텍스처 id 만" 규칙을 비켜 간다** — 확인. `ScriptDom.java:416-423` `safeInlineStyle` 은 `src:` 만, `setStyle`(568-586)은 `src` 속성만 본다. `style="background-image:url(uipack://other/x.png)"`, `url(file:…)` 이 통과한다(`Backgrounds.java:30-42`). 원격 http(s) 는 막힌다. `Scripting.md` "보호 규칙 … 인라인 스타일" 과 다르다.
    고칠 방향: 스크립트가 쓴 스타일의 `url()`/`minecraft()`/`sprite()` 값을 모두 `safeImageSource` 로 검사한다.
    정함(D1): 스크립트가 쓴 상대 `url("a.png")` 도 막는다(텍스처 id·스프라이트만). 속성 이름과 상관없이, 사용자 정의 `--변수` 값도 검사한다(`var()` 로 다른 곳에 쓰임).
-7. **DOM 깊이에 상한이 없다(렌더 스레드 StackOverflowError)** — 추정(재현 안 함). `ScriptDom.java:671-686` `insertBefore` 는 하위 트리 크기만 제한한다. 타이머로 노드를 앞 노드 안에 계속 넣어(틱마다 2만 변경) 수만 단계 사슬을 만들면 `LayoutEngine.java:167` 의 재귀 `resolveStyles` 가 넘치고, `BlockableEventLoop.isNonRecoverable` 이 SOE 를 다시 던져 게임이 튕길 것으로 보인다. 서버 화면 스크립트도 할 수 있다.
+7. **DOM 깊이에 상한이 없다(렌더 스레드 StackOverflowError)** — 고침(F2b, 2026-11-20). — 추정(재현 안 함). `ScriptDom.java:671-686` `insertBefore` 는 하위 트리 크기만 제한한다. 타이머로 노드를 앞 노드 안에 계속 넣어(틱마다 2만 변경) 수만 단계 사슬을 만들면 `LayoutEngine.java:167` 의 재귀 `resolveStyles` 가 넘치고, `BlockableEventLoop.isNonRecoverable` 이 SOE 를 다시 던져 게임이 튕길 것으로 보인다. 서버 화면 스크립트도 할 수 있다.
    고칠 방향: 넣기·파싱에서 트리 깊이 상한, 또는 레이아웃을 반복문으로.
    더함(2026-11-20): `UiParser` 는 반복문이지만 깊이 상한이 없어, 서버가 보낸 깊은 문서가 스크립트 없이 같은 재귀 SOE 를 낼 수 있다. 상한을 파서에도 둔다.
-8. **문맥을 다시 만들 때 모든 소스가 시간 제한 없이 돈다** — 확인(경로)·추정(멈춤). `script-graal/…/GraalScriptRuntime.java:425-427` `rebuild()` 가 감시 타이머를 걸기 전에 돈다(309-323). 문장 수 한도 초기화 뒤 문장으로 세지 않는 일(파국적 정규식, 큰 내장 정렬)이 스크립트 스레드를 끝없이 막고 문서는 "바쁨" 으로 남는다.
+8. **문맥을 다시 만들 때 모든 소스가 시간 제한 없이 돈다** — 고침(F2b, 2026-11-20). — 확인(경로)·추정(멈춤). `script-graal/…/GraalScriptRuntime.java:425-427` `rebuild()` 가 감시 타이머를 걸기 전에 돈다(309-323). 문장 수 한도 초기화 뒤 문장으로 세지 않는 일(파국적 정규식, 큰 내장 정렬)이 스크립트 스레드를 끝없이 막고 문서는 "바쁨" 으로 남는다.
    고칠 방향: `rebuild()` 전에 감시 타이머를 건다.
-9. **시간 한도를 넘으면 스크립트 상태를 초기화한다는 문서와 다르다** — 확인. `GraalScriptRuntime.java:439` `isCancelled() && !isInterrupted()` 라 감시 타이머의 `interrupt` 는 다시 만들기를 부르지 않아 반쯤 끝난 상태가 남는다. 문장 수 한도만 초기화한다. 위키 `Scripting.md` "Limits and security".
+9. **시간 한도를 넘으면 스크립트 상태를 초기화한다는 문서와 다르다** — 고침(F2b, 2026-11-20). — 확인. `GraalScriptRuntime.java:439` `isCancelled() && !isInterrupted()` 라 감시 타이머의 `interrupt` 는 다시 만들기를 부르지 않아 반쯤 끝난 상태가 남는다. 문장 수 한도만 초기화한다. 위키 `Scripting.md` "Limits and security".
    고칠 방향(정함 D2): interrupt 뒤에도 다시 만든다(위키와 맞춘다). 8.1-8 과 같은 `runInLoader` 수정이다.
+   **D2 를 바꿈(2026-11-20, F2b 리뷰)**: interrupt 뒤에 다시 만들면 `onInit` 에서 단 리스너가 사라지고, `onInit` 을 다시 돌리면 이미 만든 DOM 위에 UI 를 한 번 더 만든다. 둘 다 지금보다 나빠서 시간 한도는 상태를 그대로 두고(예전 동작) 위키를 고쳤다. 문장 수 한도는 예전처럼 소스만 다시 실행하되 소스마다 시간 한도를 준다.
 10. **스크립트가 TimeoutError 를 받은 뒤에도 모듈 작업이 실행되고, 끝나지 않는 Promise 가 있다** — 확인. `core/…/script/api/ModuleSessions.java:183-195` `f.cancel` 이 대기 중인 작업을 멈추지 않아 채팅 보내기·월드 작업 등이 시간 초과를 알린 뒤에도 일어난다. `OptionsModule.java:397-431` `setResourcePacks` 는 모르는 팩 `IllegalArgumentException` 을 `ctx.async()` 뒤 `onRender` 안에서 던져 돌려준 Promise 가 끝나지 않는다.
     고칠 방향: 작업이 실행 전에 취소 표시를 보고, 실패하면 Async 를 reject 한다.
     바로잡음(2026-11-20): `setResourcePacks` 의 "Promise 가 끝나지 않는다" 는 대체로 틀렸다. `onRender` 의 예외는 `ExecutionException` 으로 다시 던져져 스크립트가 동기 예외를 받는다. 끝나지 않는 것은 렌더 대기 시간 초과 때뿐이다. 앞부분(시간 초과 뒤에도 작업 실행)은 맞다.
@@ -239,11 +240,11 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ### 8.3 UIML 문서 처리
 
-1. **`<include>` 의 슬롯 내용으로 준 `<include>` 가 펼쳐지지 않는다** — 확인. `core/…/doc/UiExpander.java:87-120` 은 include 목록을 한 번에 만든 뒤 차례로 펼친다. `<include src="card"><include src="btn"/></include>` 에서 바깥이 먼저 `fillSlots` 로 안쪽을 복사하고, 원래 안쪽은 버려진 노드 안에서 펼쳐진다. 복사본은 날것의 `<include>` 로 남아 내용이 사라진다. 템플릿·컴포넌트는 여러 번 돌아 괜찮다.
+1. **`<include>` 의 슬롯 내용으로 준 `<include>` 가 펼쳐지지 않는다** — 고침(F2b, 2026-11-20). — 확인. `core/…/doc/UiExpander.java:87-120` 은 include 목록을 한 번에 만든 뒤 차례로 펼친다. `<include src="card"><include src="btn"/></include>` 에서 바깥이 먼저 `fillSlots` 로 안쪽을 복사하고, 원래 안쪽은 버려진 노드 안에서 펼쳐진다. 복사본은 날것의 `<include>` 로 남아 내용이 사라진다. 템플릿·컴포넌트는 여러 번 돌아 괜찮다.
    고칠 방향: `fillSlots` 전에 슬롯 내용의 include 를 먼저 펼치거나 `expandTemplates` 처럼 반복한다.
 2. **팩 안에서 컴포넌트·include 파일의 중첩 `<import>` 가 늘 "없음" 이다** — 확인. `core/…/doc/source/PackAssets.java:74-90` `absolutize` 가 include/link/script 를 뺀 모든 태그의 `src` 를 `rewriteAttr` → `assetUrl` 로 바꿔 `<import src="button.uiml">` 이 `uipack://…` 이 되고, `UiRef.parse` 가 이를 거절한다. 옛 `ui/` 폴더에서는 되고 모든 UI 팩에서 깨진다.
    고칠 방향: `absolutize` 에서 `import` 도 `link`/`script` 처럼 `absoluteRef` 로 처리한다.
-3. **include 한 파일의 인라인 `<script>` 안 JS 템플릿 리터럴이 깨진다** — 확인. `UiExpander` `substitute()` 가 `<script>` 본문까지 `${…}` 를 바꿔 `` `HP ${hp}` `` → `` `HP ` `` 가 되고 "매개변수 없음" 경고가 난다.
+3. **include 한 파일의 인라인 `<script>` 안 JS 템플릿 리터럴이 깨진다** — 고침(F2b, 2026-11-20). — 확인. `UiExpander` `substitute()` 가 `<script>` 본문까지 `${…}` 를 바꿔 `` `HP ${hp}` `` → `` `HP ` `` 가 되고 "매개변수 없음" 경고가 난다.
    고칠 방향(바로잡음 2026-11-20): `substitute` 에서 `script` 글만 건너뛴다. `style` 까지 건너뛰면 include 의 `<style>` 에서 `${색}` 매개변수를 쓰는 경우가 깨진다.
 4. **`<for>` 안에서 인자가 있는 필터가 안 된다** — 확인. `core/…/doc/UiDirectives.java:548` 은 본문에 `:` 가 없을 때(또는 `?` 가 있을 때)만 반복 변수 이름을 바꾼다. `{q.price | fixed:2}`, `{q.name | default:'-'}` 는 `q.price` 를 못 찾아 글이 그대로 보인다. `{q.price | round}` 는 된다.
    고칠 방향: `t:` 로 시작하지 않는 본문은 모두 `BindExpr.tryParse` 를 시도한다.
@@ -259,7 +260,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: 로더가 읽은 소스 루트를 모아 각각 감시한다.
 10. **`escapeExpressionAttrs` 가 CDATA 스크립트 안 글까지 바꾼다** — 확인(빈도는 추정). `core/…/xml/UiParser.java:44-64` 정규식이 문서 전체에 돈다. `<script><![CDATA[ const key = "<b>"; ]]>` 가 `"&lt;b>"` 가 되고(정규식이 공백 뒤 `test|each|key=` 를 찾으므로 변수 이름이 그럴 때만. 점검 때의 `let k` 예는 걸리지 않는다)(CDATA 는 되돌리지 않음) 홀로 있는 `&` 도 `&amp;` 가 된다.
     고칠 방향: CDATA·`<script>`·`<style>` 구간을 건너뛰거나 시작 태그 안에서만 찾는다.
-11. **자기 자신을 쓰는 컴포넌트가 지수적으로 커진다** — 추정(실행 안 함). `UiExpander.java:178-183` 은 MAX_DEPTH=8 단계 제한만 있고 노드 수 상한이 없다. 본문에서 자기 태그를 N 번 쓰면 N^8 노드(N=10 이면 10^8)로 불러올 때 메모리가 바닥난다. `MAX_NODES` 는 `<for>`/`<if>` 만 지킨다. 서버가 보낸 화면도 같다.
+11. **자기 자신을 쓰는 컴포넌트가 지수적으로 커진다** — 고침(F2b, 2026-11-20). — 추정(실행 안 함). `UiExpander.java:178-183` 은 MAX_DEPTH=8 단계 제한만 있고 노드 수 상한이 없다. 본문에서 자기 태그를 N 번 쓰면 N^8 노드(N=10 이면 10^8)로 불러올 때 메모리가 바닥난다. `MAX_NODES` 는 `<for>`/`<if>` 만 지킨다. 서버가 보낸 화면도 같다.
     고칠 방향(바로잡음 2026-11-20): `UiExpander` 전체 노드 예산을 둔다. 컴포넌트만이 아니라 `<use template>` 의 자기 재귀와, 서로 다른 include 파일 8단계에 걸친 팬아웃도 같은 N^8 로 커지므로 자기 태그 거절로는 부족하다.
 12. **노드 예산에 걸린 `<for>` 가 나중에도 채워지지 않는다** — 확인. `UiDirectives.java:351-353, 405` 가 예산이 떨어져 중간에 멈춰도 `keys = next` 로 키 전체를 저장해, 다음 갱신에서 `next.equals(keys)` 로 건너뛴다.
     고칠 방향: 실제로 만든 블록의 키만 저장한다. 더함(2026-11-20): `<if>` 에도 같은 문제가 있고(`UiDirectives.java:240`, 예산 실패 전에 `active` 저장), `<for>` 가 중간에 멈추면 그 뒤의 기존 블록도 버려진다.
@@ -270,9 +271,9 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ### 8.4 스타일·레이아웃·그리기
 
-1. **자기 참조 `var()` 가 지수적으로 커져 메모리가 바닥난다** — 확인. `core/…/style/StyleResolver.java:395-411` `substituteVars` 에 순환 검사가 없다. `--a: var(--a) var(--a)` 는 다섯 번째 단계에서 OOM, `--d: calc(var(--d) + 1)`(흔한 "물려받은 값 +1" 시도)는 단계마다 두 배이고 자식이 다시 펼쳐 깊이마다 256배. 2~3단계 아래에서 멈추거나 튕긴다. 서버가 보낸 화면도 같다.
+1. **자기 참조 `var()` 가 지수적으로 커져 메모리가 바닥난다** — 고침(F2b, 2026-11-20). — 확인. `core/…/style/StyleResolver.java:395-411` `substituteVars` 에 순환 검사가 없다. `--a: var(--a) var(--a)` 는 다섯 번째 단계에서 OOM, `--d: calc(var(--d) + 1)`(흔한 "물려받은 값 +1" 시도)는 단계마다 두 배이고 자식이 다시 펼쳐 깊이마다 256배. 2~3단계 아래에서 멈추거나 튕긴다. 서버가 보낸 화면도 같다.
    고칠 방향: 푸는 중인 이름을 추적해 순환이면 무효(CSS 규칙대로), 결과 길이 상한.
-2. **사용자 정의 속성 이름은 소문자로 저장하는데 `var()` 는 그대로 찾는다** — 확인. `Stylesheet.java:491` 이 속성 이름을 모두 소문자로, `StyleResolver.java:446` `custom.get(name)` 은 원래 철자로 찾는다. `--mainColor: red; color: var(--mainColor)` 가 조용히 무시된다. lint 도 `var()` 값을 보지 않는다.
+2. **사용자 정의 속성 이름은 소문자로 저장하는데 `var()` 는 그대로 찾는다** — 고침(F2b, 2026-11-20). — 확인. `Stylesheet.java:491` 이 속성 이름을 모두 소문자로, `StyleResolver.java:446` `custom.get(name)` 은 원래 철자로 찾는다. `--mainColor: red; color: var(--mainColor)` 가 조용히 무시된다. lint 도 `var()` 값을 보지 않는다.
    고칠 방향: `--` 로 시작하는 이름은 소문자로 바꾸지 않는다(CSS 사용자 정의 속성은 대소문자 구분).
 3. **`:hover`/`:active`/`:focus` 규칙이 더 구체적인 규칙·`!important`·인라인 값을 이긴다** — 확인. `layout/LayoutBox.java:188-190`, `LayoutEngine.java:146-157` `overlayLayoutDyn` 이 동적 규칙을 비교 없이 최종 스타일 위에 덮는다. `#play{background:green}` + `button:hover{background:gray}` 가 회색이 되고 `style="…"` 도 덮인다. 위키의 우선순위 설명과 다르다.
    고칠 방향: 동적 선언도 (important, 구체성, 순서) 로 섞고 인라인은 그 뒤에 적용한다.
@@ -286,9 +287,9 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: push/pop 마다 try/finally, 또는 깊이를 기록해 catch 에서 되감는다.
 8. **그라디언트 텍스처를 프레임 중간에 만들고 지운다** — 추정. `mc26/…/render/GradientTextures.java:28-36`, `McGfx.java:226` 키에 불투명도를 곱한 색이 들어가 페이드·색 전환 동안 프레임마다 새 256×1 텍스처를 만들고, 한 프레임에 64개를 넘으면 지연 그리기 목록이 아직 쓰는 텍스처를 `release()` 한다.
    고칠 방향: 불투명도는 정점 색으로 넘기고, 해제는 프레임 끝으로 미룬다. 더함(2026-11-20): `FilterGfx.java:67` 도 색 행렬을 색 띠에 구워 `filter` 애니메이션 때 같은 문제가 생긴다.
-9. **grid 줄 번호·span 에 상한이 없다** — 확인. `layout/LayoutEngine.java:720-740, 802` `grid-row: 1000000` 이나 `span 100000000` 이 줄마다 배열·트랙을 만들어 OOM 이나 긴 멈춤.
+9. **grid 줄 번호·span 에 상한이 없다** — 고침(F2b, 2026-11-20). — 확인. `layout/LayoutEngine.java:720-740, 802` `grid-row: 1000000` 이나 `span 100000000` 이 줄마다 배열·트랙을 만들어 OOM 이나 긴 멈춤.
    고칠 방향: 줄·span 을 (예: 1000 으로) 자른다.
-10. **큰 카운터 값이 레이아웃을 깬다** — 확인. `style/Counters.java:81` `counter-reset: n 99999999999` 가 정규식을 통과한 뒤 `Integer.parseInt` 에서 던지고, 잡히지 않아 문서 전체가 레이아웃 오류가 된다.
+10. **큰 카운터 값이 레이아웃을 깬다** — 고침(F2b, 2026-11-20). — 확인. `style/Counters.java:81` `counter-reset: n 99999999999` 가 정규식을 통과한 뒤 `Integer.parseInt` 에서 던지고, 잡히지 않아 문서 전체가 레이아웃 오류가 된다.
     고칠 방향: long 으로 읽어 자르거나 예외를 잡는다.
 11. **지워진 노드의 애니메이션 상태가 남는다** — 추정. `anim/AnimationEngine.java:72-73` `transitions`·`runs`(UiNode 키 IdentityHashMap)는 스타일에서 `transition`/`animation` 이 빠질 때만 지운다. `<for>` 재전개나 `innerHTML` 로 지운 노드와 그 하위 트리가 문서 수명 내내 남는다.
     고칠 방향: 전체 레이아웃에서 못 본 키를 지운다.
@@ -426,3 +427,20 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: 실패 항목을 타이머로, 그리고 FFmpeg 가 준비될 때 다시 시도한다.
 10. **한 화면이 상한보다 많이 쓰면 이미지·영상 캐시가 쫓아내기를 반복한다** — 확인. `ExternalImages.java:187-198`, `ExternalVideos.java:132-146` 이 같은 프레임에 그리는 항목도 쫓아낸다. 한 화면에 이미지 32개 초과나 3200만 픽셀·프레임 초과(최대 크기 GIF 3개)면 쫓아내기·해독이 끝없이 돌아 깜빡이거나 안 보인다. `ExternalVideos` 는(영상 6개 초과) 쫓겨난 항목의 스레드를 `activeCount()` 가 세지 않아 `MAX_ACTIVE` 보다 많은 해독기가 돈다.
     고칠 방향: 이번 프레임에 쓴 항목은 쫓아내지 않고, 해독 스레드는 전역으로 센다.
+
+### 8.9 수정 중 찾은 것 (2026-11-20, F2b 리뷰)
+
+F2b 를 고치며 리뷰가 찾은 것 가운데 이번에 고치지 않은 것. 대부분 일부러 만든 문서가 필요한 느려짐이다.
+
+1. **중첩 grid 의 레이아웃이 깊이마다 몇 배로 느려진다** — 확인(리뷰 측정). `LayoutEngine` 의 `prefW`/`prefH` 가 캐시되지 않아 grid 안의 grid 는 단계마다 `gridPlan` 을 약 4배 더 부르고, 배치 작업 예산(`MAX_GRID_WORK`)은 `gridPlan` 호출마다 새로 잡힌다. 글자 하나만 든 `<grid>` 사슬도 깊이에 따라 지수로 느려진다. 서버 화면 하나로 레이아웃이 멈출 수 있다.
+   고칠 방향: 레이아웃 한 번 동안 상자별 선호 크기를 캐시하고, 배치 예산을 레이아웃 한 번에 하나로 둔다.
+2. **형제가 아주 많은 파일의 파싱이 제곱 시간이다** — 확인(리뷰 측정). `UiNode.insertBefore`/`append` 가 `indexOf` 와 요소 번호 다시 세기로 호출마다 O(자식 수)라, `<label/>` 10만 개(약 1.7MB)를 파싱하는 데 약 53초 걸렸다. include 없이 서버 화면 하나로 클라이언트가 멈춘다.
+   고칠 방향: 끝에 붙이는 경로를 O(1) 로, 요소 번호는 필요할 때 한 번에 센다.
+3. **문장 수 한도를 다시 실행 중에만 넘는 소스는 호출마다 다시 실행된다** — 확인(리뷰 측정). `GraalScriptRuntime` 은 그 경우 다음 호출에서 또 다시 만든다. 앞 소스의 최상위 부수 효과(요소 추가 등)가 그때마다 반복돼 화면을 닫을 때까지 DOM 이 는다.
+   고칠 방향: 다시 만들기를 한 번(또는 N 번)으로 제한하고 넘으면 문서의 스크립트를 멈춘 것으로 표시한다.
+4. **타이머로만 움직이는 문서는 타이머 호출이 한도를 넘으면 다시 깨어나지 않는다** — 확인(코드 경로, 예전부터). `ScriptHost` 가 `timers` 호출이 한도로 실패하면 `scheduleWake(-1)` 로 깨우기를 멈춘다. 다른 이벤트가 없으면 남은 타이머가 영원히 돌지 않는다.
+   고칠 방향: 실패한 뒤에도 남은 타이머의 다음 시각으로 깨운다.
+5. **`var()` 의 문제를 lint 가 알리지 않는다** — 확인. 순환, 정의 없는 변수, 32단계 넘는 사슬, 8겹 넘는 대체값, 레이아웃 한 번의 치환 예산(약 4M 글자)을 넘어 무효가 된 값에 진단이 없다. 이름의 대소문자만 다른 `var(--x)` 도 알려 줄 만하다.
+6. **작은 것**: slot 으로 준 include 의 `slot="이름"` 이 받는 쪽에 그 이름의 slot 이 없으면 펼친 요소에 남아 검사기가 그 요소를 탓한다. include 한 파일에서 깊이 상한을 넘으면 오류에 코드 틀이 없다(파일·줄은 있다).
+7. **`ScriptHostThreadingTest.renderThreadPaintsWhileTheScriptWritesWithoutErrors` 가 이 컴퓨터에서 늘 25초 시간 초과로 실패한다** — 확인. 세션 시작 커밋(30ba303)에서도 같다(코드 변경과 무관). 에이전트 작업 폴더에서는 통과한 적이 있어 실행 환경·순서에 따라 다르다. 시험이 렌더 스레드 흉내(그리기·스크롤)와 스크립트 스레드를 20초 동안 겨루게 해서 느린 기계에서 끝나지 않는 것으로 보인다.
+   고칠 방향: 횟수를 줄이거나 끝나는 조건을 시간 대신 작업 수로 둔다.

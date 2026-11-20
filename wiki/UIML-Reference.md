@@ -19,6 +19,8 @@ A `.uiml` file is XML. Its root tag decides what kind of file it is.
 
 Files live in a [UI pack](UI-Packs) (folders and relative paths allowed) or, in the older layout, as `config/better-uiux/ui/<id>.uiml` (no subfolders).
 
+Elements can be nested at most 128 levels deep (the root is level 1). The limit applies to each file and again while `<include>`, `<use>` and components are expanded, so files that are each within the limit can still be rejected together. A deeper document is rejected with an XML error at the first element that goes over.
+
 Inside a document, three tags pull in other files:
 
 ```xml
@@ -209,6 +211,9 @@ These are expanded **once, when the document loads**. For content that follows d
 - `src` is `card` or `card.uiml`, relative to the file the `<include>` is written in (nested includes resolve from the included file).
 - If the included file's root is `<fragment>` or `<screen>`, its children are inserted; otherwise the root element itself.
 - All other attributes are [parameters](#parameters). `<include>` cannot be the document root. Circular includes are stopped with a warning.
+- An `<include>` can be given as the content of another `<include>`, a `<use>` or a component tag. It is expanded first (relative to the file it is written in) and then placed into the slot; with `slot="name"` everything it expands to goes to `<slot name="name"/>`.
+- Within one document each file is read once, however many times it is included; a file with an XML error is reported once.
+- **Limit**: include, template and component expansion together may create at most 10,000 new nodes per document, and every include, use or custom tag counts at least 1 (so a component that uses itself cannot blow up). Past the limit the remaining include, use and custom tags are removed with one warning.
 
 ### template and use
 
@@ -226,6 +231,8 @@ The template's attributes (other than `id`) are the parameter defaults. A templa
 
 `${name}` and `${name:default}` in attribute values and text of the fragment, template or component are replaced by the attribute of the same name on the
 `<include>`, `<use>` or custom tag. A parameter with no value and no default becomes empty text, with a warning.
+Text inside `<script>` is not substituted, so JS template literals such as `` `HP ${hp}` `` keep working (`<style>` text is substituted).
+All substitutions in one document may produce at most 8,388,608 characters; a chain that multiplies a parameter at every level stops there with one warning.
 
 ### Slots
 
