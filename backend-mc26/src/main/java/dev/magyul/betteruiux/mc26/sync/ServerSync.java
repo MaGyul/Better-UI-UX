@@ -53,6 +53,11 @@ public final class ServerSync {
         modRoots = java.util.List.copyOf(roots);
     }
 
+    /** 설정 {@code [server] policy} 가 {@code local-first} 인지(공백·대소문자 무시, 모르는 값은 경고와 기본 {@code server-first}). */
+    public static boolean localFirst(dev.magyul.betteruiux.core.doc.UiConfig cfg) {
+        return "local-first".equals(cfg.choice("server.policy", "server-first", java.util.List.of("server-first", "local-first")));
+    }
+
     /**
      * 서버가 배포할 번들을 읽는다: {@code <baseDir>/server-ui/}(평면 화면과 UI 팩)과, 설정 {@code [server] sharePacks}(기본 true)가 켜져 있으면
      * 서버의 {@code uiuxpacks/} · 모드 팩. 스크립트 동의 설정도 여기서 읽는다.
@@ -61,7 +66,7 @@ public final class ServerSync {
         baseDir = base;
         dev.magyul.betteruiux.core.doc.UiConfig.setWarningSink(w -> LOG.warn("[better-uiux] {}", w));   // 전용 서버는 UiApi.init 을 거치지 않는다
         dev.magyul.betteruiux.core.doc.UiConfig cfg = dev.magyul.betteruiux.core.doc.UiConfig.load(base.resolve("config.toml"));
-        CORE.setPolicy("local-first".equals(cfg.choice("server.policy", "server-first", java.util.List.of("server-first", "local-first"))) ? 1 : 0);   // 서버가 클라이언트에 요청하는 정책(기본 server-first)
+        CORE.setPolicy(localFirst(cfg) ? 1 : 0);                         // 서버가 클라이언트에 요청하는 정책(기본 server-first)
         ServerConsent.load(base);
         var built = dev.magyul.betteruiux.core.sync.ServerBundleBuilder.build(base.resolve("server-ui"), cfg.bool("server.sharePacks", true), packsDir,
                 // 이 모드 자신의 팩(동의 창 등)은 배포하지 않는다: 서버 UI 를 쓰는 클라이언트는 이 모드가 있으니 이미 가지고 있다

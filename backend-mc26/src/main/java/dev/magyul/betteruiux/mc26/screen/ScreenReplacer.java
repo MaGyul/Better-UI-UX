@@ -142,6 +142,16 @@ public final class ScreenReplacer {
         return config.bool("screens.enabled", raw != null && !raw.isBlank());
     }
 
+    /**
+     * 다른 모드의 버튼을 둘 곳이 없을 때의 정책: 팩 manifest 의 {@code foreignWidgets} 가 있으면 그것, 없으면 설정 {@code [screens] foreignWidgets}
+     * (공백·대소문자 무시, 모르는 값은 경고와 {@code overlay}).
+     */
+    public static String foreignPolicy(String manifestPolicy, UiConfig config) {
+        String policy = manifestPolicy != null && !manifestPolicy.isEmpty() ? manifestPolicy
+                : config.choice("screens.foreignWidgets", "overlay", dev.magyul.betteruiux.core.doc.source.PackManifest.FOREIGN_POLICIES);
+        return dev.magyul.betteruiux.core.doc.source.PackManifest.FOREIGN_POLICIES.contains(policy) ? policy : "overlay";
+    }
+
     /** 화면이 열리기 직전: 대체할 화면이면 팩 화면을, 아니면 그대로 돌려준다. */
     public static Screen intercept(Screen next) {
         if (next == null || next instanceof UiScreen || busy) return next;
@@ -257,9 +267,7 @@ public final class ScreenReplacer {
             }
         }
         ShadowScreen shadow = new ShadowScreen(original);
-        String policy = !r.foreignWidgets().isEmpty() ? r.foreignWidgets()
-                : config.choice("screens.foreignWidgets", "overlay", dev.magyul.betteruiux.core.doc.source.PackManifest.FOREIGN_POLICIES);
-        if (policy == null || !dev.magyul.betteruiux.core.doc.source.PackManifest.FOREIGN_POLICIES.contains(policy)) policy = "overlay";
+        String policy = foreignPolicy(r.foreignWidgets(), config);
         shadow.setPolicy(policy);
         // 원래 화면의 init 이 다른 화면을 열면(바닐라 InventoryScreen 의 크리에이티브 분기 등) 대체를 포기하고 그 화면을 둔다.
         // 그대로 대체하면 init 을 끝까지 하지 못한 원래 화면 위에 호스트가 서서 다음 틱에 튕긴다(screen-replace-plan 2.1 의 3).

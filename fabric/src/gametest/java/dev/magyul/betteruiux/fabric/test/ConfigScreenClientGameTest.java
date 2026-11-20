@@ -1,10 +1,14 @@
 package dev.magyul.betteruiux.fabric.test;
 
+import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
+import dev.magyul.betteruiux.mc26.RemoteAccess;
 import dev.magyul.betteruiux.mc26.config.ConfigScreen;
+import dev.magyul.betteruiux.mc26.screen.ScreenReplacer;
 import dev.magyul.betteruiux.mc26.screen.UiScreen;
+import dev.magyul.betteruiux.mc26.sync.ServerSync;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -43,8 +47,12 @@ public class ConfigScreenClientGameTest implements FabricClientGameTest {
             fillsAndSaves(ctx, file);
             escapeDoesNotSave(ctx, file);
             legacyPacksMeanEnabled(ctx, file);
+            System.clearProperty("betteruiux.media.remote");
+            normalizedValuesAndCamelCaseLock(ctx, file);
+            readersNormalizeChoices(file);
         } finally {
             System.clearProperty("betteruiux.media.remote");
+            System.clearProperty("betteruiux.hotReload.enabled");
             if (backup != null) write(file, backup);
         }
     }
@@ -92,6 +100,46 @@ public class ConfigScreenClientGameTest implements FabricClientGameTest {
         ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
         String saved = read(file);
         check(saved.contains("enabled = false") && saved.contains("packs = \"better_uiux:vanilla\""), "끈 것만 쓴다:\n" + saved);
+    }
+
+    /**
+     * 4-jvm-keys / 4-bool / 4-trim: 원래 대소문자 실행 인자({@code -Dbetteruiux.hotReload.enabled})도 잠그고 그 이름을 보여 주며 저장하지 않는다.
+     * {@code on} 은 켜짐, {@code " Off "} 는 off 로 보이고, 아무것도 바꾸지 않고 저장하면 파일을 다시 쓰지 않는다.
+     */
+    private void normalizedValuesAndCamelCaseLock(ClientGameTestContext ctx, Path file) {
+        write(file, "[hotReload]\nenabled = true\n\n[editor]\nenabled = on\n\n[errors]\noverlay = \" Off \"\n");
+        System.setProperty("betteruiux.hotReload.enabled", "false");
+        try {
+            openScreen(ctx);
+            check(attr(ctx, "#hotReload-enabled", "checked") == null, "원래 대소문자 실행 인자의 값(false)이 보인다");
+            check("false".equals(attr(ctx, "#hotReload-enabled", "enabled")), "원래 대소문자 실행 인자로 잠긴다");
+            String tip = attr(ctx, "#hotReload-enabled", "tooltip");
+            check(tip != null && tip.contains("-Dbetteruiux.hotReload.enabled"), "잠금 안내는 실제로 쓴 인자 이름: " + tip);
+            check("true".equals(attr(ctx, "#editor-enabled", "checked")), "enabled = on 은 켜짐으로 보인다");
+            check("off".equals(attr(ctx, "#errors-overlay", "value")), "\" Off \" 는 off 로 보인다: " + attr(ctx, "#errors-overlay", "value"));
+            String before = read(file);
+            ctx.runOnClient(mc -> doc(mc).query("#hotReload-enabled").setAttr("checked", "true"));   // 잠긴 칸이 어떻게든 바뀌어도
+            click(ctx, "save");
+            ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
+            check(before.equals(read(file)), "잠긴 키와 표기만 다른 값(on, \" Off \")은 다시 쓰지 않는다:\n" + read(file));
+        } finally {
+            System.clearProperty("betteruiux.hotReload.enabled");
+        }
+    }
+
+    /** 4-trim: 낱말 설정을 읽는 곳(원격 미디어, 다른 모드 버튼 정책, 서버 정책)도 공백·대소문자를 무시하고, 모르는 값은 기본값. */
+    private void readersNormalizeChoices(Path file) {
+        write(file, "[media]\nremote = \" Off \"\n\n[screens]\nforeignWidgets = \" Hide \"\n\n[server]\npolicy = \"Local-First\"\n");
+        UiConfig cfg = UiConfig.load(file);
+        check("off".equals(RemoteAccess.mode(cfg)), "media.remote \" Off \" 는 off: " + RemoteAccess.mode(cfg));
+        check("hide".equals(ScreenReplacer.foreignPolicy("", cfg)), "foreignWidgets \" Hide \" 는 hide: " + ScreenReplacer.foreignPolicy("", cfg));
+        check("vanilla".equals(ScreenReplacer.foreignPolicy("vanilla", cfg)), "팩 manifest 의 값이 우선");
+        check(ServerSync.localFirst(cfg), "server.policy \"Local-First\" 는 local-first");
+        write(file, "[media]\nremote = \"ON\"\n\n[screens]\nforeignWidgets = \"sometimes\"\n\n[server]\npolicy = \"local first\"\n");
+        cfg = UiConfig.load(file);
+        check("on".equals(RemoteAccess.mode(cfg)), "media.remote \"ON\" 은 on");
+        check("overlay".equals(ScreenReplacer.foreignPolicy("", cfg)), "모르는 foreignWidgets 는 overlay");
+        check(!ServerSync.localFirst(cfg), "모르는 server.policy 는 server-first");
     }
 
     private void escapeDoesNotSave(ClientGameTestContext ctx, Path file) {
