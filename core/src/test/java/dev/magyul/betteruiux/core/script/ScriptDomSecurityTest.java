@@ -1,0 +1,123 @@
+package dev.magyul.betteruiux.core.script;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import dev.magyul.betteruiux.api.DrawList;
+import dev.magyul.betteruiux.core.doc.UiDocument;
+import dev.magyul.betteruiux.core.layout.FixedMetrics;
+import dev.magyul.betteruiux.core.xml.UiNode;
+import org.junit.jupiter.api.Test;
+
+/** 스크립트 DOM 의 보안 한도. 여기서는 트리 깊이 상한({@link UiNode#MAX_DEPTH}, code-issues 8.1-7). */
+class ScriptDomSecurityTest {
+    private static UiDocument doc() throws Exception {
+        return UiDocument.parse("<screen><column id=\"top\"/></screen>", new FixedMetrics());
+    }
+
+    /** from 아래에 tag 요소를 count 개 사슬로 넣고 맨 아래 것을 돌려준다. */
+    private static int chain(ScriptDom dom, int from, String tag, int count) {
+        int p = from;
+        for (int i = 0; i < count; i++) {
+            int c = dom.create(tag);
+            dom.insertBefore(p, c, 0);
+            p = c;
+        }
+        return p;
+    }
+
+    @Test void insertBeyondTheDepthLimitIsRejected() throws Exception {
+        UiDocument doc = doc();
+        ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+        int top = dom.handle(doc.query("#top").node());                   // 2층
+        int deepest = chain(dom, top, "column", UiNode.MAX_DEPTH - 2);     // 상한까지는 된다
+        assertEquals(UiNode.MAX_DEPTH, doc.query("#top").node().height() + 1);
+
+        ScriptDom.DomError e = assertThrows(ScriptDom.DomError.class, () -> dom.insertBefore(deepest, dom.create("label"), 0));
+        assertEquals("QuotaExceededError", e.domName(), "다른 DOM 한도와 같은 오류 이름");
+        assertTrue(e.getMessage().contains(String.valueOf(UiNode.MAX_DEPTH)), e.getMessage());
+        assertEquals(UiNode.MAX_DEPTH, doc.root().height(), "거절하면 트리는 그대로");
+
+        dom.insertBefore(deepest, dom.createText("ok"), 0);                // 텍스트 노드는 층을 늘리지 않는다
+    }
+
+    @Test void detachedChainsCannotGrowOrBeAttachedPastTheLimit() throws Exception {
+        UiDocument doc = doc();
+        ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+        int loose = dom.create("column");                                  // 떼어 둔 채로 쌓기
+        int leaf = chain(dom, loose, "column", UiNode.MAX_DEPTH - 1);
+        assertThrows(ScriptDom.DomError.class, () -> dom.insertBefore(leaf, dom.create("column"), 0));
+
+        int wrap = dom.create("column");                                   // 맨 위에 하나 더 씌우기도 같은 상한
+        assertThrows(ScriptDom.DomError.class, () -> dom.insertBefore(wrap, loose, 0));
+
+        int top = dom.handle(doc.query("#top").node());                   // 상한 꽉 찬 트리를 문서 깊은 곳에 붙이기
+        ScriptDom.DomError e = assertThrows(ScriptDom.DomError.class, () -> dom.insertBefore(top, loose, 0));
+        assertEquals("QuotaExceededError", e.domName());
+        assertEquals(2, doc.root().height());
+    }
+
+    @Test void innerHtmlIsDepthChecked() throws Exception {
+        UiDocument doc = doc();
+        ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+        int top = dom.handle(doc.query("#top").node());
+
+        String fits = nested(UiNode.MAX_DEPTH - 2);                         // top(2층) 아래에 꼭 맞는다
+        dom.setInnerXml(top, fits);
+        assertEquals(UiNode.MAX_DEPTH, doc.root().height());
+
+        int deep = dom.handle(doc.query("#top").node().children().get(0)); // 3층: 같은 조각은 한 층 넘친다
+        ScriptDom.DomError e = assertThrows(ScriptDom.DomError.class, () -> dom.setInnerXml(deep, fits));
+        assertEquals("QuotaExceededError", e.domName());
+        assertThrows(ScriptDom.DomError.class, () -> dom.insertAdjacent(deep, "beforeend", fits));
+        assertThrows(ScriptDom.DomError.class, () -> dom.setOuterXml(dom.handle(doc.query("#top").node().children().get(0).children().get(0)), fits));
+
+        ScriptDom.DomError parse = assertThrows(ScriptDom.DomError.class, () -> dom.setInnerXml(top, nested(UiNode.MAX_DEPTH * 4)));
+        assertEquals("QuotaExceededError", parse.domName(), "파서가 깊이로 거절한 것도 문법 오류가 아니라 한도 오류");
+        assertEquals(UiNode.MAX_DEPTH, doc.root().height(), "거절하면 트리는 그대로");
+    }
+
+    private static String nested(int levels) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < levels; i++) sb.append("<column>");
+        for (int i = 0; i < levels; i++) sb.append("</column>");
+        return sb.toString();
+    }
+
+    /**
+     * 상한 깊이의 사슬을 스타일·레이아웃·그리기까지 돌려도 작은 스택(256KB, 렌더 스레드의 1/4 쯤)에서 넘치지 않는다.
+     * {@link UiNode#MAX_DEPTH} 를 올리려면 이 테스트가 그 근거다.
+     */
+    @Test void aChainAtTheLimitLaysOutAndPaintsOnASmallStack() throws Exception {
+        String style = "<style>.c { padding: 1px; opacity: 0.99; } screen .c .c { margin: 1px; } .c:hover { padding: 2px; }</style>";
+        // <grid> 는 빠졌다: 겹친 grid 는 층마다 자식의 너비·높이 계산을 다시 불러 시간이 층 수에 지수로 늘어 128층은 끝나지 않는다(스택이 아닌 따로 고칠 문제)
+        for (String tag : new String[] {"column", "row", "panel", "scroll"}) {
+            Throwable[] failed = {null};
+            Thread t = new Thread(null, () -> {
+                try {
+                    UiDocument doc = UiDocument.parse("<screen>" + style + "<column id=\"top\"/></screen>", new FixedMetrics());
+                    ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+                    int p = dom.handle(doc.query("#top").node());
+                    for (int i = 0; i < UiNode.MAX_DEPTH - 3; i++) {
+                        int c = dom.create(tag);
+                        dom.setAttr(c, "class", "c");
+                        dom.insertBefore(p, c, 0);
+                        p = c;
+                    }
+                    int l = dom.create("label");
+                    dom.setAttr(l, "text", "x");
+                    dom.insertBefore(p, l, 0);
+                    assertEquals(UiNode.MAX_DEPTH, doc.root().height());
+                    doc.layout(400, 300);
+                    doc.paint(new DrawList(), 5, 5);
+                    doc.layout(401, 300);
+                    doc.paint(new DrawList(), 5, 5);
+                } catch (Throwable e) {
+                    failed[0] = e;
+                }
+            }, "depth-" + tag, 256 * 1024);
+            t.start();
+            t.join();
+            if (failed[0] != null) throw new AssertionError("<" + tag + "> 사슬 " + UiNode.MAX_DEPTH + "층", failed[0]);
+        }
+    }
+}

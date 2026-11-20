@@ -71,6 +71,12 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
         f.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
         f.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, false);   // class:이름, style:속성, bind:속성 을 선언 없이 쓴다(속성 이름은 접두어:이름 그대로)
         try {
+            // JDK 기본 상한(jdk.xml.maxElementDepth, 설정에 따라 100 등)보다 아래 우리 상한이 먼저 걸리게 한다(같은 문서가 JDK 설정에 따라 갈리지 않게)
+            f.setProperty("jdk.xml.maxElementDepth", UiNode.MAX_DEPTH + 1);
+        } catch (IllegalArgumentException ignored) {
+            // 이 속성을 모르는 다른 StAX 구현: 아래 우리 검사만으로 충분하다
+        }
+        try {
             XMLStreamReader r = f.createXMLStreamReader(new StringReader(xml));
             Deque<UiNode> stack = new ArrayDeque<>();
             UiNode root = null;
@@ -85,6 +91,11 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
                             String prefix = r.getAttributePrefix(i);
                             String local = r.getAttributeLocalName(i);
                             n.attributes().put(prefix == null || prefix.isEmpty() ? local : prefix + ":" + local, r.getAttributeValue(i));
+                        }
+                        if (stack.size() >= UiNode.MAX_DEPTH) {          // 레이아웃·그리기 재귀가 렌더 스레드 스택을 넘기지 않게(UiNode.MAX_DEPTH)
+                            int line = r.getLocation() != null ? r.getLocation().getLineNumber() : -1;
+                            int column = r.getLocation() != null ? r.getLocation().getColumnNumber() : -1;
+                            throw UiParseException.tooDeep(I18n.tr("better_uiux.xml.too_deep", UiNode.MAX_DEPTH), line, column);
                         }
                         if (stack.isEmpty()) root = n; else stack.peek().append(n);
                         stack.push(n);
