@@ -126,15 +126,16 @@ public final class ScriptConsentClient {
     public static void onRequest(byte[] data, Object listener, String address, Consumer<byte[]> reply) {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
-            SESSION.requested();
             ScriptConsent.Request request;
             try {
                 request = ScriptConsent.decodeRequest(data);
             } catch (SyncException e) {
+                SESSION.unreadableRequest();
                 LOG.warn("[better-uiux] 서버의 스크립트 동의 요청을 읽을 수 없어 거절합니다: {}", e.getMessage());
                 reply.accept(ScriptConsent.encodeReply(ScriptConsent.DECLINED));
                 return;
             }
+            SESSION.requested();
             net.minecraft.client.multiplayer.ServerData server = serverOf(listener);
             String key = serverKey(server, address);
             Boolean remembered = key == null ? null : store().get(key);

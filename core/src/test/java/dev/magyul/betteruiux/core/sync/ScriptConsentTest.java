@@ -88,60 +88,184 @@ class ScriptConsentTest {
         assertFalse(s.scriptsAllowed(Setting.ASK, false));
     }
 
+    @Test
+    void unreadableRequestDoesNotCountAsARequest() {
+        // 읽지 못한 요청(새 프로토콜의 모드 값, 남는 바이트)에는 거절로 답한다. "항상 허용" 이어도 그 서버 화면의 스크립트를 돌리지 않는다.
+        ClientSession s = new ClientSession();
+        s.reset();
+        s.unreadableRequest();
+        assertFalse(s.scriptsAllowed(Setting.ALWAYS, false));
+
+        s.requested();                 // 같은 접속에서 앞서 허용했어도, 뒤에 읽지 못한 요청에 거절했으면 끈다
+        s.answered(true);
+        s.unreadableRequest();
+        assertFalse(s.scriptsAllowed(Setting.ASK, false));
+        assertFalse(s.scriptsAllowed(Setting.ALWAYS, false));
+    }
+
     // ---- 서버 ----
+
+    /** 서버의 접속 키({@code GameProfile} 은 record 라 같은 계정의 두 로그인이 {@code equals} 다). */
+    private record Profile(UUID id) {}
+
+    private static Profile login() { return new Profile(PLAYER); }
 
     @Test
     void replyWithoutAPendingTaskIsDropped() {
         // 8.2-7: 모드 off(작업 없음)에서 온 답은 받지 않는다(끝낼 작업이 없다).
         ServerAnswers a = new ServerAnswers();
-        a.begin(PLAYER);
-        assertFalse(a.answer(PLAYER, ScriptConsent.ACCEPTED));
-        assertNull(a.answerOf(PLAYER));
+        Profile c = login();
+        a.begin(c);
+        assertFalse(a.answer(c, ScriptConsent.ACCEPTED));
+        assertNull(a.answerOf(c));
     }
 
     @Test
     void onlyTheFirstReplyToAPendingTaskIsAccepted() {
         ServerAnswers a = new ServerAnswers();
-        a.begin(PLAYER);
-        a.await(PLAYER);
-        assertTrue(a.pending(PLAYER));
-        assertTrue(a.answer(PLAYER, ScriptConsent.ACCEPTED));
-        assertFalse(a.pending(PLAYER));
-        assertFalse(a.answer(PLAYER, ScriptConsent.DECLINED), "이미 끝난 작업의 두 번째 답은 버린다");
-        assertEquals(ScriptConsent.ACCEPTED, a.answerOf(PLAYER));
+        Profile c = login();
+        a.begin(c);
+        a.await(c);
+        assertTrue(a.pending(c));
+        assertTrue(a.answer(c, ScriptConsent.ACCEPTED));
+        assertFalse(a.pending(c));
+        assertFalse(a.answer(c, ScriptConsent.DECLINED), "이미 끝난 작업의 두 번째 답은 버린다");
+        assertEquals(ScriptConsent.ACCEPTED, a.answerOf(c));
     }
 
     @Test
     void replyAfterTimeoutIsDropped() {
         ServerAnswers a = new ServerAnswers();
-        a.await(PLAYER);
-        assertTrue(a.answer(PLAYER, ScriptConsent.DECLINED));    // 선택 서버의 시간 초과: 거절로 보고 끝낸다
-        assertFalse(a.answer(PLAYER, ScriptConsent.ACCEPTED));
-        assertEquals(ScriptConsent.DECLINED, a.answerOf(PLAYER));
+        Profile c = login();
+        a.await(c);
+        assertTrue(a.answer(c, ScriptConsent.DECLINED));    // 선택 서버의 시간 초과: 거절로 보고 끝낸다
+        assertFalse(a.answer(c, ScriptConsent.ACCEPTED));
+        assertEquals(ScriptConsent.DECLINED, a.answerOf(c));
     }
 
     @Test
     void configurationDisconnectForgetsTheTaskAndTheAnswer() {
         ServerAnswers a = new ServerAnswers();
-        a.await(PLAYER);
-        a.forget(PLAYER);              // configuration 단계에서 끊김
-        assertFalse(a.pending(PLAYER));
-        assertFalse(a.answer(PLAYER, ScriptConsent.ACCEPTED));
-        assertNull(a.answerOf(PLAYER));
+        Profile c = login();
+        a.await(c);
+        a.forget(c);                   // configuration 단계에서 끊김
+        assertFalse(a.pending(c));
+        assertFalse(a.answer(c, ScriptConsent.ACCEPTED));
+        assertNull(a.answerOf(c));
 
-        a.await(PLAYER);
-        a.answer(PLAYER, ScriptConsent.ACCEPTED);
-        a.forget(PLAYER);
-        assertNull(a.answerOf(PLAYER));
+        a.await(c);
+        a.answer(c, ScriptConsent.ACCEPTED);
+        a.forget(c);                   // play 단계에서 끊김
+        assertNull(a.answerOf(c));
+        assertEquals(0, a.size(), "끊긴 접속은 남지 않는다");
     }
 
     @Test
     void newConfigurationForgetsTheLastAnswer() {
         ServerAnswers a = new ServerAnswers();
-        a.await(PLAYER);
-        a.answer(PLAYER, ScriptConsent.ACCEPTED);
-        a.begin(PLAYER);
-        assertNull(a.answerOf(PLAYER));
-        assertFalse(a.answer(PLAYER, ScriptConsent.ACCEPTED), "새 작업을 시작하기 전의 답은 버린다");
+        Profile c = login();
+        a.await(c);
+        a.answer(c, ScriptConsent.ACCEPTED);
+        a.begin(c);
+        assertNull(a.answerOf(c));
+        assertFalse(a.answer(c, ScriptConsent.ACCEPTED), "새 작업을 시작하기 전의 답은 버린다");
+    }
+
+    // ---- 서버: 동의 작업(ServerConsent.Task 가 감싼다) ----
+
+    private static final long TIMEOUT = 100;
+
+    private static byte[] reply(int value) { return ScriptConsent.encodeReply(value); }
+
+    @Test
+    void taskAcceptsTheAnswerOnlyAfterTheRequestWasSent() {
+        ServerAnswers a = new ServerAnswers();
+        Profile c = login();
+        a.begin(c);
+        ServerAnswers.Task t = a.task(c, TIMEOUT);
+        assertNull(a.receive(c, ScriptConsent.Mode.REQUIRED, reply(ScriptConsent.ACCEPTED)), "요청을 보내기 전의 답은 버린다");
+        t.started(0);
+        ServerAnswers.Received r = a.receive(c, ScriptConsent.Mode.REQUIRED, reply(ScriptConsent.ACCEPTED));
+        assertEquals(new ServerAnswers.Received(ScriptConsent.ACCEPTED, null), r, "요청을 보낸 뒤의 답은 받고 들여보낸다");
+        assertNull(a.receive(c, ScriptConsent.Mode.REQUIRED, reply(ScriptConsent.ACCEPTED)), "두 번째 답은 버린다");
+        assertEquals(ScriptConsent.ACCEPTED, a.answerOf(c));
+    }
+
+    @Test
+    void requiredServerDisconnectsOnARefusalAndReadsGarbageAsARefusal() {
+        ServerAnswers a = new ServerAnswers();
+        Profile c = login();
+        a.task(c, TIMEOUT).started(0);
+        ServerAnswers.Received r = a.receive(c, ScriptConsent.Mode.REQUIRED, new byte[] {9, 9});
+        assertEquals(ScriptConsent.DECLINED, r.reply());
+        assertEquals(ScriptConsent.refusal(ScriptConsent.Mode.REQUIRED, ScriptConsent.DECLINED), r.refusal());
+        assertEquals(ScriptConsent.DECLINED, a.answerOf(c));
+    }
+
+    @Test
+    void optionalServerLetsThePlayerInAsDeclinedAfterTheTimeout() {
+        ServerAnswers a = new ServerAnswers();
+        Profile c = login();
+        ServerAnswers.Task t = a.task(c, TIMEOUT);
+        assertEquals(ServerAnswers.Tick.WAIT, t.tick(1_000, ScriptConsent.Mode.OPTIONAL), "요청을 보내기 전에는 시간을 세지 않는다");
+        t.started(1_000);
+        assertEquals(ServerAnswers.Tick.WAIT, t.tick(1_099, ScriptConsent.Mode.OPTIONAL));
+        assertEquals(ServerAnswers.Tick.ENTER, t.tick(1_100, ScriptConsent.Mode.OPTIONAL));
+        assertEquals(ScriptConsent.DECLINED, a.answerOf(c));
+        assertNull(a.receive(c, ScriptConsent.Mode.OPTIONAL, reply(ScriptConsent.ACCEPTED)), "시간이 지난 뒤의 답은 버린다");
+        assertEquals(ServerAnswers.Tick.WAIT, t.tick(5_000, ScriptConsent.Mode.OPTIONAL), "한 번만 끝낸다");
+    }
+
+    @Test
+    void requiredServerDisconnectsAfterTheTimeout() {
+        ServerAnswers a = new ServerAnswers();
+        Profile c = login();
+        ServerAnswers.Task t = a.task(c, TIMEOUT);
+        t.started(0);
+        assertEquals(ServerAnswers.Tick.DISCONNECT, t.tick(TIMEOUT, ScriptConsent.Mode.REQUIRED));
+        assertNull(a.receive(c, ScriptConsent.Mode.REQUIRED, reply(ScriptConsent.ACCEPTED)), "끊는 중에 온 답은 받지 않는다");
+        assertNull(a.answerOf(c));
+    }
+
+    @Test
+    void secondLoginWhileTheFirstAnswersTheDialogKeepsBothTasks() {
+        // 리뷰에서 찾은 경우를 작업 단위로: 1번 접속이 요청을 보낸 뒤 같은 계정의 2번 접속이 설정 단계를 시작하고 끊긴다.
+        ServerAnswers a = new ServerAnswers();
+        Profile first = login(), second = login();
+        a.begin(first);
+        a.task(first, TIMEOUT).started(0);
+        a.begin(second);
+        a.task(second, TIMEOUT).started(10);
+        a.forget(second);
+        assertEquals(new ServerAnswers.Received(ScriptConsent.ACCEPTED, null), a.receive(first, ScriptConsent.Mode.REQUIRED, reply(ScriptConsent.ACCEPTED)));
+    }
+
+    @Test
+    void secondLoginOfTheSameAccountDoesNotDropTheFirstConnectionsAnswer() {
+        // 바닐라는 configuration 단계의 중복 로그인을 끊지 않는다. 1번 접속이 동의 창을 띄운 동안 같은 계정으로 2번 접속이 들어와도
+        // 1번 접속의 답은 받아야 한다(받지 못하면 1번 접속은 제한 시간까지 기다리다 끊긴다).
+        ServerAnswers a = new ServerAnswers();
+        Profile first = login(), second = login();
+        a.begin(first);
+        a.await(first);
+        a.begin(second);
+        assertTrue(a.pending(first), "다른 접속의 시작이 대기를 지우지 않는다");
+        assertTrue(a.answer(first, ScriptConsent.ACCEPTED));
+        assertFalse(a.pending(second));
+        assertNull(a.answerOf(second), "다른 접속의 답을 물려받지 않는다");
+    }
+
+    @Test
+    void disconnectOfAnotherLoginKeepsThisConnectionsTask() {
+        ServerAnswers a = new ServerAnswers();
+        Profile first = login(), second = login();
+        a.await(first);
+        a.await(second);
+        a.forget(second);              // 2번 접속이 configuration 단계에서 끊김
+        assertTrue(a.pending(first));
+        assertTrue(a.answer(first, ScriptConsent.ACCEPTED));
+        assertEquals(ScriptConsent.ACCEPTED, a.answerOf(first));
+        a.forget(second);
+        assertEquals(ScriptConsent.ACCEPTED, a.answerOf(first), "끊긴 다른 접속을 다시 잊어도 이 접속의 답은 남는다");
     }
 }
