@@ -46,7 +46,10 @@ public final class Counters {
                 stacks.computeIfAbsent(name, k -> new ArrayDeque<>()).push(c);
             }
         }
-        for (Object[] e : pairs(inc, 1)) instance((String) e[0])[0] += (Integer) e[1];
+        for (Object[] e : pairs(inc, 1)) {
+            int[] c = instance((String) e[0]);
+            c[0] = clamp((long) c[0] + (Integer) e[1]);       // 넘치면 int 끝에서 멈춘다(음수로 감기지 않게)
+        }
         for (Object[] e : pairs(set, 0)) instance((String) e[0])[0] = (Integer) e[1];
     }
 
@@ -78,10 +81,24 @@ public final class Counters {
         for (int i = 0; i < t.size(); i++) {
             String name = t.get(i);
             int n = def;
-            if (i + 1 < t.size() && t.get(i + 1).matches("[-+]?[0-9]+")) n = Integer.parseInt(t.get(++i).replace("+", ""));
+            if (i + 1 < t.size() && t.get(i + 1).matches("[-+]?[0-9]+")) n = parseClamped(t.get(++i));
             if (!name.matches("[-+]?[0-9]+")) out.add(new Object[] {name, n});
         }
         return out;
+    }
+
+    /** 정수 글자 → int. 범위를 넘으면(long 도 넘는 긴 숫자 포함) int 끝 값으로 자른다. 던지지 않는다. */
+    static int parseClamped(String digits) {
+        String d = digits.startsWith("+") ? digits.substring(1) : digits;
+        try {
+            return clamp(Long.parseLong(d));
+        } catch (NumberFormatException e) {
+            return d.startsWith("-") ? Integer.MIN_VALUE : Integer.MAX_VALUE;
+        }
+    }
+
+    private static int clamp(long v) {
+        return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, v));
     }
 
     /** {@code counter(이름, 모양)}: 가장 안쪽 카운터의 값(없으면 0). */
@@ -106,7 +123,10 @@ public final class Counters {
     static String format(int n, String style) {
         String s = style == null ? "decimal" : style.trim().toLowerCase(java.util.Locale.ROOT);
         switch (s) {
-            case "decimal-leading-zero": return (n < 0 ? "-" : "") + (Math.abs(n) < 10 ? "0" : "") + Math.abs(n);
+            case "decimal-leading-zero": {
+                long a = Math.abs((long) n);                    // int 최솟값도 부호가 뒤집히지 않게
+                return (n < 0 ? "-" : "") + (a < 10 ? "0" : "") + a;
+            }
             case "lower-alpha", "lower-latin": return n < 1 ? Integer.toString(n) : alpha(n, 'a');
             case "upper-alpha", "upper-latin": return n < 1 ? Integer.toString(n) : alpha(n, 'A');
             case "lower-roman": return n < 1 || n > 3999 ? Integer.toString(n) : roman(n).toLowerCase(java.util.Locale.ROOT);

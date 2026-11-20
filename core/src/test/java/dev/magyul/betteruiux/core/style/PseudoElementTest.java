@@ -116,4 +116,30 @@ class PseudoElementTest {
         assertNull(ContentValue.eval("element(x)", owner));
         assertEquals("\u201Cx\u201D", ContentValue.eval("open-quote 'x' close-quote", owner));
     }
+
+    @Test
+    void hugeCounterValuesClampInsteadOfFailingLayout() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <style>
+                column { counter-reset: n 99999999999 m -99999999999999999999999 }
+                label::before { content: counter(n) '|' counter(m) ' ' }
+                #b { counter-set: n +5000000000 }
+                #c { counter-increment: n 2147483647 }
+              </style>
+              <column><label id='a' text='a'/><label id='b' text='b'/><label id='c' text='c'/></column>
+            </screen>""");
+        assertEquals(List.of("2147483647|-2147483648 a", "2147483647|-2147483648 b", "2147483647|-2147483648 c"), texts(d),
+                "int 범위를 넘는 값은 끝 값으로 자르고, 더해도 음수로 감기지 않는다");
+    }
+
+    @Test
+    void parseClampedNeverThrows() {
+        assertEquals(42, Counters.parseClamped("+42"));
+        assertEquals(-7, Counters.parseClamped("-7"));
+        assertEquals(Integer.MAX_VALUE, Counters.parseClamped("2147483648"));
+        assertEquals(Integer.MIN_VALUE, Counters.parseClamped("-2147483649"));
+        assertEquals(Integer.MAX_VALUE, Counters.parseClamped("9".repeat(40)));
+        assertEquals("-2147483648", Counters.format(Integer.MIN_VALUE, "decimal-leading-zero"));
+    }
 }
