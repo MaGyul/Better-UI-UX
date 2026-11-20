@@ -41,7 +41,10 @@ public final class ScriptBridge {
         configBaseDir = baseDir;
         installShutdownFlush();
         try {
-            if (!dev.magyul.betteruiux.core.doc.UiConfig.load(baseDir.resolve("config.toml")).bool("scripting.enabled", false)) return;
+            var config = dev.magyul.betteruiux.core.doc.UiConfig.load(baseDir.resolve("config.toml"));
+            // 대체 화면 팩(내장 타이틀 등)은 [scripting] enabled 없이도 스크립트를 쓴다: 그때도 데운다. 안 데우면 첫 화면이 1~2초 비어 보인다(screen-replace-plan 7-5)
+            boolean screens = !dev.magyul.betteruiux.mc26.screen.ScreenReplacer.activePacks(config).isEmpty();
+            if (!config.bool("scripting.enabled", false) && !screens) return;
             Class.forName(RUNTIME_CLASS, false, ScriptBridge.class.getClassLoader());   // 설치되어 있는지만 확인(초기화는 하지 않는다)
         } catch (ClassNotFoundException | LinkageError | RuntimeException e) {
             return;

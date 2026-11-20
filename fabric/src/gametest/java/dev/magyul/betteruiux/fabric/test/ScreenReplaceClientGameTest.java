@@ -69,6 +69,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             overlayPolicyDrawsAtOriginalPlace(ctx);
             pauseIsReplaced(ctx);
             worldSelect(ctx);                                                   // 월드가 있어야 목록이 나온다(일시정지 시험이 만든 월드)
+            scriptTrustRuleC(ctx);
         } finally {
             addModButton = false;
             config(Map.of("screens.packs", "\"\"", "screens.foreignWidgets", "\"overlay\""));
@@ -628,6 +629,36 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             return Class.forName(name);
         } catch (ClassNotFoundException e) {
             throw new AssertionError(e);
+        }
+    }
+
+    /**
+     * 스크립트 신뢰 규칙 C(screen-replace-plan 7-4): {@code [screens] packs} 에 이름으로 적은 팩과 모드 jar 팩의 대체 화면은 스크립트가 켜지고,
+     * {@code *} 로만 들어온 팩은 {@code [scripting] enabled} 가 있어야 스크립트가 든 화면을 대체한다(아니면 바닐라로 둔다).
+     */
+    private void scriptTrustRuleC(ClientGameTestContext ctx) {
+        String cls = net.minecraft.client.gui.screens.GenericMessageScreen.class.getName();
+        write(packs.resolve("gt_star/manifest.json"), "{\"format\": 1, \"replaces\": {\"class:" + cls + "\": \"star.uiml\"}}");
+        write(packs.resolve("gt_star/star.uiml"), "<screen><label id=\"s\" text=\"-\"/><script>document.getElementById('s').setAttribute('text', 'ran');</script></screen>");
+        try {
+            config(Map.of("screens.packs", "\"*\"", "scripting.enabled", "false"));
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+            ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.literal("gt"))));
+            ctx.waitTicks(3);
+            String r = ctx.computeOnClient(mc -> describe(mc) + " | " + dev.magyul.betteruiux.mc26.screen.ScreenReplacer.lastResult());
+            check(r.equals(cls + " | kept (scripts disabled)"), "\"*\" 로만 켠 팩의 스크립트 화면은 [scripting] 이 꺼져 있으면 바닐라로 둔다: " + r);
+
+            config(Map.of("screens.packs", "\"packs:gt_star\"", "scripting.enabled", "false"));
+            ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.literal("gt"))));
+            waitUntil(ctx, mc -> "ran".equals(text(mc, "#s")), "이름으로 적은 팩은 [scripting] 없이도 스크립트가 돈다");
+
+            config(Map.of("screens.packs", "\"*\"", "scripting.enabled", "true"));
+            ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.literal("gt"))));
+            waitUntil(ctx, mc -> "ran".equals(text(mc, "#s")), "\"*\" 라도 [scripting] enabled 면 대체하고 스크립트가 돈다");
+        } finally {
+            config(Map.of("screens.packs", "\"\"", "scripting.enabled", "false"));
+            ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
+            ctx.waitTicks(2);
         }
     }
 

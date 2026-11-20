@@ -59,12 +59,24 @@ public final class UiConfig {
             # 스크립트가 require('uiux:player') 처럼 불러 쓸 수 있는 내장 모듈(쉼표로 구분). * 는 전부, uiux:* 는 그 이름공간 전부,
             # 앞에 - 를 붙이면 막는다(예: "*, -uiux:chat"). 서버가 연 화면은 이 설정과 상관없이 읽기 전용 모듈만 쓸 수 있다.
             modules = "*"
+            # 그 밖의 값(필요할 때 # 를 지우고 쓴다):
+            # defaultHoldMillis = 250   # 취소할 수 있는 이벤트의 기본 동작이 리스너를 기다리는 시간(ms, 0~5000)
+            # maxWorkers = 4            # 문서 하나가 동시에 돌릴 수 있는 Worker 수(0~64)
+            # <mc-viewer> 가 든 문서의 한도: maxCallMillis = 1500, maxStatements = 5000000, maxHostCalls = 200000
+
+            # [scripting.storage]
+            # maxBytes = 5242880        # 팩마다 저장소 파일 크기 상한(바이트)
+            # globalMaxBytes = 5242880  # globalStorage 파일 크기 상한
+            # maxEntries = 10000        # 저장소 하나의 항목 수
+            # debounceMillis = 1000     # 바뀐 것이 이만큼 없으면 저장
+            # maxWaitMillis = 5000      # 그래도 처음 바뀐 뒤 이만큼 지나면 저장
 
             [screens]
             # 바닐라 화면을 UI 팩의 uiml 화면으로 바꿔 끼운다. Better UI/UX 가 화면을 덮어씌우므로 다른 모드가 붙인 버튼 같은 일부 요소가 보이지 않을 수 있다.
             enabled = false
             # 바닐라 화면을 대신할 UI 팩(쉼표로 구분, 앞의 팩이 우선). 팩 manifest.json 의 "replaces" 가 적용된다.
-            # 비워 두면 모드에 들어 있는 better_uiux:vanilla(타이틀·일시정지 등). 대체 화면은 [scripting] enabled 와 상관없이 스크립트가 켜진다.
+            # 비워 두면 모드에 들어 있는 better_uiux:vanilla(타이틀·일시정지 등). 여기에 이름으로 적은 팩과 모드에 든 팩의 대체 화면은
+            # [scripting] enabled 와 상관없이 스크립트가 켜진다. "*" 로만 켠 팩은 [scripting] enabled = true 여야 스크립트가 든 화면을 대체한다.
             packs = ""
             # 대체한 화면에 다른 모드가 붙인 버튼을 둘 곳이 화면(<mod-widgets>)에 없을 때:
             # overlay(원래 자리에 그린다) | vanilla(그런 버튼이 있으면 바닐라 화면을 쓴다) | hide(숨긴다)
@@ -76,6 +88,18 @@ public final class UiConfig {
             # 여러 형식의 영상/소리(webm, mkv, ogg, opus, flac ...)를 위한 FFmpeg. auto 면 처음 실행 때 이 OS 용 네이티브(약 20~30MB)를
             # Maven Central 에서 받아 config/better-uiux/natives 에 둔다(고정 버전 + sha256 확인). off 면 받지 않고 순수 Java 해독기만 쓴다.
             ffmpeg = "auto"
+
+            # [server]
+            # 서버에 접속할 때(클라이언트):
+            # allowScripts = "ask"      # 서버가 보낸 화면의 스크립트: "ask"(서버마다 묻기) | true(늘 허용) | false(늘 거부)
+            # allowOverride = false     # 서버가 server-first 를 원할 때 같은 id 의 로컬 파일보다 서버 파일을 쓸지
+            # 이 컴퓨터가 서버일 때(싱글플레이, LAN, 전용 서버):
+            # scripts = "off"           # 접속한 플레이어에게 스크립트 허락을 묻기: "off" | "optional" | "required"
+            # scriptsMessage = ""       # 동의 창에 보일 안내(256자까지)
+            # requireMod = false        # Better UI/UX 가 없는 플레이어를 받지 않기
+            # requireModMessage = ""    # 그 플레이어의 접속 끊김 화면 문구
+            # sharePacks = true         # uiuxpacks/ 와 모드 팩을 접속한 플레이어에게 보내기(server-ui/ 는 늘 보낸다)
+            # policy = "server-first"   # 같은 id 의 파일이 양쪽에 있을 때 서버가 원하는 쪽: "server-first" | "local-first"
             """;
 
     private final Map<String, String> values;
