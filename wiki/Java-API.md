@@ -81,7 +81,7 @@ UiApi.editor();                              // the editor with no screen open
 |---|---|
 | `open(String id)` | Opens a screen: a pack screen `<ns>:<pack>[/<path>]` or a loose `config/better-uiux/ui/<id>.uiml`. Can be called from any thread; the work runs on the client thread. Throws `IllegalStateException` before Better UI/UX has initialised |
 | `edit(String id)`, `editor()` | The same, with the [In-Game Editor](In-Game-Editor) on |
-| `current()` | The document of the screen open now, or `null` |
+| `current()` | The document of the screen open now, or `null`. This includes replaced container screens (inventory, chest, furnace ...), not only plain UI screens |
 | `packs()` | The loaded packs (`UiPack`: `id()`, `kind()`, `manifest()`, `writable()`) |
 | `reloadPacks()` | Scans packs again, like `/uiux packs reload`. Returns the warnings |
 

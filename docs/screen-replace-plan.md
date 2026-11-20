@@ -955,7 +955,7 @@
 - 근거: `UiApi.java:258-260`, `GameBridge.java:170-283, 392`, `ClientSync.java:106, 115-117, 240`, `ScreenReplacer.java:80-86`, `UiHostScreen.java:10-26`, `UiScreen.java:286-301, 457`.
 - 고칠 방향(2.2 뒤)
   - `UiApi.current()`: `return Minecraft.getInstance().gui.screen() instanceof UiHostScreen h ? h.document() : null;`
-  - `UiHostScreen` 기본 메서드: `loadError()` null, `reloadNow() {}`, `evalScript(String)` false, `highlight(int) {}`, `editorOpen()` false.
+  - `UiHostScreen` 기본 메서드: `loadError()` null, `reloadNow()` false(2026-11-21 F4b: 다시 읽었으면 true 를 돌려 브리지가 `{reloaded}` 로 답한다. 6.2 에서 호스트가 true 를 돌려준다), `evalScript(String)` false, `highlight(int) {}`, `editorOpen()` false.
   - 호스트가 `reloadNow`(6.2), `evalScript`(`scriptHost.eval`), `highlight` 를 구현한다. `highlight` 는 `UiScreen.paintHighlight`(286-301)를 베껴 `extractRenderState` 의 `nextStratum` 뒤에 그려 아이템 위에 보이게 한다.
   - `GameBridge` 검사를 `instanceof UiHostScreen` 으로 바꾼다.
   - `ScreenReplacer.command` 는 `cur instanceof UiHostScreen h && h.shadow() != null` 로 본다. 2.2 뒤 우리 화면의 `VanillaScreens.id` 는 `class:…` 라 "current" 줄에는 맞다.

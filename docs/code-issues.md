@@ -140,7 +140,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 ## 6. 작은 것·확인 필요
 
 - `6-https-size`: https 주소의 크기 상한이 태그가 아니라 확장자를 따른다(`<audio src="https://….webm">` 는 영상 상한 64MB). 정함(D21): 태그를 따른다.
-- `6-quickmove`: `uiux:inventory` 의 `quickMove` 는 `FUNCTIONS` 에 있지만 Java 쪽 분기가 없고 JS 래퍼가 `click(index, 0, 'quick_move')` 로 바꿔 동작한다. 정리 대상. 정함(D22): `FUNCTIONS`(`host.call` 허용 목록)에서 뺀다. `.d.ts`·위키에는 영향이 없다.
+- `6-quickmove` (고침 F4, 2026-11-21): `uiux:inventory` 의 `quickMove` 는 `FUNCTIONS` 에 있지만 Java 쪽 분기가 없고 JS 래퍼가 `click(index, 0, 'quick_move')` 로 바꿔 동작한다. 정리 대상. 정함(D22): `FUNCTIONS`(`host.call` 허용 목록)에서 뺀다. `.d.ts`·위키에는 영향이 없다.
 - `6-editor-scripts`: "에디터 안에서는 스크립트가 돌지 않는다" 는 문서 문장: `UiScreen.bind` 는 에디터와 상관없이 스크립트를 붙인다. 에디터 캔버스가 문서 사본을 쓰는지 확인. 확인함(2026-11-20): 캔버스는 사본이라 스크립트가 없지만 원래 화면의 스크립트는 에디터가 열린 동안에도 돈다. 정함(D23): 위키를 "편집 캔버스에서는 돌지 않고, 원래 화면 스크립트는 계속 돈다" 로 고친다.
 - `6-tooltip-newline`: 툴팁의 `\n` 은 실제 줄바꿈 문자(`&#10;`, 번역 문자열의 `\n`)만 줄을 바꾼다. XML 에 친 글자 `\n` 도 받을지 결정. 정함(D24): 받지 않는다(`&#10;` 만). 위키에 적는다.
 - `6-xsd-class-prefix`: XSD/IDE 에서는 `class:이름` 이 정의되지 않은 XML 네임스페이스 접두어로 오류가 난다(게임은 받음). 위키는 `class.이름` 을 권한다. 스키마에 맞출지 결정. 정함(D25): `class.이름` 을 표준으로 굳힌다. XSD 는 그대로 두고 lint 가 `class:` 에 안내한다.
@@ -209,7 +209,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
     고칠 방향: `ctx.onRender` 로 옮기고, 본 적 있거나 알려진 레이어만 받고, 빈 키를 지운다.
 13. **문서가 먼저 닫히면 ChatModule 세션이 새어 남는다** — 고침(F3, 2026-11-20). — 추정. `ChatModule.java:102-110` `SESSIONS.add` 가 나중에 렌더 스레드에서 돌아, 그 전에 `close()` 가 지나갔으면 세션이 영원히 남고 틱마다 메시지 설명을 만든다.
     고칠 방향: 동기로 추가하거나, 문맥이 닫혔으면 추가하지 않는다.
-14. **HUD 스크립트가 사용자 입력 없이 `uiux:inventory` 로 아이템을 버리거나 옮길 수 있다** — 확인(2026-11-20, [인벤토리 태그 설계](screen-replace-plan.md) 8.9-10 조사 중). 서버 팩이 아닌 모든 팩의 manifest `hud` 가 따로 켜지 않아도 켜지고(`UiPacks.java:302-309`, `HudManager.java:94`), `[scripting] enabled` 면 그 스크립트가 LOCAL 출처(`HudManager.java:132` → `ScriptBridge.java:226-227`)로 WRITE 인 `uiux:inventory.drop/click`(`InventoryModule.java:192-219`)을 열린 화면도 사용자 입력도 없이 부른다. `[scripting] modules` 를 좁히지 않으면 모두 허용이다(`ModulePolicy.java:28-29`).
+14. **HUD 스크립트가 사용자 입력 없이 `uiux:inventory` 로 아이템을 버리거나 옮길 수 있다** — 고침(F4, 2026-11-21). — 확인(2026-11-20, [인벤토리 태그 설계](screen-replace-plan.md) 8.9-10 조사 중). 서버 팩이 아닌 모든 팩의 manifest `hud` 가 따로 켜지 않아도 켜지고(`UiPacks.java:302-309`, `HudManager.java:94`), `[scripting] enabled` 면 그 스크립트가 LOCAL 출처(`HudManager.java:132` → `ScriptBridge.java:226-227`)로 WRITE 인 `uiux:inventory.drop/click`(`InventoryModule.java:192-219`)을 열린 화면도 사용자 입력도 없이 부른다. `[scripting] modules` 를 좁히지 않으면 모두 허용이다(`ModulePolicy.java:28-29`).
     고칠 방향: WRITE 함수는 지금 화면의 문서(`ctx.document() == UiApi.current()`)이거나 최근 실제 입력이 있을 때만 받는다. 읽기 함수(`menu`/`slot`/`carried`/`progress`)는 `HudModule` 처럼 READ 로 나눈다. 대체된 컨테이너의 스크립트가 막히지 않게 [계획](screen-replace-plan.md) 6.1(`UiApi.current()` 가 `UiHostScreen` 을 봄)을 먼저 넣는다.
 15. **`<item-grid>` 의 `count`·`columns` 에 상한이 없어 서버 화면 하나로 렌더 스레드가 멈춘다** — 고침(F2a-a4, 2026-11-20) — 확인(2026-11-20, 멈춤 자체는 돌려 보지 않음). 심각도 중간(서버가 일으킴), 8.0 5행. 위젯이 전역 등록이고 `ScriptDom.BAD_TAGS` 에 없어 서버 UI 와 스크립트도 쓴다. `ContainerWidgets.java:62-80`, `UiContainerScreen.java:175-192`.
     고칠 방향: [계획](screen-replace-plan.md) 5.7.
@@ -303,9 +303,9 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 ### 8.5 화면·HUD·입력
 
 1. 크리에이티브 인벤토리 → 2.4 에 합쳤다.
-2. **스크립트 `close()`/`resume()` 로 대체된 컨테이너를 닫으면 서버에 알리지 않는다** — 확인(서버 쪽 효과는 추정). 대체된 컨테이너 자신의 스크립트 말고도 두 경로가 있다. (1) HUD 문서의 스크립트는 바닐라 상자·화로가 열린 동안에도 붙어 있어 `game.resume()`(`GameModule.java:138-143`, `setScreen(null)`)이 닫기 패킷 없이 닫는다. (2) HUD 스크립트가 컨테이너 위에 `game.openScreen('packs:…')` 로 연 자식 화면(부모 = 컨테이너, `UiOpener.java:96-98`)의 `screen.close()`/`game.resume()`. 컨테이너의 `removed()` 는 이미 돌았고 `closeContainer()` 는 아무도 부르지 않아 클라이언트·서버 메뉴가 모두 상자로 남는다. 이때 `uiux:inventory` 도 상자 메뉴를 본다. `mc26/…/script/module/ScreenModule.java:152-156`, `GameModule.java:138` 이 `setScreen(null)` 만 불러 `removed()`(`menu.removed`)만 돈다. `AbstractContainerScreen.onClose()` → `player.closeContainer()` 를 건너뛰어 닫기 패킷이 안 가고, 서버의 `containerMenu` 는 상자 그대로다(뚜껑 열림). 그 뒤 인벤토리 클릭이 containerId 불일치로 무시될 수 있다. 플레이어 인벤토리 메뉴 쪽(커서·제작 칸)은 8.5-13 이고, 그 반환은 `containerMenu == inventoryMenu` 일 때만 돈다.
+2. **스크립트 `close()`/`resume()` 로 대체된 컨테이너를 닫으면 서버에 알리지 않는다** — 고침(F4, 2026-11-21). — 확인(서버 쪽 효과는 추정). 대체된 컨테이너 자신의 스크립트 말고도 두 경로가 있다. (1) HUD 문서의 스크립트는 바닐라 상자·화로가 열린 동안에도 붙어 있어 `game.resume()`(`GameModule.java:138-143`, `setScreen(null)`)이 닫기 패킷 없이 닫는다. (2) HUD 스크립트가 컨테이너 위에 `game.openScreen('packs:…')` 로 연 자식 화면(부모 = 컨테이너, `UiOpener.java:96-98`)의 `screen.close()`/`game.resume()`. 컨테이너의 `removed()` 는 이미 돌았고 `closeContainer()` 는 아무도 부르지 않아 클라이언트·서버 메뉴가 모두 상자로 남는다. 이때 `uiux:inventory` 도 상자 메뉴를 본다. `mc26/…/script/module/ScreenModule.java:152-156`, `GameModule.java:138` 이 `setScreen(null)` 만 불러 `removed()`(`menu.removed`)만 돈다. `AbstractContainerScreen.onClose()` → `player.closeContainer()` 를 건너뛰어 닫기 패킷이 안 가고, 서버의 `containerMenu` 는 상자 그대로다(뚜껑 열림). 그 뒤 인벤토리 클릭이 containerId 불일치로 무시될 수 있다. 플레이어 인벤토리 메뉴 쪽(커서·제작 칸)은 8.5-13 이고, 그 반환은 `containerMenu == inventoryMenu` 일 때만 돈다.
    고칠 방향: [계획](screen-replace-plan.md) 3.1 의 `ScreenClose.toGame` 을 세 호출 지점(`ScreenModule.java:155`, `GameModule.java:140`, `InventoryModule.java:223-224`)에 쓴다. 대체된 컨테이너는 Esc 와 같은 `onClose()`, 그 밖에 컨테이너가 열려 있으면 `player.closeContainer()`, 아니면 커서를 돌려놓고 `setScreen(null)` 이다. 우리 API 가 컨테이너 위에 연 바닐라 화면(일시정지 등)이 게임으로 닫히면 3.2 의 `ContainerGuard` 가 다음 틱 시작에 닫는다.
-3. **옮긴 슬롯 위치가 공유 `player.inventoryMenu` 에 남는다** — 확인. `mc26/…/screen/UiContainerScreen.java:255` 가 `Slot.x/y` 를 바꾸고(자리 없는 슬롯은 -10000) `removed()` 에서 되돌리지 않는다. 나중에 바닐라 `InventoryScreen` 이 열리면(openVanilla, 불러오기 실패로 바닐라 유지, 대체 끄기, 팩 다시 읽기) 슬롯이 화면 밖이거나 엉뚱한 곳에 있다.
+3. **옮긴 슬롯 위치가 공유 `player.inventoryMenu` 에 남는다** — 고침(F4, 2026-11-21). — 확인. `mc26/…/screen/UiContainerScreen.java:255` 가 `Slot.x/y` 를 바꾸고(자리 없는 슬롯은 -10000) `removed()` 에서 되돌리지 않는다. 나중에 바닐라 `InventoryScreen` 이 열리면(openVanilla, 불러오기 실패로 바닐라 유지, 대체 끄기, 팩 다시 읽기) 슬롯이 화면 밖이거나 엉뚱한 곳에 있다.
    고칠 방향: [계획](screen-replace-plan.md) 5.2. 처음 옮길 때 원래 값을 정적 `WeakHashMap` 에 적고 `removed()`·`vanilla-slots` 분기·예외 처리에서 되돌린다.
 4. **처음 불러오기에 실패한 HUD 를 매 프레임 다시 불러온다** — 확인. `mc26/…/hud/HudManager.java:155` `DOCS.isEmpty()` 가 늘 참이라 `[hud] ids` 오타·파싱 오류·서버 팩 id 면 초당 약 60번 파일을 읽고 파싱하고 WARN 을 남기고 DiagnosticsHub 를 비웠다 다시 채운다.
    고칠 방향: "시도함" 표시를 두고 감시자가 알릴 때나 초기화 때만 다시 시도한다.
@@ -315,34 +315,34 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: [계획](screen-replace-plan.md) 4.2·4.3. `UiScreen` 처리를 옮기는 것만으로는 부족하다. 키 순서 전체(연결 입력칸, 레시피 책 검색, 포커스 위젯, 포커스 없는 문서)와 포커스 풀기를 함께 정한다.
 7. **대체된 컨테이너 화면은 핫리로드가 안 된다(위키는 된다고 함)** — 확인. `UiContainerScreen.java:57` `final UiDocument doc`, 감시자 없음. `Replacing-Vanilla-Screens.md` 의 "폴더 팩은 핫리로드되므로 열어 둔 채 고칠 수 있다" 와 다르다.
    고칠 방향: [계획](screen-replace-plan.md) 6.2. 같은 호스트에서 문서만 바꾼다(감시자는 `init()` 에서 시작, 그림자 화면 다시 붙이기, 슬롯 되돌리고 다시 놓기, 메뉴는 건드리지 않음).
-8. **`openVanilla` 가 처음 한 번만 건너뛴다** — 확인. `ScreenReplacer.java:127` `BYPASS.remove(next)`. `openVanilla('minecraft:options')` → 비디오 설정 → 완료가 같은 Options 인스턴스로 `setScreen(lastScreen)` 하면 이번엔 가로채져 대체 UI 가 열린다.
+8. **`openVanilla` 가 처음 한 번만 건너뛴다** — 고침(F4, 2026-11-21). — 확인. `ScreenReplacer.java:127` `BYPASS.remove(next)`. `openVanilla('minecraft:options')` → 비디오 설정 → 완료가 같은 Options 인스턴스로 `setScreen(lastScreen)` 하면 이번엔 가로채져 대체 UI 가 열린다.
    고칠 방향: 건너뛸 인스턴스를 약한 집합에 버려질 때까지 두고 가로챌 때 지우지 않는다.
 9. **핫리로드 중 RuntimeException 이 게임을 튕긴다** — 추정(던지는 입력은 못 찾음). 고침(F2b-b7, 2026-11-20: 잡아서 오류로, 레이아웃 뒤 bind. 던지는 입력은 여전히 못 찾아 GameTest 는 8.5-5 만 본다). `UiScreen.java:306-324` `reload()` 는 IOException·UiParseException 만 잡고 `tick()` 에서 불린다. HudManager·ScreenReplacer 는 같은 경로에서 RuntimeException 도 잡는다. `bind(next)` 가 `layout` 전에 돌아, 던지면 스크립트·그림자 화면이 보이지 않을 문서에 붙은 채 남는다.
    고칠 방향: RuntimeException 도 `error` 로 받고, 레이아웃이 성공한 뒤에 bind 한다. 컨테이너 화면의 다시 불러오기([계획](screen-replace-plan.md) 6.2)도 같은 순서다(그 절을 2026-11-20 에 고쳤다).
 10. **FFmpeg 내려받기가 멈추면 이번 실행에서는 다시 시도하지 않는다** — 추정. `core/…/media/NativeFfmpeg.java:422` `HttpRequest.timeout(30s)` 는 응답 헤더까지만 덮어, `ofInputStream` 본문 읽기가 멈추면 영원히 막힌다. `running` 이 참·상태가 DOWNLOADING 으로 남아 위키의 1→30분 재시도가 없다.
     고칠 방향: 본문 복사에 읽기 기한이나 감시를 두거나, 전체 시간 제한과 함께 `BodyHandlers.ofFile` 을 쓴다.
-11. **컨테이너 화면에서 자식 화면을 열면 부모가 이미 정리된 채 남는다** — 추정. 대체된 컨테이너의 `screen.open` 말고도 HUD 스크립트의 `game.openScreen`/`openVanilla`(`GameModule.java:125-133`)는 바닐라 컨테이너가 열린 동안 그것을 부모로 둔다. 8.5-2 와 같이 고친다(낮음). `ScreenModule.java:162-166` → `UiOpener.openChild` 가 `UiContainerScreen` 을 부모로 두면, 자식을 열 때 `removed()`(`menu.removed`, 제작 칸 비우기 등)가 돌고, 자식을 닫으면 메뉴가 정리된 컨테이너를 다시 보인다.
+11. **컨테이너 화면에서 자식 화면을 열면 부모가 이미 정리된 채 남는다** — 고침(F4, 2026-11-21). — 추정. 대체된 컨테이너의 `screen.open` 말고도 HUD 스크립트의 `game.openScreen`/`openVanilla`(`GameModule.java:125-133`)는 바닐라 컨테이너가 열린 동안 그것을 부모로 둔다. 8.5-2 와 같이 고친다(낮음). `ScreenModule.java:162-166` → `UiOpener.openChild` 가 `UiContainerScreen` 을 부모로 두면, 자식을 열 때 `removed()`(`menu.removed`, 제작 칸 비우기 등)가 돌고, 자식을 닫으면 메뉴가 정리된 컨테이너를 다시 보인다.
     고칠 방향: [계획](screen-replace-plan.md) 2.2(돌아올 때 다시 대체하지 않음), 3.4(그사이 닫힌 컨테이너 부모로 돌아가지 않음), 3.2(우리 API 가 컨테이너 위에 연 화면이 게임으로 닫히면 컨테이너도 닫음). `open` 을 거절하는 안은 쓰지 않는다.
 
-12. **타이틀 화면이 대체돼 있으면 `TitleScreen` 을 기다리는 시작 작업이 월드에 들어갈 때까지 돌지 않는다** — 확인. `TypesWriter.java:39`(타입 정의 쓰기), `GameBridge.java:51, 168`(브리지 'loaded' 상태), `BetterUiuxFabricClient.java:61`·`BetterUiuxNeoForgeClient.java:70`(개발용 자동 열기), `NeoSmoke.java:33`·`NeoMediaSmoke.java:39` 가 모두 `mc.gui.screen() instanceof TitleScreen` 을 본다(여섯 곳). 기본 팩이 `minecraft:title` 을 대체하면(`manifest.json:10`) 지금 화면은 `UiScreen` 이라 모두 기다리기만 한다. 브리지가 월드에 들어갈 때까지 열리지 않으므로 심각도 높음(2026-11-20).
+12. **타이틀 화면이 대체돼 있으면 `TitleScreen` 을 기다리는 시작 작업이 월드에 들어갈 때까지 돌지 않는다** — 고침(F4, 2026-11-21). — 확인. `TypesWriter.java:39`(타입 정의 쓰기), `GameBridge.java:51, 168`(브리지 'loaded' 상태), `BetterUiuxFabricClient.java:61`·`BetterUiuxNeoForgeClient.java:70`(개발용 자동 열기), `NeoSmoke.java:33`·`NeoMediaSmoke.java:39` 가 모두 `mc.gui.screen() instanceof TitleScreen` 을 본다(여섯 곳). 기본 팩이 `minecraft:title` 을 대체하면(`manifest.json:10`) 지금 화면은 `UiScreen` 이라 모두 기다리기만 한다. 브리지가 월드에 들어갈 때까지 열리지 않으므로 심각도 높음(2026-11-20).
     고칠 방향: "첫 화면이 떴다" 를 대체한 원래 id(`UiHostScreen.replacedScreenId() == "minecraft:title"`, 이미 있음)로도 판단하는 도우미를 하나 두고 모두 그것을 쓴다. `ScreenReplacer.last` 는 다음 `intercept` 가 덮어쓰므로 쓰지 않는다.
-13. **팩 화면을 닫으면 플레이어 인벤토리 메뉴의 커서·2x2 제작 칸 아이템이 서버에 남는다** — 확인(코드 경로, 2026-11-20). `UiScreen.removed()`(249-266)는 메뉴를 건드리지 않고, `uiux:inventory.close()` 는 id 0 이면 `setScreen(null)` 만 부른다(`InventoryModule.java:221-226`). 서버는 닫기 패킷을 받을 때만 돌려놓으므로(`AbstractContainerMenu.removed`), `inventory.click(i, 0, 'pickup')` 뒤에 닫거나 아이템을 든 채 `InventoryScreen` 위에 팩 화면을 열면 아이템이 양쪽 커서에 남고, 접속을 끊거나 리스폰하면 바닥에 떨어진다.
+13. **팩 화면을 닫으면 플레이어 인벤토리 메뉴의 커서·2x2 제작 칸 아이템이 서버에 남는다** — 고침(F4, 2026-11-21). — 확인(코드 경로, 2026-11-20). `UiScreen.removed()`(249-266)는 메뉴를 건드리지 않고, `uiux:inventory.close()` 는 id 0 이면 `setScreen(null)` 만 부른다(`InventoryModule.java:221-226`). 서버는 닫기 패킷을 받을 때만 돌려놓으므로(`AbstractContainerMenu.removed`), `inventory.click(i, 0, 'pickup')` 뒤에 닫거나 아이템을 든 채 `InventoryScreen` 위에 팩 화면을 열면 아이템이 양쪽 커서에 남고, 접속을 끊거나 리스폰하면 바닥에 떨어진다.
     고칠 방향: [계획](screen-replace-plan.md) 8.7 의 1b(`ScreenClose.returnCursor`, 3.1). 화면이 스스로 게임으로 닫힐 때(부모 없는 Esc, `screen.close()`, `game.resume()`, `inventory.close()`. 부모로 돌아가는 Esc 에서는 하지 않는다) `containerMenu == inventoryMenu` 이고 커서·제작 칸이 비지 않았으면 `ServerboundContainerClosePacket(0)` + `inventoryMenu.removed(player)`. `LocalPlayer.closeContainer()` 는 부모 화면까지 닫으므로 쓰지 않고, 서버 닫기 패킷으로 닫힐 때는 보내지 않는다(늦게 간 닫기가 서버가 새로 연 메뉴를 닫는다).
 
 아래 14-46 은 2026-11-20 컨테이너 대체 점검에서 새로 찾은 것이다. 재현·근거·테스트는 [계획](screen-replace-plan.md) 의 그 절에 있다.
-14. **대체된 컨테이너 화면으로 돌아오면 다시 대체된다(겹친 호스트, 레시피 책·효과·스크립트 상태를 잃음)** — 확인. [계획](screen-replace-plan.md) 2.2.
+14. **대체된 컨테이너 화면으로 돌아오면 다시 대체된다(겹친 호스트, 레시피 책·효과·스크립트 상태를 잃음)** — 고침(F4, 2026-11-21). — 확인. [계획](screen-replace-plan.md) 2.2.
 15. **하위 클래스가 자기 입력·슬롯 처리를 가진 컨테이너 화면(마법 부여대, 석재 절단기, 베틀, 상인, 제작기, 모루)이 대체되면 조용히 고장 난다** — 확인. 고침(F2a-a5, 2026-11-20. 바닐라로 둠). [계획](screen-replace-plan.md) 2.3.
 16. **슬롯 없는 `MenuAccess` 화면(독서대)이 살아 있는 메뉴 위의 일반 `UiScreen` 으로 대체된다** — 확인. 고침(F2a-a5, 2026-11-20. 바닐라로 둠). [계획](screen-replace-plan.md) 2.4.
 17. **바닐라 메뉴용 모드 직속 화면이 팩의 상자·인벤토리 문서로 바뀐다** — 추정. [계획](screen-replace-plan.md) 2.5. 문서에 적힌 지금 동작이라 그대로 두고, 우리 `UiHostScreen` 빼기(2.2, 8.5-14)와 `VanillaScreens.java:15-16` javadoc 만 고친다(1-10 A).
-18. **컨테이너 그림자 화면이 원래 화면의 `tick`·`added`·`removed`·`onClose` 를 돌리지 않는다(신호기, 대장장이 작업대, 크리에이티브 전환)** — 확인. [계획](screen-replace-plan.md) 3.3.
-19. **`UiOpener` 의 파싱 오류·새 문서 분기가 부모를 빠뜨린다** — 확인. [계획](screen-replace-plan.md) 3.5.
-20. **화면이 바뀐 뒤에도 `repositionElements` 가 돈다** — 추정. [계획](screen-replace-plan.md) 3.6.
+18. **컨테이너 그림자 화면이 원래 화면의 `tick`·`added`·`removed`·`onClose` 를 돌리지 않는다(신호기, 대장장이 작업대, 크리에이티브 전환)** — 고침(F4, 2026-11-21). — 확인. [계획](screen-replace-plan.md) 3.3.
+19. **`UiOpener` 의 파싱 오류·새 문서 분기가 부모를 빠뜨린다** — 고침(F4, 2026-11-21). — 확인. [계획](screen-replace-plan.md) 3.5.
+20. **화면이 바뀐 뒤에도 `repositionElements` 가 돈다** — 고침(F4, 2026-11-21). — 추정. [계획](screen-replace-plan.md) 3.6.
 21. **Fabric 에서 GUI 영역 밖 슬롯을 누르면 그 아이템이 버려지고, 패널 여백 클릭이 든 아이템을 떨어뜨린다** — 확인. 고침(F2a-a1·a6, 2026-11-20). [계획](screen-replace-plan.md) 4.1.
 22. **슬롯·레시피 책·연결 위젯이 클릭을 받거나 화면을 떠나도 문서 포커스가 남는다** — 확인. [계획](screen-replace-plan.md) 4.3.
 23. **컨테이너 화면에서 IME 조합(preedit)이 보이지 않는다** — 확인. [계획](screen-replace-plan.md) 4.4.
 24. **문서 포인터 리스너나 바쁜 스크립트가 슬롯 밖 클릭을 모두 먹는다** — 확인. [계획](screen-replace-plan.md) 4.5.
 25. **호스트에 붙은 모드 위젯 위의 UIML 요소가 클릭을 가져간다** — 확인. [계획](screen-replace-plan.md) 4.6.
-26. **누른 채 화면을 떠나면 `docPressed` 가 남는다** — 추정. [계획](screen-replace-plan.md) 4.7.
+26. **누른 채 화면을 떠나면 `docPressed` 가 남는다** — 고침(F4, 2026-11-21). — 추정. [계획](screen-replace-plan.md) 4.7.
 27. **SDL 글 입력이 켜진 동안 Space 로 체크박스·토글이 두 번 바뀐다** — 추정. [계획](screen-replace-plan.md) 4.7.
 28. **컨테이너 문서에 내레이터가 없다** — 확인. [계획](screen-replace-plan.md) 4.7.
 29. **UIML 입력칸에 글을 치는 동안 Ctrl+B 가 내레이터를 바꾼다(`UiScreen` 도 같음)** — 추정. [계획](screen-replace-plan.md) 4.7.
@@ -390,7 +390,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
     고칠 방향: 경로를 따옴표로 감싸거나 `cmd.exe /c` + `windowsVerbatimArguments`. cwd 가 저장소 루트이므로 상대 이름으로 불러도 된다.
 11. **토큰이 든 발견 파일이 POSIX 에서 잠깐 누구나 읽을 수 있다** — 고침(F3, 2026-11-20). — 확인(낮음). `core/…/bridge/BridgeDiscovery.java:48-49` 임시 파일을 umask 기본(흔히 644)으로 쓰고 나서 600 으로 바꾼다. Windows 는 홈 폴더 ACL 을 따른다.
     고칠 방향: `PosixFilePermissions` 속성을 주어 만든 뒤 쓴다. 바로잡음(2026-11-20): 임시 파일을 쓰기 전에 폴더를 700 으로 바꾸므로, 남이 읽을 수 있는 것은 폴더 권한 설정이 실패했을 때뿐이다.
-12. **게임 상태를 렌더 스레드 밖에서 읽는다** — 확인(실제 영향은 추정). hello 응답의 `GameBridge.state()`(`mc.gui.screen()`, `uiId()`)와 `types`(`TypesWriter.generate` 가 `UiPacks.all()`·ResourceManager 순회)가 연결 스레드에서 돌아 `applyLinked`·리소스 다시 읽기와 경쟁한다.
+12. **게임 상태를 렌더 스레드 밖에서 읽는다** — 고침(F4, 2026-11-21). — 확인(실제 영향은 추정). hello 응답의 `GameBridge.state()`(`mc.gui.screen()`, `uiId()`)와 `types`(`TypesWriter.generate` 가 `UiPacks.all()`·ResourceManager 순회)가 연결 스레드에서 돌아 `applyLinked`·리소스 다시 읽기와 경쟁한다.
     고칠 방향: 둘 다 `onMain` 으로 감싼다.
 13. **코드 편집기가 파일을 연 때의 줄바꿈 방식을 계속 쓴다** — 확인. `core/…/edit/CodeText.java:38, 50, 320-321` `crlf` 가 final 이라, LF 로 연 파일이 바깥에서 CRLF 로 바뀌어 다시 읽혀도 저장하면 모두 LF 가 된다(반대도). 섞인 파일은 저장 때 모두 CRLF 가 된다.
     고칠 방향: `reloadFrom` 에서 다시 판단하고, 손대지 않은 줄은 원래 줄바꿈을 유지한다.
@@ -398,7 +398,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
     고칠 방향: `write()` 에서도 부모 폴더에 실제 경로 검사를 한다.
 15. **문서 편집이 200번을 넘으면 되돌리기 기록이 어긋난다** — 확인. `EditSession.java:12, 129` 는 200단계만 두고 `EditorController.java:161` `hist` 는 상한이 없다. 바깥 스타일시트 편집 뒤 문서 편집을 200번 넘게 하면 `hist.peek()` 이 `false` 인 채 세션 단계가 떨어져, 스타일시트 편집을 되돌릴 수 없고 `canUndoAny()` 가 거짓이다.
     고칠 방향: 세션과 함께 `hist` 를 자르거나 `EditSession` 에 버릴 때 알림을 둔다.
-16. **대체된 컨테이너 화면이 `UiApi.current()`, VS Code 브리지, `/uiux screens` 에 보이지 않는다** — 확인(2026-11-20). [계획](screen-replace-plan.md) 6.1.
+16. **대체된 컨테이너 화면이 `UiApi.current()`, VS Code 브리지, `/uiux screens` 에 보이지 않는다** — 고침(F4, 2026-11-21). — 확인(2026-11-20). [계획](screen-replace-plan.md) 6.1.
 17. **컨테이너 화면의 개발 오류 패널: 아이템·효과 툴팁이 위에 그려지고, 호버가 남고, 파일:줄 링크가 동작하지 않는다** — 확인(2026-11-20). [계획](screen-replace-plan.md) 6.3.
 
 괜찮았던 것: 브리지는 루프백에만 묶이고 루프백 아닌 연결을 거절하며, 24바이트 무작위 토큰을 상수 시간으로 비교하고, 브라우저의 HTTP/WebSocket 요청은 첫 줄에서 끊는다(DNS 리바인딩·CSRF 해당 없음). 팩·폴더 쓰기는 경로 조각을 검사하고, 외부 편집기 실행은 cmd.exe 를 거치지 않는다.
@@ -460,3 +460,18 @@ F3(보안)를 고치며 리뷰가 찾았지만 이번에 고치지 않은 것.
 9. **작은 것**: 닫는 따옴표 바로 앞이 `\` 인 설정 값(`"D:\packs\"`) 뒤 주석에 따옴표가 홀수 개면 값이 그 따옴표까지 이어진다.
 10. **미디어 캐시 파일을 Windows 에서 "다른 프로세스가 사용 중" 으로 못 여는 때가 있다** — 확인(한 번 재현). 2026-11-20 전체 GameTest 에서 `MediaClientGameTest` 의 데모 재생기 넷 중 하나가 `cache/media/<해시>.mp4` 를 열지 못해 FAILED 였고, 혼자 다시 돌리면 통과했다. 같은 캐시 파일을 내려받기·다른 재생기가 잡고 있는 동안 여는 경쟁으로 보인다(F3 변경과 무관한 미디어 코드).
    고칠 방향: 캐시 파일을 공유 읽기로 열고, 쓰기는 임시 파일에 한 뒤 옮기며, 열기가 공유 위반이면 잠깐 뒤 다시 시도한다.
+
+### 8.11 F4 리뷰에서 남은 것 (2026-11-21)
+
+F4(컨테이너 돌아오기·닫기)를 고치며 리뷰가 찾았지만 이번에 고치지 않은 것.
+
+1. **누른 채 화면을 떠나면 문서 자신의 누름 상태가 남는다** — 확인(리뷰). 호스트의 `docPressed` 는 이제 지우지만 `UiDocument` 의 `pressNode`·`pressButton`·`pressWidget`·`buttonsDown`·`popupDrag` 는 `doMouseReleased` 에서만 지워진다. 돌아온 뒤 그 누름의 `pointerup` 이 오지 않는다. 고칠 방향: 코어에 누름 취소(`pointercancel`) 진입점을 두고 호스트의 `added()`/`removed()` 가 부른다.
+2. **`UiScreen.closeLikeOriginal` 은 원래 화면의 `onClose` 뒤 `mc.gui.screen() == null` 일 때만 커서를 돌려놓는다** — 확인(리뷰). 그 `setScreen(null)` 안에서 다른 모드의 닫기 리스너가 새 화면을 열면 커서·2x2 칸 아이템이 서버에 남는다. 계획 3.1 은 앞에서 부르라고 했지만 원래 화면이 어디로 갈지 미리 알 수 없어 뒤로 옮겼다.
+3. **NeoForge 화면 층**: 다른 모드가 팩 화면을 층으로 올린 채 부모 없이 Esc 로 닫으면 아래 컨테이너도 서버에서 닫힌다(계획 3.1 의 남는 위험, 위키 Known-Limitations 에 적음). NeoForge 에서 `ContainerGuard` 의 `ClientTickEvent.Pre`, 화면 층 아래의 `repositionElements` 는 실행해 보지 않았다(R1).
+4. **`UiOpener` 의 새 문서(NewDocs) 분기는 GameTest 가 없다** — 파싱 오류 분기만 시험한다.
+5. **슬롯 자리 되돌리기의 틈** — 확인(리뷰). (a) `HOME` 은 `WeakHashMap` 이라 `equals` 를 값으로 재정의한 모드 `Slot` 은 다른 메뉴의 슬롯과 자리를 나눌 수 있다. (b) 더 새 호스트가 같은 메뉴에 놓은 뒤 옛 호스트(NeoForge 고아 호스트 등)가 닫히면 새 배치를 다음 배치 변경까지 되돌린다. 계획 5.0·5.3(실제 값 비교)이 닫는다.
+6. **모드 원래 화면의 `onClose` 로 넘기면 호스트의 번들 호버 되돌리기(`onStopHovering`)가 돌지 않는다**, 그리고 `onClose` 를 찾다 `LinkageError` 가 나면 그 클래스가 재정의하지 않은 것으로 본다 — 확인(리뷰, 낮음).
+7. **`ShadowScreen.init` 은 화면이 바뀐 뒤에도 원래 화면의 위젯을 분류한다** — 추정(리뷰). 호스트는 멈추지만 그사이 `AFTER_INIT` 으로 붙은 모드 위젯이 `onForeignChanged` 를 부를 수 있다.
+8. **브리지의 `reload` 는 대체된 컨테이너 화면을 다시 읽지 않는다** — 확인. `UiHostScreen.reloadNow()` 는 이제 `boolean` 이고 컨테이너 호스트는 false 를 돌려 "열린 UI 화면이 없다" 로 답한다. 계획 6.2 가 true 를 돌려주게 한다.
+9. **사용자 입력 판정은 처음 누른 키를 세지 않는다** — 정함(F4 마지막 리뷰 뒤). 화면이 열리기 전부터 누르던 키의 자동 반복이 `keyPressed` 로 오므로(바닐라 `KeyboardHandler` 는 REPEAT 도 화면에 넘긴다), 문서가 뗌을 본 키만 센다. 마우스 떼기는 그 문서에서 누른 버튼만, 글자는 따로 세지 않는다. 그래서 스크립트가 입력 없이 연 화면에서 키보드만으로 인벤토리를 바꾸려면 키를 한 번 떼고 다시 눌러야 한다. `uiux:clipboard` 쓰기 등 다른 WRITE 모듈은 아직 이 판정을 쓰지 않는다.
+10. **작은 것**: `GameModule` 에 `VanillaScreens.isTitle` 과 같은 타이틀 검사가 따로 있다(타이틀 인스턴스를 꺼내야 해서). 3.6 의 `resized` 를 닫힌 스크립트에 보내지 않는지는 테스트가 없다(고치기 전에도 실패하지 않아 넣지 않음).

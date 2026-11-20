@@ -66,7 +66,7 @@ const key = await keybinds.capture();    // 플레이어가 다음에 누르는 
 | READ | 상태 읽기와 무해한 동작(UI 소리, 화면 사이 이동) | 쓸 수 있다 |
 | WRITE | 게임 상태를 바꾸거나 밖으로 나가는 동작(설정 저장, 접속, 채팅·명령 보내기) | `require` 하는 순간 `SecurityError` |
 
-- READ 모듈 안에 WRITE 함수가 있을 수 있다(`uiux:screen` 의 `press`, `uiux:hud` 의 `hide`/`show`). 서버가 연 화면에서는 그 함수만 `SecurityError` 를 던진다.
+- READ 모듈 안에 WRITE 함수가 있을 수 있다(`uiux:screen` 의 `press`, `uiux:hud` 의 `hide`/`show`, `uiux:inventory` 의 `click`/`quickMove`/`drop`/`close`). 서버가 연 화면에서는 그 함수만 `SecurityError` 를 던진다.
 - 스크립트가 불러올 수 있는 모듈은 플레이어가 `config.toml` 의 `[scripting] modules` 로 고른다. 이 설정은 위 규칙과 별개로 함께 적용된다.
 
 ```toml
@@ -97,7 +97,7 @@ modules = "*"                        # 전부(기본)
 | [`uiux:servers`](#uiuxservers) | WRITE | 멀티플레이 서버 목록, LAN 월드 |
 | [`uiux:player`](#uiuxplayer) | READ | 내 플레이어의 상태 |
 | [`uiux:item`](#uiuxitem) | READ | 아이템 정보 |
-| [`uiux:inventory`](#uiuxinventory) | WRITE | 열린 컨테이너 메뉴 |
+| [`uiux:inventory`](#uiuxinventory) | READ (`click`/`quickMove`/`drop`/`close` 는 WRITE) | 열린 컨테이너 메뉴 |
 | [`uiux:hud`](#uiuxhud) | READ (`hide`/`show` 는 WRITE) | HUD 레이어, 보스바, 사이드바, 탭 목록, 제목 |
 | [`uiux:chat`](#uiuxchat) | WRITE | 채팅 기록, 보내기, 명령어 자동 완성 |
 | [`uiux:advancements`](#uiuxadvancements) | READ | 발전과제 탭과 트리 |
@@ -139,7 +139,7 @@ READ. 스크립트가 속한 화면 자신이다.
 | `info`(속성) | `{id, replaces, title, width, height, pause, open}` | READ | `id` 는 화면 id(`packs:x/y`, 열려 있지 않으면 `null`), `replaces` 는 대신하고 있는 바닐라 화면 id(대체 화면이 아니면 `null`), `width`/`height` 는 GUI 좌표 px, `pause` 는 게임을 멈추는 화면인지, `open` 은 이 문서가 지금 화면에 열려 있는지 |
 | `id`, `replaces`, `width`, `height`(속성) | `info` 와 같다 | READ | `info` 필드의 줄임 |
 | `back()` | — | READ | 원래 화면이 닫히던 대로 닫는다(부모 화면으로, 또는 게임으로). 이미 닫혀 있으면 `InvalidStateError` |
-| `close()` | — | READ | 화면을 닫는다(게임으로. 월드 밖이면 타이틀 화면이 다시 열린다) |
+| `close()` | — | READ | 화면을 닫는다(게임으로. 월드 밖이면 타이틀 화면이 다시 열린다). 컨테이너(상자, 화로, 플레이어 인벤토리)가 열려 있으면 Esc 처럼 서버에서도 닫는다. 커서나 2x2 제작 칸의 아이템은 인벤토리로 돌아간다 |
 | `open(ref: string)` | — | READ | 다른 화면을 연다. 팩 화면 id(`packs:x/y`) 또는 이 문서 기준 상대 경로(`./other.uiml`). 닫으면 이 화면으로 돌아온다. 서버가 연 화면에서는 팩 id 가 `SecurityError` 다. 상대 경로는 그대로 된다 |
 | `foreignWidgets()` | `ForeignWidget[]` | READ | 다른 모드가 원래 화면에 붙인 위젯 `{id, mod, kind, text, key, active, x, y, width, height}`. `kind` 는 `button`, `checkbox`, `slider`, `edit`, `other` |
 | `press(id: number)` | boolean | **WRITE** | 외래 위젯 하나를 누른다(`id` 는 `foreignWidgets()` 의 것). 눌렀으면 `true` |
@@ -168,9 +168,9 @@ WRITE.
 | `info`(속성) | `GameInfo` | WRITE | `{version, launchedVersion, inWorld, singleplayer, multiplayerServer, demo, multiplayerAllowed, paused, versionText}`. `versionText` 는 타이틀 화면 왼쪽 아래 글자로, 바닐라와 같다(`Minecraft 26.x (Modded)`) |
 | `splash()` | string \| null | WRITE | 타이틀 화면의 스플래시 문구. 대체한 원래 타이틀 화면이 고른 것과 같다. 옵션에서 껐으면 `null` |
 | `screens()` | string[] | WRITE | `openScreen`/`openVanilla` 로 열 수 있는 바닐라 화면 id |
-| `openScreen(id: string)` | — | WRITE | 바닐라 id(`minecraft:options` ...)면 대체 팩이 있을 때 그 화면이, 팩 화면 id(`packs:x`)면 그 화면이 열린다. 닫으면 지금 화면으로 돌아온다. 모르는 바닐라 id 는 `TypeError` |
+| `openScreen(id: string)` | — | WRITE | 바닐라 id(`minecraft:options` ...)면 대체 팩이 있을 때 그 화면이, 팩 화면 id(`packs:x`)면 그 화면이 열린다. 닫으면 지금 화면으로 돌아온다. 연 화면이 게임으로 닫힐 때 컨테이너(상자, 화로, 플레이어 인벤토리)가 열려 있었으면 서버에서도 닫는다. 모르는 바닐라 id 는 `TypeError` |
 | `openVanilla(id: string)` | — | WRITE | 대체하지 않은 원래 바닐라 화면을 연다(아직 다시 만들지 않은 하위 화면용) |
-| `resume()` | — | WRITE | 화면을 닫고 게임으로 돌아간다(월드 안에서만) |
+| `resume()` | — | WRITE | 화면을 닫고 게임으로 돌아간다(월드 안에서만). 컨테이너(상자, 화로, 플레이어 인벤토리)가 열려 있으면 Esc 처럼 서버에서도 닫는다. 커서나 2x2 제작 칸의 아이템은 인벤토리로 돌아간다 |
 | `disconnect()` | — | WRITE | 월드나 서버에서 나간다 |
 | `quit()` | — | WRITE | 게임을 끈다 |
 | `openLink(url: string)` | — | WRITE | 바닐라 확인 창을 거쳐 `http`/`https` 링크를 연다. 다른 형식은 `TypeError` |
@@ -380,18 +380,26 @@ READ.
 
 ## uiux:inventory
 
-WRITE. 지금 열린 컨테이너 메뉴. 슬롯 클릭은 보통 바닐라가 처리하므로(`<item-slot>`, [바닐라 화면 대체](Replacing-Vanilla-Screens-ko)) 스크립트는 주로 표시와 단축 동작에 쓴다.
+READ, 단 `click`/`quickMove`/`drop`/`close` 는 WRITE. 지금 열린 컨테이너 메뉴. 슬롯 클릭은 보통 바닐라가 처리하므로(`<item-slot>`, [바닐라 화면 대체](Replacing-Vanilla-Screens-ko)) 스크립트는 주로 표시와 단축 동작에 쓴다. 서버 팩 화면과 HUD 도 `menu`/`slot`/`carried`/`progress` 를 읽을 수 있다.
+
+**인벤토리를 바꿀 수 있는 곳.** `click`, `quickMove`, `drop`, `close` 는 다음일 때만 된다.
+- 지금 열린 화면의 문서(팩 화면, 대체된 바닐라·컨테이너 화면)
+- 플레이어가 5초 안에 실제로 조작한 문서
+
+조작은 그 문서에서의 마우스 누르기, 그 문서에서 누른 버튼의 떼기, 그 문서가 이미 떼어진 것을 본 키의 누르기다. 화면이 열리기 전부터 누르고 있던 키(그 자동 반복)는 치지 않는다. 다른 곳에서 누른 버튼의 떼기도 치지 않는다. 글자 입력은 따로 치지 않는다(키 누르기가 이미 친다). 마우스 이동·끌기·스크롤과 스크립트가 만든 클릭(`el.click()`)은 입력으로 치지 않는다.
+
+스크립트가 플레이어 입력 없이 연 화면(HUD 가 `uiux:game` 의 `openScreen` 을 부른 경우 등)은 지금 화면으로 치지 않는다. 그 화면의 스크립트는 플레이어가 먼저 실제로 조작해야 누르기·버리기·닫기를 할 수 있다. 그 화면이 다시 연 화면도 같다. HUD 스크립트는 입력을 받지 않으므로 읽기만 된다. 거절되면 `NotAllowedError` 를 던진다.
 
 | 함수 | 반환 | 등급 | 설명 |
 |---|---|---|---|
-| `menu()` | MenuInfo \| null | WRITE | `{type, title, containerId, size, slots}`. `type` 은 메뉴 종류 id(`minecraft:generic_9x3`, 모르면 `null`). 슬롯은 `{index, container, containerSlot, active, item}` 이고 `container` 는 `player` 또는 `menu`. 메뉴가 없으면 `null` |
-| `slot(index: number)` | ItemInfo \| null | WRITE | 슬롯 하나의 아이템. 메뉴가 없으면 `InvalidStateError`, 없는 번호는 `TypeError` |
-| `carried()` | ItemInfo \| null | WRITE | 커서에 든 아이템 |
-| `progress()` | `{lit, burn, fuel}` \| null | WRITE | 화로류의 진행도(0~1). 다른 메뉴는 `null` |
-| `click(index: number, button?: number, mode?: string)` | — | WRITE | 슬롯을 누른다. `button` 은 0 왼쪽 / 1 오른쪽, `swap` 이면 핫바 번호(기본 0). `mode`: `pickup`(기본), `quick_move`, `swap`, `clone`, `throw`, `pickup_all` |
-| `quickMove(index: number)` | — | WRITE | Shift+클릭 |
-| `drop(index: number, all?: boolean)` | — | WRITE | 하나를 버린다. `all` 이면 한 묶음 |
-| `close()` | — | WRITE | 컨테이너를 닫는다(플레이어 인벤토리면 화면을 닫는다) |
+| `menu()` | MenuInfo \| null | READ | `{type, title, containerId, size, slots}`. `type` 은 메뉴 종류 id(`minecraft:generic_9x3`, 모르면 `null`). 슬롯은 `{index, container, containerSlot, active, item}` 이고 `container` 는 `player` 또는 `menu`. 메뉴가 없으면 `null` |
+| `slot(index: number)` | ItemInfo \| null | READ | 슬롯 하나의 아이템. 메뉴가 없으면 `InvalidStateError`, 없는 번호는 `TypeError` |
+| `carried()` | ItemInfo \| null | READ | 커서에 든 아이템 |
+| `progress()` | `{lit, burn, fuel}` \| null | READ | 화로류의 진행도(0~1). 다른 메뉴는 `null` |
+| `click(index: number, button?: number, mode?: string)` | — | WRITE | 슬롯을 누른다. `button` 은 0 왼쪽 / 1 오른쪽, `swap` 이면 핫바 번호(기본 0). `mode`: `pickup`(기본), `quick_move`, `swap`, `clone`, `throw`, `pickup_all`. 지금 열린 화면이나 방금 조작한 문서만(위 참고), 아니면 `NotAllowedError` |
+| `quickMove(index: number)` | — | WRITE | Shift+클릭(`click(index, 0, 'quick_move')` 와 같다). 지금 열린 화면이나 방금 조작한 문서만(위 참고), 아니면 `NotAllowedError` |
+| `drop(index: number, all?: boolean)` | — | WRITE | 하나를 버린다. `all` 이면 한 묶음. 지금 열린 화면이나 방금 조작한 문서만(위 참고), 아니면 `NotAllowedError` |
+| `close()` | — | WRITE | 컨테이너를 닫는다(플레이어 인벤토리면 화면을 닫는다). Esc 처럼 서버에서도 닫는다. 커서나 2x2 제작 칸의 아이템은 인벤토리로 돌아간다. 지금 열린 화면이나 방금 조작한 문서만(위 참고), 아니면 `NotAllowedError` |
 
 | 이벤트 | 내용 |
 |---|---|

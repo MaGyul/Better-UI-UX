@@ -49,6 +49,7 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
   a vanilla `Button` with a vanilla translation key is taken for a vanilla widget ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)).
 - Because the replacement draws over the original screen, some things other mods draw may not show ([Turning it on](Replacing-Vanilla-Screens#turning-it-on)).
 - Packs a server sends can never replace screens.
+- On NeoForge, if another mod pushes a pack screen as a screen layer over an open container, closing that screen with no parent (Esc) closes the container below as well, because the container is closed on the server like Esc does. Better UI/UX itself never pushes layers.
 
 ### HUD
 

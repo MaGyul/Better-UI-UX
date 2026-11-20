@@ -80,7 +80,7 @@ UiApi.editor();                              // 화면 없이 에디터만
 |---|---|
 | `open(String id)` | 화면을 연다. 팩 화면 `<ns>:<팩>[/<경로>]` 이나 `config/better-uiux/ui/<id>.uiml`. 아무 스레드에서나 불러도 되고 실제 작업은 클라이언트 스레드에서 한다. Better UI/UX 가 초기화되기 전이면 `IllegalStateException` |
 | `edit(String id)`, `editor()` | 같은 것에 [인게임 에디터](In-Game-Editor-ko)를 켠다 |
-| `current()` | 지금 열린 화면의 문서. 없으면 `null` |
+| `current()` | 지금 열린 화면의 문서. 없으면 `null`. 일반 UI 화면뿐 아니라 대체된 컨테이너 화면(인벤토리, 상자, 화로 ...)의 문서도 포함한다 |
 | `packs()` | 불러온 팩들(`UiPack`: `id()`, `kind()`, `manifest()`, `writable()`) |
 | `reloadPacks()` | `/uiux packs reload` 처럼 팩을 다시 찾는다. 경고 목록을 돌려준다 |
 
