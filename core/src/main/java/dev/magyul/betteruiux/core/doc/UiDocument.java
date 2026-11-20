@@ -64,6 +64,8 @@ public final class UiDocument {
     /** 스크립트 작업(이벤트/타이머 하나)이 실행 중이면 true: 그동안 입력은 큐에 쌓이고 다시 레이아웃하지 않는다(실행 완료 보장). */
     private volatile boolean scriptBusy;
     private final java.util.concurrent.ConcurrentLinkedQueue<Runnable> deferredInput = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    /** 마지막 실제 사용자 입력({@link #markUserInput})의 {@code System.nanoTime}. 받은 적이 없으면 0. 스크립트 스레드에서도 읽는다. */
+    private volatile long userInputAt;
     private int viewW, viewH;
     private boolean dirty;
     private ScreenBackground background = ScreenBackground.defaults();
@@ -725,6 +727,25 @@ public final class UiDocument {
     public void setFrameListener(Runnable r) { this.frameListener = r; }
 
     public boolean scriptBusy() { return scriptBusy; }
+
+    /** {@link #hasRecentUserInput()} 가 실제 입력을 "방금" 으로 보는 시간(브라우저의 일시적 사용자 활성화와 같은 5초). */
+    public static final long USER_INPUT_MILLIS = 5_000;
+
+    /**
+     * 이 문서가 {@value #USER_INPUT_MILLIS}ms 안에 실제 사용자 입력(마우스 누르기·떼기, 키 누르기, 글자)을 받았는지.
+     * 마우스 이동·끌기·스크롤은 치지 않고, 스크립트가 만든 이벤트({@code el.click()} 등)는 이 진입점을 지나지 않는다.
+     * HUD 문서는 입력을 받지 않으므로 늘 false 다. 모듈이 사용자 동작에만 허락할 일(인벤토리 바꾸기 등)을 가를 때 쓴다. 아무 스레드에서나.
+     */
+    public boolean hasRecentUserInput() {
+        long at = userInputAt;
+        return at != 0 && System.nanoTime() - at <= USER_INPUT_MILLIS * 1_000_000L;
+    }
+
+    /** 렌더 스레드의 실제 입력 진입점이 부른다(스크립트가 바빠 입력이 큐에 들어가도 누른 때를 적는다). */
+    private void markUserInput() {
+        long now = System.nanoTime();
+        userInputAt = now == 0 ? 1 : now;
+    }
 
     /**
      * 지금 바로 스타일/레이아웃을 다시 계산한다(스크립트의 getBoundingClientRect 같은 강제 레이아웃). 화면 크기를 아직 모르면 아무 일도 없다.
@@ -1825,7 +1846,10 @@ public final class UiDocument {
         return false;
     }
 
-    public boolean mousePressed(int x, int y, int button) { return input(() -> doMousePressed(x, y, button)); }
+    public boolean mousePressed(int x, int y, int button) {
+        markUserInput();
+        return input(() -> doMousePressed(x, y, button));
+    }
 
     /**
      * 마우스 버튼 번호는 DOM 관례를 따른다: 0=좌, 1=가운데, 2=우. 백엔드가 게임의 번호를 이 체계로 변환해서 넘긴다.
@@ -1933,6 +1957,7 @@ public final class UiDocument {
      * 스크립트에 {@code keydown} 이 가고, 위젯 처리(글자 편집, 포커스 이동, 버튼 누름)는 그 기본 동작이다.
      */
     public boolean keyPressed(UiKey key, boolean ctrl, boolean shift, UiKeyInfo info) {
+        markUserInput();
         if (key == UiKey.ESCAPE && scriptBusy) return false;                 // 스크립트가 바빠도 Esc(화면 닫기)는 게임이 바로 처리한다
         return input(() -> {
             UiKeyInfo k = info != null ? info : UiKeyInfo.of(key);
@@ -2029,6 +2054,7 @@ public final class UiDocument {
      * 같은 키의 keydown 이 취소됐으면 글자를 넣지 않는다.
      */
     public boolean charTyped(char c) {
+        markUserInput();
         return input(() -> {
             boolean[] used = {false};
             Runnable def = () -> {
@@ -2070,7 +2096,10 @@ public final class UiDocument {
         for (LayoutBox c : b.children) collectFocusable(c, out);
     }
 
-    public boolean mouseReleased(int x, int y, int button) { return input(() -> doMouseReleased(x, y, button)); }
+    public boolean mouseReleased(int x, int y, int button) {
+        markUserInput();
+        return input(() -> doMouseReleased(x, y, button));
+    }
 
     /** 누른 버튼 위에서 뗐을 때 {@code onClick} 액션을, 같은 요소에서 뗐을 때 CLICK 이벤트를 발생시킨다. */
     private boolean doMouseReleased(int x, int y, int button) {
