@@ -63,15 +63,15 @@ public final class ServerCommands {
     /** 샘플 서버 동작(XML 의 {@code onClick="server:demo:ping"}): 눌린 횟수를 {@code {server.clicks}} 로 돌려준다. */
     public static void registerDemoActions() {
         int[] clicks = {0};
-        ServerSync.core().registerAction("demo:ping", ActionSchema.none(), (playerId, args) -> {
-            var s = ServerSync.sessionById(playerId);
+        ServerSync.registerAction("demo:ping", ActionSchema.none(), (player, uiId, args) -> {
+            var s = ServerSync.session(player);
             if (s == null) return;
             try { s.set("clicks", (long) ++clicks[0]); } catch (SyncException ignored) { }
         });
-        ServerSync.core().registerAction("demo:say",
+        ServerSync.registerAction("demo:say",
                 ActionSchema.none().with("text", ActionSchema.Arg.string(64)).with("n", ActionSchema.Arg.integer(1, 5).optional()),
-                (playerId, args) -> {
-                    var s = ServerSync.sessionById(playerId);
+                (player, uiId, args) -> {
+                    var s = ServerSync.session(player);
                     if (s == null) return;
                     try { s.set("said", String.valueOf(args.get("text")) + " x" + args.getOrDefault("n", 1L)); } catch (SyncException ignored) { }
                 });
