@@ -174,8 +174,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
         for (UiElement e : doc.queryAll("item-grid")) {
             if (e.width() <= 0) continue;
-            int from = attrInt(e, "from", 0), count = attrInt(e, "count", 0), cols = Math.max(1, attrInt(e, "columns", 9));
-            for (int k = 0; k < count; k++) out.put(from + k, new int[] {e.x() + (k % cols) * 18 + 1, e.y() + (k / cols) * 18 + 1});
+            var cells = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.GridCells.of(e);   // 위젯과 같은 자르기(screen-replace-plan 5.7)
+            for (int k = cells.first(), end = cells.end(menu.slots.size()); k < end; k++)
+                out.put(cells.from() + k, new int[] {e.x() + cells.cellX(k) + 1, e.y() + cells.cellY(k) + 1});
         }
         return out;
     }

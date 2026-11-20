@@ -56,6 +56,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
             world.getConnection().waitForChunksRender();
             slotOutsideAreaNotThrown(ctx, world);
+            gridLimits(ctx, world);
         } finally {
             config(Map.of("screens.packs", "\"\""));
             ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
@@ -115,6 +116,57 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty(), "바깥을 누르면 든 아이템이 떨어져야 한다: " + state(ctx));
         for (int i = 0; i < 40 && droppedNear(world) == 0; i++) ctx.waitTick();
         check(droppedNear(world) > 0, "바깥에 떨어뜨린 흙이 ItemEntity 로 있어야 한다");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /**
+     * 5.7: {@code item-grid} 의 {@code count}·{@code columns} 를 자르고(서버 UI 하나로 그리기를 멈추지 못하게), 음수 {@code from} 은 자르지 않아
+     * 칸 자리가 밀리지 않는다. 상자 대체 문서와 일반 팩 화면 둘 다 본다.
+     */
+    private void gridLimits(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        write(packs.resolve("gt_cont/chest.uiml"), """
+                <screen>
+                  <column container-area="true" anchor="center">
+                    <item-grid id="neg" from="-2" count="5" columns="9"/>
+                    <item-grid id="huge" from="3" count="2000000000" columns="2000000000"/>
+                  </column>
+                </screen>
+                """);
+        write(packs.resolve("gt_cont/limits.uiml"), "<screen><item-grid id=\"g\" count=\"2000000000\" columns=\"2000000000\"/></screen>");
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        openChest(ctx, world);
+        String bad = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            UiDocument d = c.document();
+            int[] o = UiContainerScreen.origin(c);
+            var neg = d.query("#neg");
+            var huge = d.query("#huge");
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < 3; i++) {                                         // 칸 2-4 에 슬롯 0-2
+                var slot = c.getMenu().getSlot(i);
+                int wantX = neg.x() + (i + 2) * 18 + 1, wantY = neg.y() + 1;
+                if (o[0] + slot.x != wantX || o[1] + slot.y != wantY) out.append(" slot").append(i).append(" at ").append(o[0] + slot.x).append(',').append(o[1] + slot.y)
+                        .append(" want ").append(wantX).append(',').append(wantY);
+            }
+            if (huge.height() > 4 * 18 || huge.width() > 64 * 18) out.append(" huge ").append(huge.width()).append('x').append(huge.height());
+            var last = c.getMenu().getSlot(c.getMenu().slots.size() - 1);
+            if (last.x < -1000) out.append(" last slot offscreen");
+            if (d.warnings().stream().noneMatch(w -> w.contains("item-grid"))) out.append(" no clamp warning: ").append(d.warnings());
+            return out.toString();
+        });
+        check(bad.isEmpty(), "item-grid 칸 자르기가 맞아야 한다:" + bad);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        // 일반 팩 화면(서버 UI 와 같은 위젯): 큰 값으로도 몇 프레임 그린다
+        ctx.runOnClient(mc -> UiApi.open("packs:gt_cont/limits"));
+        ctx.waitTicks(5);
+        String screen = ctx.computeOnClient(mc -> {
+            if (!(mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiScreen u)) return "screen=" + mc.gui.screen();
+            var g = u.document().query("#g");
+            return g.height() <= 4 * 18 && g.width() <= 64 * 18 ? "" : "g " + g.width() + "x" + g.height();
+        });
+        check(screen.isEmpty(), "팩 화면의 큰 item-grid 도 잘려 그려져야 한다: " + screen);
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
     }

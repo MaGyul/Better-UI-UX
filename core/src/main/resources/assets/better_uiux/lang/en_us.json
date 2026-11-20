@@ -190,6 +190,7 @@
   "better_uiux.demo.widgets.tab.input": "Input",
   "better_uiux.demo.widgets.tab.list": "List",
   "better_uiux.demo.widgets.title": "Built-in input widgets demo",
+  "better_uiux.widget.grid_clamped": "<item-grid>: count %s / columns %s is too large; using at most %s cells and %s columns",
   "better_uiux.doc.binding_error": "Binding '%s' failed: %s",
   "better_uiux.doc.component_required": "<%s> needs the parameter '%s'",
   "better_uiux.doc.component_unknown_param": "<%s> has no parameter '%s' (declare it on <component> to use it)",
