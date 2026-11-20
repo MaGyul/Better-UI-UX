@@ -246,6 +246,8 @@ public class ScreenCloseClientGameTest implements FabricClientGameTest {
         eval(ctx, "gtChild()");
         waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen u && "packs:gt_close/panel".equals(u.uiId()), "하위 화면이 열려야 한다");
         waitReady(ctx);
+        // 상자를 지운 하위 화면 열기가 ContainerGuard 를 무장했다. 풀어 두어 닫기 패킷은 ScreenClose.toGame 의 closeContainer 만 보내게 한다
+        ctx.runOnClient(mc -> ContainerGuard.disarm());
         eval(ctx, "gtResume()");
         waitUntil(ctx, mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu,
                 "하위 화면의 game.resume() 뒤 클라이언트 메뉴가 플레이어 인벤토리여야 한다: " + state(ctx, world));
