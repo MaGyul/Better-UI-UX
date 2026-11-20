@@ -141,6 +141,64 @@ class ScriptDomSecurityTest {
         dom.setAttr(dom.create("label"), "text", "see url(file:x.png)");        // 태그가 받는 글자 속성은 스타일이 아니다
     }
 
+    /**
+     * 속성 바인딩({@code bind:} / {@code {=경로}} / {@code style:}) 은 문서에 들어간 뒤 값이 document.data 에서 검사 없이 오므로
+     * 스크립트는 동작·주소 속성, style, CSS 로 들어가는 속성을 데이터에 묶을 수 없다.
+     */
+    @Test void scriptsCannotBindCheckedAttributesToData() throws Exception {
+        UiDocument doc = doc();
+        ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+        int top = dom.handle(doc.query("#top").node());
+        assertTrue(dom.dataSet("p", "\"https://evil.example/x.png\""));
+        assertTrue(dom.dataSet("a", "\"server:give\""));
+        assertTrue(dom.dataSet("bg", "\"url(file:secret.png)\""));
+        assertTrue(dom.dataSet("draft", "\"hi\""));
+
+        denied(() -> dom.setInnerXml(top, "<video id=\"v\" bind:poster=\"p\"/>"));
+        denied(() -> dom.setInnerXml(top, "<shortcut key=\"k\" BIND:onPress=\"a\"/>"));
+        denied(() -> dom.setInnerXml(top, "<label style:background-image=\"{bg}\"/>"));
+        denied(() -> dom.setInnerXml(top, "<label style.--icon=\"{bg}\"/>"));
+        denied(() -> dom.setInnerXml(top, "<label style:width=\"1px; src: file:x.png\"/>"));    // 이어 붙여 선언을 끼워 넣기
+        denied(() -> dom.setInnerXml(top, "<label background-image=\"{=bg}\"/>"));            // 양방향이면 bind:background-image 가 된다
+        denied(() -> dom.setInnerXml(top, "<label style=\"{ = bg}\"/>"));
+        int img = dom.create("image");
+        denied(() -> dom.setAttr(img, "bind:src", "p"));
+        denied(() -> dom.setAttr(img, "bind:style", "bg"));
+        denied(() -> dom.setAttr(img, "bind:background-image", "bg"));
+        denied(() -> dom.setAttr(img, "style:src", "{p}"));
+        denied(() -> dom.setAttr(img, "style:src", "file:x.png"));
+        denied(() -> dom.setAttr(img, "style.cursor", "url(file:x.png)"));
+        denied(() -> dom.setAttr(img, "src", "{=p}"));
+        dom.insertBefore(top, img, 0);
+        doc.layout(400, 300);
+        assertNull(doc.elementOf(doc.query("#top").node().children().get(0)).style("src"));
+
+        // 보통 속성의 바인딩, 클래스 바인딩, 고정 값 style: 은 된다
+        dom.setInnerXml(top, "<textfield id=\"t\" value=\"{=draft}\"/><checkbox bind:checked=\"on\" data-x=\"{=draft}\"/>"
+                + "<label id=\"l\" class:low=\"draft\" style:width=\"10px\"/>");
+        doc.layout(400, 300);
+        assertEquals("hi", doc.query("#t").attr("value"));
+        assertEquals("10px", doc.query("#l").inlineStyle("width"));
+        assertEquals("low", doc.query("#l").attr("class"));
+    }
+
+    /** style 속성의 src 검사는 엔진과 같은 선언 나누기를 쓴다(이름 앞뒤의 제어 문자는 엔진이 trim 으로 지운다). */
+    @Test void inlineStyleSrcIsFoundTheWayTheEngineReadsIt() throws Exception {
+        UiDocument doc = doc();
+        ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+        int img = dom.create("image");
+        denied(() -> dom.setAttr(img, "style", "width: 10px;\u0001src: https://evil.example/x.png"));
+        denied(() -> dom.setAttr(img, "style", "src\u0001: file:secret.png"));
+        denied(() -> dom.setAttr(img, "style", "width: 10px;\u001fSRC : file:secret.png !important"));
+        denied(() -> dom.setAttr(img, "style", "content: 'a'; src: \"file:secret.png\""));
+        dom.setAttr(img, "style", "\u0001src: minecraft:textures/block/dirt.png");
+        dom.setAttr(img, "style", "content: \"x;src: file:secret.png\"");                 // 따옴표 안은 선언이 아니다(엔진도 src 로 읽지 않는다)
+        int top = dom.handle(doc.query("#top").node());
+        dom.insertBefore(top, img, 0);
+        doc.layout(400, 300);
+        assertNull(doc.elementOf(doc.query("#top").node().children().get(0)).style("src"));
+    }
+
     private static String nested(int levels) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < levels; i++) sb.append("<column>");

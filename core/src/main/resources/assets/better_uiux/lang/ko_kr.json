@@ -847,6 +847,7 @@
   "better_uiux.script.bad_target": "target 선택자가 없거나 너무 깁니다",
   "better_uiux.script.bad_var_name": "변수 이름이 올바르지 않습니다",
   "better_uiux.script.bad_xml": "xml 이 없거나 너무 깁니다",
+  "better_uiux.script.bind_attr": "이 속성은 스크립트가 document.data 에 묶을 수 없습니다(값이 검사를 거치지 않습니다): %s",
   "better_uiux.script.bell_direction": "방향은 %s 중 하나입니다: %s",
   "better_uiux.script.call_failed": "스크립트 호출 실패: %s",
   "better_uiux.script.cmd_control_char": "명령에 제어 문자가 있습니다",
