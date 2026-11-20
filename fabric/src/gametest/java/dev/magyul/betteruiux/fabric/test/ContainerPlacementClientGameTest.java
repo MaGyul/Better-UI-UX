@@ -57,6 +57,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             world.getConnection().waitForChunksRender();
             slotOutsideAreaNotThrown(ctx, world);
             gridLimits(ctx, world);
+            guiArea(ctx, world);
         } finally {
             config(Map.of("screens.packs", "\"\""));
             ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
@@ -169,6 +170,75 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         check(screen.isEmpty(), "팩 화면의 큰 item-grid 도 잘려 그려져야 한다: " + screen);
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /**
+     * 4.1 나머지·5.9·5.0 {@code guiArea()}: container-area 가 없으면 슬롯 요소들의 공통 조상(패널)이 GUI 영역이라 패널 여백을 눌러도 든 아이템을
+     * 떨어뜨리지 않는다. 숨긴 container-area 는 원점을 (0,0) 으로 끌지 않는다. 1대1 문서도 container-area 로 영역을 넓힌다.
+     */
+    private void guiArea(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:dirt 5");
+        ctx.waitFor(mc -> mc.player.getInventory().countItem(Items.DIRT) == 5);
+
+        // 패널: container-area 없음. 제목줄과 여백 20px 이 있는 열 하나에 칸 63개
+        reopenWith(ctx, world, "<screen><column id=\"p\" anchor=\"center\" style=\"padding: 20px; background: #333\"><label text=\"T\"/>"
+                + "<item-grid from=\"0\" count=\"63\"/></column></screen>");
+        String origin = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            var e = c.document().query("#p");
+            int[] o = UiContainerScreen.origin(c);
+            return o[0] == e.x() && o[1] == e.y() ? "" : java.util.Arrays.toString(o) + " vs " + e.x() + "," + e.y();
+        });
+        check(origin.isEmpty(), "container-area 가 없으면 슬롯들의 공통 조상(열)이 GUI 영역이어야 한다: " + origin);
+        clickAt(ctx, slotCenter(ctx, HOTBAR0), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().getCount() == 5, "흙을 집어야 한다: " + state(ctx));
+        int[] margin = ctx.computeOnClient(mc -> {
+            var e = ((UiContainerScreen) mc.gui.screen()).document().query("#p");
+            return new int[] {e.x() + 4, e.y() + 4};                              // 열의 여백(왼쪽 위)
+        });
+        clickAt(ctx, margin, MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.player.containerMenu.getCarried().getCount() == 5), "패널 여백을 눌러도 든 아이템이 그대로여야 한다: " + state(ctx));
+        clickAt(ctx, slotCenter(ctx, HOTBAR0), MOUSE_BUTTON_LEFT);                  // 되돌려 놓는다
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty(), "흙을 내려놓아야 한다: " + state(ctx));
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
+        // 숨긴 container-area 는 무시한다
+        reopenWith(ctx, world, "<screen><column id=\"a\" container-area=\"true\" anchor=\"center\"><item-grid from=\"0\" count=\"63\"/></column>"
+                + "<stack container-area=\"true\" style=\"display: none\"/></screen>");
+        String hidden = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            var e = c.document().query("#a");
+            int[] o = UiContainerScreen.origin(c);
+            return o[0] == e.x() && o[1] == e.y() ? "" : java.util.Arrays.toString(o) + " vs " + e.x() + "," + e.y();
+        });
+        check(hidden.isEmpty(), "숨긴 container-area 가 원점을 끌면 안 된다: " + hidden);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
+        // 1대1: 화면 위쪽 띠를 container-area 로 두면 그 띠는 바닐라 영역 밖이어도 안쪽이다
+        reopenWith(ctx, world, "<screen vanilla-slots=\"true\" use=\"none\"><stack id=\"band\" container-area=\"true\""
+                + " style=\"position: fixed; left: 0px; top: 0px; width: 400px; height: 24px\"/></screen>");
+        boolean bandOutsideVanilla = ctx.computeOnClient(mc -> UiContainerScreen.origin((UiContainerScreen) mc.gui.screen())[1] > 30);
+        check(bandOutsideVanilla, "띠가 바닐라 GUI 영역 밖이어야 이 시험이 뜻이 있다");
+        clickAt(ctx, slotCenter(ctx, HOTBAR0), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().getCount() == 5, "1대1 에서 흙을 집어야 한다: " + state(ctx));
+        clickAt(ctx, new int[] {200, 10}, MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.player.containerMenu.getCarried().getCount() == 5), "1대1 문서의 container-area 띠를 눌러도 그대로여야 한다: " + state(ctx));
+        int[] corner = ctx.computeOnClient(mc -> new int[] {6, mc.gui.screen().height - 6});
+        clickAt(ctx, corner, MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty(), "1대1 에서도 바깥은 원래 화면 규칙대로 떨어뜨려야 한다: " + state(ctx));
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    private void reopenWith(ClientGameTestContext ctx, TestSingleplayerContext world, String chestUiml) {
+        write(packs.resolve("gt_cont/chest.uiml"), chestUiml);
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        openChest(ctx, world);
     }
 
     // ---- 도우미 ----
