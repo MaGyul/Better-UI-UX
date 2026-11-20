@@ -116,15 +116,16 @@ class UiValidatorTest {
 
     @Test
     void modWidgetsWithoutSpecSkipAttributesWithSpecAreChecked() throws Exception {
-        UiWidgets.register("test-gauge", el -> null);
-        UiWidgets.register("test-meter", el -> null, TagSpec.of("test-meter", TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("level", TagSpec.Type.INT)));
+        java.util.function.Function<UiElement, UiWidget> gauge = el -> null, meter = el -> null;
+        UiWidgets.register("test-gauge", gauge);
+        UiWidgets.register("test-meter", meter, TagSpec.of("test-meter", TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("level", TagSpec.Type.INT)));
         try {
             assertEquals(List.of(), messages("<screen><test-gauge whatever='1'/><test-meter level='3' width='20'/></screen>"));
             assertEquals(List.of("<test-meter> 의 알 수 없는 속성 'levle' (혹시 'level'?)", "<test-meter level=\"high\"> - 정수여야 합니다"),
                     messages("<screen><test-meter levle='3'/><test-meter level='high'/></screen>"));
         } finally {
-            UiWidgets.unregister("test-gauge");
-            UiWidgets.unregister("test-meter");
+            UiWidgets.unregister("test-gauge", gauge);
+            UiWidgets.unregister("test-meter", meter);
         }
         assertEquals(List.of("알 수 없는 태그 <test-meter>"), messages("<screen><test-meter/></screen>"));
     }

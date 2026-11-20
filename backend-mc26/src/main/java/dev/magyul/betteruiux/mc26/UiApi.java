@@ -83,10 +83,13 @@ public final class UiApi {
         BackendBuiltins.register();
         // @media (min-gui-scale: N): 게임의 GUI 배율
         dev.magyul.betteruiux.core.style.MediaQuery.setGuiScale(() -> net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
-        UiWidgets.registerBuiltin("mc-viewer", McViewerWidget::new);   // 가상 마인크래프트 월드 뷰어(스크립트의 mcv 로 만든 월드)
-        UiWidgets.registerBuiltin("mod-widgets", ModWidgetsWidget::new); // 대체한 화면에 다른 모드가 붙인 위젯을 놓을 자리
-        UiWidgets.registerBuiltin("rich-text", RichTextWidget::new);   // 게임 서식 글자(§ 코드, JSON 텍스트 컴포넌트)
-        ContainerWidgets.register();                                 // <item-slot> <item-grid> <player-model>(컨테이너 화면)
+        // 백엔드가 그리는 내장 태그: 한 번에 붙이고 나면 그 길이 닫힌다(모드가 바꾸거나 먼저 차지할 수 없다)
+        java.util.Map<String, Function<UiElement, UiWidget>> widgets = new java.util.HashMap<>();
+        widgets.put("mc-viewer", McViewerWidget::new);               // 가상 마인크래프트 월드 뷰어(스크립트의 mcv 로 만든 월드)
+        widgets.put("mod-widgets", ModWidgetsWidget::new);           // 대체한 화면에 다른 모드가 붙인 위젯을 놓을 자리
+        widgets.put("rich-text", RichTextWidget::new);               // 게임 서식 글자(§ 코드, JSON 텍스트 컴포넌트)
+        ContainerWidgets.addTo(widgets);                             // <item-slot> <item-grid> <player-model>(컨테이너 화면)
+        UiWidgets.registerBuiltins(widgets);
         ScreenReplacer.init(configBaseDir);                          // 바닐라 화면 대체([screens] packs + 팩 manifest 의 replaces)
         BuiltinModules.register();                                   // require('uiux:...') 내장 모듈
         ScriptBridge.prewarm(configBaseDir);

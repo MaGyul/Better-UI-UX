@@ -234,7 +234,7 @@ class UiApiTest {
     @Test
     void customWidgetGetsIntrinsicSizeAndPaintsWithFrame() throws Exception {
         List<UiWidget.Frame> frames = new ArrayList<>();
-        UiWidgets.register("gauge", el -> new UiWidget() {
+        java.util.function.Function<UiElement, UiWidget> gauge = el -> new UiWidget() {
             @Override public int intrinsicWidth() { return 30; }
 
             @Override public int intrinsicHeight() { return 8; }
@@ -243,8 +243,9 @@ class UiApiTest {
                 frames.add(f);
                 g.fillRect(x, y, w / 2, h, 0xFF00FF00);
             }
-        });
-        cleanup.add(() -> UiWidgets.unregister("gauge"));
+        };
+        UiWidgets.register("gauge", gauge);
+        cleanup.add(() -> UiWidgets.unregister("gauge", gauge));
         UiDocument d = doc("<screen><gauge id='g' margin='5'/></screen>");
         UiElement g = d.query("#g");
         assertEquals(30, g.width());
@@ -259,12 +260,13 @@ class UiApiTest {
     @Test
     void widgetInstanceSurvivesRelayoutAndBuiltinTagsCannotBeRegistered() throws Exception {
         List<Object> seen = new ArrayList<>();
-        UiWidgets.register("keep", el -> new UiWidget() {
+        java.util.function.Function<UiElement, UiWidget> keep = el -> new UiWidget() {
             @Override public void paint(dev.magyul.betteruiux.api.UiGfx g, int x, int y, int w, int h, Frame f) {
                 seen.add(this);
             }
-        });
-        cleanup.add(() -> UiWidgets.unregister("keep"));
+        };
+        UiWidgets.register("keep", keep);
+        cleanup.add(() -> UiWidgets.unregister("keep", keep));
         UiDocument d = doc("<screen><keep width='5' height='5'/></screen>");
         paint(d, -1, -1);
         d.layout(300, 200);
@@ -288,18 +290,59 @@ class UiApiTest {
         TagSpec spec = TagSpec.of("test-taken", TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("level", TagSpec.Type.INT));
         java.util.function.Function<UiElement, UiWidget> first = el -> null;
         UiWidgets.register("test-taken", first, spec);
-        cleanup.add(() -> UiWidgets.unregister("test-taken"));
+        cleanup.add(() -> UiWidgets.unregister("test-taken", first));
         assertThrows(IllegalArgumentException.class, () -> UiWidgets.register("test-taken", el -> null));
         assertThrows(IllegalArgumentException.class, () -> UiWidgets.register("test-taken", el -> null, TagSpec.of("test-taken", TagSpec.Kind.LEAF)));
         assertTrue(TagSpecs.get("test-taken") == spec, "거절된 등록이 먼저 등록한 설명을 지우거나 바꾸지 않는다");
         assertTrue(UiWidgets.has("test-taken"));
-        // 내부 registerBuiltin 은 내장 태그만, 한 번만
-        assertThrows(IllegalArgumentException.class, () -> UiWidgets.registerBuiltin("test-other", el -> null));
-        assertFalse(UiWidgets.has("test-other"));
-        UiWidgets.registerBuiltin("player-model", el -> null);
-        cleanup.add(() -> UiWidgets.removeForTest("player-model"));
-        assertThrows(IllegalArgumentException.class, () -> UiWidgets.registerBuiltin("player-model", el -> null));
-        UiWidgets.unregister("player-model");
-        assertTrue(UiWidgets.has("player-model"), "내장 태그는 지워지지 않는다");
+    }
+
+    @Test
+    void otherModCannotUnregisterAndTakeOverATag() {
+        // D7: 다른 모드가 unregister 후 register 로 태그를 차지할 수 없다(등록한 factory 객체가 있어야 지워진다)
+        TagSpec spec = TagSpec.of("test-owned", TagSpec.Kind.LEAF);
+        java.util.function.Function<UiElement, UiWidget> owner = el -> null, other = el -> null;
+        UiWidgets.register("test-owned", owner, spec);
+        cleanup.add(() -> UiWidgets.unregister("test-owned", owner));
+        assertFalse(UiWidgets.unregister("test-owned", other));
+        assertThrows(IllegalArgumentException.class, () -> UiWidgets.register("test-owned", other, TagSpec.of("test-owned", TagSpec.Kind.LEAF)));
+        assertTrue(TagSpecs.get("test-owned") == spec);
+        assertTrue(UiWidgets.has("test-owned"));
+        assertTrue(UiWidgets.unregister("test-owned", owner));
+        assertFalse(UiWidgets.has("test-owned"));
+        assertNull(TagSpecs.get("test-owned"));
+    }
+
+    @Test
+    void backendBuiltinsAreOnlyTheBackendTagsAndOnlyOnce() throws Exception {
+        // D7: 내부 registerBuiltins 는 백엔드가 그리는 6개 태그만 받고, 한 번 부르면 닫힌다
+        for (String t : UiWidgets.BACKEND_TAGS) assertTrue(TagSpecs.isBuiltin(t), t);
+        AtomicInteger hits = new AtomicInteger();
+        java.util.function.Function<UiElement, UiWidget> hijack = el -> new UiWidget() {
+            @Override public void paint(dev.magyul.betteruiux.api.UiGfx g, int x, int y, int w, int h, Frame f) { hits.incrementAndGet(); }
+        };
+        cleanup.add(UiWidgets::resetBuiltinsForTest);
+        // 백엔드가 그리지 않는 내장 태그(button, label, screen, panel)와 모르는 태그는 거절하고, 아무것도 붙이지 않는다
+        for (String t : List.of("button", "label", "screen", "panel", "test-other")) {
+            assertThrows(IllegalArgumentException.class, () -> UiWidgets.registerBuiltins(java.util.Map.of(t, hijack)), t);
+            assertFalse(UiWidgets.has(t), t);
+        }
+        assertThrows(IllegalArgumentException.class, () -> UiWidgets.registerBuiltins(java.util.Map.of("item-slot", hijack, "button", hijack)));
+        assertFalse(UiWidgets.has("item-slot"), "잘못된 목록은 하나도 붙이지 않는다");
+        paint(doc("<screen><button text='Quit'/></screen>"), -1, -1);
+        assertEquals(0, hits.get(), "모드 위젯이 <button> 을 그리지 않는다");
+        // 백엔드(UiApi.init)가 한 번 붙이면 그 뒤로는 닫힌다
+        java.util.function.Function<UiElement, UiWidget> backend = el -> new UiWidget() {
+            @Override public void paint(dev.magyul.betteruiux.api.UiGfx g, int x, int y, int w, int h, Frame f) {}
+        };
+        UiWidgets.registerBuiltins(java.util.Map.of("player-model", backend));
+        assertTrue(UiWidgets.has("player-model"));
+        assertThrows(IllegalStateException.class, () -> UiWidgets.registerBuiltins(java.util.Map.of("item-slot", hijack)));
+        assertThrows(IllegalStateException.class, () -> UiWidgets.registerBuiltins(java.util.Map.of("player-model", hijack)));
+        assertFalse(UiWidgets.has("item-slot"));
+        assertFalse(UiWidgets.unregister("player-model", backend), "내장 태그는 지워지지 않는다");
+        assertTrue(UiWidgets.has("player-model"));
+        paint(doc("<screen><player-model width='5' height='5'/></screen>"), -1, -1);
+        assertEquals(0, hits.get(), "닫힌 뒤 바꿔치기한 위젯이 그려지지 않는다");
     }
 }
