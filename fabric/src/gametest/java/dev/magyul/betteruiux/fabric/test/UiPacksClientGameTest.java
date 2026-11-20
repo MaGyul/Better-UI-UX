@@ -110,12 +110,25 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         ctx.takeScreenshot("packs-4-mod");
     }
 
-    /** 폴더 팩은 하위 폴더의 파일을 고쳐도 바로 다시 읽는다. */
+    /**
+     * 폴더 팩은 하위 폴더의 파일을 고쳐도 바로 다시 읽는다. 자식 화면에 갔다 돌아와도 계속 다시 읽는다(code-issues 8.5-5).
+     */
     private void hotReload(ClientGameTestContext ctx) {
         open(ctx, "packs:gt_folder", "packs:gt_folder/index");
         write(packs.resolve("gt_folder/assets/css/main.uicss"), "#title { color: #5555FFFF; }\n");
         ctx.waitFor(mc -> "#5555FFFF".equals(styleOf(mc, "title", "color")));
         ctx.takeScreenshot("packs-5-hot-reload");
+
+        // 자식 화면(옵션)에 갔다 돌아와도 감시가 돈다
+        UiScreen first = (UiScreen) ctx.computeOnClient(mc -> mc.gui.screen());
+        ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.options.OptionsScreen(mc.gui.screen(), mc.options)));
+        ctx.waitTicks(3);
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == first);
+        write(packs.resolve("gt_folder/assets/css/main.uicss"), "#title { color: #FF55FFFF; }\n");
+        ctx.waitFor(mc -> "#FF55FFFF".equals(styleOf(mc, "title", "color")));
+        write(packs.resolve("gt_folder/assets/css/main.uicss"), "#title { color: #5555FFFF; }\n");   // 뒤 시험이 보는 처음 색으로
+        ctx.waitFor(mc -> "#5555FFFF".equals(styleOf(mc, "title", "color")));
     }
 
     private void editorSavesFolderPackButNotZip(ClientGameTestContext ctx) {

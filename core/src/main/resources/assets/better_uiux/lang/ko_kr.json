@@ -1031,6 +1031,7 @@
   "better_uiux.sync.ui_id_invalid": "UI id 가 올바르지 않습니다: %s",
   "better_uiux.ui.bad_id": "잘못된 UI id: %s",
   "better_uiux.ui.file_missing": "%s 파일을 찾을 수 없습니다",
+  "better_uiux.ui.reload_crashed": "다시 불러오기 실패: %s",
   "better_uiux.ui.read_failed": "읽기 실패: %s",
   "better_uiux.ui.xml_error": "XML 오류 (줄 %s): %s",
   "better_uiux.xml.bad_value": "<%s %s=\"%s\"> - %s",
