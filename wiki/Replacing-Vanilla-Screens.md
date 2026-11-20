@@ -147,7 +147,7 @@ Limits:
 - Foreign widgets get mouse input only; keyboard input for a focused text field is not forwarded yet.
 - Draw-only elements (`addRenderableOnly`) are not collected.
 - A mod that adds a vanilla `Button` with a mixin and uses a vanilla translation key is taken for a vanilla widget.
-- NeoForge has no per-screen tick event, so tick is not forwarded there. A widget's mod id is only known on Fabric.
+- NeoForge has no per-screen tick event, so other mods' tick hooks on a replaced screen do not run there. The original screen's own tick still runs on both loaders. A widget's mod id is only known on Fabric.
 
 ## Binding to vanilla widgets
 
@@ -257,8 +257,8 @@ following vanilla across game versions. This is the built-in chat screen:
 
 - Closing (Esc, `uiux:screen.back()`) works the way the original screen closes: options go back to their parent, pause goes back to the game.
 - `<screen pause="true|false">` decides whether the game pauses in singleplayer. Without it, the original screen decides.
-- After opening a sub-screen (options, ...) and coming back, the same replacement opens again and its scripts start over.
-- `uiux:screen.openVanilla(id)` opens a vanilla screen without replacing it ([uiux:screen](Script-Modules#uiuxscreen)).
+- After opening a sub-screen (options, a pack screen, ...) and coming back, the same replacement opens again, container screens (inventory, chests, ...) included: same document, recipe book and slots. Its scripts start over on that document.
+- `uiux:screen.openVanilla(id)` opens a vanilla screen without replacing it ([uiux:screen](Script-Modules#uiuxscreen)). It also stays vanilla when its sub-screens return to it (for example Options -> Video Settings -> Done).
 
 ## Container screens
 
@@ -281,6 +281,7 @@ with `<item-slot>`, `<item-grid>` and `<player-model>` ([Built-in Tags](Built-in
   (usually your panel), or else the rectangle around the slots. A slot always counts as inside. Clicking outside the area drops the carried item as in vanilla,
   and other mods (JEI, REI, EMI, ...) attach beside it. With `vanilla-slots`, the original screen decides what is outside, and `container-area` elements add to it.
 - Input over a slot goes to vanilla, elsewhere to the document first. When no text field has focus, E, Q, number keys and Esc do the vanilla container actions.
+- The original screen keeps ticking, opening and closing behind the replacement, on both loaders: beacon power and confirm buttons, the smithing table's cycling icons, the switch to the creative inventory when the game mode changes, and a mod screen's own container tick and clean-up all work. Elements bound with `vanilla="..."` follow that state (a beacon's confirm button becomes active once a payment is in the slot). If a mod screen overrides `onClose`, Esc runs it. `screen.close()`, `game.resume()` and `inventory.close()` always go back to the game, as they do for the screen when it is not replaced.
 
 ### 1:1 with vanilla: vanilla-slots
 

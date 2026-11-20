@@ -86,7 +86,7 @@ In such a file, calling a global function from another `<script>` file can show 
 ## Connecting to the game
 
 While the game is in development mode it opens a local bridge (`[editor] bridge`, default `auto` — on when hot reload or the in-game editor is enabled). It listens on `127.0.0.1` only, needs a token,
-and announces itself with a discovery file in `~/.better-uiux/bridges/<pid>.json`.
+and announces itself with a discovery file in `~/.better-uiux/bridges/<pid>.json`. The bridge opens once the title screen is shown, even when a UI pack (such as the built-in `better_uiux:vanilla`) replaces it.
 
 The extension checks for running games every two seconds and **connects by itself** to a game that uses one of the workspace's packs.
 
@@ -96,6 +96,7 @@ The extension checks for running games every two seconds and **connects by itsel
 - Script `console` output goes to the output channel **Better UI/UX: 게임 콘솔** (game console).
 - Translation keys use the game's current translation table, so unknown keys are reported even for packs outside the game folder.
 - Saving a file is picked up by the game's hot reload as usual. If hot reload is off in the game, the status bar tooltip says so.
+- Replaced container screens (inventory, chest, furnace ...) are supported too: the status bar shows their document, and diagnostics, the screen tree, element highlight and evaluating code (with `[editor] bridgeEval = true`) work on them. The highlight is drawn above the slot items. Reloading from the extension does not reload a container screen yet (hot reload of container screens is planned).
 
 The game never waits for an editor: if the extension stops reading (for example while the extension host is paused at a breakpoint) and the game's messages pile up, the game drops that connection and the extension connects again on its next check.
 Only a few connections that have not yet sent the token are accepted at a time, and each must send it within five seconds.
@@ -107,7 +108,7 @@ In the game, `/uiux bridge` shows the bridge's port, the number of connected edi
 | Command | What it does |
 |---|---|
 | **Open this screen in the game** | Opens the current `.uiml` in the game. Also the ▶ button in the editor title bar and the explorer context menu of `.uiml` files |
-| **Reload the open screen in the game** | Reloads the UI screen that is open in the game |
+| **Reload the open screen in the game** | Reloads the UI screen that is open in the game. A replaced container screen is not reloaded yet |
 | **Link this pack folder to the running game** | See below |
 | **Unlink this pack folder from the game** | Removes a linked folder again |
 | **Evaluate in the game screen's script** | Runs code in the open screen's script (see below) |

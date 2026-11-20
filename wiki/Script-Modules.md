@@ -66,7 +66,7 @@ Each module, and each function within it, has a level.
 | READ | Reading state and harmless actions (UI sounds, navigating between screens) | Allowed |
 | WRITE | Changing game state or reaching outside (saving options, connecting, sending chat or commands) | `require` throws `SecurityError` |
 
-- A READ module can contain WRITE functions (`uiux:screen` `press`, `uiux:hud` `hide`/`show`). On a server-opened screen only those functions throw `SecurityError`.
+- A READ module can contain WRITE functions (`uiux:screen` `press`, `uiux:hud` `hide`/`show`, `uiux:inventory` `click`/`quickMove`/`drop`/`close`). On a server-opened screen only those functions throw `SecurityError`.
 - Players choose which modules scripts may load with `[scripting] modules` in `config.toml`. The setting applies on top of the rule above.
 
 ```toml
@@ -97,7 +97,7 @@ See [Configuration](Configuration) for the rest of the `[scripting]` section.
 | [`uiux:servers`](#uiuxservers) | WRITE | The multiplayer server list and LAN worlds |
 | [`uiux:player`](#uiuxplayer) | READ | The local player's state |
 | [`uiux:item`](#uiuxitem) | READ | Item information |
-| [`uiux:inventory`](#uiuxinventory) | WRITE | The open container menu |
+| [`uiux:inventory`](#uiuxinventory) | READ (`click`/`quickMove`/`drop`/`close` WRITE) | The open container menu |
 | [`uiux:hud`](#uiuxhud) | READ (`hide`/`show` WRITE) | HUD layers, boss bars, sidebar, tab list, titles |
 | [`uiux:chat`](#uiuxchat) | WRITE | Chat history, sending, command suggestions |
 | [`uiux:advancements`](#uiuxadvancements) | READ | Advancement tabs and trees |
@@ -139,7 +139,7 @@ READ. The screen the script belongs to.
 | `info` (property) | `{id, replaces, title, width, height, pause, open}` | READ | `id` is the screen id (`packs:x/y`, `null` if not open); `replaces` is the vanilla screen id being replaced (`null` if not a replacement); `width`/`height` in GUI px; `pause` whether it pauses the game; `open` whether this document is on screen |
 | `id`, `replaces`, `width`, `height` (properties) | as in `info` | READ | Shortcuts for the `info` fields |
 | `back()` | — | READ | Closes the way the original screen would (to its parent screen, or to the game). `InvalidStateError` if the screen is already closed |
-| `close()` | — | READ | Closes the screen (to the game; outside a world the title screen reopens) |
+| `close()` | — | READ | Closes the screen (to the game; outside a world the title screen reopens). An open container (chest, furnace, player inventory) is also closed on the server, as Esc does; items on the cursor or in the 2x2 crafting grid go back to the inventory |
 | `open(ref: string)` | — | READ | Opens another screen: a pack screen id (`packs:x/y`) or a path relative to this document (`./other.uiml`). Closing it returns here. In a screen a server opened, a pack id throws `SecurityError`; relative paths still work |
 | `foreignWidgets()` | `ForeignWidget[]` | READ | Widgets other mods added to the original screen: `{id, mod, kind, text, key, active, x, y, width, height}`; `kind` is `button`, `checkbox`, `slider`, `edit` or `other` |
 | `press(id: number)` | boolean | **WRITE** | Presses one foreign widget (`id` from `foreignWidgets()`). `true` if it was pressed |
@@ -168,9 +168,9 @@ WRITE.
 | `info` (property) | `GameInfo` | WRITE | `{version, launchedVersion, inWorld, singleplayer, multiplayerServer, demo, multiplayerAllowed, paused, versionText}`. `versionText` is the title screen's bottom-left text, as in vanilla (`Minecraft 26.x (Modded)`) |
 | `splash()` | string \| null | WRITE | The title screen splash, the same one the replaced title screen picked. `null` if splashes are turned off |
 | `screens()` | string[] | WRITE | Vanilla screen ids `openScreen`/`openVanilla` accept |
-| `openScreen(id: string)` | — | WRITE | A vanilla id (`minecraft:options`, …) opens its replacement if a pack provides one; a pack screen id (`packs:x`) opens that screen. Closing returns here. Unknown vanilla id: `TypeError` |
+| `openScreen(id: string)` | — | WRITE | A vanilla id (`minecraft:options`, …) opens its replacement if a pack provides one; a pack screen id (`packs:x`) opens that screen. Closing returns here. If a container (chest, furnace, player inventory) was open and the opened screen closes to the game, the container is closed on the server too. Unknown vanilla id: `TypeError` |
 | `openVanilla(id: string)` | — | WRITE | Opens the original vanilla screen, never a replacement (for sub-screens not rebuilt yet) |
-| `resume()` | — | WRITE | Closes the screen and returns to the game (in a world only) |
+| `resume()` | — | WRITE | Closes the screen and returns to the game (in a world only). An open container (chest, furnace, player inventory) is also closed on the server, as Esc does; items on the cursor or in the 2x2 crafting grid go back to the inventory |
 | `disconnect()` | — | WRITE | Leaves the world or server |
 | `quit()` | — | WRITE | Quits the game |
 | `openLink(url: string)` | — | WRITE | Opens an `http`/`https` link through vanilla's confirmation dialog. Other schemes: `TypeError` |
@@ -380,18 +380,26 @@ No events. ItemInfo is described in [Shared types](#shared-types).
 
 ## uiux:inventory
 
-WRITE. The container menu open right now. Vanilla normally handles slot clicks (`<item-slot>`, see [Replacing Vanilla Screens](Replacing-Vanilla-Screens)), so scripts mostly use this for display and shortcuts.
+READ, with `click`/`quickMove`/`drop`/`close` WRITE. The container menu open right now. Vanilla normally handles slot clicks (`<item-slot>`, see [Replacing Vanilla Screens](Replacing-Vanilla-Screens)), so scripts mostly use this for display and shortcuts. Server pack screens and HUDs can read `menu`/`slot`/`carried`/`progress`.
+
+**Who may change the inventory.** `click`, `quickMove`, `drop` and `close` work only:
+- from the document of the screen open right now (a pack screen or a replaced vanilla or container screen), or
+- from a document the player really used in the last 5 seconds.
+
+Input means a mouse press on that document, the release of a button pressed on that document, or a key press of a key the document has already seen released. A key that was held before the screen opened (its auto-repeat) does not count. A release of a button pressed elsewhere does not count. Typed text does not count separately (the key press already counts). Moving the mouse, dragging, scrolling and clicks a script makes (`el.click()`) do not count.
+
+A screen that a script opened without player input (for example a HUD calling `uiux:game` `openScreen`) does not count as the open screen: its scripts need real player input before they may click, drop or close. A screen it opens in turn follows the same rule. HUD scripts never get input, so they can only read. A refused call throws `NotAllowedError`.
 
 | Function | Returns | Level | Notes |
 |---|---|---|---|
-| `menu()` | MenuInfo \| null | WRITE | `{type, title, containerId, size, slots}`; `type` is the menu type id (`minecraft:generic_9x3`, or `null`). Each slot: `{index, container, containerSlot, active, item}` with `container` `player` or `menu`. `null` if no menu is open |
-| `slot(index: number)` | ItemInfo \| null | WRITE | One slot's item. No menu: `InvalidStateError`; bad index: `TypeError` |
-| `carried()` | ItemInfo \| null | WRITE | The item on the cursor |
-| `progress()` | `{lit, burn, fuel}` \| null | WRITE | Furnace-type progress (0–1). `null` for other menus |
-| `click(index: number, button?: number, mode?: string)` | — | WRITE | Clicks a slot. `button` 0 left / 1 right, or the hotbar number for `swap` (default 0). `mode`: `pickup` (default), `quick_move`, `swap`, `clone`, `throw`, `pickup_all` |
-| `quickMove(index: number)` | — | WRITE | Shift-click |
-| `drop(index: number, all?: boolean)` | — | WRITE | Drops one item, or the whole stack with `all` |
-| `close()` | — | WRITE | Closes the container (the player inventory closes the screen) |
+| `menu()` | MenuInfo \| null | READ | `{type, title, containerId, size, slots}`; `type` is the menu type id (`minecraft:generic_9x3`, or `null`). Each slot: `{index, container, containerSlot, active, item}` with `container` `player` or `menu`. `null` if no menu is open |
+| `slot(index: number)` | ItemInfo \| null | READ | One slot's item. No menu: `InvalidStateError`; bad index: `TypeError` |
+| `carried()` | ItemInfo \| null | READ | The item on the cursor |
+| `progress()` | `{lit, burn, fuel}` \| null | READ | Furnace-type progress (0–1). `null` for other menus |
+| `click(index: number, button?: number, mode?: string)` | — | WRITE | Clicks a slot. `button` 0 left / 1 right, or the hotbar number for `swap` (default 0). `mode`: `pickup` (default), `quick_move`, `swap`, `clone`, `throw`, `pickup_all`. Only the open screen or a just-used document (see above), otherwise `NotAllowedError` |
+| `quickMove(index: number)` | — | WRITE | Shift-click (same as `click(index, 0, 'quick_move')`). Only the open screen or a just-used document (see above), otherwise `NotAllowedError` |
+| `drop(index: number, all?: boolean)` | — | WRITE | Drops one item, or the whole stack with `all`. Only the open screen or a just-used document (see above), otherwise `NotAllowedError` |
+| `close()` | — | WRITE | Closes the container (the player inventory closes the screen). It is closed on the server too, as Esc does; items on the cursor or in the 2x2 crafting grid go back to the inventory. Only the open screen or a just-used document (see above), otherwise `NotAllowedError` |
 
 | Event | Payload |
 |---|---|
