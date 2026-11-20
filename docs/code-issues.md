@@ -346,7 +346,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 27. **SDL 글 입력이 켜진 동안 Space 로 체크박스·토글이 두 번 바뀐다** — 추정. [계획](screen-replace-plan.md) 4.7.
 28. **컨테이너 문서에 내레이터가 없다** — 확인. [계획](screen-replace-plan.md) 4.7.
 29. **UIML 입력칸에 글을 치는 동안 Ctrl+B 가 내레이터를 바꾼다(`UiScreen` 도 같음)** — 추정. [계획](screen-replace-plan.md) 4.7.
-30. **좁은 창에서 레시피 책을 열면 문서를 두 번 그리고, `use` 기본값(blur)이면 게임이 튕긴다(내장 문서는 `use="none"` 이라 괜찮음)** — 확인. [계획](screen-replace-plan.md) 5.1.
+30. **좁은 창에서 레시피 책을 열면 문서를 두 번 그리고, `use` 기본값(blur)이면 게임이 튕긴다(내장 문서는 `use="none"` 이라 괜찮음)** — 확인. 고침(F2a-a3, 2026-11-20). [계획](screen-replace-plan.md) 5.1.
 31. **배치만 바뀌는 다시 배치(스크롤, `{binding}` 글, 언어, 늦은 그림 크기, 팝오버, 전이) 뒤 슬롯 자리가 낡는다** — 확인. [계획](screen-replace-plan.md) 5.3.
 32. **변환·잘라내기·숨김·가림이 걸린 슬롯 요소도 바닐라 슬롯을 그대로 놓는다** — 확인. [계획](screen-replace-plan.md) 5.4.
 33. **UIML 팝업·드롭다운·모달·팝오버·툴팁·토스트가 바닐라 아이템 아래에 그려지고 입력이 그것을 뚫는다** — 확인. [계획](screen-replace-plan.md) 5.5.

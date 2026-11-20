@@ -350,7 +350,10 @@ public final class McGfx implements UiGfx {
     public void blurBackground() {
         g.nextStratum();
         if (Minecraft.getInstance().options.getMenuBackgroundBlurriness() >= 1.0F) {
-            g.blurBeforeThisStratum();
+            try {
+                g.blurBeforeThisStratum();
+            } catch (IllegalStateException e) {                                  // "한 프레임에 한 번만": 이미 다른 것이 blur 했다. 튕기지 않고 건너뛴다
+            }
         }
     }
 }
