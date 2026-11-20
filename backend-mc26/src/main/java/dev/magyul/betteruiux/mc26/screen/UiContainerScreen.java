@@ -146,6 +146,30 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     private static Field slotX, slotY, imageW, imageH;
     private static boolean reflectFailed;
 
+    /**
+     * 옮기기 전 슬롯 자리 {x, y}(렌더 스레드 전용). 화면보다 오래 사는 슬롯은 공유 {@code player.inventoryMenu} 것뿐이라, 닫을 때 되돌리지 않으면
+     * 옮긴 자리가 그 뒤의 바닐라 {@code InventoryScreen} 에 남는다(screen-replace-plan 5.2, code-issues 8.5-3). 화면마다 두지 않고 공유한다:
+     * 앞 호스트가 되돌리지 않은 자리를 원래 자리로 적지 않게. {@code Slot} 은 동일성으로 비교하고, 새 {@code LocalPlayer} 가 생기면 항목이 빠진다.
+     */
+    private static final Map<Slot, int[]> HOME = new java.util.WeakHashMap<>();
+
+    /** 이 메뉴에서 옮긴 슬롯을 원래 자리로 되돌린다. 다음 배치가 다시 놓도록 {@code placedFor} 도 비운다. */
+    private void restoreSlots() {
+        if (HOME.isEmpty()) return;
+        for (Slot s : menu.slots) {
+            int[] home = HOME.remove(s);
+            if (home == null) continue;
+            placedFor = null;
+            try {
+                slotX.setInt(s, home[0]);
+                slotY.setInt(s, home[1]);
+            } catch (IllegalAccessException | RuntimeException e) {
+                LOG.warn("[better-uiux] cannot restore container slot positions: {}", e.toString());
+                return;
+            }
+        }
+    }
+
     /** 슬롯/영역 좌표는 final 필드라 리플렉션으로 바꾼다(26.x 는 이름이 고정이다). */
     private static boolean reflect() {
         if (reflectFailed) return false;
@@ -287,6 +311,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     private void doPlaceSlots() {
         if (vanillaSlots()) {
+            restoreSlots();                                                // 실행 중에 1대1 로 바뀌어도 바닐라 자리(screen-replace-plan 5.2)
             followShadow();
             guiArea = visibleAreas();                                      // 1대1 모드도 container-area 로 영역을 넓힐 수 있다(screen-replace-plan 4.1)
             return;
@@ -327,13 +352,16 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             imageH.setInt(this, maxY - minY);
             List<Slot> slots = menu.slots;
             for (int i = 0; i < slots.size(); i++) {
+                Slot s = slots.get(i);
                 int[] p = pos.get(i);
-                slotX.setInt(slots.get(i), p == null ? OFFSCREEN : p[0] - leftPos);
-                slotY.setInt(slots.get(i), p == null ? OFFSCREEN : p[1] - topPos);
+                if (!HOME.containsKey(s)) HOME.put(s, new int[] {s.x, s.y});   // 처음 옮기기 전 자리(닫을 때 되돌린다)
+                slotX.setInt(s, p == null ? OFFSCREEN : p[0] - leftPos);
+                slotY.setInt(s, p == null ? OFFSCREEN : p[1] - topPos);
             }
         } catch (IllegalAccessException | RuntimeException e) {
             reflectFailed = true;
             LOG.warn("[better-uiux] cannot move container slots: {}", e.toString());
+            restoreSlots();                                                // 반쯤 옮긴 메뉴를 남기지 않는다
         }
     }
 
@@ -380,6 +408,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public void removed() {
         super.removed();                                                   // 메뉴를 닫는다(바닐라 컨테이너 화면과 같다)
+        restoreSlots();                                                    // 공유 inventoryMenu 의 슬롯을 바닐라 자리로(screen-replace-plan 5.2). 돌아오면 init 이 다시 놓는다
         // 닫히지 않고 지워졌다(자식 화면, 우리 API 가 연 바닐라 화면): 그 화면이 게임으로 닫히면 서버에서도 닫는다(screen-replace-plan 3.2).
         // Esc·E·서버의 닫기는 메뉴를 먼저 되돌리므로 여기 오지 않고, 플레이어 인벤토리 메뉴는 무장하지 않는다(닫기 패킷이 두 번 간다)
         var p = this.minecraft == null ? null : this.minecraft.player;
