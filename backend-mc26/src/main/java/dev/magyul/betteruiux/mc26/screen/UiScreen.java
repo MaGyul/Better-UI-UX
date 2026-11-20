@@ -220,7 +220,11 @@ public final class UiScreen extends Screen implements UiHostScreen {
     /** 창 크기/GUI scale 변경 시 마인크래프트가 init() 대신 호출한다. */
     @Override
     protected void repositionElements() {
+        Screen before = this.minecraft.gui.screen();
         if (shadow != null) shadow.init(this.width, this.height);           // 원래 화면도 같은 크기로(모드 위젯이 자리를 다시 잡는다)
+        // 원래 화면의 init 이 다른 화면으로 넘겼으면 지워진 이 화면은 더 놓지 않는다(screen-replace-plan 3.6).
+        // "!= this" 가 아니다: NeoForge 화면 층은 아래 층 화면도 resize 한다
+        if (this.minecraft.gui.screen() != before) return;
         if (editor != null) editor.setView(this.width, this.height);
         else doc.layout(this.width, this.height);
         ScreenModule.resized(activeDoc(), this.width, this.height);

@@ -386,7 +386,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     protected void repositionElements() {
+        // 원래 화면의 init 이 다른 화면으로 넘기면(게임 모드가 바뀐 인벤토리 → 크리에이티브, init 에서 넘기는 모드 화면) 지워진 이 화면을
+        // 다시 놓지 않는다: 되돌린 슬롯을 다시 옮기고 닫힌 스크립트에 보낸다(screen-replace-plan 3.6). "!= this" 로 보지 않는다:
+        // NeoForge 화면 층은 아래 층 화면도 resize 하므로 그러면 층 아래의 호스트가 배치를 건너뛴다
+        net.minecraft.client.gui.screens.Screen before = this.minecraft.gui.screen();
         if (shadow != null) shadow.init(this.width, this.height);
+        if (this.minecraft.gui.screen() != before) return;
         super.repositionElements();
         ScreenModule.resized(doc, this.width, this.height);
     }
