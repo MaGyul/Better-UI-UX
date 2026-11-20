@@ -51,6 +51,7 @@ public class EditorClientGameTest implements FabricClientGameTest {
             scriptTypes(ctx);
             codeEditor(ctx);
             editorBridge(ctx);
+            bridgeOffRefusesCommand(ctx);
         }
     }
 
@@ -325,6 +326,27 @@ public class EditorClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
+    }
+
+    /** code-issues 1.3: {@code [editor] bridge = "off"} 면 {@code /uiux bridge} 로도 켜지 않는다. 끝에 원래대로 다시 연다. */
+    private void bridgeOffRefusesCommand(ClientGameTestContext ctx) {
+        try {
+            dev.magyul.betteruiux.core.doc.UiConfig.update(base.resolve("config.toml"), java.util.Map.of("editor.bridge", "\"off\""));
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.stop());
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.bridgeCommand());
+            ctx.waitTicks(40);                                                  // 자동 시작(1초마다)도 꺼져 있어야 한다
+            check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.server() == null), "bridge = off 면 명령으로도 켜지 않는다");
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        } finally {
+            try {
+                dev.magyul.betteruiux.core.doc.UiConfig.update(base.resolve("config.toml"), java.util.Map.of("editor.bridge", "\"auto\""));
+            } catch (java.io.IOException e) {
+                throw new AssertionError(e);
+            }
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.start());
+        }
+        ctx.waitFor(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.server() != null, 200);
     }
 
     /**

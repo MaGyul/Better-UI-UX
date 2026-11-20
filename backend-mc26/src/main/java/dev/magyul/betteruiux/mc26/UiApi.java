@@ -111,6 +111,12 @@ public final class UiApi {
     public static int bridgeCommand() {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
+            // 설정에서 분명히 끈 브리지는 명령으로도 켜지 않는다(모드팩이 끈 것을 사용자가 우회하지 못하게. auto 로 꺼져 있으면 켤 수 있다)
+            if (dev.magyul.betteruiux.mc26.bridge.GameBridge.server() == null && dev.magyul.betteruiux.mc26.bridge.GameBridge.disabledByConfig()) {
+                mc.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal("[better-uiux] "
+                        + I18n.tr("better_uiux.bridge.cmd.disabled", "config/better-uiux/config.toml", "[editor] bridge")));
+                return;
+            }
             if (dev.magyul.betteruiux.mc26.bridge.GameBridge.server() == null) dev.magyul.betteruiux.mc26.bridge.GameBridge.start();
             var s = dev.magyul.betteruiux.mc26.bridge.GameBridge.server();
             String msg = s == null ? I18n.tr("better_uiux.bridge.cmd.off")

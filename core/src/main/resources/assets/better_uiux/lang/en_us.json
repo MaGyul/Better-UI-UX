@@ -812,6 +812,7 @@
   "better_uiux.bridge.link.message": "%s\n\nLink this folder as a development UI pack (%s)? If you allow it, it stays linked on the next start (remove it from [editor] linkedPacks in config.toml).",
   "better_uiux.pack.linked_missing": "Linked folder not found: %s",
   "better_uiux.bridge.cmd.on": "Editor bridge: 127.0.0.1:%s, %s connection(s), discovery file %s",
+  "better_uiux.bridge.cmd.disabled": "The editor bridge is turned off in %s (%s = \"off\"); change it there to use the bridge",
   "better_uiux.bridge.cmd.off": "Could not start the editor bridge (see the log)",
   "better_uiux.types.cmd.done": "Script type definitions written to %s (%s file(s) changed, %s new jsconfig.json)",
   "better_uiux.types.cmd.failed": "Could not write script type definitions: %s",
