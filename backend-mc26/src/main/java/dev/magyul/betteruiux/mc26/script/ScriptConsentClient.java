@@ -98,10 +98,11 @@ public final class ScriptConsentClient {
     }
 
     /**
-     * configuration 단계가 시작됐다(새 접속, 또는 서버가 설정 단계로 되돌림): 지난 접속의 요청과 허용을 잊는다.
-     * 로더가 동의 요청보다 먼저 부른다. play 단계에 들어갈 때({@code ClientSync.onJoin})는 지우지 않는다: 요청은 그 전에 온다.
+     * 새 접속이 시작됐다(로그인 단계): 지난 접속의 요청과 허용을 잊는다. 로더가 동의 요청보다 먼저 부른다.
+     * 접속 중에 서버가 설정 단계로 되돌리는 경우(play → configuration → play)에는 지우지 않는다: 서버는 그때 다시 묻지 않으므로 지우면
+     * 그 접속 내내 서버 화면 스크립트가 꺼진다. play 단계에 들어갈 때({@code ClientSync.onJoin})도 지우지 않는다: 요청은 그 전에 온다.
      */
-    public static void onConfigurationStart() {
+    public static void onConnectionStart() {
         SESSION.reset();
         pending = null;
     }
