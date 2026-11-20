@@ -158,12 +158,13 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     private void restoreSlots() {
         if (HOME.isEmpty()) return;
         for (Slot s : menu.slots) {
-            int[] home = HOME.remove(s);
+            int[] home = HOME.get(s);
             if (home == null) continue;
             placedFor = null;
             try {
                 slotX.setInt(s, home[0]);
                 slotY.setInt(s, home[1]);
+                HOME.remove(s);                                // 되돌린 뒤에만 지운다: 쓰기가 실패하면 원래 자리를 잃지 않는다
             } catch (IllegalAccessException | RuntimeException e) {
                 LOG.warn("[better-uiux] cannot restore container slot positions: {}", e.toString());
                 return;
