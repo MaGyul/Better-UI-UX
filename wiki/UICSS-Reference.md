@@ -272,7 +272,7 @@ Filters recolour solid fills, gradients and text, and change images per pixel wi
 | `tint` | colour multiplied into images |
 | `backdrop` | colour that dims the screen behind a `<dialog>` |
 | `cursor` | `default auto pointer text crosshair ew-resize col-resize ns-resize row-resize move grab grabbing all-scroll not-allowed no-drop`; inherited |
-| `use`, `block-size`, `block-tint` | screen background on `<screen>` (`blur`, `dim`, `block:<id>`; size and tint of block tiles) |
+| `use`, `block-size`, `block-tint` | screen background on `<screen>` (`blur`, `dim`, `block:<id>` with a block texture id only; size and tint of block tiles) |
 
 Element attributes such as `text src uv tex item count size value min max step placeholder options group title tooltip modal enabled checked onclick onchange onsubmit`
 are also accepted as property names because attributes and styles share one map, but they belong in the markup — see [Built-in Tags](Built-in-Tags) and [UIML Reference](UIML-Reference).

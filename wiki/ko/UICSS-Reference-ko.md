@@ -272,7 +272,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | `tint` | 이미지에 곱하는 색 |
 | `backdrop` | `<dialog>` 뒤 화면을 어둡게 하는 색 |
 | `cursor` | `default auto pointer text crosshair ew-resize col-resize ns-resize row-resize move grab grabbing all-scroll not-allowed no-drop`, 상속 |
-| `use`, `block-size`, `block-tint` | `<screen>` 의 화면 배경(`blur`, `dim`, `block:<id>`; 블록 타일의 크기와 색) |
+| `use`, `block-size`, `block-tint` | `<screen>` 의 화면 배경(`blur`, `dim`, 블록 텍스처 id 만 받는 `block:<id>`; 블록 타일의 크기와 색) |
 
 `text src uv tex item count size value min max step placeholder options group title tooltip modal enabled checked onclick onchange onsubmit` 같은 요소 속성도
 속성과 스타일이 한 표를 쓰기 때문에 속성 이름으로 받지만, 마크업에 쓰는 것이 맞다 — [기본 태그](Built-in-Tags-ko)와 [UIML 레퍼런스](UIML-Reference-ko) 참고.

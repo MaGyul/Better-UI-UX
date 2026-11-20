@@ -97,6 +97,9 @@ The extension checks for running games every two seconds and **connects by itsel
 - Translation keys use the game's current translation table, so unknown keys are reported even for packs outside the game folder.
 - Saving a file is picked up by the game's hot reload as usual. If hot reload is off in the game, the status bar tooltip says so.
 
+The game never waits for an editor: if the extension stops reading (for example while the extension host is paused at a breakpoint) and the game's messages pile up, the game drops that connection and the extension connects again on its next check.
+Only a few connections that have not yet sent the token are accepted at a time, and each must send it within five seconds.
+
 In the game, `/uiux bridge` shows the bridge's port, the number of connected editors and the discovery file. If the bridge is not running, the command starts it.
 
 ### Commands
@@ -113,6 +116,7 @@ In the game, `/uiux bridge` shows the bridge's port, the number of connected edi
 
 If a game is running but does not know the open pack folder — for example a git repository somewhere else — the extension offers once to connect it.
 **Link this pack folder to the running game** asks the game, and a confirmation screen appears **in the game**: the folder is only linked if you accept there (no answer within two minutes counts as no).
+While the confirmation screen is open, the extension's other requests (screen tree, open, reload, highlight) keep working.
 
 The accepted folder becomes the development pack `packs:<folder name>`, which takes precedence over a pack with the same id in `uiuxpacks/`. It is remembered in the game's `[editor] linkedPacks`
 and linked again on the next start while the bridge is on. Remove it from that setting, or run **Unlink this pack folder from the game**, to undo it.

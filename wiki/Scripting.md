@@ -343,11 +343,15 @@ Unhandled Promise rejections and uncaught errors in handlers and timers appear i
   a script can reach are the document API bridge; reflection such as `getClass` is not visible. `eval` and `new Function` throw `EvalError`.
 - **Protection rules** (for attributes, `style`, inline styles and UIML fragments alike):
   - The `template` attribute can't be changed.
-  - `src` accepts only game texture ids (`minecraft:textures/...`) and GUI sprites (`sprite:...`). File, network and pack addresses can only be written in the document itself.
-  - `onClick`, `onChange` and `onSubmit` accept only `script:` values.
+  - Address attributes (`src`, `poster`, `<link href>`, `<import src>`) accept only game texture ids (`minecraft:textures/...`) and GUI sprites (`sprite:...`). File, network and pack addresses can only be written in the document itself.
+  - Event and action attributes (`onClick`, `onChange`, `onSubmit`, `onPress` ...) accept only `script:` values.
+  - Images in styles (`url()`, `minecraft()`, `sprite()`) written by a script, in any property including `--variables`, accept only game texture ids and sprites. Relative `url("a.png")` is refused.
+  - Data bindings: a script can bind only plain attributes (`value`, `checked`, `text` ..., `data-*`, `aria-*`) with `bind:name` or `{=path}`. Address and event attributes, `style`, and CSS-property attributes can't be bound. `style:prop` / `style.prop` from a script must be a fixed value (no `{path}`). `class:name` bindings are fine. To set a style from data, have the script write `element.style` instead.
   - `<script>`, `<include>`, `<use>`, `<template>`, `<link>` and the directives (`<for>`, `<if>`, `<list>` …) can't be created or inserted; the root can't be removed or moved.
   - Breaking a rule throws `DOMException` (`SecurityError`).
-- **Commands** are refused unless the player or modpack allow-lists their first word. At most 8 per call and 20 per second, 256 characters per line, no control characters.
+- **Commands** are refused unless the player or modpack allow-lists their first word. At most 8 per call and, in game, a burst of 8, then one every 2 seconds (shared by all open screens and HUDs). 256 characters per line, no control characters and no `§` (the server would disconnect the player).
+- **Chat** sent with `uiux:chat` `send` allows a burst of 5, then one every 2 seconds, shared by all open screens and HUDs. Control characters and `§` are refused.
+  Both limits keep the player below the vanilla spam kick (10 in a burst for non-ops).
 - **Limits per call** (one event, timer or `onInit`):
 
 | Limit | Value |

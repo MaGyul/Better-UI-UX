@@ -144,11 +144,11 @@ Check `/uiux screens` while the screen is open, then:
 
 | Symptom | Cause and fix |
 |---|---|
-| A `-Dbetteruiux.…` JVM argument has no effect | Section and key must be **lower case**: `-Dbetteruiux.hotreload.enabled=false`, not `hotReload.enabled` ([Locking values for modpacks](Configuration#locking-values-for-modpacks)) |
+| A `-Dbetteruiux.…` JVM argument has no effect | Check the section and key: write them as in the file or in lower case (`hotReload.enabled` and `hotreload.enabled` both work) ([Locking values for modpacks](Configuration#locking-values-for-modpacks)) |
 | A setting is greyed out in the config screen | It is locked by a JVM argument |
-| `enabled = on` doesn't turn something on | On/off keys accept only `true`; anything else, including `on` and `yes`, is `false` |
-| A text value is cut short | ` #` (space and `#`) starts a comment even inside quotes: `scriptsMessage = "See #rules"` becomes `"See`. There are no escapes either |
-| `remote = "Off"` or `foreignWidgets = "Hide"` has no effect | These values are case-sensitive; write them in lower case |
+| An on/off key uses its default | Only `true`, `on`, `yes`, `1` and `false`, `off`, `no`, `0` are understood; anything else uses the default and logs a warning |
+| A text value is cut short | Text other than a comment follows the closing quote, so the value is read only up to ` #`. Put nothing but a comment after the closing quote. There are no escapes either |
+| `remote` or `foreignWidgets` uses its default | The word is unknown (case and spaces don't matter); the log has a warning. Check the spelling against [Options](Configuration#options) |
 | A `[server]` or `[scripting.storage]` key has no effect | The section is missing from the generated file; check the section header is there ([Configuration](Configuration#options)) |
 | The change didn't apply yet | Most settings apply when a screen next opens; `[media] ffmpeg`, `[editor] types` and `[editor] bridge` after a restart; `[server]` when the server next starts ([Saving](Configuration#saving)) |
 | The config screen says `Couldn't open the settings screen` | Edit `config/better-uiux/config.toml` directly |

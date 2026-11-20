@@ -140,11 +140,11 @@ READ. 스크립트가 속한 화면 자신이다.
 | `id`, `replaces`, `width`, `height`(속성) | `info` 와 같다 | READ | `info` 필드의 줄임 |
 | `back()` | — | READ | 원래 화면이 닫히던 대로 닫는다(부모 화면으로, 또는 게임으로). 이미 닫혀 있으면 `InvalidStateError` |
 | `close()` | — | READ | 화면을 닫는다(게임으로. 월드 밖이면 타이틀 화면이 다시 열린다) |
-| `open(ref: string)` | — | READ | 다른 화면을 연다. 팩 화면 id(`packs:x/y`) 또는 이 문서 기준 상대 경로(`./other.uiml`). 닫으면 이 화면으로 돌아온다 |
+| `open(ref: string)` | — | READ | 다른 화면을 연다. 팩 화면 id(`packs:x/y`) 또는 이 문서 기준 상대 경로(`./other.uiml`). 닫으면 이 화면으로 돌아온다. 서버가 연 화면에서는 팩 id 가 `SecurityError` 다. 상대 경로는 그대로 된다 |
 | `foreignWidgets()` | `ForeignWidget[]` | READ | 다른 모드가 원래 화면에 붙인 위젯 `{id, mod, kind, text, key, active, x, y, width, height}`. `kind` 는 `button`, `checkbox`, `slider`, `edit`, `other` |
 | `press(id: number)` | boolean | **WRITE** | 외래 위젯 하나를 누른다(`id` 는 `foreignWidgets()` 의 것). 눌렀으면 `true` |
 | `vanilla()` | `{widgets, entries}` \| null | READ | 대체한 원래 화면의 위젯과 목록 줄. `vanilla="index:n"` / `vanilla="entry:n"` 요소를 만들 때 쓴다. 대체 화면이 아니면 `null` |
-| `vanillaValue(path: string)` | any | READ | 원래 화면의 값 하나. 경로는 필드·메서드 이름을 점으로 잇는다(`'tabs.size'`, `'tabs.0.type'`, `'selectedTab.title'`). 글자, 숫자, 참/거짓, 열거형 이름, 아이템 id, 목록(두 단계까지)을 주고 그 밖은 `null` |
+| `vanillaValue(path: string)` | any | READ | 원래 화면의 값 하나. 경로는 필드·메서드 이름을 점으로 잇는다(`'tabs.size'`, `'tabs.0.type'`, `'selectedTab.title'`). [읽을 수 있는 멤버](Replacing-Vanilla-Screens-ko#읽을-수-있는-멤버)만 따라가고, 그 밖의 경로는 `null`. 글자, 숫자, 참/거짓, 열거형 이름, 아이템 id, 목록(두 단계까지)을 주고 그 밖은 `null` |
 
 `vanilla()` 의 위젯: `{index, type, kind, key, text, active, visible, x, y, width, height, list, entry, value?}`. `type` 은 자바 클래스 이름,
 `kind` 는 `list`, `slider`, `edit`, `checkbox`, `cycle`, `icon`, `button`, `text`, `other` 중 하나, `key` 는 위젯 글자의 번역 키(없으면 `''`),
@@ -276,6 +276,7 @@ WRITE.
 ## uiux:worlds
 
 WRITE. 싱글플레이 월드. `delete` 는 아무것도 묻지 않으므로 화면이 먼저 확인해야 한다.
+`play`, `edit`, `rename`, `backup`, `delete` 는 `list()` 가 준 월드 `id` 만 받는다. 그 밖의 값(경로, `..`)은 없는 월드로 보고 오류를 던진다.
 
 | 함수 | 반환 | 등급 | 설명 |
 |---|---|---|---|
@@ -433,7 +434,7 @@ WRITE.
 |---|---|---|---|
 | `history(limit?: number)` | ChatMessage[] | WRITE | 받은 메시지(최근 것이 앞). `limit` 1~500(기본 100) |
 | `sent()` | string[] | WRITE | 내가 보낸 글(위/아래 화살표 기록) |
-| `send(text: string)` | — | WRITE | 채팅을 보낸다(256자까지, 빈 글은 무시). `/` 로 시작하면 명령어이고 `[scripting] commands` 를 통과해야 한다. 아니면 `NotAllowedError`. 접속해 있지 않으면 `InvalidStateError` |
+| `send(text: string)` | — | WRITE | 채팅을 보낸다(256자까지, 빈 글은 무시). `/` 로 시작하면 명령어이고 문서의 명령 허용 목록(`[scripting] commands`)과 `mc.command` 와 같은 한도(호출 한 번에 8개, 게임 안에서는 한 번에 8개 뒤 2초마다 1개)를 통과해야 한다. 아니면 `NotAllowedError` / `QuotaExceededError`. 일반 채팅은 한 번에 5개, 그 뒤 2초마다 1개까지이고, 넘으면 `NotAllowedError`. 두 한도 모두 모든 화면과 HUD 가 같이 세고, 바닐라의 도배 추방(op 가 아니면 한 번에 10개)에 닿지 않게 한다. 제어 문자와 `§` 는 `NotAllowedError`. 접속해 있지 않으면 `InvalidStateError` |
 | `suggest(text: string, cursor?: number)` | `Promise<Suggestion[]>` | WRITE | 명령어 자동 완성 `{text, start, end, tooltip}`(`start` 부터 `end` 앞까지 바꾼다). `cursor` 는 기본 글 끝. `/` 로 시작하지 않거나 접속해 있지 않으면 빈 목록(100개까지) |
 | `draft()` | string | WRITE | 대체한 채팅 화면이 처음 가지고 열렸을 글(`/` 키로 열면 `'/'`). 없으면 `''` |
 

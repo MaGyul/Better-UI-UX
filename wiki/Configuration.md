@@ -17,8 +17,9 @@ commands = "say, tellraw"
 
 The file uses a small part of TOML: `[section]` headers, one `key = value` per line, and `#` comments.
 
-- Text values go in double quotes. Escapes are not supported, so a value cannot contain `"`, and ` #` (a space followed by `#`) starts a comment even inside quotes.
-- On/off values are `true` or `false`. Anything other than `true` (in any case) counts as `false` — `on` and `yes` do not work here.
+- Text values go in double quotes. Escapes are not supported, so a value cannot contain `"`. Inside quotes, ` #` is part of the text; after the closing quote, ` #` starts a comment (`message = "See #rules" # note` reads `See #rules`). If other text follows the closing quote, the value is read as before: everything up to ` #`, outer quotes removed.
+- On/off values: `true`, `on`, `yes`, `1` mean on, and `false`, `off`, `no`, `0` mean off (any case, spaces ignored). Anything else uses the default and logs a warning.
+- Word values such as `[media] remote`, `[screens] foreignWidgets` and `[server] policy` ignore case and surrounding spaces (`" Off "` is `off`). An unknown word uses the default and logs a warning.
 - Lists inside a text value are comma separated (`"say, tellraw"`), except `[editor] linkedPacks`, which uses `|`.
 - A key that is missing uses its default. The generated file does not contain every key: add `[server]`, `[scripting.storage]` and the script limits yourself when you need them.
 - Most settings are read from the file each time they are used, so editing the file while the game runs works too (see [Saving](#saving) for when each change applies).
@@ -49,13 +50,13 @@ If it fails to load, a plain vanilla screen says so (`Couldn't open the settings
 ### Locking values for modpacks
 
 A JVM argument `-Dbetteruiux.<section>.<key>=<value>` overrides the file. Modpack makers can use it to fix a value regardless of the player's config.
-**Write the section and key in lower case**: `-Dbetteruiux.hotreload.enabled=false`, not `hotReload`.
+The section and key can be written as in the file or in lower case: `-Dbetteruiux.hotReload.enabled=false` and `-Dbetteruiux.hotreload.enabled=false` both work. If both are set, the one written as in the file wins, and the config screen's lock message names the argument that is set.
 
 ```
--Dbetteruiux.hotreload.enabled=false
+-Dbetteruiux.hotReload.enabled=false
 -Dbetteruiux.editor.enabled=false
--Dbetteruiux.screens.foreignwidgets=vanilla
--Dbetteruiux.scripting.storage.maxbytes=1048576
+-Dbetteruiux.screens.foreignWidgets=vanilla
+-Dbetteruiux.scripting.storage.maxBytes=1048576
 ```
 
 A locked setting is greyed out in the config screen (`Locked by a launch argument (…)`) and is never written when saving.

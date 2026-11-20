@@ -85,6 +85,7 @@ Other sources of values:
 
 - **Mods** add their own: `UiApi.registerDataSource("mymod.coins", () -> coins)`. Names may use letters, digits, `_`, `.` and `-`.
   A `List` or `Map` value is read by path: `{mymod.quests.0.name}`, `{mymod.quests.length}`. See [Java API](Java-API).
+  Built-in names can't be taken, and a name another mod registered is refused. A source registered after a HUD is already showing appears in it without a reload.
 - **Scripts** provide values with `document.data` ([Scripting](Scripting)). A built-in or mod source with the same name wins.
 - **Servers** send `{server.key}` values ([Server Sync](Server-Sync)).
 

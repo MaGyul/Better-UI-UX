@@ -325,4 +325,6 @@ code-issues 의 항목은 모두 5절 어딘가에 한 번 나온다. 계획 몫
 | 2026-11-20 | F2a-a4 | 8359f1b | 계획 5.7. `ContainerWidgets.GridCells` 하나를 위젯과 `slotPositions` 가 함께 씀. GT `ContainerPlacement` 의 `gridLimits` 통과(고치기 전 판은 렌더 스레드가 멈추므로 돌리지 않음) |
 | 2026-11-20 | F2a-a5 | fd0f4a9 | 계획 2.3 1단계 + 2.4. GT `ScreenReplace`: 바닐라 화면 21개 분류(말 화면 오버로드 포함), 마법 부여대·독서대가 바닐라로 남음 |
 | 2026-11-20 | F2a-a6 | d3373b1 | 계획 4.1 나머지 + 5.9 간단한 검사 + 5.0 `guiArea()`. GT `ContainerPlacement` 의 `guiArea`(패널 여백, 숨긴 영역, 1대1 띠): 고치기 전 원점이 열이 아님. GT `ScreenReplace` 통과 |
-| 2026-11-20 | F2b-b7 | (fix(screen) 커밋) | 8.5-5 + 8.5-9. GT `UiPacks` 의 핫리로드에 자식 화면 왕복 추가: 고치기 전 시간 초과. `ErrorOverlay` 통과. **F2 끝** |
+| 2026-11-20 | F2b-b7 | bb302ed | 8.5-5 + 8.5-9. GT `UiPacks` 의 핫리로드에 자식 화면 왕복 추가: 고치기 전 시간 초과. `ErrorOverlay` 통과. **F2 끝** |
+| 2026-11-20 | F3 | 9d96113..86b5b9a | a·d·g·h1·h2·i·j1/j2 는 에이전트(작업 폴더, 리뷰 → 고치기 한 번 → 마지막 리뷰), b·c·e·f·i1 은 직접, h3·j3 은 에이전트. 마지막 리뷰의 남은 버그 중 d(제어 문자 우회, style 바인딩의 `;`), g(채팅·명령 한도가 바닐라 킥 아래로), h2(설정 단계로 되돌릴 때 동의가 지워짐), j(모듈 이름 한 번 읽기)는 직접 고침. 남은 것은 code-issues 8.10. 8.1-14 는 계획대로 F4. GameTest 를 병렬 빌드와 같이 돌리다 Fabric GameTest 시작이 또 멈춤(우리 코드 밖, 메모리에 적음) |
+| 2026-11-20 | F3 확인 | — | `:core:test`·`:script-graal:test` 통과. 전체 GameTest(8분): `MediaClientGameTest` 하나만 캐시 파일 공유 위반으로 실패, 혼자 다시 돌려 통과(code-issues 8.10-10). 나머지 모두 통과 |
