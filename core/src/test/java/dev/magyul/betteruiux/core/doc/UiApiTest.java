@@ -276,4 +276,30 @@ class UiApiTest {
         assertNotNull(UiActions.isRegistered("close"));
         assertFalse(UiActions.isRegistered("never-registered"));
     }
+
+    @Test
+    void widgetRegistryRejectsBuiltinAndTakenTags() {
+        // 5.5-widget-overwrite(D7): 예전 BUILTIN 집합에 없던 내장 태그와 백엔드가 그리는 태그도 거절한다
+        for (String t : List.of("checkbox", "slider", "textfield", "select", "rich-text", "mc-viewer", "mod-widgets", "item-slot", "item-grid", "player-model")) {
+            assertThrows(IllegalArgumentException.class, () -> UiWidgets.register(t, el -> null), t);
+            assertThrows(IllegalArgumentException.class, () -> UiWidgets.register(t, el -> null, TagSpec.of(t, TagSpec.Kind.LEAF)), t);
+        }
+        // 모드끼리 같은 태그: 두 번째를 거절하고 첫 번째(위젯과 설명)는 그대로
+        TagSpec spec = TagSpec.of("test-taken", TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("level", TagSpec.Type.INT));
+        java.util.function.Function<UiElement, UiWidget> first = el -> null;
+        UiWidgets.register("test-taken", first, spec);
+        cleanup.add(() -> UiWidgets.unregister("test-taken"));
+        assertThrows(IllegalArgumentException.class, () -> UiWidgets.register("test-taken", el -> null));
+        assertThrows(IllegalArgumentException.class, () -> UiWidgets.register("test-taken", el -> null, TagSpec.of("test-taken", TagSpec.Kind.LEAF)));
+        assertTrue(TagSpecs.get("test-taken") == spec, "거절된 등록이 먼저 등록한 설명을 지우거나 바꾸지 않는다");
+        assertTrue(UiWidgets.has("test-taken"));
+        // 내부 registerBuiltin 은 내장 태그만, 한 번만
+        assertThrows(IllegalArgumentException.class, () -> UiWidgets.registerBuiltin("test-other", el -> null));
+        assertFalse(UiWidgets.has("test-other"));
+        UiWidgets.registerBuiltin("player-model", el -> null);
+        cleanup.add(() -> UiWidgets.removeForTest("player-model"));
+        assertThrows(IllegalArgumentException.class, () -> UiWidgets.registerBuiltin("player-model", el -> null));
+        UiWidgets.unregister("player-model");
+        assertTrue(UiWidgets.has("player-model"), "내장 태그는 지워지지 않는다");
+    }
 }

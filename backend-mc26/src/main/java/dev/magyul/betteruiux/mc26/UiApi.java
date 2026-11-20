@@ -83,9 +83,9 @@ public final class UiApi {
         BackendBuiltins.register();
         // @media (min-gui-scale: N): 게임의 GUI 배율
         dev.magyul.betteruiux.core.style.MediaQuery.setGuiScale(() -> net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
-        UiWidgets.register("mc-viewer", McViewerWidget::new);        // 가상 마인크래프트 월드 뷰어(스크립트의 mcv 로 만든 월드)
-        UiWidgets.register("mod-widgets", ModWidgetsWidget::new);    // 대체한 화면에 다른 모드가 붙인 위젯을 놓을 자리
-        UiWidgets.register("rich-text", RichTextWidget::new);        // 게임 서식 글자(§ 코드, JSON 텍스트 컴포넌트)
+        UiWidgets.registerBuiltin("mc-viewer", McViewerWidget::new);   // 가상 마인크래프트 월드 뷰어(스크립트의 mcv 로 만든 월드)
+        UiWidgets.registerBuiltin("mod-widgets", ModWidgetsWidget::new); // 대체한 화면에 다른 모드가 붙인 위젯을 놓을 자리
+        UiWidgets.registerBuiltin("rich-text", RichTextWidget::new);   // 게임 서식 글자(§ 코드, JSON 텍스트 컴포넌트)
         ContainerWidgets.register();                                 // <item-slot> <item-grid> <player-model>(컨테이너 화면)
         ScreenReplacer.init(configBaseDir);                          // 바닐라 화면 대체([screens] packs + 팩 manifest 의 replaces)
         BuiltinModules.register();                                   // require('uiux:...') 내장 모듈
@@ -220,6 +220,11 @@ public final class UiApi {
 
     public static void registerAction(String id, Consumer<UiActions.Context> handler) { UiActions.register(id, handler); }
 
+    /**
+     * 커스텀 위젯 태그를 등록한다.
+     *
+     * @throws IllegalArgumentException 태그가 내장 태그(백엔드가 그리는 {@code rich-text item-slot} 등 포함)이거나, 이미 등록됐거나, 형식이 올바르지 않을 때
+     */
     public static void registerWidget(String tag, Function<UiElement, UiWidget> factory) { UiWidgets.register(tag, factory); }
 
     /**
@@ -232,6 +237,7 @@ public final class UiApi {
 
     /**
      * 위젯과 함께 받는 속성의 설명을 등록한다. 작성 검사가 이 태그의 모르는 속성·잘못된 값을 알려 준다(설명이 없으면 속성을 검사하지 않는다).
+     * 거절하는 태그는 {@link #registerWidget(String, Function)} 과 같다.
      * <pre>{@code UiApi.registerWidget("minimap", el -> new MinimapWidget(),
      *     TagSpec.of("minimap", TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("zoom", TagSpec.Type.NUMBER)));}</pre>
      */
@@ -246,10 +252,7 @@ public final class UiApi {
      * @throws IllegalArgumentException 이름이 규칙({@code 이름공간:이름})에 맞지 않거나, uiux: 이거나, 이미 등록됐을 때
      */
     public static void registerScriptModule(ScriptModule module) {
-        if (module.name() != null && module.name().startsWith("uiux:")) {
-            throw new IllegalArgumentException("the uiux: namespace is reserved for Better UI/UX: " + module.name());
-        }
-        ScriptModules.global().register(module);
+        ScriptModules.global().register(module);   // uiux: 예약은 global() 이 검사한다
     }
 
     /** 문서가 만들어질 때마다(처음 열 때와 핫리로드 때) 호출된다. 바인딩/이벤트 핸들러 설정에 쓴다. */

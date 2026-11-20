@@ -71,6 +71,35 @@ class ModuleSessionsTest {
     }
 
     @Test
+    void globalRegistryReservesTheUiuxNamespace() {
+        // 5.5-script-module-reserve: global() 를 직접 불러도 uiux: 모듈을 만들거나 바꾸거나 지울 수 없다
+        ScriptModules global = ScriptModules.global();
+        String name = "uiux:reserve-test";
+        assertThrows(IllegalArgumentException.class, () -> global.register(new Mod(name, ScriptModule.Access.READ)));
+        assertThrows(IllegalArgumentException.class, () -> global.replace(new Mod(name, ScriptModule.Access.READ)));
+        assertNull(global.lookup(name));
+        Mod builtin = new Mod(name, ScriptModule.Access.READ);
+        global.registerBuiltin(builtin);
+        try {
+            assertThrows(IllegalArgumentException.class, () -> global.replace(new Mod(name, ScriptModule.Access.WRITE)));
+            assertThrows(IllegalArgumentException.class, () -> global.unregister(name));
+            assertThrows(IllegalArgumentException.class, () -> global.registerBuiltin(new Mod(name, ScriptModule.Access.WRITE)), "중복");
+            assertSame(builtin, global.lookup(name));
+        } finally {
+            global.removeForTest(name);
+        }
+        assertThrows(IllegalArgumentException.class, () -> global.registerBuiltin(new Mod("mymod:x", ScriptModule.Access.READ)), "내장은 uiux: 만");
+        // 다른 이름공간은 그대로, 따로 만든 레지스트리는 막지 않는다
+        global.register(new Mod("mymod:reserve-test", ScriptModule.Access.READ));
+        global.unregister("mymod:reserve-test");
+        ScriptModules own = new ScriptModules();
+        own.register(new Mod(name, ScriptModule.Access.READ));
+        own.replace(new Mod(name, ScriptModule.Access.WRITE));
+        own.unregister(name);
+        assertNull(own.lookup(name));
+    }
+
+    @Test
     void policyParsesAllowAndDenyLists() {
         ModulePolicy p = ModulePolicy.parse("uiux:*, -uiux:chat other:one");
         assertTrue(p.configAllows("uiux:player"));
