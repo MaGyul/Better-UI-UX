@@ -66,6 +66,7 @@ public final class UiApi {
      */
     public static void init(Path configBaseDir, Path packsDir, List<UiPacks.ModRoot> modRoots) {
         baseDir = configBaseDir;
+        dev.magyul.betteruiux.core.doc.UiConfig.setWarningSink(w -> LOG.warn("[better-uiux] {}", w));   // 잘못된 설정 값(예: enabled = maybe)
         McI18nClient.install();
         // 개발용(-Dbetteruiux.packsdir=경로): 팩 폴더를 바꾼다. 서버와 같은 실행 폴더를 쓰는 개발 클라이언트가 "서버에만 있는 팩" 을 받는지 볼 때 쓴다.
         String override = System.getProperty("betteruiux.packsdir");

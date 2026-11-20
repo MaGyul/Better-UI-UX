@@ -31,8 +31,7 @@ public final class RemoteAccess {
         RemoteMedia m = media;
         Path base = baseDir;
         if (m == null || base == null) throw new IOException("원격 미디어가 초기화되지 않았습니다");
-        String mode = UiConfig.load(base.resolve("config.toml")).get("media.remote");
-        if (mode == null || mode.isBlank()) mode = "pinned";
+        String mode = UiConfig.load(base.resolve("config.toml")).choice("media.remote", "pinned", java.util.List.of("pinned", "on", "off"));
         if (mode.equals("off")) throw new IOException("원격 미디어가 꺼져 있습니다(config.toml [media] remote)");
         try {
             return m.fetch(src, kind, mode.equals("on"), kind == RemoteMedia.Kind.IMAGE ? MAX_IMAGE : kind == RemoteMedia.Kind.AUDIO ? MAX_AUDIO : MAX_VIDEO);

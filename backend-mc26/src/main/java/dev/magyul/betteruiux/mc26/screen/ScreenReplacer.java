@@ -257,7 +257,8 @@ public final class ScreenReplacer {
             }
         }
         ShadowScreen shadow = new ShadowScreen(original);
-        String policy = !r.foreignWidgets().isEmpty() ? r.foreignWidgets() : config.get("screens.foreignWidgets");
+        String policy = !r.foreignWidgets().isEmpty() ? r.foreignWidgets()
+                : config.choice("screens.foreignWidgets", "overlay", dev.magyul.betteruiux.core.doc.source.PackManifest.FOREIGN_POLICIES);
         if (policy == null || !dev.magyul.betteruiux.core.doc.source.PackManifest.FOREIGN_POLICIES.contains(policy)) policy = "overlay";
         shadow.setPolicy(policy);
         // 원래 화면의 init 이 다른 화면을 열면(바닐라 InventoryScreen 의 크리에이티브 분기 등) 대체를 포기하고 그 화면을 둔다.
