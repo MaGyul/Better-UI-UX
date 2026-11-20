@@ -128,9 +128,9 @@ GitHub 위키는 폴더가 있어도 페이지 이름이 평면(파일 이름 = 
 2. 위키로 옮긴 사용자 문서는 `docs/` 에서 지운다.
 3. 스크린샷·GIF 는 페이지마다 알맞게 고른다.
 4. 받는 곳은 GitHub Releases(Modrinth 는 나중에).
-5. (2026-11-20) 화면 대체는 메뉴·컨테이너 모두 남기고 버그를 고친다([screen-replace-plan.md](screen-replace-plan.md)). 2026-11-19 에 정한 "컨테이너 화면 대체 제거" 는 뒤집었다.
-6. (2026-11-20) `<item-slot>`·`<item-grid>`·`<player-model>` 은 컨테이너 대체 화면과 일반 UI 에서 같이 쓰는 태그로 둔다(같은 문서 8절, 세부는 8.14 에서 정함).
+5. (2026-11-20) 화면 대체는 메뉴·컨테이너 모두 남기고 버그를 고친다([screen-replace-plan.md](screen-replace-plan.md)). 2026-11-19 에 정한 "컨테이너 화면 대체 제거" 는 뒤집었다. 그 문서의 정할 것(1절, 7-1 의 확장 방식, 8.14)은 같은 날 모두 추천안으로 정했다.
+6. (2026-11-20) `<item-slot>`·`<item-grid>`·`<player-model>` 은 컨테이너 대체 화면과 일반 UI 에서 같이 쓰는 태그로 둔다(같은 문서 8절). 칸 번호는 메뉴 번호가 기본이고 `numbering="inventory"` 로 플레이어 인벤토리 번호를 쓴다(8.14).
 
 ## 진행 기록
 
-- 2026-11-18: 계획 작성. 언어·docs 정리·배포처 결정 반영. W0 끝(뼈대 생성, 위키 저장소 확인). W1 끝(스크린샷만 W5 로 미룸). W2 끝. 2026-11-19: W3 끝. W4 끝, 코드 문제는 code-issues.md 로 분리. 코드 전체 2차 점검(code-issues 8절). 화면 대체 전체 제거를 정했다가 컨테이너 화면 대체만 없애기로 좁힘(범위와 메뉴 대체 보안 설계는 container-replace-removal.md). 2026-11-20: 막는 기준 `MenuAccess`, 대체 팩 스크립트 신뢰 규칙 C 결정. 컨테이너 태그를 일반 태그로 남기는 설계(그 문서 9절) — 고칠 위키 페이지가 늘어남(Built-in-Tags·HUD·Script-Modules·Known-Limitations·Scripting·In-Game-Editor). 같은 날 컨테이너 대체 제거를 뒤집어 남기고 버그를 고치기로 함: 계획 문서를 screen-replace-plan.md 로 바꾸고 컨테이너 대체 코드를 다시 점검(그 문서 2-6절).
+- 2026-11-18: 계획 작성. 언어·docs 정리·배포처 결정 반영. W0 끝(뼈대 생성, 위키 저장소 확인). W1 끝(스크린샷만 W5 로 미룸). W2 끝. 2026-11-19: W3 끝. W4 끝, 코드 문제는 code-issues.md 로 분리. 코드 전체 2차 점검(code-issues 8절). 화면 대체 전체 제거를 정했다가 컨테이너 화면 대체만 없애기로 좁힘(범위와 메뉴 대체 보안 설계는 container-replace-removal.md). 2026-11-20: 막는 기준 `MenuAccess`, 대체 팩 스크립트 신뢰 규칙 C 결정(`MenuAccess` 막기는 같은 날 screen-replace-plan.md 1-3 으로 컨테이너가 아닌 화면만으로 좁힘). 컨테이너 태그를 일반 태그로 남기는 설계(그 문서 9절, 지금 screen-replace-plan.md 8절) — 고칠 위키 페이지가 늘어남(Built-in-Tags·HUD·Script-Modules·Known-Limitations·Scripting·In-Game-Editor). 같은 날 컨테이너 대체 제거를 뒤집어 남기고 버그를 고치기로 함: 계획 문서를 screen-replace-plan.md 로 바꾸고 컨테이너 대체 코드를 다시 점검(그 문서 2-6절). 그 문서의 정할 것을 모두 추천안으로 정함.

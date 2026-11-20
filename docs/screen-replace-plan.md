@@ -8,12 +8,13 @@
 - 2026-11-19: 화면 대체 기능 전체를 없애기로 했다가, 컨테이너 화면 대체만 없애는 것으로 좁혔다. 버그 대부분이 컨테이너 쪽에 몰려 있었다(크리에이티브, 남는 슬롯 위치, 서버에 알리지 않는 닫기, 입력칸, 핫리로드, F8). 메뉴 대체가 남으므로 그 보안 문제는 따로 고치기로 했다.
 - 2026-11-20 오전: 옛 계획의 1-1(`MenuAccess` 로 막기)과 6-4(스크립트 신뢰 규칙 C)를 정했다. `<item-slot>`·`<item-grid>`·`<player-model>` 은 화면 대체가 아닌 UI 에서도 쓰게 남기기로 했다.
 - **2026-11-20: 컨테이너 화면 대체도 남긴다.** 바닐라 인벤토리나 상자의 겉모습을 바꿀 수 없으면 "더 나은 UI/UX" 의 목적에 맞지 않는다. 대체를 살리고 버그를 고친다. 제거 작업은 하지 않는다.
+- 2026-11-20: 이 계획의 1절(1-1~1-10), 7-1 의 확장 방식, 8.14 를 모두 추천안으로 정했다.
 
 **옛 계획에서 살아 있는 것**
 - 메뉴 대체의 보안 수정(7절). 컨테이너 문서가 읽는 필드를 허용 목록에 더하고 `vanilla-scale` 을 남기도록 고쳤다.
 - 스크립트 신뢰 규칙 C(7-4). 같은 코드를 거치므로 컨테이너 대체 스크립트에도 적용된다.
 - 세 태그를 일반 UI 에서도 쓰는 설계(8절). 컨테이너 대체의 뜻(메뉴 슬롯 번호)과 함께 서도록 번호 체계를 다시 정했다.
-- 옛 1-1 의 `MenuAccess` 막기는 컨테이너가 아닌 `MenuAccess` 화면만 막는 것으로 좁힌다(1-3).
+- 옛 1-1 의 `MenuAccess` 막기는 컨테이너가 아닌 `MenuAccess` 화면만 막는 것으로 좁혔다(1-3).
 
 **만든 방법**
 1. 컨테이너 대체 코드를 갈래(수명·닫기, 입력, 배치·그리기, 대체 범위, 태그, 개발 도구)로 나눠 점검했다. 갈래마다 찾는 쪽과 반박하는 쪽을 따로 두었고, 98건이 나왔다.
@@ -33,33 +34,33 @@
 - "옛 계획" 은 커밋 f065b73 의 `docs/container-replace-removal.md`(컨테이너 화면 대체 제거 계획)다. `git show f065b73:docs/container-replace-removal.md` 로 본다. "옛 계획 :N" 은 그 판의 줄 번호다. 옛 1-5절(제거 작업)과 7-8절(code-issues 영향, 순서)은 버렸고, 옛 6절은 7절로, 옛 9절은 8절로 옮겨 고쳤다.
 - 2-6절과 10절의 각 항목 제목에 확인·추정, 심각도, 이어진 code-issues 번호를 적었다. "새로 찾음" 은 code-issues 에 없던 것이고, 새 번호는 11절에 있다.
 
-## 1. 정할 것
+## 1. 정한 것
 
-추천을 앞에 적고 (추천) 으로 표시했다. 정해지면 "결정" 으로 바꾼다. 7-1 의 확장 방식과 8.14(태그)도 정할 것이다.
+2026-11-20 에 모두 추천안으로 정했다. 고른 안을 앞에 두고 "결정" 으로 표시했다. 고르지 않은 안과 그 이유는 나중에 다시 볼 때를 위해 남긴다. 7-1 의 확장 방식과 8.14(태그)도 같은 날 정했다.
 
 1-1. **하위 클래스가 자기 입력을 가진 컨테이너 화면을 대체하나.**
 - 물음: 마법 부여대, 석재 절단기, 베틀, 상인, 제작기, 모루, 대부분의 모드 기계 화면처럼 하위 클래스가 입력·슬롯·그리기 처리를 따로 가진 화면이다(2.3). 신호기, 대장장이 작업대, 양조기, 숫돌, 지도 제작대는 틱이나 배경만 따로 가지므로 어느 안이든 3.3(틱 위임)과 5.6(`use=vanilla`)이 덮는다.
-- **A(추천)**: 기본은 바닐라로 둔다. 클래스 사슬이 입력·슬롯 메서드를 선언했는지로 막는다(1단계). 꾸미고 싶은 팩은 `vanilla-slots="true" vanilla-input="true"` 꾸미기 모드를 켠다(2단계). 이때 원래 화면이 입력과 앞쪽 그리기를 모두 하고 문서는 배경만 그린다.
+- **A — 결정(2026-11-20)**: 기본은 바닐라로 둔다. 클래스 사슬이 입력·슬롯 메서드를 선언했는지로 막는다(1단계). 꾸미고 싶은 팩은 `vanilla-slots="true" vanilla-input="true"` 꾸미기 모드를 켠다(2단계, 나중, 선택). 이때 원래 화면이 입력과 앞쪽 그리기를 모두 하고 문서는 배경만 그린다.
 - B: 늘 바닐라로 둔다. 막기만 하고 켜는 방법이 없다.
 - C: 대체하고 빠진 것을 하나씩 옮긴다. `CrafterScreen` 에 리플렉션 `slotClicked`, `uiux:inventory.button(id)`, 모루용 연결 키 전달, 상인 단추용 임시 `extractContents`.
 - 이유: A 는 "바닐라에 맡긴다" 원칙을 따른다. 다시 구현하는 것이 없어 버전마다 바뀌는 화면별 코드가 없다. 지금의 조용한 고장과 아이템이 엉킬 수 있는 문제를 막고, 내장 팩은 영향이 없다. C 는 화면마다, 버전마다 바닐라 동작을 베끼고, 위젯이 아닌 조작(마법 부여 줄, 석재 절단기·베틀 목록)은 그래도 반쯤만 된다. B 는 가장 작지만 이 화면들을 꾸밀 길이 없다.
 - 1단계는 메서드 이름이 아니라 정확한 시그니처로 맞춰야 한다. 이름만 보면 말·노틸러스 화면이 바닐라로 남아 위키에 실을 화면 표와 어긋난다(2.3).
 
 1-2. **크리에이티브 인벤토리를 대체할 수 있게 하나.**
-- **A(추천)**: 하지 않는다. `CreativeModeInventoryScreen` 과, `hasInfiniteMaterials` 인 동안의 `InventoryScreen` 을 형식으로 막는다. `class:` 로 크리에이티브 클래스를 적어도 무시하고 경고한다(2.1).
+- **A — 결정(2026-11-20)**: 하지 않는다. `CreativeModeInventoryScreen` 과, `hasInfiniteMaterials` 인 동안의 `InventoryScreen` 을 형식으로 막는다. `class:` 로 크리에이티브 클래스를 적어도 무시하고 경고한다(2.1).
 - B: 1-1 A 의 꾸미기 모드에서만 `class:` 로 허락한다. 1-1 의 2단계가 먼저 있어야 한다.
 - C: 완전히 지원한다.
 - 이유: 크리에이티브 화면은 클라이언트 전용 `ItemPickerMenu` 위에서 돌고, 클릭을 클라이언트에서 처리해 생성 칸 패킷을 보낸다. 대체하려면 그 동작을 다시 구현하거나 서버 불일치와 리스너 누수를 안고 가야 한다. 튕김을 고치는 데도 어차피 형식 검사가 필요하다.
 
-1-3. **슬롯 없는 `MenuAccess` 화면(독서대 등)을 대체하나. 이미 정한 1-1 을 바꾸는 것이다.**
-- 2026-11-20 결정 1-1 은 "`MenuAccess` 로 막는다" 였다(옛 계획 :24). 컨테이너 대체가 남으므로 그대로 두면 모든 컨테이너 화면이 막힌다. 새 안이 아니라 정한 항목을 좁히는 것이다.
-- **A(추천)**: `AbstractContainerScreen` 이 아닌 `MenuAccess` 화면만 막는다. 바닐라 `LecternScreen` 과 `MenuScreens` 로 등록한 모드의 `Screen & MenuAccess` 다(2.4).
+1-3. **슬롯 없는 `MenuAccess` 화면(독서대 등)을 대체하나. 옛 계획에서 이미 정한 1-1 을 바꾸는 것이다.**
+- 2026-11-20 오전에 정한 옛 계획 1-1 은 "`MenuAccess` 로 막는다" 였다(옛 계획 :24). 컨테이너 대체가 남으므로 그대로 두면 모든 컨테이너 화면이 막힌다. 새 안이 아니라 정한 항목을 좁히는 것이다.
+- **A — 결정(2026-11-20)**: `AbstractContainerScreen` 이 아닌 `MenuAccess` 화면만 막는다. 바닐라 `LecternScreen` 과 `MenuScreens` 로 등록한 모드의 `Screen & MenuAccess` 다(2.4).
 - B: 허락한다. 3.1 이 들어가면 메뉴를 닫아 주고 Esc 는 이미 위임된다. 쪽 내용은 `vanilla-paint` 나 `vanilla-input` 이 있어야 보인다.
-- 이유: 1-1 결정의 뜻과 맞다. `BookViewScreen` 은 내용을 위젯 밖에서 그리므로 `vanilla-paint`·`vanilla-input` 없이는 대체해도 보이는 것이 거의 없다. B 는 3.1 뒤에는 코드가 더 필요 없으므로 나중에 켤 수 있다.
+- 이유: 옛 계획 1-1 결정의 뜻과 맞다. `BookViewScreen` 은 내용을 위젯 밖에서 그리므로 `vanilla-paint`·`vanilla-input` 없이는 대체해도 보이는 것이 거의 없다. B 는 3.1 뒤에는 코드가 더 필요 없으므로 나중에 켤 수 있다.
 
-1-4. **`<item-slot>`·`<item-grid>` 의 번호는 무엇을 뜻하나.** 8.14 의 1번과 같은 결정이다. 소유자가 아직 확인하지 않았다.
+1-4. **`<item-slot>`·`<item-grid>` 의 번호는 무엇을 뜻하나.** 8.14 의 1번과 같은 결정이다.
 - 컨테이너 대체가 남으면서 옛 계획 9.2 의 "Inventory 번호 0-40" 과 지금 코드의 "메뉴 번호" 가 부딪친다. 옛 계획대로 넣으면 칸마다 스택이 두 번 그려지고(상자 0번에 핫바 0번도 그림, `InventoryMenu` 0번은 제작 결과), 큰 상자(메뉴 번호 89까지)가 41 로 잘리고, 핫바가 한쪽에서는 36-44, 다른 쪽에서는 0-8 이 된다. 세부는 8.2.
-- **3(추천)**: 어디서나 메뉴 번호, 컨테이너 화면 밖에서는 `player.inventoryMenu`. 여기에 `numbering="inventory"` 를 더하고 같은 메뉴에서 `AbstractContainerMenu.findSlot` 으로 푼다.
+- **3 — 결정(2026-11-20)**: 어디서나 메뉴 번호, 컨테이너 화면 밖에서는 `player.inventoryMenu`. 여기에 `numbering="inventory"` 를 더하고 같은 메뉴에서 `AbstractContainerMenu.findSlot` 으로 푼다.
 - 1: 문맥에 따라 뜻이 바뀐다. 컨테이너 화면에서는 메뉴 번호, 그 밖에서는 Inventory 0-40.
 - 2: 어디서나 메뉴 번호만.
 - 4: `inventory-slot`·`inventory-grid` 태그를 따로 둔다.
@@ -67,34 +68,34 @@
 - 바뀌는 점: 1단계 스택 그리기는 컨테이너 화면 밖(HUD, 팩 화면)의 모습을 바꾼다. 옛 계획 9절의 의도대로다.
 
 1-5. **유령 컨테이너 감시(3.2)를 어디까지 하나.**
-- **A(추천)**: 우리 경로만 무장한다. 우리 화면의 `removed()` 와, 우리 API 가 컨테이너 위에 화면을 열 때다.
+- **A — 결정(2026-11-20)**: 우리 경로만 무장한다. 우리 화면의 `removed()` 와, 우리 API 가 컨테이너 위에 화면을 열 때다.
 - B: 조건 없이 감시한다. 화면이 없는데 `containerMenu != inventoryMenu` 면 늘 닫는다. 다른 모드가 남긴 유령도 치운다.
 - 이유: 바닐라에는 화면 없이 컨테이너가 남는 상태가 없으므로 B 도 바닐라와 맞는다. 하지만 잠깐 `setScreen(null)` 했다가 같은 메뉴를 다시 여는 다른 모드의 동작을 바꾸고, 그 영향을 확인하지 않았다. A 로 시작하고 넓힐 수 있게 둔다.
 
 1-6. **`container-area` 가 없는 자유 배치 문서의 GUI 영역(5.0 `guiArea()`).**
-- **A(추천)**: 슬롯을 놓은 요소 전부의 가장 가까운 공통 조상(뿌리 `<screen>` 제외)의 상자. 없으면 지금처럼 슬롯 사각형 + 8.
+- **A — 결정(2026-11-20)**: 슬롯을 놓은 요소 전부의 가장 가까운 공통 조상(뿌리 `<screen>` 제외)의 상자. 없으면 지금처럼 슬롯 사각형 + 8.
 - B: 지금처럼 슬롯 사각형 + 8.
 - 이유: 보통 공통 조상이 패널이라 패널의 제목줄·여백을 눌러도 든 아이템을 떨어뜨리지 않는다(4.1). 바뀌는 점: JEI/REI/EMI 가 보는 GUI 사각형(`leftPos`/`imageWidth` …)도 커진다. 화면 전체를 감싼 가운데 정렬 요소가 공통 조상이면 빈 곳을 눌러도 버리지 않는다. 해는 없다.
 
 1-7. **가려진 칸을 어떻게 하나(5.4).**
-- **A(추천)**: 칸 가운데의 맨 위 상자(`hit()`, `pointer-events:none` 은 건너뜀)가 그 칸이나 그 자손이 아니면 화면 밖으로 보내고 한 번 `doc.warn` 한다. 칸 위에 장식 그림을 얹는 팩은 `pointer-events:none` 을 써야 한다.
+- **A — 결정(2026-11-20)**: 칸 가운데의 맨 위 상자(`hit()`, `pointer-events:none` 은 건너뜀)가 그 칸이나 그 자손이 아니면 화면 밖으로 보내고 한 번 `doc.warn` 한다. 칸 위에 장식 그림을 얹는 팩은 `pointer-events:none` 을 써야 한다.
 - B: 가림은 보지 않고 잘라내기·숨김·변환만 본다.
 - 이유: 가려진 칸이 살아 있으면 보이지 않는 칸이 눌린다. 다만 A 는 기존 팩이 격자 위에 얹은 장식 아래의 칸을 없앨 수 있다.
 
 1-8. **대체된 컨테이너 화면의 핫리로드(6.2).**
-- **A(추천)**: 같은 호스트에서 문서만 바꾼다. 감시자는 `init()` 에서 시작하고, 그림자 화면 unbind/bind 와 슬롯 되돌리기를 하고, 메뉴는 건드리지 않는다.
+- **A — 결정(2026-11-20)**: 같은 호스트에서 문서만 바꾼다. 감시자는 `init()` 에서 시작하고, 그림자 화면 unbind/bind 와 슬롯 되돌리기를 하고, 메뉴는 건드리지 않는다.
 - B: 같은 원래 화면으로 새 `UiContainerScreen` 을 만들어 `setScreen` 한다.
 - C: 한계로만 적는다.
 - 이유: A 는 `UiScreen.reload` 와 같은 모양이고 메뉴·서버를 건드리지 않는다. 인스턴스가 그대로라 JEI 상태와 부모가 유효하고, 위키의 약속이 맞게 된다. B 는 `removed`/`added` 와 `menu.removed` 를 돌리고 그림자 화면을 다시 만들며 문서·스크립트 상태를 잃는다. C 는 오류 패널이 닫히지 않는다.
 
 1-9. **컨테이너 화면의 F8(6.4).**
-- **B(추천)**: 지금은 안내만(1단계). 컨테이너 팩이 필요로 할 때 `EditorBackend.Host` 로 제자리 편집기(2단계). 편집 중에는 바닐라 슬롯·아이템을 숨기고 입력을 모두 편집기로 보낸다.
+- **B — 결정(2026-11-20)**: 지금은 안내만(1단계). 컨테이너 팩이 필요로 할 때 `EditorBackend.Host` 로 제자리 편집기(2단계). 편집 중에는 바닐라 슬롯·아이템을 숨기고 입력을 모두 편집기로 보낸다.
 - A: 안내만(`/uiux edit <id>`).
 - C: 컨테이너를 자식처럼 뒤에 두고 일반 `UiScreen` 편집기를 연다.
 - 이유: 안내는 싸고 조용한 실패와 위키의 약속을 바로 고친다. 제자리 설계는 편집 중 아이템을 옮길 수 없게 하고 나갈 때 컨테이너를 제대로 닫는다. C 는 미리보기에 바닐라 슬롯이 없고 부모·닫기 왕복이 는다.
 
 1-10. **바닐라 메뉴용 모드 직속 화면이 계속 바닐라 메뉴 id 를 받나(2.5).**
-- **A(추천)**: 문서에 적힌 지금 동작을 둔다. 우리 `UiHostScreen` 만 빼고(2.2) 어긋난 클래스 javadoc 을 고친다.
+- **A — 결정(2026-11-20)**: 문서에 적힌 지금 동작을 둔다. 우리 `UiHostScreen` 만 빼고(2.2) 어긋난 클래스 javadoc 을 고친다.
 - B: 바닐라가 아닌 클래스는 `minecraft` 가 아닌 메뉴 이름공간에서만 메뉴 id 를 받고, `InventoryMenu` 에는 받지 않는다.
 - 이유: javadoc·위키에 적힌 동작이고 걸리는 모드가 알려지지 않았다. B 는 그런 화면을 일부러 꾸미는 팩을 조용히 멈출 수 있다. 실제 충돌이 나오면 다시 본다.
 
@@ -212,7 +213,7 @@
     - 26.x 는 난독화가 없어 메서드 이름이 안정적이다. `UiContainerScreen.java:367, 378` 도 이미 기댄다.
     - 이 검사로 대부분의 모드 기계 화면도 바닐라로 남는다. 위키에 적는다.
     - 내장 팩: `InventoryScreen`(무시하는 `mouseReleased` 만), `ContainerScreen`, `AbstractFurnaceScreen`, `FurnaceScreen` 은 검사 대상 메서드가 없어 계속 대체된다.
-  - 2단계(나중, 켜야 쓰는 꾸미기 모드): `<screen vanilla-slots="true" vanilla-input="true">`.
+  - 2단계(나중, 선택. 켜야 쓰는 꾸미기 모드): `<screen vanilla-slots="true" vanilla-input="true">`.
     - `UiScreen.vanillaInput` 은 있지만(528-532) 컨테이너 화면은 지금 무시한다. `vanilla-slots` 없는 `vanilla-input` 은 경고하고 바닐라로 둔다.
     - 원래 화면이 입력과 앞쪽 그리기를 모두 한다. 입력 순서: `errorView`, `Keybinds`, 문서(`doc.hitTest` 가 뿌리가 아닌 상자이거나 문서에 글 포커스가 있을 때만), 그다음 `shadow.original.mouseClicked/Released/Dragged/Scrolled/keyPressed/charTyped`. 호스트의 `rb`·연결·덮개 전달은 건너뛴다.
     - 문서 단계에도 4.5 를 적용한다. 아니면 문서 포인터 리스너 하나가 바닐라 입력을 모두 막는다.
@@ -223,14 +224,14 @@
     - 연결되지 않은 그림자 위젯은 살아 있는 클릭 대상이다. 숨기거나(`visible=false`) 문서에 적는다.
   - 쓰지 않는 안
     - 1대1 모드에서 늘 원래 화면으로 입력 보내기(점검 때 나온 안): 내장 화면 동작이 바뀌고, `AbstractContainerScreen.mouseClicked` 는 늘 true 라 UIML 이 클릭을 받지 못하고, 연결·외래 위젯에 두 번 가고, Fabric `keyPressed` 는 처리한 뒤에도 false 를 돌려준다.
-    - 1-1 C 의 하나씩 옮기기: `CrafterScreen` 에 리플렉션 `slotClicked`, `menu.clickMenuButton` + `gameMode.handleInventoryButtonClick` 을 쓰는 WRITE `uiux:inventory.button(id)`, 상인용 임시 `extractContents`. 소유자가 C 를 고를 때만 필요하다.
+    - 1-1 C 의 하나씩 옮기기: `CrafterScreen` 에 리플렉션 `slotClicked`, `menu.clickMenuButton` + `gameMode.handleInventoryButtonClick` 을 쓰는 WRITE `uiux:inventory.button(id)`, 상인용 임시 `extractContents`. 1-1 에서 고르지 않았다.
 - 테스트
   - 1단계: `gt_screens` 가 `minecraft:container/enchantment`, `stonecutter`, `crafter_3x3` 를 1대1 문서에 잇는다. `runOnServer` 로 `openMenu(new SimpleMenuProvider((id, inv, p) -> new EnchantmentMenu(id, inv), title))`. 화면이 바닐라 `EnchantmentScreen` 이고, `replacedAny` 가 null 이고, `last()` 가 그 메서드를 적는다.
   - 내장 인벤토리·상자·화로는 계속 대체된다.
   - `class:…HorseInventoryScreen` 을 적은 문서로 길들이고 안장을 얹은 말을 타고 E: 대체된다(시그니처 검사가 오버로드를 걸러냄).
   - 2단계: `vanilla-input` 제작기에서 빈 0번 칸을 누르면 서버 `CrafterMenu.isSlotDisabled(0)`. 책·청금석·레벨을 둔 마법 부여대에서 0번 줄을 누르면 아이템이 마법 부여된다.
 - 위키
-  - `Replacing-Vanilla-Screens.md` 컨테이너 절(239-283, ko 237-281)에 바닐라 컨테이너 화면 표를 넣는다: 그대로 됨 / 모양은 `use="vanilla"` 필요 / 자기 입력이 있어 바닐라로 남음(`vanilla-input` 필요).
+  - `Replacing-Vanilla-Screens.md` 컨테이너 절(239-283, ko 237-281)에 바닐라 컨테이너 화면 표를 넣는다: 그대로 됨 / 모양은 `use="vanilla"` 필요 / 자기 입력이 있어 바닐라로 남음(2단계 꾸미기 모드 `vanilla-slots="true" vanilla-input="true"` 가 들어간 뒤에만 꾸밀 수 있음).
   - :227(ko :225): 2단계 전에는 컨테이너 화면에서 `vanilla-input` 이 효과가 없다.
   - `FAQ`(ko 같은 줄): "대체한 컨테이너가 바닐라로 보인다".
 
@@ -247,20 +248,19 @@
       return next;
   }
   ```
-  - 결정 1-1 을 컨테이너가 아닌 화면으로 좁힌 것이다.
-  - B 를 고르면 3.1 밖에 코드가 필요 없다(`toGame` 이 `p.hasContainerOpen()` 을 본다). Esc 위임은 그대로 둔다.
-  - `/uiux screens` 용으로 `ShadowScreen` 에 `menu` 표시를 더할 수 있다.
+  - 옛 계획의 결정 1-1 을 컨테이너가 아닌 화면으로 좁힌 것이다.
+  - 나중에 1-3 B(허락)로 바꾸려면 이 검사만 지우면 된다. 3.1 의 `toGame` 이 `p.hasContainerOpen()` 을 보고, Esc 위임은 이미 있다.
+  - 1-3 B 로 바꾸면 `/uiux screens` 용으로 `ShadowScreen` 에 `menu` 표시를 더할 수 있다. 1-3 A 에서는 이런 화면을 감싸지 않으므로 필요 없다.
 - 테스트: `gt_screens` 에 `class:net.minecraft.client.gui.screens.inventory.LecternScreen`. `runOnServer` 로 `openMenu(new SimpleMenuProvider((id, inv, p) -> new LecternMenu(id), title))`. 화면이 바닐라 `LecternScreen` 이고 `last()` 가 "kept" 다.
-  - B 면: 문서 단추가 `screen.close()` 를 부르고 서버·클라이언트 `containerMenu == inventoryMenu`. Esc 로도 같다.
 - 위키: `Replacing-Vanilla-Screens.md:104-105`(ko :103-104): 독서대처럼 슬롯 없는 메뉴 화면은 대체하지 않고 `container/lectern` 은 아무것도 맞지 않는다.
 
 ### 2.5 바닐라 메뉴용 모드 직속 화면이 팩의 상자·인벤토리 문서로 바뀐다 — 추정 (심각도 낮음, 새로 찾음)
 - 문제: `VanillaScreens.java:104-112` 는 상위 클래스가 `AbstractContainerScreen`/`AbstractRecipeBookScreen` 인 클래스에 메뉴 id 를 준다. `generic_9x3` 에 쓰는 모드의 `X extends AbstractContainerScreen<ChestMenu>` 도, `InventoryMenu` 위의 직속 화면(`minecraft:inventory`)도 그렇다. `containerId` javadoc(95-99)과 위키 :109 에는 적혀 있지만 클래스 javadoc(15-16)은 "mod screens are left alone" 이라고 한다. 그런 모드가 있는지는 모른다. 호스트 자신의 경우는 2.2 다.
 - 근거: `VanillaScreens.java:15-16, 95-112`, `Replacing-Vanilla-Screens.md:107-109`.
 - 고칠 방향(1-10 A): 동작은 그대로 두고 2.2 의 `UiHostScreen` 빼기만 한다. `VanillaScreens.java:15-16` javadoc 을 고친다.
-  - B 면: 바닐라가 아닌 클래스는 `minecraft` 가 아닌 메뉴 이름공간에서만 메뉴 id 를 받고 `InventoryMenu` 에는 받지 않는다. 그때 `VanillaScreens.java:95-99` 와 위키 :109(ko :108)를 고친다.
-- 테스트(B 만): `subclassIsLeftAlone`(`ScreenReplaceClientGameTest.java:325-329`)처럼 `setScreen(new AbstractContainerScreen<InventoryMenu>(player.inventoryMenu, player.getInventory(), title){…})` 가 대체되지 않는다.
-- 위키: B 일 때만 `Replacing-Vanilla-Screens.md:109`(ko :108).
+  - 쓰지 않는 안(1-10 B): 바닐라가 아닌 클래스는 `minecraft` 가 아닌 메뉴 이름공간에서만 메뉴 id 를 받고 `InventoryMenu` 에는 받지 않는다. 실제 충돌이 나와 이 안으로 바꾸면 `VanillaScreens.java:95-99` 와 위키 :109(ko :108)를 고치고, `subclassIsLeftAlone`(`ScreenReplaceClientGameTest.java:325-329`)처럼 `setScreen(new AbstractContainerScreen<InventoryMenu>(player.inventoryMenu, player.getInventory(), title){…})` 가 대체되지 않는지 시험한다.
+- 테스트: 따로 없다. `UiHostScreen` 빼기는 2.2 의 시험이 본다.
+- 위키: 없음. 위키 :109(ko :108)는 지금 동작 그대로 맞다.
 
 ## 3. 열기·닫기·서버 동기화
 
@@ -271,7 +271,7 @@
     - 다음 인벤토리의 클릭이 "mismatching container" 로 버려진다(`MultiPlayerGameMode.java:495-498`). Esc 나 E 전까지 이어진다.
     - 서버는 메뉴를 연 채로 둔다(뚜껑이 열려 있음). 나중에 `stillValid` 가 실패하면 그 닫기 패킷이 그 순간 열린 화면을 닫는다(`ClientPacketListener.java:1536-1539`).
     - `uiux:inventory` 가 유령 메뉴를 읽는다(`InventoryModule.java:74-77`).
-  - 경로: 대체된 컨테이너 자신의 스크립트, 바닐라 컨테이너 위 HUD 스크립트의 `game.resume`, 컨테이너 위 자식 화면의 `close`/`resume`, 독서대 대체(1-3 B).
+  - 경로: 대체된 컨테이너 자신의 스크립트, 바닐라 컨테이너 위 HUD 스크립트의 `game.resume`, 컨테이너 위 자식 화면의 `close`/`resume`.
   - `inventoryMenu` 쪽(8.5-13): 서버는 닫기 패킷이 와야 커서와 2x2 칸 아이템을 돌려놓는다(`ServerGamePacketListenerImpl.java:2036-2039`, `ServerPlayer.doCloseContainer` 1563-1568, `InventoryMenu.removed` 88-95). 아니면 접속을 끊거나 죽을 때 떨어진다(`Player.java:1310-1316`).
     - 계기: 스크립트가 닫는 `inventoryMenu` 위 호스트, `inventory.close()`(`InventoryModule.java:224` 의 else 분기), 아이템을 든 채 연 자식을 게임으로 닫기, 부모 없는 `UiScreen` 의 Esc(`UiScreen.java:631`. Fabric 은 `setScreen(null)`, NeoForge 는 `popScreenLayer`).
   - 맞는 것: Esc, E, 문서의 close 동작(`UiContainerScreen.java:113`), `screen.back()`(`ScreenModule.java:147`). `AbstractContainerScreen.onClose`(637-643)가 패킷을 꼭 한 번 보낸다.
@@ -308,7 +308,7 @@
     ```
     - 부모 분기(630)는 건드리지 않고 `returnCursor` 도 넣지 않는다.
     - 629(`shadow.original.onClose()`): `containerMenu == inventoryMenu` 이고 원래 화면의 `onClose` 가 게임으로 갈 때만 그 앞에서 `returnCursor` 를 부른다. 대체된 인벤토리 부모로 돌아갈 때 커서 아이템을 돌려놓지 않으려는 것이다.
-  - 옛 계획 9.7 은 모든 `UiScreen` 의 스스로 닫기(628, 629 의 `onClose` 분기 포함, 옛 계획 :369, :459)에서 1b 를 불렀다. 여기서는 631 과 스크립트 호출 셋만 덮고, 8.7 도 이에 맞췄다.
+  - 옛 계획 9.7 은 모든 `UiScreen` 의 스스로 닫기(628, 629 의 `onClose` 분기 포함, 옛 계획 :369, :459)에서 1b 를 불렀다. 여기서는 631, 스크립트 호출 셋, 게임으로 가는 629 만 덮고 부모로 돌아가는 630 은 덮지 않는다. 8.7 도 이에 맞췄다.
   - `removed()` 에는 두지 않는다. 서버 닫기 경쟁 때문이다(8.7).
   - 쓰지 않는 안
     - "`AbstractContainerScreen` 이거나 `containerMenu != inventoryMenu` 면 `closeContainer`"(점검 때 나온 안): 대체된 인벤토리의 8.5-13 이 남고 Esc 와 같지 않다.
@@ -320,7 +320,6 @@
   2. 바닐라 상자 위에서 HUD 스크립트의 `game.resume()`.
   3. 대체된 인벤토리: `inventory.click(36, 0, "pickup")` 뒤 `screen.close()`. 서버 커서가 비고 아이템이 돌아왔다.
   4. 2x2 제작 칸 1번에 흙을 두고 스크립트로 닫는다. 흙이 돌아온다.
-  5. 독서대(1-3 B 일 때).
 - 위키: `Script-Modules.md:142`(`close`), :173(`resume`), :393(`inventory.close`)(ko 같은 줄): 컨테이너(상자, 화로, 플레이어 인벤토리)가 열려 있으면 Esc 처럼 서버에서도 닫는다. 커서나 2x2 제작 칸의 아이템은 인벤토리로 돌아간다.
 
 ### 3.2 우리 API 가 컨테이너 위에 연 바닐라 화면이 닫기 패킷 없이 게임으로 돌아간다 — 확인 (심각도 중간, code-issues 8.5-11·8.5-2)
@@ -351,7 +350,7 @@
     - 경쟁은 안전하다. 서버 닫기는 우리 검사 전에 `containerMenu` 를 되돌리고(해제), 서버 열기는 메뉴와 화면을 함께 정한다.
     - 선택: 두 번 잇달아 `screen == null` 일 때만 보낸다. 한 틱 안에 닫았다 다시 여는 모드를 건드리지 않는다.
   - 인벤토리의 커서·2x2 칸은 3.1 의 `returnCursor` 가 맡고 감시는 건드리지 않는다.
-  - 8.5-11 고칠 방향 (c)(HUD 전용 검사)를 이것으로 바꾼다. 조건 없는 감시(1-5 B)는 다른 모드의 유령도 치운다.
+  - 8.5-11 고칠 방향 (c)(HUD 전용 검사)를 이것으로 바꾼다. 조건 없는 감시(1-5 B)는 다른 모드의 유령도 치우지만 고르지 않았다. 필요하면 나중에 넓힌다.
   - 쓰는 API 는 두 로더에서 public 이다.
 - 테스트
   - 상자 gt 문서의 단추가 `require("uiux:game").openScreen("minecraft:pause")` 를 부른다. 서버에서 `ChestMenu.threeRows` 를 열고 단추를 누르고 대체된 일시정지를 기다린다. "게임으로 돌아가기" 대신 `runOnClient(mc -> mc.gui.setScreen(null))`. 서버·클라이언트 `containerMenu == inventoryMenu` 를 기다린다. 인벤토리를 열고 36번을 누르면 집힌다.
@@ -393,10 +392,10 @@
 - 테스트
   - 서바이벌에서 대체된 인벤토리를 열고 `runCommand("gamemode creative @a")`. 화면이 `CreativeModeInventoryScreen` 이 될 때까지 기다린다.
   - 피라미드를 다 쌓은 신호기 1대1 문서: 연결한 확인 단추가 active 가 된다.
-  - 마법 부여대(꾸미기 모드나 2.3 검사를 비켜 가는 테스트 문서): 10틱 동안 그림자 화면의 `time`(리플렉션)이 늘고, `mc.player.tickCount - mc.player.experienceDisplayStartTick <= 1` 이다. 한 클라이언트 틱 안에서 화면 틱과 플레이어 틱의 순서는 정해져 있지 않다.
+  - 마법 부여대(2단계 꾸미기 모드에서만. 1단계에서는 2.3 이 바닐라로 두므로 이 검사는 2단계와 함께 넣는다): 10틱 동안 그림자 화면의 `time`(리플렉션)이 늘고, `mc.player.tickCount - mc.player.experienceDisplayStartTick <= 1` 이다. 한 클라이언트 틱 안에서 화면 틱과 플레이어 틱의 순서는 정해져 있지 않다.
   - 대장장이 작업대 대체를 닫으면 그림자 화면이 `menu.containerListeners` 에 없다.
   - `onClose`: 테스트 코드의 직속 `AbstractContainerScreen` 화면은 `class:` id 가 아니라 메뉴 id 를 받는다(`VanillaScreens.java:104-112`). 그 시험에만 쓰는 gt 팩에 `minecraft:container/generic_9x3` 을 적고 `ChestMenu.threeRows` 위에 `onClose` 를 계수기로 재정의한 화면을 연다. 또는 `getType()` 이 던지는 메뉴로 `class:` id 를 얻는다. Esc 에 계수기 1, 서버 `containerMenu == inventoryMenu`.
-- 위키: `Replacing-Vanilla-Screens.md` 컨테이너 절(ko 같은 절): 원래 화면은 계속 틱하고(신호기 단추, 마법 부여 책, 대장장이 아이콘), 연결한 위젯이 그 상태를 따른다.
+- 위키: `Replacing-Vanilla-Screens.md` 컨테이너 절(ko 같은 절): 원래 화면은 계속 틱하고(신호기 단추, 대장장이 아이콘. 마법 부여대는 2.3 이 바닐라로 둔다), 연결한 위젯이 그 상태를 따른다.
 
 ### 3.4 자식 화면이 그사이 닫힌 컨테이너 부모로 돌아갈 수 있다 — 추정 (심각도 낮음, code-issues 8.5-11)
 - 문제
@@ -499,7 +498,7 @@
   - 1대1: 바닐라보다 10px 큰 `<stack container-area="true">` 틀. 여백을 눌러도 아이템이 남는다.
 - 위키: `Replacing-Vanilla-Screens.md:256-257`(ko :254-255): 슬롯은 늘 GUI 영역 안으로 친다. 모든 `container-area` 요소의 밖(없으면 슬롯을 담은 패널의 밖)을 누르면 든 아이템을 떨어뜨린다. `vanilla-slots` 모드에서는 원래 화면이 바깥을 정한다.
 
-### 4.2 컨테이너 화면의 키 처리: 연결 입력칸, 레시피 책, 포커스 위젯, 포커스 없는 문서 — 확인 (심각도 중간, 1-1 C 면 높음, code-issues 8.5-6)
+### 4.2 컨테이너 화면의 키 처리: 연결 입력칸, 레시피 책, 포커스 위젯, 포커스 없는 문서 — 확인 (심각도 중간, code-issues 8.5-6)
 - 문제
   - (a) `keyPressed`(536-546), `charTyped`(548-555), `mouseScrolled`(529-534)가 `shadow.binding` 을 부르지 않는다.
     - 연결한 `EditBox`(`vanilla="kind:edit"`)는 `binding.mouseClicked` 로 포커스를 받지만(`VanillaBinding.java:872-875`) 키는 `AbstractContainerScreen.keyPressed` 로 간다. E 는 화면을 닫고(520-523), 1-9 는 호버 슬롯을 바꾸고(541-558), Q 는 호버 묶음을 버린다(530-532).
@@ -537,7 +536,7 @@
   - (a) 는 크기를 바꾼 뒤의 `UiScreen` 연결 `EditBox` 도 고친다.
   - (추정) `MoreWidgets.NumberInput` 은 `doc.textInput` 을 부르지 않는다(`TextField` 는 `BuiltinWidgets.java:495` 에서 부름). SDL 글 입력이 꺼져 있을 수 있다. 테스트 때 본다.
 - 테스트
-  - 연결 입력칸: 1-1 A 에서는 `EditBox` 가 있고 입력 재정의가 없는 gt 테스트 화면을 쓴다. 이 화면은 메뉴 id 를 받으므로 그 시험 전용 gt 팩에 메뉴 id 로 잇는다(3.3). C 면 모루를 쓴다.
+  - 연결 입력칸: 모루는 1-1 A 로 바닐라에 남으므로, `EditBox` 가 있고 입력 재정의가 없는 gt 테스트 화면을 쓴다. 이 화면은 메뉴 id 를 받으므로 그 시험 전용 gt 팩에 메뉴 id 로 잇는다(3.3).
     - 입력칸을 누르고 q, 1, e 마다 `ctx.getInput().pressKey(KEY_Q); typeChar('q')`. `typeChars` 만으로는 `keyPressed` 가 돌지 않는다.
     - 입력칸이 `q1e` 로 끝나고, 핫바 그대로, `ItemEntity` 없음, 화면이 열려 있다.
     - `TestInput.resizeWindow` 뒤 `x`: 새 입력칸이 `x` 로 끝난다.
@@ -556,7 +555,7 @@
   - 실패
     1. `#f` 를 누르고, 레시피 검색을 누르고, 슬롯을 누른다. `#f` 가 캐럿을 가진 채 키를 삼키는데 글자는 오지 않는다.
     2. 같은 인스턴스를 떠났다 돌아온다(JEI 보기, 자식, `setScreen(parent)`). `Gui.setScreen` 이 글 입력을 끄고(267), 돌아오면 캐럿이 보이고 키가 삼켜진다.
-    3. 8.5-6 을 고친 뒤 슬롯 클릭으로 `#f` 를 풀면, 모루 이름칸에 포커스가 있는데 SDL 글 입력이 꺼진다.
+    3. 8.5-6 을 고친 뒤 슬롯 클릭으로 `#f` 를 풀면, 연결한 바닐라 입력칸(`vanilla="kind:edit"`)이 아직 포커스를 가졌는데 SDL 글 입력이 꺼진다. 모루는 1-1 A 로 바닐라에 남으므로 해당하지 않는다.
 - 근거: `UiContainerScreen.java:119-126, 291-315, 491-504, 543-544`, `UiDocument.java:1832-1847`, `BuiltinWidgets.java:491-496`, `mcsrc/…/TextInputManager.java:49-66`, `EditBox.java:541-542`, `Minecraft.java:2951-2952`, `Gui.java:266-267`.
 - 고칠 방향(4.2 와 함께)
   - 코어: `public void UiDocument.blur() { input(() -> { focus(null); return false; }); }`. `input()` 을 거치므로 스크립트가 바쁘면 줄을 서고 잠금을 잡는다.
@@ -613,7 +612,7 @@
   - 고칠 방향: `added()`, `removed()`, `mouseReleased` 의 `blocked()` 분기(509), 핫리로드 교체(6.2)에서 `docPressed = false`, `docSidePress = false`.
   - 테스트: 대체된 상자에서 가짜 이벤트로 문서 단추에 `doc.mousePressed`. `setScreen(new OptionsScreen(first, options))` 뒤 Esc 로 돌아온다(2.2 필요). 아이템을 든 채 `mouseClicked`·`mouseReleased` 로 칸 클릭을 끝까지 하면 놓인다.
 - **SDL 글 입력이 켜진 동안 Space 로 체크박스·토글이 두 번 바뀐다(추정).**
-  - 문제: `Checkbox.keyPressed` 가 Enter·Space 로 바꾸고(`BuiltinWidgets.java:172-176`), `Checkbox.charTyped` 가 `' '` 에 또 바꾼다(179-183). `Toggle` 도 같다(`MoreWidgets.java:67-79`). `UiDocument.charTyped` 는 keydown 이 취소됐을 때만 글자를 건너뛴다. 바닐라 `EditBox` 가 SDL 글 입력을 켜 둘 수 있다(포커스를 잃지 않는 모루 이름칸 등).
+  - 문제: `Checkbox.keyPressed` 가 Enter·Space 로 바꾸고(`BuiltinWidgets.java:172-176`), `Checkbox.charTyped` 가 `' '` 에 또 바꾼다(179-183). `Toggle` 도 같다(`MoreWidgets.java:67-79`). `UiDocument.charTyped` 는 keydown 이 취소됐을 때만 글자를 건너뛴다. 바닐라 `EditBox` 가 SDL 글 입력을 켜 둘 수 있다(포커스를 가진 채 남은 연결 `EditBox` 등. 모루는 1-1 A 로 바닐라에 남는다).
   - 근거: `BuiltinWidgets.java:172-183`, `MoreWidgets.java:67-79`, `UiContainerScreen.java:543, 553`, `mcsrc/…/AnvilScreen.java:41`, `EditBox.java:551-557`.
   - 고칠 방향: 코어에서 `Checkbox.charTyped`·`Toggle.charTyped` 의 `' '` 분기를 지운다. Space 는 두 백엔드 모두 `keyPressed` 로 온다. MC API 와 무관하다.
   - 테스트: 코어 JUnit. 포커스된 체크박스가 `keyPressed(SPACE)` 와 `charTyped(' ')` 를 받아 한 번만 바뀐다. GameTest: 바닐라 입력칸이 글 입력을 가진 동안 체크박스를 누르고 `pressKey(KEY_SPACE)` + `typeChar(' ')`: 체크됐다.
@@ -771,7 +770,7 @@
   - `extractBackground` 는 인자 하나짜리 `doc.paintBackground`(329)를 불러 바닐라 층을 무시한다(`UiDocument.java:1370-1394`, 값은 `ScreenBackground.java:85-87` 에서 읽음).
   - `shadow.binding.paintBelow` 도 부르지 않는데 `above` 는 below 그리기를 뺀다(`VanillaBinding.java:476-481, 719-721`).
   - 그래서 `<screen use="vanilla">` 는 GUI 텍스처 자리에 아무것도 그리지 않고, `vanilla-paint-layer="below"` 부분은 조용히 빠진다.
-  - `renderBg` 에만 있는 그림을 맡기는 가장 싼 길이 막혀 있다: 양조기 거품·연료·진행, 지도 제작대 지도, 대장장이 작업대 힌트·미리보기, 숫돌·모루 오류 아이콘, 말 모델.
+  - `renderBg` 에만 있는 그림을 맡기는 가장 싼 길이 막혀 있다: 양조기 거품·연료·진행, 지도 제작대 지도, 대장장이 작업대 힌트·미리보기, 숫돌 오류 아이콘, 말 모델. 모루는 1-1 A 로 바닐라에 남으므로 모루 오류 아이콘은 2.3 2단계 꾸미기 모드에서만 해당한다.
 - 근거: `UiContainerScreen.java:326-337`, `UiDocument.java:1345-1394`, `ScreenBackground.java:85-87`, `VanillaBinding.java:476-481, 503, 719-721, 792-805`, `UiScreen.java:411-424, 455`.
 - 고칠 방향(5.0 순서)
   1. `binding.apply`(332)와 `doc.paint`(334) 사이에 `UiScreen.java:455` 처럼 늘 `shadow.binding.paintBelow(graphics, mx, my, a)`. 오류 패널이 막는 동안은 -1/-1.
@@ -937,7 +936,7 @@
   - 문제: `vanilla-slots` 분기는 위치를 읽기 전에 돌아가(217-220) 아이템이 없는 곳에 틀만 그린다. `menu.slots.size()` 이상의 번호는 표에 들어가 조용히 버려진다(172-173, 253-257). 중복은 `HashMap.put` 이라 `item-slot` 을 먼저, 격자를 나중에 처리하면 격자가 조용히 `item-slot` 의 슬롯을 가져간다(170-179). 놓지 않은 슬롯은 `OFFSCREEN` 에서도 살아 있어 Shift 클릭 빠른 이동이 거기로 아이템을 옮길 수 있다. 문서에 없다.
   - 근거: `UiContainerScreen.java:170-179, 217-220, 253-257`, `UiDocument.java:778`.
   - 고칠 방향(5.3 뒤): `doPlaceSlots` 에서 `doc.warn`(`UiDocument.java:778`)한다.
-    - `item-slot`/`item-grid` 가 든 `vanilla-slots` 문서: "positions ignored with vanilla-slots". 그 모드에서는 틀만 그린다.
+    - `item-slot`/`item-grid` 가 든 `vanilla-slots` 문서: "positions ignored with vanilla-slots". 그 모드에서 메뉴에 묶인 칸은 틀만 그린다(8.2 빠진 경우 4번). 메뉴에 없는 `numbering="inventory"` 칸은 위젯이 그린다(8.2 빠진 경우 1번).
     - `menu.slots.size()` 이상의 번호마다, 두 번 잡힌 번호마다. 첫 것을 남긴다(`put` 대신 `putIfAbsent`).
     - `container-area` 없는 옮긴 배치 문서에도 안내한다(1-6 의 기본).
     - 경고는 요소와 종류마다 한 번이다. DOM 구조가 바뀌거나 다시 불러올 때만 다시 한다. 위치 변화로는 경고하지 않는다. 스크롤·전이 중 매 프레임 되풀이되기 때문이다.
@@ -986,7 +985,7 @@
     2. 새 문서에 `<script>` 가 있고 `!ScriptBridge.runtimeAvailable()` 이면 옛 문서를 둔다. `ScreenReplacer.java:169-173` 과 같다.
     3. 아니면 `MediaPlayers.release(old)`, `shadow.unbind(old)` 와 `shadow.bind(next)`(`<mod-widgets>` 와 `ScreenModule` 이 새 문서를 찾음), `scriptHost.close()`, `doc = next`, `bind()`(`attached = true`, 3.6), `UiApi.fireOpened(id, next)`, `next.layout(width, height)`, `docPressed = false`, `next` 가 `vanilla-slots` 면 `restoreSlots()`, `placeSlots()`, `errorView.reset()`. 배치 비교는 실제 값이라(5.0) 되돌릴 배치 상태가 없다.
   - 메뉴와 `Slot` 객체는 건드리지 않으므로 서버에 영향이 없다.
-  - F8 편집기가 열려 있으면 대신 `editor.externalChanged()`.
+  - 6.4 2단계(제자리 편집기)가 들어간 뒤에는, F8 편집기가 열려 있으면 대신 `editor.externalChanged()`. 1단계에서는 컨테이너 화면에 편집기가 없다(1-9 B).
   - `reloadNow()` 는 6.1 이 쓴다.
 - 테스트
   - `generic_9x3` 용 폴더 팩 `gt_chest`: `<screen vanilla-slots="true" use="none"><label id="v" text="v1"/></screen>`. `openMenu` 로 상자를 열고(426-427 처럼) 파일을 v2 로 바꾼 뒤 `#v == "v2"` 를 기다린다. 같은 호스트 인스턴스, 같은 메뉴, 같은 containerId 다.
@@ -1069,9 +1068,9 @@ code-issues 8.1-1 의 고칠 방향을 구체화한 것이다. 메뉴 대체와 
 - 컨테이너 네 행은 내장 문서가 읽는 것이다(`chest.uiml:7-10`, `furnace.uiml:7-17`, `inventory.uiml:9`). 소유와 이름은 두 jar 에서 javap 로 확인한다. 이 행이 없으면 상자·화로 배경이 CSS 기본값으로 떨어지고 화로 화살표가 꽉 찬 너비로 보인다.
 - 일부러 뺄 것: `minecraft`, `font`, `lastScreen`, `children`, 역참조(`screen`/`list`), `iconFile`(Path), `ServerData.ip`, `ChatScreen.input`·`initial`·`historyBuffer`, 그 밖의 정적 필드 전부. `Slot`, `Container`, `Inventory`, `Player` 로 가는 경로도 받지 않는다.
 - `VanillaBinding.applyScreen`(587-591)은 `leftPos/topPos/imageWidth/imageHeight` 를 공개 `path()` 가 아니라 캐시한 `Field` 로 읽게 바꾼다. `UiContainerScreen.reflect`(142-156)와 같은 방식이다. 지금 `imageWidth/imageHeight` 는 `path()` 로 읽고(589-591) `origin()` 은 이미 캐시한 `Field` 를 쓴다. 이렇게 하면 표에 `AbstractContainerScreen` 기하 행이 필요 없다.
-- 확장 방식(정할 것). 모드 컨테이너 팩이 있으므로 메뉴 대체만 있을 때보다 급하다.
-  - **(a) 닫힌 표(추천).** 검토하기 쉽다. 모드 화면 필드가 필요하면 표를 늘리거나 `UiApi.allowVanillaPath(Class, member)` 같은 API 를 둔다.
-  - (b) 형식 규칙. 유연하지만 getter 부수 효과와 민감한 문자열을 거르지 못한다.
+- 확장 방식. 모드 컨테이너 팩이 있으므로 메뉴 대체만 있을 때보다 급하다.
+  - **(a) 닫힌 표 — 결정(2026-11-20).** 검토하기 쉽다. 모드 화면 필드가 필요하면 표를 늘리거나 `UiApi.allowVanillaPath(Class, member)` 같은 API 를 둔다.
+  - (b) 형식 규칙(쓰지 않음). 유연하지만 getter 부수 효과와 민감한 문자열을 거르지 못한다.
 - 고정 이름을 쓰는 내부 도우미(`tooltipText`, `sliderValue`, `iconOf`, `entryLabel`, `entryFlags`, `widgetFields`, `paintChat`)는 팩이 조종할 수 없으므로 그대로 둔다. 공개 `path()` 와 분리해 계속 `field()`/`method()` 를 쓰게 한다.
 
 7-2. **`vanilla-paint` 도 표로 막는다**(`paintPart` 723-757). 지금은 같은 이름에 첫 인자가 `GuiGraphicsExtractor` 인 아무 메서드를 부른다.
@@ -1117,7 +1116,7 @@ code-issues 8.1-1 의 고칠 방향을 구체화한 것이다. 메뉴 대체와 
 
 ## 8. `<item-slot>`·`<item-grid>`·`<player-model>`
 
-2026-11-20 사용자 질문: "컨테이너 관련 태그를 화면 대체가 아닌 UI 를 만들 때 쓸 수 있게 살릴 수 있나?" **살릴 수 있다.** 같은 날 컨테이너 대체도 남기기로 했으므로, 세 태그는 두 곳에서 쓴다. 하나는 지금처럼 컨테이너 대체 화면(`UiContainerScreen`)이고, 다른 하나는 팩 화면·서버 화면·메뉴 대체 화면·HUD 다. 세부(8.14)는 사용자가 정한다.
+2026-11-20 사용자 질문: "컨테이너 관련 태그를 화면 대체가 아닌 UI 를 만들 때 쓸 수 있게 살릴 수 있나?" **살릴 수 있다.** 같은 날 컨테이너 대체도 남기기로 했으므로, 세 태그는 두 곳에서 쓴다. 하나는 지금처럼 컨테이너 대체 화면(`UiContainerScreen`)이고, 다른 하나는 팩 화면·서버 화면·메뉴 대체 화면·HUD 다. 세부(8.14)는 같은 날 추천안으로 정했다.
 
 이 절은 다음 단계를 거쳐 만들었다.
 1. 컨테이너 대체를 없앤다는 전제로 "플레이어 `Inventory` 표시 태그" 설계를 만들었다. 네 갈래(바닐라 동작, 모드 구조, 보안, 문서 영향)를 조사하고 반박 검사를 거쳤다.
@@ -1131,7 +1130,7 @@ code-issues 8.1-1 의 고칠 방향을 구체화한 것이다. 메뉴 대체와 
   - 컨테이너 대체 화면: `<item-slot slot=N>` 은 화면 메뉴의 N번 칸 자리다. `UiContainerScreen.slotPositions`(`mc26/…/screen/UiContainerScreen.java:168-181`)가 그 자리로 `Slot.x/y` 를 옮기고, 아이템·강조·툴팁·손에 든 아이템·클릭은 바닐라가 처리한다. 위젯은 빈 18x18 틀만 그린다(`mc26/…/widget/ContainerWidgets.java:28-35, 48-80`).
   - 그 밖: 같은 위젯이 돌아서 빈 틀만 보인다. 메뉴도 인벤토리도 읽지 않는다.
   - 내장 컨테이너 문서(`inventory.uiml`·`chest.uiml`·`furnace.uiml`)는 모두 `vanilla-slots="true"`(1대1)라 `<item-slot>`·`<item-grid>` 를 쓰지 않는다. `<player-model>` 은 `inventory.uiml:8` 만 쓴다.
-- **번호(3안, 추천).**
+- **번호(3안, 결정).**
   - 기본은 **메뉴 번호**다. 컨테이너 대체 화면에서는 그 화면의 메뉴, 그 밖에서는 늘 `player.inventoryMenu` 다(`player.containerMenu` 가 아니다).
   - `numbering="inventory"` 를 붙이면 플레이어 `Inventory` 번호(0-40)를 받는다. 같은 메뉴에서 `AbstractContainerMenu.findSlot(player.getInventory(), i)` 로 진짜 칸을 찾는다. 그래서 "플레이어 인벤토리" 컴포넌트 하나를 상자·화로·인벤토리 대체와 팩 화면·HUD 에서 같이 쓸 수 있다.
   - 지금 컨테이너 팩과 내장 팩은 하나도 바뀌지 않는다.
@@ -1143,7 +1142,7 @@ code-issues 8.1-1 의 고칠 방향을 구체화한 것이다. 메뉴 대체와 
   - **1단계**(같은 릴리스): 공용 해석기와 `numbering` 속성, 컨테이너 대체 밖의 표시(실제 `ItemStack`, 바닐라 툴팁, 빈 갑옷·방패 칸 아이콘). 패킷을 보내지 않는다.
   - **1b**(작은 버그 수정, 지금도 있는 문제): 팩 화면을 스스로 닫을 때 커서와 2x2 제작 칸에 남은 아이템을 돌려놓는다(code-issues 8.5-13, 3.1 의 `ScreenClose` 와 함께).
   - **2단계**(선택, 낮은 우선): 팩 화면에서 `interactive="true"` 칸만 클릭을 받는다. 좌·우클릭은 PICKUP, Shift+클릭은 QUICK_MOVE 다. 바닐라 입력을 다 갖춘 인벤토리 꾸미기는 이제 컨테이너 대체로 할 수 있으므로 꼭 필요하지 않다.
-  - **3단계**는 대부분 필요 없다. 숫자키, 더블클릭, 드래그, 크리에이티브, 제작 칸은 컨테이너 대체에서 바닐라가 처리한다. 남는 것은 고정 스택 `item=` 과 `player-model look` 정도다.
+  - **3단계**는 대부분 필요 없다. 숫자키, 더블클릭, 드래그, 제작 칸은 컨테이너 대체에서 바닐라가 처리한다. 크리에이티브 인벤토리는 대체하지 않으므로(1-2 A) 바닐라 화면이 그대로 처리한다. 남는 것은 고정 스택 `item=` 과 `player-model look` 정도다.
 - **바닐라 컨테이너 화면의 입력 처리를 옮겨 오지 않는다.** 컨테이너 대체가 이미 바닐라에 맡기고 있으므로 팩 화면에서 다시 짤 이유가 더 줄었다. 드래그 분배, Q 버리기, 바깥 클릭 버리기, 가운데 클릭 복제는 팩 화면에서 하지 않는다.
 - **쓰는 것은 바닐라 jar 의 공개 API 뿐이다(javap 로 확인).**
   - `GuiGraphicsExtractor.item(ItemStack,int,int,int)`, `itemDecorations(Font,ItemStack,int,int)`, `setTooltipForNextFrame(Font,ItemStack,int,int)`, `blitSprite`, `nextStratum`
@@ -1225,10 +1224,10 @@ code-issues 8.1-1 의 고칠 방향을 구체화한 것이다. 메뉴 대체와 
    - 칸에 아이템이 있으면 `mc.graphics().item(stack, x, y, n)` 와 `itemDecorations(font, stack, x, y)` 를 부른다. 개수, 내구도 막대, 쿨다운이 그려지고 NeoForge 의 `ItemDecoratorHandler` 도 그 안에서 돈다(`GuiGraphicsExtractor.java:872-907`).
    - `McGfx.drawItem` 은 쓰지 않는다. id 로 새 스택을 만들어 컴포넌트를 잃고, 개수가 1이면 장식을 그리지 않는다(`McGfx.java:331-347`).
 3. 플레이어가 없으면(타이틀, 월드 선택, 서버 선택) 틀만 그린다.
-4. F8 편집기는 `UiScreen` 에서 실제 `McGfx` 로 문서를 그리므로(`core/…/edit/EditorController.java:2502-2506`) 편집기에서도 아이템이 보인다. 컨테이너 화면에 편집기를 붙이면(6.4 2단계) 바닐라 아이템은 편집기 화면 이동을 따르지 않으므로 숨기거나 한계로 적는다.
+4. F8 편집기는 `UiScreen` 에서 실제 `McGfx` 로 문서를 그리므로(`core/…/edit/EditorController.java:2502-2506`) 편집기에서도 아이템이 보인다. 컨테이너 화면에 편집기를 붙이면(6.4 2단계) 바닐라 아이템은 편집기 화면 이동을 따르지 않으므로, 편집 중에는 바닐라 슬롯·아이템을 숨긴다(1-9 B).
 5. 한계.
    - 위젯 그리기에는 `opacity` 가 넘어가지 않는다(`UiPainter.java:286-287, 357-359`). `filter` 도 아이템과 모델에는 걸리지 않는다(`FilterGfx.java:28`).
-   - CSS 변환과 잘라내기는 따른다. `item()` 이 pose 와 scissor 를 잡는다(`GuiGraphicsExtractor.java:846-862`). 컨테이너 대체 화면에서 바닐라가 그리는 칸은 따르지 않는다(5.4).
+   - CSS 변환과 잘라내기는 따른다. `item()` 이 pose 와 scissor 를 잡는다(`GuiGraphicsExtractor.java:846-862`). 컨테이너 대체 화면에서 바닐라가 그리는 칸은 5.4 를 고친 뒤 이동과 잘라내기를 따르고, 크기·회전은 어림한다(경고). 숨었거나 잘렸거나 가려진 칸은 화면 밖으로 보낸다(1-7 A).
    - 바닐라 핫바의 줍기 "통통" 애니메이션(`getPopTime`, `Hud.java:1273-1289`)은 없다.
 
 `<player-model>` 은 지금 구현을 쓰고 다음만 바꾼다.
@@ -1328,7 +1327,7 @@ static void returnCursor(Minecraft mc) {
   - 서버의 닫기 패킷: 서버가 이미 `doCloseContainer` 로 돌려놓았다. 다시 보내면 위험하다. 플러그인은 흔히 같은 틱에 닫고 새 메뉴를 연다. 늦게 도착한 닫기(0)가 새 메뉴를 닫아 버린다(id 를 보지 않음).
   - `LocalPlayer.closeContainer()`: 이미 닫기 패킷을 보냈다.
   - 다른 모드의 `setScreen`, 포털, 죽음, 자식 화면 열기, 핫리로드.
-- **`removed()` 에 무조건 두지 않는 이유.** `removed()` 는 서버 닫기 패킷(`ClientPacketListener.java:1536-1539` → `clientSideCloseContainer` → `setScreen(null)`)에서도 불린다. 다른 안: `removed()` 에 두고 `LocalPlayer.clientSideCloseContainer` 안의 호출만 믹스인으로 건너뛴다(포털·다른 모드 경로까지 덮지만 두 로더에 믹스인이 하나씩 필요하다).
+- **`removed()` 에 무조건 두지 않는 이유.** `removed()` 는 서버 닫기 패킷(`ClientPacketListener.java:1536-1539` → `clientSideCloseContainer` → `setScreen(null)`)에서도 불린다. 쓰지 않는 안(8.14-9): `removed()` 에 두고 `LocalPlayer.clientSideCloseContainer` 안의 호출만 믹스인으로 건너뛴다(포털·다른 모드 경로까지 덮지만 두 로더에 믹스인이 하나씩 필요하다).
 - **`containerMenu == inventoryMenu` 검사가 꼭 필요하다.** 바닐라 `InventoryScreen` 에도 같은 경쟁이 있다(Esc 의 닫기와 서버의 새 메뉴 열기가 엇갈림).
 
 **2단계: 커서 아이템을 그린다(`UiScreen` 만).**
@@ -1342,7 +1341,7 @@ static void returnCursor(Minecraft mc) {
 
 ### 8.8 크리에이티브·관전자
 
-- **크리에이티브**(`hasInfiniteMaterials`)는 2단계에서 표시만 한다. 바닐라 크리에이티브는 클릭 패킷을 쓰지 않고 클라이언트에서 `inventoryMenu.clicked` 를 돌린 뒤 바뀐 칸마다 생성 칸 패킷을 보낸다(`CreativeModeInventoryScreen.java:246-256`, `CreativeInventoryListener.java:18-20`). 두 방식이 섞였을 때의 동작은 GameTest 로 확인한 뒤 연다.
+- **크리에이티브**(`hasInfiniteMaterials`)는 2단계에서 표시만 한다. 바닐라 크리에이티브는 클릭 패킷을 쓰지 않고 클라이언트에서 `inventoryMenu.clicked` 를 돌린 뒤 바뀐 칸마다 생성 칸 패킷을 보낸다(`CreativeModeInventoryScreen.java:246-256`, `CreativeInventoryListener.java:18-20`). 2단계에서는 열지 않는다(8.14-5). 나중에 열려면 두 방식이 섞였을 때의 동작을 먼저 GameTest 로 확인한다.
 - 크리에이티브에서 컨테이너 대체가 크리에이티브 화면을 덮는 문제(code-issues 2.4)는 2.1 에서 형식 검사로 고친다.
 - **관전자**는 표시만 한다. 서버가 `sendAllDataToRemote` 로 되돌린다(`ServerGamePacketListenerImpl.java:2046-2047`).
 
@@ -1376,7 +1375,7 @@ static void returnCursor(Minecraft mc) {
 - `core/…/doc/TagSpecs.java`: `container-area`(BOOL)를 컨테이너 화면 요소 공통 속성으로, `numbering` 을 `item-slot`·`item-grid` 에(`AttrSpec.oneOf("numbering","menu","inventory")`, 120-122). `./gradlew :core:generateUimlSchema` 로 XSD 를 다시 만든다(손으로 고치지 않음). 1단계와 같은 커밋에서 한 번만 한다(12절 9단계).
 
 **1단계(같은 릴리스).**
-- `ContainerWidgets.java`: 이름은 그대로 둔다(추천, 8.14-6). javadoc 을 두 문맥으로 쓴다.
+- `ContainerWidgets.java`: 이름은 그대로 둔다(8.14-6 결정). javadoc 을 두 문맥으로 쓴다.
   - 상수 `CELL = 18`. 도우미 `emptyIcon(Slot)`(null·`isActive` 검사), `paintCell(...)`, `tooltipAllowed(...)`.
   - `SlotWidget`/`GridWidget` 이 8.3 대로 그린다.
   - `PlayerModelWidget` 은 `scale` 을 자르고, 마우스가 없으면 정면을 본다.
@@ -1446,7 +1445,7 @@ static void returnCursor(Minecraft mc) {
 - **`HUD.md:50`.** 칸은 표시만 한다고 쓴다. "Hiding the vanilla HUD" 에 핫바 예를 넣는다: `hide="minecraft:hotbar"`, `<item-grid numbering="inventory" from="0" count="9">`, `{player.slot - 1}`.
 - **`Known-Limitations`.** 팩 화면에서는 자기 인벤토리만 보인다, HUD 에서는 표시만, 팩 화면 클릭은 2단계, 아이템은 `opacity`·`filter` 를 따르지 않는다, `player-model` 은 어떤 변환도 따르지 않는다, 핫바 줍기 애니메이션이 없다, 격자 이벤트의 `offsetX/Y` 는 변환을 따르지 않는다, 다른 모드는 팩 화면의 칸을 모른다.
 - **`Scripting.md:192`(ko :189).** `el.click()` 은 인벤토리 칸을 누르지 않는다(2단계).
-- **`In-Game-Editor.md:41`.** "팔레트에 모든 내장 태그가 있다" 를 고치거나 팔레트에 넣는다.
+- **`In-Game-Editor.md:41`.** 팔레트는 3단계(8.13-4)라 이번 릴리스에서는 "팔레트에 모든 내장 태그가 있다" 를 고친다.
 - **그대로 두는 것:** `UIML-Reference` "Slots"(248-249), `Home:12` 의 "item slots", `Java-API`.
 - **게시 시기.** 1단계 코드가 들어가는 릴리스와 같이 게시한다. 먼저 게시하면 위키가 지금 동작(빈 틀)과 어긋난다(wiki-plan W5).
 
@@ -1455,12 +1454,12 @@ static void returnCursor(Minecraft mc) {
 1. 7절 보안과 2-6절 컨테이너 수정이 먼저다. 0단계(태그 쪽 컨테이너 버그)는 5.7·5.8·5.16 과 같은 커밋이다.
 2. 같은 릴리스에 1단계와 1b 를 더한다. 1b 는 3.1 의 `ScreenClose` 와 같은 커밋이다.
 3. 2단계는 선택이다. 한다면 별도 PR 로, 7절의 `Replacement.explicit` 가 들어간 뒤에 한다. XSD 다시 만들기와 GameTest 10-14 가 함께 간다.
-4. 3단계에서 남는 것: 고정 스택 `item="id[components]"`(`ItemParser`, 문자열마다 캐시, 레지스트리가 없으면 id 만), `player-model look`, 번들 스크롤, 핫바 줍기 애니메이션(`item(owner, stack, …)` + `getPopTime`), 이벤트에 칸 번호 싣기, 편집기 팔레트, `uiux:inventory` 읽기 함수를 READ 로 나누기.
+4. 3단계에서 남는 것: 고정 스택 `item="id[components]"`(`ItemParser`, 문자열마다 캐시, 레지스트리가 없으면 id 만), `player-model look`, 번들 스크롤, 핫바 줍기 애니메이션(`item(owner, stack, …)` + `getPopTime`), 이벤트에 칸 번호 싣기, 편집기 팔레트. `uiux:inventory` 읽기 함수를 READ 로 나누는 것은 이 설계와 별개로 8.1-14 와 함께 고친다(8.9-10, 8.14-8).
 5. 하지 않음: 팩 화면에서 Q·THROW, 바깥 클릭 버리기, 드래그 분배. 아이템을 잃게 하거나 구현이 크고, 바닐라에 맡기는 원칙에 어긋난다. 이런 입력이 필요하면 컨테이너 대체를 쓴다.
 
-### 8.14 정할 것
+### 8.14 정한 것
 
-추천을 굵게 적었다.
+2026-11-20 에 모두 굵게 적은 안으로 정했다. 다른 안은 이유와 함께 남긴다.
 1. **칸 번호 체계.** **(3안) 메뉴 번호 기본 + `numbering="inventory"`**: 지금 팩이 그대로이고, 바닐라 `findSlot` 을 써서 표를 코드에 적지 않으며, 마크업에 드러나 lint·XSD 가 본다. (1안) 문맥에 따라 뜻을 바꾼다: 같은 마크업이 다른 칸을 가리키고 lint 가 잡지 못한다. (2안) 메뉴 번호만: 가장 작지만 HUD 핫바가 36-44 가 되고 플레이어 인벤토리 컴포넌트를 상자·화로에서 같이 쓸 수 없다. (4안) `inventory-slot`·`inventory-grid` 를 따로 둔다: 3안을 태그 이름으로 쓴 것이고 문서·XSD 가 두 배가 된다.
 2. **이번 릴리스 범위.** **0단계(컨테이너 쪽 태그 버그)·1단계·1b 를 컨테이너 대체 수정과 같은 릴리스에, 2단계는 선택.** 다른 안: 2단계까지 한 번에, 표시 전용으로 끝내기.
 3. **2단계 클릭 범위.** **PICKUP·QUICK_MOVE 만.** 숫자키 교체 등은 컨테이너 대체에 맡긴다.
@@ -1481,17 +1480,17 @@ static void returnCursor(Minecraft mc) {
   - 첫 튕김·아이템 손실 수정과 함께 시작하고, 항목마다 경우를 더한다.
 - 테스트 화면 주의: 테스트 코드의 직속 `AbstractContainerScreen` 하위 화면은 `class:` id 가 아니라 메뉴 id 를 받는다(`VanillaScreens.java:104-112`). 그 시험에만 쓰는 gt 팩에 메뉴 id(예: `ChestMenu.threeRows` → `minecraft:container/generic_9x3`)로 잇거나, `getType()` 이 던지는 메뉴로 `class:` id 를 얻는다(3.3, 4.2).
 - 서바이벌에서 돌린다. 크리에이티브 클릭은 `ItemPickerMenu` 로 간다. 서버 왕복은 적어도 서버 한 틱을 기다린 뒤 본다(8.7).
-- 번호(1-4)의 검사(`numbering="inventory"`, 9x1·9x3·9x6 상자와 화로, 타이틀 화면 핫바, 컨테이너 화면의 `item()` 호출 0회)는 8절에 둔다.
+- 번호(1-4)의 컨테이너 쪽 검사도 `gt_cont` 에 둔다(8.11 은 컨테이너 대체 밖을 본다). 9x1·9x3·9x6 상자와 화로에서 `numbering="inventory"` 칸이 `findSlot` 으로 찾은 플레이어 칸에 놓이고, 메뉴에 없는 갑옷·왼손 칸은 위젯이 `inventoryMenu` 로 그리고, 메뉴에 묶인 칸의 `item()` 호출은 0회다. 타이틀 화면 핫바(플레이어가 없어 틀만)는 8.11 의 1번에 더한다.
 
 ### 9.2 어떤 화면을 대체하나(`ScreenReplaceClientGameTest`)
 - 2.1: 직접 `intercept(new InventoryScreen(player))`, 크리에이티브 E, `class:` 크리에이티브와 리스너 수, 서바이벌로 돌아와 E.
 - 2.2: 옵션 왕복 뒤 같은 인스턴스, 레시피 책, 스크립트 표시. `openChild`·`UiErrorScreen` 변형.
 - 2.3: 마법 부여대·석재 절단기·제작기는 바닐라로 남고, 내장 셋과 `class:` 말은 대체된다. 2단계 뒤 제작기·마법 부여대.
-- 2.4: 독서대는 바닐라(B 면 닫기 검사). 2.5: B 일 때만.
+- 2.4: 독서대는 바닐라로 남는다. 2.5: 따로 없다(2.2 가 `UiHostScreen` 빼기를 본다).
 - 10.2: 말을 타고 E, 문서에 적은 id.
 
 ### 9.3 열기·닫기·서버 동기화
-- 3.1: 스크립트 `close`, HUD `resume`, 인벤토리 커서, 2x2 칸, 독서대(B).
+- 3.1: 스크립트 `close`, HUD `resume`, 인벤토리 커서, 2x2 칸.
 - 3.2: 일시정지 뒤 `setScreen(null)`, HUD 변형, 이중 닫기 계수기.
 - 3.3: 크리에이티브 전환, 신호기 단추, 마법 부여 `time`·경험치, 대장장이 리스너, `onClose` 계수기.
 - 3.4, 3.5, 3.6(스크립트 계수기, `instabuild` + `resize`).
@@ -1533,7 +1532,6 @@ static void returnCursor(Minecraft mc) {
 |---|---|---|
 | `Replacing-Vanilla-Screens` | :59(ko :58) 핫리로드 문장이 맞게 된다 | 6.2 |
 | | :103-105(ko :102-104) id 표: `minecraft:inventory` 는 크리에이티브 밖에서만, 독서대처럼 슬롯 없는 메뉴 화면은 대체하지 않고 `container/lectern` 은 맞는 것이 없음, 말·노틸러스는 `class:…HorseInventoryScreen`·`class:…NautilusInventoryScreen`, id 이름공간은 32자까지(`PackManifest.SCREEN_ID`) | 2.1, 2.4, 10.2 |
-| | :109(ko :108) | 2.5(B 만) |
 | | :110(ko :109) 크리에이티브는 `class:` 로도 대체하지 않는다 | 2.1 |
 | | :130-148(ko :129-147) 외래 위젯: 컨테이너 화면에서는 대체 화면에 바로 붙고 원래 화면 쪽 중복은 버린다 | 5.11 |
 | | :227(ko :225) 2단계 전에는 컨테이너 화면에서 `vanilla-input` 이 효과가 없다 | 2.3, 10.2 |
@@ -1607,7 +1605,7 @@ static void returnCursor(Minecraft mc) {
 | "제거로 해소" 가 잘못 붙음 | 머리말 :5, 2.4(:56), 5 의 F8 줄(:117), 8.0 6행(:161), 8.5-1(:277), 8.5-3(:280), 8.5-6(:286), 8.5-7(:288) | 〔컨테이너 대체 제거로 해소〕 를 지운다. 8.5-2(:278), 8.5-11(:296)의 "컨테이너 대체를 없애면" 문장도 고친다 |
 | 링크가 깨짐 | :5, :56, :117, :156, :167, :193, :277, :280, :286, :288 | `container-replace-removal.md` → `screen-replace-plan.md`. 그 파일의 제목("컨테이너 화면 대체 제거 계획")도 바꾼다 |
 
-새로 넣을 것(번호는 제안).
+새로 넣은 것(2026-11-20 에 이 번호로 code-issues 에 넣었다).
 
 | 번호 | 이 계획 | 심각도 | 한 줄 |
 |---|---|---|---|
@@ -1666,7 +1664,7 @@ static void returnCursor(Minecraft mc) {
 1. 문서(2026-11-20, 이 계획과 함께 끝냈다).
    - code-issues 의 "제거로 해소" 꼬리표, 링크, 고칠 방향, 새 번호(11절). 이 문서의 제목과 머리말.
    - 이유: 아무도 제거를 구현하지 않게 한다.
-   - 정할 것과 그 시한: 1-1, 1-2, 1-3(2단계 전), 1-5(3단계 전), 1-6·1-7(4단계 전), 1-8·1-9(7단계 전), 7-1 의 확장 방식(8단계 전), 1-4 와 8.14(9단계 전).
+   - 정한 것(1절, 7-1 의 확장 방식, 8.14): 2026-11-20 에 모두 추천안으로 정했다. 추천이 없던 4.7 의 Ctrl+B 만 남았다(10단계).
 2. 튕김·아이템 손실. 이 단계에서 ContainerPlacement 팩을 시작한다.
    - 4.1 의 `slotAt` 한 줄. Fabric 에서 아이템이 버려지고, 독립 커밋으로 바로 낼 수 있다.
    - 2.0 + 2.1. 크리에이티브 E 튕김. 3.3 보다 먼저여야 한다.
@@ -1701,12 +1699,12 @@ static void returnCursor(Minecraft mc) {
 9. 태그(8절)는 컨테이너 수정과 같은 릴리스에 넣는다(8.14-2).
    - 8절의 0단계는 5.7·5.8·5.16 과 같은 커밋이다. 1단계를 더하고, 1b 는 3.1 의 `ScreenClose` 와 같은 커밋이다.
    - `numbering` 과 `container-area`(5.16)를 위한 TagSpecs·XSD 재생성은 한 번만 한다.
-   - 5.15 의 `player-model`, 10.3 의 주석·데모, 10.1·10.2 의 위키.
+   - 5.15 의 `player-model`, 10.3 의 주석·데모와 2.5 의 javadoc, 10.1·10.2 의 위키.
 10. 선택·나중.
     - 2.3 2단계 꾸미기 모드, 그다음 6.4 2단계.
     - 3.6 의 스크립트 붙이기 시점.
     - 5.13. 사용자가 JDK 26+ 로 옮기기 전에.
     - 5.14 레시피 뷰어 호환.
-    - 2.5(1-10 에 따라), 4.7 의 Ctrl+B(정한 뒤).
+    - 4.7 의 Ctrl+B(고칠 방법을 정한 뒤).
 
 내내 `-PgameTests=<이름>` 으로 좁혀 돌리고, 끝에 전체 GameTest 를 한 번 돌리고 NeoForge 실행 확인(`Foreground`, `Opening` 취소, 화면 층)을 한다.
