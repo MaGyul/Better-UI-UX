@@ -276,41 +276,27 @@ public final class UiScreen extends Screen implements UiHostScreen {
     }
 
     /** 편집기 브리지가 요청한 다시 불러오기: 에디터가 열려 있으면 바깥 변경 처리(저장하지 않은 변경 보호), 아니면 다시 읽는다. 렌더 스레드에서. */
+    @Override
     public void reloadNow() {
         if (editor != null) editor.externalChanged();
         else reload();
     }
 
     /** 편집기 브리지의 eval: 이 화면의 스크립트 샌드박스에서 돌린다(결과는 console 로). 스크립트가 없으면 false. */
+    @Override
     public boolean evalScript(String code) { return scriptHost != null && scriptHost.eval(code); }
 
-    private int highlightIndex = -1;
-    private long highlightUntil;
+    private final BridgeHighlight highlight = new BridgeHighlight();
 
     /** 편집기 브리지의 요소 강조: 소스 번호가 {@code sourceIndex} 인 요소에 2초 동안 외곽선을 그린다. */
-    public void highlight(int sourceIndex) {
-        highlightIndex = sourceIndex;
-        highlightUntil = System.currentTimeMillis() + 2000;
-    }
+    @Override
+    public void highlight(int sourceIndex) { highlight.set(sourceIndex); }
 
-    private void paintHighlight(McGfx gfx) {
-        if (highlightIndex < 0 || System.currentTimeMillis() > highlightUntil || doc.layout() == null) return;
-        java.util.ArrayDeque<dev.magyul.betteruiux.core.layout.LayoutBox> stack = new java.util.ArrayDeque<>();
-        stack.push(doc.layout());
-        while (!stack.isEmpty()) {
-            var b = stack.pop();
-            if (b.node != null && b.node.sourceIndex() == highlightIndex && b.w > 0 && b.h > 0) {
-                gfx.fillRect(b.x, b.y, b.w, b.h, 0x30FF55FF);
-                gfx.fillRect(b.x - 1, b.y - 1, b.w + 2, 1, 0xFFFF55FF);
-                gfx.fillRect(b.x - 1, b.y + b.h, b.w + 2, 1, 0xFFFF55FF);
-                gfx.fillRect(b.x - 1, b.y, 1, b.h, 0xFFFF55FF);
-                gfx.fillRect(b.x + b.w, b.y, 1, b.h, 0xFFFF55FF);
-            }
-            for (var c : b.children) stack.push(c);
-        }
-    }
+    @Override
+    public boolean editorOpen() { return editor != null; }
 
     /** 다시 읽기에 실패해 이전 화면을 유지 중이면 그 오류(아니면 null). */
+    @Override
     public UiDiagnostic loadError() { return error; }
 
     private void reload() {
@@ -470,7 +456,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
             }
             if (shadow != null) shadow.binding.paintBelow(graphics, mouseX, mouseY, a);   // vanilla-paint-layer="below"(발전과제 나무 등)
             doc.paint(gfx, mouseX, mouseY);
-            paintHighlight(gfx);                                               // 편집기 브리지가 고른 요소
+            highlight.paint(gfx, doc);                                         // 편집기 브리지가 고른 요소
             if (shadow != null) {
                 shadow.binding.paint(graphics, mouseX, mouseY, a);
                 shadow.paintOverlay(graphics, mouseX, mouseY, a);              // <mod-widgets> 가 놓지 않은 다른 모드의 위젯

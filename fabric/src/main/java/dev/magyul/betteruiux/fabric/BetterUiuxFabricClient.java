@@ -15,7 +15,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.resources.Identifier;
-import net.minecraft.client.gui.screens.TitleScreen;
 import net.fabricmc.loader.api.FabricLoader;
 
 /** Fabric 클라이언트 진입점. 현재: {@code /uiux open <id>} 로 XML 화면을 연다. */
@@ -63,7 +62,7 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
         // 개발용 자동 열기: 타이틀 화면이 뜬 뒤 한 번만 연다(시작 시점에 열면 타이틀 화면이 덮어쓴다).
         boolean[] opened = {false};
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (!opened[0] && client.gui.screen() instanceof TitleScreen) {
+            if (!opened[0] && dev.magyul.betteruiux.mc26.screen.VanillaScreens.isTitle(client.gui.screen())) {   // 대체된 타이틀도(code-issues 8.5-12)
                 opened[0] = true;
                 UiOpener.autoOpenIfRequested(baseDir);
             }

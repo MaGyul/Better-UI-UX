@@ -94,25 +94,32 @@ public final class ScreenReplacer {
     public static int command() {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
-            Screen cur = mc.gui.screen();
-            java.util.function.Consumer<String> say = line -> mc.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal(line));
-            Path dir = baseDir;
-            UiConfig config = dir == null ? null : UiConfig.load(dir.resolve("config.toml"));
-            List<String> packs = config == null ? List.of() : activePacks(config);
-            say.accept(I18n.tr("better_uiux.screens.cmd.active", packs.isEmpty() ? "-" : String.join(", ", packs)));
-            if (cur instanceof UiScreen ui && ui.shadow() != null) {
-                ShadowScreen sh = ui.shadow();
-                say.accept(I18n.tr("better_uiux.screens.cmd.replaced", sh.screenId, sh.original.getClass().getName(), ui.uiId(), sh.policy()));
-                for (String line : sh.describe()) say.accept(line);
-            } else if (cur != null) {
-                say.accept(I18n.tr("better_uiux.screens.cmd.current", VanillaScreens.id(cur), cur.getClass().getName()));
-            } else {
-                say.accept(I18n.tr("better_uiux.screens.cmd.none"));
-            }
-            Last l = last;
-            if (!l.screenId().isEmpty()) say.accept(I18n.tr("better_uiux.screens.cmd.last", l.screenId(), l.result()));
+            for (String line : commandLines()) mc.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal(line));
         });
         return 1;
+    }
+
+    /** {@code /uiux screens} 가 보여 줄 줄들. 렌더 스레드에서(GameTest 도 부른다). */
+    public static List<String> commandLines() {
+        Minecraft mc = Minecraft.getInstance();
+        List<String> out = new java.util.ArrayList<>();
+        Screen cur = mc.gui.screen();
+        Path dir = baseDir;
+        UiConfig config = dir == null ? null : UiConfig.load(dir.resolve("config.toml"));
+        List<String> packs = config == null ? List.of() : activePacks(config);
+        out.add(I18n.tr("better_uiux.screens.cmd.active", packs.isEmpty() ? "-" : String.join(", ", packs)));
+        if (cur instanceof UiHostScreen ui && ui.shadow() != null) {                  // 대체된 컨테이너 화면도(screen-replace-plan 6.1)
+            ShadowScreen sh = ui.shadow();
+            out.add(I18n.tr("better_uiux.screens.cmd.replaced", sh.screenId, sh.original.getClass().getName(), ui.uiId(), sh.policy()));
+            out.addAll(sh.describe());
+        } else if (cur != null) {
+            out.add(I18n.tr("better_uiux.screens.cmd.current", VanillaScreens.id(cur), cur.getClass().getName()));
+        } else {
+            out.add(I18n.tr("better_uiux.screens.cmd.none"));
+        }
+        Last l = last;
+        if (!l.screenId().isEmpty()) out.add(I18n.tr("better_uiux.screens.cmd.last", l.screenId(), l.result()));
+        return out;
     }
 
     static Last last() { return last; }

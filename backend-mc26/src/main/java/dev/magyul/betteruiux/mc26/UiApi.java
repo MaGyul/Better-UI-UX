@@ -135,10 +135,18 @@ public final class UiApi {
     /** {@code /uiux types}: 스크립트 타입 정의와 jsconfig.json 을 지금 다시 만든다({@code [editor] types} 설정과 상관없이). */
     public static int typesCommand() {
         Minecraft mc = Minecraft.getInstance();
+        dev.magyul.betteruiux.mc26.script.TypesWriter.Snapshot snap;
+        try {
+            snap = dev.magyul.betteruiux.mc26.script.TypesWriter.snapshot();       // 게임 상태는 렌더 스레드(명령)에서 읽고, 파일은 따로 쓴다(code-issues 8.6-12)
+        } catch (RuntimeException e) {
+            mc.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "[better-uiux] " + I18n.tr("better_uiux.types.cmd.failed", e.getMessage())));
+            return 1;
+        }
         Thread t = new Thread(() -> {
             String msg;
             try {
-                var r = dev.magyul.betteruiux.mc26.script.TypesWriter.generate();
+                var r = dev.magyul.betteruiux.mc26.script.TypesWriter.write(snap);
                 msg = I18n.tr("better_uiux.types.cmd.done", r.dir().toAbsolutePath(), r.changed(), r.jsconfigs().size());
             } catch (java.io.IOException | RuntimeException e) {
                 msg = I18n.tr("better_uiux.types.cmd.failed", e.getMessage());
@@ -291,9 +299,9 @@ public final class UiApi {
      */
     public static void allowVanillaPath(Class<?> owner, String member) { dev.magyul.betteruiux.mc26.screen.VanillaBinding.allow(owner, member); }
 
-    /** 지금 열려 있는 UI 문서(없으면 null). */
+    /** 지금 열려 있는 UI 문서(없으면 null). 대체된 컨테이너 화면(상자, 화로 ...)의 문서도 포함한다. */
     public static UiDocument current() {
-        return Minecraft.getInstance().gui.screen() instanceof UiScreen s ? s.document() : null;
+        return Minecraft.getInstance().gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiHostScreen h ? h.document() : null;
     }
 
     /**

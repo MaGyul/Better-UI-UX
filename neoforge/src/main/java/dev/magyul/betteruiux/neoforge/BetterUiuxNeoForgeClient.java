@@ -10,7 +10,6 @@ import dev.magyul.betteruiux.mc26.UiApi;
 import dev.magyul.betteruiux.mc26.UiOpener;
 import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.commands.Commands;
 import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
@@ -74,7 +73,7 @@ public final class BetterUiuxNeoForgeClient {
         // 개발용 자동 열기: 타이틀 화면이 뜬 뒤 한 번만 연다.
         boolean[] opened = {false};
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
-            if (!opened[0] && Minecraft.getInstance().gui.screen() instanceof TitleScreen) {
+            if (!opened[0] && dev.magyul.betteruiux.mc26.screen.VanillaScreens.isTitle(Minecraft.getInstance().gui.screen())) {   // 대체된 타이틀도(code-issues 8.5-12)
                 opened[0] = true;
                 UiOpener.autoOpenIfRequested(baseDir);
             }

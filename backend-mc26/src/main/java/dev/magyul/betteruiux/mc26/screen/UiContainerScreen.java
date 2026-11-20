@@ -109,6 +109,14 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override public UiLocation location() { return loc; }
 
+    /** 편집기 브리지의 eval: 이 화면의 스크립트 샌드박스에서 돌린다(결과는 console 로). 스크립트가 없으면 false. */
+    @Override public boolean evalScript(String code) { return scriptHost != null && scriptHost.eval(code); }
+
+    private final BridgeHighlight highlight = new BridgeHighlight();
+
+    /** 편집기 브리지의 요소 강조. 아이템·툴팁 위에 그린다(extractRenderState). */
+    @Override public void highlight(int sourceIndex) { highlight.set(sourceIndex); }
+
     private void bind() {
         doc.setOnClose(this::onClose);
         doc.diagnosticStore().setStickyErrors(devErrors);
@@ -569,6 +577,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (shadow != null) {
             shadow.paintOverlay(graphics, mouseX, mouseY, a);
             shadow.afterExtract(graphics, mouseX, mouseY, a);
+        }
+        if (highlight.active()) {
+            graphics.nextStratum();                                         // 편집기 브리지가 고른 요소: 슬롯의 아이템 위에(screen-replace-plan 6.1)
+            highlight.paint(new McGfx(graphics, this.font), doc);
         }
         if (devErrors) {
             errorView.update(ErrorView.items(doc.diagnostics(), null));

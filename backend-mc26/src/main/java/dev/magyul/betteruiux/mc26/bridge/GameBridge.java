@@ -10,7 +10,8 @@ import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import dev.magyul.betteruiux.core.doc.source.UiPack;
 import dev.magyul.betteruiux.core.doc.source.UiPacks;
 import dev.magyul.betteruiux.mc26.UiApi;
-import dev.magyul.betteruiux.mc26.screen.UiScreen;
+import dev.magyul.betteruiux.mc26.screen.UiHostScreen;
+import dev.magyul.betteruiux.mc26.screen.VanillaScreens;
 import dev.magyul.betteruiux.mc26.script.TypesWriter;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -40,15 +41,18 @@ public final class GameBridge {
 
     private static volatile BridgeServer server;
     private static volatile Path discoveryFile;
-    private static boolean tried;
+    private static volatile boolean tried;
     private static int ticks;
-    private static String lastState = "", lastDiagnostics = "", lastPacks = "";
+    private static String lastDiagnostics = "", lastPacks = "";
+    /** 마지막으로 알린 상태. hello 가 상태를 읽지 못하면 연결 스레드가 비워 다음 틱에 다시 알리게 한다. */
+    private static volatile String lastState = "";
 
     /** 클라이언트 틱마다(로더가 부른다). 로딩이 끝나면 한 번 연다. 1초마다 상태·진단을 보고 바뀌었으면 알린다. */
     public static void tick() {
         Minecraft mc = Minecraft.getInstance();
         if (!tried) {
-            boolean loaded = mc.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen || mc.level != null;
+            // 기본 팩이 타이틀을 대체해도 로딩이 끝난 것으로 본다(code-issues 8.5-12)
+            boolean loaded = dev.magyul.betteruiux.mc26.screen.VanillaScreens.isTitle(mc.gui.screen()) || mc.level != null;
             if (!loaded || UiApi.baseDirOrNull() == null) return;
             tried = true;
             if (enabled(UiConfig.load(UiApi.baseDirOrNull().resolve("config.toml")))) start();
@@ -98,6 +102,12 @@ public final class GameBridge {
     /** 지금 열려 있는가(시험·명령용). */
     public static BridgeServer server() { return server; }
 
+    /** 브리지를 닫고 다음 틱에 로딩 기준부터 다시 보게 한다(GameTest 가 대체된 타이틀 화면에서도 열리는지 본다). 렌더 스레드에서. */
+    public static void retry() {
+        stop();
+        tried = false;
+    }
+
     public static Path discoveryFile() { return discoveryFile; }
 
     /** 브리지를 연다(이미 열려 있으면 그대로). */
@@ -105,7 +115,7 @@ public final class GameBridge {
         if (server != null) return;
         try {
             loadLinked();                                            // 지난번에 허락한 게임 밖 팩 폴더
-            server = new BridgeServer(GameBridge::handle, GameBridge::state, java.util.Set.of("link"));   // link 는 사람의 답을 기다린다
+            server = new BridgeServer(GameBridge::handle, GameBridge::welcome, java.util.Set.of("link"));   // link 는 사람의 답을 기다린다
             Path dir = BridgeDiscovery.dir();
             int stale = BridgeDiscovery.cleanStale(dir, BridgeDiscovery::alive);
             lastPacks = dev.magyul.betteruiux.core.script.Json.write(packs());
@@ -169,16 +179,29 @@ public final class GameBridge {
         return out;
     }
 
-    /** 게임 상태: title | menu | world | paused, 열린 UI 화면 id, 에디터가 열렸는가, 핫리로드. */
+    /**
+     * hello 의 답에 넣는 상태. 연결 스레드에서 오므로 렌더 스레드에서 읽는다(code-issues 8.6-12). 편집기는 답을 5초 기다리므로
+     * 2초 안에 못 읽으면 상태 없이 답하고 다음 틱에 {@code state} 알림을 다시 보낸다. GameTest 훅이기도 하다(렌더 스레드가 아닌 곳에서 부른다).
+     */
+    public static Map<String, Object> welcome() {
+        try {
+            return onMain(Minecraft.getInstance(), GameBridge::state, 2);
+        } catch (IllegalArgumentException e) {
+            lastState = "";
+            return Map.of();
+        }
+    }
+
+    /** 게임 상태: title | menu | world | paused, 열린 UI 화면 id, 에디터가 열렸는가, 핫리로드. 렌더 스레드에서. */
     static Map<String, Object> state() {
         Minecraft mc = Minecraft.getInstance();
         Map<String, Object> m = new LinkedHashMap<>();
         var screen = mc.gui.screen();
-        String state = mc.level == null ? screen instanceof net.minecraft.client.gui.screens.TitleScreen ? "title" : "menu" : mc.isPaused() ? "paused" : "world";
+        String state = mc.level == null ? VanillaScreens.isTitle(screen) ? "title" : "menu" : mc.isPaused() ? "paused" : "world";
         m.put("state", state);
-        if (screen instanceof UiScreen u) {
+        if (screen instanceof UiHostScreen u) {                             // 대체된 컨테이너 화면도(screen-replace-plan 6.1)
             m.put("screen", u.uiId());
-            m.put("editor", u.editor() != null);
+            m.put("editor", u.editorOpen());
         }
         Path base = UiApi.baseDirOrNull();
         m.put("hotReload", base == null || UiConfig.load(base.resolve("config.toml")).bool("hotReload.enabled", true));
@@ -189,7 +212,7 @@ public final class GameBridge {
     static List<Object> diagnostics() {
         List<Object> out = new ArrayList<>();
         Minecraft mc = Minecraft.getInstance();
-        if (mc.gui.screen() instanceof UiScreen u) {
+        if (mc.gui.screen() instanceof UiHostScreen u) {
             UiLocation loc = u.location();
             String screen = u.uiId();
             if (u.loadError() != null) out.add(item(screen, u.loadError(), loc, 1));
@@ -220,8 +243,11 @@ public final class GameBridge {
         return m;
     }
 
-    /** 요청 처리(연결 스레드에서 온다: 게임 상태는 렌더 스레드에서 읽고 바꾼다). */
-    static Map<String, Object> handle(String type, Map<String, Object> req) {
+    /**
+     * 요청 처리(연결 스레드에서 온다: 게임 상태는 렌더 스레드에서 읽고 바꾼다). GameTest 훅이기도 하다: 연결한 편집기의 요청과 같고,
+     * 렌더 스레드가 아닌 곳에서 부른다(답을 렌더 스레드에서 기다린다).
+     */
+    public static Map<String, Object> handle(String type, Map<String, Object> req) {
         Minecraft mc = Minecraft.getInstance();
         return switch (type) {
             case "state" -> onMain(mc, () -> {
@@ -247,15 +273,17 @@ public final class GameBridge {
                 yield Map.of("queued", true);
             }
             case "reload" -> onMain(mc, () -> {
-                if (mc.gui.screen() instanceof UiScreen u) {
+                if (mc.gui.screen() instanceof UiHostScreen u) {
                     u.reloadNow();
                     return Map.of("reloaded", u.uiId());
                 }
                 return Map.of("reloaded", "");
             });
             case "types" -> {
+                // 모듈·팩·리소스는 렌더 스레드에서 읽고(code-issues 8.6-12), 파일은 이 연결 스레드에서 쓴다(렌더 스레드를 디스크로 붙잡지 않게)
+                TypesWriter.Snapshot snap = onMain(mc, TypesWriter::snapshot);
                 try {
-                    var r = TypesWriter.generate();
+                    var r = TypesWriter.write(snap);
                     yield Map.of("dir", r.dir().toAbsolutePath().toString(), "changed", r.changed());
                 } catch (IOException e) {
                     throw new IllegalArgumentException(e.getMessage());
@@ -270,7 +298,7 @@ public final class GameBridge {
                 return Map.of("unlinked", removed);
             });
             case "dom" -> onMain(mc, () -> {
-                if (!(mc.gui.screen() instanceof UiScreen u) || u.document() == null || u.document().layout() == null) return Map.of("screen", "");
+                if (!(mc.gui.screen() instanceof UiHostScreen u) || u.document() == null || u.document().layout() == null) return Map.of("screen", "");
                 int[] budget = {5000};
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("screen", u.uiId());
@@ -280,7 +308,7 @@ public final class GameBridge {
             });
             case "highlight" -> onMain(mc, () -> {
                 if (!(req.get("index") instanceof Double d)) throw new IllegalArgumentException("index required");
-                if (mc.gui.screen() instanceof UiScreen u) u.highlight(d.intValue());
+                if (mc.gui.screen() instanceof UiHostScreen u) u.highlight(d.intValue());
                 return Map.of();
             });
             case "eval" -> {
@@ -289,7 +317,7 @@ public final class GameBridge {
                     throw new IllegalArgumentException("eval is off: set [editor] bridgeEval = true in config.toml");
                 }
                 if (!(req.get("code") instanceof String code) || code.isBlank()) throw new IllegalArgumentException("code required");
-                yield onMain(mc, () -> Map.of("sent", mc.gui.screen() instanceof UiScreen u && u.evalScript(code)));
+                yield onMain(mc, () -> Map.of("sent", mc.gui.screen() instanceof UiHostScreen u && u.evalScript(code)));
             }
             default -> throw new IllegalArgumentException("unknown request: " + type);
         };
@@ -416,8 +444,11 @@ public final class GameBridge {
         }
     }
 
-    private static Map<String, Object> onMain(Minecraft mc, java.util.function.Supplier<Map<String, Object>> work) {
-        CompletableFuture<Map<String, Object>> f = new CompletableFuture<>();
+    private static <T> T onMain(Minecraft mc, java.util.function.Supplier<T> work) { return onMain(mc, work, 10); }
+
+    /** 렌더 스레드에서 돌리고 답을 기다린다(연결 스레드에서 부른다). 오류나 시간 초과는 {@link IllegalArgumentException}(요청의 오류 답). */
+    private static <T> T onMain(Minecraft mc, java.util.function.Supplier<T> work, int seconds) {
+        CompletableFuture<T> f = new CompletableFuture<>();
         mc.execute(() -> {
             try {
                 f.complete(work.get());
@@ -426,7 +457,7 @@ public final class GameBridge {
             }
         });
         try {
-            return f.get(10, TimeUnit.SECONDS);
+            return f.get(seconds, TimeUnit.SECONDS);
         } catch (java.util.concurrent.ExecutionException e) {
             throw new IllegalArgumentException(String.valueOf(e.getCause() == null ? e : e.getCause().getMessage()));
         } catch (Exception e) {
