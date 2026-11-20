@@ -167,6 +167,12 @@ public final class ScreenReplacer {
                 last = new Last(id, next.getClass().getName(), "kept (creative)");
                 return next;
             }
+            // 슬롯 없는 메뉴 화면(독서대, MenuScreens 로 등록한 모드의 Screen & MenuAccess)은 대체하지 않는다. 쪽 글이 위젯 밖에서 그려져
+            // 대체해도 보이는 것이 거의 없고, 살아 있는 메뉴 위에 일반 화면이 선다(screen-replace-plan 1-3 A, 2.4)
+            if (next instanceof net.minecraft.client.gui.screens.inventory.MenuAccess<?> && !(next instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)) {
+                last = new Last(id, next.getClass().getName(), "kept (menu screen without slots)");
+                return next;
+            }
             Built out = build(next, id, r, config, dir);
             String result = out.reason() != null ? out.reason()
                     : out.screen() == next ? "kept (" + r.pack().id() + ")" : "replaced by " + r.location().id();
@@ -180,6 +186,48 @@ public final class ScreenReplacer {
         } finally {
             busy = false;
         }
+    }
+
+    /** 하위 클래스가 이 정확한 시그니처로 선언하면 "자기 입력·슬롯 처리" 로 본다(screen-replace-plan 1-1 A, 2.3 1단계). 이름만 보면 안 된다:
+     *  말·노틸러스 화면은 {@code extractSlot} 의 다른 오버로드를 선언한다. */
+    private static final List<Object[]> OWN_INPUT = List.of(
+            new Object[] {"mouseClicked", new Class<?>[] {net.minecraft.client.input.MouseButtonEvent.class, boolean.class}},
+            new Object[] {"mouseReleased", new Class<?>[] {net.minecraft.client.input.MouseButtonEvent.class}},
+            new Object[] {"mouseDragged", new Class<?>[] {net.minecraft.client.input.MouseButtonEvent.class, double.class, double.class}},
+            new Object[] {"mouseScrolled", new Class<?>[] {double.class, double.class, double.class, double.class}},
+            new Object[] {"keyPressed", new Class<?>[] {net.minecraft.client.input.KeyEvent.class}},
+            new Object[] {"charTyped", new Class<?>[] {net.minecraft.client.input.CharacterEvent.class}},
+            new Object[] {"slotClicked", new Class<?>[] {net.minecraft.world.inventory.Slot.class, int.class, int.class, net.minecraft.world.inventory.ContainerInput.class}},
+            new Object[] {"extractSlot", new Class<?>[] {net.minecraft.client.gui.GuiGraphicsExtractor.class, net.minecraft.world.inventory.Slot.class, int.class, int.class}},
+            new Object[] {"hasClickedOutside", new Class<?>[] {double.class, double.class, int.class, int.class}},
+            new Object[] {"extractTooltip", new Class<?>[] {net.minecraft.client.gui.GuiGraphicsExtractor.class, int.class, int.class}},
+            new Object[] {"extractContents", new Class<?>[] {net.minecraft.client.gui.GuiGraphicsExtractor.class, int.class, int.class, float.class}});
+
+    private static final java.util.Map<Class<?>, List<String>> OWN_INPUT_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * 컨테이너 화면 클래스에서 {@code AbstractContainerScreen}·{@code AbstractRecipeBookScreen} 직전까지 올라가며, 대체 화면(호스트)이 원래 화면으로
+     * 넘기지 않는 입력·슬롯·그리기 메서드를 선언한 것을 모은다. 마법 부여대·석재 절단기·베틀·상인·제작기·모루와 대부분의 모드 기계 화면이 걸린다.
+     * {@code InventoryScreen.mouseReleased} 는 호스트가 대신하는 레시피 책 처리라 뺀다.
+     */
+    public static List<String> ownInput(Class<?> cls) {
+        return OWN_INPUT_CACHE.computeIfAbsent(cls, k -> {
+            List<String> out = new java.util.ArrayList<>();
+            for (Class<?> c = k; c != null && c != net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class
+                    && c != net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class; c = c.getSuperclass()) {
+                for (Object[] m : OWN_INPUT) {
+                    String name = (String) m[0];
+                    if (c == net.minecraft.client.gui.screens.inventory.InventoryScreen.class && name.equals("mouseReleased")) continue;
+                    try {
+                        c.getDeclaredMethod(name, (Class<?>[]) m[1]);
+                        if (!out.contains(name)) out.add(name);
+                    } catch (NoSuchMethodException | LinkageError e) {
+                        // 선언하지 않음
+                    }
+                }
+            }
+            return List.copyOf(out);
+        });
     }
 
     private static Built build(Screen original, String id, UiPacks.Replacement r, UiConfig config, Path dir) {
@@ -199,6 +247,14 @@ public final class ScreenReplacer {
         if (scripted && !ScriptBridge.runtimeAvailable()) {                  // 버튼이 스크립트로 동작하는 화면을 죽은 채로 띄우지 않는다
             LOG.warn("[better-uiux] keeping vanilla {}: {} needs the script runtime (script-graal) which is not installed", id, r.location().id());
             return Built.kept(original, "kept (no script runtime)");
+        }
+        if (original instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) {
+            List<String> own = ownInput(original.getClass());
+            if (!own.isEmpty()) {
+                if (REPORTED.add(id + "|own-input")) LOG.warn("[better-uiux] keeping vanilla {}: {} handles its own input or slots ({}); replacing it is not supported yet",
+                        id, original.getClass().getName(), String.join(", ", own));
+                return Built.kept(original, "kept (screen has own input: " + String.join(", ", own) + ")");
+            }
         }
         ShadowScreen shadow = new ShadowScreen(original);
         String policy = !r.foreignWidgets().isEmpty() ? r.foreignWidgets() : config.get("screens.foreignWidgets");

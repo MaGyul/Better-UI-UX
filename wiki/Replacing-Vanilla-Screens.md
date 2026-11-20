@@ -108,6 +108,8 @@ A folder pack hot-reloads, so you can edit the copy while the screen is open ([U
   To replace it as well, name it: `class:com.example.FancyTitleScreen`.
 - The same goes for containers: a mod container screen gets the menu id only if it extends `AbstractContainerScreen` or `AbstractRecipeBookScreen` directly.
 - The creative inventory is never replaced, not even with a `class:` id (it runs on a client-only menu). In creative mode `minecraft:inventory` is not used either: pressing E opens the vanilla creative inventory.
+- Container screens that handle input or slots themselves stay vanilla even if a pack names them: enchanting table, stonecutter, loom, villager trading, crafter, anvil, and most mod machine screens. `/uiux screens` shows "kept (screen has own input: …)". Chests, shulker boxes, hoppers, dispensers, crafting tables, furnaces, brewing stands, cartography tables, grindstones, beacons, smithing tables, horse inventories and the player inventory can be replaced.
+- Menu screens without slots, such as the lectern, are not replaced (`minecraft:container/lectern` matches nothing).
 - `/uiux screens` prints the current screen's id and class, whether it was replaced and by what, the foreign widgets on it, and the result for the last screen that opened.
   It is the quickest way to find the id of a mod's screen.
 

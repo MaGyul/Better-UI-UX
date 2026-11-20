@@ -366,6 +366,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             creativeInventoryIsNotReplaced(ctx, world);
             containers(ctx, world);
             narrowRecipeBookWithBlur(ctx);
+            ownInputScreensStayVanilla(ctx, world);
             hudChatAdvancements(ctx, world);
             ctx.runOnClient(mc -> mc.gui.setScreen(new PauseScreen(true)));
             ctx.waitFor(mc -> "minecraft:pause".equals(replaced(mc)));
@@ -560,6 +561,59 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(3);
             config(Map.of("screens.packs", "\"better_uiux:vanilla\""));
             ctx.runOnClient(mc -> UiApi.reloadPacks());
+        }
+    }
+
+    /**
+     * 2.3 1단계·2.4: 하위 클래스가 자기 입력·슬롯 처리를 가진 컨테이너 화면(마법 부여대 …)과 슬롯 없는 메뉴 화면(독서대)은 팩이 적어도 바닐라로 둔다.
+     * 시그니처로 보므로 말·노틸러스 화면({@code extractSlot} 다른 오버로드)과 내장 셋은 계속 대체할 수 있다.
+     */
+    private void ownInputScreensStayVanilla(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        String pkg = "net.minecraft.client.gui.screens.inventory.";
+        String[] own = {"EnchantmentScreen", "StonecutterScreen", "LoomScreen", "MerchantScreen", "CrafterScreen", "AnvilScreen"};
+        String[] plain = {"ContainerScreen", "InventoryScreen", "FurnaceScreen", "BlastFurnaceScreen", "SmokerScreen", "CraftingScreen", "ShulkerBoxScreen",
+                "HopperScreen", "DispenserScreen", "BrewingStandScreen", "CartographyTableScreen", "GrindstoneScreen", "BeaconScreen", "SmithingScreen",
+                "HorseInventoryScreen"};
+        StringBuilder bad = new StringBuilder();
+        for (String n : own) if (dev.magyul.betteruiux.mc26.screen.ScreenReplacer.ownInput(cls(pkg + n)).isEmpty()) bad.append(' ').append(n).append("=none");
+        for (String n : plain) {
+            var m = dev.magyul.betteruiux.mc26.screen.ScreenReplacer.ownInput(cls(pkg + n));
+            if (!m.isEmpty()) bad.append(' ').append(n).append('=').append(m);
+        }
+        check(bad.length() == 0, "자기 입력이 있는 화면 분류가 맞아야 한다:" + bad);
+
+        write(packs.resolve("gt_input/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/enchantment\": \"slots.uiml\","
+                + " \"class:" + pkg + "LecternScreen\": \"slots.uiml\"}}");
+        write(packs.resolve("gt_input/slots.uiml"), "<screen vanilla-slots=\"true\"><label text=\"gt input\"/></screen>");
+        config(Map.of("screens.packs", "\"packs:gt_input,better_uiux:vanilla\""));
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        try {
+            world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
+                    (id, inv, p) -> new net.minecraft.world.inventory.EnchantmentMenu(id, inv), Component.literal("GT Enchant"))));
+            ctx.waitFor(mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.EnchantmentScreen);
+            String r = ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.lastResult());
+            check(r.startsWith("kept (screen has own input: ") && r.contains("mouseClicked"), "마법 부여대는 바닐라로 남고 이유가 남아야 한다: " + r);
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+
+            world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
+                    (id, inv, p) -> new net.minecraft.world.inventory.LecternMenu(id), Component.literal("GT Lectern"))));
+            ctx.waitFor(mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.LecternScreen);
+            String l = ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.lastResult());
+            check(l.equals("kept (menu screen without slots)"), "독서대는 바닐라로 남아야 한다: " + l);
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+        } finally {
+            config(Map.of("screens.packs", "\"better_uiux:vanilla\""));
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+        }
+    }
+
+    private static Class<?> cls(String name) {
+        try {
+            return Class.forName(name);
+        } catch (ClassNotFoundException e) {
+            throw new AssertionError(e);
         }
     }
 
