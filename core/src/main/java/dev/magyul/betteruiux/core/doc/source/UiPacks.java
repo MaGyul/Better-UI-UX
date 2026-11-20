@@ -309,7 +309,14 @@ public final class UiPacks {
     }
 
     /** 화면 하나를 대신할 팩 화면. {@code foreignWidgets} 는 manifest 값(비어 있으면 설정을 따른다). */
-    public record Replacement(UiPack pack, UiLocation location, String foreignWidgets) {}
+    /**
+     * @param explicit 팩을 {@code [screens] packs} 에 이름으로 적었는가({@code *} 로만 들어온 팩은 false). 스크립트 신뢰 규칙 C 가 본다
+     *                 (screen-replace-plan 7-4: 이름으로 켠 팩과 모드 jar 팩은 그 자체로 허락, {@code *} 로 들어온 팩은 {@code [scripting] enabled} 가 필요)
+     */
+    public record Replacement(UiPack pack, UiLocation location, String foreignWidgets, boolean explicit) {
+        /** 대체 화면의 스크립트를 {@code [scripting] enabled} 없이 켜도 되는가: 이름으로 켠 팩이거나 모드 jar 팩. */
+        public boolean trustedForScripts() { return explicit || pack.kind() == UiPack.Kind.MOD; }
+    }
 
     /**
      * 화면 id({@code minecraft:title}, {@code class:...})를 대신할 화면을 켜진 팩에서 찾는다. 팩 순서({@code active})가 우선순위다.
@@ -320,18 +327,22 @@ public final class UiPacks {
     public static Replacement replacement(String screenId, List<String> active) {
         if (screenId == null || active == null || active.isEmpty()) return null;
         List<UiPack> order = new ArrayList<>();
+        java.util.Set<UiPack> named = new java.util.HashSet<>();
         for (String id : active) {
             if (id.equals("*")) {
                 for (UiPack p : packs.values()) if (!order.contains(p)) order.add(p);
             } else {
                 UiPack p = packs.get(id);
-                if (p != null && !order.contains(p)) order.add(p);
+                if (p != null) {
+                    named.add(p);
+                    if (!order.contains(p)) order.add(p);
+                }
             }
         }
         for (UiPack p : order) {
             if (p.kind() == UiPack.Kind.SERVER) continue;
             String path = p.manifest().replaces().get(screenId);
-            if (path != null) return new Replacement(p, new UiLocation(p.source(), path), p.manifest().foreignWidgets());
+            if (path != null) return new Replacement(p, new UiLocation(p.source(), path), p.manifest().foreignWidgets(), named.contains(p));
         }
         return null;
     }

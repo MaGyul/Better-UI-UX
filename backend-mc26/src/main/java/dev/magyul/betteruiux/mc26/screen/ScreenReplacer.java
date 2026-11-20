@@ -254,6 +254,14 @@ public final class ScreenReplacer {
             return Built.kept(original, "kept (load error)");
         }
         boolean scripted = !doc.queryAll("script").isEmpty();
+        // 스크립트 신뢰 규칙 C(screen-replace-plan 7-4): [screens] packs 에 이름으로 적은 팩과 모드 jar 팩은 그 자체로 허락,
+        // "*" 로만 들어온 팩(uiuxpacks/ 에 떨어진 아무 zip)은 [scripting] enabled 가 있어야 한다. 아니면 스크립트가 든 화면은 바닐라로 둔다.
+        boolean scriptsAllowed = r.trustedForScripts() || config.bool("scripting.enabled", false);
+        if (scripted && !scriptsAllowed) {
+            if (REPORTED.add(id + "|scripts-disabled")) LOG.warn("[better-uiux] keeping vanilla {}: {} has scripts, and {} is only enabled through \"*\" "
+                    + "(name it in [screens] packs or set [scripting] enabled = true)", id, r.location().id(), r.pack().id());
+            return Built.kept(original, "kept (scripts disabled)");
+        }
         if (scripted && !ScriptBridge.runtimeAvailable()) {                  // 버튼이 스크립트로 동작하는 화면을 죽은 채로 띄우지 않는다
             LOG.warn("[better-uiux] keeping vanilla {}: {} needs the script runtime (script-graal) which is not installed", id, r.location().id());
             return Built.kept(original, "kept (no script runtime)");
@@ -288,9 +296,9 @@ public final class ScreenReplacer {
         }
         String docId = r.location().id();
         UiApi.fireOpened(docId, doc);
-        // 화면 대체 팩은 사용자가 [screens] packs 에 직접 켠 것이라 [scripting] enabled 와 상관없이 스크립트를 켠다(명령 허용 목록은 그대로).
+        // 규칙 C 로 허락된 대체 화면은 [scripting] enabled 와 상관없이 스크립트를 켠다(명령 허용 목록은 그대로).
         UiScreen.Options base = UiOpener.options(config, false);
-        UiScreen.Options options = new UiScreen.Options(base.hotReload(), base.editorEnabled(), false, true, base.scriptCommands());
+        UiScreen.Options options = new UiScreen.Options(base.hotReload(), base.editorEnabled(), false, scriptsAllowed, base.scriptCommands());
         if (original instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs && mc.player != null) {
             // 컨테이너는 같은 메뉴를 쓰는 컨테이너 화면으로 바꾼다(슬롯 클릭·동기화는 바닐라 그대로)
             UiContainerScreen screen = new UiContainerScreen(acs.getMenu(), mc.player.getInventory(), original.getTitle(), docId, r.location(), dir,
