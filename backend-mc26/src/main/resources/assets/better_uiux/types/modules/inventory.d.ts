@@ -54,6 +54,7 @@ export function progress(): FurnaceProgress | null;
  * @param button 0(왼쪽)/1(오른쪽), swap 이면 핫바 번호 0~8(기본 0)
  * @param mode 클릭 방식(기본 pickup)
  * WRITE: 로컬 팩만, 그리고 지금 열린 화면의 문서이거나 플레이어가 방금(5초 안) 조작한 문서만. 아니면(HUD 스크립트 등) NotAllowedError.
+ * 사용자 동작 없이 스크립트가 연 화면(HUD 의 `game.openScreen` 등)은 지금 화면이어도 플레이어가 방금 조작했을 때만 된다.
  */
 export function click(index: number, button?: number, mode?: ClickMode): void;
 

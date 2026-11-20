@@ -53,14 +53,24 @@ public final class UiOpener {
     public static void open(String id, Path baseDir, boolean editor) { open(id, baseDir, editor, null); }
 
     /** 스크립트가 연 하위 화면: 닫으면 {@code parent} 로 돌아간다. 렌더 스레드에서. */
-    public static void openChild(String id, net.minecraft.client.gui.screens.Screen parent) {
+    public static void openChild(String id, net.minecraft.client.gui.screens.Screen parent) { openChild(id, parent, true); }
+
+    /**
+     * {@link #openChild(String, net.minecraft.client.gui.screens.Screen)} 와 같고, {@code trusted} 가 false 면 연 화면을 사용자 동작 없이 열린 화면으로 적는다
+     * ({@link dev.magyul.betteruiux.mc26.screen.UserActivation}: 그 화면의 스크립트는 실제 입력 없이 인벤토리를 바꾸지 못한다).
+     */
+    public static void openChild(String id, net.minecraft.client.gui.screens.Screen parent, boolean trusted) {
         Path dir = UiApi.baseDirOrNull();
-        if (dir != null) open(id, dir, false, parent);
+        if (dir != null) open(id, dir, false, parent, trusted);
     }
 
     private static void open(String id, Path baseDir, boolean editor, net.minecraft.client.gui.screens.Screen parent) {
+        open(id, baseDir, editor, parent, true);
+    }
+
+    private static void open(String id, Path baseDir, boolean editor, net.minecraft.client.gui.screens.Screen parent, boolean trusted) {
         Minecraft mc = Minecraft.getInstance();
-        mc.execute(() -> {
+        mc.execute(() -> dev.magyul.betteruiux.mc26.screen.UserActivation.open(trusted, () -> {
             // 컨테이너 위에 여는 하위 화면: 그것이 게임으로 닫히면 서버에서도 닫는다(screen-replace-plan 3.2). 미룬 사이 닫혔으면 무장하지 않는다
             if (parent != null) dev.magyul.betteruiux.mc26.screen.ContainerGuard.armIfOpen(mc);
             Path userDir = baseDir.resolve("ui");
@@ -126,7 +136,7 @@ public final class UiOpener {
                 String msg = I18n.tr("better_uiux.open.read_failed", id, e.getMessage());
                 DevErrors.openFailed(mc, "/uiux open " + id, dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, msg), msg);
             }
-        });
+        }));
     }
 
     /** 열린 화면이 하나도 없는 빈 에디터를 연다(/uiux editor): 안에서 File 로 편집할 화면을 고르거나 새로 만든다. 에디터가 꺼져 있으면 안내만 한다. */

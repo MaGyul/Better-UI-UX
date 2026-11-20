@@ -75,6 +75,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         this.options = options;
         this.doc = doc;
         bind();
+        UserActivation.created(this);                                     // 사용자 동작 없이 스크립트가 여는 중이면 적는다(code-issues 8.1-14)
     }
 
     void attachShadow(ShadowScreen s) {

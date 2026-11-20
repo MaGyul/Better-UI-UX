@@ -169,7 +169,9 @@ public final class ScreenModule implements ScriptModule {
                     ctx.onRender(() -> {
                         UiHostScreen parent = requireScreen();
                         String id = ref.contains(":") ? ref : parent.location().resolve(ref).id();
-                        UiOpener.openChild(id, (net.minecraft.client.gui.screens.Screen) parent);
+                        // 사용자 동작 없이 연 하위 화면은 실제 입력 없이 인벤토리를 바꾸지 못한다(code-issues 8.1-14)
+                        UiOpener.openChild(id, (net.minecraft.client.gui.screens.Screen) parent,
+                                dev.magyul.betteruiux.mc26.screen.UserActivation.allowed(ctx.document()));
                         return null;
                     });
                     yield null;

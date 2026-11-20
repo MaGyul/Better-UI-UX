@@ -110,6 +110,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
         this.error = initialError == null ? null : UiDiagnostic.error(UiDiagnostic.Kind.XML, initialError);
         this.devErrors = DevErrors.enabled();
         bind(this.doc);
+        UserActivation.created(this);                                     // 사용자 동작 없이 스크립트가 여는 중이면 적는다(code-issues 8.1-14)
     }
 
     /** 처음 읽기에 실패한 오류를 위치·코드 프레임과 함께 보인다({@link UiOpener}). */
