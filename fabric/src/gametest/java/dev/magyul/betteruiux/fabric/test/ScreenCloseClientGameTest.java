@@ -6,6 +6,7 @@ import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.mc26.UiApi;
+import dev.magyul.betteruiux.mc26.screen.ContainerGuard;
 import dev.magyul.betteruiux.mc26.screen.UiContainerScreen;
 import dev.magyul.betteruiux.mc26.screen.UiHostScreen;
 import dev.magyul.betteruiux.mc26.screen.UiScreen;
@@ -19,8 +20,12 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleMenuProvider;
@@ -41,9 +46,12 @@ public class ScreenCloseClientGameTest implements FabricClientGameTest {
     private static final String SCRIPT = """
             <script><![CDATA[
             const screen = require('uiux:screen');
+            const game = require('uiux:game');
             const inventory = require('uiux:inventory');
             globalThis.gtClose = () => screen.close();
+            globalThis.gtResume = () => game.resume();
             globalThis.gtInvClose = () => inventory.close();
+            globalThis.gtChild = () => screen.open('packs:gt_close/panel');
             globalThis.gtPick = () => inventory.click(%d, 0, 'pickup');
             globalThis.gtGrid = () => { inventory.click(%d, 0, 'pickup'); inventory.click(%d, 0, 'pickup'); };
             document.getElementById('s').setAttribute('text', 'ready');
@@ -55,7 +63,8 @@ public class ScreenCloseClientGameTest implements FabricClientGameTest {
     public void runTest(ClientGameTestContext ctx) {
         base = FabricLoader.getInstance().getConfigDir().resolve("better-uiux");
         packs = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks");
-        write(packs.resolve("gt_close/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\", \"minecraft:inventory\": \"inv.uiml\"}}");
+        write(packs.resolve("gt_close/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\", \"minecraft:inventory\": \"inv.uiml\", "
+                + "\"minecraft:pause\": \"panel.uiml\", \"minecraft:options\": \"panel.uiml\"}}");
         write(packs.resolve("gt_close/chest.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"><label id=\"s\" text=\"-\"/>" + SCRIPT + "</screen>");
         write(packs.resolve("gt_close/inv.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"><label id=\"s\" text=\"-\"/>" + SCRIPT + "</screen>");
         write(packs.resolve("gt_close/panel.uiml"), "<screen><label id=\"s\" text=\"-\"/>" + SCRIPT + "</screen>");
@@ -83,6 +92,10 @@ public class ScreenCloseClientGameTest implements FabricClientGameTest {
             hudResumeOnVanillaChest(ctx, world);
             replacedInventoryReturnsCursor(ctx, world);
             packScreenReturnsCraftGridAndCursor(ctx, world);
+            packScreenResumeAndInventoryClose(ctx, world);
+            parentlessPackScreenOverVanillaChest(ctx, world);
+            childOverReplacedChestResumes(ctx, world);
+            replacedMenuScreenReturnsCursorOnlyToGame(ctx, world);
         } finally {
             config(Map.of("screens.packs", "\"\"", "scripting.enabled", "false", "hud.ids", "\"\""));
             ctx.runOnClient(mc -> {
@@ -177,6 +190,97 @@ public class ScreenCloseClientGameTest implements FabricClientGameTest {
         ctx.waitFor(mc -> mc.gui.screen() == null);
         waitServer(ctx, world, p -> p.inventoryMenu.getCarried().isEmpty() && p.getInventory().countItem(Items.DIRT) == 5,
                 "부모 없는 팩 화면의 Esc 뒤 커서의 흙이 인벤토리로 돌아와야 한다");
+    }
+
+    /**
+     * 3.1 의 셋째 분기를 {@code game.resume()}·{@code inventory.close()} 로: 컨테이너가 아닌 팩 화면에서 커서에 든 흙, 2x2 제작 칸 1번의 흙이
+     * 스크립트로 닫은 뒤 인벤토리로 돌아온다(테스트 3·4 는 이 분기를 {@code screen.close()}·Esc 로만 지났다).
+     */
+    private void packScreenResumeAndInventoryClose(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        giveDirt(ctx, world);
+        openPanel(ctx);
+        eval(ctx, "gtPick()");
+        waitServer(ctx, world, p -> p.inventoryMenu.getCarried().getCount() == 5, "팩 화면에서 흙을 집어야 한다");
+        eval(ctx, "gtResume()");
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        waitServer(ctx, world, p -> p.inventoryMenu.getCarried().isEmpty() && p.getInventory().countItem(Items.DIRT) == 5,
+                "game.resume() 뒤 커서의 흙이 인벤토리로 돌아와야 한다");
+
+        giveDirt(ctx, world);
+        openPanel(ctx);
+        eval(ctx, "gtGrid()");
+        waitServer(ctx, world, p -> p.inventoryMenu.getSlot(CRAFT1).getItem().getCount() == 5 && p.inventoryMenu.getCarried().isEmpty(),
+                "흙이 제작 칸 1번에 놓여야 한다");
+        eval(ctx, "gtInvClose()");
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        waitServer(ctx, world, p -> !p.inventoryMenu.getSlot(CRAFT1).hasItem() && p.getInventory().countItem(Items.DIRT) == 5,
+                "inventory.close() 뒤 제작 칸의 흙이 인벤토리로 돌아와야 한다");
+    }
+
+    /**
+     * 3.1 의 둘째 분기({@code closeContainer}): 바닐라 상자가 열린 채 부모 없이 연 팩 화면의 {@code screen.close()}·{@code game.resume()}·Esc 가
+     * 서버에서도 상자를 닫는다. 부모가 없어 3.2 의 감시도 무장하지 않으므로, 이 분기가 없으면 상자가 열린 채 남는다.
+     */
+    private void parentlessPackScreenOverVanillaChest(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        for (String close : new String[] {"gtClose()", "gtResume()", "esc"}) {
+            world.getServer().runOnServer(server -> player(server).openMenu(new SimpleMenuProvider(
+                    (id, inv, p) -> ChestMenu.sixRows(id, inv), Component.literal("GT Under"))));
+            waitUntil(ctx, mc -> mc.player.containerMenu instanceof ChestMenu && mc.gui.screen() instanceof ContainerScreen, "바닐라 상자가 열려야 한다");
+            openPanel(ctx);
+            check(ctx.computeOnClient(mc -> mc.player.containerMenu instanceof ChestMenu && !ContainerGuard.isArmed()),
+                    "팩 화면 밑에 상자가 열려 있고 감시는 무장하지 않아야 한다: " + state(ctx, world));
+            if (close.equals("esc")) ctx.getInput().pressKey(KEY_ESCAPE);
+            else eval(ctx, close);
+            waitUntil(ctx, mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu,
+                    close + " 뒤 클라이언트 메뉴가 플레이어 인벤토리여야 한다: " + state(ctx, world));
+            waitServer(ctx, world, p -> p.containerMenu == p.inventoryMenu, close + " 뒤 서버도 상자를 닫아야 한다");
+        }
+    }
+
+    /** 3.1 의 둘째 분기, 부모가 있는 경우: 대체된 상자 문서가 연 하위 팩 화면의 {@code game.resume()} 이 상자를 서버에서도 닫는다. */
+    private void childOverReplacedChestResumes(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runOnServer(server -> player(server).openMenu(new SimpleMenuProvider(
+                (id, inv, p) -> ChestMenu.threeRows(id, inv), Component.literal("GT Chest"))));
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && "minecraft:container/generic_9x3".equals(c.replacedScreenId()), "상자가 gt_close 문서로 대체돼야 한다");
+        waitReady(ctx);
+        eval(ctx, "gtChild()");
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen u && "packs:gt_close/panel".equals(u.uiId()), "하위 화면이 열려야 한다");
+        waitReady(ctx);
+        eval(ctx, "gtResume()");
+        waitUntil(ctx, mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu,
+                "하위 화면의 game.resume() 뒤 클라이언트 메뉴가 플레이어 인벤토리여야 한다: " + state(ctx, world));
+        waitServer(ctx, world, p -> p.containerMenu == p.inventoryMenu, "하위 화면의 game.resume() 뒤 서버도 상자를 닫아야 한다");
+    }
+
+    /**
+     * 대체된 메뉴 화면(그림자 분기, {@code closeLikeOriginal}): 대체된 일시정지 화면에서 커서에 흙을 든다. 거기서 연 (대체된) 옵션 화면의 Esc 는
+     * 원래 화면처럼 일시정지로 돌아가므로 커서를 돌려놓지 않는다. 일시정지의 Esc 는 게임으로 가므로 흙이 인벤토리로 돌아온다.
+     */
+    private void replacedMenuScreenReturnsCursorOnlyToGame(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        giveDirt(ctx, world);
+        ctx.runOnClient(mc -> mc.gui.setScreen(new PauseScreen(true)));
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen u && "minecraft:pause".equals(u.replacedScreenId()), "일시정지가 gt_close 문서로 대체돼야 한다");
+        waitReady(ctx);
+        Screen pause = ctx.computeOnClient(mc -> mc.gui.screen());
+        eval(ctx, "gtPick()");
+        waitServer(ctx, world, p -> p.inventoryMenu.getCarried().getCount() == 5, "일시정지 문서에서 흙을 집어야 한다");
+
+        ctx.runOnClient(mc -> mc.gui.setScreen(new OptionsScreen(pause, mc.options)));
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen u && "minecraft:options".equals(u.replacedScreenId()), "옵션이 gt_close 문서로 대체돼야 한다");
+        waitReady(ctx);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        waitUntil(ctx, mc -> mc.gui.screen() == pause, "옵션의 Esc 는 일시정지로 돌아가야 한다: " + state(ctx, world));
+        ctx.waitTicks(5);
+        check(world.getServer().computeOnServer(server -> player(server).inventoryMenu.getCarried().getCount() == 5),
+                "부모 화면으로 돌아가면 서버 커서의 흙이 그대로여야 한다: " + state(ctx, world));
+        check(ctx.computeOnClient(mc -> mc.player.inventoryMenu.getCarried().getCount() == 5), "클라이언트 커서도 그대로여야 한다: " + state(ctx, world));
+
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        waitServer(ctx, world, p -> p.inventoryMenu.getCarried().isEmpty() && p.getInventory().countItem(Items.DIRT) == 5,
+                "대체된 일시정지의 Esc 뒤 커서의 흙이 인벤토리로 돌아와야 한다");
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getCarried().isEmpty() && mc.player.getInventory().countItem(Items.DIRT) == 5,
+                "클라이언트도 맞아야 한다: " + state(ctx, world));
     }
 
     // ---- 도우미 ----
