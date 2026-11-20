@@ -31,11 +31,31 @@ class UserInputTest {
     }
 
     @Test
-    void pressReleaseKeyAndCharCount() throws Exception {
+    void pressAndFreshKeyCount() throws Exception {
         assertMarks("마우스 누르기", d -> d.mousePressed(5, 5, 0));
-        assertMarks("마우스 떼기", d -> d.mouseReleased(5, 5, 0));
-        assertMarks("키 누르기", d -> d.keyPressed(UiKey.TAB, false, false));
-        assertMarks("글자", d -> d.charTyped('a'));
+        assertMarks("뗌을 본 키의 누르기", d -> {
+            d.keyReleased(UiKey.TAB, false, false, null);
+            d.keyPressed(UiKey.TAB, false, false);
+        });
+    }
+
+    @Test
+    void releaseCountsOnlyForAPressOnThisDocument() throws Exception {
+        UiDocument d = doc();
+        d.mouseReleased(5, 5, 0);                                       // 다른 곳에서 누른 버튼을 이 화면 위에서 뗐다
+        assertFalse(d.hasRecentUserInput(), "이 문서에서 누르지 않은 버튼의 떼기는 세지 않는다");
+    }
+
+    @Test
+    void heldKeyRepeatsAndCharsDoNotCount() throws Exception {
+        UiDocument d = doc();
+        for (int i = 0; i < 5; i++) d.keyPressed(UiKey.SPACE, false, false);   // 화면이 열리기 전부터 누르던 키의 자동 반복
+        d.charTyped('w');
+        assertFalse(d.hasRecentUserInput(), "뗌을 보지 못한 키의 누르기와 글자는 세지 않는다");
+        d.keyReleased(UiKey.SPACE, false, false, null);
+        assertFalse(d.hasRecentUserInput(), "키 떼기 자체는 입력이 아니다");
+        d.keyPressed(UiKey.SPACE, false, false);
+        assertTrue(d.hasRecentUserInput(), "뗀 뒤 다시 누르면 실제 입력이다");
     }
 
     @Test

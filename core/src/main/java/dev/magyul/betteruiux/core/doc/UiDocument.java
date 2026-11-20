@@ -66,6 +66,13 @@ public final class UiDocument {
     private final java.util.concurrent.ConcurrentLinkedQueue<Runnable> deferredInput = new java.util.concurrent.ConcurrentLinkedQueue<>();
     /** 마지막 실제 사용자 입력({@link #markUserInput})의 {@code System.nanoTime}. 받은 적이 없으면 0. 스크립트 스레드에서도 읽는다. */
     private volatile long userInputAt;
+    /** 이 문서에서 눌린 마우스 버튼(비트). 그 버튼을 뗄 때만 실제 입력으로 센다. 렌더 스레드 전용. */
+    private int userButtonsDown;
+    /**
+     * 이 문서가 뗌을 본 키({@link UiKeyInfo#code}). 키 누르기는 이 안에 있는 키일 때만 실제 입력으로 센다.
+     * 화면이 열리기 전부터 누르고 있던 키(이동 키, 점프)의 자동 반복도 {@code keyPressed} 로 오므로 첫 누름은 세지 않는다. 렌더 스레드 전용.
+     */
+    private final Set<String> userKeysReleased = new java.util.HashSet<>();
     private int viewW, viewH;
     private boolean dirty;
     private ScreenBackground background = ScreenBackground.defaults();
@@ -732,8 +739,9 @@ public final class UiDocument {
     public static final long USER_INPUT_MILLIS = 5_000;
 
     /**
-     * 이 문서가 {@value #USER_INPUT_MILLIS}ms 안에 실제 사용자 입력(마우스 누르기·떼기, 키 누르기, 글자)을 받았는지.
-     * 마우스 이동·끌기·스크롤은 치지 않고, 스크립트가 만든 이벤트({@code el.click()} 등)는 이 진입점을 지나지 않는다.
+     * 이 문서가 {@value #USER_INPUT_MILLIS}ms 안에 실제 사용자 입력을 받았는지. 세는 것: 마우스 누르기, 이 문서에서 누른 버튼의 떼기,
+     * 이 문서가 한 번 뗌을 본 키의 누르기. 다른 곳에서 누른 버튼의 떼기, 화면이 열리기 전부터 누르던 키의 자동 반복, 글자 입력
+     * (앞선 키 누르기가 이미 셈), 마우스 이동·끌기·스크롤은 치지 않고, 스크립트가 만든 이벤트({@code el.click()} 등)는 이 진입점을 지나지 않는다.
      * HUD 문서는 입력을 받지 않으므로 늘 false 다. 모듈이 사용자 동작에만 허락할 일(인벤토리 바꾸기 등)을 가를 때 쓴다. 아무 스레드에서나.
      */
     public boolean hasRecentUserInput() {
@@ -745,6 +753,12 @@ public final class UiDocument {
     private void markUserInput() {
         long now = System.nanoTime();
         userInputAt = now == 0 ? 1 : now;
+    }
+
+    /** 키를 가르는 이름: 물리 키 코드, 없으면 UiKey 이름. */
+    private static String keyCode(UiKey key, UiKeyInfo info) {
+        String code = info != null ? info.code() : null;
+        return code != null && !code.isEmpty() ? code : String.valueOf(key);
     }
 
     /**
@@ -1848,6 +1862,7 @@ public final class UiDocument {
 
     public boolean mousePressed(int x, int y, int button) {
         markUserInput();
+        if (button >= 0 && button < 31) userButtonsDown |= 1 << button;
         return input(() -> doMousePressed(x, y, button));
     }
 
@@ -1957,7 +1972,7 @@ public final class UiDocument {
      * 스크립트에 {@code keydown} 이 가고, 위젯 처리(글자 편집, 포커스 이동, 버튼 누름)는 그 기본 동작이다.
      */
     public boolean keyPressed(UiKey key, boolean ctrl, boolean shift, UiKeyInfo info) {
-        markUserInput();
+        if (userKeysReleased.contains(keyCode(key, info))) markUserInput();
         if (key == UiKey.ESCAPE && scriptBusy) return false;                 // 스크립트가 바빠도 Esc(화면 닫기)는 게임이 바로 처리한다
         return input(() -> {
             UiKeyInfo k = info != null ? info : UiKeyInfo.of(key);
@@ -1977,6 +1992,7 @@ public final class UiDocument {
 
     /** 키를 뗐다: 스크립트에 {@code keyup}(기본 동작 없음). */
     public boolean keyReleased(UiKey key, boolean ctrl, boolean shift, UiKeyInfo info) {
+        userKeysReleased.add(keyCode(key, info));
         return input(() -> {
             UiKeyInfo k = info != null ? info : UiKeyInfo.of(key);
             setModifiers(shift, ctrl, k.alt(), k.meta());
@@ -2054,7 +2070,6 @@ public final class UiDocument {
      * 같은 키의 keydown 이 취소됐으면 글자를 넣지 않는다.
      */
     public boolean charTyped(char c) {
-        markUserInput();
         return input(() -> {
             boolean[] used = {false};
             Runnable def = () -> {
@@ -2097,7 +2112,11 @@ public final class UiDocument {
     }
 
     public boolean mouseReleased(int x, int y, int button) {
-        markUserInput();
+        int bit = button >= 0 && button < 31 ? 1 << button : 0;
+        if ((userButtonsDown & bit) != 0) {
+            userButtonsDown &= ~bit;
+            markUserInput();
+        }
         return input(() -> doMouseReleased(x, y, button));
     }
 
