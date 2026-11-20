@@ -678,6 +678,7 @@ public final class ScriptDom {
             if (ref != null && ref.parent() != parent) throw err("NotFoundError", I18n.tr("better_uiux.script.dom.not_child"));
             if (ref == child) return;
             if (size(child, MAX_SUBTREE + 1) > MAX_SUBTREE) throw err("QuotaExceededError", I18n.tr("better_uiux.script.dom.too_many_nodes", MAX_SUBTREE));
+            checkDepth(parent, child);
             mutation();
             doc.insertNode(parent, child, ref);
         } finally {
@@ -762,18 +763,20 @@ public final class ScriptDom {
     }
 
     /** XML 조각(요소와 글자가 섞여도 된다)을 파싱해 검사하고, 맨 위 노드들(텍스트 노드 포함)을 떼어 돌려준다. */
-    private List<UiNode> parseFragment(String xml) {
+    private List<UiNode> parseFragment(String xml, UiNode parent) {
         checkString(xml, MAX_XML);
         if (xml == null) xml = "";
         UiNode wrap;
         try {
             wrap = UiParser.parse("<fragment>" + xml + "</fragment>");
         } catch (UiParseException e) {
+            if (e.tooDeep()) throw err("QuotaExceededError", e.getMessage());
             throw err("SyntaxError", I18n.tr("better_uiux.script.xml_error", e.getMessage()) + " " + I18n.tr("better_uiux.script.dom.uiml_hint"));
         }
         String why = check(wrap, true);
         if (why != null) throw err("SecurityError", why);
         if (size(wrap, MAX_SUBTREE + 2) > MAX_SUBTREE + 1) throw err("QuotaExceededError", I18n.tr("better_uiux.script.dom.too_many_nodes", MAX_SUBTREE));
+        for (UiNode k : wrap.children()) checkDepth(parent, k);           // 감싼 <fragment> 대신 parent 아래에 들어간다
         List<UiNode> kids = new ArrayList<>(wrap.childNodes());
         for (UiNode k : kids) k.detach();
         return kids;
@@ -798,12 +801,20 @@ public final class ScriptDom {
         return null;
     }
 
+    /**
+     * child 를 parent 아래에 넣어도 트리가 {@link UiNode#MAX_DEPTH} 층을 넘지 않는지. 떨어져 있는 트리에도 같이 적용해, 떼어 둔 채로 깊게 쌓은 뒤
+     * 붙이는 길도 막는다(스타일·레이아웃·그리기 재귀가 렌더 스레드에서 넘치면 게임이 튕긴다).
+     */
+    private static void checkDepth(UiNode parent, UiNode child) {
+        if (parent.depth() + child.height() > UiNode.MAX_DEPTH) throw err("QuotaExceededError", I18n.tr("better_uiux.xml.too_deep", UiNode.MAX_DEPTH));
+    }
+
     /** 자식 노드를 모두 XML 조각(글자는 텍스트 노드가 된다)으로 바꾼다. */
     public void setInnerXml(int uid, String xml) {
         lock();
         try {
             UiNode n = elementNode(uid);
-            List<UiNode> kids = parseFragment(xml);
+            List<UiNode> kids = parseFragment(xml, n);
             mutation();
             for (UiNode c : new ArrayList<>(n.childNodes())) doc.removeNode(c);
             for (UiNode k : kids) doc.insertNode(n, k, null);
@@ -820,7 +831,7 @@ public final class ScriptDom {
             UiNode n = node(uid), p = n.parent();
             if (n == doc.root()) throw err("NoModificationAllowedError", I18n.tr("better_uiux.script.remove_root"));
             if (p == null) throw err("NoModificationAllowedError", I18n.tr("better_uiux.script.dom.detached"));
-            List<UiNode> kids = parseFragment(xml);
+            List<UiNode> kids = parseFragment(xml, p);
             mutation();
             for (UiNode k : kids) doc.insertNode(p, k, n);
             doc.removeNode(n);
@@ -845,7 +856,7 @@ public final class ScriptDom {
                 default -> throw err("SyntaxError", I18n.tr("better_uiux.script.dom.bad_position", String.valueOf(where)));
             }
             if (parent == null) throw err("NoModificationAllowedError", I18n.tr("better_uiux.script.dom.detached"));
-            List<UiNode> kids = parseFragment(xml);
+            List<UiNode> kids = parseFragment(xml, parent);
             mutation();
             for (UiNode k : kids) doc.insertNode(parent, k, ref);
             return handles(kids);

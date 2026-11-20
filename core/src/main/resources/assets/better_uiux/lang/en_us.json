@@ -1034,6 +1034,7 @@
   "better_uiux.xml.cycle": "Cannot create a cyclic structure",
   "better_uiux.xml.empty_document": "The document is empty",
   "better_uiux.xml.text_children": "Text nodes cannot have children",
+  "better_uiux.xml.too_deep": "Elements are nested too deeply (max %s levels)",
   "better_uiux.xml.unknown_attr": "Unknown attribute '%2$s' on <%1$s>",
   "better_uiux.xml.unknown_attr_hint": "Unknown attribute '%2$s' on <%1$s> (did you mean '%3$s'?)",
   "better_uiux.xml.unknown_filter": "Unknown filter '%s'",

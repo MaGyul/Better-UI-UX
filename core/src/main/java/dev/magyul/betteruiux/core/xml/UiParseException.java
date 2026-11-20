@@ -9,18 +9,26 @@ public final class UiParseException extends Exception {
     private final int column;
     private final String file;
     private final String source;
+    private final boolean tooDeep;
 
     public UiParseException(String message, int line) { this(message, line, -1); }
 
-    public UiParseException(String message, int line, int column) { this(message, line, column, null, null); }
+    public UiParseException(String message, int line, int column) { this(message, line, column, null, null, false); }
 
-    private UiParseException(String message, int line, int column, String file, String source) {
+    private UiParseException(String message, int line, int column, String file, String source, boolean tooDeep) {
         super(message);
         this.line = line;
         this.column = column;
         this.file = file;
         this.source = source;
+        this.tooDeep = tooDeep;
     }
+
+    /** 요소가 {@link UiNode#MAX_DEPTH} 보다 깊게 겹쳐 거절한 것. */
+    static UiParseException tooDeep(String message, int line, int column) { return new UiParseException(message, line, column, null, null, true); }
+
+    /** 문법 오류가 아니라 깊이 상한({@link UiNode#MAX_DEPTH})에 걸린 것인지(스크립트 DOM 은 이때 다른 오류 이름을 쓴다). */
+    public boolean tooDeep() { return tooDeep; }
 
     public int line() { return line; }
 
@@ -33,7 +41,7 @@ public final class UiParseException extends Exception {
     /** 어느 파일의 어떤 텍스트였는지 붙인 사본(이미 붙어 있으면 그대로). */
     public UiParseException located(String file, String source) {
         if (this.file != null) return this;
-        UiParseException e = new UiParseException(getMessage(), line, column, file, source);
+        UiParseException e = new UiParseException(getMessage(), line, column, file, source, tooDeep);
         e.setStackTrace(getStackTrace());
         return e;
     }

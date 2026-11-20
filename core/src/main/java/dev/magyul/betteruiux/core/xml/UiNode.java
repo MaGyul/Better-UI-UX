@@ -16,6 +16,16 @@ import java.util.Map;
 public final class UiNode {
     /** 텍스트 노드의 tag. */
     public static final String TEXT = "#text";
+    /**
+     * 요소를 겹칠 수 있는 최대 층 수(맨 위 요소가 1층). {@link UiParser} 와 스크립트 DOM({@code ScriptDom})이 이보다 깊은 트리를 거절한다.
+     * 스타일 계산·레이아웃·그리기가 재귀라 트리가 깊으면 렌더 스레드에서 StackOverflowError 가 나고 게임이 튕기기 때문이다.
+     * <p>
+     * 128 인 이유: 실제 화면은 많아야 수십 층이라 넉넉하다. 반면 잰 값(2026-11, JDK 25, JIT 전 해석 실행이 가장 나쁨)으로는 256KB 스택 스레드에서
+     * {@code <column>}/{@code <row>} 사슬이 약 150층에서 넘쳤고(층마다 약 1.7KB, {@code contentW → prefW → flowLine} 재귀), 512KB 에서는 약 340층이다.
+     * 렌더 스레드(메인 스레드, 보통 1MB)는 그 몇 배라 여유가 크다. 레이아웃 시간도 깊이에 따라 빠르게 늘어(약 600층에 몇 초) 그 점에서도 낮게 둔다.
+     * {@code ScriptDomSecurityTest} 가 256KB 스택에서 이 깊이의 사슬을 배치·그려 본다.
+     */
+    public static final int MAX_DEPTH = 128;
     private static final java.util.concurrent.atomic.AtomicInteger NEXT_UID = new java.util.concurrent.atomic.AtomicInteger();
     private final int uid = NEXT_UID.incrementAndGet();
     private final String tag;
@@ -175,6 +185,33 @@ public final class UiNode {
     public boolean isAncestorOf(UiNode other) {
         for (UiNode n = other; n != null; n = n.parent) if (n == this) return true;
         return false;
+    }
+
+    /** 맨 위 조상부터 this 까지의 요소 수(맨 위 요소는 1, 텍스트 노드는 세지 않으므로 부모의 값과 같다). 반복문이라 깊은 사슬에서도 안전하다. */
+    public int depth() {
+        int d = 0;
+        for (UiNode n = this; n != null; n = n.parent) if (!n.isText()) d++;
+        return d;
+    }
+
+    /** this 를 맨 위로 한 하위 트리의 요소 층 수(자식 없는 요소는 1, 텍스트 노드는 0). 반복문으로 센다. */
+    public int height() {
+        if (isText()) return 0;
+        int max = 0;
+        java.util.ArrayDeque<UiNode> nodesLeft = new java.util.ArrayDeque<>();
+        java.util.ArrayDeque<Integer> levels = new java.util.ArrayDeque<>();
+        nodesLeft.push(this);
+        levels.push(1);
+        while (!nodesLeft.isEmpty()) {
+            UiNode n = nodesLeft.pop();
+            int level = levels.pop();
+            max = Math.max(max, level);
+            for (UiNode c : n.children) {
+                nodesLeft.push(c);
+                levels.push(level + 1);
+            }
+        }
+        return max;
     }
 
     /** 속성/텍스트/자식을 깊게 복사한다(부모와 userData 는 복사하지 않는다). */
