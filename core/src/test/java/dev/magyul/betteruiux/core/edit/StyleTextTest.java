@@ -70,6 +70,17 @@ class StyleTextTest {
     }
 
     @Test
+    void customPropertyNamesMatchCaseSensitively() {
+        String xml = "<screen><style>:root { --maincolor: blue; --mainColor: red; COLOR: white }</style></screen>";
+        assertEquals(xml.replace("--mainColor: red", "--mainColor: green"), StyleText.setDecl(src(xml), 0, "--mainColor", "green"));
+        assertEquals(xml.replace("--maincolor: blue", "--maincolor: navy"), StyleText.setDecl(src(xml), 0, "--maincolor", "navy"));
+        String removed = StyleText.setDecl(src(xml), 0, "--mainColor", "");
+        assertEquals(List.of("--maincolor", "COLOR"), StyleText.rules(src(removed)).get(0).decls().stream().map(StyleText.Decl::prop).toList(),
+                "지우기도 철자가 같은 것만");
+        assertEquals(xml.replace("COLOR: white", "COLOR: black"), StyleText.setDecl(src(xml), 0, "color", "black"), "일반 속성은 대소문자 무시");
+    }
+
+    @Test
     void panelKeysApplyAndValidate() {
         String out = StyleText.apply(src(XML), "css:0:background", "#000000FF");
         assertTrue(out.contains("background: #000000FF;"));
