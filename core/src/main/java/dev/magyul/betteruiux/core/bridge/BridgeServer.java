@@ -13,6 +13,7 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.ArrayDeque;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,7 +32,7 @@ import java.util.function.Supplier;
  * <ul>
  *   <li>{@code 127.0.0.1} 에만 열고(임의 포트), 다른 주소에서 온 연결은 바로 끊는다</li>
  *   <li>첫 줄은 {@code {"t":"hello","token":"…","format":1}} 이어야 하고 토큰이 틀리면 끊는다(토큰은 찾기 파일에만 있다 — 사용자만 읽을 수 있게 둔다)</li>
- *   <li>hello 줄 전체가 연결한 때부터 {@link #HELLO_TIMEOUT_MS} 안에 와야 하고 {@link #MAX_HELLO} 글자까지다. hello 전 연결은 {@link #MAX_PENDING} 개까지</li>
+ *   <li>hello 줄 전체가 연결한 때부터 {@link #HELLO_TIMEOUT_MS} 안에 와야 하고 {@link #MAX_HELLO} 글자까지다. hello 전 연결은 {@link #MAX_PENDING} 개까지(넘으면 가장 오래 기다린 연결을 끊는다 — 토큰 없는 연결들이 편집기를 막아 두지 못하게)</li>
  *   <li>한 줄은 {@link #MAX_LINE} 글자까지, 인증된 연결은 {@link #MAX_CLIENTS} 개까지</li>
  * </ul>
  * 브라우저의 웹 페이지는 생 TCP 를 말하지 못하고, HTTP 요청 줄은 hello 가 아니라 바로 끊긴다.
@@ -49,8 +50,8 @@ public final class BridgeServer implements AutoCloseable {
     public static final int FORMAT = 1;
     public static final int MAX_LINE = 1_000_000, MAX_CLIENTS = 8;
     public static final int HELLO_TIMEOUT_MS = 5000;
-    /** hello 줄 상한(글자), hello 전 연결 수 상한. */
-    public static final int MAX_HELLO = 4096, MAX_PENDING = 4;
+    /** hello 줄 상한(글자), hello 전 연결 수 상한(넘으면 가장 오래된 것을 끊는다). */
+    public static final int MAX_HELLO = 4096, MAX_PENDING = 16;
     /** 연결마다 보내지 못하고 쌓인 글자 상한(넘으면 끊는다), 함께 처리 중인 오래 걸리는 요청 수 상한. */
     public static final int MAX_QUEUED = 8_000_000, MAX_SLOW = 2;
 
@@ -67,7 +68,7 @@ public final class BridgeServer implements AutoCloseable {
     private final Set<String> slow;
     private final int helloTimeoutMs;
     private final List<Client> clients = new CopyOnWriteArrayList<>();
-    private final AtomicInteger pending = new AtomicInteger();
+    private final ArrayDeque<Socket> pending = new ArrayDeque<>();   // hello 전 연결, 받은 차례(자기로 잠근다)
     private volatile boolean closed;
 
     /**
@@ -93,7 +94,8 @@ public final class BridgeServer implements AutoCloseable {
         new SecureRandom().nextBytes(t);
         this.token = HexFormat.of().formatHex(t);
         this.socket = new ServerSocket();
-        socket.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 8);
+        // 받기 대기열: 한꺼번에 붙는 연결들로 차서 편집기의 연결이 거절되지 않을 만큼(hello 전 상한 + 인증 상한)
+        socket.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), MAX_PENDING + MAX_CLIENTS);
         Thread accept = new Thread(this::acceptLoop, "better-uiux-bridge");
         accept.setDaemon(true);
         accept.start();
@@ -107,7 +109,11 @@ public final class BridgeServer implements AutoCloseable {
     public int clients() { return clients.size(); }
 
     /** hello 를 기다리는 연결 수. */
-    int pendingHellos() { return pending.get(); }
+    int pendingHellos() {
+        synchronized (pending) {
+            return pending.size();
+        }
+    }
 
     /** 인증된 모든 연결에 알림을 보낸다(큐에 넣기만 한다 — 막히지 않는다. 큐가 넘친 연결은 닫는다). 어느 스레드에서나. */
     public void broadcast(String type, Map<String, Object> body) {
@@ -143,10 +149,11 @@ public final class BridgeServer implements AutoCloseable {
                 quietClose(s);
                 continue;
             }
-            if (pending.incrementAndGet() > MAX_PENDING) {              // hello 전 연결도 센다(스레드를 끝없이 만들지 않게)
-                pending.decrementAndGet();
-                quietClose(s);
-                continue;
+            // hello 전 연결도 센다(스레드를 끝없이 만들지 않게). 차면 새 연결이 아니라 가장 오래 기다린 연결을 끊는다:
+            // 편집기는 붙자마자 hello 를 보내니, 토큰 없이 붙어만 있는 연결들이 편집기를 계속 밀어내지 못한다
+            synchronized (pending) {
+                if (pending.size() >= MAX_PENDING) quietClose(pending.removeFirst());   // 그 연결 스레드는 읽기가 풀려 끝난다
+                pending.addLast(s);
             }
             Thread t = new Thread(() -> serve(s), "better-uiux-bridge-client");
             t.setDaemon(true);
@@ -156,19 +163,19 @@ public final class BridgeServer implements AutoCloseable {
 
     private void serve(Socket s) {
         Client c = null;
-        boolean waiting = true;                                     // pending 에 세어져 있다
         try (s) {
             BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
             // hello 는 줄 전체에 기한을 둔다(읽기마다가 아니라: 한 바이트씩 보내 붙잡아 두지 못하게)
             String first = readLine(in, MAX_HELLO, s, System.nanoTime() + helloTimeoutMs * 1_000_000L);
             Map<String, Object> hello = first == null ? null : object(first);
             if (hello == null || !"hello".equals(hello.get("t")) || !sameToken(hello.get("token"))) return;
-            pending.decrementAndGet();
-            waiting = false;
-            if (clients.size() >= MAX_CLIENTS) return;              // 함께 인증한 연결들이 상한을 채웠다
+            if (!unpend(s)) return;                                 // 기다리는 사이 밀려났다
             s.setSoTimeout(0);
-            c = new Client(s);
-            clients.add(c);
+            synchronized (clients) {                                // 세기와 넣기를 함께(동시에 인증한 연결들이 상한을 넘지 못하게)
+                if (clients.size() >= MAX_CLIENTS) return;
+                c = new Client(s);
+                clients.add(c);
+            }
             Map<String, Object> w = new LinkedHashMap<>(welcome.get());
             w.put("format", FORMAT);
             c.send(line("welcome", w));
@@ -206,11 +213,18 @@ public final class BridgeServer implements AutoCloseable {
         } catch (IOException e) {
             // 연결이 끊겼다
         } finally {
-            if (waiting) pending.decrementAndGet();
+            unpend(s);
             if (c != null) {
                 clients.remove(c);
                 c.close();
             }
+        }
+    }
+
+    /** hello 전 연결 목록에서 뺀다. 아직 있었으면 true(밀려나 끊긴 연결이면 false). */
+    private boolean unpend(Socket s) {
+        synchronized (pending) {
+            return pending.remove(s);
         }
     }
 

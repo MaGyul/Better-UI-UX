@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.core.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -211,47 +213,85 @@ class BridgeServerTest {
         }
     }
 
+    /**
+     * 서버가 끊을 때까지 기다린 밀리초({@code waitMs} 안에 끊지 않으면 -1). 줄이 오면 실패.
+     */
+    private static long closedAfterMs(Conn c, int waitMs) throws Exception {
+        long t0 = System.nanoTime();
+        c.s.setSoTimeout(waitMs);
+        try {
+            assertNull(c.read(), "끊기 전에 받은 것이 없어야 한다");
+        } catch (java.net.SocketTimeoutException e) {
+            return -1;
+        }
+        return (System.nanoTime() - t0) / 1_000_000L;
+    }
+
     @Test
-    void helloHasATotalDeadlineAndALengthCap() throws Exception {
-        try (BridgeServer srv = new BridgeServer((t, r) -> Map.of(), Map::of, Set.of(), 600)) {
-            try (Conn c = new Conn(srv.port())) {
-                // 8.6-9: 읽기마다의 시간 제한보다 짧게 한 바이트씩 보내도 hello 전체 기한에 끊긴다
+    void helloHasATotalDeadline() throws Exception {
+        try (BridgeServer srv = new BridgeServer((t, r) -> Map.of(), Map::of, Set.of(), 600); Conn c = new Conn(srv.port())) {
+            // 8.6-9: 읽기마다의 시간 제한(600ms)보다 짧은 200ms 마다 한 바이트씩 보내도, 연결한 때부터 600ms 인 hello 기한에 끊긴다.
+            // 읽기마다의 기한이면 보내기가 다 끝난(4초) 뒤에야 끊긴다
+            CompletableFuture<Long> closed = CompletableFuture.supplyAsync(() -> {
                 try {
-                    for (int i = 0; i < 10; i++) {
-                        c.out.write('{');
-                        c.out.flush();
-                        Thread.sleep(200);
-                    }
-                } catch (java.io.IOException e) {
-                    // 이미 끊겼다
+                    return closedAfterMs(c, 10_000);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
                 }
-                assertNull(c.read(), "hello 기한이 지나면 끊는다");
+            });
+            long t0 = System.nanoTime();
+            try {
+                for (int i = 0; i < 20 && !closed.isDone(); i++) {
+                    c.out.write('{');
+                    c.out.flush();
+                    Thread.sleep(200);
+                }
+            } catch (java.io.IOException e) {
+                // 이미 끊겼다
             }
-            try (Conn c = new Conn(srv.port())) {
-                c.out.write("x".repeat(BridgeServer.MAX_HELLO * 2).getBytes(StandardCharsets.UTF_8));   // 줄바꿈 없이
-                c.out.flush();
-                assertNull(c.read(), "hello 줄은 몇 KB 까지");
-            }
+            long sentFor = (System.nanoTime() - t0) / 1_000_000L;
+            long after = closed.get(15, TimeUnit.SECONDS);
+            assertTrue(after >= 0 && after < 2000, "hello 기한(600ms)에 끊어야 하는데 " + after + "ms 걸렸다");
+            assertTrue(sentFor < 3000, "보내는 중에 끊겨야 한다(보낸 시간 " + sentFor + "ms)");
             waitUntil(() -> srv.pendingHellos() == 0);
             assertEquals(0, srv.pendingHellos());
         }
     }
 
     @Test
-    void connectionsBeforeHelloAreCapped() throws Exception {
+    void helloLineHasALengthCap() throws Exception {
+        // hello 기한을 길게(20초) 두어, 빨리 끊기는 것은 줄 길이 상한 때문일 수밖에 없게 한다
+        try (BridgeServer srv = new BridgeServer((t, r) -> Map.of(), Map::of, Set.of(), 20_000); Conn c = new Conn(srv.port())) {
+            c.out.write("x".repeat(BridgeServer.MAX_HELLO * 2).getBytes(StandardCharsets.UTF_8));   // 줄바꿈 없이
+            c.out.flush();
+            long after = closedAfterMs(c, 3000);
+            assertTrue(after >= 0, "8.6-9: hello 줄은 " + BridgeServer.MAX_HELLO + " 글자까지 — 넘으면 바로 끊는다");
+            waitUntil(() -> srv.pendingHellos() == 0);
+            assertEquals(0, srv.pendingHellos());
+        }
+    }
+
+    @Test
+    void connectionsBeforeHelloAreCappedByDroppingTheOldest() throws Exception {
         try (BridgeServer srv = server()) {
             List<Conn> idle = new ArrayList<>();
             try {
-                for (int i = 0; i < BridgeServer.MAX_PENDING; i++) idle.add(new Conn(srv.port()));
-                waitUntil(() -> srv.pendingHellos() == BridgeServer.MAX_PENDING);
-                assertEquals(BridgeServer.MAX_PENDING, srv.pendingHellos());
-                try (Conn extra = new Conn(srv.port())) {
-                    assertNull(extra.read(), "8.6-9: hello 전 연결이 상한이면 새 연결은 바로 끊는다");
+                for (int i = 0; i < BridgeServer.MAX_PENDING; i++) {
+                    idle.add(new Conn(srv.port()));
+                    int n = i + 1;
+                    waitUntil(() -> srv.pendingHellos() == n);              // 받은 차례가 연 차례와 같게
                 }
-                idle.remove(0).close();
-                waitUntil(() -> srv.pendingHellos() < BridgeServer.MAX_PENDING);
-                try (Conn ok = new Conn(srv.port())) {
-                    hello(ok, srv);
+                assertEquals(BridgeServer.MAX_PENDING, srv.pendingHellos());
+                // 8.6-9: 상한이 차도 새 연결(편집기)은 받고, 가장 오래 기다린 연결을 끊는다 — 토큰 없는 연결들이 편집기를 막아 두지 못한다
+                try (Conn editor = new Conn(srv.port())) {
+                    editor.send("{\"t\":\"hello\",\"token\":\"" + srv.token() + "\"}");
+                    Map<String, Object> w = editor.read();
+                    assertNotNull(w, "hello 전 연결이 상한이어도 새 연결은 hello 할 수 있다");
+                    assertEquals("welcome", w.get("t"));
+                    assertTrue(closedAfterMs(idle.get(0), 3000) >= 0, "가장 오래 기다린 연결이 끊긴다");
+                    waitUntil(() -> srv.pendingHellos() == BridgeServer.MAX_PENDING - 1);
+                    assertEquals(BridgeServer.MAX_PENDING - 1, srv.pendingHellos());
+                    assertEquals(1, srv.clients());
                 }
             } finally {
                 for (Conn c : idle) c.close();
