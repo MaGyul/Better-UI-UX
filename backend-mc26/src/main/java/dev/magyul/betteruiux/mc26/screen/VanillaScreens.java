@@ -96,8 +96,10 @@ public final class VanillaScreens {
      * 컨테이너 화면의 id: 메뉴 종류의 레지스트리 id 로 {@code <이름공간>:container/<이름>}(예: {@code minecraft:container/generic_9x3},
      * 모드 메뉴는 {@code mymod:container/backpack}). 플레이어 인벤토리는 {@code minecraft:inventory}.
      * 바닐라 컨테이너 화면을 상속한 모드 화면은(그 모드가 화면을 바꾼 것이라) 메뉴 id 를 받지 않는다. 컨테이너 화면이 아니면 null.
+     * 우리 대체 화면({@link UiContainerScreen})도 직속 하위 클래스지만 메뉴 id 를 주지 않는다(screen-replace-plan 2.2).
      */
     static String containerId(Screen screen) {
+        if (screen instanceof UiHostScreen) return null;
         if (!(screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs)) return null;
         if (screen instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen) return null;   // 크리에이티브는 아직(후순위)
         Class<?> c = screen.getClass();

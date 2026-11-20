@@ -358,6 +358,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public void added() {
         super.added();
+        docPressed = false;                                                // 누른 채 떠났다 돌아오면 첫 뗌을 문서가 삼키지 않게(screen-replace-plan 4.7)
         if (!wasRemoved) return;
         wasRemoved = false;
         if (shadow != null) {
@@ -371,6 +372,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     public void removed() {
         super.removed();                                                   // 메뉴를 닫는다(바닐라 컨테이너 화면과 같다)
         wasRemoved = true;
+        docPressed = false;
         if (shadow != null) {
             shadow.removed();
             shadow.unbind(doc);
@@ -608,7 +610,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (blocked()) return true;
+        if (blocked()) {
+            docPressed = false;                                            // 누른 사이 오류 화면이 떴다: 다음 뗌이 문서로 가지 않게
+            return true;
+        }
         if (docPressed) {
             docPressed = false;
             doc.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));

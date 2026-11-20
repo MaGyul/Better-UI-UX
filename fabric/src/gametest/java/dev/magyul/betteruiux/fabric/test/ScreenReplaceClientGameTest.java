@@ -63,6 +63,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             childScreenReturnsAndScriptsReattach(ctx);
             optionScreens(ctx);
             keybindScreen(ctx);
+            openVanillaStaysVanillaOnReturn(ctx);
             multiplayer(ctx);
             subclassIsLeftAlone(ctx);
             vanillaPolicyKeepsVanillaScreen(ctx);
@@ -260,6 +261,43 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> "minecraft:title".equals(replaced(mc)), "Esc 로 타이틀에");
     }
 
+    private static Screen bypassedOptions;
+
+    /**
+     * code-issues 8.5-8: {@code openVanilla('minecraft:options')} 로 연 바닐라 옵션에서 비디오 설정을 열고 완료를 누르면 같은 옵션 인스턴스로
+     * 돌아오는데, 그때도 바닐라로 남는다(전에는 건너뛰기가 한 번만이라 두 번째 가로채기에서 대체됐다). 두 번 왕복한다.
+     */
+    private void openVanillaStaysVanillaOnReturn(ClientGameTestContext ctx) {
+        openTitle(ctx);
+        ctx.runOnClient(mc -> {
+            Screen cur = mc.gui.screen();
+            Screen parent = cur instanceof UiScreen u && u.shadow() != null ? u.shadow().original : cur;
+            bypassedOptions = dev.magyul.betteruiux.mc26.screen.VanillaScreens.create("minecraft:options", parent);
+            dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(bypassedOptions);
+        });
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() == bypassedOptions), "openVanilla 는 바닐라 옵션 화면을 열어야 한다: " + ctx.computeOnClient(this::describe));
+        for (int round = 0; round < 2; round++) {
+            int[] video = ctx.computeOnClient(mc -> {
+                String label = Component.translatable("options.video").getString();
+                for (var w : dev.magyul.betteruiux.mc26.screen.VanillaBinding.widgets(mc.gui.screen())) {
+                    if (w.getMessage().getString().equals(label)) return new int[] {w.getX() + w.getWidth() / 2, w.getY() + w.getHeight() / 2};
+                }
+                return null;
+            });
+            check(video != null, "바닐라 옵션 화면에 비디오 설정 단추가 있어야 한다");
+            clickGui(ctx, video[0], video[1]);
+            waitUntil(ctx, mc -> "minecraft:video_settings".equals(replaced(mc)), "비디오 설정은 (대체한) 화면으로 열려야 한다");
+            settled(ctx);
+            clickElement(ctx, "#done");                                       // 완료: VideoSettingsScreen.onClose → setScreen(같은 옵션 인스턴스)
+            waitUntil(ctx, mc -> mc.gui.screen() == bypassedOptions, (round + 1) + "번째 완료 뒤 같은 바닐라 옵션 인스턴스로 돌아와야 한다");
+            String r = ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.lastResult());
+            check(r.equals("bypass"), "돌아온 옵션 화면은 건너뛰기로 남아야 한다: " + r);
+        }
+        bypassedOptions = null;
+        openTitle(ctx);
+    }
+
     /** 타이틀 → 싱글플레이: uiux:worlds.list(Promise)로 줄이 생기거나, 월드가 없으면 빈 목록 문구가 나온다. */
     private void worldSelect(ClientGameTestContext ctx) {
         ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.worldselection.SelectWorldScreen(new TitleScreen())));   // 월드가 없으면 싱글플레이 버튼은 바로 월드 만들기를 연다(바닐라)
@@ -367,6 +405,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             creativeInventoryIsNotReplaced(ctx, world);
             containers(ctx, world);
             narrowRecipeBookWithBlur(ctx);
+            returnToReplacedContainer(ctx, world);
             ownInputScreensStayVanilla(ctx, world);
             hudChatAdvancements(ctx, world);
             ctx.runOnClient(mc -> mc.gui.setScreen(new PauseScreen(true)));
@@ -576,6 +615,113 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(3);
             config(Map.of("screens.packs", "\"better_uiux:vanilla\""));
             ctx.runOnClient(mc -> UiApi.reloadPacks());
+        }
+    }
+
+    private static dev.magyul.betteruiux.mc26.screen.UiContainerScreen returnHost;
+
+    /**
+     * screen-replace-plan 2.2(code-issues 8.5-14): 대체된 인벤토리 위에 옵션·팩 자식 화면·오류 화면을 열었다가 돌아오면 같은 호스트가 다시 열린다.
+     * 전에는 호스트를 컨테이너 화면으로 보고 그 위에 호스트를 하나 더 만들어 레시피 책·스크립트 상태를 잃었다. 그리고 4.7(8.5-26): 문서 단추를
+     * 누른 채 다른 화면에 갔다 오면 첫 뗌을 문서가 삼켜 든 아이템을 칸에 놓지 못했다.
+     */
+    private void returnToReplacedContainer(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        // class: 로 우리 호스트를 노려도 다시 대체하지 않는다(intercept 의 UiHostScreen 검사. containerId 검사만으로는 막히지 않는다)
+        write(packs.resolve("gt_return/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:inventory\": \"inv.uiml\", \"class:"
+                + dev.magyul.betteruiux.mc26.screen.UiContainerScreen.class.getName() + "\": \"inv.uiml\"}}");
+        write(packs.resolve("gt_return/inv.uiml"), """
+                <screen vanilla-slots="true" use="none">
+                  <stack class="gui" vanilla="screen" />
+                  <stack id="recipe-book" vanilla="type:ImageButton" vanilla-render="true" />
+                  <button id="press" style="position: fixed; left: 2px; top: 2px; width: 40px; height: 20px"><label text="press" /></button>
+                  <label id="runs" text="0" style="position: fixed; left: 2px; top: 30px" />
+                  <script>const r = document.getElementById('runs'); r.setAttribute('text', String(Number(r.getAttribute('text')) + 1));</script>
+                </screen>
+                """);
+        config(Map.of("screens.packs", "\"packs:gt_return,better_uiux:vanilla\""));
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:diamond 3");           // 핫바 첫 칸(인벤토리 메뉴 36)
+        ctx.waitFor(mc -> mc.player.getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) == 3);
+        try {
+            ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen c && "packs:gt_return/inv".equals(c.uiId())
+                    && "1".equals(text(mc, "#runs")), "인벤토리가 gt_return 문서로 대체되고 스크립트가 한 번 돌아야 한다");
+            settled(ctx);
+            returnHost = ctx.computeOnClient(mc -> (dev.magyul.betteruiux.mc26.screen.UiContainerScreen) mc.gui.screen());
+            String self = ctx.computeOnClient(mc -> {
+                Screen out = dev.magyul.betteruiux.mc26.screen.ScreenReplacer.intercept(returnHost);
+                return (out == returnHost ? "same " : "other ") + dev.magyul.betteruiux.mc26.screen.VanillaScreens.id(returnHost);
+            });
+            check(self.startsWith("same class:"), "대체 화면은 다시 가로채지 않고 메뉴 id 도 받지 않아야 한다: " + self);
+
+            // 옵션(내장 팩이 대체) → Esc: OptionsScreen.onClose 가 같은 호스트로 setScreen 한다
+            ctx.runOnClient(mc -> mc.gui.setScreen(new OptionsScreen(returnHost, mc.options)));
+            waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)), "옵션이 (대체한) 화면으로 열려야 한다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            waitUntil(ctx, mc -> mc.gui.screen() == returnHost, "옵션에서 Esc 로 같은 호스트에 돌아와야 한다");
+            check(ctx.computeOnClient(mc -> returnHost.shadow().original instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen),
+                    "그림자의 원래 화면은 여전히 InventoryScreen 이어야 한다(겹친 호스트가 아니어야 한다)");
+            waitUntil(ctx, mc -> "2".equals(text(mc, "#runs")), "같은 문서에 스크립트가 다시 붙어야 한다(새로 읽은 문서면 1)");
+            settled(ctx);
+            int left = ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.screen.UiContainerScreen.origin(returnHost)[0]);
+            clickElement(ctx, "#recipe-book");
+            waitUntil(ctx, mc -> dev.magyul.betteruiux.mc26.screen.UiContainerScreen.origin(returnHost)[0] > left, "돌아온 뒤에도 레시피 책 단추가 원래 화면의 책을 열어야 한다");
+            clickElement(ctx, "#recipe-book");
+            waitUntil(ctx, mc -> dev.magyul.betteruiux.mc26.screen.UiContainerScreen.origin(returnHost)[0] == left, "레시피 책을 닫는다");
+
+            // 팩 자식 화면(screen.open 과 같은 경로) → Esc
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiOpener.openChild("packs:gt_screens/title", returnHost));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen u && "packs:gt_screens/title".equals(u.uiId()), "팩 자식 화면이 열려야 한다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            waitUntil(ctx, mc -> mc.gui.screen() == returnHost && "3".equals(text(mc, "#runs")), "자식 화면에서 Esc 로 같은 호스트에 돌아와야 한다");
+
+            // 오류 화면(DevErrors.openFailed 의 부모 경로) → 닫기
+            ctx.runOnClient(mc -> mc.gui.setScreen(new dev.magyul.betteruiux.mc26.screen.UiErrorScreen(returnHost, java.util.List.of())));
+            ctx.waitFor(mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiErrorScreen);
+            ctx.runOnClient(mc -> mc.gui.screen().onClose());
+            waitUntil(ctx, mc -> mc.gui.screen() == returnHost && "4".equals(text(mc, "#runs")), "오류 화면을 닫으면 같은 호스트에 돌아와야 한다");
+            settled(ctx);
+
+            // 4.7: 다이아몬드를 든 채 문서 단추를 누르고(떼지 않음) 다른 화면에 갔다 온다. 돌아와 빈 칸을 누르면 놓여야 한다
+            int[] from = slotCenter(ctx, 36), to = slotCenter(ctx, 9);
+            clickGui(ctx, from[0], from[1]);
+            waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().is(net.minecraft.world.item.Items.DIAMOND), "다이아몬드를 집어야 한다");
+            boolean pressed = ctx.computeOnClient(mc -> {
+                UiElement b = doc(mc).query("#press");
+                var ev = new net.minecraft.client.input.MouseButtonEvent(b.x() + b.width() / 2.0, b.y() + b.height() / 2.0,
+                        new net.minecraft.client.input.MouseButtonInfo(MOUSE_BUTTON_LEFT, 0));
+                boolean took = returnHost.mouseClicked(ev, false);
+                boolean flag = docPressed(returnHost);
+                mc.gui.setScreen(new OptionsScreen(returnHost, mc.options));     // pointerdown 처리기가 다른 화면을 연 것과 같다
+                return took && flag;
+            });
+            check(pressed, "문서 단추가 누름을 받아야 이 시험이 뜻이 있다");
+            waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)), "옵션이 열려야 한다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            waitUntil(ctx, mc -> mc.gui.screen() == returnHost, "옵션에서 같은 호스트로 돌아와야 한다");
+            check(!ctx.computeOnClient(mc -> docPressed(returnHost)), "돌아온 호스트에 문서 누름이 남으면 안 된다");
+            check(ctx.computeOnClient(mc -> mc.player.containerMenu.getCarried().is(net.minecraft.world.item.Items.DIAMOND)), "다른 화면에 갔다 와도 다이아몬드를 들고 있어야 한다");
+            clickGui(ctx, to[0], to[1]);
+            waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty()
+                    && mc.player.inventoryMenu.getSlot(9).getItem().is(net.minecraft.world.item.Items.DIAMOND), "돌아와 칸을 누르면 든 다이아몬드가 놓여야 한다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+        } finally {
+            returnHost = null;
+            ctx.runOnClient(mc -> mc.gui.setScreen(null));
+            config(Map.of("screens.packs", "\"better_uiux:vanilla\""));
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+        }
+    }
+
+    private static boolean docPressed(dev.magyul.betteruiux.mc26.screen.UiContainerScreen s) {
+        try {
+            var f = dev.magyul.betteruiux.mc26.screen.UiContainerScreen.class.getDeclaredField("docPressed");
+            f.setAccessible(true);
+            return f.getBoolean(s);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
         }
     }
 
