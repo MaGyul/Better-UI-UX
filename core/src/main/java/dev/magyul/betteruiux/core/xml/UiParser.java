@@ -132,14 +132,17 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
         while (!nodesLeft.isEmpty()) {
             UiNode n = nodesLeft.pop();
             int level = levels.pop();
-            if (level > UiNode.MAX_DEPTH) {
-                throw UiParseException.tooDeep(I18n.tr("better_uiux.xml.too_deep", UiNode.MAX_DEPTH),
-                        n.sourceLine() > 0 ? n.sourceLine() : -1, -1, n.sourceFile());
-            }
+            if (level > UiNode.MAX_DEPTH) throw tooDeep(n);
             for (UiNode c : n.children()) {
                 nodesLeft.push(c);
                 levels.push(level + 1);
             }
         }
+    }
+
+    /** 요소 {@code n} 이 상한을 넘었다는 {@link UiParseException#tooDeep()} 오류(그 요소의 줄과, include 로 들어온 요소면 그 파일). 문서 조립 단계(UiExpander)도 쓴다. */
+    public static UiParseException tooDeep(UiNode n) {
+        return UiParseException.tooDeep(I18n.tr("better_uiux.xml.too_deep", UiNode.MAX_DEPTH),
+                n.sourceLine() > 0 ? n.sourceLine() : -1, -1, n.sourceFile());
     }
 }

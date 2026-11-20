@@ -323,4 +323,111 @@ class UiExpanderTest {
         assertTrue(d.warnings().isEmpty(), d.warnings().toString());
         assertEquals(40 * 150, d.queryAll("row > panel > label").size());
     }
+
+    @Test
+    void usesPastTheBudgetDoNotRecountTheBody() throws Exception {
+        // 틀이 크고(50,500 노드: 첫 자리에서 바로 예산을 넘는다) 쓰는 자리가 많다(50,000). 예산이 떨어진 뒤의 자리는 틀을 다시 세지 않는다
+        String body = ("<q>" + "<p/>".repeat(100) + "</q>").repeat(500);
+        String uses = ("<g>" + "<use template='t'/>".repeat(100) + "</g>").repeat(500);
+        UiDocument d = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> UiDocument.parse(
+                "<screen><template id='t'>" + body + "</template>" + uses + "<label id='alive' text='ok'/></screen>", new FixedMetrics()));
+        assertTrue(budgetWarned(d.warnings()), d.warnings().toString());
+        assertNull(d.query("use"));
+        assertNotNull(d.query("#alive"));
+        // component 도 같다(틀 202,000 노드, 자리 10,000)
+        write("big.uiml", "<component>" + body.repeat(4) + "</component>");
+        write("main.uiml", "<screen><import src='big' as='x-big'/>" + ("<g>" + "<x-big/>".repeat(100) + "</g>").repeat(100)
+                + "<label id='alive' text='ok'/></screen>");
+        UiDocument c = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> load("main"));
+        assertTrue(budgetWarned(c.warnings()), c.warnings().toString());
+        assertNull(c.query("x-big"));
+        assertNotNull(c.query("#alive"));
+    }
+
+    private static boolean textBudgetWarned(List<String> warnings) {
+        String msg = I18n.tr("better_uiux.doc.expand_too_many_chars", UiExpander.MAX_CHARS);
+        return warnings.stream().anyMatch(w -> w.contains(msg));
+    }
+
+    private static long textChars(UiDocument d) {
+        long n = 0;
+        for (UiElement e : d.queryAll("label")) n += e.attr("text") == null ? 0 : e.attr("text").length();
+        return n;
+    }
+
+    @Test
+    void parameterGrowthStopsAtTheTextBudget() throws Exception {
+        // 노드는 몇 개뿐이어도 단계마다 매개변수를 10배로 늘려 넘기면 글자가 곱으로 커진다: 글자 예산에서 멈춘다
+        String times10 = "${v}".repeat(10);
+        UiDocument d = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> UiDocument.parse(
+                "<screen><template id='a'><use template='a' v='" + times10 + "'/><label text='${v}'/></template>"
+                + "<use template='a' v='0123456789'/><label id='alive' text='ok'/></screen>", new FixedMetrics()));
+        assertTrue(textBudgetWarned(d.warnings()), d.warnings().toString());
+        assertTrue(textChars(d) <= UiExpander.MAX_CHARS, "만든 글자는 예산 안: " + textChars(d));
+        assertTrue(d.queryAll("label").size() >= 4, "예산을 다 쓰기 전에 멈추지 않는다");
+        assertNull(d.query("use"));
+        assertNotNull(d.query("#alive"));
+        // 파일에 걸친 include 사슬(서버가 보낸 파일만으로)도 같다
+        for (int i = 1; i < 8; i++) write("s" + i + ".uiml", "<fragment><include src='s" + (i + 1) + "' v='" + times10 + "'/><label text='${v}'/></fragment>");
+        write("s8.uiml", "<fragment><label text='${v}'/></fragment>");
+        write("main.uiml", "<screen><include src='s1' v='0123456789'/><label id='alive' text='ok'/></screen>");
+        UiDocument inc = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> load("main"));
+        assertTrue(textBudgetWarned(inc.warnings()), inc.warnings().toString());
+        assertTrue(textChars(inc) <= UiExpander.MAX_CHARS, "만든 글자는 예산 안: " + textChars(inc));
+        assertNotNull(inc.query("#alive"));
+        // 보통 문서의 치환은 그대로다
+        UiDocument ok = UiDocument.parse("<screen><template id='a' v='x'><label text='${v}-${v}'/></template>"
+                + "<use template='a' v='12'/>".repeat(1000) + "</screen>", new FixedMetrics());
+        assertTrue(ok.warnings().isEmpty(), ok.warnings().toString());
+        assertEquals(1000, ok.queryAll("label").size());
+        assertEquals("12-12", ok.query("label").attr("text"));
+    }
+
+    @Test
+    void aBrokenFileIsParsedOncePerExpansion() throws Exception {
+        // 끝에 닫히지 않은 태그가 있는 큰 파일(10만 노드)을 1,000번 include·import 해도 파싱은 한 번이다(경고도 한 번)
+        write("bad.uiml", "<fragment>" + ("<column>" + "<label text='x'/>".repeat(100) + "</column>").repeat(1000) + "<panel>");
+        write("main.uiml", "<screen>" + ("<column>" + "<include src='bad'/>".repeat(100) + "</column>").repeat(10)
+                + "<label id='alive' text='ok'/></screen>");
+        UiDocument d = assertTimeoutPreemptively(Duration.ofSeconds(8), () -> load("main"));
+        assertEquals(1, d.warnings().size(), d.warnings().toString());
+        assertNull(d.query("include"));
+        assertNotNull(d.query("#alive"));
+        StringBuilder imports = new StringBuilder("<screen>");
+        for (int i = 0; i < 1000; i++) imports.append("<import src='bad' as='x-a").append(i).append("'/>");
+        write("imports.uiml", imports + "<label id='alive' text='ok'/></screen>");
+        UiDocument im = assertTimeoutPreemptively(Duration.ofSeconds(8), () -> load("imports"));
+        assertEquals(1, im.warnings().size(), im.warnings().toString());
+        assertNotNull(im.query("#alive"));
+        // 찾지 못한 파일은 자리(줄)마다 경고한다. 같은 파일을 여러 번 써도 자리마다 따로 치환된다(읽어 둔 원본의 복사본)
+        write("item.uiml", "<fragment><label text='${t}'/></fragment>");
+        write("twice.uiml", "<screen>\n<include src='nope'/>\n<include src='nope'/>\n<include src='item' t='a'/><include src='item' t='b'/></screen>");
+        UiDocument t = load("twice");
+        assertEquals(2, t.warnings().size(), t.warnings().toString());
+        assertEquals(List.of("a", "b"), t.queryAll("label").stream().map(e -> e.attr("text")).toList());
+    }
+
+    @Test
+    void textOfAnIncludeGivenAsNamedSlotContentGoesToThatSlotToo() throws Exception {
+        write("card.uiml", "<fragment><panel class='card'><slot/><row class='footer'><slot name='footer'/></row></panel></fragment>");
+        write("txt.uiml", "<fragment>hello <label class='mid'/> world</fragment>");
+        write("main.uiml", "<screen>"
+                + "<template id='card'><panel class='tcard'><slot/><row class='footer'><slot name='footer'/></row></panel></template>"
+                + "<template id='wrap'><use template='card'><include src='txt' slot='footer'/></use></template>"
+                + "<include src='card'><include src='txt' slot='footer'/></include>"
+                + "<use template='wrap'/><use template='wrap'/></screen>");
+        UiDocument d = load("main");
+        assertTrue(d.warnings().isEmpty(), d.warnings().toString());
+        // include 의 slot 내용, 그리고 template 틀 안에 적혀 복사되는 use 의 slot 내용(복사본도 표시를 잇는다)
+        List<UiElement> cards = new ArrayList<>(d.queryAll(".card"));
+        cards.addAll(d.queryAll(".tcard"));
+        assertEquals(3, cards.size());
+        for (UiElement card : cards) {
+            assertEquals("", card.node().text().trim(), "글이 이름 없는 slot 으로 가지 않는다");
+            UiNode footer = card.node().children().get(0);
+            assertEquals("footer", footer.attr("class"));
+            assertTrue(footer.text().contains("hello") && footer.text().contains("world"), footer.text());
+            assertEquals("mid", footer.children().get(0).attr("class"));
+        }
+    }
 }
