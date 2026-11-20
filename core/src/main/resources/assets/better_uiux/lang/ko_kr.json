@@ -905,7 +905,7 @@
   "better_uiux.script.remove_root": "루트는 지울 수 없습니다",
   "better_uiux.script.request_not_object": "스크립트 요청은 객체여야 합니다",
   "better_uiux.script.request_refused": "스크립트 요청 거부(%s): %s",
-  "better_uiux.script.reset_init_failed": "스크립트 상태를 초기화한 뒤 init 을 다시 실행하지 못했습니다: %s",
+  "better_uiux.script.reset_source_failed": "스크립트 상태를 초기화하며 %s 을(를) 다시 실행하지 못했습니다: %s",
   "better_uiux.script.response_not_array": "스크립트 응답은 요청 배열이어야 합니다",
   "better_uiux.script.response_not_json": "스크립트 응답이 JSON 이 아닙니다: %s",
   "better_uiux.script.runtime_closed": "스크립트 런타임이 닫혔습니다",
