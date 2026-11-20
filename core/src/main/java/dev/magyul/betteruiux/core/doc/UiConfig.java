@@ -165,16 +165,24 @@ public final class UiConfig {
     }
 
     /**
-     * {@code =} 뒤의 글을 값으로. 큰따옴표로 시작하면 닫는 따옴표까지가 값이고 그 뒤(주석)는 버린다 — 따옴표 안의 {@code " #"} 은
-     * 주석이 아니다. {@code \"} 는 닫는 따옴표로 보지 않지만 이스케이프를 풀지는 않는다(윈도 경로의 {@code \} 를 그대로 둔다).
-     * 따옴표가 없거나 닫히지 않으면 예전처럼 {@code " #"} 에서 자르고 바깥 따옴표를 벗긴다.
+     * {@code =} 뒤의 글을 값으로. 큰따옴표로 시작하고 닫는 따옴표 뒤가 비었거나 공백 + {@code #...}(주석)이면 따옴표 안이 값이다 —
+     * 따옴표 안의 {@code " #"} 은 주석이 아니다. {@code \"} 는 닫는 따옴표로 보지 않지만 이스케이프를 풀지는 않는다(윈도 경로의
+     * {@code \} 를 그대로 둔다). 따옴표가 없거나 닫히지 않거나 닫는 따옴표 뒤에 주석이 아닌 글이 있으면 예전처럼 {@code " #"} 에서
+     * 자르고 바깥 따옴표를 벗긴다 — 그 글을 몰래 버리지 않는다: {@code modules = "*" -uiux:chat} 의 막기가 사라져 전부 허용되거나
+     * {@code "C:\Program Files\Code.exe" -g {file}:{line}} 같은 명령 템플릿의 인자가 없어지면 안 된다.
      */
     private static String value(String value) {
         if (value.startsWith("\"")) {
             for (int i = 1; i < value.length(); i++) {
                 char c = value.charAt(i);
                 if (c == '\\') i++;
-                else if (c == '"') return value.substring(1, i);
+                else if (c == '"') {
+                    String rest = value.substring(i + 1);
+                    if (rest.isEmpty() || Character.isWhitespace(rest.charAt(0)) && (rest.isBlank() || rest.strip().startsWith("#"))) {
+                        return value.substring(1, i);
+                    }
+                    break;                                                   // 뒤에 다른 글: 아래의 예전 규칙
+                }
             }
         }
         int hash = value.indexOf(" #");

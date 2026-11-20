@@ -73,6 +73,35 @@ class UiConfigTest {
         assertEquals("C:\\dir\\", m.get("server.path"), "닫히지 않으면 예전처럼 바깥 따옴표만 벗긴다");
     }
 
+    /**
+     * 닫는 따옴표 뒤에 주석이 아닌 글이 있으면 그 글을 버리지 않는다(예전 값 그대로). 버리면 {@code "*" -uiux:chat} 이 {@code *} 가 되어
+     * 막은 모듈까지 전부 허용되고, 따옴표로 묶은 경로로 시작하는 편집기 명령 템플릿은 인자를 잃는다.
+     */
+    @Test
+    void textAfterClosingQuoteIsKept() {
+        Map<String, String> m = UiConfig.parse("""
+                [scripting]
+                modules = "*" -uiux:chat
+                listHabit = "*", "-uiux:chat"
+                [editor]
+                externalEditor = "C:\\Program Files\\Microsoft VS Code\\Code.exe" -g {file}:{line}
+                linkedPacks = "D:\\a\\" # see "notes"
+                commented = "a b"   # 주석
+                tight = "a"#b
+                [server]
+                requireModMessage = ""Install it" from site"
+                """);
+        assertEquals("\"*\" -uiux:chat", m.get("scripting.modules"));
+        assertFalse(dev.magyul.betteruiux.core.script.api.ModulePolicy.parse(m.get("scripting.modules")).configAllows("uiux:chat"),
+                "막은 모듈은 계속 막힌다");
+        assertFalse(dev.magyul.betteruiux.core.script.api.ModulePolicy.parse(m.get("scripting.listHabit")).configAllows("uiux:chat"));
+        assertEquals("\"C:\\Program Files\\Microsoft VS Code\\Code.exe\" -g {file}:{line}", m.get("editor.externalEditor"), "템플릿은 통째로");
+        assertEquals("D:\\a\\", m.get("editor.linkedPacks"), "\\\" 로 끝나는 경로 뒤의 주석이 값에 들어가지 않는다");
+        assertEquals("a b", m.get("editor.commented"));
+        assertEquals("\"a\"#b", m.get("editor.tight"), "공백 없는 # 은 주석으로 보지 않는다(예전 규칙)");
+        assertEquals("\"Install it\" from site", m.get("server.requireModMessage"));
+    }
+
     /** 설정 화면이 저장하는 형식(따옴표로 묶은 글)으로 쓰고 다시 읽으면 같은 값이고, 다시 저장해도 파일이 그대로다. */
     @Test
     void savedTextWithHashRoundTrips() {

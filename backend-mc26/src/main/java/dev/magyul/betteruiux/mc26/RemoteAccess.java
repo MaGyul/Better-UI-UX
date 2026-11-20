@@ -27,11 +27,16 @@ public final class RemoteAccess {
     /** 테스트(자동 시험)에서 가짜 네트워크를 끼울 수 있게. */
     static void setMedia(RemoteMedia m) { media = m; }
 
+    /** 설정 {@code [media] remote} 를 {@code pinned | on | off} 로(공백·대소문자 무시, 모르는 값은 경고와 {@code pinned}). */
+    public static String mode(UiConfig cfg) {
+        return cfg.choice("media.remote", "pinned", java.util.List.of("pinned", "on", "off"));
+    }
+
     public static byte[] fetch(String src, RemoteMedia.Kind kind) throws IOException {
         RemoteMedia m = media;
         Path base = baseDir;
         if (m == null || base == null) throw new IOException("원격 미디어가 초기화되지 않았습니다");
-        String mode = UiConfig.load(base.resolve("config.toml")).choice("media.remote", "pinned", java.util.List.of("pinned", "on", "off"));
+        String mode = mode(UiConfig.load(base.resolve("config.toml")));
         if (mode.equals("off")) throw new IOException("원격 미디어가 꺼져 있습니다(config.toml [media] remote)");
         try {
             return m.fetch(src, kind, mode.equals("on"), kind == RemoteMedia.Kind.IMAGE ? MAX_IMAGE : kind == RemoteMedia.Kind.AUDIO ? MAX_AUDIO : MAX_VIDEO);
