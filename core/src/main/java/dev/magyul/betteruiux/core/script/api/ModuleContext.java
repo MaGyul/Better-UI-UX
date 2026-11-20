@@ -18,7 +18,7 @@ public interface ModuleContext {
     void admitCommand(String line);
 
     /**
-     * 모듈이 보내려는 일반 채팅 한 줄을 이 문서의 명령 정책에 센다: 제어 문자·{@code §} 거절, 명령과 같은 초당 한도. 보내지는 않는다.
+     * 모듈이 보내려는 일반 채팅 한 줄을 이 문서의 명령 정책에 센다: 제어 문자·{@code §} 거절, 채팅 한도(바닐라 서버의 도배 킥보다 낮게). 보내지는 않는다.
      * @throws dev.magyul.betteruiux.core.script.ScriptDom.DomError 거절되면
      */
     void admitChat(String text);

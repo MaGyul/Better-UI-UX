@@ -169,7 +169,7 @@ public final class ScriptBridge {
         doc.setScriptDispatcher((el, fn) -> doc.warn(I18n.tr("better_uiux.script.host.preparing")));
         doc.setScriptsPending(true);                                   // 런타임 준비 중에 난 재생 이벤트(canplay 등)는 init 뒤에 보낸다
         Minecraft mc = Minecraft.getInstance();
-        CommandPolicy policy = options.scriptCommands().isEmpty() ? CommandPolicy.denyAll() : CommandPolicy.allowing(Set.copyOf(options.scriptCommands()));
+        CommandPolicy policy = CommandPolicy.shared(Set.copyOf(options.scriptCommands()));   // 초당 한도는 모든 문서가 같이 쓴다(다시 열어 늘릴 수 없게)
         boolean hasViewer = !doc.queryAll("mc-viewer").isEmpty();
         long mcvStatements = configNumber("scripting.maxStatements", DEFAULT_MCV_STATEMENTS, 10_000L, 100_000_000L);
         long mcvMillis = configNumber("scripting.maxCallMillis", DEFAULT_MCV_MILLIS, 100L, 30_000L);

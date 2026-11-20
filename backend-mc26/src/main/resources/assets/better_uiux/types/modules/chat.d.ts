@@ -24,8 +24,9 @@ export function history(limit?: number): ChatMessage[];
 export function sent(): string[];
 
 /**
- * 채팅을 보낸다(256자까지, 빈 글은 무시). `/` 로 시작하면 명령어로, `[scripting] commands` 허용 목록에 없으면 NotAllowedError.
- * 서버에 접속해 있지 않으면 InvalidStateError. WRITE: 로컬 팩만.
+ * 채팅을 보낸다(256자까지, 빈 글은 무시). `/` 로 시작하면 명령어로, `[scripting] commands` 허용 목록에 없으면 NotAllowedError
+ * (`mc.command` 와 같은 한도: 호출 한 번에 8개, 초당 20개). 일반 채팅은 한 번에 5개, 그 뒤 초당 1개까지(넘으면 NotAllowedError).
+ * 제어 문자와 `§` 는 NotAllowedError. 서버에 접속해 있지 않으면 InvalidStateError. WRITE: 로컬 팩만.
  */
 export function send(text: string): void;
 
