@@ -12,11 +12,12 @@ import dev.magyul.betteruiux.core.doc.UiDocumentLoader;
 import dev.magyul.betteruiux.core.doc.source.UiPacks;
 import dev.magyul.betteruiux.core.xml.UiParseException;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.file.Path;
-import java.util.Collections;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
-import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import org.slf4j.Logger;
@@ -37,7 +38,11 @@ import org.slf4j.LoggerFactory;
  */
 public final class ScreenReplacer {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
-    private static final Set<Screen> BYPASS = Collections.newSetFromMap(new WeakHashMap<>());
+    /**
+     * {@link #openWithoutReplacing} 로 연 인스턴스(약한 참조, 같은 객체로 비교). 가로챌 때 지우지 않는다: 그 화면이 연 하위 화면에서 같은 인스턴스로
+     * 돌아올 때({@code openVanilla('minecraft:options')} → 비디오 설정 → 완료)도 바닐라로 남아야 한다(code-issues 8.5-8). 렌더 스레드에서만 쓴다.
+     */
+    private static final List<WeakReference<Screen>> BYPASS = new ArrayList<>();
     private static volatile Path baseDir;
     private static boolean busy;
 
@@ -118,8 +123,19 @@ public final class ScreenReplacer {
     /** 대체하지 않고 이 화면을 연다(스크립트의 openVanilla). */
     public static void openWithoutReplacing(Screen s) {
         if (s == null) return;
-        BYPASS.add(s);
+        if (!bypassed(s)) BYPASS.add(new WeakReference<>(s));
         Minecraft.getInstance().gui.setScreen(s);
+    }
+
+    /** 대체하지 않기로 한 인스턴스인가. 버려진 참조는 이때 지운다. */
+    private static boolean bypassed(Screen s) {
+        boolean found = false;
+        for (Iterator<WeakReference<Screen>> it = BYPASS.iterator(); it.hasNext(); ) {
+            Screen b = it.next().get();
+            if (b == null) it.remove();
+            else if (b == s) found = true;
+        }
+        return found;
     }
 
     /** 화면 대체를 켰는데 {@code [screens] packs} 가 비어 있을 때 쓰는 팩(모드에 들어 있는 예시 팩). */
@@ -154,8 +170,10 @@ public final class ScreenReplacer {
 
     /** 화면이 열리기 직전: 대체할 화면이면 팩 화면을, 아니면 그대로 돌려준다. */
     public static Screen intercept(Screen next) {
-        if (next == null || next instanceof UiScreen || busy) return next;
-        if (BYPASS.remove(next)) {
+        // 우리 화면(UiContainerScreen 포함)은 다시 대체하지 않는다. 자식 화면에서 같은 호스트로 돌아오면 바닐라처럼 added()·init 이 다시 붙인다
+        // (전에는 UiContainerScreen 을 컨테이너 화면으로 보고 그 위에 호스트를 하나 더 만들었다. screen-replace-plan 2.2, code-issues 8.5-14)
+        if (next == null || next instanceof UiHostScreen || busy) return next;
+        if (bypassed(next)) {
             last = new Last(VanillaScreens.id(next), next.getClass().getName(), "bypass");
             return next;
         }
