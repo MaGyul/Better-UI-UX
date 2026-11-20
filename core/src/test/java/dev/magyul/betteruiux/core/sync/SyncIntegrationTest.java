@@ -322,6 +322,80 @@ class SyncIntegrationTest {
         assertNull(null);
     }
 
+    @Test
+    void repeatedBundleRequestsAreQueuedOnlyOnce() throws Exception {
+        ServerSyncCore s = new ServerSyncCore(0);
+        s.setBundle(files("a.uiml", "<ui/>", "b.uiml", "<ui id='b'/>"));
+        Link l = new Link(s);
+        l.client.connected();
+        l.ss.onMessage(l.toServer.remove(0));                      // hello
+        l.client.onMessage(l.toClient.remove(0));                  // server hello
+        l.client.onMessage(l.toClient.remove(0));                  // manifest → need
+        SyncMessage.BundleNeed need = (SyncMessage.BundleNeed) l.toServer.remove(0);
+        l.ss.onMessage(need);
+        int queued = l.ss.pendingChunks();
+        assertEquals(2, queued);
+
+        // 같은 요청을 반복해도 다시 쌓이지 않는다(조각을 이미 보낸 뒤에도)
+        for (int i = 0; i < 50; i++) l.ss.onMessage(need);
+        assertEquals(queued, l.ss.pendingChunks());
+        l.ss.tick();
+        l.ss.onMessage(need);
+        assertEquals(0, l.ss.pendingChunks());
+        assertFalse(l.ss.disabled());
+        l.pump();
+        assertEquals(1, l.rec.ready);
+
+        // 한 요청 안의 중복 경로는 위반: 계속하면 동기화가 꺼지고 쌓인 조각도 버린다
+        Link m = new Link(s);
+        m.client.connected();
+        m.ss.onMessage(m.toServer.remove(0));
+        m.ss.onMessage(new SyncMessage.BundleNeed(List.of("a.uiml")));
+        assertEquals(1, m.ss.pendingChunks());
+        for (int i = 0; i <= ServerSyncCore.MAX_VIOLATIONS; i++) m.ss.onMessage(new SyncMessage.BundleNeed(List.of("b.uiml", "b.uiml")));
+        assertTrue(m.ss.disabled());
+        assertEquals(0, m.ss.pendingChunks());
+    }
+
+    @Test
+    void repeatedHelloIsAViolation() throws Exception {
+        ServerSyncCore s = new ServerSyncCore(0);
+        s.setBundle(files("a.uiml", "<ui/>"));
+        Link l = new Link(s);
+        l.client.connected();
+        l.pump();
+        assertEquals(1, l.rec.ready);
+
+        // 인사를 다시 해도 매니페스트를 다시 보내지 않는다(그러면 같은 파일을 또 요청할 수 있다)
+        l.ss.onMessage(new SyncMessage.ClientHello(SyncLimits.PROTOCOL, ""));
+        assertTrue(l.toClient.isEmpty());
+        for (int i = 0; i < ServerSyncCore.MAX_VIOLATIONS; i++) l.ss.onMessage(new SyncMessage.ClientHello(SyncLimits.PROTOCOL, ""));
+        assertTrue(l.ss.disabled());
+        assertTrue(l.toClient.isEmpty());
+    }
+
+    @Test
+    void emptyBundleClearsTheOldClientCache() throws Exception {
+        ServerSyncCore s = new ServerSyncCore(0);
+        s.setBundle(files("shop.uiml", "<ui/>"));
+        Link a = new Link(s);
+        a.client.connected();
+        a.pump();
+        assertTrue(a.cache.files.containsKey("shop.uiml"));
+
+        // 서버 번들이 비었다(server-ui 를 지웠거나 번들이 거절됐다): 지난 접속의 캐시 화면을 열면 안 된다
+        s.setBundle(Map.of());
+        Link b = new Link(s);
+        b.cache.hash = a.cache.hash;
+        b.cache.files.putAll(a.cache.files);
+        b.client.connected();
+        b.pump();
+        assertTrue(b.client.active());
+        assertTrue(b.cache.files.isEmpty());
+        assertEquals(ServerSyncCore.ServerBundle.EMPTY.manifest().hash(), b.cache.hash);
+        assertEquals(1, b.rec.ready);
+    }
+
     /** 테스트용 발행 처리기: 권한 여부를 바꿀 수 있고, 받은 파일을 서버 번들에 합친다. */
     static final class TestPublisher implements ServerSyncCore.Publisher {
         boolean allowed = true;

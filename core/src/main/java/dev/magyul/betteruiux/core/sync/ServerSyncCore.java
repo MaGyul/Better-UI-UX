@@ -53,6 +53,8 @@ public final class ServerSyncCore {
     /** 이 시간 동안 위반이 없으면 위반 횟수를 0 으로 되돌린다(실수로 몇 번 틀린 것과 계속되는 공격을 구분한다). */
     private static final long VIOLATION_DECAY_NANOS = 60_000_000_000L;
     private static final int CHUNKS_PER_TICK = 8;
+    /** 세션 하나가 보낼 차례를 기다리는 조각 내용의 상한(바이트). 정상 클라이언트는 번들 하나 크기를 넘지 않는다. */
+    static final long MAX_PENDING_BYTES = SyncLimits.MAX_BUNDLE_BYTES;
 
     private volatile ServerBundle bundle = ServerBundle.EMPTY;
     private volatile int policy;
@@ -101,16 +103,19 @@ public final class ServerSyncCore {
         private final String playerId;
         private final Outbox out;
         private final RateLimiter messages, actionLimiter;
-        private boolean active, disabled;
+        private boolean active, disabled, helloSeen;
         private int violations;
         private long lastViolation;
         private final LongSupplier nanos;
         private final Set<String> openUis = new HashSet<>();
         private final Map<String, Object> state = new LinkedHashMap<>();
         private final Deque<BundleChunk> pending = new ArrayDeque<>();
+        private long pendingBytes;
         private BundleManifest sentManifest;
         private BundleAssembler publishAssembler;
         private Set<String> allowedNeed = Set.of();
+        /** 지금 매니페스트에서 이미 요청받은(보냈거나 대기 중인) 경로. 같은 파일을 거듭 요청해 메모리를 채우지 못하게 한다. */
+        private final Set<String> requested = new HashSet<>();
 
         private ServerSession(String playerId, Outbox out, LongSupplier nanos) {
             this.playerId = playerId;
@@ -133,7 +138,25 @@ public final class ServerSyncCore {
             long now = nanos.getAsLong();
             if (violations > 0 && now - lastViolation > VIOLATION_DECAY_NANOS) violations = 0;
             lastViolation = now;
-            if (++violations > MAX_VIOLATIONS) disabled = true;
+            if (++violations > MAX_VIOLATIONS) {
+                disabled = true;
+                clearPending();                                                 // 꺼진 세션은 더 보내지 않으므로 쌓인 조각을 들고 있지 않는다
+                publishAssembler = null;
+            }
+        }
+
+        private void clearPending() {
+            pending.clear();
+            pendingBytes = 0;
+        }
+
+        /** 새 매니페스트를 보낸다: 그 목록의 파일만, 파일마다 한 번씩 요청할 수 있다. */
+        private void sendManifest(BundleManifest m) {
+            sentManifest = m;
+            allowedNeed = new HashSet<>();
+            for (var f : m.files()) allowedNeed.add(f.path());
+            requested.clear();
+            out.send(m);
         }
 
         /** 패킷 해독에 실패했을 때(잘못된 메시지) 글루가 부른다. */
@@ -158,28 +181,25 @@ public final class ServerSyncCore {
         }
 
         private void hello(ClientHello h) {
+            if (helloSeen) {                                                    // 인사는 접속마다 한 번: 반복하면 매니페스트를 다시 받아 같은 파일을 또 요청할 수 있다
+                violation("인사를 반복했습니다");
+                return;
+            }
+            helloSeen = true;
             out.send(new ServerHello(SyncLimits.PROTOCOL, bundle.manifest().hash(), policy));
             if (h.protocol() != SyncLimits.PROTOCOL) return;                  // 버전이 다르면 서버 기능을 켜지 않는다
             active = true;
             ServerBundle b = bundle;
-            if (!b.files().isEmpty() && !b.manifest().hash().equals(h.bundleHash())) {
-                sentManifest = b.manifest();
-                allowedNeed = new HashSet<>();
-                for (var f : b.manifest().files()) allowedNeed.add(f.path());
-                out.send(b.manifest());
-            }
+            // 빈 번들도 보낸다: 클라이언트가 지난 접속의 캐시(옛 화면)를 지우게 한다
+            if (!b.manifest().hash().equals(h.bundleHash())) sendManifest(b.manifest());
             if (!state.isEmpty()) out.send(new StateSnapshot(new LinkedHashMap<>(state)));
         }
 
         /** 번들이 바뀌었다: 클라이언트가 가진 것과 비교하도록 새 매니페스트를 다시 보낸다. */
         public void resync() {
             if (!active()) return;
-            ServerBundle b = bundle;
-            pending.clear();
-            sentManifest = b.manifest();
-            allowedNeed = new HashSet<>();
-            for (var f : b.manifest().files()) allowedNeed.add(f.path());
-            out.send(b.manifest());
+            clearPending();
+            sendManifest(bundle.manifest());
         }
 
         private void publishBegin(BundleManifest m) {
@@ -238,21 +258,41 @@ public final class ServerSyncCore {
                 violation("요청하지 않은 번들 요청");
                 return;
             }
+            Set<String> paths = new java.util.LinkedHashSet<>();
             for (String p : n.paths()) {
                 if (!allowedNeed.contains(p)) {
                     violation("매니페스트에 없는 파일 요청: " + p);
                     return;
                 }
+                if (!paths.add(p)) {                                            // 정상 클라이언트는 한 요청에 같은 경로를 두 번 넣지 않는다
+                    violation("같은 파일을 두 번 요청했습니다: " + p);
+                    return;
+                }
             }
+            // 이번 매니페스트에서 이미 보냈거나 대기 중인 파일은 다시 쌓지 않는다. 위반으로는 세지 않는다: 매니페스트를 다시 보낸 직후(resync)
+            // 옛 목록의 요청이 늦게 도착해 새 목록 아래에서 먼저 처리되면, 정상 클라이언트의 새 요청에도 같은 경로가 들어 있다.
+            paths.removeAll(requested);
             ServerBundle b = bundle;
             if (!b.manifest().hash().equals(sentManifest.hash())) return;       // 그 사이 번들이 바뀌었다: 클라이언트는 새 매니페스트를 받는다
-            for (String p : n.paths()) pending.addAll(Bundle.chunks(p, b.files().get(p)));
+            long bytes = 0;
+            for (String p : paths) bytes += b.files().get(p).length;
+            if (pendingBytes + bytes > MAX_PENDING_BYTES) {
+                violation("보낼 조각이 너무 많이 쌓였습니다");
+                return;
+            }
+            requested.addAll(paths);
+            pendingBytes += bytes;
+            for (String p : paths) pending.addAll(Bundle.chunks(p, b.files().get(p)));
         }
 
         /** 서버 틱마다 불러 쌓인 조각을 조금씩 보낸다(한 번에 16MB 를 쏟아내지 않도록). */
         public void tick() {
             if (disabled) return;
-            for (int i = 0; i < CHUNKS_PER_TICK && !pending.isEmpty(); i++) out.send(pending.poll());
+            for (int i = 0; i < CHUNKS_PER_TICK && !pending.isEmpty(); i++) {
+                BundleChunk c = pending.poll();
+                pendingBytes -= c.data().length;
+                out.send(c);
+            }
         }
 
         /** 보낼 조각이 남았는가(테스트/진행 표시용). */
