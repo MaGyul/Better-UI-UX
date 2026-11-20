@@ -106,6 +106,14 @@ public class InventoryAccessClientGameTest implements FabricClientGameTest {
                   ]]></script>
                 </screen>
                 """.formatted(HOTBAR0, HOTBAR0));
+        // HUD 가 연 화면이 곧바로 다음 화면(drop.uiml)을 연다: 그 화면도 사용자 동작 없이 열린 것으로 적혀야 한다
+        write(packs.resolve("gt_invacc/hop.uiml"), """
+                <screen><label text="hop"/>
+                  <script><![CDATA[
+                require('uiux:screen').open('./drop.uiml');
+                  ]]></script>
+                </screen>
+                """);
         config(Map.of("screens.packs", "\"packs:gt_invacc\"", "scripting.enabled", "true"));
         ctx.runOnClient(mc -> UiApi.reloadPacks());
         try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
@@ -114,6 +122,7 @@ public class InventoryAccessClientGameTest implements FabricClientGameTest {
             replacedChestScriptClicks(ctx, world);
             hudDropIsRefused(ctx, world);
             hudOpenedScreenDropIsRefused(ctx, world, "packs:gt_invacc/drop");
+            hudOpenedScreenDropIsRefused(ctx, world, "packs:gt_invacc/hop");
             hudOpenedScreenDropIsRefused(ctx, world, "minecraft:pause");
             ctx.runOnClient(InventoryAccessClientGameTest::serverOriginReadsAndInputGatesWrites);
             waitServer(ctx, world, p -> p.inventoryMenu.getCarried().isEmpty() && p.getInventory().countItem(Items.DIRT) == 5, "입력 뒤 클릭 두 번으로 흙이 제자리여야 한다");
@@ -172,6 +181,7 @@ public class InventoryAccessClientGameTest implements FabricClientGameTest {
      */
     private void hudOpenedScreenDropIsRefused(ClientGameTestContext ctx, TestSingleplayerContext world, String target) {
         boolean pause = target.equals("minecraft:pause");
+        String shown = target.endsWith("/hop") ? "packs:gt_invacc/drop" : target;   // hop.uiml 은 곧바로 drop.uiml 을 연다
         giveDirt(ctx, world);
         if (pause) write(packs.resolve("gt_invacc/manifest.json"), MANIFEST.formatted(", \"minecraft:pause\": \"drop.uiml\""));
         write(packs.resolve("gt_invacc/hudopen.uiml"), """
@@ -192,7 +202,7 @@ public class InventoryAccessClientGameTest implements FabricClientGameTest {
         config(Map.of("hud.ids", "\"" + OPENER_HUD_ID + "\""));
         ctx.runOnClient(mc -> UiApi.reloadPacks());
         try {
-            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen u && (pause ? "minecraft:pause".equals(u.replacedScreenId()) : target.equals(u.uiId()))
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen u && (pause ? "minecraft:pause".equals(u.replacedScreenId()) : shown.equals(u.uiId()))
                     && u.document().query("#s") != null && u.document().query("#s").attr("text").startsWith("init:"), "HUD 가 연 화면의 스크립트가 돌아야 한다: " + target);
             String r = ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).document().query("#s").attr("text"));
             check("init:NotAllowedError".equals(r), "HUD 가 입력 없이 연 화면의 drop 은 NotAllowedError 여야 한다: " + target + " " + r);
@@ -209,7 +219,8 @@ public class InventoryAccessClientGameTest implements FabricClientGameTest {
                 waitServer(ctx, world, p -> p.getInventory().countItem(Items.DIRT) == 0, "실제로 누른 뒤에는 그 화면의 drop 이 통해야 한다");
                 world.getServer().runCommand("kill @e[type=item]");                // 버린 흙을 다시 줍지 않게
             }
-            ctx.getInput().pressKey(KEY_ESCAPE);
+            if (shown.equals(target)) ctx.getInput().pressKey(KEY_ESCAPE);
+            else ctx.runOnClient(mc -> mc.gui.setScreen(null));                  // Esc 는 hop 으로 돌아가 drop 을 다시 연다
             waitUntil(ctx, mc -> mc.gui.screen() == null, "HUD 가 연 화면을 닫아야 한다: " + target);
         } finally {
             config(Map.of("hud.ids", "\"\""));
