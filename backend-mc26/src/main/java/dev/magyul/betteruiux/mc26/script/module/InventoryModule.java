@@ -51,7 +51,7 @@ public final class InventoryModule implements ScriptModule {
                   quickMove(index) { host.call('click', index, 0, 'quick_move'); },
                   /** 슬롯의 아이템을 버린다(all 이면 한 묶음). */
                   drop(index, all) { host.call('drop', index, !!all); },
-                  /** 컨테이너를 닫는다. */
+                  /** 컨테이너를 닫는다(Esc 처럼 서버에서도. 커서·2x2 제작 칸의 아이템은 인벤토리로 돌아간다). */
                   close() { host.call('close'); }
                 };
                 Object.assign(out, host.events);
@@ -221,7 +221,7 @@ public final class InventoryModule implements ScriptModule {
                 case "close" -> {
                     ctx.onRender(() -> {
                         if (mc.player != null && mc.player.containerMenu != mc.player.inventoryMenu) mc.player.closeContainer();
-                        else mc.gui.setScreen(null);
+                        else dev.magyul.betteruiux.mc26.screen.ScreenClose.toGame(mc);   // 플레이어 인벤토리: 커서·2x2 제작 칸을 돌려놓는다(code-issues 8.5-13)
                         return null;
                     });
                     yield null;

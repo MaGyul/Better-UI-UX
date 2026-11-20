@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.mc26.script.module;
 
 
 import dev.magyul.betteruiux.mc26.UiOpener;
+import dev.magyul.betteruiux.mc26.screen.ScreenClose;
 import dev.magyul.betteruiux.mc26.screen.ScreenReplacer;
 import dev.magyul.betteruiux.mc26.screen.VanillaScreens;
 import dev.magyul.betteruiux.core.i18n.I18n;
@@ -50,7 +51,7 @@ public final class GameModule implements ScriptModule {
                   openScreen(id) { host.call('openScreen', String(id)); },
                   /** 대체하지 않은 원래 바닐라 화면을 연다(아직 다시 만들지 않은 하위 화면). */
                   openVanilla(id) { host.call('openVanilla', String(id)); },
-                  /** 화면을 닫고 게임으로 돌아간다(월드 안에서). */
+                  /** 화면을 닫고 게임으로 돌아간다(월드 안에서). 열린 컨테이너는 Esc 처럼 서버에서도 닫는다. */
                   resume() { host.call('resume'); },
                   /** 월드/서버에서 나간다. */
                   disconnect() { host.call('disconnect'); },
@@ -137,7 +138,7 @@ public final class GameModule implements ScriptModule {
             }
             case "resume" -> {
                 ctx.onRender(() -> {
-                    if (mc.level != null) mc.gui.setScreen(null);
+                    if (mc.level != null) ScreenClose.toGame(mc);   // 열린 컨테이너는 서버에서도 닫는다(code-issues 8.5-2)
                     return null;
                 });
                 yield null;

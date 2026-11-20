@@ -628,9 +628,26 @@ public final class UiScreen extends Screen implements UiHostScreen {
     @Override
     public void onClose() {
         if (closeOverride != null) closeOverride.run();
-        else if (shadow != null) shadow.original.onClose();                  // 원래 화면이 닫히던 대로(부모 화면으로, 게임으로)
+        else if (shadow != null) closeLikeOriginal();                        // 원래 화면이 닫히던 대로(부모 화면으로, 게임으로)
         else if (parent != null) this.minecraft.gui.setScreen(parent);
-        else super.onClose();
+        else {
+            // 부모 없이 게임으로: 열린 컨테이너는 서버에서도 닫고, 플레이어 인벤토리의 커서·2x2 제작 칸은 돌려놓는다(code-issues 8.5-2·8.5-13)
+            var p = this.minecraft.player;
+            if (p != null && p.hasContainerOpen()) p.closeContainer();
+            else {
+                ScreenClose.returnCursor(this.minecraft);
+                super.onClose();
+            }
+        }
+    }
+
+    /**
+     * 원래 화면의 {@code onClose}. 그것이 게임으로 갔을 때만(화면이 없어짐) 커서·제작 칸을 돌려놓는다. 부모 화면(대체된 인벤토리 등)으로
+     * 돌아가면 커서 아이템은 그대로 있어야 한다. 원래 화면이 어디로 갈지는 미리 알 수 없어서 닫은 뒤에 본다(닫기 패킷은 화면과 상관없이 처리된다).
+     */
+    private void closeLikeOriginal() {
+        shadow.original.onClose();
+        if (this.minecraft.gui.screen() == null) ScreenClose.returnCursor(this.minecraft);
     }
 
     @Override

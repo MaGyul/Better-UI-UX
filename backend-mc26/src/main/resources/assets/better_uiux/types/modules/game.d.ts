@@ -46,7 +46,7 @@ export function openScreen(id: VanillaScreenId | (string & {})): void;
 /** 대체하지 않은 원래 바닐라 화면을 연다(아직 다시 만들지 않은 하위 화면). WRITE: 로컬 팩만. */
 export function openVanilla(id: VanillaScreenId | (string & {})): void;
 
-/** 화면을 닫고 게임으로 돌아간다(월드 안에서만). WRITE: 로컬 팩만. */
+/** 화면을 닫고 게임으로 돌아간다(월드 안에서만). 컨테이너가 열려 있으면 Esc 처럼 서버에서도 닫고, 커서·2x2 제작 칸의 아이템은 인벤토리로 돌아간다. WRITE: 로컬 팩만. */
 export function resume(): void;
 
 /** 월드/서버에서 나간다. WRITE: 로컬 팩만. */

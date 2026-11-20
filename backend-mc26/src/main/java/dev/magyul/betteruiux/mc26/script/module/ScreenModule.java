@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.mc26.script.module;
 
 
 import dev.magyul.betteruiux.mc26.UiOpener;
+import dev.magyul.betteruiux.mc26.screen.ScreenClose;
 import dev.magyul.betteruiux.mc26.screen.ShadowScreen;
 import dev.magyul.betteruiux.mc26.screen.UiHostScreen;
 import dev.magyul.betteruiux.core.doc.UiDocument;
@@ -48,7 +49,7 @@ public final class ScreenModule implements ScriptModule {
                   get height() { return host.call('info').height; },
                   /** 원래 화면이 닫히던 대로 닫는다(부모 화면으로, 게임으로). */
                   back() { host.call('back'); },
-                  /** 화면을 닫는다(게임으로, 월드 밖이면 타이틀 화면으로). */
+                  /** 화면을 닫는다(게임으로, 월드 밖이면 타이틀 화면으로). 열린 컨테이너는 Esc 처럼 서버에서도 닫는다. */
                   close() { host.call('close'); },
                   /** 다른 화면을 연다: 팩 화면 id(packs:x/y) 또는 이 문서 기준 상대 경로('./other.uiml'). 닫으면 이 화면으로 돌아온다. 서버가 연 화면에서는 팩 id 를 쓸 수 없다(SecurityError). */
                   open(ref) { host.call('open', String(ref)); },
@@ -152,7 +153,7 @@ public final class ScreenModule implements ScriptModule {
                 case "close" -> {
                     ctx.onRender(() -> {
                         requireScreen();
-                        Minecraft.getInstance().gui.setScreen(null);
+                        ScreenClose.toGame(Minecraft.getInstance());   // 열린 컨테이너는 서버에서도 닫는다(code-issues 8.5-2)
                         return null;
                     });
                     yield null;

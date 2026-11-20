@@ -63,7 +63,7 @@ export function quickMove(index: number): void;
 /** 슬롯의 아이템을 버린다(all 이면 한 묶음, 아니면 하나). WRITE: 로컬 팩만. */
 export function drop(index: number, all?: boolean): void;
 
-/** 컨테이너를 닫는다(플레이어 인벤토리면 화면을 닫는다). WRITE: 로컬 팩만. */
+/** 컨테이너를 닫는다(플레이어 인벤토리면 화면을 닫는다). Esc 처럼 서버에서도 닫고, 커서·2x2 제작 칸의 아이템은 인벤토리로 돌아간다. WRITE: 로컬 팩만. */
 export function close(): void;
 
 /** 이벤트 이름 → 내용. 이름은 대소문자를 가리지 않는다. 틱마다 확인한다. */
