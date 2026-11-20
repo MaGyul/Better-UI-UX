@@ -407,7 +407,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public void removed() {
-        super.removed();                                                   // 메뉴를 닫는다(바닐라 컨테이너 화면과 같다)
+        // menu.removed 는 그림자의 원래 화면이 removed 에서 부른다(바닐라처럼 원래 화면을 거쳐 한 번, screen-replace-plan 3.3)
+        if (shadow == null || !shadow.container) super.removed();
         restoreSlots();                                                    // 공유 inventoryMenu 의 슬롯을 바닐라 자리로(screen-replace-plan 5.2). 돌아오면 init 이 다시 놓는다
         // 닫히지 않고 지워졌다(자식 화면, 우리 API 가 연 바닐라 화면): 그 화면이 게임으로 닫히면 서버에서도 닫는다(screen-replace-plan 3.2).
         // Esc·E·서버의 닫기는 메뉴를 먼저 되돌리므로 여기 오지 않고, 플레이어 인벤토리 메뉴는 무장하지 않는다(닫기 패킷이 두 번 간다)
@@ -426,18 +427,39 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
     }
 
-    /** Esc·E·문서의 close 동작: 바닐라처럼 닫기 패킷을 보낸다. 무장한 감시는 풀어 두 번 닫지 않는다(screen-replace-plan 3.2). */
+    /**
+     * Esc·E·문서의 close 동작: 바닐라처럼 닫기 패킷을 보낸다. 무장한 감시는 풀어 두 번 닫지 않는다(screen-replace-plan 3.2).
+     * 원래 화면이 {@code onClose} 를 재정의했으면(모드 화면) 그것을 부른다(screen-replace-plan 3.3). 바닐라 화면은 호스트 자신의
+     * {@code AbstractContainerScreen.onClose} 를 쓴다: 호스트의 번들 호버를 되돌린다(그림자 화면의 {@code hoveredSlot} 은 늘 null).
+     */
     @Override
     public void onClose() {
         ContainerGuard.disarm();
-        super.onClose();
+        net.minecraft.client.gui.screens.Screen o = shadow == null ? null : shadow.original;
+        if (o instanceof AbstractContainerScreen<?> && OWN_CLOSE.get(o.getClass())) o.onClose();
+        else super.onClose();
     }
 
+    /** {@code AbstractContainerScreen} 아래(그것은 빼고)에서 {@code onClose} 를 선언한 클래스인가. */
+    private static final ClassValue<Boolean> OWN_CLOSE = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            for (Class<?> c = type; c != null && c != AbstractContainerScreen.class; c = c.getSuperclass()) {
+                try {
+                    c.getDeclaredMethod("onClose");
+                    return true;
+                } catch (NoSuchMethodException | LinkageError e) {
+                    // 조상에서 찾는다
+                }
+            }
+            return false;
+        }
+    };
+
+    /** 원래 화면의 컨테이너 틱(레시피 책은 원래 화면의 {@code containerTick} 이 틱한다. 여기서 또 틱하면 두 번 돈다). */
     @Override
     protected void containerTick() {
         super.containerTick();
-        var rb = recipeBook();
-        if (rb != null) rb.tick();
         if (shadow != null) shadow.tick();
     }
 
