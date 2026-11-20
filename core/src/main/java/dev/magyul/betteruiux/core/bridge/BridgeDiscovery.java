@@ -7,7 +7,9 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -45,7 +47,8 @@ public final class BridgeDiscovery {
         m.put("token", token);
         m.putAll(info);
         Path f = dir.resolve(pid + ".json"), tmp = dir.resolve(pid + ".json.tmp");
-        Files.writeString(tmp, Json.write(m), StandardCharsets.UTF_8);
+        createPrivate(tmp);                                         // 토큰을 쓰기 전에 사용자만 읽게 만든다
+        Files.writeString(tmp, Json.write(m), StandardCharsets.UTF_8, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
         restrict(tmp, false);
         Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         return f;
@@ -81,6 +84,19 @@ public final class BridgeDiscovery {
 
     /** 프로세스가 살아 있는가. */
     public static boolean alive(long pid) { return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false); }
+
+    /**
+     * 빈 파일을 새로 만든다: POSIX 에서는 만들 때부터 600 이다(쓰고 나서 바꾸면 그사이 umask 기본 권한으로 남이 읽을 수 있다).
+     * 남은 같은 이름의 파일(지난번에 비정상 종료)은 지우고 만든다.
+     */
+    static void createPrivate(Path f) throws IOException {
+        Files.deleteIfExists(f);
+        if (f.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            Files.createFile(f, PosixFilePermissions.asFileAttribute(EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)));
+        } else {
+            Files.createFile(f);                                    // Windows: 사용자 홈의 ACL 을 따른다
+        }
+    }
 
     private static void restrict(Path p, boolean directory) {
         try {

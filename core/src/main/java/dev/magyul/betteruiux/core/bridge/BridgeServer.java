@@ -17,7 +17,10 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
@@ -28,18 +31,28 @@ import java.util.function.Supplier;
  * <ul>
  *   <li>{@code 127.0.0.1} 에만 열고(임의 포트), 다른 주소에서 온 연결은 바로 끊는다</li>
  *   <li>첫 줄은 {@code {"t":"hello","token":"…","format":1}} 이어야 하고 토큰이 틀리면 끊는다(토큰은 찾기 파일에만 있다 — 사용자만 읽을 수 있게 둔다)</li>
- *   <li>hello 는 {@link #HELLO_TIMEOUT_MS} 안에 와야 한다. 한 줄은 {@link #MAX_LINE} 글자까지, 동시 연결은 {@link #MAX_CLIENTS} 개까지</li>
+ *   <li>hello 줄 전체가 연결한 때부터 {@link #HELLO_TIMEOUT_MS} 안에 와야 하고 {@link #MAX_HELLO} 글자까지다. hello 전 연결은 {@link #MAX_PENDING} 개까지</li>
+ *   <li>한 줄은 {@link #MAX_LINE} 글자까지, 인증된 연결은 {@link #MAX_CLIENTS} 개까지</li>
  * </ul>
  * 브라우저의 웹 페이지는 생 TCP 를 말하지 못하고, HTTP 요청 줄은 hello 가 아니라 바로 끊긴다.
  *
  * <p>요청 {@code {"t":"이름","id":n,...}} 은 {@code handler} 가 처리하고 결과를 {@code {"t":"reply","id":n,"ok":…,...}} 로 돌려준다.
+ * 요청은 연결마다 온 차례로 처리한다. 다만 오래 걸리는 요청(사람의 답을 기다리는 {@code link} 등, 생성자의 {@code slow})은
+ * 따로 스레드에서 처리해 그 연결의 다른 요청을 막지 않는다(연결마다 {@link #MAX_SLOW} 개까지, 넘으면 바로 실패로 답한다).
  * 게임이 먼저 보내는 알림은 {@link #broadcast}.
+ *
+ * <p>보내기는 연결마다 쓰기 스레드가 한다: {@link #broadcast} 와 답은 큐에 넣기만 해서, 렌더·스크립트 스레드가 소켓에 막히지 않는다.
+ * 편집기가 읽기를 멈춰 큐가 {@link #MAX_QUEUED} 글자를 넘으면 그 연결을 끊는다.
  */
 public final class BridgeServer implements AutoCloseable {
     /** 프로토콜 형식. 찾기 파일과 hello 에서 맞춰 본다. */
     public static final int FORMAT = 1;
     public static final int MAX_LINE = 1_000_000, MAX_CLIENTS = 8;
     public static final int HELLO_TIMEOUT_MS = 5000;
+    /** hello 줄 상한(글자), hello 전 연결 수 상한. */
+    public static final int MAX_HELLO = 4096, MAX_PENDING = 4;
+    /** 연결마다 보내지 못하고 쌓인 글자 상한(넘으면 끊는다), 함께 처리 중인 오래 걸리는 요청 수 상한. */
+    public static final int MAX_QUEUED = 8_000_000, MAX_SLOW = 2;
 
     /**
      * 요청 처리: (요청 이름, 요청 전체) → 답 내용(답에 합쳐진다). 실패는 {@link IllegalArgumentException}(메시지가 답의 error).
@@ -51,15 +64,31 @@ public final class BridgeServer implements AutoCloseable {
     private final String token;
     private final Handler handler;
     private final Supplier<Map<String, Object>> welcome;
+    private final Set<String> slow;
+    private final int helloTimeoutMs;
     private final List<Client> clients = new CopyOnWriteArrayList<>();
+    private final AtomicInteger pending = new AtomicInteger();
     private volatile boolean closed;
 
     /**
      * @param welcome hello 에 답할 게임 정보(형식·버전·상태 등). 매번 새로 부른다
      */
     public BridgeServer(Handler handler, Supplier<Map<String, Object>> welcome) throws IOException {
+        this(handler, welcome, Set.of());
+    }
+
+    /**
+     * @param slow 따로 스레드에서 처리할 요청 이름들(오래 기다릴 수 있는 것)
+     */
+    public BridgeServer(Handler handler, Supplier<Map<String, Object>> welcome, Set<String> slow) throws IOException {
+        this(handler, welcome, slow, HELLO_TIMEOUT_MS);
+    }
+
+    BridgeServer(Handler handler, Supplier<Map<String, Object>> welcome, Set<String> slow, int helloTimeoutMs) throws IOException {
         this.handler = handler;
         this.welcome = welcome;
+        this.slow = Set.copyOf(slow);
+        this.helloTimeoutMs = helloTimeoutMs;
         byte[] t = new byte[24];
         new SecureRandom().nextBytes(t);
         this.token = HexFormat.of().formatHex(t);
@@ -77,7 +106,10 @@ public final class BridgeServer implements AutoCloseable {
     /** 인증된 연결 수. */
     public int clients() { return clients.size(); }
 
-    /** 인증된 모든 연결에 알림을 보낸다(보내지 못한 연결은 닫는다). */
+    /** hello 를 기다리는 연결 수. */
+    int pendingHellos() { return pending.get(); }
+
+    /** 인증된 모든 연결에 알림을 보낸다(큐에 넣기만 한다 — 막히지 않는다. 큐가 넘친 연결은 닫는다). 어느 스레드에서나. */
     public void broadcast(String type, Map<String, Object> body) {
         if (clients.isEmpty()) return;
         String line = line(type, body);
@@ -111,6 +143,11 @@ public final class BridgeServer implements AutoCloseable {
                 quietClose(s);
                 continue;
             }
+            if (pending.incrementAndGet() > MAX_PENDING) {              // hello 전 연결도 센다(스레드를 끝없이 만들지 않게)
+                pending.decrementAndGet();
+                quietClose(s);
+                continue;
+            }
             Thread t = new Thread(() -> serve(s), "better-uiux-bridge-client");
             t.setDaemon(true);
             t.start();
@@ -119,41 +156,57 @@ public final class BridgeServer implements AutoCloseable {
 
     private void serve(Socket s) {
         Client c = null;
+        boolean waiting = true;                                     // pending 에 세어져 있다
         try (s) {
-            s.setSoTimeout(HELLO_TIMEOUT_MS);
             BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
-            String first = readLine(in);
+            // hello 는 줄 전체에 기한을 둔다(읽기마다가 아니라: 한 바이트씩 보내 붙잡아 두지 못하게)
+            String first = readLine(in, MAX_HELLO, s, System.nanoTime() + helloTimeoutMs * 1_000_000L);
             Map<String, Object> hello = first == null ? null : object(first);
             if (hello == null || !"hello".equals(hello.get("t")) || !sameToken(hello.get("token"))) return;
+            pending.decrementAndGet();
+            waiting = false;
+            if (clients.size() >= MAX_CLIENTS) return;              // 함께 인증한 연결들이 상한을 채웠다
+            s.setSoTimeout(0);
             c = new Client(s);
             clients.add(c);
             Map<String, Object> w = new LinkedHashMap<>(welcome.get());
             w.put("format", FORMAT);
             c.send(line("welcome", w));
-            s.setSoTimeout(0);
+            AtomicInteger slowNow = new AtomicInteger();
             String l;
-            while (!closed && (l = readLine(in)) != null) {
+            while (!closed && (l = readLine(in, MAX_LINE, null, 0)) != null) {
                 Map<String, Object> req = object(l);
                 if (req == null || !(req.get("t") instanceof String type)) continue;
-                Object id = req.get("id");
-                Map<String, Object> reply = new LinkedHashMap<>();
-                try {
-                    Map<String, Object> r = handler.apply(type, req);
-                    if (r != null) reply.putAll(r);
-                    reply.put("ok", true);
-                } catch (RuntimeException e) {
-                    reply.clear();
-                    reply.put("ok", false);
-                    reply.put("error", String.valueOf(e.getMessage()));
+                if (!slow.contains(type)) {
+                    answer(c, type, req);
+                    continue;
                 }
-                reply.put("id", id);                                  // 처리기 답이 "id" 를 덮지 못하게 마지막에(요청 번호로 답을 찾는다)
-                if (id != null) c.send(line("reply", reply));
+                // 오래 걸리는 요청은 따로: 기다리는 동안에도 이 연결의 다른 요청에 답한다
+                if (slowNow.incrementAndGet() > MAX_SLOW) {
+                    slowNow.decrementAndGet();
+                    Map<String, Object> busy = new LinkedHashMap<>();
+                    busy.put("ok", false);
+                    busy.put("error", "busy: too many pending " + type + " requests");
+                    reply(c, req.get("id"), busy);
+                    continue;
+                }
+                Client cc = c;
+                Thread t = new Thread(() -> {
+                    try {
+                        answer(cc, type, req);
+                    } finally {
+                        slowNow.decrementAndGet();
+                    }
+                }, "better-uiux-bridge-request");
+                t.setDaemon(true);
+                t.start();
             }
         } catch (SocketTimeoutException e) {
             // hello 가 늦었다
         } catch (IOException e) {
             // 연결이 끊겼다
         } finally {
+            if (waiting) pending.decrementAndGet();
             if (c != null) {
                 clients.remove(c);
                 c.close();
@@ -161,14 +214,44 @@ public final class BridgeServer implements AutoCloseable {
         }
     }
 
-    /** 줄 하나(최대 {@link #MAX_LINE} 글자, 넘으면 연결을 끊는다). */
-    private static String readLine(BufferedReader in) throws IOException {
+    /** 요청 하나를 처리하고 답을 큐에 넣는다. */
+    private void answer(Client c, String type, Map<String, Object> req) {
+        Map<String, Object> reply = new LinkedHashMap<>();
+        try {
+            Map<String, Object> r = handler.apply(type, req);
+            if (r != null) reply.putAll(r);
+            reply.put("ok", true);
+        } catch (RuntimeException e) {
+            reply.clear();
+            reply.put("ok", false);
+            reply.put("error", String.valueOf(e.getMessage()));
+        }
+        reply(c, req.get("id"), reply);
+    }
+
+    private static void reply(Client c, Object id, Map<String, Object> reply) {
+        reply.put("id", id);                                        // 처리기 답이 "id" 를 덮지 못하게 마지막에(요청 번호로 답을 찾는다)
+        if (id != null) c.send(line("reply", reply));
+    }
+
+    /**
+     * 줄 하나(최대 {@code max} 글자, 넘으면 연결을 끊는다).
+     *
+     * @param s null 이 아니면 {@code deadline}({@link System#nanoTime}) 까지 줄 전체가 와야 한다
+     */
+    private static String readLine(BufferedReader in, int max, Socket s, long deadline) throws IOException {
         StringBuilder sb = new StringBuilder();
         int ch;
-        while ((ch = in.read()) >= 0) {
+        while (true) {
+            if (s != null) {
+                long left = (deadline - System.nanoTime()) / 1_000_000L;
+                if (left <= 0) throw new SocketTimeoutException("hello too late");
+                s.setSoTimeout((int) left);
+            }
+            if ((ch = in.read()) < 0) break;
             if (ch == '\n') return sb.toString();
             if (ch != '\r') sb.append((char) ch);
-            if (sb.length() > MAX_LINE) throw new IOException("line too long");
+            if (sb.length() > max) throw new IOException("line too long");
         }
         return sb.isEmpty() ? null : sb.toString();
     }
@@ -203,24 +286,58 @@ public final class BridgeServer implements AutoCloseable {
         }
     }
 
+    /** 인증된 연결: 보낼 줄은 큐에 넣고 쓰기 스레드가 소켓에 쓴다. */
     private static final class Client {
         private final Socket socket;
         private final OutputStream out;
+        private final LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
+        private final Thread writer;
+        private long queued;                                        // 큐와 쓰는 중인 줄의 글자 수(this 로 잠근다)
+        private volatile boolean closed;
 
         Client(Socket socket) throws IOException {
             this.socket = socket;
             this.out = socket.getOutputStream();
+            this.writer = new Thread(this::writeLoop, "better-uiux-bridge-writer");
+            writer.setDaemon(true);
+            writer.start();
         }
 
-        synchronized void send(String line) {
+        /** 큐에 넣는다(막히지 않는다). 쌓인 글이 {@link #MAX_QUEUED} 를 넘으면 연결을 끊는다(큐가 비었으면 큰 줄도 하나는 받는다). */
+        void send(String line) {
+            if (closed) return;
+            synchronized (this) {
+                if (queued == 0 || queued + line.length() <= MAX_QUEUED) {
+                    queued += line.length();
+                    queue.add(line);
+                    return;
+                }
+            }
+            close();                                                // 편집기가 읽지 않는다
+        }
+
+        private void writeLoop() {
             try {
-                out.write(line.getBytes(StandardCharsets.UTF_8));
-                out.flush();
-            } catch (IOException e) {
+                while (!closed) {
+                    String line = queue.take();
+                    out.write(line.getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                    synchronized (this) {
+                        queued -= line.length();
+                    }
+                }
+            } catch (IOException | InterruptedException e) {
+                // 끊겼거나 닫는 중
+            } finally {
                 close();
             }
         }
 
-        void close() { quietClose(socket); }
+        void close() {
+            closed = true;
+            quietClose(socket);                                     // 쓰는 중인 write 도 풀린다
+            writer.interrupt();
+            queue.clear();
+        }
     }
 }
