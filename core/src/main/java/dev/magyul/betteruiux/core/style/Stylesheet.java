@@ -485,10 +485,16 @@ public final class Stylesheet {
         return out;
     }
 
+    /** 선언의 속성 이름을 맞춘다. {@code --변수} 이름은 CSS 처럼 대소문자를 구분하므로 그대로 두고, 나머지는 소문자로 바꾼다. */
+    public static String propName(String name) {
+        String n = name.trim();
+        return n.startsWith("--") ? n : n.toLowerCase(java.util.Locale.ROOT);
+    }
+
     private static void addDeclaration(List<Declaration> out, String text) {
         int colon = text.indexOf(':');
         if (colon <= 0) return;
-        String prop = text.substring(0, colon).trim().toLowerCase();
+        String prop = propName(text.substring(0, colon));
         String value = text.substring(colon + 1).trim();
         boolean important = false;
         if (value.toLowerCase().endsWith("!important")) {

@@ -54,7 +54,7 @@ final class UiBindings {
             if ((low.startsWith("class:") || low.startsWith("class.")) && name.length() > 6) {   // class.이름 은 XML 접두어가 아니라 IDE 가 경고하지 않는다
                 (b = b == null ? new Bound() : b).classes.put(name.substring(6), v);
             } else if ((low.startsWith("style:") || low.startsWith("style.")) && name.length() > 6) {
-                (b = b == null ? new Bound() : b).styles.put(low.substring(6), v);
+                (b = b == null ? new Bound() : b).styles.put(dev.magyul.betteruiux.core.style.Stylesheet.propName(name.substring(6)), v);   // --변수 는 철자 그대로
             } else if (low.startsWith("bind:") && name.length() > 5) {
                 (b = b == null ? new Bound() : b).twoWay.put(name.substring(5), v.trim());
             } else if (v != null && v.indexOf('=') > 0) {
