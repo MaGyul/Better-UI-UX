@@ -37,7 +37,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | Feature | Supported |
 |---|---|
 | Rules | `selector, selector { prop: value; }`, comments `/* */`, `!important` |
-| Variables | `--name: value`, `var(--name, fallback)` — inherited like in CSS |
+| Variables | `--name: value`, `var(--name, fallback)` — inherited like in CSS. Names are case-sensitive (`--mainColor` and `--maincolor` differ). A variable is invalid, so `var()` uses its fallback, when it refers to itself or is part of a cycle (references inside fallbacks count), refers to an undefined variable without a fallback, expands to more than 16K characters, or is more than 32 references away from a plain value. Fallbacks nest up to 8 levels. |
 | `@import` | `@import "file.uicss" [media query];` or `@import url(file.uicss);` — the imported sheet comes first (lower priority) |
 | `@media` | see below |
 | `@supports` | `(prop: value)` (true for every property on this page), `selector(...)`, `not` / `and` / `or` |
@@ -129,11 +129,11 @@ A `<grid>` is a grid, as is any ordinary container with `display: grid` (or `inl
 
 | Property | Values |
 |---|---|
-| `grid-template-columns` `grid-template-rows` | lengths, `%`, `fr`, `auto`, `repeat(N, …)`, `repeat(auto-fill \| auto-fit, minmax(100px, 1fr))`, `minmax()`, line names `[name]` |
+| `grid-template-columns` `grid-template-rows` | lengths, `%`, `fr`, `auto`, `repeat(N, …)`, `repeat(auto-fill \| auto-fit, minmax(100px, 1fr))`, `minmax()`, line names `[name]`. At most 1000 tracks; `repeat()`/`minmax()` nested deeper than 8 levels make the whole list invalid |
 | `grid-template-areas` | `"head head" "side main"` |
 | `grid-auto-flow` | `row column dense`, `row dense`, `column dense` |
 | `grid-auto-rows` `grid-auto-columns` | track sizes |
-| `grid-column` `grid-row` | `2`, `span 2`, `1 / span 2`, `1 / 3`, negative lines (`1 / -1`) |
+| `grid-column` `grid-row` | `2`, `span 2`, `1 / span 2`, `1 / 3`, negative lines (`1 / -1`). As in browsers a grid has at most 1000 rows and 1000 columns: lines and spans are clamped to 1000 (-1000), and an item that cannot be placed inside overlaps the last slot |
 | `grid-column-start/-end` `grid-row-start/-end` | line number, name or `span N` |
 | `grid-area` | area name, or `row / column / row-end / column-end` |
 | `justify-items` `align-items`, `place-items` | alignment inside cells |
@@ -285,7 +285,7 @@ are also accepted as property names because attributes and styles share one map,
 .item::before { content: counter(item, upper-roman) ". "; }
 ```
 
-`counter-reset`, `counter-increment`, `counter-set`; in `content`: `counter(name[, style])` and `counters(name, "separator")`.
+`counter-reset`, `counter-increment`, `counter-set`; in `content`: `counter(name[, style])` and `counters(name, "separator")`. Counter values are 32-bit integers: a larger value is clamped to the limit, and `counter-increment` stops there instead of wrapping around.
 Styles: `decimal decimal-leading-zero lower-alpha upper-alpha lower-latin upper-latin lower-roman upper-roman disc circle square none`.
 
 ## Animation

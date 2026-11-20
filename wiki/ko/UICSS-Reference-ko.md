@@ -37,7 +37,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | 기능 | 지원 |
 |---|---|
 | 규칙 | `선택자, 선택자 { 속성: 값; }`, 주석 `/* */`, `!important` |
-| 변수 | `--name: 값`, `var(--name, 대체값)` — CSS 처럼 상속된다 |
+| 변수 | `--name: 값`, `var(--name, 대체값)` — CSS 처럼 상속된다. 이름은 대소문자를 구분한다(`--mainColor` 와 `--maincolor` 는 다르다). 자기 자신을 부르거나 순환에 든 변수(대체값 안의 참조도 센다), 정의 없는 변수를 대체값 없이 부르는 변수, 풀린 값이 16K 글자를 넘는 변수, 일반 값까지 참조가 32단계를 넘는 변수는 무효라 `var()` 가 대체값을 쓴다. 대체값은 8겹까지 겹칠 수 있다. |
 | `@import` | `@import "파일.uicss" [미디어 쿼리];` 또는 `@import url(파일.uicss);` — 가져온 시트가 먼저(낮은 우선순위) 적용된다 |
 | `@media` | 아래 참고 |
 | `@supports` | `(속성: 값)`(이 문서의 속성이면 참), `selector(...)`, `not` / `and` / `or` |
@@ -129,11 +129,11 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 
 | 속성 | 값 |
 |---|---|
-| `grid-template-columns` `grid-template-rows` | 길이, `%`, `fr`, `auto`, `repeat(N, …)`, `repeat(auto-fill \| auto-fit, minmax(100px, 1fr))`, `minmax()`, 줄 이름 `[이름]` |
+| `grid-template-columns` `grid-template-rows` | 길이, `%`, `fr`, `auto`, `repeat(N, …)`, `repeat(auto-fill \| auto-fit, minmax(100px, 1fr))`, `minmax()`, 줄 이름 `[이름]`. 트랙은 1000개까지. `repeat()`·`minmax()` 를 8겹보다 깊게 겹치면 목록 전체가 무효다 |
 | `grid-template-areas` | `"head head" "side main"` |
 | `grid-auto-flow` | `row column dense`, `row dense`, `column dense` |
 | `grid-auto-rows` `grid-auto-columns` | 트랙 크기 |
-| `grid-column` `grid-row` | `2`, `span 2`, `1 / span 2`, `1 / 3`, 음수 줄 번호(`1 / -1`) |
+| `grid-column` `grid-row` | `2`, `span 2`, `1 / span 2`, `1 / 3`, 음수 줄 번호(`1 / -1`). 브라우저처럼 격자는 1000행 x 1000열까지다. 줄 번호와 span 은 1000(-1000)으로 잘리고, 안에 놓을 수 없는 항목은 마지막 자리에 겹쳐 놓인다 |
 | `grid-column-start/-end` `grid-row-start/-end` | 줄 번호, 줄 이름, `span N` |
 | `grid-area` | 영역 이름, 또는 `행 / 열 / 행 끝 / 열 끝` |
 | `justify-items` `align-items`, `place-items` | 칸 안 정렬 |
@@ -285,7 +285,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 .item::before { content: counter(item, upper-roman) ". "; }
 ```
 
-`counter-reset`, `counter-increment`, `counter-set`. `content` 안에서 `counter(이름[, 모양])` 과 `counters(이름, "구분자")`.
+`counter-reset`, `counter-increment`, `counter-set`. `content` 안에서 `counter(이름[, 모양])` 과 `counters(이름, "구분자")`. 카운터 값은 32비트 정수다. 더 큰 값은 끝 값으로 잘리고, `counter-increment` 도 끝 값에서 멈추며 반대쪽으로 넘어가지 않는다.
 모양: `decimal decimal-leading-zero lower-alpha upper-alpha lower-latin upper-latin lower-roman upper-roman disc circle square none`.
 
 ## 애니메이션
