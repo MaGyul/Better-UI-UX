@@ -983,7 +983,8 @@
   - `reload()`
     1. `UiDocumentLoader.load(loc, metrics)`. `IOException`, `UiParseException`, `RuntimeException`(8.5-9)을 잡는다. 실패는 `error` 가 되어 패널을 연다.
     2. 새 문서에 `<script>` 가 있고 `!ScriptBridge.runtimeAvailable()` 이면 옛 문서를 둔다. `ScreenReplacer.java:169-173` 과 같다.
-    3. 아니면 `MediaPlayers.release(old)`, `shadow.unbind(old)` 와 `shadow.bind(next)`(`<mod-widgets>` 와 `ScreenModule` 이 새 문서를 찾음), `scriptHost.close()`, `doc = next`, `bind()`(`attached = true`, 3.6), `UiApi.fireOpened(id, next)`, `next.layout(width, height)`, `docPressed = false`, `next` 가 `vanilla-slots` 면 `restoreSlots()`, `placeSlots()`, `errorView.reset()`. 배치 비교는 실제 값이라(5.0) 되돌릴 배치 상태가 없다.
+    3. 아니면 먼저 `next.layout(width, height)` 를 try 안에서 돌린다. 던지면 `error` 로 받고 옛 문서를 둔다(8.5-9 와 같은 규칙, code-fix-plan 2절). 레이아웃이 성공한 뒤에만 `MediaPlayers.release(old)`, `shadow.unbind(old)` 와 `shadow.bind(next)`(`<mod-widgets>` 와 `ScreenModule` 이 새 문서를 찾음), `scriptHost.close()`, `doc = next`, `bind()`(`attached = true`, 3.6), `UiApi.fireOpened(id, next)`, `docPressed = false`, `next` 가 `vanilla-slots` 면 `restoreSlots()`, `placeSlots()`, `errorView.reset()`. 배치 비교는 실제 값이라(5.0) 되돌릴 배치 상태가 없다.
+       - 옛 순서(bind → fireOpened → layout)는 레이아웃이 실패하면 스크립트와 그림자 화면이 버려진 문서에 붙은 채 남는다. 지금 `UiScreen.reload()`(306-315)도 같아서 code-issues 8.5-9 로 함께 고친다.
   - 메뉴와 `Slot` 객체는 건드리지 않으므로 서버에 영향이 없다.
   - 6.4 2단계(제자리 편집기)가 들어간 뒤에는, F8 편집기가 열려 있으면 대신 `editor.externalChanged()`. 1단계에서는 컨테이너 화면에 편집기가 없다(1-9 B).
   - `reloadNow()` 는 6.1 이 쓴다.
@@ -1674,6 +1675,7 @@ static void returnCursor(Minecraft mc) {
    - 4.1 의 나머지 + 5.9 의 간단한 검사 + 5.0 `guiArea()`. 패널 여백 클릭으로 아이템을 떨어뜨리는 것.
 3. 돌아오기·닫기.
    - 2.2 + 4.7 의 `docPressed`.
+   - 6.1(7단계에서 당김, 2026-11-20 code-fix-plan D28). code-issues 8.1-14 의 WRITE 검사가 `UiApi.current()` 를 쓰므로 보안 수정이 7단계까지 밀리지 않게 한다. `GameBridge` 쪽은 code-issues 8.5-12·8.6-12 와 같은 커밋이다.
    - 3.1, 그다음 3.2. 3.2 는 `inventoryMenu` 를 무장하지 않고 틱 시작에서 돈다.
    - 3.5, 3.4.
    - 5.2(8.5-3).
@@ -1693,7 +1695,7 @@ static void returnCursor(Minecraft mc) {
    - 5.6(5.0 의 `extractBackground` 순서로 5.1 과 맞춤).
    - 5.15 의 효과(5.12 의 `oneToOne` 뒤), `Foreground`(NeoForge 실행 확인 필요), 레시피 책 단추.
 7. 개발 도구.
-   - 6.1. 8.1-14 의 WRITE 검사가 컨테이너 스크립트를 막지 않게 한다.
+   - (6.1 은 3단계로 옮겼다.)
    - 6.3, 6.2(1-8 A), 6.4 1단계.
 8. 보안(7절)은 위 단계와 나란히 하고 다음 릴리스 전에 들어가야 한다. 내장 컨테이너 문서가 계속 돌도록 7-1 의 컨테이너 행과 7-8 을 같이 넣는다.
 9. 태그(8절)는 컨테이너 수정과 같은 릴리스에 넣는다(8.14-2).
