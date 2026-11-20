@@ -6,6 +6,7 @@ import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.mc26.UiApi;
 import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +49,7 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
                 world.getConnection().waitForChunksRender();
                 world.getServer().runCommand("give @a minecraft:diamond 3");
                 for (String page : PAGES) runPage(ctx, page);
+                worldsRejectPathsOutsideTheList(ctx);
                 ctx.runOnClient(mc -> mc.gui.setScreen(null));
             }
         } finally {
@@ -85,6 +87,64 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
         check(problems.isEmpty(), page + " 페이지의 버튼 결과가 예상과 다르다:\n  " + String.join("\n  ", problems));
         check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), page + ": 경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
         ctx.takeScreenshot("api-demo-" + page);
+    }
+
+    /**
+     * code-issues 8.1-2: {@code uiux:worlds} 의 delete·rename·backup 은 월드 목록의 폴더 이름만 받는다. 전에는 {@code "../saves/<월드>"} 나
+     * {@code ".."} 처럼 저장 폴더 밖을 가리키는 경로도 그대로 열었다(이 월드는 열려 있어 잠금에 걸려 OperationError 였다).
+     * 이제는 열기 전에 "모르는 월드" 로 거절한다.
+     */
+    private void worldsRejectPathsOutsideTheList(ClientGameTestContext ctx) {
+        Path packs = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks");
+        try {
+            Files.createDirectories(packs.resolve("gt_worlds"));
+            Files.writeString(packs.resolve("gt_worlds/manifest.json"), "{\"format\": 1}");
+            Files.writeString(packs.resolve("gt_worlds/index.uiml"), """
+                    <screen>
+                      <label id="rel" text="-"/><label id="dots" text="-"/><label id="rename" text="-"/><label id="abs" text="-"/><label id="list" text="-"/>
+                      <script><![CDATA[
+                    const worlds = require('uiux:worlds');
+                    const set = (id, v) => document.getElementById(id).setAttribute('text', v);
+                    async function t(id, f) { try { await f(); set(id, 'done'); } catch (e) { set(id, String(e.name) + ': ' + String(e.message)); } }
+                    (async () => {
+                      const list = await worlds.list();
+                      const w = list.length > 0 ? list[0].id : 'missing';
+                      set('list', w);
+                      await t('rel', () => worlds.backup('../saves/' + w));
+                      await t('dots', () => worlds.delete('..'));
+                      await t('rename', () => worlds.rename('../saves/' + w, 'gt renamed'));
+                      await t('abs', () => worlds.backup('C:/Windows'));
+                    })();
+                    ]]></script>
+                    </screen>
+                    """);
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        ctx.runOnClient(mc -> UiApi.open("packs:gt_worlds/index"));
+        String[] ids = {"rel", "dots", "rename", "abs"};
+        for (int t = 0; t < 200; t++) {
+            ctx.waitTick();
+            boolean all = ctx.computeOnClient(mc -> {
+                UiDocument d = doc(mc);
+                if (d == null) return false;
+                for (String id : ids) if ("-".equals(d.query("#" + id).attr("text"))) return false;
+                return true;
+            });
+            if (all) break;
+        }
+        String unknown = ctx.computeOnClient(mc -> dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.script.module.worlds.unknown", "").trim());
+        String bad = ctx.computeOnClient(mc -> {
+            UiDocument d = doc(mc);
+            StringBuilder out = new StringBuilder();
+            for (String id : ids) {
+                String r = d.query("#" + id).attr("text");
+                if (r.equals("-") || r.equals("done") || r.startsWith("OperationError")) out.append(' ').append(id).append('=').append(r);
+            }
+            return out.toString() + (out.length() > 0 ? " (world " + d.query("#list").attr("text") + ")" : "");
+        });
+        check(bad.isEmpty(), "월드 목록 밖의 경로는 열기 전에 거절돼야 한다(" + unknown + "):" + bad);
     }
 
     private static String result(Minecraft mc, int index) {
