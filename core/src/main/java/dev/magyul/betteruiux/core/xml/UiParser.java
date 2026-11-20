@@ -116,4 +116,30 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
             throw new UiParseException(cleanMessage(e.getMessage()), line, column);
         }
     }
+
+    /**
+     * 이미 만든 트리가 {@link UiNode#MAX_DEPTH} 층을 넘지 않는지 본다. {@link #parse} 는 파일마다 따로 검사하므로, template/use·include·component 를
+     * 펼치며 겹쳐 붙은 깊이(파일 하나하나는 상한 아래여도 합치면 넘는다)는 문서를 조립한 뒤 이것으로 잡는다. 반복문이라 깊은 트리에서도 안전하다.
+     *
+     * @throws UiParseException {@link UiParseException#tooDeep()} 인 오류(넘친 첫 요소의 줄과, include 로 들어온 요소면 그 파일)
+     */
+    public static void checkDepth(UiNode root) throws UiParseException {
+        if (root == null || root.isText()) return;
+        Deque<UiNode> nodesLeft = new ArrayDeque<>();
+        Deque<Integer> levels = new ArrayDeque<>();
+        nodesLeft.push(root);
+        levels.push(1);
+        while (!nodesLeft.isEmpty()) {
+            UiNode n = nodesLeft.pop();
+            int level = levels.pop();
+            if (level > UiNode.MAX_DEPTH) {
+                throw UiParseException.tooDeep(I18n.tr("better_uiux.xml.too_deep", UiNode.MAX_DEPTH),
+                        n.sourceLine() > 0 ? n.sourceLine() : -1, -1, n.sourceFile());
+            }
+            for (UiNode c : n.children()) {
+                nodesLeft.push(c);
+                levels.push(level + 1);
+            }
+        }
+    }
 }

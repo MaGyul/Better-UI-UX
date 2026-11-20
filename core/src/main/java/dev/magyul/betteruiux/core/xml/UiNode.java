@@ -23,7 +23,11 @@ public final class UiNode {
      * 128 인 이유: 실제 화면은 많아야 수십 층이라 넉넉하다. 반면 잰 값(2026-11, JDK 25, JIT 전 해석 실행이 가장 나쁨)으로는 256KB 스택 스레드에서
      * {@code <column>}/{@code <row>} 사슬이 약 150층에서 넘쳤고(층마다 약 1.7KB, {@code contentW → prefW → flowLine} 재귀), 512KB 에서는 약 340층이다.
      * 렌더 스레드(메인 스레드, 보통 1MB)는 그 몇 배라 여유가 크다. 레이아웃 시간도 깊이에 따라 빠르게 늘어(약 600층에 몇 초) 그 점에서도 낮게 둔다.
-     * {@code ScriptDomSecurityTest} 가 256KB 스택에서 이 깊이의 사슬을 배치·그려 본다.
+     * {@code ScriptDomSecurityTest} 가 256KB 스택에서 이 깊이의 사슬을 배치·그려 본다. 파서는 파일마다, 문서 조립({@code UiDocument.parse},
+     * {@code UiDocumentLoader})은 template/include/component 를 펼친 뒤에 한 번 더 검사한다({@link UiParser#checkDepth}).
+     * <p>
+     * 이 상한은 스택 넘침만 막는다. {@code <grid>} 를 겹치면 레이아웃 시간이 층마다 몇 배씩 늘어(2026-11 측정: 14층 약 1초, 16층 약 10초)
+     * 이 상한보다 훨씬 얕은 문서로도 렌더 스레드가 멈출 수 있다. 그것은 따로 고쳐야 한다.
      */
     public static final int MAX_DEPTH = 128;
     private static final java.util.concurrent.atomic.AtomicInteger NEXT_UID = new java.util.concurrent.atomic.AtomicInteger();

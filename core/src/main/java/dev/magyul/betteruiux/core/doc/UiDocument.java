@@ -219,6 +219,7 @@ public final class UiDocument {
         UiNode root = UiParser.parse(xml);
         List<String> warnings = new ArrayList<>();
         UiExpander.expand(root, (java.nio.file.Path) null, warnings);   // template/use/slot (include 는 기본 제공 파일만)
+        UiParser.checkDepth(root);                                      // 펼치며 겹쳐 붙은 깊이도 상한 안이어야 한다(UiNode.MAX_DEPTH)
         return new UiDocument(root, text, inlineSheets(root), warnings);
     }
 

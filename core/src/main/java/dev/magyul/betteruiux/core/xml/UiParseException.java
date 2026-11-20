@@ -25,7 +25,10 @@ public final class UiParseException extends Exception {
     }
 
     /** 요소가 {@link UiNode#MAX_DEPTH} 보다 깊게 겹쳐 거절한 것. */
-    static UiParseException tooDeep(String message, int line, int column) { return new UiParseException(message, line, column, null, null, true); }
+    static UiParseException tooDeep(String message, int line, int column) { return tooDeep(message, line, column, null); }
+
+    /** @param file 넘친 요소가 있던 파일(include 로 들어온 요소, 메인 문서면 null: 그때는 {@link #located} 로 붙인다) */
+    static UiParseException tooDeep(String message, int line, int column, String file) { return new UiParseException(message, line, column, file, null, true); }
 
     /** 문법 오류가 아니라 깊이 상한({@link UiNode#MAX_DEPTH})에 걸린 것인지(스크립트 DOM 은 이때 다른 오류 이름을 쓴다). */
     public boolean tooDeep() { return tooDeep; }
