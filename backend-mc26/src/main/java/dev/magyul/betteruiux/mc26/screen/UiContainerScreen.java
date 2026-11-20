@@ -164,21 +164,84 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
     }
 
-    /** 문서의 자리에서 슬롯 번호 → 화면 좌표(아이템 왼쪽 위, 16x16). */
-    private Map<Integer, int[]> slotPositions() {
+    /** 문서의 자리에서 슬롯 번호 → 화면 좌표(아이템 왼쪽 위, 16x16). 슬롯을 하나라도 놓은 요소는 {@code placers} 에 모은다. */
+    private Map<Integer, int[]> slotPositions(List<UiElement> placers) {
         Map<Integer, int[]> out = new HashMap<>();
         for (UiElement e : doc.queryAll("item-slot")) {
             if (e.width() <= 0) continue;
             int i = attrInt(e, "slot", -1);
-            if (i >= 0) out.put(i, new int[] {e.x() + (e.width() - 16) / 2, e.y() + (e.height() - 16) / 2});
+            if (i >= 0) {
+                out.put(i, new int[] {e.x() + (e.width() - 16) / 2, e.y() + (e.height() - 16) / 2});
+                placers.add(e);
+            }
         }
         for (UiElement e : doc.queryAll("item-grid")) {
             if (e.width() <= 0) continue;
             var cells = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.GridCells.of(e);   // 위젯과 같은 자르기(screen-replace-plan 5.7)
-            for (int k = cells.first(), end = cells.end(menu.slots.size()); k < end; k++)
+            int first = cells.first(), end = cells.end(menu.slots.size());
+            for (int k = first; k < end; k++)
                 out.put(cells.from() + k, new int[] {e.x() + cells.cellX(k) + 1, e.y() + cells.cellY(k) + 1});
+            if (first < end) placers.add(e);
         }
         return out;
+    }
+
+    /**
+     * GUI 영역 {x, y, w, h}. {@code leftPos/topPos/imageWidth/imageHeight}(다른 모드가 읽는 사각형)와 바깥 클릭 판정이 함께 쓴다(screen-replace-plan 5.0).
+     * 1대1 모드에서는 보이는 {@code container-area} 만 담는다(없으면 null: 원래 화면이 바깥을 정한다).
+     */
+    private int[] guiArea;
+
+    /** 놓였고 보이는 상자인가(숨긴 요소는 놓이지 않아 상자가 없거나 크기가 0 이다. screen-replace-plan 5.9 의 간단한 검사). */
+    private static boolean shown(UiElement e) {
+        var b = e.box();
+        return b != null && b.w > 0 && b.h > 0 && b.visible();
+    }
+
+    /** 보이는 {@code container-area} 요소들의 합. 없으면 null. */
+    private int[] visibleAreas() {
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+        for (UiElement a : doc.queryAll("[container-area=true]")) {
+            if (!shown(a)) continue;
+            minX = Math.min(minX, a.x());
+            minY = Math.min(minY, a.y());
+            maxX = Math.max(maxX, a.x() + a.width());
+            maxY = Math.max(maxY, a.y() + a.height());
+        }
+        return minX == Integer.MAX_VALUE ? null : new int[] {minX, minY, maxX - minX, maxY - minY};
+    }
+
+    /**
+     * 슬롯을 놓은 요소 전부의 가장 가까운 공통 조상(뿌리 제외)의 상자. 보통 패널이라 제목줄·여백을 눌러도 든 아이템을 떨어뜨리지 않는다
+     * (screen-replace-plan 1-6 A). 공통 조상이 슬롯 요소 자신이면 그 부모를 쓴다. 없거나 뿌리면 null.
+     */
+    private static int[] commonAncestorArea(List<UiElement> placers) {
+        if (placers.isEmpty()) return null;
+        List<UiElement> chain = new ArrayList<>();
+        for (UiElement e = placers.get(0); e != null; e = e.parent()) chain.add(e);
+        int best = 0;
+        for (UiElement other : placers) {
+            java.util.Set<dev.magyul.betteruiux.core.xml.UiNode> mine = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            for (UiElement e = other; e != null; e = e.parent()) mine.add(e.node());
+            while (best < chain.size() && !mine.contains(chain.get(best).node())) best++;
+        }
+        if (best < chain.size()) {
+            for (UiElement p : placers) {
+                if (chain.get(best).node() == p.node()) {                      // 슬롯 요소 자신 → 부모
+                    best++;
+                    break;
+                }
+            }
+        }
+        if (best >= chain.size() - 1) return null;                              // 없거나 뿌리
+        UiElement a = chain.get(best);
+        return shown(a) ? new int[] {a.x(), a.y(), a.width(), a.height()} : null;
+    }
+
+    /** 이 화면 좌표가 GUI 영역 안인가. */
+    private boolean insideGuiArea(double x, double y) {
+        int[] g = guiArea;
+        return g != null && x >= g[0] && y >= g[1] && x < g[0] + g[2] && y < g[1] + g[3];
     }
 
     /** 레이아웃이 바뀌었으면 슬롯과 GUI 영역을 다시 놓는다. 렌더 스레드에서. */
@@ -217,21 +280,24 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     private void doPlaceSlots() {
         if (vanillaSlots()) {
             followShadow();
+            guiArea = visibleAreas();                                      // 1대1 모드도 container-area 로 영역을 넓힐 수 있다(screen-replace-plan 4.1)
             return;
         }
         Object layout = doc.layout();
         if (layout == null || layout == placedFor || !reflect()) return;
         placedFor = layout;
-        Map<Integer, int[]> pos = slotPositions();
+        List<UiElement> placers = new ArrayList<>();
+        Map<Integer, int[]> pos = slotPositions(placers);
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
-        List<UiElement> areas = doc.queryAll("[container-area=true]");
-        for (UiElement a : areas) {
-            minX = Math.min(minX, a.x());
-            minY = Math.min(minY, a.y());
-            maxX = Math.max(maxX, a.x() + a.width());
-            maxY = Math.max(maxY, a.y() + a.height());
-        }
-        if (areas.isEmpty()) {
+        // GUI 영역: 보이는 container-area 합 → 슬롯 요소들의 공통 조상 → 슬롯 사각형 + 8 (screen-replace-plan 5.0·5.9·1-6)
+        int[] area = visibleAreas();
+        if (area == null) area = commonAncestorArea(placers);
+        if (area != null) {
+            minX = area[0];
+            minY = area[1];
+            maxX = area[0] + area[2];
+            maxY = area[1] + area[3];
+        } else {
             for (int[] p : pos.values()) {
                 minX = Math.min(minX, p[0] - 8);
                 minY = Math.min(minY, p[1] - 8);
@@ -245,6 +311,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             maxX = width;
             maxY = height;
         }
+        guiArea = new int[] {minX, minY, maxX - minX, maxY - minY};
         try {
             leftPos = minX;
             topPos = minY;
@@ -432,9 +499,34 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         // 슬롯 위는 늘 안쪽이다. 옮긴 배치에서는 슬롯이 GUI 영역 밖에 있을 수 있는데, Fabric(패치 없는 바닐라)은 바깥이면 슬롯 위여도
         // slotId=-999 로 그 아이템을 버린다. NeoForge 는 패치로 같은 검사를 한다(screen-replace-plan 4.1, code-issues 8.5-21).
         if (slotAt(mx, my)) return false;
+        if (insideGuiArea(mx, my)) return false;                           // container-area·패널 안(여백, 제목줄)은 바깥이 아니다
+        if (vanillaSlots()) {
+            Boolean shadowSays = shadowHasClickedOutside(mx, my, xo, yo);   // 1대1: 원래 화면이 바깥을 정한다(레시피 책 규칙 포함)
+            if (shadowSays != null) return shadowSays;
+        }
         var rb = recipeBook();
         boolean outside = super.hasClickedOutside(mx, my, xo, yo);
         return rb == null ? outside : rb.hasClickedOutside(mx, my, leftPos, topPos, imageWidth, imageHeight) && outside;
+    }
+
+    private static java.lang.reflect.Method shadowOutside;
+    private static boolean shadowOutsideFailed;
+
+    /** 원래 화면의 {@code hasClickedOutside}(가상 호출이라 그 화면의 재정의가 돈다). 리플렉션이 안 되면 null. */
+    private Boolean shadowHasClickedOutside(double mx, double my, int xo, int yo) {
+        if (shadowOutsideFailed || shadow == null) return null;
+        try {
+            if (shadowOutside == null) {
+                java.lang.reflect.Method m = AbstractContainerScreen.class.getDeclaredMethod("hasClickedOutside", double.class, double.class, int.class, int.class);
+                m.setAccessible(true);
+                shadowOutside = m;
+            }
+            return (Boolean) shadowOutside.invoke(shadow.original, mx, my, xo, yo);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            shadowOutsideFailed = true;
+            LOG.warn("[better-uiux] cannot ask the original screen about outside clicks: {}", e.toString());
+            return null;
+        }
     }
 
     @Override

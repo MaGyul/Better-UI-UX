@@ -255,8 +255,9 @@ with `<item-slot>`, `<item-grid>` and `<player-model>` ([Built-in Tags](Built-in
 ```
 
 - `<item-slot>` and `<item-grid>` draw vanilla-style slot frames (`frame="false"` to hide them). Slots with no place in the document are moved off-screen.
-- Elements with `container-area="true"` make up the GUI area (without any, the rectangle around the slots). Clicking outside it drops the carried item as in vanilla,
-  and other mods (JEI, REI, EMI, ...) attach beside it.
+- Visible elements with `container-area="true"` make up the GUI area (hidden ones are ignored). Without any, it is the nearest element that contains all the slots
+  (usually your panel), or else the rectangle around the slots. A slot always counts as inside. Clicking outside the area drops the carried item as in vanilla,
+  and other mods (JEI, REI, EMI, ...) attach beside it. With `vanilla-slots`, the original screen decides what is outside, and `container-area` elements add to it.
 - Input over a slot goes to vanilla, elsewhere to the document first. When no text field has focus, E, Q, number keys and Esc do the vanilla container actions.
 
 ### 1:1 with vanilla: vanilla-slots
