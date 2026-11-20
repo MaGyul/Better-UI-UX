@@ -19,7 +19,9 @@ class FormTest {
     private final List<Map<String, Object>> sent = new ArrayList<>();
 
     @AfterEach
-    void cleanup() { UiActions.unregister("gt.save"); }
+    void cleanup() { UiActions.unregister("gt.save", onSave); }
+
+    private final java.util.function.Consumer<UiActions.Context> onSave = c -> sent.add(c.document().formValues(c.source()));
 
     private static final String FORM = """
         <form id="f" onSubmit="gt.save" gap="2">
@@ -33,7 +35,7 @@ class FormTest {
         </form>""";
 
     private UiDocument doc() throws Exception {
-        UiActions.register("gt.save", c -> sent.add(c.document().formValues(c.source())));
+        if (!UiActions.isRegistered("gt.save")) UiActions.register("gt.save", onSave);   // 이미 등록된 id 는 거절된다(D7)
         UiDocument d = UiDocument.parse("<screen>" + FORM + "</screen>", new FixedMetrics());
         d.layout(400, 300);
         d.paint(new DrawList(), -1, -1);

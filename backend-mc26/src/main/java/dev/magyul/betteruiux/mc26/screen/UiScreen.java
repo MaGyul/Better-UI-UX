@@ -169,7 +169,10 @@ public final class UiScreen extends Screen implements UiHostScreen {
         }
         d.setOnClose(this::onClose);
         d.diagnosticStore().setStickyErrors(devErrors);                    // 오류 화면에서는 실행 중 오류가 저절로 사라지지 않는다
-        if (options.serverUi()) d.setServerDispatcher((el, action) -> ClientSync.sendUiAction(id, el, action));
+        if (options.serverUi()) {
+            d.markServerUi();                                                 // 모드의 클라이언트 액션은 허락한 것만 불린다
+            d.setServerDispatcher((el, action) -> ClientSync.sendUiAction(id, el, action));
+        }
         if (scriptHost != null) scriptHost.close();                       // 문서가 바뀌면(핫리로드 등) 스크립트도 새로 시작한다
         scriptHost = ScriptBridge.attach(d, loc, options);
         // 내레이터(화면 낭독): 포커스·호버한 요소의 aria-label/글자를 읽는다(게임 설정에서 내레이터가 켜져 있을 때만)
@@ -315,6 +318,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
         UiDocument next = null;
         try {
             next = UiDocumentLoader.load(loc, metrics);
+            if (options.serverUi()) next.markServerUi();                       // 훅도 서버 화면인지 안다(bind 에서도 표시한다)
             UiApi.fireOpened(id, next);   // 핫리로드로 새 문서가 만들어져도 모드의 초기화 훅을 다시 적용한다
             // 스크립트·그림자 화면을 잇기 전에 레이아웃한다: 여기까지 실패하면 옛 문서와 그 스크립트가 그대로 남는다(code-issues 8.5-9)
             next.layout(this.width, this.height);

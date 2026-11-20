@@ -183,8 +183,9 @@ class UiApiTest {
         UiDocument d = doc("<screen><button id='x' text='X' onClick='test:act' width='30' height='10'/>"
                 + "<button id='y' text='Y' onClick='test:nope' y='20' width='30' height='10'/></screen>");
         List<String> log = new ArrayList<>();
-        UiActions.register("test:act", ctx -> log.add(ctx.action() + "@" + ctx.source().id()));
-        cleanup.add(() -> UiActions.unregister("test:act"));
+        java.util.function.Consumer<UiActions.Context> act = ctx -> log.add(ctx.action() + "@" + ctx.source().id());
+        UiActions.register("test:act", act);
+        cleanup.add(() -> UiActions.unregister("test:act", act));
         var x = d.query("#x");
         d.mousePressed(x.x() + 1, x.y() + 1, 0);
         d.mouseReleased(x.x() + 1, x.y() + 1, 0);
@@ -344,5 +345,132 @@ class UiApiTest {
         assertTrue(UiWidgets.has("player-model"));
         paint(doc("<screen><player-model width='5' height='5'/></screen>"), -1, -1);
         assertEquals(0, hits.get(), "닫힌 뒤 바꿔치기한 위젯이 그려지지 않는다");
+    }
+
+    // ---- 5.5-builtin-overwrite(D7), 5.5-client-action-origin(D6), 2.5 ----
+
+    private static void click(UiDocument d, String id) {
+        var el = d.query("#" + id);
+        d.mousePressed(el.x() + 1, el.y() + 1, 0);
+        d.mouseReleased(el.x() + 1, el.y() + 1, 0);
+    }
+
+    private static boolean shows(UiDocument d, String text) {
+        return paint(d, -1, -1).contains(new DrawCommand.DrawText(text, 0, 0, 0xFFFFFFFF, true));
+    }
+
+    @Test
+    void actionRegistryRejectsBuiltinTakenAndReservedIds() throws Exception {
+        // D7: 내장 close·백엔드 id·better_uiux:·script:/server: 와 이미 등록된 id 는 거절한다(조용히 덮어쓰지 않는다)
+        for (String id : List.of("close", "hello", "report", "better_uiux:config_save", "better_uiux:new", "script:fn", "server:buy", "", " ")) {
+            assertThrows(IllegalArgumentException.class, () -> UiActions.register(id, ctx -> { }), id);
+            assertThrows(IllegalArgumentException.class, () -> UiActions.register(id, ctx -> { }, true), id);
+        }
+        List<String> log = new ArrayList<>();
+        java.util.function.Consumer<UiActions.Context> owner = ctx -> log.add("owner");
+        java.util.function.Consumer<UiActions.Context> other = ctx -> log.add("other");
+        UiActions.register("test:owned", owner);
+        cleanup.add(() -> UiActions.unregister("test:owned", owner));
+        assertThrows(IllegalArgumentException.class, () -> UiActions.register("test:owned", other));
+        assertFalse(UiActions.unregister("test:owned", other), "다른 처리기로는 지우고 차지할 수 없다");
+        assertFalse(UiActions.unregister("close", ctx -> { }));
+        assertTrue(UiActions.isRegistered("close"));
+
+        UiDocument d = doc("<screen><button id='o' text='O' onClick='test:owned' width='30' height='10'/>"
+                + "<button id='c' text='C' onClick='close' y='20' width='30' height='10'/></screen>");
+        AtomicInteger closed = new AtomicInteger();
+        d.setOnClose(closed::incrementAndGet);
+        click(d, "o");
+        click(d, "c");
+        assertEquals(List.of("owner"), log);
+        assertEquals(1, closed.get(), "내장 close 는 그대로 문서를 닫는다");
+        assertTrue(UiActions.unregister("test:owned", owner));
+        assertFalse(UiActions.isRegistered("test:owned"));
+    }
+
+    @Test
+    void backendActionsRegisterOnlyOnceAndOnlyBuiltinIds() {
+        // D7: 백엔드 내장 액션(hello, report, better_uiux:...)은 내부 registerBuiltins 로만, 한 번만 붙는다
+        cleanup.add(UiActions::resetBuiltinsForTest);
+        java.util.function.Consumer<UiActions.Context> h = ctx -> { };
+        assertThrows(IllegalArgumentException.class, () -> UiActions.registerBuiltins(java.util.Map.of("hello", h, "mymod:evil", h)));
+        assertThrows(IllegalArgumentException.class, () -> UiActions.registerBuiltins(java.util.Map.of("close", h)));
+        assertFalse(UiActions.isRegistered("hello"), "잘못된 목록은 하나도 붙이지 않는다");
+        UiActions.registerBuiltins(java.util.Map.of("hello", h, "better_uiux:config_save", h));
+        assertTrue(UiActions.isRegistered("hello"));
+        assertTrue(UiActions.isRegistered("better_uiux:config_save"));
+        assertThrows(IllegalStateException.class, () -> UiActions.registerBuiltins(java.util.Map.of("report", h)));
+        assertFalse(UiActions.isRegistered("report"));
+        assertFalse(UiActions.unregister("hello", h), "내장 액션은 지워지지 않는다");
+    }
+
+    @Test
+    void serverScreenCallsOnlyActionsAllowedFromServer() throws Exception {
+        // D6: 서버가 연 화면은 allowFromServer 로 등록한 액션과 내장 close 만 부른다
+        List<String> log = new ArrayList<>();
+        java.util.function.Consumer<UiActions.Context> local = ctx -> log.add("local:" + ctx.serverUi());
+        java.util.function.Consumer<UiActions.Context> shared = ctx -> log.add("shared:" + ctx.serverUi());
+        UiActions.register("test:local", local);
+        UiActions.register("test:shared", shared, true);
+        cleanup.add(() -> UiActions.unregister("test:local", local));
+        cleanup.add(() -> UiActions.unregister("test:shared", shared));
+        String xml = "<screen><button id='l' text='L' onClick='test:local' width='30' height='10'/>"
+                + "<button id='s' text='S' onClick='test:shared' y='20' width='30' height='10'/>"
+                + "<button id='c' text='C' onClick='close' y='40' width='30' height='10'/></screen>";
+
+        UiDocument mine = doc(xml);
+        assertFalse(mine.isServerUi());
+        click(mine, "l");
+        click(mine, "s");
+        assertEquals(List.of("local:false", "shared:false"), log, "로컬 화면은 모두 부른다");
+
+        log.clear();
+        UiDocument server = doc(xml);
+        server.markServerUi();
+        AtomicInteger closed = new AtomicInteger();
+        server.setOnClose(closed::incrementAndGet);
+        click(server, "l");
+        click(server, "s");
+        click(server, "c");
+        assertEquals(List.of("shared:true"), log, "허락하지 않은 액션은 서버 화면에서 불리지 않는다");
+        assertEquals(1, closed.get(), "내장 close 는 서버 화면에서도 된다");
+        assertTrue(server.warnings().stream().anyMatch(w -> w.contains("test:local")), server.warnings().toString());
+    }
+
+    @Test
+    void dataSourceRegistryRejectsBuiltinAndTakenNames() {
+        // D7: player.health 같은 내장 이름·server.*·이미 등록된 이름은 거절한다
+        for (String n : List.of("player.health", "fps", "world.day", "server.coins", "bad name", "")) {
+            assertThrows(IllegalArgumentException.class, () -> UiDataSources.register(n, () -> 1), n);
+        }
+        UiDataSources.register("test.owned", () -> 1);
+        cleanup.add(() -> UiDataSources.unregisterForTest("test.owned"));
+        assertThrows(IllegalArgumentException.class, () -> UiDataSources.register("test.owned", () -> 2));
+        assertThrows(IllegalArgumentException.class, () -> UiDataSources.registerBuiltins(java.util.Map.of("test.other", () -> 1)));
+    }
+
+    @Test
+    void lateDataSourceReachesAlreadyOpenDocuments() throws Exception {
+        // 2.5: 문서가 열린 뒤 등록한 소스도 그 문서(HUD 포함)에서 보인다. 문서에 이미 있는 같은 이름은 그대로 둔다
+        List<Runnable> queued = new ArrayList<>();
+        UiDataSources.setDocumentThread(queued::add);                  // 렌더 스레드로 넘기는 것 흉내
+        cleanup.add(() -> UiDataSources.setDocumentThread(null));
+        String xml = "<screen><label id='l' text='[{test.late}] [{test.mine}]'/></screen>";
+        UiDocument d = doc(xml);
+        UiDataSources.bindTo(d);
+        d.bind("test.mine", () -> "hook");                             // onDocumentOpened 훅이 붙인 값
+        assertTrue(shows(d, "[{test.late}] [hook]"));
+
+        UiDataSources.register("test.late", () -> 7);
+        UiDataSources.register("test.mine", () -> "global");
+        cleanup.add(() -> UiDataSources.unregisterForTest("test.late"));
+        cleanup.add(() -> UiDataSources.unregisterForTest("test.mine"));
+        assertTrue(shows(d, "[{test.late}] [hook]"), "렌더 스레드에서 붙기 전에는 그대로");
+        queued.forEach(Runnable::run);
+        assertTrue(shows(d, "[7] [hook]"), "모드 훅이 붙인 같은 이름은 바꾸지 않는다");
+
+        UiDocument later = doc(xml);
+        UiDataSources.bindTo(later);
+        assertTrue(shows(later, "[7] [global]"));
     }
 }

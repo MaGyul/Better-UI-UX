@@ -80,7 +80,13 @@ public final class UiApi {
         dev.magyul.betteruiux.mc26.render.MediaNatives.init(configBaseDir);   // FFmpeg 네이티브(필요하면 백그라운드에서 내려받는다)
         ScriptConsentClient.init(configBaseDir);
         dev.magyul.betteruiux.mc26.config.ConfigScreen.init(configBaseDir);   // 설정 화면(ModMenu / NeoForge 모드 목록)
-        BackendBuiltins.register();
+        // 내장 액션(close 밖: hello, report, better_uiux:...)과 데이터 소스: 한 번에 붙이고 나면 그 길이 닫힌다(모드가 먼저 차지할 수 없다)
+        java.util.Map<String, Consumer<UiActions.Context>> actions = new java.util.HashMap<>();
+        ScriptConsentClient.addActions(actions);
+        dev.magyul.betteruiux.mc26.config.ConfigScreen.addActions(actions);
+        BackendBuiltins.register(actions);
+        UiActions.registerBuiltins(actions);
+        DataSources.registerBuiltins();
         // @media (min-gui-scale: N): 게임의 GUI 배율
         dev.magyul.betteruiux.core.style.MediaQuery.setGuiScale(() -> net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
         // 백엔드가 그리는 내장 태그: 한 번에 붙이고 나면 그 길이 닫힌다(모드가 바꾸거나 먼저 차지할 수 없다)
@@ -227,7 +233,18 @@ public final class UiApi {
         UiOpener.openBlankEditor(baseDir);
     }
 
+    /**
+     * 클라이언트 액션을 등록한다({@code onClick="mymod:buy"}). 서버가 연 화면에서는 부르지 않는다({@link #registerAction(String, Consumer, boolean)}).
+     *
+     * @throws IllegalArgumentException id 가 내장 id({@code close} 등)·{@code script:}·{@code server:} 이거나 이미 등록됐을 때
+     */
     public static void registerAction(String id, Consumer<UiActions.Context> handler) { UiActions.register(id, handler); }
+
+    /**
+     * {@link #registerAction(String, Consumer)} 와 같고, {@code allowFromServer} 가 true 면 서버가 연 화면에서도 부른다.
+     * 서버는 화면에 아무 {@code onClick} 이나 쓸 수 있으니 서버가 불러도 되는 액션만 허락한다. 처리기는 {@link UiActions.Context#serverUi()} 로 구별한다.
+     */
+    public static void registerAction(String id, Consumer<UiActions.Context> handler, boolean allowFromServer) { UiActions.register(id, handler, allowFromServer); }
 
     /**
      * 커스텀 위젯 태그를 등록한다.
@@ -281,9 +298,11 @@ public final class UiApi {
 
     /**
      * 모든 문서에서 {@code {이름}} 으로 쓸 수 있는 읽기 전용 값을 추가한다(내장: fps, player.health, world.day ...).
-     * 값은 문서가 그려질 때마다 {@code value} 를 읽는다. 이름은 {@code [A-Za-z0-9_.-]} 만 가능하다.
+     * 값은 문서가 그려질 때마다 {@code value} 를 읽는다. 이름은 {@code [A-Za-z0-9_.-]} 만 가능하다. 이미 열린 문서(HUD 포함)에도 바로 붙는다.
+     *
+     * @throws IllegalArgumentException 이름이 올바르지 않거나, 내장 이름({@code player.health}, {@code server.*} 등)이거나, 이미 등록됐을 때
      */
-    public static void registerDataSource(String name, java.util.function.Supplier<?> value) { DataSources.register(name, value); }
+    public static void registerDataSource(String name, java.util.function.Supplier<?> value) { dev.magyul.betteruiux.core.doc.UiDataSources.register(name, value); }
 
     private static final java.util.Map<String, int[]> TEXTURE_SIZES = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -312,7 +331,7 @@ public final class UiApi {
     }
 
     public static void fireOpened(String id, UiDocument doc) {
-        DataSources.bindTo(doc);
+        dev.magyul.betteruiux.core.doc.UiDataSources.bindTo(doc);                          // 나중에 등록되는 소스도 이 문서에 붙는다
         ClientSync.bindState(doc);                                                         // {server.키}
         dev.magyul.betteruiux.mc26.render.MediaPlayers.attach(doc);                         // <video>/<audio> 재생(요소마다)
         doc.setImageSizer(src -> dev.magyul.betteruiux.mc26.render.MediaSources.handles(src)

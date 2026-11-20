@@ -253,6 +253,7 @@
   "better_uiux.doc.param_missing": "%s: missing parameter '%s'",
   "better_uiux.doc.scripts_disabled": "Scripts are disabled: '%s'",
   "better_uiux.doc.server_action_unavailable": "Server actions only work on screens opened by the server: '%s'",
+  "better_uiux.doc.action_not_from_server": "Action '%s' is not available on screens opened by the server (the mod did not allow it)",
   "better_uiux.doc.stylesheet_not_found": "Stylesheet '%s' not found",
   "better_uiux.doc.tab_default": "Tab %s",
   "better_uiux.doc.template_duplicate": "template '%s' is defined more than once",

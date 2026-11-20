@@ -13,11 +13,13 @@ class FormScriptTest {
     private final List<String> actions = new ArrayList<>();
 
     @AfterEach
-    void cleanup() { UiActions.unregister("gt.formSave"); }
+    void cleanup() { UiActions.unregister("gt.formSave", onSave); }
+
+    private final java.util.function.Consumer<UiActions.Context> onSave = c -> actions.add("saved");
 
     @Test
     void submitEventCarriesValuesAndCanBeCanceled() throws Exception {
-        UiActions.register("gt.formSave", c -> actions.add("saved"));
+        UiActions.register("gt.formSave", onSave);
         try (Harness h = new Harness("<screen><form id=\"f\" onSubmit=\"gt.formSave\"><textfield name=\"who\" value=\"Steve\"/>"
                 + "<number name=\"n\" value=\"3\"/><checkbox name=\"ok\" checked=\"true\"/></form></screen>")) {
             h.start();

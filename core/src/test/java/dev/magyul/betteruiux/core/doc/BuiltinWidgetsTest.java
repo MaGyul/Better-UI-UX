@@ -19,10 +19,13 @@ class BuiltinWidgetsTest {
     private final List<String> actions = new ArrayList<>();
 
     @AfterEach
-    void cleanup() { UiActions.unregister("changed"); }
+    void cleanup() { UiActions.unregister("changed", onChanged); }
+
+    private final java.util.function.Consumer<UiActions.Context> onChanged =
+            ctx -> actions.add(ctx.source().id() + ":" + ctx.source().attr("value") + ":" + ctx.source().attr("checked"));
 
     private UiDocument doc(String body) throws Exception {
-        UiActions.register("changed", ctx -> actions.add(ctx.source().id() + ":" + ctx.source().attr("value") + ":" + ctx.source().attr("checked")));
+        if (!UiActions.isRegistered("changed")) UiActions.register("changed", onChanged);   // 이미 등록된 id 는 거절된다(D7)
         UiDocument d = UiDocument.parse("<screen>" + body + "</screen>", new FixedMetrics());
         d.layout(400, 300);
         return d;
@@ -310,7 +313,8 @@ class BuiltinWidgetsTest {
     @Test
     void modalDialogBlocksClicksOutsideAndDimsTheScreen() throws Exception {
         List<String> clicks = new ArrayList<>();
-        UiActions.register("hit", ctx -> clicks.add(ctx.source().id()));
+        java.util.function.Consumer<UiActions.Context> hit = ctx -> clicks.add(ctx.source().id());
+        UiActions.register("hit", hit);
         try {
             UiDocument d = UiDocument.parse("<screen><button id=\"under\" x=\"10\" y=\"10\" text=\"under\" onClick=\"hit\"/>"
                     + "<dialog id=\"dlg\" width=\"120\" height=\"60\"><button id=\"ok\" text=\"OK\" onClick=\"hit\"/></dialog></screen>", new FixedMetrics());
@@ -323,7 +327,7 @@ class BuiltinWidgetsTest {
             DrawList l = paint(d, -1, -1);
             assertTrue(l.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.w() == 400 && f.h() == 300 && f.argb() == 0x90000000));
         } finally {
-            UiActions.unregister("hit");
+            UiActions.unregister("hit", hit);
         }
     }
 

@@ -317,6 +317,7 @@ public final class ClientSync {
         McTextMetrics metrics = new McTextMetrics(mc.font);
         try {
             UiDocument doc = UiDocumentLoader.load(loc, metrics);
+            doc.markServerUi();                                                   // onDocumentOpened 훅도 서버 화면인지 안다
             UiApi.fireOpened(id, doc);
             // 문서 id 는 서버가 보낸 그대로 둔다(정규화하지 않는다): 서버는 그 id 로 동작과 닫힘을 추적한다
             mc.gui.setScreen(new UiScreen(Component.literal(id), id, loc, baseDir, metrics, doc, null, options));

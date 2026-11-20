@@ -74,12 +74,14 @@ public final class ConfigScreen {
 
     private ConfigScreen() {}
 
-    public static void init(Path configBaseDir) {
-        baseDir = configBaseDir;
-        UiActions.register("better_uiux:config_save", ctx -> save());
-        UiActions.register("better_uiux:config_cancel", ctx -> back());
-        UiActions.register("better_uiux:config_folder", ctx -> openFolder());
-        UiActions.register("better_uiux:config_screens", ctx -> syncScreens(ctx.document()));
+    public static void init(Path configBaseDir) { baseDir = configBaseDir; }
+
+    /** 설정 화면의 내장 액션(UiApi.init 이 {@link UiActions#registerBuiltins} 로 한꺼번에 붙인다). */
+    public static void addActions(java.util.Map<String, java.util.function.Consumer<UiActions.Context>> out) {
+        out.put("better_uiux:config_save", ctx -> save());
+        out.put("better_uiux:config_cancel", ctx -> back());
+        out.put("better_uiux:config_folder", ctx -> openFolder());
+        out.put("better_uiux:config_screens", ctx -> syncScreens(ctx.document()));
     }
 
     private static Path file() { return baseDir.resolve("config.toml"); }

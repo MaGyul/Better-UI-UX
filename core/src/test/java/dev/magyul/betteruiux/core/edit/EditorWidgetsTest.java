@@ -232,7 +232,8 @@ class EditorWidgetsTest {
     @Test
     void buttonsCanBeFocusedWithTabAndPressedWithEnter() throws Exception {
         java.util.List<String> hits = new java.util.ArrayList<>();
-        dev.magyul.betteruiux.core.doc.UiActions.register("press", ctx -> hits.add(ctx.source().id()));
+        java.util.function.Consumer<dev.magyul.betteruiux.core.doc.UiActions.Context> press = ctx -> hits.add(ctx.source().id());
+        dev.magyul.betteruiux.core.doc.UiActions.register("press", press);
         try {
             UiDocument d = UiDocument.parse("<screen><button id=\"a\" x=\"10\" y=\"10\" text=\"A\" onClick=\"press\"/>"
                     + "<button id=\"b\" x=\"60\" y=\"10\" text=\"B\" onClick=\"press\"/></screen>", new FixedMetrics());
@@ -246,7 +247,7 @@ class EditorWidgetsTest {
             d.paint(l, -1, -1);
             assertTrue(l.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.argb() == 0xFFFFFF55), "포커스 표시");
         } finally {
-            dev.magyul.betteruiux.core.doc.UiActions.unregister("press");
+            dev.magyul.betteruiux.core.doc.UiActions.unregister("press", press);
         }
     }
 

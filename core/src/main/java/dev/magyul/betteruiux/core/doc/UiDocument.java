@@ -788,6 +788,14 @@ public final class UiDocument {
     /** {@code onClick="server:액션"} 처럼 {@code server:} 로 시작하는 액션을 받을 곳(서버가 연 화면에만 등록된다). */
     public void setServerDispatcher(java.util.function.BiConsumer<UiElement, String> d) { this.serverDispatcher = d; }
 
+    private volatile boolean serverUi;
+
+    /** 백엔드 전용: 서버가 연 화면의 문서로 표시한다(되돌릴 수 없다). 그런 문서에서는 서버에 허락한 액션만 불린다({@link UiActions}). */
+    public void markServerUi() { this.serverUi = true; }
+
+    /** 서버가 연 화면의 문서인가. */
+    public boolean isServerUi() { return serverUi; }
+
     // ---- 바인딩: 텍스트의 {이름} 을 값으로 치환 ----
 
     /** {@code {이름}} 에 쓸 값을 공급한다. 값이 바뀌면 다음 프레임에 자동으로 다시 레이아웃된다. */
@@ -829,6 +837,23 @@ public final class UiDocument {
                 }
             }
             return lastParsed;
+        }
+    }
+
+    /**
+     * 같은 이름의 바인딩이 없을 때만 {@link #bind} 한다(문서가 열린 뒤 등록된 데이터 소스: 모드 훅이 붙인 같은 이름은 그대로 둔다).
+     * 렌더 스레드에서 부른다. 스크립트 스레드가 바인딩을 읽으므로 락을 잡는다.
+     */
+    void bindIfAbsent(String name, Supplier<?> value) {
+        lock.lock();
+        try {
+            if (bindings.containsKey(name)) return;
+            bindings.put(name, value);
+            pathCache.clear();                                    // 없던 이름으로 풀어 둔 경로를 다시 찾는다
+            placeDirty = true;
+            dataVersion++;
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -2341,7 +2366,14 @@ public final class UiDocument {
             else addRuntimeWarning(I18n.tr("better_uiux.doc.server_action_unavailable", action));
             return;
         }
-        if (UiActions.dispatch(new UiActions.Context(this, el, action))) return;
+        switch (UiActions.dispatch(new UiActions.Context(this, el, action))) {
+            case RAN -> { return; }
+            case BLOCKED_FROM_SERVER -> {                          // 서버가 연 화면은 모드가 허락한 액션만 부른다(5.5-client-action-origin)
+                addRuntimeWarning(I18n.tr("better_uiux.doc.action_not_from_server", action));
+                return;
+            }
+            case MISSING -> { }
+        }
         LayoutBox box = boxes.get(el.node());
         if (actionHandler != null) actionHandler.onAction(action, box);
         else addRuntimeWarning(I18n.tr("better_uiux.doc.unknown_action", action));
