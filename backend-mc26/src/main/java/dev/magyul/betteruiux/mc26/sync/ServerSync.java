@@ -36,6 +36,49 @@ public final class ServerSync {
 
     public static ServerSyncCore core() { return CORE; }
 
+    /**
+     * 서버 동작 처리기(서버 스레드). {@code player} 는 동작을 보낸 플레이어, {@code uiId} 는 그 동작을 보낸 화면(그 플레이어에게 열려 있음을
+     * 확인한 것), {@code args} 는 스키마를 통과한 값이다.
+     */
+    @FunctionalInterface
+    public interface ActionHandler {
+        void handle(ServerPlayer player, String uiId, Map<String, Object> args);
+    }
+
+    /**
+     * 서버 동작을 등록한다. XML 의 {@code onClick="server:<id>"} 가 이 id 를 부른다. 이 서버가 연 화면이면 어느 화면에서든 받는다.
+     * 같은 id 를 다시 등록하면 처리기가 바뀐다.
+     *
+     * @throws IllegalArgumentException id 가 올바르지 않을 때
+     */
+    public static void registerAction(String id, dev.magyul.betteruiux.core.sync.ActionSchema schema, ActionHandler handler) {
+        registerAction(id, schema, java.util.Set.of(), handler);
+    }
+
+    /**
+     * 서버 동작을 등록한다. {@code uiIds} 가 비어 있지 않으면 그 화면에서 보낸 동작만 받고, 다른 화면에서 온 것은 거절한다(위반으로 센다).
+     *
+     * @param uiIds 이 동작을 보낼 수 있는 화면 id(비면 제한 없음)
+     * @throws IllegalArgumentException 동작 id 나 화면 id 가 올바르지 않을 때
+     */
+    public static void registerAction(String id, dev.magyul.betteruiux.core.sync.ActionSchema schema, java.util.Collection<String> uiIds,
+                                      ActionHandler handler) {
+        java.util.Objects.requireNonNull(handler, "handler");
+        CORE.registerAction(id, schema, uiIds, (playerId, uiId, args) -> {
+            ServerPlayer p = player(playerId);
+            if (p != null) handler.handle(p, uiId, args);                       // 세션은 접속 중에만 있으므로 보통 늘 찾는다
+        });
+    }
+
+    /** 접속 중인(서버 동기화 세션이 있는) 플레이어를 UUID 로 찾는다. 없으면 null. */
+    public static ServerPlayer player(UUID id) { return id == null ? null : PLAYERS.get(id); }
+
+    /** {@link #player(UUID)} 의 글자판({@link ServerSyncCore.ServerSession#playerId()} 등). 형식이 틀리거나 없으면 null. */
+    public static ServerPlayer player(String playerId) {
+        if (playerId == null) return null;
+        try { return PLAYERS.get(UUID.fromString(playerId)); } catch (IllegalArgumentException e) { return null; }
+    }
+
     /** 로더가 패킷 전송 방법을 알려 준다. */
     public static void setSender(BiConsumer<ServerPlayer, SyncPayload> s) { sender = s; }
 
@@ -140,8 +183,7 @@ public final class ServerSync {
     private static final class Publisher implements ServerSyncCore.Publisher {
         @Override
         public boolean mayPublish(String playerId) {
-            ServerPlayer p;
-            try { p = PLAYERS.get(UUID.fromString(playerId)); } catch (IllegalArgumentException e) { return false; }
+            ServerPlayer p = player(playerId);
             return p != null && Perms.has(p, Perms.Node.PUBLISH);                  // 시작할 때와 저장할 때 둘 다 확인된다
         }
 
@@ -172,7 +214,7 @@ public final class ServerSync {
                 throw new SyncException(I18n.msg("better_uiux.sync.publish.save_failed", e.getMessage()));
             }
             CORE.setBundle(all);
-            ServerPlayer p = PLAYERS.get(UUID.fromString(playerId));
+            ServerPlayer p = player(playerId);
             LOG.info("[better-uiux] {} 이(가) 서버 UI 를 발행했습니다: {}", p == null ? playerId : p.getName().getString(), files.keySet());
             for (var s : SESSIONS.values()) s.resync();
         }

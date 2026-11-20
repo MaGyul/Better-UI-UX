@@ -158,7 +158,7 @@ class SyncIntegrationTest {
         ServerSyncCore s = new ServerSyncCore(0);
         List<Object> got = new ArrayList<>();
         s.registerAction("buy", ActionSchema.none().with("item", ActionSchema.Arg.string(32)).with("n", ActionSchema.Arg.integer(1, 64)),
-            (p, args) -> got.add(p + ":" + args.get("item") + "x" + args.get("n")));
+            (p, ui, args) -> got.add(p + ":" + ui + ":" + args.get("item") + "x" + args.get("n")));
         Link l = new Link(s);
         l.client.connected();
         l.pump();
@@ -171,7 +171,7 @@ class SyncIntegrationTest {
 
         assertTrue(l.client.sendAction("shop", "buy", Map.of("item", "sword", "n", 2L)));
         l.pump();
-        assertEquals(List.of("p1:swordx2"), got);
+        assertEquals(List.of("p1:shop:swordx2"), got);
 
         // 서버가 닫으면 이후 동작은 거부
         l.ss.close("shop");
@@ -266,7 +266,7 @@ class SyncIntegrationTest {
     void buttonMashingIsDroppedButNotPunished() throws Exception {
         ServerSyncCore s = new ServerSyncCore(0);
         List<Object> got = new ArrayList<>();
-        s.registerAction("ping", ActionSchema.none(), (p, a) -> got.add(1));
+        s.registerAction("ping", ActionSchema.none(), (p, ui, a) -> got.add(1));
         Link l = new Link(s);
         l.client.connected();
         l.pump();
@@ -304,7 +304,7 @@ class SyncIntegrationTest {
     void invalidActionsAreNotDispatched() throws Exception {
         ServerSyncCore s = new ServerSyncCore(0);
         List<Object> got = new ArrayList<>();
-        s.registerAction("buy", ActionSchema.none().with("n", ActionSchema.Arg.integer(1, 5)), (p, a) -> got.add(a));
+        s.registerAction("buy", ActionSchema.none().with("n", ActionSchema.Arg.integer(1, 5)), (p, ui, a) -> got.add(a));
         Link l = new Link(s);
         l.client.connected();
         l.pump();
@@ -320,6 +320,40 @@ class SyncIntegrationTest {
         assertEquals(1, got.size());
         assertNotNull(l.ss.openUis());
         assertNull(null);
+    }
+
+    @Test
+    void actionLimitedToUisIsRefusedFromOtherUis() throws Exception {
+        ServerSyncCore s = new ServerSyncCore(0);
+        List<String> got = new ArrayList<>();
+        s.registerAction("shop:buy", ActionSchema.none(), List.of("shop"), (p, ui, a) -> got.add("buy@" + ui));
+        s.registerAction("any:ping", ActionSchema.none(), (p, ui, a) -> got.add("ping@" + ui));
+        Link l = new Link(s);
+        l.client.connected();
+        l.pump();
+        l.ss.open("shop", Map.of());
+        l.ss.open("other", Map.of());
+        l.pump();
+
+        l.ss.onMessage(new SyncMessage.Action("other", "shop:buy", Map.of()));   // 열린 다른 화면에서 shop 전용 동작: 거절
+        assertTrue(got.isEmpty());
+        l.ss.onMessage(new SyncMessage.Action("shop", "shop:buy", Map.of()));
+        l.ss.onMessage(new SyncMessage.Action("other", "any:ping", Map.of()));   // 제한 없는 동작은 열린 화면 어디서든, 처리기는 보낸 화면을 안다
+        assertEquals(List.of("buy@shop", "ping@other"), got);
+        // 거절은 위반으로 센다: 계속하면 꺼진다
+        for (int i = 0; i < ServerSyncCore.MAX_VIOLATIONS + 1; i++) {
+            l.ss.onMessage(new SyncMessage.Action("other", "shop:buy", Map.of()));
+            l.now += 1_000_000_000L;                                              // 연타 한도에 걸리지 않게
+        }
+        assertTrue(l.ss.disabled());
+        assertEquals(2, got.size());
+    }
+
+    @Test
+    void registerActionRejectsBadUiIds() {
+        ServerSyncCore s = new ServerSyncCore(0);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> s.registerAction("a", ActionSchema.none(), List.of("bad id"), (p, ui, a) -> { }));
     }
 
     @Test
@@ -419,7 +453,7 @@ class SyncIntegrationTest {
     void clientClosingScreenStopsServerActions() throws Exception {
         ServerSyncCore s = new ServerSyncCore(0);
         List<Object> got = new ArrayList<>();
-        s.registerAction("ping", ActionSchema.none(), (p, a) -> got.add(1));
+        s.registerAction("ping", ActionSchema.none(), (p, ui, a) -> got.add(1));
         Link l = new Link(s);
         l.client.connected();
         l.pump();

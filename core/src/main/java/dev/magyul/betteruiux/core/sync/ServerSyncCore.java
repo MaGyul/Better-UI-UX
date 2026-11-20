@@ -40,13 +40,17 @@ public final class ServerSyncCore {
         public static final ServerBundle EMPTY = new ServerBundle(Map.of(), new BundleManifest(Bundle.bundleHash(List.of()), List.of()));
     }
 
-    /** 서버 액션 처리기. {@code args} 는 스키마를 통과한 값이다. */
+    /**
+     * 서버 액션 처리기. {@code uiId} 는 그 동작을 보낸 화면(그 플레이어에게 열려 있음을 확인한 것)이고, {@code args} 는 스키마를 통과한 값이다.
+     * 처리기는 {@code uiId} 로 자기 화면에서 온 동작인지 스스로 확인할 수도 있다.
+     */
     @FunctionalInterface
     public interface ActionHandler {
-        void handle(String playerId, Map<String, Object> args);
+        void handle(String playerId, String uiId, Map<String, Object> args);
     }
 
-    private record ActionEntry(ActionSchema schema, ActionHandler handler) {}
+    /** @param uiIds 이 동작을 보낼 수 있는 화면(비어 있으면 열린 화면 어디서든) */
+    private record ActionEntry(ActionSchema schema, Set<String> uiIds, ActionHandler handler) {}
 
     /** 위반이 이 횟수를 넘으면 그 클라이언트의 동기화를 끈다(연결은 끊지 않는다). */
     public static final int MAX_VIOLATIONS = 10;
@@ -90,10 +94,25 @@ public final class ServerSyncCore {
 
     public ServerBundle bundle() { return bundle; }
 
-    /** 서버 액션을 등록한다. XML 의 {@code onClick="server:<id>"} 가 이 id 를 부른다. */
+    /** 서버 액션을 등록한다. XML 의 {@code onClick="server:<id>"} 가 이 id 를 부른다. 이 서버가 연 화면이면 어느 화면에서든 받는다. */
     public void registerAction(String id, ActionSchema schema, ActionHandler handler) {
+        registerAction(id, schema, Set.of(), handler);
+    }
+
+    /**
+     * 서버 액션을 등록한다. {@code uiIds} 가 비어 있지 않으면 그 화면에서 보낸 동작만 받고, 다른 화면에서 온 것은 거절한다(위반으로 센다).
+     * 다른 모드의 화면을 연 클라이언트가 이 동작을 부르지 못하게 한다.
+     *
+     * @param uiIds 이 동작을 보낼 수 있는 화면 id(비면 제한 없음)
+     */
+    public void registerAction(String id, ActionSchema schema, java.util.Collection<String> uiIds, ActionHandler handler) {
         if (!UiIds.valid(id)) throw new IllegalArgumentException("액션 id 가 올바르지 않습니다: " + id);
-        actions.put(id, new ActionEntry(schema, handler));
+        java.util.Objects.requireNonNull(schema, "schema");
+        java.util.Objects.requireNonNull(handler, "handler");
+        for (String ui : uiIds) {
+            if (!UiIds.valid(ui)) throw new IllegalArgumentException("UI id 가 올바르지 않습니다: " + ui);
+        }
+        actions.put(id, new ActionEntry(schema, Set.copyOf(uiIds), handler));
     }
 
     public ServerSession connect(String playerId, Outbox out, LongSupplier nanos) { return new ServerSession(playerId, out, nanos); }
@@ -313,6 +332,10 @@ public final class ServerSyncCore {
                 violation("등록되지 않은 동작: " + a.actionId());
                 return;
             }
+            if (!e.uiIds().isEmpty() && !e.uiIds().contains(a.uiId())) {         // 그 동작을 등록한 모드가 허락한 화면에서만
+                violation("이 화면에서 부를 수 없는 동작: " + a.actionId() + " (" + a.uiId() + ")");
+                return;
+            }
             Map<String, Object> args = e.schema().coerce(a.args());
             String why = e.schema().validate(args);
             if (why != null) {
@@ -320,7 +343,7 @@ public final class ServerSyncCore {
                 return;
             }
             try {
-                e.handler().handle(playerId, args);
+                e.handler().handle(playerId, a.uiId(), args);
             } catch (RuntimeException ex) {
                 violation("동작 처리 중 오류: " + ex);
             }
