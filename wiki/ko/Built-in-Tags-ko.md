@@ -92,7 +92,7 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 |---|---|---|
 | `mod-widgets` | `direction`(`column`, `row`) `fill` `mod` `exclude` | 대체한 화면에 다른 모드가 붙인 단추를 놓는 자리. `row` 는 넘치면 다음 줄로 간다. `fill="true"` 면 column 에서 위젯 너비를 자리 너비에 맞춘다. `mod`/`exclude` 는 모드 id 나 번역 키(쉼표로 구분)로 고르거나 뺀다. `gap` 기본 4 |
 | `item-slot` | `slot` `frame` | 컨테이너 메뉴의 슬롯 하나(번호로). `frame="false"` 면 바닐라 슬롯 틀을 그리지 않는다 |
-| `item-grid` | `from` `count` `columns`(9) `frame` | 이어진 슬롯들을 18×18 칸으로 |
+| `item-grid` | `from` `count` `columns`(9) `frame` | 이어진 슬롯들을 18×18 칸으로. `count` 는 256, `columns` 는 64 까지다(넘으면 자르고 경고한다). 슬롯 번호가 메뉴 밖인 칸은 비어 있다: `from="-2"` 면 슬롯 0 이 세 번째 칸에 놓인다 |
 | `player-model` | `scale`(30) | 마우스를 바라보는 플레이어 모델 |
 
 ### 문서 태그

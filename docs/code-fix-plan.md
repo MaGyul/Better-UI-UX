@@ -321,4 +321,5 @@ code-issues 의 항목은 모두 5절 어딘가에 한 번 나온다. 계획 몫
 | 2026-11-20 | F2a-a1 | 2394bc2 | 계획 4.1 1단계. 새 GT `ContainerPlacement`: 고치기 전 좌클릭이 흙을 5→4 로 버림, 고친 뒤 통과. GT `ScreenReplace` 통과. 처음 `ScreenReplace` 실행은 병렬 Gradle 부하 속에서 Fabric GameTest 시작 단계에서 멈춰(우리 코드 밖) 다시 돌림 |
 | 2026-11-20 | F2b | 4419c0b..1def819 (17커밋) | b1~b6 을 작업 폴더별 에이전트가 고치고 리뷰 세 번(같은 함수의 새 문제가 계속 나와 세 번째에서 멈춤). b4·b5 는 `UiExpander` 를 같이 고쳐 하나로 합침. 마지막 리뷰가 찾은 slot 버그는 직접 고침(1def819). 남은 것은 code-issues 8.9. D2 를 바꿈(4절). `:core:test` 의 실패 1개(`ScriptHostThreadingTest`)는 30ba303 에서도 같아 8.9-7 로 적음 |
 | 2026-11-20 | F2a-a2 | bf78724 | 계획 2.0+2.1. GT `ScreenReplace` 에 크리에이티브 시나리오(직접 `intercept`, E 세 번과 리스너 수, `class:` 크리에이티브, 서바이벌 복귀) 통과. NeoForge `Opening` 취소는 R1 관문에서 실행 확인 |
-| 2026-11-20 | F2a-a3 | (fix(container) 커밋) | 계획 5.1 + `McGfx` blur try/catch. GT `ScreenReplace` 새 시나리오(1024x768, 배율 3, 책 열림, 기본 blur): 고치기 전 "Can only blur once per frame" 으로 튕김, 고친 뒤 통과. 좁은 창의 첫 Esc 는 책을 닫는다(바닐라) |
+| 2026-11-20 | F2a-a3 | c0a33f0 | 계획 5.1 + `McGfx` blur try/catch. GT `ScreenReplace` 새 시나리오(1024x768, 배율 3, 책 열림, 기본 blur): 고치기 전 "Can only blur once per frame" 으로 튕김, 고친 뒤 통과. 좁은 창의 첫 Esc 는 책을 닫는다(바닐라) |
+| 2026-11-20 | F2a-a4 | (fix(widget) 커밋) | 계획 5.7. `ContainerWidgets.GridCells` 하나를 위젯과 `slotPositions` 가 함께 씀. GT `ContainerPlacement` 의 `gridLimits` 통과(고치기 전 판은 렌더 스레드가 멈추므로 돌리지 않음) |

@@ -211,7 +211,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
     고칠 방향: 동기로 추가하거나, 문맥이 닫혔으면 추가하지 않는다.
 14. **HUD 스크립트가 사용자 입력 없이 `uiux:inventory` 로 아이템을 버리거나 옮길 수 있다** — 확인(2026-11-20, [인벤토리 태그 설계](screen-replace-plan.md) 8.9-10 조사 중). 서버 팩이 아닌 모든 팩의 manifest `hud` 가 따로 켜지 않아도 켜지고(`UiPacks.java:302-309`, `HudManager.java:94`), `[scripting] enabled` 면 그 스크립트가 LOCAL 출처(`HudManager.java:132` → `ScriptBridge.java:226-227`)로 WRITE 인 `uiux:inventory.drop/click`(`InventoryModule.java:192-219`)을 열린 화면도 사용자 입력도 없이 부른다. `[scripting] modules` 를 좁히지 않으면 모두 허용이다(`ModulePolicy.java:28-29`).
     고칠 방향: WRITE 함수는 지금 화면의 문서(`ctx.document() == UiApi.current()`)이거나 최근 실제 입력이 있을 때만 받는다. 읽기 함수(`menu`/`slot`/`carried`/`progress`)는 `HudModule` 처럼 READ 로 나눈다. 대체된 컨테이너의 스크립트가 막히지 않게 [계획](screen-replace-plan.md) 6.1(`UiApi.current()` 가 `UiHostScreen` 을 봄)을 먼저 넣는다.
-15. **`<item-grid>` 의 `count`·`columns` 에 상한이 없어 서버 화면 하나로 렌더 스레드가 멈춘다** — 확인(2026-11-20, 멈춤 자체는 돌려 보지 않음). 심각도 중간(서버가 일으킴), 8.0 5행. 위젯이 전역 등록이고 `ScriptDom.BAD_TAGS` 에 없어 서버 UI 와 스크립트도 쓴다. `ContainerWidgets.java:62-80`, `UiContainerScreen.java:175-192`.
+15. **`<item-grid>` 의 `count`·`columns` 에 상한이 없어 서버 화면 하나로 렌더 스레드가 멈춘다** — 고침(F2a-a4, 2026-11-20) — 확인(2026-11-20, 멈춤 자체는 돌려 보지 않음). 심각도 중간(서버가 일으킴), 8.0 5행. 위젯이 전역 등록이고 `ScriptDom.BAD_TAGS` 에 없어 서버 UI 와 스크립트도 쓴다. `ContainerWidgets.java:62-80`, `UiContainerScreen.java:175-192`.
     고칠 방향: [계획](screen-replace-plan.md) 5.7.
 16. **화면 대체 스크립트가 화면 생성자에서 시작해, 만들고 쓰지 않은 대체 화면의 스크립트가 남는다** — 추정(2026-11-20).
     고칠 방향: [계획](screen-replace-plan.md) 3.6.

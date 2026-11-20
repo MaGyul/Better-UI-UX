@@ -92,7 +92,7 @@ These only do something on a screen that replaces a vanilla screen ([Replacing V
 |---|---|---|
 | `mod-widgets` | `direction` (`column`, `row`) `fill` `mod` `exclude` | Place for buttons other mods added to the replaced screen. `row` wraps to the next line when full; `fill="true"` stretches widgets to the width in a column; `mod`/`exclude` pick or drop widgets by mod id or translation key (comma-separated). `gap` defaults to 4 |
 | `item-slot` | `slot` `frame` | One slot of the container menu, by number. `frame="false"` hides the vanilla slot frame |
-| `item-grid` | `from` `count` `columns` (9) `frame` | A run of consecutive slots in 18×18 cells |
+| `item-grid` | `from` `count` `columns` (9) `frame` | A run of consecutive slots in 18×18 cells. `count` is at most 256 and `columns` at most 64 (larger values are cut, with a warning). Cells whose slot number falls outside the menu stay empty: `from="-2"` puts slot 0 in the third cell |
 | `player-model` | `scale` (30) | The player model, looking at the mouse |
 
 ### Document tags
