@@ -107,6 +107,8 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
   그 화면도 바꾸려면 `class:com.example.FancyTitleScreen` 처럼 적는다.
 - 컨테이너도 같다. 모드의 컨테이너 화면은 `AbstractContainerScreen` 이나 `AbstractRecipeBookScreen` 을 바로 상속했을 때만 메뉴 id 를 받는다.
 - 크리에이티브 인벤토리는 `class:` id 로 적어도 대체하지 않는다(클라이언트 전용 메뉴 위에서 돈다). 크리에이티브 모드에서는 `minecraft:inventory` 도 쓰이지 않아 E 는 바닐라 크리에이티브 인벤토리를 연다.
+- 입력이나 슬롯을 스스로 처리하는 컨테이너 화면은 팩이 적어도 바닐라로 남는다: 마법 부여대, 석재 절단기, 베틀, 주민 거래, 제작기, 모루, 그리고 대부분의 모드 기계 화면. `/uiux screens` 는 "kept (screen has own input: …)" 를 보인다. 상자, 셜커 상자, 호퍼, 발사기, 제작대, 화로, 양조기, 지도 제작대, 숫돌, 신호기, 대장장이 작업대, 말 인벤토리, 플레이어 인벤토리는 대체할 수 있다.
+- 독서대처럼 슬롯이 없는 메뉴 화면은 대체하지 않는다(`minecraft:container/lectern` 은 아무것도 맞지 않는다).
 - `/uiux screens` 는 지금 화면의 id 와 클래스, 대체 여부와 대체한 화면, 그 화면의 외래 위젯, 마지막으로 열린 화면의 결과를 보여 준다.
   모드 화면의 id 를 알아내는 가장 빠른 방법이다.
 
