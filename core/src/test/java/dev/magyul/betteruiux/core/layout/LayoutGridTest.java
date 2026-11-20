@@ -1,8 +1,10 @@
 package dev.magyul.betteruiux.core.layout;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import dev.magyul.betteruiux.core.doc.UiDocument;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 class LayoutGridTest {
@@ -178,5 +180,49 @@ class LayoutGridTest {
                 + "<panel width='1' height='1' grid-row='span 3'/>".repeat(300) + "<panel id='last' width='1' height='1'/></grid></screen>");
         assertEquals(max, box(d, "g").h);
         assertEquals(box(d, "g").y + max - 1, box(d, "last").y);   // 자리가 없으면 마지막 줄에 겹쳐 놓는다
+    }
+
+    @Test
+    void deeplyNestedTrackFunctionsAreInvalid() {
+        assertEquals(0, LayoutEngine.parseTracks("repeat(2, ".repeat(3000) + "1px" + ")".repeat(3000)).size());   // 스택이 넘치지 않고 무효
+        assertEquals(0, LayoutEngine.parseTracks("minmax(0, ".repeat(3000) + "1px" + ")".repeat(3000)).size());
+        assertEquals(0, LayoutEngine.parseTracks("repeat(2, ".repeat(9) + "1px" + ")".repeat(9)).size());
+        assertEquals(256, LayoutEngine.parseTracks("repeat(2, ".repeat(8) + "1px" + ")".repeat(8)).size());       // 8 겹까지는 그대로
+        assertEquals('f', LayoutEngine.parseTracks("repeat(2, minmax(0, minmax(0, 1fr)))").get(1).kind());
+    }
+
+    /** 1000 열(repeat 64 x 15 + 40). */
+    private static final String THOUSAND_COLUMNS = "repeat(64, 1px) ".repeat(15) + "repeat(40, 1px)";
+
+    @Test
+    void densePlacementInACrowdedGridIsBounded() {
+        int max = LayoutEngine.MAX_GRID_LINE;
+        UiDocument d = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> doc(
+                "<screen><grid id='g' grid-auto-rows='1px' grid-auto-flow='row dense' grid-template-columns='" + THOUSAND_COLUMNS + "'>"
+                + "<panel width='1' height='1' grid-row='500' grid-column='1 / span 1000'/>"
+                + "<panel width='1' height='1' grid-row='1000' grid-column='1 / span 1000'/>"
+                + "<panel width='1' height='1' grid-row='span 500'/>".repeat(100)
+                + "<panel id='last' width='1' height='1' grid-row='span 500'/></grid></screen>"));
+        assertEquals(max, box(d, "g").h);
+        assertEquals(box(d, "g").y + max - 500, box(d, "last").y);   // 500 줄 빈자리가 없으니 마지막 자리에 겹친다
+        StringBuilder evenColumns = new StringBuilder();
+        for (int k = 1; k <= 500; k++) evenColumns.append("<panel width='1' height='1' grid-row='span 1000' grid-column='").append(2 * k).append("'/>");
+        UiDocument e = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> doc(
+                "<screen><grid id='g' grid-auto-rows='1px' grid-auto-flow='row dense' grid-template-columns='" + THOUSAND_COLUMNS + "'>"
+                + evenColumns + "<panel width='1' height='1' grid-column='span 2'/>".repeat(500)
+                + "<panel id='last' width='1' height='1' grid-column='span 2'/></grid></screen>"));
+        assertEquals(box(e, "g").x, box(e, "last").x);
+        assertEquals(box(e, "g").y + max - 1, box(e, "last").y);
+    }
+
+    @Test
+    void explicitRowsBehindAFullRowAreBounded() {
+        UiDocument d = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> doc(
+                "<screen><grid id='g' grid-auto-rows='1px' grid-template-columns='" + THOUSAND_COLUMNS + "'>"
+                + "<panel width='1' height='1' grid-row='1000' grid-column='1 / span 1000'/>"
+                + "<panel width='1' height='1' grid-row='1 / span 1000'/>".repeat(2000)
+                + "<panel id='last' width='1' height='1' grid-row='1 / span 1000'/></grid></screen>"));
+        assertEquals(box(d, "g").x, box(d, "last").x);        // 들어갈 열이 없으면 첫 열에 겹친다
+        assertEquals(box(d, "g").y, box(d, "last").y);
     }
 }

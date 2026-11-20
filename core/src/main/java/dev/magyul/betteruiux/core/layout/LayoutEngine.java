@@ -635,10 +635,16 @@ public final class LayoutEngine {
      * 트랙 목록. {@code [이름]} 은 그 자리의 줄 이름으로 {@code names}(이름 → 줄 번호, 1부터)에 담는다.
      * {@code repeat(auto-fill | auto-fit, …)} 은 쓸 수 있는 폭 {@code avail} 에 들어가는 만큼 되풀이한다(폭을 모르면 항목 수만큼).
      * 트랙은 모두 합쳐 {@link #MAX_GRID_LINE} 개까지만 만든다(겹친 repeat() 나 긴 목록도 그 뒤는 버린다).
+     * repeat()·minmax() 가 {@link #MAX_TRACK_NEST} 겹보다 깊이 겹치면 목록 전체를 무효(빈 목록)로 본다(서버가 보낸 깊은 겹침으로 스택이 넘치지 않게).
      *
      * @param avail 컨테이너의 안쪽 크기(모르면 음수), @param gap 트랙 사이 간격, @param itemCount 놓을 항목 수(auto-fit 이 빈 트랙을 접는 기준)
      */
-    static List<Track> parseTracks(String s, int avail, int gap, int itemCount, java.util.Map<String, Integer> names) {
+    static List<Track> parseTracks(String s, int avail, int gap, int itemCount, java.util.Map<String, Integer> names) { return parseTracks(s, avail, gap, itemCount, names, 0); }
+
+    /** repeat()·minmax() 를 겹쳐 쓸 수 있는 깊이. */
+    static final int MAX_TRACK_NEST = 8;
+
+    private static List<Track> parseTracks(String s, int avail, int gap, int itemCount, java.util.Map<String, Integer> names, int nest) {
         List<Track> out = new ArrayList<>();
         if (s == null || s.isBlank() || s.trim().equalsIgnoreCase("none")) return out;
         for (String tok : dev.magyul.betteruiux.core.style.CssMath.tokens(s.trim())) {
@@ -647,9 +653,10 @@ public final class LayoutEngine {
                 if (t.startsWith("[") && t.endsWith("]")) {
                     if (names != null) for (String name : t.substring(1, t.length() - 1).trim().split("\\s+")) if (!name.isEmpty()) names.putIfAbsent(name, out.size() + 1);
                 } else if (t.startsWith("repeat(") && t.endsWith(")")) {
+                    if (nest >= MAX_TRACK_NEST) return new ArrayList<>();
                     List<String> parts = dev.magyul.betteruiux.core.style.Selector.splitList(t.substring(7, t.length() - 1));
                     if (parts.size() != 2) return new ArrayList<>();
-                    List<Track> inner = parseTracks(parts.get(1), -1, gap, itemCount, null);
+                    List<Track> inner = parseTracks(parts.get(1), -1, gap, itemCount, null, nest + 1);
                     if (inner.isEmpty()) return new ArrayList<>();
                     String how = parts.get(0).trim();
                     int count;
@@ -665,9 +672,10 @@ public final class LayoutEngine {
                     count = Math.min(64, count);
                     for (int i = 0; i < count && out.size() < MAX_GRID_LINE; i++) out.addAll(inner);
                 } else if (t.startsWith("minmax(") && t.endsWith(")")) {
+                    if (nest >= MAX_TRACK_NEST) return new ArrayList<>();
                     List<String> parts = dev.magyul.betteruiux.core.style.Selector.splitList(t.substring(7, t.length() - 1));
                     if (parts.size() != 2) return new ArrayList<>();
-                    List<Track> max = parseTracks(parts.get(1));
+                    List<Track> max = parseTracks(parts.get(1), -1, 0, 1, null, nest + 1);
                     if (max.size() != 1) return new ArrayList<>();
                     out.add(max.get(0));
                 } else if (t.equals("auto") || t.equals("min-content") || t.equals("max-content") || t.startsWith("fit-content(")) {
@@ -810,21 +818,38 @@ public final class LayoutEngine {
         return t.isEmpty() ? new Track('a', 0) : t.get(0);
     }
 
-    private static boolean gridFree(List<boolean[]> occ, int r, int c, int rs, int cs) { return gridHit(occ, r, c, rs, cs) < 0; }
+    /**
+     * 격자 하나의 칸 배치에 쓰는 일의 양(칸 검사·칸 채우기·자리 후보 수의 합) 상한. 보통 격자는 이 값에 한참 못 미친다.
+     * 붐비는 큰 격자에 항목이 많으면 자리 찾기가 항목마다 격자 전체를 훑을 수 있다. 이 값을 다 쓰면 그 뒤 항목은 더 찾지 않고
+     * 자리가 없을 때와 같은 곳에 겹쳐 놓는다(서버가 보낸 화면이 배치에서 오래 멈추지 않게).
+     */
+    static final int MAX_GRID_WORK = 10_000_000;
 
-    /** 그 자리에서 이미 찬 첫 줄(주 방향 번호). 다 비었으면 -1. 그 줄까지에서 시작하는 자리는 모두 겹치므로 다음 후보는 그 다음 줄이다. */
-    private static int gridHit(List<boolean[]> occ, int r, int c, int rs, int cs) {
+    private static boolean gridFree(List<boolean[]> occ, int r, int c, int rs, int cs, int[] work) { return gridHit(occ, r, c, rs, cs, work) < 0; }
+
+    /**
+     * 그 자리에서 이미 찬 첫 줄(주 방향 번호). 다 비었으면 -1. 그 줄까지에서 시작하는 자리는 모두 겹치므로 다음 후보는 그 다음 줄이다.
+     * 일의 양 {@code work[0]} 을 칸마다 하나씩 쓰고, 다 쓰면 {@link #MAX_GRID_LINE}(어디에도 자리가 없음)을 돌려준다.
+     */
+    private static int gridHit(List<boolean[]> occ, int r, int c, int rs, int cs, int[] work) {
         for (int i = r; i < Math.min(r + rs, occ.size()); i++) {
-            for (int j = c; j < c + cs; j++) if (occ.get(i)[j]) return i;
+            for (int j = c; j < c + cs; j++) {
+                if (--work[0] < 0) return MAX_GRID_LINE;
+                if (occ.get(i)[j]) return i;
+            }
         }
-        return -1;
+        return work[0] < 0 ? MAX_GRID_LINE : -1;
     }
 
-    /** 칸을 채운다. fill[줄] 은 그 줄에서 찬 칸 수(꽉 찬 줄은 자동 배치가 한 번에 건너뛴다). */
-    private static void gridMark(List<boolean[]> occ, int[] fill, int nc, int r, int c, int rs, int cs) {
+    /**
+     * 칸을 채운다. fill[줄] 은 그 줄에서 찬 칸 수(꽉 찬 줄은 자동 배치가 한 번에 건너뛴다).
+     * 일의 양을 다 쓴 뒤로는 줄만 늘린다(그 뒤로는 자리를 찾지 않으므로 칸을 채울 까닭이 없다).
+     */
+    private static void gridMark(List<boolean[]> occ, int[] fill, int nc, int r, int c, int rs, int cs, int[] work) {
         while (occ.size() < r + rs) occ.add(new boolean[nc]);
-        for (int i = r; i < r + rs; i++) {
+        for (int i = r; i < r + rs && work[0] > 0; i++) {
             boolean[] line = occ.get(i);
+            work[0] -= cs;
             for (int j = c; j < c + cs; j++) {
                 if (!line[j]) fill[i]++;
                 line[j] = true;
@@ -857,6 +882,7 @@ public final class LayoutEngine {
         int[] col = new int[n], row = new int[n], cs = new int[n], rs = new int[n];
         List<boolean[]> occ = new ArrayList<>();
         int[] fill = new int[MAX_GRID_LINE];
+        int[] work = {MAX_GRID_WORK};
         int curMaj = 0, curMin = 0;
         for (int i = 0; i < n; i++) {
             LayoutBox c = items.get(i);
@@ -883,20 +909,21 @@ public final class LayoutEngine {
             } else if (minStart >= 0) {
                 min = Math.min(minStart, minor - minSpan);
                 maj = 0;
-                for (int hit; maj + majSpan <= MAX_GRID_LINE && (hit = gridHit(occ, maj, min, majSpan, minSpan)) >= 0; ) maj = hit + 1;
+                for (int hit; maj + majSpan <= MAX_GRID_LINE && (hit = gridHit(occ, maj, min, majSpan, minSpan, work)) >= 0; ) maj = hit + 1;
                 maj = Math.min(maj, MAX_GRID_LINE - majSpan);  // 자리가 없으면 마지막 자리에 겹쳐 놓는다
             } else if (majStart >= 0) {
                 maj = majStart;
                 min = 0;
-                while (min + minSpan <= minor && !gridFree(occ, maj, min, majSpan, minSpan)) min++;
-                if (min + minSpan > minor) min = 0;
+                boolean found = false;
+                while (!found && min + minSpan <= minor && work[0] > 0) found = gridFree(occ, maj, min++, majSpan, minSpan, work);
+                min = found ? min - 1 : 0;                     // 들어갈 칸이 없으면(일의 양을 다 써도) 첫 칸에 겹쳐 놓는다
             } else {
                 maj = dense ? 0 : curMaj;                      // dense: 앞쪽의 빈 칸부터 다시 찾는다
                 min = dense ? 0 : curMin;
                 for (;;) {
+                    if (maj + majSpan > MAX_GRID_LINE || --work[0] < 0) { maj = MAX_GRID_LINE - majSpan; min = 0; break; }   // 격자가 다 찼다(또는 일의 양을 다 썼다): 마지막 자리에 겹쳐 놓는다
                     if (min + minSpan > minor || min == 0 && maj < occ.size() && fill[maj] == minor) { maj++; min = 0; continue; }   // 꽉 찬 줄은 통째로 건너뛴다
-                    if (maj + majSpan > MAX_GRID_LINE) { maj = MAX_GRID_LINE - majSpan; min = 0; break; }   // 격자가 다 찼다: 마지막 자리에 겹쳐 놓는다
-                    if (gridFree(occ, maj, min, majSpan, minSpan)) break;
+                    if (gridFree(occ, maj, min, majSpan, minSpan, work)) break;
                     min++;
                 }
                 curMaj = maj;
@@ -909,7 +936,7 @@ public final class LayoutEngine {
             } else {
                 majSpan = Math.min(majSpan, MAX_GRID_LINE - maj);
             }
-            gridMark(occ, fill, minor, maj, min, majSpan, minSpan);
+            gridMark(occ, fill, minor, maj, min, majSpan, minSpan, work);
             col[i] = byColumn ? maj : min;
             row[i] = byColumn ? min : maj;
             cs[i] = byColumn ? majSpan : minSpan;
