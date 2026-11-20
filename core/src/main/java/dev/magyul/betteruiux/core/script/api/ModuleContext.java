@@ -11,6 +11,19 @@ public interface ModuleContext {
     dev.magyul.betteruiux.core.doc.UiDocument document();
 
     /**
+     * 모듈이 보내려는 명령 한 줄({@code /} 는 있어도 된다)을 이 문서의 명령 정책에 센다: 문서의 허용 목록({@code UiScreen.Options.scriptCommands}),
+     * 작업당·초당 한도(스크립트의 {@code mc.command} 와 같은 창). 실행은 하지 않는다. 스크립트 스레드에서(모듈 함수 안에서) 부를 것.
+     * @throws dev.magyul.betteruiux.core.script.ScriptDom.DomError 허용되지 않거나 한도를 넘으면
+     */
+    void admitCommand(String line);
+
+    /**
+     * 모듈이 보내려는 일반 채팅 한 줄을 이 문서의 명령 정책에 센다: 제어 문자·{@code §} 거절, 명령과 같은 초당 한도. 보내지는 않는다.
+     * @throws dev.magyul.betteruiux.core.script.ScriptDom.DomError 거절되면
+     */
+    void admitChat(String text);
+
+    /**
      * 스크립트에 이벤트를 보낸다({@code require('...').on(event, fn)} 의 fn 이 {@code payload} 를 받는다).
      * 아무 스레드에서나 불러도 된다(스크립트 스레드에 줄을 세운다). 문서가 닫혔으면 버린다.
      */

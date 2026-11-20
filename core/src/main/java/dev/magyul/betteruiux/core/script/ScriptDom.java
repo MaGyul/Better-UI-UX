@@ -1288,12 +1288,26 @@ public final class ScriptDom {
 
     /** 마인크래프트 명령 한 줄(앞의 / 없이). {@link CommandPolicy} 를 통과해야 한다. */
     public void command(String line) {
+        admitCommand(line);
+        if (commandSink == null) throw err("NotAllowedError", I18n.tr("better_uiux.script.command_sink_missing"));
+        commandSink.accept(CommandPolicy.normalize(line));
+    }
+
+    /**
+     * 명령 한 줄을 이 문서의 정책(허용 목록, 초당 한도)과 이 작업의 개수 한도에 센다. 실행은 하지 않는다.
+     * 스크립트의 {@link #command} 와 명령을 보내는 모듈({@code uiux:chat})이 같이 쓴다. 스크립트 스레드에서.
+     */
+    public void admitCommand(String line) {
         if (commands >= policy.maxPerCall() && policy.maxPerCall() > 0) throw err("QuotaExceededError", I18n.tr("better_uiux.script.too_many_commands"));
         String why = policy.check(line);
         if (why != null) throw err("NotAllowedError", why);
         commands++;
-        if (commandSink == null) throw err("NotAllowedError", I18n.tr("better_uiux.script.command_sink_missing"));
-        commandSink.accept(CommandPolicy.normalize(line));
+    }
+
+    /** 일반 채팅 한 줄을 이 문서의 정책(글자, 명령과 같은 초당 한도)에 센다. 보내지는 않는다. */
+    public void admitChat(String text) {
+        String why = policy.checkChat(text);
+        if (why != null) throw err("NotAllowedError", why);
     }
 
     /** 문서에 경고를 남긴다(스크립트 콘솔의 warn/error). */
