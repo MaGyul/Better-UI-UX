@@ -3,6 +3,7 @@ package dev.magyul.betteruiux.core.bridge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.magyul.betteruiux.api.DrawCommand;
 import dev.magyul.betteruiux.api.DrawList;
@@ -15,13 +16,14 @@ import dev.magyul.betteruiux.core.doc.source.UiPacks;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** C3c: 게임 밖 폴더 연결(UiPacks.setLinked), 오류 화면의 위치 줄 누르기(편집기로 열기). */
+/** C3c: 게임 밖 폴더 연결(UiPacks.setLinked), 오류 화면의 위치 줄 누르기(편집기로 열기), 찾기 파일의 권한. */
 class BridgeFeaturesTest {
     private static final String MANIFEST = "{\"format\": 1, \"name\": \"Shop\"}";
 
@@ -53,6 +55,17 @@ class BridgeFeaturesTest {
         List<String> missing = UiPacks.setLinked(List.of(tmp.resolve("gone")));
         assertTrue(missing.stream().anyMatch(s -> s.contains("gone")), missing.toString());
         assertEquals(inGame, UiPacks.get("packs:shop").root(), "연결이 풀리면 게임 안 팩으로 돌아간다");
+    }
+
+    @Test
+    void discoveryTempFileIsOwnerOnlyBeforeTheTokenIsWritten(@TempDir Path dir) throws Exception {
+        assumeTrue(dir.getFileSystem().supportedFileAttributeViews().contains("posix"), "POSIX 권한이 없는 파일 시스템(Windows 는 홈 폴더 ACL)");
+        Path f = dir.resolve("1.json.tmp");
+        Files.writeString(f, "old");                                 // 지난번 비정상 종료로 남은 것
+        Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-r--r--"));
+        BridgeDiscovery.createPrivate(f);
+        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(f), "8.6-11: 만들 때부터 600");
+        assertEquals(0, Files.size(f));
     }
 
     @Test

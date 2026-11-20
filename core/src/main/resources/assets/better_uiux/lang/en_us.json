@@ -804,6 +804,7 @@
   "better_uiux.pack.manifest_unreadable": "%s: could not read manifest.json: %s",
   "better_uiux.pack.manifest_unsupported_format": "Unsupported format: %s (supported: %s)",
   "better_uiux.pack.mod_namespace_reserved": "UI packs from mod '%s' cannot be used (this id cannot be a pack namespace)",
+  "better_uiux.pack.outside_pack": "Path leads outside the pack: %s",
   "better_uiux.pack.read_only": "Pack is read-only: %s",
   "better_uiux.pack.unreadable": "Could not read the pack: %s",
   "better_uiux.pack.zip_unopenable": "%s: could not open the zip: %s",

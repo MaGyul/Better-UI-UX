@@ -96,7 +96,7 @@ public final class GameBridge {
         if (server != null) return;
         try {
             loadLinked();                                            // 지난번에 허락한 게임 밖 팩 폴더
-            server = new BridgeServer(GameBridge::handle, GameBridge::state);
+            server = new BridgeServer(GameBridge::handle, GameBridge::state, java.util.Set.of("link"));   // link 는 사람의 답을 기다린다
             Path dir = BridgeDiscovery.dir();
             int stale = BridgeDiscovery.cleanStale(dir, BridgeDiscovery::alive);
             lastPacks = dev.magyul.betteruiux.core.script.Json.write(packs());
@@ -293,7 +293,7 @@ public final class GameBridge {
         return Path.of(r).toAbsolutePath().normalize();
     }
 
-    /** 폴더를 개발 팩으로 연결한다: 게임 화면에서 사람이 허락해야 한다(2분 안에 답이 없으면 거절). 연결 스레드에서 답을 기다린다. */
+    /** 폴더를 개발 팩으로 연결한다: 게임 화면에서 사람이 허락해야 한다(2분 안에 답이 없으면 거절). 따로 스레드에서 답을 기다린다(브리지의 slow 요청: 그동안 다른 요청은 막히지 않는다). */
     private static Map<String, Object> link(Minecraft mc, Map<String, Object> req) {
         Path dir = folderArg(req);
         if (!Files.isDirectory(dir)) throw new IllegalArgumentException("not a folder: " + dir);

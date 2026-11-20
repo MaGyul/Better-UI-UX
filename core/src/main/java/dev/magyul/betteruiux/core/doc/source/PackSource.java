@@ -169,7 +169,25 @@ public final class PackSource implements UiSource {
         if (!pack.writable()) throw new IOException(I18n.tr("better_uiux.pack.read_only", pack.id()));
         String n = normalize("", path);
         if (n == null) throw new IOException(I18n.tr("better_uiux.pack.invalid_file_path", path));
-        AtomicFiles.write(pack.root().resolve(n), text);
+        Path f = pack.root().resolve(n);
+        if (!insideReal(f.getParent())) throw new IOException(I18n.tr("better_uiux.pack.outside_pack", path));
+        AtomicFiles.write(f, text);
+    }
+
+    /**
+     * 폴더가 실제로도 팩 안인가(읽기의 {@link #target} 과 같은 검사): 있는 가장 가까운 조상 폴더의 실제 경로를 본다.
+     * 팩 안 하위 폴더가 다른 곳을 가리키는 심볼릭 링크·정션이면 거짓.
+     */
+    private boolean insideReal(Path dir) {
+        if (!pack.onDisk()) return true;
+        try {
+            if (realRoot == null) realRoot = pack.root().toRealPath();
+            Path d = dir;
+            while (d != null && !Files.exists(d, java.nio.file.LinkOption.NOFOLLOW_LINKS)) d = d.getParent();   // 아직 없는 폴더는 AtomicFiles 가 그 아래에 만든다(끊긴 링크는 실제 경로를 못 구해 거절)
+            return d != null && d.toRealPath().startsWith(realRoot);
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     @Override public Optional<Path> file(String path) {

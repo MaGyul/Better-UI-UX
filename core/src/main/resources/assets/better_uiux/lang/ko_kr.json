@@ -804,6 +804,7 @@
   "better_uiux.pack.manifest_unreadable": "%s: manifest.json 을 읽을 수 없습니다: %s",
   "better_uiux.pack.manifest_unsupported_format": "지원하지 않는 format: %s (지원: %s)",
   "better_uiux.pack.mod_namespace_reserved": "모드 '%s' 의 UI 팩은 쓸 수 없습니다(이 id 는 팩 네임스페이스로 쓸 수 없습니다)",
+  "better_uiux.pack.outside_pack": "팩 밖을 가리키는 경로입니다: %s",
   "better_uiux.pack.read_only": "읽기 전용 팩입니다: %s",
   "better_uiux.pack.unreadable": "팩을 읽을 수 없습니다: %s",
   "better_uiux.pack.zip_unopenable": "%s: zip 을 열 수 없습니다: %s",
