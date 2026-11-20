@@ -61,6 +61,8 @@ public final class UiOpener {
     private static void open(String id, Path baseDir, boolean editor, net.minecraft.client.gui.screens.Screen parent) {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
+            // 컨테이너 위에 여는 하위 화면: 그것이 게임으로 닫히면 서버에서도 닫는다(screen-replace-plan 3.2). 미룬 사이 닫혔으면 무장하지 않는다
+            if (parent != null) dev.magyul.betteruiux.mc26.screen.ContainerGuard.armIfOpen(mc);
             Path userDir = baseDir.resolve("ui");
             UiConfig config = UiConfig.load(baseDir.resolve("config.toml"));
             UiScreen.Options options = new UiScreen.Options(
@@ -105,7 +107,9 @@ public final class UiOpener {
                 }
                 try {
                     UiDocument doc = UiDocumentLoader.loadText(loc, unsaved, metrics);
-                    mc.gui.setScreen(new UiScreen(Component.literal(docId), docId, loc, baseDir, metrics, doc, null, options));
+                    UiScreen screen = new UiScreen(Component.literal(docId), docId, loc, baseDir, metrics, doc, null, options);
+                    screen.setParent(parent);                         // 성공 경로와 같다: Esc 가 부모로 돌아간다(screen-replace-plan 3.5)
+                    mc.gui.setScreen(screen);
                 } catch (IOException | UiParseException ex) {
                     String msg = I18n.tr("better_uiux.open.read_failed", id, ex.getMessage());
                     DevErrors.openFailed(mc, "/uiux open " + id, ex instanceof UiParseException pe ? pe.diagnostic() : dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, msg), msg);
@@ -116,6 +120,7 @@ public final class UiOpener {
                 LOG.warn("[better-uiux] '{}': {}", id, msg);
                 UiScreen screen = new UiScreen(Component.literal(docId), docId, loc, baseDir, metrics, null, msg, options);
                 if (DevErrors.enabled()) screen.setLoadError(e.diagnostic());   // 오류 화면: 위치와 코드 프레임까지
+                screen.setParent(parent);                             // 오류 화면도 Esc 가 부모로 돌아간다(전에는 게임으로 갔다. screen-replace-plan 3.5)
                 mc.gui.setScreen(screen);
             } catch (IOException e) {
                 String msg = I18n.tr("better_uiux.open.read_failed", id, e.getMessage());

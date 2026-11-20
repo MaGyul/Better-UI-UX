@@ -39,7 +39,7 @@ export function screens(): string[];
 
 /**
  * 화면을 연다: 바닐라 id(`minecraft:options` ...)면 대체 팩이 있으면 그 화면이, 팩 화면 id(`packs:x`)면 그 화면이 열린다.
- * 닫으면 지금 화면으로 돌아온다. 모르는 바닐라 id 는 TypeError. WRITE: 로컬 팩만.
+ * 닫으면 지금 화면으로 돌아온다. 연 화면이 게임으로 닫힐 때 컨테이너가 열려 있었으면 서버에서도 닫는다. 모르는 바닐라 id 는 TypeError. WRITE: 로컬 팩만.
  */
 export function openScreen(id: VanillaScreenId | (string & {})): void;
 

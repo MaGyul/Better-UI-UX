@@ -80,6 +80,8 @@ public final class BetterUiuxNeoForgeClient {
         });
         NeoSmoke.install(baseDir);                                  // -Dbetteruiux.smoke=true 일 때만 동작하는 개발용 스모크
         NeoMediaSmoke.install(baseDir);                             // -Dbetteruiux.smoke.media=true 일 때만(미디어 재생 확인)
+        // 컨테이너 위에 연 화면이 게임으로 닫히면 서버에서도 닫는다. 틱 시작에서: 틱 끝은 키 처리 뒤라 같은 틱에 연 다른 상자를 닫는다(screen-replace-plan 3.2)
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> dev.magyul.betteruiux.mc26.screen.ContainerGuard.tick(Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> ClientSync.tick());
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.script.module.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
         dev.magyul.betteruiux.mc26.render.MediaSoundInstance.setFactory(NeoMediaSound::new);   // <video>/<audio> 소리
