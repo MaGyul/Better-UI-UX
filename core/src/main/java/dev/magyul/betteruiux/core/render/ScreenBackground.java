@@ -110,6 +110,8 @@ public final class ScreenBackground {
         if (colon >= 0) {
             ns = path.substring(0, colon);
             path = path.substring(colon + 1);
+            // 주소 체계(file:, uipack: …)는 게임 텍스처 이름공간이 아니다: block:file:x 가 설정 폴더의 이미지를 읽지 못하게 한다
+            if (ns.equals("file") || ns.equals("uipack") || ns.equals("packs") || ns.equals("http") || ns.equals("https") || ns.equals("sprite")) return null;
         }
         if (!ns.matches("[a-z0-9_.-]+") || !path.matches("[a-z0-9_./-]+") || path.contains("..")) return null;
         return ns + ":textures/block/" + path + ".png";

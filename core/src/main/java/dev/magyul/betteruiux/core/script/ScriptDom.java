@@ -530,7 +530,8 @@ public final class ScriptDom {
         if (type == TagSpec.Type.ACTION) return value.startsWith("script:") ? null : I18n.tr("better_uiux.script.event_attr_value");
         // 주소 속성(src, poster, href ...)은 게임 텍스처와 스프라이트만(파일·네트워크·팩 주소는 문서에만 쓸 수 있다)
         if (type == TagSpec.Type.SRC) return safeImageSource(value) ? null : I18n.tr("better_uiux.script.attr_protected", name);
-        if (!classBind && TWO_WAY_VALUE.matcher(value).find() && !bindableAttr(tag, lower)) return I18n.tr("better_uiux.script.bind_attr", name);
+        // 바인딩 해석(UiBindings)과 같이 trim() 한 값을 본다(U+0000-U+001F 도 지운다)
+        if (!classBind && TWO_WAY_VALUE.matcher(value.trim()).find() && !bindableAttr(tag, lower)) return I18n.tr("better_uiux.script.bind_attr", name);
         if (lower.equals("style")) {
             if (!safeInlineStyle(value)) return I18n.tr("better_uiux.script.attr_protected", "style src");
             return safeStyleValue(value) ? null : I18n.tr("better_uiux.script.style_image", name);

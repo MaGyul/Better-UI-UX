@@ -243,4 +243,31 @@ class ScriptDomSecurityTest {
             if (failed[0] != null) throw new AssertionError("<" + tag + "> 사슬 " + UiNode.MAX_DEPTH + "층", failed[0]);
         }
     }
+
+    /** 바인딩 해석은 trim() 한 값을 본다(U+0000-U+001F 도 지운다). 검사도 같은 값을 봐야 앞에 제어 문자를 붙여 비켜 가지 못한다. */
+    @Test void twoWayBindingWithALeadingControlCharacterIsStillRefused() throws Exception {
+        UiDocument doc = doc();
+        ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+        int top = dom.handle(doc.query("#top").node());
+        int label = dom.create("label");
+        denied(() -> {
+            dom.setAttr(label, "background-image", "\u0001{=bg}");
+            dom.insertBefore(top, label, 0);
+        });
+    }
+
+    /** 문서 자신의 style 바인딩도 스크립트가 쓴 데이터로 선언을 더 끼워 넣지 못한다(';' 로 이어 붙이기). */
+    @Test void boundStyleValueCannotAddDeclarations() throws Exception {
+        UiDocument doc = UiDocument.parse("<screen><panel id=\"p\" style:width=\"{w}\"/></screen>", new FixedMetrics());
+        ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+        assertTrue(dom.dataSet("w", "\"10px; background-image: url(file:secret.png)\""));
+        doc.layout(200, 100);
+        doc.layout(200, 100);
+        String inline = String.valueOf(doc.query("#p").node().attr("style"));
+        assertFalse(inline.contains("background-image"), "바인딩 값의 ';' 로 선언을 더하면 안 된다: " + inline);
+        assertTrue(dom.dataSet("w", "\"30px\""));
+        doc.layout(200, 100);
+        doc.layout(200, 100);
+        assertEquals(30, doc.query("#p").width(), "보통 값은 그대로 묶인다");
+    }
 }
