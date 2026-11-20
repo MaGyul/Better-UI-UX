@@ -365,6 +365,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             world.getConnection().waitForChunksRender();
             creativeInventoryIsNotReplaced(ctx, world);
             containers(ctx, world);
+            narrowRecipeBookWithBlur(ctx);
             hudChatAdvancements(ctx, world);
             ctx.runOnClient(mc -> mc.gui.setScreen(new PauseScreen(true)));
             ctx.waitFor(mc -> "minecraft:pause".equals(replaced(mc)));
@@ -508,6 +509,58 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         ctx.waitFor(mc -> mc.gui.screen() == null);
         config(Map.of("screens.packs", "\"better_uiux:vanilla\""));
         ctx.runOnClient(mc -> UiApi.reloadPacks());
+    }
+
+    /**
+     * 좁은 창 + 레시피 책 + 기본 {@code use}(blur) 의 1대1 인벤토리(screen-replace-plan 5.1): 전에는 문서 배경을 한 프레임에 두 번 그려
+     * "Can only blur once per frame" 으로 게임이 튕겼다. 내장 문서는 {@code use="none"} 이라 이 팩을 따로 쓴다.
+     */
+    private void narrowRecipeBookWithBlur(ClientGameTestContext ctx) {
+        write(packs.resolve("gt_narrow/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:inventory\": \"inv.uiml\"}}");
+        write(packs.resolve("gt_narrow/inv.uiml"), "<screen vanilla-slots=\"true\"><label id=\"n\" text=\"narrow\"/></screen>");
+        config(Map.of("screens.packs", "\"packs:gt_narrow\""));
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        int prevScale = ctx.computeOnClient(mc -> mc.options.guiScale().get());
+        ctx.runOnClient(mc -> {
+            mc.options.guiScale().set(3);
+            mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, true);
+        });
+        ctx.getInput().resizeWindow(1024, 768);                                // GUI 배율 3 이면 너비 341 < 379: 바닐라가 "좁다" 로 본다
+        ctx.waitTicks(3);
+        try {
+            ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+            waitUntil(ctx, mc -> "minecraft:inventory".equals(replacedAny(mc)), "인벤토리가 gt_narrow 문서로 대체돼야 한다");
+            boolean narrowOpen = ctx.computeOnClient(mc -> {
+                var o = ((dev.magyul.betteruiux.mc26.screen.UiContainerScreen) mc.gui.screen()).shadow().original;
+                try {
+                    var f = net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class.getDeclaredField("widthTooNarrow");
+                    f.setAccessible(true);
+                    var rbf = net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class.getDeclaredField("recipeBookComponent");
+                    rbf.setAccessible(true);
+                    return (Boolean) f.get(o) && ((net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?>) rbf.get(o)).isVisible();
+                } catch (ReflectiveOperationException e) {
+                    throw new AssertionError(e);
+                }
+            });
+            check(narrowOpen, "레시피 책이 열리고 창이 좁아야 이 시험이 뜻이 있다");
+            ctx.waitTicks(10);                                                  // 전에는 첫 프레임에 튕겼다
+            check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen), "좁은 창의 레시피 책에서도 화면이 그대로여야 한다");
+            ctx.takeScreenshot("screens-9c-inventory-narrow-recipes");
+            ctx.getInput().pressKey(KEY_ESCAPE);                              // 좁은 창에서는 첫 Esc 가 화면을 가린 책을 닫는다(바닐라와 같다)
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen), "첫 Esc 는 책만 닫아야 한다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+        } finally {
+            ctx.runOnClient(mc -> {
+                mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, false);
+                mc.options.guiScale().set(prevScale);
+            });
+            ctx.getInput().resizeWindow(1920, 1080);
+            ctx.waitTicks(3);
+            config(Map.of("screens.packs", "\"better_uiux:vanilla\""));
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+        }
     }
 
     /** {@code player.inventoryMenu} 에 붙은 리스너 수(리플렉션). */

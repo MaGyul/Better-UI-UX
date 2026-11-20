@@ -325,6 +325,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         super.extractBackground(graphics, mouseX, mouseY, a);              // 게임 위의 흐림/어둡게
+        var rb = recipeBook();
+        // 좁은 창에서 레시피 책이 열리면 바닐라는 세계를 한 번 더 어둡게 하고 책만 그린다. 그 어둡게를 문서 앞에 그린다
+        // (전에는 extractRenderState 가 이 메서드를 다시 불러 문서를 두 번 그렸고, blur 문서는 한 프레임 두 번 blur 로 튕겼다. screen-replace-plan 5.1)
+        if (rb != null && rb.isVisible() && recipeNarrow()) extractTransparentBackground(graphics);
         McGfx gfx = new McGfx(graphics, this.font);
         doc.paintBackground(gfx);
         if (shadow != null) {
@@ -458,7 +462,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (rb == null) {
             super.extractRenderState(graphics, mouseX, mouseY, a);
         } else {                                                           // AbstractRecipeBookScreen 과 같은 순서
-            if (rb.isVisible() && recipeNarrow()) this.extractBackground(graphics, mouseX, mouseY, a);
+            if (rb.isVisible() && recipeNarrow()) this.hoveredSlot = null;   // 책이 화면을 가린다: 슬롯·아이템을 그리지 않는다(바닐라와 같다)
             else this.extractContents(graphics, mouseX, mouseY, a);
             graphics.nextStratum();
             rb.extractRenderState(graphics, mouseX, mouseY, a);
