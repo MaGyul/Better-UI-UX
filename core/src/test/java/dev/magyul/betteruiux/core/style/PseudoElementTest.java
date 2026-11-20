@@ -134,6 +134,21 @@ class PseudoElementTest {
     }
 
     @Test
+    void counterDecrementSaturatesAtIntMin() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <style>
+                column { counter-reset: n -2147483648 }
+                label { counter-increment: n -1 }
+                label::before { content: counter(n) ' ' }
+              </style>
+              <column><label id='a' text='a'/><label id='b' text='b'/></column>
+            </screen>""");
+        assertEquals(List.of("-2147483648 a", "-2147483648 b"), texts(d),
+                "아래쪽으로 빼도 int 최솟값에서 멈추고 양수로 감기지 않는다");
+    }
+
+    @Test
     void parseClampedNeverThrows() {
         assertEquals(42, Counters.parseClamped("+42"));
         assertEquals(-7, Counters.parseClamped("-7"));
