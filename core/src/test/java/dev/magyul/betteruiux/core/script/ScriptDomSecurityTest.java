@@ -8,7 +8,7 @@ import dev.magyul.betteruiux.core.layout.FixedMetrics;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import org.junit.jupiter.api.Test;
 
-/** 스크립트 DOM 의 보안 한도. 여기서는 트리 깊이 상한({@link UiNode#MAX_DEPTH}, code-issues 8.1-7). */
+/** 스크립트 DOM 의 보안 한도: 트리 깊이 상한({@link UiNode#MAX_DEPTH}, code-issues 8.1-7)과 속성·스타일 값 검사(1.1, 8.1-3, 8.1-6). */
 class ScriptDomSecurityTest {
     private static UiDocument doc() throws Exception {
         return UiDocument.parse("<screen><column id=\"top\"/></screen>", new FixedMetrics());
@@ -74,6 +74,71 @@ class ScriptDomSecurityTest {
         ScriptDom.DomError parse = assertThrows(ScriptDom.DomError.class, () -> dom.setInnerXml(top, nested(UiNode.MAX_DEPTH * 4)));
         assertEquals("QuotaExceededError", parse.domName(), "파서가 깊이로 거절한 것도 문법 오류가 아니라 한도 오류");
         assertEquals(UiNode.MAX_DEPTH, doc.root().height(), "거절하면 트리는 그대로");
+    }
+
+    private static void denied(org.junit.jupiter.api.function.Executable call) {
+        ScriptDom.DomError e = assertThrows(ScriptDom.DomError.class, call);
+        assertEquals("SecurityError", e.domName(), e.getMessage());
+    }
+
+    /** {@code TagSpecs} 의 SRC 속성(src, poster, href ...)은 모두 src 와 같은 규칙(code-issues 8.1-3, 계획 7-6). */
+    @Test void everySrcAttributeTakesOnlyTextureIds() throws Exception {
+        UiDocument doc = UiDocument.parse("<screen><video id=\"v\" src=\"file:x.mp4\"/><column id=\"top\"/></screen>", new FixedMetrics());
+        ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+        int v = dom.handle(doc.query("#v").node());
+        denied(() -> dom.setAttr(v, "poster", "https://evil.example/?d=secret#sha256=00"));
+        denied(() -> dom.setAttr(v, "Poster", "file:p.png"));
+        denied(() -> dom.setAttr(v, "poster", "uipack://other/p.png"));
+        dom.setAttr(v, "poster", "minecraft:textures/block/dirt.png");
+        dom.setAttr(v, "poster", null);
+        denied(() -> dom.setAttr(dom.create("label"), "href", "https://evil.example/x.uicss"));   // link href 이름이면 태그와 상관없이
+
+        int top = dom.handle(doc.query("#top").node());
+        denied(() -> dom.setInnerXml(top, "<video poster=\"https://evil.example/p.png\"/>"));
+        denied(() -> dom.setInnerXml(top, "<import src=\"uipack://other/w.uiml\" as=\"w\"/>"));
+        denied(() -> dom.insertAdjacent(top, "beforeend", "<audio POSTER=\"file:p.png\"/>"));
+        dom.setInnerXml(top, "<video poster=\"sprite:minecraft:widget/button\"/>");
+    }
+
+    /** {@code TagSpecs} 의 ACTION 속성(onPress, onSubmit ...)은 모두 script: 만(code-issues 1.1). */
+    @Test void everyActionAttributeTakesOnlyScriptValues() throws Exception {
+        assertTrue(ScriptDom.ACTION_ATTRS.containsAll(java.util.Set.of("onclick", "onchange", "onsubmit", "onpress")), ScriptDom.ACTION_ATTRS.toString());
+        UiDocument doc = doc();
+        ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+        int s = dom.create("shortcut");
+        denied(() -> dom.setAttr(s, "onPress", "server:buy"));
+        denied(() -> dom.setAttr(s, "ONPRESS", "close"));
+        dom.setAttr(s, "onPress", "script:buy");
+        denied(() -> dom.setAttr(dom.create("form"), "onSubmit", "server:send"));
+
+        int top = dom.handle(doc.query("#top").node());
+        denied(() -> dom.setInnerXml(top, "<shortcut key=\"b\" onPress=\"server:buy\"/>"));
+        denied(() -> dom.setInnerXml(top, "<textfield OnSubmit=\"server:send\"/>"));
+        dom.setInnerXml(top, "<shortcut key=\"b\" onPress=\"script:buy\"/>");
+    }
+
+    /** 스크립트가 쓴 스타일의 이미지 함수는 속성 이름과 상관없이 텍스처 id·스프라이트만(code-issues 8.1-6, D1). */
+    @Test void styleImagesWrittenByScriptsTakeOnlyTextureIds() throws Exception {
+        UiDocument doc = doc();
+        ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+        int top = dom.handle(doc.query("#top").node());
+        int p = dom.create("panel");
+        for (String bad : new String[] {"url(uipack://other/x.png)", "url(file:x.png)", "URL( \"a.png\" )", "url('a.png')", "minecraft(\"file:x\")",
+                "sprite(\"uipack:x\")", "url(https://evil.example/x.png)", "linear-gradient(red, blue), url(file:x.png)", "var(--a)l(file:x.png)", "urvar(--a)"}) {
+            denied(() -> dom.setStyle(p, "background-image", bad));
+            denied(() -> dom.setStyle(p, "--icon", bad));                       // 사용자 정의 변수도(var() 로 다른 곳에 쓰인다)
+            denied(() -> dom.setStyle(p, "cursor", bad));                       // 속성 이름과 상관없이
+            denied(() -> dom.setAttr(p, "style", "color: red; border-image: " + bad + " 3"));
+            denied(() -> dom.setAttr(p, "background-image", bad));              // CSS 속성 이름의 XML 속성도 스타일이 된다
+            denied(() -> dom.setInnerXml(top, "<panel style=\"--i:" + bad.replace("\"", "'") + "\"/>"));
+        }
+        for (String ok : new String[] {"url(minecraft:textures/block/dirt.png)", "url(\"sprite:minecraft:widget/button\")", "minecraft(\"block/dirt\")",
+                "sprite(\"widget/button\")", "linear-gradient(red, blue)", "var(--icon)", "var(--w) solid red"}) {
+            dom.setStyle(p, "background-image", ok);
+            dom.setStyle(p, "--icon", ok);
+            dom.setAttr(p, "style", "background: " + ok);
+        }
+        dom.setAttr(dom.create("label"), "text", "see url(file:x.png)");        // 태그가 받는 글자 속성은 스타일이 아니다
     }
 
     private static String nested(int levels) {
