@@ -847,6 +847,7 @@
   "better_uiux.script.bad_target": "target selector is missing or too long",
   "better_uiux.script.bad_var_name": "Invalid variable name",
   "better_uiux.script.bad_xml": "xml is missing or too long",
+  "better_uiux.script.bind_attr": "Scripts cannot bind this attribute to document.data (the value would skip the checks): %s",
   "better_uiux.script.bell_direction": "The direction must be one of %s: %s",
   "better_uiux.script.call_failed": "Script call failed: %s",
   "better_uiux.script.cmd_control_char": "Command contains control characters",

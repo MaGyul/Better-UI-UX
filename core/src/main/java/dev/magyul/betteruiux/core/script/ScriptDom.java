@@ -7,6 +7,7 @@ import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.style.Selector;
+import dev.magyul.betteruiux.core.style.Stylesheet;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import dev.magyul.betteruiux.core.xml.UiParseException;
 import dev.magyul.betteruiux.core.xml.UiParser;
@@ -417,13 +418,12 @@ public final class ScriptDom {
         return !UNSAFE_NAMESPACES.contains(rest.substring(0, rest.indexOf(':')));
     }
 
-    private static final Pattern STYLE_SRC = Pattern.compile("(?i)(?:^|;)\\s*src\\s*:\\s*([^;]*)");
-
-    /** 인라인 style 값 안의 src 선언이 모두 안전한가. */
+    /**
+     * 인라인 style 값 안의 src 선언이 모두 안전한가. 엔진과 같은 {@link Stylesheet#parseDeclarations} 로 나눠 본다
+     * (정규식으로 찾으면 앞에 U+0001 같은 제어 문자를 붙인 {@code src:} 처럼 엔진은 다듬어 읽는 이름을 놓친다).
+     */
     static boolean safeInlineStyle(String style) {
-        if (style == null || !style.toLowerCase(Locale.ROOT).contains("src")) return true;
-        java.util.regex.Matcher m = STYLE_SRC.matcher(style);
-        while (m.find()) if (!safeImageSource(m.group(1).replace("!important", "").trim())) return false;
+        for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(style)) if (d.prop().equals("src") && !safeImageSource(d.value())) return false;
         return true;
     }
 
@@ -490,15 +490,47 @@ public final class ScriptDom {
         return a == null ? null : a.type();
     }
 
+    /** 양방향 바인딩 값({@code {=경로}}). 문서에 들어가면 {@code bind:이름} 이 된다(UiBindings 보다 넓게 잡는다). */
+    private static final Pattern TWO_WAY_VALUE = Pattern.compile("^\\s*\\{\\s*=");
+
+    /**
+     * 스크립트가 {@code bind:이름} 이나 {@code {=경로}} 로 {@code document.data} 에 묶어도 되는 속성인가.
+     * 값이 나중에 데이터에서 검사 없이 들어오므로 알려진 보통 속성(value, checked, text ...)과 {@code data- aria-} 만 된다.
+     * 동작·주소 속성, style, CSS 로 들어가는 모르는 속성은 안 된다.
+     */
+    private static boolean bindableAttr(String tag, String lower) {
+        if (lower.startsWith("data-") || lower.startsWith("aria-")) return true;
+        if (lower.equals("style")) return false;
+        TagSpec.Type t = attrType(tag, lower);
+        return t != null && t != TagSpec.Type.ACTION && t != TagSpec.Type.SRC;
+    }
+
+    /**
+     * 스크립트가 쓰는 {@code style:속성} / {@code style.속성} 바인딩. {@code {경로}} 는 그릴 때 데이터에서 검사 없이 채워지므로 막고,
+     * 고정 값은 {@link #setStyle} 과 같은 규칙으로 본다.
+     */
+    private static String styleBindViolation(String name, String prop, String value) {
+        if (!STYLE_NAME.matcher(prop).matches() || value.indexOf('{') >= 0 || value.indexOf('}') >= 0 || value.indexOf(';') >= 0) {
+            return I18n.tr("better_uiux.script.bind_attr", name);
+        }
+        if (prop.equalsIgnoreCase("src") && !safeImageSource(value)) return I18n.tr("better_uiux.script.attr_protected", name);
+        return safeStyleValue(value) ? null : I18n.tr("better_uiux.script.style_image", name);
+    }
+
     /** 스크립트가 쓰려는 속성 값의 보안 검사(통과하면 null, 아니면 이유). innerHTML 의 {@link #check} 와 같은 규칙이다. */
     private static String attrViolation(String tag, String name, String value) {
         if (value == null) return null;
         String lower = name.toLowerCase(Locale.ROOT);
+        // 속성 바인딩(UiBindings.scan 과 같은 순서): 문서에 들어가면 값이 document.data 에서 와서 아래 검사를 거치지 않는다
+        if ((lower.startsWith("style:") || lower.startsWith("style.")) && name.length() > 6) return styleBindViolation(name, name.substring(6), value);
+        if (lower.startsWith("bind:") && name.length() > 5) return bindableAttr(tag, lower.substring(5)) ? null : I18n.tr("better_uiux.script.bind_attr", name);
+        boolean classBind = (lower.startsWith("class:") || lower.startsWith("class.")) && name.length() > 6;
         TagSpec.Type type = attrType(tag, lower);
         // 동작 속성(onClick, onPress ...)은 script: 만(server:·모드 동작은 문서에만 쓸 수 있다)
         if (type == TagSpec.Type.ACTION) return value.startsWith("script:") ? null : I18n.tr("better_uiux.script.event_attr_value");
         // 주소 속성(src, poster, href ...)은 게임 텍스처와 스프라이트만(파일·네트워크·팩 주소는 문서에만 쓸 수 있다)
         if (type == TagSpec.Type.SRC) return safeImageSource(value) ? null : I18n.tr("better_uiux.script.attr_protected", name);
+        if (!classBind && TWO_WAY_VALUE.matcher(value).find() && !bindableAttr(tag, lower)) return I18n.tr("better_uiux.script.bind_attr", name);
         if (lower.equals("style")) {
             if (!safeInlineStyle(value)) return I18n.tr("better_uiux.script.attr_protected", "style src");
             return safeStyleValue(value) ? null : I18n.tr("better_uiux.script.style_image", name);
