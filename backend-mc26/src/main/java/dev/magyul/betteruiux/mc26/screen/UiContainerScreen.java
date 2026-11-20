@@ -364,8 +364,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     /** 원래 화면의 레시피 책(1대1 모드이고 원래 화면이 레시피 책 화면일 때만). */
     private net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?> recipeBook() {
         if (!vanillaSlots() || !(shadow.original instanceof net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen<?> r)) return null;
+        // init 에서 일찍 빠진 화면(크리에이티브 분기, 모드 화면)의 책은 초기화되지 않아(minecraft 가 null) 만지면 NPE 가 난다(screen-replace-plan 2.1 의 2).
         return reflectGet(r, net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class, "recipeBookComponent")
-                instanceof net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?> c ? c : null;
+                instanceof net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?> c
+                && reflectGet(c, net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.class, "minecraft") != null ? c : null;
     }
 
     private boolean recipeNarrow() {

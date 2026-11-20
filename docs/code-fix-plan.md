@@ -320,3 +320,4 @@ code-issues 의 항목은 모두 5절 어딘가에 한 번 나온다. 계획 몫
 | 2026-11-20 | F1a | 122c0e9 | 0.1. 옛 jar 두 개에 api 클래스 0개, 새 jar 에 Fabric `META-INF/jars/api-*.jar`, NeoForge 26개. 없는 클래스를 넣어 검사가 실패하는 것도 확인 |
 | 2026-11-20 | F2a-a1 | 2394bc2 | 계획 4.1 1단계. 새 GT `ContainerPlacement`: 고치기 전 좌클릭이 흙을 5→4 로 버림, 고친 뒤 통과. GT `ScreenReplace` 통과. 처음 `ScreenReplace` 실행은 병렬 Gradle 부하 속에서 Fabric GameTest 시작 단계에서 멈춰(우리 코드 밖) 다시 돌림 |
 | 2026-11-20 | F2b | 4419c0b..1def819 (17커밋) | b1~b6 을 작업 폴더별 에이전트가 고치고 리뷰 세 번(같은 함수의 새 문제가 계속 나와 세 번째에서 멈춤). b4·b5 는 `UiExpander` 를 같이 고쳐 하나로 합침. 마지막 리뷰가 찾은 slot 버그는 직접 고침(1def819). 남은 것은 code-issues 8.9. D2 를 바꿈(4절). `:core:test` 의 실패 1개(`ScriptHostThreadingTest`)는 30ba303 에서도 같아 8.9-7 로 적음 |
+| 2026-11-20 | F2a-a2 | (fix(screens) 커밋) | 계획 2.0+2.1. GT `ScreenReplace` 에 크리에이티브 시나리오(직접 `intercept`, E 세 번과 리스너 수, `class:` 크리에이티브, 서바이벌 복귀) 통과. NeoForge `Opening` 취소는 R1 관문에서 실행 확인 |

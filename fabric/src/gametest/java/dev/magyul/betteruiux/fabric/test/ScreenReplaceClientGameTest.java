@@ -363,6 +363,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         addModButton = false;
         try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
             world.getConnection().waitForChunksRender();
+            creativeInventoryIsNotReplaced(ctx, world);
             containers(ctx, world);
             hudChatAdvancements(ctx, world);
             ctx.runOnClient(mc -> mc.gui.setScreen(new PauseScreen(true)));
@@ -464,6 +465,60 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
         vanillaContainerScreenshot(ctx, world, (id, inv, p) -> new net.minecraft.world.inventory.FurnaceMenu(id, inv), "GT Furnace", "screens-11-furnace-vanilla");
+    }
+
+    /**
+     * 크리에이티브(screen-replace-plan 2.1, code-issues 2.4): 내장 팩이 {@code minecraft:inventory} 를 대체해도 크리에이티브에서 E 는 바닐라
+     * 크리에이티브 화면을 열고 튕기지 않는다(전에는 다음 틱 레시피 책 NPE). {@code class:} 로 크리에이티브 화면을 적어도 대체하지 않고,
+     * 열고 닫아도 {@code inventoryMenu} 의 리스너가 새지 않는다. 서바이벌로 돌아오면 인벤토리는 다시 대체된다.
+     */
+    private void creativeInventoryIsNotReplaced(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        String creativeClass = net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen.class.getName();
+        write(packs.resolve("gt_creative/manifest.json"), "{\"format\": 1, \"replaces\": {\"class:" + creativeClass + "\": \"creative.uiml\"}}");
+        write(packs.resolve("gt_creative/creative.uiml"), "<screen vanilla-slots=\"true\"><label text=\"gt creative\"/></screen>");
+        config(Map.of("screens.packs", "\"packs:gt_creative,better_uiux:vanilla\""));
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        world.getServer().runCommand("gamemode creative @a");
+        ctx.waitFor(mc -> mc.player.hasInfiniteMaterials());
+        // 검사 자체: init 을 돌리지 않으므로 안쪽 화면이 열리지 않는다
+        String direct = ctx.computeOnClient(mc -> {
+            Screen s = new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player);
+            Screen out = dev.magyul.betteruiux.mc26.screen.ScreenReplacer.intercept(s);
+            return (out == s ? "same " : "other ") + dev.magyul.betteruiux.mc26.screen.ScreenReplacer.lastResult();
+        });
+        check(direct.equals("same kept (creative)"), "크리에이티브의 InventoryScreen 은 형식 검사로 그대로 둬야 한다: " + direct);
+        int listeners = ctx.computeOnClient(ScreenReplaceClientGameTest::inventoryListeners);
+        var keyInventory = ctx.computeOnClient(mc -> mc.options.keyInventory);
+        for (int i = 0; i < 3; i++) {
+            ctx.getInput().pressKey(keyInventory);
+            ctx.waitTicks(10);                                                // 전에는 이 사이(다음 틱)에 튕겼다
+            String now = ctx.computeOnClient(this::describe);
+            check(now.equals(creativeClass), "E 는 바닐라 크리에이티브 화면을 열어야 한다: " + now);
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+            check(ctx.computeOnClient(mc -> mc.player.containerMenu == mc.player.inventoryMenu), "닫으면 containerMenu 가 inventoryMenu 로 돌아와야 한다");
+        }
+        int after = ctx.computeOnClient(ScreenReplaceClientGameTest::inventoryListeners);
+        check(after == listeners, "열고 닫아도 inventoryMenu 리스너가 새면 안 된다: " + listeners + " -> " + after);
+        world.getServer().runCommand("gamemode survival @a");
+        ctx.waitFor(mc -> !mc.player.hasInfiniteMaterials());
+        ctx.getInput().pressKey(keyInventory);
+        waitUntil(ctx, mc -> "minecraft:inventory".equals(replacedAny(mc)), "서바이벌로 돌아오면 인벤토리가 다시 대체돼야 한다");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        config(Map.of("screens.packs", "\"better_uiux:vanilla\""));
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+    }
+
+    /** {@code player.inventoryMenu} 에 붙은 리스너 수(리플렉션). */
+    private static int inventoryListeners(Minecraft mc) {
+        try {
+            var f = net.minecraft.world.inventory.AbstractContainerMenu.class.getDeclaredField("containerListeners");
+            f.setAccessible(true);
+            return ((java.util.List<?>) f.get(mc.player.inventoryMenu)).size();
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** 1대1 컨테이너: 이 화면의 GUI 영역과 문서의 .gui 가 원래 화면의 GUI 영역(leftPos, topPos, imageWidth, imageHeight)과 같아야 한다. */

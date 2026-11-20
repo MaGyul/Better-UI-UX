@@ -50,7 +50,14 @@ public final class BetterUiuxNeoForgeClient {
                 e.registerAboveAll(Identifier.fromNamespaceAndPath(MOD_ID, "hud"), HudManager::render));
         // 바닐라 화면 대체: 다른 모드가 화면을 바꾼 뒤(LOW)에 보고 바닐라 클래스일 때만 바꾼다. init 직후(HIGHEST) 바닐라 위젯 목록을 찍는다.
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOW, (net.neoforged.neoforge.client.event.ScreenEvent.Opening e) -> {
+            net.minecraft.client.gui.screens.Screen cur = e.getCurrentScreen();
             net.minecraft.client.gui.screens.Screen next = dev.magyul.betteruiux.mc26.screen.ScreenReplacer.intercept(e.getNewScreen());
+            // 원래 화면의 init 이 이미 다른 화면을 열었으면(intercept 가 대체를 포기함) 이 열기를 취소한다. Gui.setScreen 은 Opening 전에
+            // 옛 화면을 잡아 두므로, 그대로 두면 안쪽에서 연 화면을 removed() 없이 덮어쓴다(screen-replace-plan 2.1 의 3).
+            if (Minecraft.getInstance().gui.screen() != cur) {
+                e.setCanceled(true);
+                return;
+            }
             if (next != e.getNewScreen()) e.setNewScreen(next);
         });
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, (net.neoforged.neoforge.client.event.ScreenEvent.Init.Post e) ->

@@ -43,7 +43,7 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 
 ### 바닐라 화면 대체
 
-- 크리에이티브 인벤토리는 아직 대체하지 않는다([화면 id](Replacing-Vanilla-Screens-ko#화면-id)).
+- 크리에이티브 인벤토리는 대체하지 않고, 크리에이티브 모드에서는 `minecraft:inventory` 도 쓰이지 않는다([화면 id](Replacing-Vanilla-Screens-ko#화면-id)).
 - 바닐라 화면을 상속한 모드 화면은 바닐라 id 를 받지 않는다. `class:` 로 이름을 적는다([화면 id](Replacing-Vanilla-Screens-ko#화면-id)).
 - 다른 모드의 위젯은 마우스 입력만 받는다. 포커스를 받은 모드의 글자 칸에는 키보드 입력이 가지 않는다. 그리기만 하는 요소는 모으지 않고, 바닐라 번역 키로
   바닐라 `Button` 을 붙이는 모드는 바닐라 위젯으로 본다([다른 모드가 붙인 버튼](Replacing-Vanilla-Screens-ko#다른-모드가-붙인-버튼)).

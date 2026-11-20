@@ -43,7 +43,7 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 
 ### Replacing vanilla screens
 
-- The creative inventory is not replaced yet ([Screen ids](Replacing-Vanilla-Screens#screen-ids)).
+- The creative inventory is never replaced, and `minecraft:inventory` is not used in creative mode ([Screen ids](Replacing-Vanilla-Screens#screen-ids)).
 - A mod screen that extends a vanilla screen does not get the vanilla id; name it with `class:` ([Screen ids](Replacing-Vanilla-Screens#screen-ids)).
 - Foreign widgets (other mods' buttons) get mouse input only — a focused mod text field gets no keyboard input. Draw-only elements are not collected, and a mod that adds
   a vanilla `Button` with a vanilla translation key is taken for a vanilla widget ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)).
