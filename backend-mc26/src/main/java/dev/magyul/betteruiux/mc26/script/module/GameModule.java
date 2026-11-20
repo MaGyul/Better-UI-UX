@@ -5,6 +5,7 @@ import dev.magyul.betteruiux.mc26.UiOpener;
 import dev.magyul.betteruiux.mc26.screen.ContainerGuard;
 import dev.magyul.betteruiux.mc26.screen.ScreenClose;
 import dev.magyul.betteruiux.mc26.screen.ScreenReplacer;
+import dev.magyul.betteruiux.mc26.screen.UserActivation;
 import dev.magyul.betteruiux.mc26.screen.VanillaScreens;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.script.ScriptDom.DomError;
@@ -125,15 +126,17 @@ public final class GameModule implements ScriptModule {
                 boolean vanilla = fn.equals("openVanilla");
                 ctx.onRender(() -> {
                     Screen parent = current();
+                    // 사용자 동작 없이(HUD, 입력 없는 화면) 연 화면은 그 화면의 스크립트도 실제 입력 없이 인벤토리를 바꾸지 못한다(code-issues 8.1-14)
+                    boolean trusted = UserActivation.allowed(ctx.document());
                     if (!vanilla && VanillaScreens.entry(id) == null && id.contains(":")) {
-                        UiOpener.openChild(id, parent);              // 팩 화면
+                        UiOpener.openChild(id, parent, trusted);     // 팩 화면
                         return null;
                     }
                     Screen s = VanillaScreens.create(id, parent);
                     if (s == null) throw new IllegalArgumentException(I18n.tr("better_uiux.script.module.game.unknown_screen", id));
                     ContainerGuard.armIfOpen(mc);                    // 컨테이너 위에 열었다: 그 화면이 게임으로 닫히면 서버에서도 닫는다(screen-replace-plan 3.2)
                     if (vanilla) ScreenReplacer.openWithoutReplacing(s);
-                    else mc.gui.setScreen(s);
+                    else UserActivation.open(trusted, () -> mc.gui.setScreen(s));   // 대체 화면은 setScreen 안에서 만들어진다
                     return null;
                 });
                 yield null;

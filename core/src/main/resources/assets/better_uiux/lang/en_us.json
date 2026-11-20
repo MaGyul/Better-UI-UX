@@ -1099,7 +1099,7 @@
   "better_uiux.script.module.inventory.bad_mode": "Unknown click mode: %s (pickup, quick_move, swap, clone, throw, pickup_all)",
   "better_uiux.script.module.inventory.bad_slot": "No slot %s in this menu",
   "better_uiux.script.module.inventory.no_menu": "No container is open",
-  "better_uiux.script.module.inventory.not_active": "inventory.%s: only the screen that is open now, or one the player just used, can change the inventory (not HUD scripts)",
+  "better_uiux.script.module.inventory.not_active": "inventory.%s: only the screen that is open now (unless a script opened it without player input), or one the player just used, can change the inventory (not HUD scripts)",
   "better_uiux.script.module.item.unknown": "Unknown item: %s",
   "better_uiux.script.module.advancements.unknown": "Unknown advancement tab: %s",
   "better_uiux.script.module.chat.not_connected": "Not connected to a world or server",

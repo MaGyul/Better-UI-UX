@@ -24,7 +24,8 @@ import net.minecraft.world.item.ItemStack;
  *
  * <p>WRITE 함수(인벤토리를 바꾸거나 닫는 것)는 부른 문서가 지금 화면의 문서({@link dev.magyul.betteruiux.mc26.UiApi#current()}, 대체된 컨테이너 포함)이거나
  * 그 문서가 방금 실제 사용자 입력을 받았을 때({@link dev.magyul.betteruiux.core.doc.UiDocument#hasRecentUserInput()})만 받는다.
- * HUD 스크립트가 사용자 입력 없이 아이템을 버리거나 옮기지 못하게 한다(code-issues 8.1-14).
+ * 사용자 동작 없이 스크립트가 연 화면은 지금 화면이어도 실제 입력이 있어야 한다({@link dev.magyul.betteruiux.mc26.screen.UserActivation}).
+ * HUD 스크립트가 사용자 입력 없이 아이템을 버리거나 옮기지 못하게 한다(화면을 하나 열어 그 화면에서 하는 것도. code-issues 8.1-14).
  */
 public final class InventoryModule implements ScriptModule {
     static final String NAME = "uiux:inventory";
@@ -150,11 +151,11 @@ public final class InventoryModule implements ScriptModule {
         /**
          * WRITE 함수를 받는지(렌더 스레드에서): 이 문서가 지금 화면의 문서이거나, 방금 실제 사용자 입력을 받았다.
          * 하위 화면({@code openVanilla} 등)을 연 바로 그 클릭의 처리기는 지금 화면이 아니어도 최근 입력으로 통과한다.
-         * HUD(입력을 받지 않는다)·문서 없는 세션은 거절한다(code-issues 8.1-14).
+         * HUD(입력을 받지 않는다)·문서 없는 세션은 거절한다. 사용자 동작 없이 스크립트가 연 화면(HUD 의 {@code game.openScreen} 등)은
+         * 지금 화면이어도 실제 입력이 있어야 한다({@link dev.magyul.betteruiux.mc26.screen.UserActivation}, code-issues 8.1-14).
          */
         private void requireActive(String fn) {
-            dev.magyul.betteruiux.core.doc.UiDocument d = ctx.document();
-            if (d != null && (d == dev.magyul.betteruiux.mc26.UiApi.current() || d.hasRecentUserInput())) return;
+            if (dev.magyul.betteruiux.mc26.screen.UserActivation.allowed(ctx.document())) return;
             throw new dev.magyul.betteruiux.core.script.ScriptDom.DomError("NotAllowedError", I18n.tr("better_uiux.script.module.inventory.not_active", fn));
         }
 
