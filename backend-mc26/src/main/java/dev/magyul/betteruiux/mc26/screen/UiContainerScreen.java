@@ -441,9 +441,17 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public void onClose() {
         ContainerGuard.disarm();
-        net.minecraft.client.gui.screens.Screen o = shadow == null ? null : shadow.original;
-        if (o instanceof AbstractContainerScreen<?> && OWN_CLOSE.get(o.getClass())) o.onClose();
+        if (closesThroughOriginal()) shadow.original.onClose();
         else super.onClose();
+    }
+
+    /**
+     * {@link #onClose} 가 원래 화면이 재정의한 {@code onClose}(모드 화면)로 가는가. 그러면 게임이 아니라 부모 화면이나 확인 화면으로 갈 수 있어,
+     * {@link ScreenClose#toGame} 은 대체되지 않은 같은 화면처럼 {@code closeContainer()} 로 닫는다.
+     */
+    boolean closesThroughOriginal() {
+        net.minecraft.client.gui.screens.Screen o = shadow == null ? null : shadow.original;
+        return o instanceof AbstractContainerScreen<?> && OWN_CLOSE.get(o.getClass());
     }
 
     /** {@code AbstractContainerScreen} 아래(그것은 빼고)에서 {@code onClose} 를 선언한 클래스인가. */

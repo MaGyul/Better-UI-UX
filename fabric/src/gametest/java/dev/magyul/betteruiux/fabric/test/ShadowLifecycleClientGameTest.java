@@ -6,6 +6,7 @@ import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.mc26.UiApi;
+import dev.magyul.betteruiux.mc26.screen.ScreenClose;
 import dev.magyul.betteruiux.mc26.screen.UiContainerScreen;
 import dev.magyul.betteruiux.mc26.screen.UiHostScreen;
 import java.io.IOException;
@@ -47,7 +48,8 @@ import net.minecraft.world.item.Items;
  *   <li>서바이벌의 대체된 인벤토리에서 크리에이티브로 바꾸면 {@code InventoryScreen.containerTick} 이 크리에이티브 인벤토리를 연다.</li>
  *   <li>신호기 1대1 문서: 연결한 단추가 원래 화면의 {@code updateButtons} 를 따른다(힘 단추는 켜지고, 확인 단추는 값을 넣어야 켜진다).</li>
  *   <li>대장장이 작업대 대체를 닫으면 원래 화면이 {@code ItemCombinerScreen.removed} 로 메뉴의 슬롯 리스너에서 빠진다.</li>
- *   <li>{@code onClose} 를 재정의한 컨테이너 화면(모드 화면)을 대체해도 Esc 가 그 {@code onClose} 를 부른다.</li>
+ *   <li>{@code onClose} 를 재정의한 컨테이너 화면(모드 화면)을 대체해도 Esc 가 그 {@code onClose} 를 부른다. 스크립트의 게임으로 닫기
+ *       ({@code ScreenClose.toGame})는 부르지 않고 {@code closeContainer()} 로 게임에 간다.</li>
  * </ul>
  * 마법 부여대 검사는 2.3 의 2단계(꾸미기 모드)와 함께 넣는다. 팩 {@code gt_shadow} 를 실행 중에 쓰고, 서바이벌에서 돈다.
  */
@@ -65,6 +67,19 @@ public class ShadowLifecycleClientGameTest implements FabricClientGameTest {
         public void onClose() {
             CLOSES.incrementAndGet();
             super.onClose();
+        }
+    }
+
+    /** {@code onClose} 가 게임이 아니라 확인 화면으로 가는 컨테이너 화면(모드 화면 흉내). */
+    public static final class ConfirmingScreen extends AbstractContainerScreen<ChestMenu> {
+        static final AtomicInteger CLOSES = new AtomicInteger();
+
+        public ConfirmingScreen(ChestMenu menu, Inventory inventory, Component title) { super(menu, inventory, title); }
+
+        @Override
+        public void onClose() {
+            CLOSES.incrementAndGet();
+            this.minecraft.gui.setScreen(new Screen(Component.literal("GT Confirm")) { });
         }
     }
 
@@ -91,6 +106,7 @@ public class ShadowLifecycleClientGameTest implements FabricClientGameTest {
             beaconButtonsFollowTheOriginal(ctx, world);
             smithingListenerRemovedOnClose(ctx, world);
             originalOnCloseRuns(ctx, world);
+            toGameSkipsOriginalOnClose(ctx, world);
         } finally {
             config(Map.of("screens.packs", "\"\""));
             ctx.runOnClient(mc -> {
@@ -160,6 +176,28 @@ public class ShadowLifecycleClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
         check(CountingScreen.CLOSES.get() == 1, "Esc 는 원래 화면의 onClose 를 한 번 불러야 한다: " + CountingScreen.CLOSES.get());
+        check(ctx.computeOnClient(mc -> mc.player.containerMenu == mc.player.inventoryMenu), "클라이언트 메뉴가 플레이어 인벤토리여야 한다");
+        waitServer(ctx, world, p -> p.containerMenu == p.inventoryMenu, "서버도 상자를 닫아야 한다");
+    }
+
+    /**
+     * {@code onClose} 가 확인 화면으로 가는 화면을 대체한 상자: 스크립트의 {@code screen.close()}·{@code game.resume()}·{@code inventory.close()} 가 쓰는
+     * {@link ScreenClose#toGame} 은 대체되지 않은 같은 화면처럼 {@code closeContainer()} 로 게임에 간다. 전에는 호스트의 {@code onClose} 가 원래 화면의
+     * {@code onClose} 로 넘겨 확인 화면이 떴다.
+     */
+    private void toGameSkipsOriginalOnClose(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runOnServer(server -> player(server).openMenu(new SimpleMenuProvider(
+                (id, inv, p) -> ChestMenu.threeRows(id, inv), Component.literal("GT ToGame"))));
+        waitUntil(ctx, mc -> replaced(mc, "minecraft:container/generic_9x3"), "상자가 gt_shadow 문서로 대체돼야 한다");
+        ConfirmingScreen.CLOSES.set(0);
+        ctx.runOnClient(mc -> mc.gui.setScreen(new ConfirmingScreen((ChestMenu) mc.player.containerMenu, mc.player.getInventory(), Component.literal("GT ToGame"))));
+        waitUntil(ctx, mc -> replaced(mc, "minecraft:container/generic_9x3") && ((UiHostScreen) mc.gui.screen()).shadow().original instanceof ConfirmingScreen,
+                "onClose 를 재정의한 화면이 대체돼야 한다");
+        ctx.waitTicks(2);
+        ctx.runOnClient(ScreenClose::toGame);
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() == null), "toGame 은 게임으로 가야 한다: " + ctx.computeOnClient(ShadowLifecycleClientGameTest::screenName));
+        check(ConfirmingScreen.CLOSES.get() == 0, "toGame 은 원래 화면의 onClose 를 부르지 않아야 한다: " + ConfirmingScreen.CLOSES.get());
         check(ctx.computeOnClient(mc -> mc.player.containerMenu == mc.player.inventoryMenu), "클라이언트 메뉴가 플레이어 인벤토리여야 한다");
         waitServer(ctx, world, p -> p.containerMenu == p.inventoryMenu, "서버도 상자를 닫아야 한다");
     }

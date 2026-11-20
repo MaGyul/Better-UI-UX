@@ -22,8 +22,9 @@ public final class ScreenClose {
     private ScreenClose() {}
 
     /**
-     * 게임으로 돌아간다. 대체된 컨테이너(와 {@code onClose} 를 재정의하지 않은 컨테이너 화면)는 Esc 와 같은 {@code onClose()}(닫기 패킷 하나,
-     * 번들 호버 되돌리기), 그 밖에 컨테이너가 열려 있으면 {@code closeContainer()}, 아니면 커서·제작 칸을 돌려놓고 {@code setScreen(null)}.
+     * 게임으로 돌아간다. {@code onClose} 가 바닐라 닫기인 컨테이너 화면(대체된 컨테이너는 원래 화면이 {@code onClose} 를 재정의하지 않았을 때)은
+     * Esc 와 같은 {@code onClose()}(닫기 패킷 하나, 번들 호버 되돌리기), 그 밖에 컨테이너가 열려 있으면 {@code closeContainer()}, 아니면 커서·제작 칸을
+     * 돌려놓고 {@code setScreen(null)}. 원래 화면의 {@code onClose} 는 부모 화면이나 확인 화면으로 갈 수 있어 대체돼도 부르지 않는다(screen-replace-plan 3.3).
      * 세 분기는 서로 배타적이라 닫기 패킷이 두 번 가지 않는다. 렌더 스레드에서.
      */
     public static void toGame(Minecraft mc) {
@@ -31,11 +32,11 @@ public final class ScreenClose {
         Screen cur = mc.gui.screen();
         if (p != null && mc.getConnection() != null) {
             if (cur instanceof AbstractContainerScreen<?> acs && acs.getMenu() == p.containerMenu
-                    && (cur instanceof UiContainerScreen || declaresNoOnClose(acs))) {
+                    && (cur instanceof UiContainerScreen host ? !host.closesThroughOriginal() : declaresNoOnClose(acs))) {
                 acs.onClose();
                 return;
             }
-            if (cur instanceof AbstractContainerScreen<?> || p.hasContainerOpen()) {   // 모드가 onClose 를 바꾼 화면, 크리에이티브, 컨테이너 위 자식 화면
+            if (cur instanceof AbstractContainerScreen<?> || p.hasContainerOpen()) {   // onClose 를 바꾼 모드 화면(대체돼도), 크리에이티브, 컨테이너 위 자식 화면
                 p.closeContainer();
                 return;
             }
