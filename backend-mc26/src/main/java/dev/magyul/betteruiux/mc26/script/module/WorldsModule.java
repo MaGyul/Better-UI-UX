@@ -97,7 +97,7 @@ public final class WorldsModule implements ScriptModule {
 
             private void access(String id, ModuleContext.Async a, IoJob job) {
                 Thread t = new Thread(() -> {
-                    try (LevelStorageSource.LevelStorageAccess acc = mc.getLevelSource().createAccess(id)) {
+                    try (LevelStorageSource.LevelStorageAccess acc = mc.getLevelSource().validateAndCreateAccess(id)) {   // 심볼릭 링크 검사까지(바닐라 월드 목록과 같다)
                         a.resolve(job.run(acc));
                     } catch (Exception e) {
                         a.reject("OperationError", String.valueOf(e.getMessage()));
@@ -107,8 +107,23 @@ public final class WorldsModule implements ScriptModule {
                 t.start();
             }
 
+            /**
+             * 월드 목록에 있는 폴더 이름만 받는다. 바닐라 {@code levelExists}/{@code createAccess} 는 {@code baseDir.resolve(id)} 만 해서
+             * {@code ".."} 나 절대 경로로 저장 폴더 밖(게임 폴더 등)을 지우거나 고칠 수 있었다(code-issues 8.1-2).
+             */
             private void requireExisting(String id) {
-                if (!mc.getLevelSource().levelExists(id)) throw new IllegalArgumentException(I18n.tr("better_uiux.script.module.worlds.unknown", id));
+                if (!listed(id)) throw new IllegalArgumentException(I18n.tr("better_uiux.script.module.worlds.unknown", id));
+            }
+
+            private boolean listed(String id) {
+                if (id == null || id.isBlank() || !id.equals(id.trim()) || id.equals(".") || id.equals("..")
+                        || id.indexOf('/') >= 0 || id.indexOf('\\') >= 0 || id.indexOf(':') >= 0 || id.indexOf('\0') >= 0) return false;
+                try {
+                    for (LevelStorageSource.LevelDirectory d : mc.getLevelSource().findLevelCandidates()) if (d.directoryName().equals(id)) return true;
+                } catch (net.minecraft.world.level.storage.LevelStorageException e) {
+                    return false;
+                }
+                return false;
             }
 
             @Override
@@ -159,7 +174,7 @@ public final class WorldsModule implements ScriptModule {
                             requireExisting(id);
                             Screen back = mc.gui.screen();
                             try {
-                                LevelStorageSource.LevelStorageAccess acc = mc.getLevelSource().createAccess(id);
+                                LevelStorageSource.LevelStorageAccess acc = mc.getLevelSource().validateAndCreateAccess(id);
                                 mc.gui.setScreen(net.minecraft.client.gui.screens.worldselection.EditWorldScreen.create(mc, acc, changed -> {
                                     try {
                                         acc.close();
@@ -168,7 +183,7 @@ public final class WorldsModule implements ScriptModule {
                                     }
                                     mc.gui.setScreen(back);
                                 }));
-                            } catch (java.io.IOException e) {
+                            } catch (java.io.IOException | net.minecraft.world.level.validation.ContentValidationException e) {
                                 throw new dev.magyul.betteruiux.core.script.ScriptDom.DomError("OperationError", String.valueOf(e.getMessage()));
                             }
                             return null;
