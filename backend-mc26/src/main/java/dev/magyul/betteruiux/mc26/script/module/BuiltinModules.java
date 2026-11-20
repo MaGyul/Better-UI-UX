@@ -25,7 +25,7 @@ public final class BuiltinModules {
                 new OptionsModule(), new KeybindsModule(), new ClipboardModule(), new WorldsModule(), new ServersModule(),
                 new ItemModule(), new InventoryModule(), new PlayerModule(),
                 new HudModule(), new ChatModule(), new AdvancementsModule()}) {
-            ScriptModules.global().replace(m);
+            ScriptModules.global().registerBuiltin(m);
         }
     }
 }

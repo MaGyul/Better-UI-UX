@@ -20,9 +20,9 @@ public final class ContainerWidgets {
     private ContainerWidgets() {}
 
     public static void register() {
-        dev.magyul.betteruiux.core.doc.UiWidgets.register("item-slot", SlotWidget::new);
-        dev.magyul.betteruiux.core.doc.UiWidgets.register("item-grid", GridWidget::new);
-        dev.magyul.betteruiux.core.doc.UiWidgets.register("player-model", PlayerModelWidget::new);
+        dev.magyul.betteruiux.core.doc.UiWidgets.registerBuiltin("item-slot", SlotWidget::new);
+        dev.magyul.betteruiux.core.doc.UiWidgets.registerBuiltin("item-grid", GridWidget::new);
+        dev.magyul.betteruiux.core.doc.UiWidgets.registerBuiltin("player-model", PlayerModelWidget::new);
     }
 
     /** 바닐라 슬롯 모양의 틀(18x18): 회색 바탕, 왼쪽 위는 어둡게, 오른쪽 아래는 밝게. */

@@ -153,6 +153,9 @@ public final class TagSpecs {
     /** 내장 태그 설명 전부(문서 순서). 스키마 생성과 테스트에 쓴다. */
     public static Collection<TagSpec> builtins() { return java.util.Collections.unmodifiableCollection(BUILTIN.values()); }
 
+    /** 내장 태그인지(백엔드가 그리는 태그 포함). 모드가 이 태그로 위젯을 등록할 수 없다. */
+    static boolean isBuiltin(String tag) { return tag != null && BUILTIN.containsKey(tag); }
+
     /** 알려진 태그 이름 전부(비슷한 이름 제안용). */
     static Set<String> names() {
         Set<String> out = new java.util.TreeSet<>(BUILTIN.keySet());
