@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,7 +28,8 @@ public final class ServerSync {
     private static final ServerSyncCore CORE = new ServerSyncCore(0);
     private static final Map<UUID, ServerSyncCore.ServerSession> SESSIONS = new ConcurrentHashMap<>();
     private static volatile BiConsumer<ServerPlayer, SyncPayload> sender = (p, m) -> {};
-    private static final Map<UUID, ServerPlayer> PLAYERS = new ConcurrentHashMap<>();
+    /** 세션을 가진 플레이어가 있는 서버(접속할 때 정한다). 플레이어 객체는 담아 두지 않는다: 리스폰·엔드 탈출 때 새 {@link ServerPlayer} 로 바뀐다. */
+    private static volatile MinecraftServer server;
     private static volatile Path baseDir;
 
     static { CORE.setPublisher(new Publisher()); }
@@ -70,13 +72,22 @@ public final class ServerSync {
         });
     }
 
-    /** 접속 중인(서버 동기화 세션이 있는) 플레이어를 UUID 로 찾는다. 없으면 null. */
-    public static ServerPlayer player(UUID id) { return id == null ? null : PLAYERS.get(id); }
+    /**
+     * 접속 중인(서버 동기화 세션이 있는) 플레이어를 UUID 로 찾는다. 없으면 null. 늘 서버 플레이어 목록의 지금 객체를 돌려준다
+     * (리스폰하면 {@link ServerPlayer} 가 새로 만들어지므로 접속 때 받은 객체를 오래 들고 있지 않는다).
+     */
+    public static ServerPlayer player(UUID id) {
+        MinecraftServer srv = server;
+        if (id == null || srv == null || !SESSIONS.containsKey(id)) return null;
+        return srv.getPlayerList().getPlayer(id);
+    }
 
     /** {@link #player(UUID)} 의 글자판({@link ServerSyncCore.ServerSession#playerId()} 등). 형식이 틀리거나 없으면 null. */
     public static ServerPlayer player(String playerId) {
         if (playerId == null) return null;
-        try { return PLAYERS.get(UUID.fromString(playerId)); } catch (IllegalArgumentException e) { return null; }
+        UUID id;
+        try { id = UUID.fromString(playerId); } catch (IllegalArgumentException e) { return null; }
+        return player(id);
     }
 
     /** 로더가 패킷 전송 방법을 알려 준다. */
@@ -127,14 +138,17 @@ public final class ServerSync {
     }
 
     public static void onJoin(ServerPlayer p) {
-        PLAYERS.put(p.getUUID(), p);
-        SESSIONS.put(p.getUUID(), CORE.connect(p.getUUID().toString(), m -> send(p, m), System::nanoTime));
+        server = p.level().getServer();
+        UUID id = p.getUUID();
+        SESSIONS.put(id, CORE.connect(id.toString(), m -> {
+            ServerPlayer live = player(id);                                     // 리스폰 뒤에는 새 객체로 보낸다
+            send(live != null ? live : p, m);
+        }, System::nanoTime));
     }
 
     public static void onDisconnect(ServerPlayer p) {
         ServerConsent.forget(p.getGameProfile());
         SESSIONS.remove(p.getUUID());
-        PLAYERS.remove(p.getUUID());
     }
 
     public static ServerSyncCore.ServerSession session(ServerPlayer p) { return SESSIONS.get(p.getUUID()); }

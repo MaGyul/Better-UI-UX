@@ -191,6 +191,8 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         ctx.waitFor(mc -> box(mc, "img") != null && box(mc, "img").w == 6);            // 번들에 실려 온 이미지
         ctx.takeScreenshot("packs-9-server-pack");
 
+        actionAfterRespawn(ctx, "server:gt_srvpack");
+
         serverOpen(ctx, "server:gt_srvpack/opener");
         ctx.waitFor(mc -> !"-".equals(text(mc, "#r")));
         String opened = ctx.computeOnClient(mc -> text(mc, "#r"));
@@ -203,6 +205,34 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
         check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.sync.ClientSync.active()), "서버 기능이 유지된다");
+    }
+
+    /**
+     * 리스폰하면 서버의 {@code ServerPlayer} 가 새 객체로 바뀐다: 그 뒤에 온 서버 동작의 처리기와 {@code ServerSync.player} 는 지금 살아 있는
+     * 플레이어를 받아야 한다(접속 때의 지워진 객체가 아니라). 클라이언트 패킷 대신 서버 스레드에서 같은 동작 메시지를 세션에 넣는다.
+     */
+    private void actionAfterRespawn(ClientGameTestContext ctx, String uiId) {
+        java.util.List<String> got = new java.util.concurrent.CopyOnWriteArrayList<>();
+        ctx.runOnClient(mc -> {
+            var server = mc.getSingleplayerServer();
+            server.execute(() -> {
+                dev.magyul.betteruiux.mc26.sync.ServerSync.registerAction("gt:who", dev.magyul.betteruiux.core.sync.ActionSchema.none(),
+                        java.util.Set.of(uiId), (player, ui, args) -> {
+                            var live = server.getPlayerList().getPlayer(player.getUUID());
+                            got.add((player == live) + "," + player.isRemoved() + "," + ui);
+                        });
+                var old = server.getPlayerList().getPlayers().get(0);
+                var fresh = server.getPlayerList().respawn(old, false, net.minecraft.world.entity.Entity.RemovalReason.KILLED);
+                if (fresh == old || !old.isRemoved()) got.add("respawn did not replace the player");
+                if (dev.magyul.betteruiux.mc26.sync.ServerSync.player(fresh.getUUID()) != fresh) got.add("ServerSync.player is stale");
+                dev.magyul.betteruiux.mc26.sync.ServerSync.session(fresh).onMessage(
+                        new dev.magyul.betteruiux.core.sync.SyncMessage.Action(uiId, "gt:who", Map.of()));
+            });
+        });
+        ctx.waitFor(mc -> !got.isEmpty());
+        ctx.waitTicks(3);
+        check(got.equals(java.util.List.of("true,false," + uiId)), "리스폰 뒤 동작 처리기는 살아 있는 플레이어와 보낸 화면을 받는다: " + got);
+        check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.sync.ClientSync.active()), "리스폰 뒤에도 서버 기능이 유지된다");
     }
 
     private void serverOpen(ClientGameTestContext ctx, String id) {
