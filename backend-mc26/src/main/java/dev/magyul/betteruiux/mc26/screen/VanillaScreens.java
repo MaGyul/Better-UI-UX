@@ -32,6 +32,16 @@ public final class VanillaScreens {
 
     private static Minecraft mc() { return Minecraft.getInstance(); }
 
+    /**
+     * 타이틀 화면이 떠 있는가: 바닐라 {@code TitleScreen} 이거나 그것을 대신하는 우리 화면(기본 팩이 {@code minecraft:title} 을 대체한다).
+     * 로딩이 끝났는지 보는 시작 작업(타입 정의, 편집기 브리지, 개발용 자동 열기, 스모크)이 함께 쓴다. 전에는 {@code TitleScreen} 만 봐서
+     * 타이틀이 대체돼 있으면 월드에 들어갈 때까지 돌지 않았다(code-issues 8.5-12).
+     */
+    public static boolean isTitle(Screen s) {
+        return s instanceof net.minecraft.client.gui.screens.TitleScreen
+                || s instanceof UiHostScreen h && h.shadow() != null && h.shadow().original instanceof net.minecraft.client.gui.screens.TitleScreen;
+    }
+
     static {
         add("minecraft:title", net.minecraft.client.gui.screens.TitleScreen.class,
                 Set.of("menu.singleplayer", "menu.multiplayer", "menu.online", "menu.options", "menu.quit", "menu.playdemo", "menu.resetdemo",

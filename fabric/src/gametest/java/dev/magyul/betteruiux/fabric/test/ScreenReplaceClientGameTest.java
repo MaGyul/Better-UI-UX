@@ -7,6 +7,7 @@ import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.mc26.UiApi;
+import dev.magyul.betteruiux.mc26.bridge.GameBridge;
 import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -58,6 +59,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             ctx.takeScreenshot("screens-0-title-vanilla");                     // 바닐라와 나란히 비교할 원본
             config(Map.of("screens.packs", "\"better_uiux:vanilla\"", "screens.foreignWidgets", "\"overlay\""));
             titleIsReplaced(ctx);
+            bridgeOpensOnReplacedTitle(ctx);
             boundMatchVanilla(ctx, "title", 8);
             modButtonStaysAtVanillaPlace(ctx);
             childScreenReturnsAndScriptsReattach(ctx);
@@ -91,6 +93,28 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         String tr = ctx.computeOnClient(mc -> doc(mc).translation("menu.singleplayer"));
         check(tr != null && !tr.equals("menu.singleplayer"), "게임 번역 키({t:menu.singleplayer})가 풀려야 한다: " + tr);
         ctx.takeScreenshot("screens-1-title");
+    }
+
+    /**
+     * code-issues 8.5-12: 기본 팩이 타이틀을 대체해도 시작 작업은 로딩이 끝난 것으로 본다. 브리지를 닫고 처음부터 다시 보게 하면
+     * 대체된 타이틀 화면에서 다시 열린다(전에는 {@code TitleScreen} 만 봐서 월드에 들어갈 때까지 열리지 않았다).
+     * hello 의 상태는 렌더 스레드에서 읽고(8.6-12) 대체된 타이틀도 "title" 이다.
+     */
+    private void bridgeOpensOnReplacedTitle(ClientGameTestContext ctx) {
+        check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.screen.VanillaScreens.isTitle(mc.gui.screen())), "대체된 타이틀도 타이틀 화면으로 봐야 한다: " + ctx.computeOnClient(this::describe));
+        ctx.runOnClient(mc -> GameBridge.retry());
+        check(ctx.computeOnClient(mc -> GameBridge.server() == null), "retry 는 브리지를 닫아야 한다");
+        ctx.waitFor(mc -> GameBridge.server() != null, 100);
+        Map<String, Object> welcome = offThread(ctx, GameBridge::welcome);
+        check("title".equals(welcome.get("state")), "hello 의 상태는 title 이어야 한다: " + welcome);
+    }
+
+    /** 렌더 스레드가 아닌 곳에서 브리지 요청을 부르고, 렌더 스레드가 답하도록 그동안 틱을 넘긴다(시험 스레드가 게임과 함께 걷는다). */
+    private static <T> T offThread(ClientGameTestContext ctx, java.util.function.Supplier<T> work) {
+        java.util.concurrent.CompletableFuture<T> f = java.util.concurrent.CompletableFuture.supplyAsync(work);
+        for (int i = 0; i < 400 && !f.isDone(); i++) ctx.waitTick();
+        check(f.isDone(), "브리지 요청이 끝나야 한다");
+        return f.join();
     }
 
     /**
@@ -479,6 +503,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         });
         check(chestTop.equals(String.valueOf(3 * 18 + 17)), "상자 위쪽 높이는 containerRows 를 따라야 한다(3줄 = 71): " + chestTop);
         blockedPaths(ctx, "chest");
+        devToolsSeeContainer(ctx, world);
         ctx.waitTicks(2);
         int playerSlot = ctx.computeOnClient(mc -> {
             var m = mc.player.containerMenu;
@@ -521,6 +546,31 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
         vanillaContainerScreenshot(ctx, world, (id, inv, p) -> new net.minecraft.world.inventory.FurnaceMenu(id, inv), "GT Furnace", "screens-11-furnace-vanilla");
+    }
+
+    /**
+     * screen-replace-plan 6.1(code-issues 8.6-16): 대체된 상자가 열린 동안 {@code UiApi.current()}, {@code /uiux screens}, 편집기 브리지의
+     * {@code state}·{@code dom} 이 상자 문서를 본다. 상자가 열린 동안 서버가 새 상태 키를 보내면 {@code {server.키}} 가 상자 문서에 묶인다.
+     */
+    private void devToolsSeeContainer(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        String chestId = ctx.computeOnClient(mc -> ((dev.magyul.betteruiux.mc26.screen.UiHostScreen) mc.gui.screen()).uiId());
+        check(ctx.computeOnClient(mc -> UiApi.current() != null && UiApi.current() == doc(mc)), "UiApi.current() 는 대체된 상자의 문서여야 한다");
+        java.util.List<String> lines = ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.commandLines());
+        check(lines.stream().anyMatch(l -> l.contains("minecraft:container/generic_9x3") && l.contains(chestId)),
+                "/uiux screens 는 상자를 대체된 화면으로 보여야 한다(" + chestId + "): " + lines);
+        Map<String, Object> state = offThread(ctx, () -> GameBridge.handle("state", Map.of()));
+        check(chestId.equals(state.get("screen")), "브리지 state 의 screen 은 상자 문서여야 한다: " + state);
+        Map<String, Object> dom = offThread(ctx, () -> GameBridge.handle("dom", Map.of()));
+        check(chestId.equals(dom.get("screen")) && dom.get("root") != null, "브리지 dom 은 상자 문서의 트리여야 한다: " + dom.get("screen"));
+        world.getServer().runOnServer(server -> {
+            try {
+                dev.magyul.betteruiux.mc26.sync.ServerSync.set(server.getPlayerList().getPlayers().get(0), "gt_chest_key", "gt-chest-value");
+            } catch (dev.magyul.betteruiux.core.sync.SyncException e) {
+                throw new AssertionError(e);
+            }
+        });
+        waitUntil(ctx, mc -> doc(mc) != null && "gt-chest-value".equals(doc(mc).data("server.gt_chest_key")),
+                "상자가 열린 동안 받은 서버 상태 키가 상자 문서에 묶여야 한다");
     }
 
     /**

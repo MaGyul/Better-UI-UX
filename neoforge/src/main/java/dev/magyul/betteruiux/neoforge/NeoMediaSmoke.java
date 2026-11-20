@@ -13,7 +13,6 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.TitleScreen;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -36,7 +35,7 @@ final class NeoMediaSmoke {
             Minecraft mc = Minecraft.getInstance();
             tick++;
             try {
-                if (openedAt < 0 && mc.gui.screen() instanceof TitleScreen && tick > 20) {
+                if (openedAt < 0 && dev.magyul.betteruiux.mc26.screen.VanillaScreens.isTitle(mc.gui.screen()) && tick > 20) {
                     write(baseDir);
                     UiOpener.open("smoke_media", baseDir, false);
                     openedAt = tick;

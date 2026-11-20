@@ -32,17 +32,24 @@ public final class TypesWriter {
 
     private static volatile boolean done;
 
-    /** 클라이언트 틱마다(로더가 부른다): 로딩 화면이 끝나면 한 번 만든다(백그라운드 스레드). */
+    /** 클라이언트 틱마다(로더가 부른다): 로딩 화면이 끝나면 한 번 만든다(게임 상태는 여기서 읽고, 파일은 백그라운드 스레드에서 쓴다). */
     public static void tick() {
         if (done) return;
         Minecraft mc = Minecraft.getInstance();
-        boolean loaded = mc.gui.screen() instanceof net.minecraft.client.gui.screens.TitleScreen || mc.level != null;   // 자동 열기와 같은 기준
+        boolean loaded = dev.magyul.betteruiux.mc26.screen.VanillaScreens.isTitle(mc.gui.screen()) || mc.level != null;   // 자동 열기와 같은 기준
         if (!loaded || UiApi.baseDirOrNull() == null) return;
         done = true;
         if (!enabled(UiConfig.load(UiApi.baseDirOrNull().resolve("config.toml")))) return;
+        Snapshot snap;
+        try {
+            snap = snapshot();
+        } catch (RuntimeException e) {
+            LOG.warn("[better-uiux] script types not written: {}", e.toString());
+            return;
+        }
         Thread t = new Thread(() -> {
             try {
-                Result r = generate();
+                Result r = write(snap);
                 LOG.info("[better-uiux] script types: {} file(s) updated in {}", r.changed(), r.dir());
             } catch (IOException | RuntimeException e) {
                 LOG.warn("[better-uiux] script types not written: {}", e.toString());
@@ -65,27 +72,53 @@ public final class TypesWriter {
     /** 만든 결과: 타입 폴더, 바뀐 타입 파일 수, 새로 쓰거나 바꾼 jsconfig.json 위치들. */
     public record Result(Path dir, int changed, List<Path> jsconfigs) { }
 
-    /** 지금 등록된 모듈·레지스트리로 타입을 만든다. 어느 스레드에서나(레지스트리는 로딩 뒤 바뀌지 않는다). */
-    public static Result generate() throws IOException {
+    /**
+     * 타입을 쓰는 데 필요한 게임 상태: 모듈·레지스트리, 언어 표(못 읽었으면 {@code locale} 이 null), jsconfig 를 쓸 폴더.
+     * {@link #snapshot()} 이 렌더 스레드에서 만들고 {@link #write(Snapshot)} 이 어느 스레드에서나 쓴다.
+     */
+    public record Snapshot(Path base, TypesGenerator.Input input, String locale, Map<String, String> current, Map<String, String> english, List<Path> roots) { }
+
+    /**
+     * 지금 등록된 모듈·레지스트리, 언어 표, 팩 목록을 읽는다. <b>렌더 스레드에서</b>: {@code UiPacks.all()}·ResourceManager 는 팩·리소스를 다시 읽는
+     * 렌더 스레드 작업과 경쟁한다(code-issues 8.6-12). 파일은 쓰지 않는다.
+     *
+     * @throws IllegalStateException 아직 초기화되지 않았을 때
+     */
+    public static Snapshot snapshot() {
         Path base = UiApi.baseDirOrNull();
-        if (base == null) throw new IOException("better-uiux is not initialized");
-        Path typesDir = base.resolve("types");
-        int changed = TypesGenerator.write(typesDir, input());
+        if (base == null) throw new IllegalStateException("better-uiux is not initialized");
+        TypesGenerator.Input input = input();
+        String locale = null;
+        Map<String, String> current = Map.of(), english = Map.of();
         try {
-            String locale = Minecraft.getInstance().getLanguageManager().getSelected();
-            Map<String, String> english = lang(List.of("en_us"));
-            Map<String, String> current = "en_us".equals(locale) ? english : lang(List.of("en_us", locale));
-            if (TypesGenerator.writeLang(typesDir, locale, current, english)) changed++;
+            locale = Minecraft.getInstance().getLanguageManager().getSelected();
+            english = lang(List.of("en_us"));
+            current = "en_us".equals(locale) ? english : lang(List.of("en_us", locale));
         } catch (RuntimeException e) {
+            locale = null;
             LOG.warn("[better-uiux] translation snapshot not written: {}", e.toString());
         }
-        List<Path> configs = new ArrayList<>();
         List<Path> roots = new ArrayList<>();
         roots.add(base.resolve("ui"));
         for (UiPack p : UiPacks.all()) {
             if (p.kind() == UiPack.Kind.FOLDER && p.writable() && p.root() != null) roots.add(p.root());
         }
-        for (Path root : roots) {
+        return new Snapshot(base, input, locale, current, english, List.copyOf(roots));
+    }
+
+    /** 읽어 둔 상태로 타입 파일과 jsconfig.json 을 쓴다. 어느 스레드에서나(게임 상태를 읽지 않는다). */
+    public static Result write(Snapshot snap) throws IOException {
+        Path typesDir = snap.base().resolve("types");
+        int changed = TypesGenerator.write(typesDir, snap.input());
+        if (snap.locale() != null) {
+            try {
+                if (TypesGenerator.writeLang(typesDir, snap.locale(), snap.current(), snap.english())) changed++;
+            } catch (RuntimeException e) {
+                LOG.warn("[better-uiux] translation snapshot not written: {}", e.toString());
+            }
+        }
+        List<Path> configs = new ArrayList<>();
+        for (Path root : snap.roots()) {
             try {
                 if (TypesGenerator.writeJsconfig(root, typesDir)) configs.add(root.resolve(TypesGenerator.JSCONFIG));
             } catch (IOException e) {

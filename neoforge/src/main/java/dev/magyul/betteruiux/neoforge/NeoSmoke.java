@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.TitleScreen;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -30,7 +29,7 @@ final class NeoSmoke {
             try {
                 if (mcvOpenedAt >= 0) mcv(mc);
                 else if (cssPass != null) startMcv(mc, baseDir);
-                else if (openedAt < 0 && mc.gui.screen() instanceof TitleScreen && tick > 20) {
+                else if (openedAt < 0 && dev.magyul.betteruiux.mc26.screen.VanillaScreens.isTitle(mc.gui.screen()) && tick > 20) {
                     write(baseDir);
                     UiOpener.open("smoke_css", baseDir, false);
                     openedAt = tick;
