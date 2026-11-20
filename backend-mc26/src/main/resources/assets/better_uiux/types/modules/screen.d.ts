@@ -92,7 +92,7 @@ export const height: number;
 /** 원래 화면이 닫히던 대로 닫는다(부모 화면으로, 게임으로). 화면이 닫혀 있으면 InvalidStateError. */
 export function back(): void;
 
-/** 화면을 닫는다(게임으로, 월드 밖이면 타이틀 화면으로). */
+/** 화면을 닫는다(게임으로, 월드 밖이면 타이틀 화면으로). 컨테이너가 열려 있으면 Esc 처럼 서버에서도 닫고, 커서·2x2 제작 칸의 아이템은 인벤토리로 돌아간다. */
 export function close(): void;
 
 /**

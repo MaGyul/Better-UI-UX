@@ -1,0 +1,69 @@
+package dev.magyul.betteruiux.mc26.screen;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
+import net.minecraft.world.inventory.InventoryMenu;
+
+/**
+ * 화면을 스스로 게임으로 닫을 때 서버의 메뉴도 함께 닫는다(screen-replace-plan 3.1, code-issues 8.5-2·8.5-13).
+ * {@code setScreen(null)} 만 부르면 화면의 {@code removed()}(클라이언트 {@code menu.removed})만 돌고 닫기 패킷이 가지 않는다.
+ * 그러면 서버는 상자를 연 채로 두고(다음 인벤토리 클릭이 "mismatching container" 로 버려진다), 플레이어 인벤토리 메뉴의
+ * 커서·2x2 제작 칸 아이템은 서버에 남아 접속을 끊거나 죽을 때 떨어진다.
+ *
+ * <p>스크립트의 {@code screen.close()}·{@code game.resume()}·{@code inventory.close()} 와 부모 없는 팩 화면의 Esc 가 쓴다.
+ * 서버가 보낸 닫기, 다른 모드의 {@code setScreen}, 자식 화면 열기, {@code removed()} 에서는 부르지 않는다(8.7: 서버가 이미 돌려놓았고,
+ * 늦게 간 닫기 패킷이 서버가 같은 틱에 연 새 메뉴를 닫아 버린다).
+ */
+public final class ScreenClose {
+    private ScreenClose() {}
+
+    /**
+     * 게임으로 돌아간다. 대체된 컨테이너(와 {@code onClose} 를 재정의하지 않은 컨테이너 화면)는 Esc 와 같은 {@code onClose()}(닫기 패킷 하나,
+     * 번들 호버 되돌리기), 그 밖에 컨테이너가 열려 있으면 {@code closeContainer()}, 아니면 커서·제작 칸을 돌려놓고 {@code setScreen(null)}.
+     * 세 분기는 서로 배타적이라 닫기 패킷이 두 번 가지 않는다. 렌더 스레드에서.
+     */
+    public static void toGame(Minecraft mc) {
+        LocalPlayer p = mc.player;
+        Screen cur = mc.gui.screen();
+        if (p != null && mc.getConnection() != null) {
+            if (cur instanceof AbstractContainerScreen<?> acs && acs.getMenu() == p.containerMenu
+                    && (cur instanceof UiContainerScreen || declaresNoOnClose(acs))) {
+                acs.onClose();
+                return;
+            }
+            if (cur instanceof AbstractContainerScreen<?> || p.hasContainerOpen()) {   // 모드가 onClose 를 바꾼 화면, 크리에이티브, 컨테이너 위 자식 화면
+                p.closeContainer();
+                return;
+            }
+            returnCursor(mc);
+        }
+        mc.gui.setScreen(null);
+    }
+
+    /**
+     * 플레이어 인벤토리 메뉴가 열린 채(컨테이너 없음) 팩 화면이 스스로 닫힐 때: 커서나 2x2 제작 칸에 아이템이 있으면 서버에 닫기 패킷을 보내
+     * 인벤토리로 돌려놓게 한다(서버는 닫기 패킷을 받을 때만 돌려놓는다). 비어 있으면 아무것도 보내지 않는다. 렌더 스레드에서.
+     */
+    public static void returnCursor(Minecraft mc) {
+        LocalPlayer p = mc.player;
+        if (p == null || mc.getConnection() == null) return;
+        if (p.containerMenu != p.inventoryMenu) return;   // 서버가 막 상자를 열었다(MenuScreens 가 setScreen 전에 containerMenu 를 바꾼다)
+        boolean grid = false;
+        for (int k = InventoryMenu.CRAFT_SLOT_START; k < InventoryMenu.CRAFT_SLOT_END; k++) grid |= p.inventoryMenu.getSlot(k).hasItem();
+        if (p.inventoryMenu.getCarried().isEmpty() && !grid) return;
+        mc.getConnection().send(new ServerboundContainerClosePacket(InventoryMenu.CONTAINER_ID));
+        p.inventoryMenu.removed(p);                       // AbstractContainerScreen.removed 와 같다(클라이언트에서는 결과 칸만 비운다)
+    }
+
+    /** 화면 클래스가 {@code onClose} 를 재정의하지 않았나(그러면 {@code onClose()} 가 Esc 와 같은 바닐라 닫기다). */
+    private static boolean declaresNoOnClose(AbstractContainerScreen<?> acs) {
+        try {
+            return acs.getClass().getMethod("onClose").getDeclaringClass() == AbstractContainerScreen.class;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+}
