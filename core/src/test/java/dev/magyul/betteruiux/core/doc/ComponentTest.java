@@ -3,12 +3,15 @@ package dev.magyul.betteruiux.core.doc;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.magyul.betteruiux.core.diag.Diagnostics;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -130,5 +133,17 @@ class ComponentTest {
         write("main.uiml", "<screen><import src='a.uiml' as='ui-a'/><ui-a/></screen>");
         UiDocument d = load("main");
         assertTrue(messages(d).stream().anyMatch(s -> s.contains("a.uiml")), messages(d).toString());
+    }
+
+    @Test
+    void selfRecursiveComponentStopsAtTheNodeBudget() throws Exception {
+        write("boom.uiml", "<component><column>" + "<ui-boom/>".repeat(10) + "</column></component>");
+        write("main.uiml", "<screen><import src='boom.uiml' as='ui-boom'/><ui-boom/><label id='alive' text='ok'/></screen>");
+        UiDocument d = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> load("main"));
+        String budget = I18n.tr("better_uiux.doc.expand_too_many_nodes", UiExpander.MAX_NODES);
+        assertTrue(messages(d).stream().anyMatch(s -> s.contains(budget)), messages(d).toString());
+        assertTrue(d.queryAll("column").size() <= UiExpander.MAX_NODES, "펼친 노드는 예산 안: " + d.queryAll("column").size());
+        assertNull(d.query("ui-boom"), "펼치지 못한 태그는 지운다");
+        assertNotNull(d.query("#alive"));
     }
 }

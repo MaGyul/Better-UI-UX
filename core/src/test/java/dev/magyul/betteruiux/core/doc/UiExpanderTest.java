@@ -3,11 +3,17 @@ package dev.magyul.betteruiux.core.doc;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
+import dev.magyul.betteruiux.core.xml.UiNode;
+import dev.magyul.betteruiux.core.xml.UiParser;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -181,5 +187,66 @@ class UiExpanderTest {
         UiDocument again = load("main");
         assertEquals("A!", again.queryAll("button").get(0).attr("text"));
         assertEquals(20, again.queryAll("button").get(1).y() - again.queryAll("button").get(0).y());
+    }
+
+    @Test
+    void includeGivenAsSlotContentOfAnotherIncludeIsExpanded() throws Exception {
+        write("card.uiml", "<fragment><panel class='card'><slot/></panel></fragment>");
+        write("btn.uiml", "<fragment><button text='${t:B}'/></fragment>");
+        write("main.uiml", "<screen><include src='card'><include src='btn' t='OK'/></include></screen>");
+        UiDocument d = load("main");
+        assertNotNull(d.query(".card > button"), "슬롯 내용으로 준 include 도 펼쳐진다");
+        assertEquals("OK", d.query(".card > button").attr("text"));
+        assertNull(d.query("include"));
+        assertTrue(d.warnings().isEmpty(), d.warnings().toString());
+    }
+
+    @Test
+    void includeKeepsScriptTemplateLiteralsButSubstitutesStyle() throws Exception {
+        write("hp.uiml", """
+            <fragment>
+              <style>.hp { color: ${color}; }</style>
+              <label class="hp" text="${hp}"/>
+              <script>const s = `HP ${hp} / ${max}`;</script>
+            </fragment>""");
+        UiNode root = UiParser.parse("<screen><include src='hp' hp='5' color='#FF0000FF'/></screen>");
+        List<String> w = new ArrayList<>();
+        UiExpander.expand(root, dir, w);
+        UiNode script = root.children().stream().filter(n -> n.tag().equals("script")).findFirst().orElseThrow();
+        UiNode style = root.children().stream().filter(n -> n.tag().equals("style")).findFirst().orElseThrow();
+        assertEquals("const s = `HP ${hp} / ${max}`;", script.text().trim(), "script 본문의 ${} 는 JS 템플릿 리터럴");
+        assertTrue(style.text().contains("#FF0000FF"), "style 본문은 매개변수를 치환한다: " + style.text());
+        assertEquals("5", root.children().stream().filter(n -> n.tag().equals("label")).findFirst().orElseThrow().attr("text"));
+        assertTrue(w.isEmpty(), w.toString());
+    }
+
+    // ---- 노드 예산 ----
+
+    private static boolean budgetWarned(List<String> warnings) {
+        String msg = I18n.tr("better_uiux.doc.expand_too_many_nodes", UiExpander.MAX_NODES);
+        return warnings.stream().anyMatch(w -> w.contains(msg));
+    }
+
+    @Test
+    void selfRecursiveTemplateStopsAtTheNodeBudget() {
+        UiDocument d = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> UiDocument.parse(
+                "<screen><template id='a'><panel>" + "<use template='a'/>".repeat(10) + "</panel></template>"
+                + "<use template='a'/><label id='alive' text='ok'/></screen>", new FixedMetrics()));
+        assertTrue(budgetWarned(d.warnings()), d.warnings().toString());
+        assertTrue(d.queryAll("panel").size() <= UiExpander.MAX_NODES, "펼친 노드는 예산 안: " + d.queryAll("panel").size());
+        assertNull(d.query("use"), "펼치지 못한 use 는 지운다");
+        assertNotNull(d.query("#alive"));
+    }
+
+    @Test
+    void includeFanOutAcrossFilesStopsAtTheNodeBudget() throws Exception {
+        for (int i = 1; i < 8; i++) write("a" + i + ".uiml", "<fragment>" + ("<include src='a" + (i + 1) + "'/>").repeat(10) + "</fragment>");
+        write("a8.uiml", "<fragment><label text='x'/></fragment>");
+        write("main.uiml", "<screen><include src='a1'/><label id='alive' text='ok'/></screen>");
+        UiDocument d = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> load("main"));
+        assertTrue(budgetWarned(d.warnings()), d.warnings().toString());
+        assertTrue(d.queryAll("label").size() <= UiExpander.MAX_NODES, "펼친 노드는 예산 안: " + d.queryAll("label").size());
+        assertNull(d.query("include"));
+        assertNotNull(d.query("#alive"));
     }
 }

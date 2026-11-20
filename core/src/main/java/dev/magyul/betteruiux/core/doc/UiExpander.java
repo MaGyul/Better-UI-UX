@@ -40,14 +40,22 @@ import java.util.regex.Pattern;
  *       쓰는 쪽의 {@code class id style} 은 component 의 뿌리 요소(하나일 때)에 붙는다. component 안의 {@code <style>} 은 문서에 한 번만 들어간다.</li>
  * </ul>
  * 문제는 예외가 아니라 경고로 모은다(해당 요소만 빠지고 문서는 계속 표시된다).
+ * 펼쳐 넣는 노드 수는 문서 하나 전체에서 {@value #MAX_NODES} 개까지다(include·component·use 를 합쳐서): 자기 자신을 여러 번 쓰는
+ * component·template 나 여러 파일에 걸친 include 팬아웃이 단계마다 곱으로 커지는 것을 막는다.
  */
 public final class UiExpander {
     private static final int MAX_DEPTH = 8;
+    /** 확장 전체의 노드 예산. {@code <for>}/{@code <if>} 의 문서 상한({@link UiDirectives#MAX_NODES})과 같은 크기. */
+    static final int MAX_NODES = UiDirectives.MAX_NODES;
     private static final Pattern PARAM = Pattern.compile("\\$\\{([A-Za-z0-9_.\\-]+)(?::([^}]*))?}");
 
     private final List<UiDiagnostic> warnings;
     private final String docFile;
     private final Set<String> reportedMissing = new LinkedHashSet<>();
+    /** 지금까지 펼쳐 넣은 노드 수(펼친 자리 하나도 1로 센다). */
+    private int expanded;
+    /** 예산이 떨어졌다: 남은 include·component·use 는 펼치지 않고 지운다(경고는 한 번). */
+    private boolean overBudget;
 
     private UiExpander(List<UiDiagnostic> warnings, String docFile) {
         this.warnings = warnings;
@@ -84,9 +92,13 @@ public final class UiExpander {
     // ---- include ----
 
     private void expandIncludes(UiNode tree, UiLocation at, Deque<String> stack) {
-        for (UiNode inc : find(tree, "include")) {
+        for (UiNode inc : findTop(tree, "include")) {                  // 안쪽(슬롯 내용)의 include 는 이 include 를 펼칠 때 먼저
             if (inc.parent() == null) {
                 warn(inc, I18n.tr("better_uiux.doc.include_root"));
+                continue;
+            }
+            if (overBudget) {
+                inc.detach();
                 continue;
             }
             String src = inc.attr("src");
@@ -112,11 +124,15 @@ public final class UiExpander {
             UiNode holder = wrap(included);
             expandIncludes(holder, target, stack);
             stack.pop();
+            expandIncludes(inc, at, stack);                                // 슬롯 내용은 이 파일에 적혀 있다: 이 파일 기준으로 먼저 펼친 뒤 복사한다
 
             Map<String, String> params = new HashMap<>(inc.attributes());
             params.remove("src");
             substitute(holder, params, "include '" + src + "'", inc);
-            fillSlots(holder, inc.childNodes());
+            if (!fillSlots(holder, inc.childNodes(), inc) || !spend(inc, holder.childNodes())) {
+                inc.detach();
+                continue;
+            }
             replace(inc, new ArrayList<>(holder.childNodes()));
         }
     }
@@ -259,6 +275,10 @@ public final class UiExpander {
     private static final Set<String> ROOT_ATTRS = Set.of("class", "id", "style");
 
     private void expandComponent(UiNode use, Component c) {
+        if (overBudget) {
+            use.detach();
+            return;
+        }
         UiNode holder = new UiNode("fragment");
         for (UiNode n : c.body().childNodes()) holder.append(n.copy());
         Map<String, String> params = new HashMap<>(c.defaults());
@@ -277,7 +297,10 @@ public final class UiExpander {
             }
         }
         substitute(holder, params, "<" + c.tag() + ">", use);
-        fillSlots(holder, use.childNodes());
+        if (!fillSlots(holder, use.childNodes(), use)) {
+            use.detach();
+            return;
+        }
         List<UiNode> roots = holder.children();
         if (c.scopeClass() != null) {                                         // <style scoped>: 인스턴스의 뿌리마다 범위 클래스
             for (UiNode r : roots) r.attributes().put("class", r.attr("class") == null ? c.scopeClass() : r.attr("class") + " " + c.scopeClass());
@@ -291,6 +314,10 @@ public final class UiExpander {
             if (st != null && !st.isBlank()) r.attributes().put("style", r.attr("style") == null ? st : r.attr("style") + "; " + st);
         }
         if (use.sourceIndex() >= 0) for (UiNode root : holder.children()) root.setSourceIndex(use.sourceIndex());
+        if (!spend(use, holder.childNodes())) {
+            use.detach();
+            return;
+        }
         replace(use, new ArrayList<>(holder.childNodes()));
     }
 
@@ -330,6 +357,10 @@ public final class UiExpander {
             use.detach();
             return;
         }
+        if (overBudget) {
+            use.detach();
+            return;
+        }
         UiNode holder = new UiNode("fragment");
         for (UiNode c : t.childNodes()) holder.append(c.copy());
         Map<String, String> params = new HashMap<>(t.attributes());
@@ -338,9 +369,16 @@ public final class UiExpander {
             if (!e.getKey().equals("template")) params.put(e.getKey(), e.getValue());
         }
         substitute(holder, params, "template '" + id + "'", use);
-        fillSlots(holder, use.childNodes());
+        if (!fillSlots(holder, use.childNodes(), use)) {
+            use.detach();
+            return;
+        }
         // 확장된 요소의 뿌리는 원본의 <use> 요소를 대표하게 한다: 에디터가 구조 트리에서 보여 주고 고를 수 있다(속성은 <use> 의 매개변수).
         if (use.sourceIndex() >= 0) for (UiNode root : holder.children()) root.setSourceIndex(use.sourceIndex());
+        if (!spend(use, holder.childNodes())) {
+            use.detach();
+            return;
+        }
         replace(use, new ArrayList<>(holder.childNodes()));
     }
 
@@ -359,6 +397,38 @@ public final class UiExpander {
         }
     }
 
+    /** {@link #find} 와 같되 찾은 요소 안으로는 들어가지 않는다(그 안의 것은 찾은 요소를 펼칠 때 따로). */
+    private static List<UiNode> findTop(UiNode tree, String tag) {
+        List<UiNode> out = new ArrayList<>();
+        collectTags(tree, Set.of(tag), out);
+        return out;
+    }
+
+    private static int size(UiNode n) {
+        int s = 1;
+        for (UiNode c : n.childNodes()) s += size(c);
+        return s;
+    }
+
+    /** {@code need} 개를 더 넣어도 예산 안인지. 처음 넘을 때 한 번 경고하고, 그 뒤의 확장은 모두 멈춘다. */
+    private boolean fits(UiNode site, int need) {
+        if (!overBudget && expanded + need <= MAX_NODES) return true;
+        if (!overBudget) {
+            overBudget = true;
+            warn(site, I18n.tr("better_uiux.doc.expand_too_many_nodes", MAX_NODES));
+        }
+        return false;
+    }
+
+    /** replace 전에: 넣을 노드와 펼친 자리 하나를 예산에서 쓴다(빈 파일을 곱으로 불러오는 것도 세어진다). */
+    private boolean spend(UiNode site, List<UiNode> nodes) {
+        int need = 1;
+        for (UiNode n : nodes) need += size(n);
+        if (!fits(site, need)) return false;
+        expanded += need;
+        return true;
+    }
+
     /** target 을 같은 위치의 replacements 로 바꾼다. */
     private static void replace(UiNode target, List<UiNode> replacements) {
         UiNode parent = target.parent();
@@ -371,12 +441,15 @@ public final class UiExpander {
     /**
      * 트리의 모든 속성값/텍스트에서 ${이름[:기본값]} 을 치환한다.
      * 안에 든 {@code <template>} 정의는 건드리지 않는다(그 매개변수는 나중에 use 할 때 채워진다).
+     * {@code <script>} 본문도 건드리지 않는다(JS 템플릿 리터럴의 {@code ${}}). {@code <style>} 본문은 치환한다.
      */
     private void substitute(UiNode n, Map<String, String> params, String where, UiNode site) {
         for (Map.Entry<String, String> e : n.attributes().entrySet()) e.setValue(subst(e.getValue(), params, where, site));
+        boolean script = n.tag().equals("script");
         for (UiNode c : n.childNodes()) {
-            if (c.isText()) c.setText(subst(c.text(), params, where, site));          // 텍스트 노드마다(섞인 글자의 자리를 지킨다)
-            else if (!c.tag().equals("template")) substitute(c, params, where, site);
+            if (c.isText()) {
+                if (!script) c.setText(subst(c.text(), params, where, site));          // 텍스트 노드마다(섞인 글자의 자리를 지킨다)
+            } else if (!c.tag().equals("template")) substitute(c, params, where, site);
         }
     }
 
@@ -403,10 +476,11 @@ public final class UiExpander {
      * holder 안의 {@code <slot/>} 을 content 의 복사본으로 바꾼다. {@code slot="이름"} 을 붙인 자식은 같은 이름의 {@code <slot name>} 으로,
      * 나머지는 이름 없는 slot 으로 간다. 들어갈 것이 없으면 slot 의 기본 내용을 쓴다.
      * 그런 이름의 slot 이 없으면 {@code slot} 속성은 보통 속성이다({@code <item-slot slot="0">}).
+     * 복사본이 노드 예산을 넘으면 복사하지 않고 false(slot 이 여러 개면 같은 내용이 여러 번 복사된다).
      */
-    private static void fillSlots(UiNode holder, List<UiNode> content) {
+    private boolean fillSlots(UiNode holder, List<UiNode> content, UiNode site) {
         List<UiNode> slots = find(holder, "slot");
-        if (slots.isEmpty()) return;
+        if (slots.isEmpty()) return true;
         Set<String> names = new HashSet<>();
         for (UiNode s : slots) if (s.attr("name") != null) names.add(s.attr("name"));
         Map<String, List<UiNode>> named = new HashMap<>();
@@ -416,6 +490,13 @@ public final class UiExpander {
             if (to != null && names.contains(to)) named.computeIfAbsent(to, k -> new ArrayList<>()).add(c);
             else rest.add(c);
         }
+        int need = 0;
+        for (UiNode slot : slots) {
+            String name = slot.attr("name");
+            List<UiNode> source = name == null ? rest : named.getOrDefault(name, List.of());
+            for (UiNode c : source.isEmpty() ? slot.childNodes() : source) need += size(c);
+        }
+        if (!fits(site, need)) return false;
         for (UiNode slot : slots) {
             String name = slot.attr("name");
             List<UiNode> source = name == null ? rest : named.getOrDefault(name, List.of());
@@ -428,5 +509,6 @@ public final class UiExpander {
             }
             replace(slot, repl);
         }
+        return true;
     }
 }

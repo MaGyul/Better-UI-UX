@@ -206,6 +206,7 @@
   "better_uiux.doc.directive_missing": "<%s> 에는 '%s' 속성이 있어야 합니다",
   "better_uiux.doc.directive_orphan": "<%s> 는 %s 바로 뒤에 와야 합니다. 무시합니다",
   "better_uiux.doc.directive_too_many_nodes": "이 문서의 <for>/<if> 가 펼친 노드가 %s개를 넘었습니다. 나머지는 보이지 않습니다",
+  "better_uiux.doc.expand_too_many_nodes": "이 문서의 include·컴포넌트·템플릿이 펼친 노드가 %s개를 넘었습니다. 나머지는 보이지 않습니다",
   "better_uiux.doc.for_duplicate_key": "<for>: key '%s' 가 겹칩니다(겹친 항목은 자리 번호로 구분합니다)",
   "better_uiux.doc.for_not_list": "<for each=\"%s\">: 값이 목록이 아닙니다",
   "better_uiux.doc.for_too_many": "<for>: 항목 %s개 중 앞의 %s개만 보입니다",
