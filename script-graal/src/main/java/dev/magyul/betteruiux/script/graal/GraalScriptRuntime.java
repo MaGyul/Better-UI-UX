@@ -98,8 +98,6 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     private volatile Context context;
     private Value entry;
     private boolean closed, needsRebuild;
-    /** {@code init} 진입점을 한 번 돌렸다(한도에 걸리지 않고). 다시 만들 때 소스 뒤에 init 도 다시 돌려 새로 연 것과 같은 상태로 만든다. */
-    private boolean initRan;
     /** 불러온 스크립트 소스(이름, 내용). 한도로 컨텍스트가 닫히면 이것으로 새 컨텍스트를 만든다(스크립트 상태는 초기화). */
     private final List<String[]> sources = new ArrayList<>();
     private final GraalDomBridge bridge = new GraalDomBridge();
@@ -309,9 +307,11 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     }
 
     /**
-     * 한도 초과로 닫힌(또는 시간 한도로 끊긴) 컨텍스트를 버리고 같은 스크립트로 새로 만든다.
-     * 처음 불러올 때처럼 소스마다 따로 한도(시간, 문장 수)를 받고, init 을 이미 돌린 문서면 그것도 다시 돌린다
-     * (init 에서 단 리스너/타이머가 사라지지 않게). 중간에 실패하면 반쯤 만든 컨텍스트를 쓰지 않도록 다음 호출에서 다시 만든다.
+     * 문장 수 한도로 닫힌 컨텍스트를 버리고 같은 스크립트 소스로 새로 만든다(스크립트 상태는 처음부터).
+     * init 은 다시 돌리지 않는다: 이미 만든 DOM 에 UI 를 한 번 더 만들게 된다(그래서 init 에서 단 리스너는 사라진다).
+     * 처음 불러올 때처럼 소스마다 따로 한도(시간, 문장 수)를 받는다. 소스가 일반 오류나 시간 한도로 끝나면 콘솔에 알리고
+     * 다음 소스로 이어 간다(다시 만들기는 한 번으로 끝나고, 매 호출마다 앞 소스의 부수 효과를 되풀이하지 않는다).
+     * 문장 수 한도로 컨텍스트가 또 닫혔을 때만 다음 호출에서 다시 만든다.
      */
     private void rebuild() throws ScriptException {
         Context old = context;
@@ -321,29 +321,25 @@ public final class GraalScriptRuntime implements ScriptRuntime {
         } catch (RuntimeException ignored) {
             // 이미 닫힘
         }
-        boolean done = false;
-        try {
-            step("uiux:bootstrap", () -> {
-                create();
-                return null;
-            });
-            for (String[] src : sources) step(src[0], () -> context.eval(Source.newBuilder("js", src[1], src[0]).buildLiteral()));
-            if (initRan) {
-                try {
-                    step("init", () -> entry.execute("init"));
-                } catch (ScriptException e) {
-                    if (!(e.getCause() instanceof PolyglotException p) || limitHit(p)) throw e;   // 한도에 걸렸다
-                    // 새로 연 문서에서도 init 의 오류는 문서를 멈추지 않는다: 알리고 이어 간다
-                    console.accept("error", I18n.tr("better_uiux.script.reset_init_failed", e.getMessage()));
+        needsRebuild = true;                                              // 부트스트랩이 끝나야 내린다(create)
+        step("uiux:bootstrap", () -> {
+            create();
+            return null;
+        });
+        for (String[] src : sources) {
+            try {
+                step(src[0], () -> context.eval(Source.newBuilder("js", src[1], src[0]).buildLiteral()));
+            } catch (ScriptException e) {
+                if (e.getCause() instanceof PolyglotException p && closesContext(p)) {
+                    needsRebuild = true;                                  // 닫힌 컨텍스트는 쓸 수 없다
+                    throw e;
                 }
+                console.accept("error", I18n.tr("better_uiux.script.reset_source_failed", src[0], e.getMessage()));
             }
-            done = true;
-        } finally {
-            needsRebuild = !done;                                         // 끝까지 성공해야 내린다
         }
     }
 
-    /** 다시 만들기의 한 단계(부트스트랩, 소스 하나, init)를 처음 불러올 때처럼 자기 한도(시간, 문장 수) 안에서 돌린다. */
+    /** 다시 만들기의 한 단계(부트스트랩, 소스 하나)를 처음 불러올 때처럼 자기 한도(시간, 문장 수) 안에서 돌린다. */
     private void step(String what, Job job) throws ScriptException {
         Context c = context;
         if (c != null) c.resetLimits();
@@ -358,8 +354,8 @@ public final class GraalScriptRuntime implements ScriptRuntime {
         }
     }
 
-    /** 문장 수 한도(컨텍스트가 닫힌다) 또는 시간 한도(interrupt)에 걸렸는지. */
-    private static boolean limitHit(PolyglotException e) { return e.isResourceExhausted() || e.isCancelled() || e.isInterrupted(); }
+    /** 문장 수 한도로 컨텍스트가 닫혔는지. 시간 한도(interrupt)는 실행 중인 호출만 끊고 컨텍스트와 상태는 그대로 둔다. */
+    private static boolean closesContext(PolyglotException e) { return e.isResourceExhausted() || e.isCancelled() && !e.isInterrupted(); }
 
     /** 파일에서 읽은 문서 스크립트의 이름(소스 이름 = src). require 가 부른 곳의 파일 폴더를 찾을 때 쓴다. */
     private final java.util.Set<String> fileScripts = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -402,19 +398,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
         Object[] guest = new Object[args.length + 1];
         guest[0] = name;
         for (int i = 0; i < args.length; i++) guest[i + 1] = toGuest(args[i], 0);
-        Value result;
-        boolean[] started = {false};
-        try {
-            result = run(() -> {
-                started[0] = true;                                               // 앞선 다시 만들기가 실패하면 여기까지 오지 않는다
-                return entry.execute(guest);
-            }, name);
-        } catch (ScriptException e) {
-            // 일반 오류로 끝난 init 도 돌린 것이다(새로 열어도 그렇게 끝난다). 한도에 걸린 init 은 다시 만들 때 다시 돌리지 않는다.
-            if ("init".equals(name) && started[0] && e.getCause() instanceof PolyglotException p && !limitHit(p)) initRan = true;
-            throw e;
-        }
-        if ("init".equals(name)) initRan = true;
+        Value result = run(() -> entry.execute(guest), name);
         return toJava(result);
     }
 
@@ -481,8 +465,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
         try {
             return job.run();
         } catch (PolyglotException e) {
-            // 문장 수 한도면 컨텍스트가 닫히고, 시간 한도(interrupt)면 반쯤 끝난 상태가 남는다. 둘 다 새로 만든다(상태 초기화).
-            if (limitHit(e)) needsRebuild = true;
+            if (closesContext(e)) needsRebuild = true;                       // 문장 수 한도면 컨텍스트가 닫힌다(시간 한도는 상태를 그대로 둔다)
             throw new ScriptException(describe(e, what), e, location(e), guestStack(e));
         } finally {
             timer.cancel();

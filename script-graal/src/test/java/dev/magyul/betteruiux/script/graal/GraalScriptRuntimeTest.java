@@ -88,14 +88,40 @@ class GraalScriptRuntimeTest {
     /** 문장 수 한도는 사실상 없고 시간 한도만 짧은 런타임(시간 한도의 interrupt 만 일어난다). */
     private static GraalScriptRuntime timeOnly() { return new GraalScriptRuntime(Long.MAX_VALUE / 2, Duration.ofMillis(200)); }
 
+    /** init 에서 window 에 리스너를 단다. fire() 는 리스너가 받은 횟수를 돌려준다. */
+    private static final String INIT_LISTENER = String.join("\n",
+            "var hits = 0, inits = 0;",
+            "function onInit() { inits++; addEventListener('ping', function () { hits++; }); }",
+            "function fire() { dispatchEvent(new Event('ping')); return hits; }",
+            "function spin() { for (;;) {} }");
+
     @Test
-    void timeLimitInterruptResetsTheScriptState() throws Exception {
+    void timeLimitKeepsTheScriptState() throws Exception {
         GraalScriptRuntime t = timeOnly();
         try {
-            t.load("t.uijs", "var n = 0; function spin() { n = 99; for (;;) {} } function get() { return n; }");
-            ScriptRuntime.ScriptException e = assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("call", "spin"));
+            t.load("t.uijs", INIT_LISTENER + " var loads = (globalThis.loads || 0) + 1; var n = 0;"
+                    + " function slow() { n = 99; for (;;) {} } function get() { return n + '|' + loads + '|' + inits; }");
+            t.invoke("init");
+            ScriptRuntime.ScriptException e = assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("call", "slow"));
             assertEquals(I18n.tr("better_uiux.script.time_limit", 200L), e.getMessage());
-            assertEquals(0.0, t.invoke("call", "get"), "시간 한도 뒤에는 컨텍스트를 새로 만들어 반쯤 끝난 상태가 남지 않는다");
+            assertEquals("99|1|1", t.invoke("call", "get"), "시간 한도는 그 호출만 끊는다: 컨텍스트를 새로 만들지 않고 init 도 다시 돌리지 않는다");
+            assertEquals(1.0, t.invoke("call", "fire"), "init 에서 단 리스너도 그대로 있다");
+        } finally {
+            t.close();
+        }
+    }
+
+    @Test
+    void statementLimitRebuildsFromTheSourcesWithoutReplayingInit() throws Exception {
+        GraalScriptRuntime t = new GraalScriptRuntime(100_000, Duration.ofSeconds(30));
+        try {
+            t.load("t.uijs", INIT_LISTENER + " var loads = 0; loads++; function get() { return loads + '|' + inits; }");
+            t.invoke("init");
+            assertEquals(1.0, t.invoke("call", "fire"));
+            ScriptRuntime.ScriptException e = assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("call", "spin"));
+            assertEquals(I18n.tr("better_uiux.script.statement_limit", 100_000L), e.getMessage());
+            assertEquals("1|0", t.invoke("call", "get"), "소스는 새 컨텍스트에서 처음부터 다시 돌고, init 은 다시 돌지 않는다");
+            assertEquals(0.0, t.invoke("call", "fire"), "init 에서 단 리스너는 되살리지 않는다");
         } finally {
             t.close();
         }
@@ -104,28 +130,32 @@ class GraalScriptRuntimeTest {
     @Test
     void rebuildIsBoundedByTheTimeLimit() throws Exception {
         GraalScriptRuntime t = timeOnly();
+        List<String> lines = new ArrayList<>();
+        t.setConsole((level, line) -> lines.add(level + ":" + line));
         t.load("a.uijs", "function arm() { globalThis.ok = true; } function fine() { return 'alive'; }");
         t.invoke("call", "arm");
         t.load("b.uijs", "if (!globalThis.ok) { for (;;) {} }");                   // 처음엔 바로 끝나고, 다시 만들 때만 멈춘다
         t.setModules(rel -> null, "sub");                                           // cwd 가 바뀌어 다음 호출에서 다시 만든다
-        ScriptRuntime.ScriptException e = assertTimeoutPreemptively(Duration.ofSeconds(10),
-                () -> assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("call", "fine")),
-                "다시 만들기에도 감시 타이머가 걸린다");
-        assertEquals(I18n.tr("better_uiux.script.time_limit", 200L), e.getMessage());
+        Object r = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> t.invoke("call", "fine"), "다시 만들기에도 감시 타이머가 걸린다");
+        assertEquals("alive", r, "시간 한도로 끊긴 소스는 알리고 남은 것으로 이어 간다");
+        assertEquals(List.of("error:" + I18n.tr("better_uiux.script.reset_source_failed", "b.uijs",
+                I18n.tr("better_uiux.script.time_limit", 200L))), lines);
         t.close();                                                                  // 멈췄다면 호출이 잠금을 쥐고 있어 닫지 않는다
     }
 
     @Test
     void rebuildGivesEachSourceItsOwnTimeBudget() throws Exception {
         GraalScriptRuntime t = new GraalScriptRuntime(Long.MAX_VALUE / 2, Duration.ofMillis(500));
+        List<String> lines = new ArrayList<>();
+        t.setConsole((level, line) -> lines.add(level + ":" + line));
         try {
             String busy = "var t0 = Date.now(); while (Date.now() - t0 < 250) {}";             // 하나는 한도 안, 셋을 합치면 넘는다
             t.load("a.uijs", busy);
             t.load("b.uijs", busy);
-            t.load("c.uijs", busy + " function spin() { for (;;) {} } function fine() { return 'ok'; }");
-            assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("call", "spin"));
-            assertEquals("ok", t.invoke("call", "fine"), "소스마다 따로 불러올 수 있었으면 다시 만들 수도 있다");
+            t.load("c.uijs", busy + " function fine() { return 'ok'; }");
+            t.setModules(rel -> null, "sub");                                       // 다음 호출에서 다시 만든다
             assertEquals("ok", t.invoke("call", "fine"));
+            assertEquals(List.of(), lines, "소스마다 따로 불러올 수 있었으면 다시 만들 때도 한도에 걸리지 않는다");
         } finally {
             t.close();
         }
@@ -146,71 +176,21 @@ class GraalScriptRuntimeTest {
         }
     }
 
-    /** init 에서 window 에 리스너와 타이머를 단다. fire() 는 리스너가 받은 횟수를 돌려준다. */
-    private static final String INIT_LISTENER = String.join("\n",
-            "var hits = 0, inits = 0;",
-            "function onInit() { inits++; addEventListener('ping', function () { hits++; }); setTimeout(function () {}, 5000); }",
-            "function fire() { dispatchEvent(new Event('ping')); return hits; }",
-            "function count() { return inits; }",
-            "function spin() { for (;;) {} }");
-
     @Test
-    void timeLimitRebuildReplaysInit() throws Exception {
-        GraalScriptRuntime t = timeOnly();
-        try {
-            t.load("t.uijs", INIT_LISTENER);
-            t.invoke("init");
-            assertEquals(1.0, t.invoke("call", "fire"));
-            assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("call", "spin"));
-            assertEquals(1.0, t.invoke("call", "fire"), "init 에서 단 리스너가 새 컨텍스트에도 있다(상태는 처음부터)");
-            assertEquals(1.0, t.invoke("call", "count"), "init 은 새 컨텍스트에서 한 번만 돌았다");
-            double delay = (Double) t.invoke("timers");
-            assertTrue(delay > 0 && delay <= 5000, "init 에서 건 타이머도 다시 걸렸다: " + delay);
-        } finally {
-            t.close();
-        }
-    }
-
-    @Test
-    void statementLimitRebuildReplaysInit() throws Exception {
+    void sourceThatFailsDuringTheRebuildIsReportedOnce() throws Exception {
         GraalScriptRuntime t = new GraalScriptRuntime(100_000, Duration.ofSeconds(30));
-        try {
-            t.load("t.uijs", INIT_LISTENER);
-            t.invoke("init");
-            ScriptRuntime.ScriptException e = assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("call", "spin"));
-            assertEquals(I18n.tr("better_uiux.script.statement_limit", 100_000L), e.getMessage());
-            assertEquals(1.0, t.invoke("call", "fire"));
-        } finally {
-            t.close();
-        }
-    }
-
-    @Test
-    void initErrorsDoNotBreakTheRebuild() throws Exception {
-        GraalScriptRuntime t = timeOnly();
-        List<String> lines = new ArrayList<>();
-        t.setConsole((level, line) -> lines.add(level + ":" + line));
-        try {
-            t.load("t.uijs", INIT_LISTENER.replace("setTimeout(function () {}, 5000); }", "throw new Error('late'); }"));
-            assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("init"));
-            assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("call", "spin"));
-            assertEquals(1.0, t.invoke("call", "fire"), "새로 연 문서처럼 init 이 오류 전에 단 리스너는 남는다");
-            assertTrue(lines.stream().anyMatch(l -> l.startsWith("error:") && l.contains("late")), lines.toString());
-            assertEquals(2.0, t.invoke("call", "fire"), "다시 만들기는 한 번으로 끝났다");
-        } finally {
-            t.close();
-        }
-    }
-
-    @Test
-    void initThatHitTheTimeLimitIsNotReplayed() throws Exception {
-        GraalScriptRuntime t = timeOnly();
-        try {
-            t.load("t.uijs", "var inits = 0; function onInit() { inits++; for (;;) {} } function count() { return inits; }");
-            assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("init"));
-            assertEquals(0.0, t.invoke("call", "count"), "끝나지 않는 init 을 다시 돌려 모든 호출이 막히지 않는다");
-        } finally {
-            t.close();
+        try (Harness h = new Harness("<screen><label id=\"loading\"/><column id=\"c\"/></screen>", t)) {
+            t.load("a.uijs", "document.getElementById('c').appendChild(document.createElement('label'));");
+            // 다시 돌면 #loading 이 이미 없어 TypeError 가 난다(선언된 함수는 그래도 생긴다)
+            t.load("b.uijs", "document.getElementById('loading').remove(); function spin() { for (;;) {} }"
+                    + " function size() { return document.getElementById('c').children.length; }");
+            assertEquals(1.0, h.call("size"));
+            assertThrows(ScriptRuntime.ScriptException.class, () -> h.call("spin"));
+            int before = h.logs.size();
+            for (int i = 0; i < 3; i++) assertEquals(2.0, h.call("size"), "다시 만들기는 한 번만: 앞 소스의 부수 효과가 되풀이되지 않는다");
+            List<String> reported = h.logs.subList(before, h.logs.size());
+            assertEquals(1, reported.size(), reported.toString());
+            assertTrue(reported.get(0).contains("b.uijs") && reported.get(0).contains("remove"), reported.toString());
         }
     }
 
