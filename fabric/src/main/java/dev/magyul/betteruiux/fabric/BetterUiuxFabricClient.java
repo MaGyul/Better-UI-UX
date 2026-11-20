@@ -34,6 +34,11 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
                     (payload, context) -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.onRequest(payload.data(), context.packetListener(), null,
                             reply -> context.responseSender().sendPacket(new dev.magyul.betteruiux.mc26.sync.ConsentPayload(reply))));
         }
+        // 이번 접속의 동의(요청을 받았나, 허용했나)는 설정 단계가 시작될 때와 설정 단계에서 끊길 때 지운다(play 단계의 끊김은 ClientSync.onDisconnect).
+        net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents.INIT.register(
+                (handler, client) -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.onConfigurationStart());
+        net.fabricmc.fabric.api.client.networking.v1.ClientConfigurationConnectionEvents.DISCONNECT.register(
+                (handler, client) -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.onDisconnect());
         // <mc-viewer>: 가상 월드를 GUI Picture-in-Picture 로 그리는 렌더러를 등록한다.
         net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(ctx -> new dev.magyul.betteruiux.mc26.viewer.McViewerPip());
         // 서버 동기화(채널은 공통 진입점이 등록): 접속하면 인사를 보내고, 서버 메시지는 렌더 스레드에서 처리한다.

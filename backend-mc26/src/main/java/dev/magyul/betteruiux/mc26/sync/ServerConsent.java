@@ -7,9 +7,7 @@ import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.sync.ScriptConsent;
 import dev.magyul.betteruiux.core.sync.SyncException;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
@@ -30,7 +28,8 @@ import org.slf4j.LoggerFactory;
  * requireMod = false         # true 면 이 모드가 없는 클라이언트는 접속할 수 없다
  * requireModMessage = ""     # 그때 접속 끊김 화면에 보여 줄 문구(선택)
  * </pre>
- * 로더(Fabric/NeoForge)는 설정 단계가 시작될 때 {@link #configure} 를 부르고, 답 패킷이 오면 {@link #onReply} 를 부른다.
+ * 로더(Fabric/NeoForge)는 설정 단계가 시작될 때 {@link #configure} 를 부르고, 답 패킷이 오면 {@link #onReply} 를 부르고,
+ * 설정 단계에서 끊기면 {@link #forget} 을 부른다(play 단계의 끊김은 {@code ServerSync.onDisconnect} 가 부른다).
  */
 public final class ServerConsent {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
@@ -41,7 +40,8 @@ public final class ServerConsent {
     private static volatile ScriptConsent.Mode mode = ScriptConsent.Mode.OFF;
     private static volatile String message = "", requireModMessage = "";
     private static volatile boolean requireMod;
-    private static final Map<UUID, Integer> ANSWERS = new ConcurrentHashMap<>();
+    /** 플레이어별 동의 작업(대기 중인가)과 답(code-issues 8.2-7). */
+    private static final ScriptConsent.ServerAnswers ANSWERS = new ScriptConsent.ServerAnswers();
 
     private ServerConsent() {}
 
@@ -58,9 +58,10 @@ public final class ServerConsent {
     public static ScriptConsent.Mode mode() { return mode; }
 
     /** 이 플레이어가 이번 접속에서 서버 스크립트를 허용했는가(답을 믿는다: 클라이언트가 실제로 돌리는지는 확인할 수 없다). */
-    public static boolean scriptsAllowed(UUID player) { return Integer.valueOf(ScriptConsent.ACCEPTED).equals(ANSWERS.get(player)); }
+    public static boolean scriptsAllowed(UUID player) { return Integer.valueOf(ScriptConsent.ACCEPTED).equals(ANSWERS.answerOf(player)); }
 
-    public static void forget(UUID player) { ANSWERS.remove(player); }
+    /** 접속이 끝났다(설정·play 단계 모두): 이 플레이어의 동의 작업과 답을 잊는다. */
+    public static void forget(UUID player) { ANSWERS.forget(player); }
 
     /**
      * 설정 단계가 시작됐다. 접속을 끊어야 하면(모드 필수인데 없음) 여기서 끊는다.
@@ -70,7 +71,7 @@ public final class ServerConsent {
      */
     public static Task configure(ServerCommonPacketListenerImpl listener, MinecraftServer server, boolean hasChannel) {
         UUID id = listener.getOwner().id();
-        ANSWERS.remove(id);
+        ANSWERS.begin(id);
         // 싱글플레이의 본인: 자기 파일이므로 묻지 않는다(LAN 으로 들어온 다른 사람에게는 묻는다)
         if (!server.isDedicatedServer() && server.getSingleplayerProfile() != null && id.equals(server.getSingleplayerProfile().id())) return null;
         if (!hasChannel) {
@@ -87,8 +88,9 @@ public final class ServerConsent {
 
     /**
      * 클라이언트의 답. 필수 서버에서 허용하지 않았으면 접속을 끊는다.
+     * 그 플레이어의 동의 작업이 답을 기다리는 중이 아니면(모드 {@code off}, 이미 답함, 시간 초과) 버린다: 끝낼 작업이 없다.
      *
-     * @return 설정 작업을 끝내도 되면 true(접속을 끊었으면 false)
+     * @return 설정 작업을 끝내도 되면 true(접속을 끊었거나 기다리던 답이 아니면 false)
      */
     public static boolean onReply(ServerCommonPacketListenerImpl listener, byte[] data) {
         int reply;
@@ -97,7 +99,10 @@ public final class ServerConsent {
         } catch (SyncException e) {
             reply = ScriptConsent.DECLINED;
         }
-        ANSWERS.put(listener.getOwner().id(), reply);
+        if (!ANSWERS.answer(listener.getOwner().id(), reply)) {
+            LOG.debug("[better-uiux] {} 의 스크립트 동의 답을 버립니다: 기다리던 답이 아닙니다", listener.getOwner().name());
+            return false;
+        }
         dev.magyul.betteruiux.core.i18n.Msg refusal = ScriptConsent.refusal(mode, reply);
         LOG.info("[better-uiux] {} 의 스크립트 동의: {}{}", listener.getOwner().name(), reply == ScriptConsent.ACCEPTED ? "허용" : "거절(" + reply + ")",
                 refusal == null ? "" : " → 접속을 끊습니다");
@@ -118,7 +123,10 @@ public final class ServerConsent {
         public ConsentPayload request() { return new ConsentPayload(ScriptConsent.encodeRequest(new ScriptConsent.Request(mode, message))); }
 
         /** 요청을 보냈다(로더가 자기 방식으로 보낸 경우). 이때부터 제한 시간을 센다. */
-        public void started() { deadline = System.nanoTime() + TIMEOUT_NANOS; }
+        public void started() {
+            deadline = System.nanoTime() + TIMEOUT_NANOS;
+            ANSWERS.await(listener.getOwner().id());
+        }
 
         @Override
         public void start(Consumer<Packet<?>> sender) {
@@ -135,7 +143,7 @@ public final class ServerConsent {
                 listener.disconnect(McI18n.component(I18n.msg("better_uiux.consent.timeout")));
                 return false;
             }
-            ANSWERS.put(listener.getOwner().id(), ScriptConsent.DECLINED);
+            ANSWERS.answer(listener.getOwner().id(), ScriptConsent.DECLINED);   // 대기도 끝난다: 이 뒤에 오는 답은 버린다
             return true;
         }
 

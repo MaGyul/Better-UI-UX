@@ -14,7 +14,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 서버 스크립트 동의(마인크래프트 비의존). 서버가 "스크립트를 써서 UI 를 작동시킨다" 고 알리면, 클라이언트는 월드에 들어가기 전에
@@ -95,6 +98,79 @@ public final class ScriptConsent {
             case NO_RUNTIME -> I18n.msg("better_uiux.consent.refusal.no_runtime", "better-uiux-script");
             default -> I18n.msg("better_uiux.consent.refusal.required");
         };
+    }
+
+    // ---- 접속별 상태 ----
+
+    /**
+     * 클라이언트: 이번 접속의 동의 상태. 서버가 {@code scripts = "off"} 면 동의 요청을 보내지 않으므로, 요청을 받지 않은 접속에서는
+     * 설정이 "항상 허용" 이어도 서버 화면의 스크립트를 돌리지 않는다(싱글플레이 제외).
+     *
+     * <p>configuration 단계가 시작될 때와 끊길 때(configuration·play 모두) {@link #reset} 한다. 요청은 configuration 단계
+     * (월드에 들어가기 전)에 오므로 play 단계에 들어갈 때 지우면 방금 받은 허용이 사라진다. 여러 스레드에서 불려도 된다.
+     */
+    public static final class ClientSession {
+        private volatile boolean requested, allowed;
+
+        /** 새 접속(configuration 시작) 또는 끊김: 이번 접속의 요청과 허용을 잊는다. */
+        public void reset() {
+            requested = false;
+            allowed = false;
+        }
+
+        /** 서버의 동의 요청이 왔다. 답은 {@link #answered} 로 따로 알린다. */
+        public void requested() {
+            allowed = false;
+            requested = true;
+        }
+
+        /** 이번 요청에 답했다. 요청이 없던 접속(이미 {@link #reset} 됨)이면 무시한다. */
+        public void answered(boolean allow) {
+            if (requested) allowed = allow;
+        }
+
+        /**
+         * 서버가 연 화면에서 스크립트를 돌려도 되는가. 설정이 "항상 거절" 이면 늘 아니다. 싱글플레이(내 파일)는 묻지 않으므로 허용이다.
+         * 그 밖에는 이번 접속에서 요청을 받았고, 설정이 "항상 허용" 이거나 허용으로 답했을 때만이다.
+         */
+        public boolean scriptsAllowed(Setting setting, boolean singleplayer) {
+            if (setting == Setting.NEVER) return false;
+            if (singleplayer) return true;
+            return requested && (setting == Setting.ALWAYS || allowed);
+        }
+    }
+
+    /**
+     * 서버: 플레이어별 동의 작업과 답. 답은 그 플레이어의 동의 작업이 대기 중일 때만 받는다(모드 {@code off}, 이미 끝난 작업, 두 번째 답은 버린다).
+     * configuration 시작({@link #begin})과 끊김(configuration·play, {@link #forget})에서 지운다. 여러 스레드에서 불려도 된다.
+     */
+    public static final class ServerAnswers {
+        private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
+        private final Map<UUID, Integer> answers = new ConcurrentHashMap<>();
+
+        /** 설정 단계가 시작됐다: 지난 접속의 작업과 답을 잊는다. */
+        public void begin(UUID player) { forget(player); }
+
+        /** 동의 요청을 보냈다: 이제부터 답을 받는다. */
+        public void await(UUID player) { pending.add(player); }
+
+        /** 이 플레이어의 동의 작업이 답을 기다리는 중인가. */
+        public boolean pending(UUID player) { return pending.contains(player); }
+
+        /** @return 기다리던 답이면 true(기록하고 대기를 끝낸다). 기다리지 않았으면 false(버린다) */
+        public boolean answer(UUID player, int reply) {
+            if (!pending.remove(player)) return false;
+            answers.put(player, reply);
+            return true;
+        }
+
+        /** @return 이번 접속의 답(없으면 null) */
+        public Integer answerOf(UUID player) { return answers.get(player); }
+
+        public void forget(UUID player) {
+            pending.remove(player);
+            answers.remove(player);
+        }
     }
 
     // ---- 메시지 ----
