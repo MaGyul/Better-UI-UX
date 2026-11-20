@@ -324,4 +324,5 @@ code-issues 의 항목은 모두 5절 어딘가에 한 번 나온다. 계획 몫
 | 2026-11-20 | F2a-a3 | c0a33f0 | 계획 5.1 + `McGfx` blur try/catch. GT `ScreenReplace` 새 시나리오(1024x768, 배율 3, 책 열림, 기본 blur): 고치기 전 "Can only blur once per frame" 으로 튕김, 고친 뒤 통과. 좁은 창의 첫 Esc 는 책을 닫는다(바닐라) |
 | 2026-11-20 | F2a-a4 | 8359f1b | 계획 5.7. `ContainerWidgets.GridCells` 하나를 위젯과 `slotPositions` 가 함께 씀. GT `ContainerPlacement` 의 `gridLimits` 통과(고치기 전 판은 렌더 스레드가 멈추므로 돌리지 않음) |
 | 2026-11-20 | F2a-a5 | fd0f4a9 | 계획 2.3 1단계 + 2.4. GT `ScreenReplace`: 바닐라 화면 21개 분류(말 화면 오버로드 포함), 마법 부여대·독서대가 바닐라로 남음 |
-| 2026-11-20 | F2a-a6 | (fix(container) 커밋) | 계획 4.1 나머지 + 5.9 간단한 검사 + 5.0 `guiArea()`. GT `ContainerPlacement` 의 `guiArea`(패널 여백, 숨긴 영역, 1대1 띠): 고치기 전 원점이 열이 아님. GT `ScreenReplace` 통과 |
+| 2026-11-20 | F2a-a6 | d3373b1 | 계획 4.1 나머지 + 5.9 간단한 검사 + 5.0 `guiArea()`. GT `ContainerPlacement` 의 `guiArea`(패널 여백, 숨긴 영역, 1대1 띠): 고치기 전 원점이 열이 아님. GT `ScreenReplace` 통과 |
+| 2026-11-20 | F2b-b7 | (fix(screen) 커밋) | 8.5-5 + 8.5-9. GT `UiPacks` 의 핫리로드에 자식 화면 왕복 추가: 고치기 전 시간 초과. `ErrorOverlay` 통과. **F2 끝** |

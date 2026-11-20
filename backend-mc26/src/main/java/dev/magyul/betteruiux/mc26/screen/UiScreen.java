@@ -196,17 +196,21 @@ public final class UiScreen extends Screen implements UiHostScreen {
     protected void init() {
         if (editor != null) editor.setView(this.width, this.height);
         else doc.layout(this.width, this.height);
-        Path watchRoot = options.hotReload() && watcher == null ? loc.source().watchRoot().orElse(null) : null;   // zip/jar 안의 팩은 감시할 수 없다
-        if (watchRoot != null) {
-            try {
-                watcher = UiFileWatcher.start(watchRoot, loc.source().watchRecursive());
-            } catch (IOException e) {
-                LOG.warn("[better-uiux] hot reload disabled: {}", e.toString());
-            }
-        }
+        startWatcher();
         if (startInEditor) {
             startInEditor = false;
             toggleEditor();
+        }
+    }
+
+    /** 핫리로드 감시를 시작한다(이미 돌고 있으면 그대로). zip/jar 안의 팩은 감시할 수 없다. */
+    private void startWatcher() {
+        Path watchRoot = options.hotReload() && watcher == null ? loc.source().watchRoot().orElse(null) : null;
+        if (watchRoot == null) return;
+        try {
+            watcher = UiFileWatcher.start(watchRoot, loc.source().watchRecursive());
+        } catch (IOException e) {
+            LOG.warn("[better-uiux] hot reload disabled: {}", e.toString());
         }
     }
 
@@ -243,6 +247,9 @@ public final class UiScreen extends Screen implements UiHostScreen {
             shadow.added();
         }
         if (editor == null) bind(doc);
+        // removed() 가 감시를 닫는다. 돌아올 때 마인크래프트는 init() 이 아니라 repositionElements() 를 부르므로(이 화면은 init 을 다시 부르지 않게
+        // 재정의했다) 여기서 다시 시작한다. 전에는 자식 화면에서 돌아오면 핫리로드가 멈췄다(code-issues 8.5-5)
+        startWatcher();
     }
 
     @Override
@@ -305,11 +312,13 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     private void reload() {
         errorView.reset();                                                  // 다시 읽을 때마다 닫았던 오류도 다시 보인다(Vite 와 같다)
+        UiDocument next = null;
         try {
-            UiDocument next = UiDocumentLoader.load(loc, metrics);
-            bind(next);
+            next = UiDocumentLoader.load(loc, metrics);
             UiApi.fireOpened(id, next);   // 핫리로드로 새 문서가 만들어져도 모드의 초기화 훅을 다시 적용한다
+            // 스크립트·그림자 화면을 잇기 전에 레이아웃한다: 여기까지 실패하면 옛 문서와 그 스크립트가 그대로 남는다(code-issues 8.5-9)
             next.layout(this.width, this.height);
+            bind(next);
             doc = next;
             error = null;
             LOG.info("[better-uiux] reloaded '{}'", id);
@@ -319,8 +328,11 @@ public final class UiScreen extends Screen implements UiHostScreen {
             error = devErrors ? e.diagnostic() : UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.ui.xml_error", e.line(), e.getMessage()));
         } catch (IOException e) {
             error = UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.ui.read_failed", e.getMessage()));
+        } catch (RuntimeException e) {                                      // tick() 에서 불리므로 던지면 게임이 튕긴다: 오류 패널로 돌린다
+            if (next != null && next != doc) dev.magyul.betteruiux.mc26.render.MediaPlayers.release(next);
+            error = UiDiagnostic.error(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.ui.reload_crashed", e)).withStack(UiDiagnostic.javaStack(e, 16));
         }
-        if (error != null) LOG.warn("[better-uiux] reload failed ('{}' 유지): {}", id, error.describe());
+        if (error != null) LOG.warn("[better-uiux] reload failed (keeping '{}'): {}", id, error.describe());
     }
 
     // ---- 에디터 ----

@@ -1031,6 +1031,7 @@
   "better_uiux.sync.ui_id_invalid": "Invalid UI id: %s",
   "better_uiux.ui.bad_id": "Invalid UI id: %s",
   "better_uiux.ui.file_missing": "Couldn't find the file %s",
+  "better_uiux.ui.reload_crashed": "Reload failed: %s",
   "better_uiux.ui.read_failed": "Read failed: %s",
   "better_uiux.ui.xml_error": "XML error (line %s): %s",
   "better_uiux.xml.bad_value": "<%s %s=\"%s\"> - %s",
