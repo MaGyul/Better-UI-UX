@@ -12,12 +12,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 서버 스크립트 동의(마인크래프트 비의존). 서버가 "스크립트를 써서 UI 를 작동시킨다" 고 알리면, 클라이언트는 월드에 들어가기 전에
@@ -124,6 +123,12 @@ public final class ScriptConsent {
             requested = true;
         }
 
+        /**
+         * 서버의 동의 요청을 읽지 못해 거절로 답했다. 요청으로 치지 않는다: 서버에 거절했으니 "항상 허용" 이어도 이 접속에서
+         * 서버 화면 스크립트를 돌리지 않는다(같은 접속에서 앞서 받은 허용도 잊는다).
+         */
+        public void unreadableRequest() { reset(); }
+
         /** 이번 요청에 답했다. 요청이 없던 접속(이미 {@link #reset} 됨)이면 무시한다. */
         public void answered(boolean allow) {
             if (requested) allowed = allow;
@@ -141,36 +146,126 @@ public final class ScriptConsent {
     }
 
     /**
-     * 서버: 플레이어별 동의 작업과 답. 답은 그 플레이어의 동의 작업이 대기 중일 때만 받는다(모드 {@code off}, 이미 끝난 작업, 두 번째 답은 버린다).
-     * configuration 시작({@link #begin})과 끊김(configuration·play, {@link #forget})에서 지운다. 여러 스레드에서 불려도 된다.
+     * 서버: 접속별 동의 작업과 답. 답은 그 접속의 동의 작업이 대기 중일 때만 받는다(모드 {@code off}, 이미 끝난 작업, 두 번째 답은 버린다).
+     * configuration 시작({@link #begin})과 끊김(configuration·play, {@link #forget})에서 그 접속의 것만 지운다. 여러 스레드에서 불려도 된다.
+     *
+     * <p>키는 접속마다 하나인 객체(서버는 로그인마다 새 {@code GameProfile} 을 만들고, configuration 의 {@code getOwner()} 와
+     * play 의 {@code ServerPlayer.getGameProfile()} 은 같은 객체다)이고 {@code ==} 로 비교한다. 플레이어 UUID 로 묶지 않는다:
+     * 같은 계정의 두 접속이 동시에 configuration 단계에 있을 수 있어서(바닐라는 play 단계의 중복만 끊는다),
+     * UUID 로 묶으면 한 접속의 시작·끊김이 다른 접속의 대기를 지워 그 접속의 답이 버려진다.
      */
     public static final class ServerAnswers {
-        private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
-        private final Map<UUID, Integer> answers = new ConcurrentHashMap<>();
+        private static final class State {
+            boolean pending;
+            Integer answer;
+        }
 
-        /** 설정 단계가 시작됐다: 지난 접속의 작업과 답을 잊는다. */
-        public void begin(UUID player) { forget(player); }
+        private final Map<Object, State> states = Collections.synchronizedMap(new IdentityHashMap<>());
 
-        /** 동의 요청을 보냈다: 이제부터 답을 받는다. */
-        public void await(UUID player) { pending.add(player); }
+        /** 이 접속의 설정 단계가 시작됐다: 이 접속의 지난 작업과 답을 잊는다(같은 플레이어의 다른 접속은 건드리지 않는다). */
+        public void begin(Object connection) { forget(connection); }
 
-        /** 이 플레이어의 동의 작업이 답을 기다리는 중인가. */
-        public boolean pending(UUID player) { return pending.contains(player); }
+        /** 이 접속에 동의 요청을 보냈다: 이제부터 답을 받는다. */
+        public void await(Object connection) {
+            synchronized (states) {
+                states.computeIfAbsent(connection, k -> new State()).pending = true;
+            }
+        }
+
+        /** 이 접속의 동의 작업이 답을 기다리는 중인가. */
+        public boolean pending(Object connection) {
+            synchronized (states) {
+                State s = states.get(connection);
+                return s != null && s.pending;
+            }
+        }
 
         /** @return 기다리던 답이면 true(기록하고 대기를 끝낸다). 기다리지 않았으면 false(버린다) */
-        public boolean answer(UUID player, int reply) {
-            if (!pending.remove(player)) return false;
-            answers.put(player, reply);
-            return true;
+        public boolean answer(Object connection, int reply) {
+            synchronized (states) {
+                State s = states.get(connection);
+                if (s == null || !s.pending) return false;
+                s.pending = false;
+                s.answer = reply;
+                return true;
+            }
         }
 
-        /** @return 이번 접속의 답(없으면 null) */
-        public Integer answerOf(UUID player) { return answers.get(player); }
-
-        public void forget(UUID player) {
-            pending.remove(player);
-            answers.remove(player);
+        /** @return 이 접속의 답(없으면 null) */
+        public Integer answerOf(Object connection) {
+            synchronized (states) {
+                State s = states.get(connection);
+                return s == null ? null : s.answer;
+            }
         }
+
+        /** 이 접속이 끝났다: 이 접속의 작업과 답을 잊는다. */
+        public void forget(Object connection) { states.remove(connection); }
+
+        /** 이 접속의 동의 작업을 만든다(아직 기다리지 않는다: {@link Task#started} 부터 답을 받는다). */
+        public Task task(Object connection, long timeoutNanos) { return new Task(connection, timeoutNanos); }
+
+        /** 받은 답. {@code refusal} 이 null 이 아니면 접속을 끊는다(필수 서버에서 허용하지 않음). */
+        public record Received(int reply, Msg refusal) {}
+
+        /**
+         * 클라이언트의 답 패킷. 읽지 못하면 거절로 본다.
+         *
+         * @return 이 접속의 동의 작업이 기다리던 답이면 그 결과(대기를 끝낸다). 기다리지 않았으면 null(버린다: 끝낼 작업이 없다)
+         */
+        public Received receive(Object connection, Mode mode, byte[] data) {
+            int reply;
+            try {
+                reply = decodeReply(data);
+            } catch (SyncException e) {
+                reply = DECLINED;
+            }
+            return answer(connection, reply) ? new Received(reply, refusal(mode, reply)) : null;
+        }
+
+        /** 제한 시간 검사의 결과. */
+        public enum Tick { WAIT, ENTER, DISCONNECT }
+
+        /** 접속 하나의 동의 작업: 요청을 보낸 때부터 답을 받고 제한 시간을 센다. 로더의 설정 작업이 감싼다(설정 단계 스레드에서만 부른다). */
+        public final class Task {
+            private final Object connection;
+            private final long timeoutNanos;
+            private long deadline;
+            private boolean started, timedOut;
+
+            private Task(Object connection, long timeoutNanos) {
+                this.connection = connection;
+                this.timeoutNanos = timeoutNanos;
+            }
+
+            /** 요청을 보냈다: 이때부터 이 접속의 답을 받고 제한 시간을 센다. */
+            public void started(long nowNanos) {
+                deadline = nowNanos + timeoutNanos;
+                started = true;
+                await(connection);
+            }
+
+            /**
+             * @return {@link Tick#WAIT}(계속 기다린다), {@link Tick#ENTER}(선택 서버의 시간 초과: 거절로 기록하고 들여보낸다. 이 뒤의 답은 버린다),
+             *         {@link Tick#DISCONNECT}(필수 서버의 시간 초과: 접속을 끊는다)
+             */
+            public Tick tick(long nowNanos, Mode mode) {
+                if (!started || timedOut || nowNanos - deadline < 0) return Tick.WAIT;
+                timedOut = true;
+                if (mode == Mode.REQUIRED) {
+                    synchronized (states) {
+                        State s = states.get(connection);
+                        if (s != null) s.pending = false;          // 끊는 중에 온 답도 받지 않는다
+                    }
+                    return Tick.DISCONNECT;
+                }
+                answer(connection, DECLINED);
+                return Tick.ENTER;
+            }
+        }
+
+        /** 기억하고 있는 접속 수(테스트용: 끊긴 접속이 남지 않는지 본다). */
+        public int size() { return states.size(); }
     }
 
     // ---- 메시지 ----

@@ -42,8 +42,8 @@ public final class BetterUiuxFabric implements ModInitializer {
         ServerConfigurationNetworking.registerGlobalReceiver(ConsentPayload.TYPE, (payload, context) -> context.server().execute(() -> {
             if (ServerConsent.onReply(context.packetListener(), payload.data())) context.packetListener().completeTask(ServerConsent.TASK);
         }));
-        // 설정 단계에서 끊김(다른 설정 작업 실패, 시간 초과, 킥): 동의 작업과 답을 잊는다. play 단계의 끊김은 ServerSync.onDisconnect 가 지운다.
-        ServerConfigurationConnectionEvents.DISCONNECT.register((handler, server) -> ServerConsent.forget(handler.getOwner().id()));
+        // 설정 단계에서 끊김(다른 설정 작업 실패, 시간 초과, 킥): 그 접속의 동의 작업과 답을 잊는다(같은 계정의 다른 접속은 그대로). play 단계의 끊김은 ServerSync.onDisconnect 가 지운다.
+        ServerConfigurationConnectionEvents.DISCONNECT.register((handler, server) -> ServerConsent.forget(handler.getOwner()));
         // 서버의 UI 팩(uiuxpacks/ 와 모드의 uiux/): 이 팩이 없는 클라이언트에 배포한다.
         ServerSync.setPackSources(FabricLoader.getInstance().getGameDir().resolve("uiuxpacks"), modRoots());
 

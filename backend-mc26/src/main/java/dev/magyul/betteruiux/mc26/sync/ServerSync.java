@@ -89,7 +89,7 @@ public final class ServerSync {
     }
 
     public static void onDisconnect(ServerPlayer p) {
-        ServerConsent.forget(p.getUUID());
+        ServerConsent.forget(p.getGameProfile());
         SESSIONS.remove(p.getUUID());
         PLAYERS.remove(p.getUUID());
     }
