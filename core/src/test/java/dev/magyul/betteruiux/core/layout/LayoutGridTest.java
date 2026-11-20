@@ -129,4 +129,54 @@ class LayoutGridTest {
         assertEquals(LayoutEngine.MAX_GRID_LINE - 1, box(d, "a").y - box(d, "g").y);
         assertEquals(LayoutEngine.MAX_GRID_LINE, box(d, "h").h);
     }
+
+    @Test
+    void trackListsAreCapped() {
+        int max = LayoutEngine.MAX_GRID_LINE;
+        assertEquals(max, LayoutEngine.parseTracks("repeat(64, repeat(64, repeat(64, 1px)))").size());   // 겹친 repeat() 도 합쳐서 자른다
+        assertEquals(max, LayoutEngine.parseTracks("1px ".repeat(1500)).size());
+        assertEquals(128, LayoutEngine.parseTracks("repeat(64, 1px 2px)").size());
+        StringBuilder row = new StringBuilder();
+        for (int i = 0; i < 1500; i++) row.append(" a").append(i);
+        assertEquals(max, LayoutEngine.parseAreaRects("\"" + row + "\"").size());
+        assertEquals(max, LayoutEngine.parseAreaRects("\"a\" ".repeat(1500)).get("a")[2]);
+    }
+
+    @Test
+    void columnsAttributeIsCapped() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <grid id='g' columns='200000000' grid-auto-columns='1px'><panel width='1' height='1'/></grid>
+            </screen>""");
+        assertEquals(LayoutEngine.MAX_GRID_LINE, box(d, "g").w);
+    }
+
+    @Test
+    void manyAutoPlacedSpansKeepTheGridBounded() throws Exception {
+        int max = LayoutEngine.MAX_GRID_LINE;
+        UiDocument d = doc("<screen><grid id='g' grid-auto-rows='1px' grid-template-columns='" + "repeat(64, 1px) ".repeat(16) + "'>"
+                + "<panel width='fill' height='1' grid-row='span 9999' grid-column='span 9999'/>".repeat(200) + "</grid></screen>");
+        assertEquals(max, box(d, "g").w);                    // 열도 1024 가 아니라 1000
+        assertEquals(max, box(d, "g").h);                    // 칸마다 1000 줄씩 늘지 않는다
+    }
+
+    @Test
+    void fixedColumnSpansKeepTheGridBounded() throws Exception {
+        int max = LayoutEngine.MAX_GRID_LINE;
+        UiDocument d = doc("<screen><grid id='g' grid-auto-rows='1px'>"
+                + "<panel width='1' height='1' grid-column='1' grid-row='span 9999'/>".repeat(500)
+                + "<panel id='last' width='1' height='1' grid-column='2' grid-row='span 9999'/></grid></screen>");
+        assertEquals(max, box(d, "g").h);
+        assertEquals(box(d, "g").y, box(d, "last").y);       // 빈 둘째 열에는 그대로 처음부터
+    }
+
+    @Test
+    void autoPlacementInAFullGridStaysInside() throws Exception {
+        int max = LayoutEngine.MAX_GRID_LINE;
+        UiDocument d = doc("<screen><grid id='g' grid-auto-rows='1px' grid-template-columns='repeat(2, 1px)' grid-auto-flow='row dense'>"
+                + "<panel width='1' height='1' grid-row='span 9999' grid-column='span 2'/>"
+                + "<panel width='1' height='1' grid-row='span 3'/>".repeat(300) + "<panel id='last' width='1' height='1'/></grid></screen>");
+        assertEquals(max, box(d, "g").h);
+        assertEquals(box(d, "g").y + max - 1, box(d, "last").y);   // 자리가 없으면 마지막 줄에 겹쳐 놓는다
+    }
 }
