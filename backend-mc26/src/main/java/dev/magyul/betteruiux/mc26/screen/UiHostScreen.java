@@ -29,8 +29,11 @@ public interface UiHostScreen {
     /** 다시 읽기에 실패해 이전 화면을 유지 중이면 그 오류(아니면 null). */
     default UiDiagnostic loadError() { return null; }
 
-    /** 편집기 브리지가 요청한 다시 불러오기. 렌더 스레드에서. 다시 읽지 못하는 화면은 아무것도 하지 않는다. */
-    default void reloadNow() { }
+    /**
+     * 편집기 브리지가 요청한 다시 불러오기. 렌더 스레드에서. 다시 읽기를 맡았으면 true, 다시 읽지 못하는 화면(대체된 컨테이너 화면,
+     * screen-replace-plan 6.2 전까지)은 아무것도 하지 않고 false 라서 브리지가 다시 읽었다고 답하지 않는다.
+     */
+    default boolean reloadNow() { return false; }
 
     /** 편집기 브리지의 eval: 이 화면의 스크립트 샌드박스에서 돌린다. 스크립트가 없으면 false. */
     default boolean evalScript(String code) { return false; }
