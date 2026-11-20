@@ -27,7 +27,7 @@ API 는 로더 전용 타입이 없는 평범한 static Java 다. 주요 진입�
 2. 프로젝트의 `libs/` 에 복사한다.
    - 로더 jar(`fabric/build/libs/fabric-<버전>.jar` 또는 `neoforge/build/libs/neoforge-<버전>.jar`): `UiApi` 와 `ServerSync` 가 들어 있다.
    - `core/build/libs/core-<버전>.jar` 와 `api/build/libs/api-<버전>.jar`: 문서 모델과 그리기 인터페이스다.
-     NeoForge jar 에는 `core` 클래스가 이미 들어 있다. Fabric jar 는 `core` 를 jar 안의 jar 로 담고 있어서 컴파일러가 보지 못한다.
+     NeoForge jar 에는 `core` 와 `api` 클래스가 이미 들어 있다. Fabric jar 는 `core` 와 `api` 를 jar 안의 jar 로 담고 있어서 컴파일러가 보지 못한다.
 3. compileOnly 의존성으로 걸고, 함께 실행하려면 개발 실행 폴더의 `mods/` 에 Better UI/UX 모드 jar 를 넣는다.
 
 ```kotlin

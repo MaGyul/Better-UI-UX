@@ -21,6 +21,7 @@ dependencies {
 
     implementation(project(":core"))
     include(project(":core"))
+    include(project(":api"))   // core 가 api 에 의존한다(UiGfx, DrawList …). 빠지면 배포 jar 가 NoClassDefFoundError(code-issues 0.1)
     include("org.jcodec:jcodec:0.2.5")          // 영상(mp4/H.264) 해독 라이브러리(순수 Java)
     // FFmpeg 의 Java 바인딩(네이티브는 넣지 않는다: 실행 중에 내려받는다, core 의 media/NativeFfmpeg). 버전은 core 와 같게.
     include("org.bytedeco:javacpp:1.5.14")

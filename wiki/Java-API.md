@@ -27,7 +27,7 @@ There is **no Maven artifact** yet. Compile against local jars:
 2. Copy into your project's `libs/`:
    - the loader jar (`fabric/build/libs/fabric-<version>.jar` or `neoforge/build/libs/neoforge-<version>.jar`) — it holds `UiApi` and `ServerSync`;
    - `core/build/libs/core-<version>.jar` and `api/build/libs/api-<version>.jar` — the document model and the drawing interface.
-     The NeoForge jar already contains the `core` classes; the Fabric jar carries `core` as a nested jar, which the compiler does not see.
+     The NeoForge jar already contains the `core` and `api` classes; the Fabric jar carries `core` and `api` as nested jars, which the compiler does not see.
 3. Add them as compile-only dependencies, and put the Better UI/UX mod jar in your dev run's `mods/` folder to run with it.
 
 ```kotlin
