@@ -76,6 +76,15 @@ public final class GameBridge {
         }
     }
 
+    /** {@code [editor] bridge = "off"}(또는 false)로 분명히 끈 상태인가. 이때는 {@code /uiux bridge} 로도 켜지 않는다(code-issues 1.3). */
+    public static boolean disabledByConfig() {
+        java.nio.file.Path base = UiApi.baseDirOrNull();
+        if (base == null) return false;
+        String mode = UiConfig.load(base.resolve("config.toml")).get("editor.bridge");
+        mode = mode == null ? "" : mode.trim().toLowerCase(java.util.Locale.ROOT);
+        return mode.equals("off") || mode.equals("false");
+    }
+
     static boolean enabled(UiConfig config) {
         String mode = config.get("editor.bridge");
         mode = mode == null ? "auto" : mode.trim().toLowerCase(java.util.Locale.ROOT);

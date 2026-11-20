@@ -812,6 +812,7 @@
   "better_uiux.bridge.link.message": "%s\n\n이 폴더를 개발용 UI 팩(%s)으로 연결할까요? 허락하면 다음 실행에도 연결됩니다(config.toml 의 [editor] linkedPacks 에서 지울 수 있습니다).",
   "better_uiux.pack.linked_missing": "연결한 폴더가 없습니다: %s",
   "better_uiux.bridge.cmd.on": "편집기 브리지: 127.0.0.1:%s, 연결 %s개, 찾기 파일 %s",
+  "better_uiux.bridge.cmd.disabled": "편집기 브리지가 %s 에서 꺼져 있습니다(%s = \"off\"). 쓰려면 거기서 바꾸세요",
   "better_uiux.bridge.cmd.off": "편집기 브리지를 열지 못했습니다(로그를 보세요)",
   "better_uiux.types.cmd.done": "스크립트 타입 정의를 만들었습니다: %s (바뀐 파일 %s개, 새 jsconfig.json %s개)",
   "better_uiux.types.cmd.failed": "스크립트 타입 정의를 만들지 못했습니다: %s",
