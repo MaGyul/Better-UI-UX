@@ -37,33 +37,33 @@ export interface FurnaceProgress {
 /** 슬롯 클릭 방식. */
 export type ClickMode = "pickup" | "quick_move" | "swap" | "clone" | "throw" | "pickup_all";
 
-/** 지금 열린 메뉴(인벤토리, 상자 ...). 없으면 null. WRITE: 로컬 팩만(모듈 전체). */
+/** 지금 열린 메뉴(인벤토리, 상자 ...). 없으면 null. READ: 서버 팩 화면과 HUD 도 읽을 수 있다. */
 export function menu(): MenuInfo | null;
 
-/** 슬롯 하나의 아이템(빈 칸이면 null). 메뉴가 없으면 InvalidStateError, 없는 번호는 TypeError. WRITE: 로컬 팩만. */
+/** 슬롯 하나의 아이템(빈 칸이면 null). 메뉴가 없으면 InvalidStateError, 없는 번호는 TypeError. READ. */
 export function slot(index: number): ItemInfo | null;
 
-/** 커서에 든 아이템(없으면 null). WRITE: 로컬 팩만. */
+/** 커서에 든 아이템(없으면 null). READ. */
 export function carried(): ItemInfo | null;
 
-/** 화로류의 진행도. 다른 메뉴는 null. WRITE: 로컬 팩만. */
+/** 화로류의 진행도. 다른 메뉴는 null. READ. */
 export function progress(): FurnaceProgress | null;
 
 /**
  * 슬롯을 누른다.
  * @param button 0(왼쪽)/1(오른쪽), swap 이면 핫바 번호 0~8(기본 0)
  * @param mode 클릭 방식(기본 pickup)
- * WRITE: 로컬 팩만.
+ * WRITE: 로컬 팩만, 그리고 지금 열린 화면의 문서이거나 플레이어가 방금(5초 안) 조작한 문서만. 아니면(HUD 스크립트 등) NotAllowedError.
  */
 export function click(index: number, button?: number, mode?: ClickMode): void;
 
-/** Shift+클릭처럼 옮긴다. WRITE: 로컬 팩만. */
+/** Shift+클릭처럼 옮긴다(`click(index, 0, "quick_move")`). WRITE: `click` 과 같은 규칙. */
 export function quickMove(index: number): void;
 
-/** 슬롯의 아이템을 버린다(all 이면 한 묶음, 아니면 하나). WRITE: 로컬 팩만. */
+/** 슬롯의 아이템을 버린다(all 이면 한 묶음, 아니면 하나). WRITE: `click` 과 같은 규칙. */
 export function drop(index: number, all?: boolean): void;
 
-/** 컨테이너를 닫는다(플레이어 인벤토리면 화면을 닫는다). Esc 처럼 서버에서도 닫고, 커서·2x2 제작 칸의 아이템은 인벤토리로 돌아간다. WRITE: 로컬 팩만. */
+/** 컨테이너를 닫는다(플레이어 인벤토리면 화면을 닫는다). Esc 처럼 서버에서도 닫고, 커서·2x2 제작 칸의 아이템은 인벤토리로 돌아간다. WRITE: `click` 과 같은 규칙. */
 export function close(): void;
 
 /** 이벤트 이름 → 내용. 이름은 대소문자를 가리지 않는다. 틱마다 확인한다. */

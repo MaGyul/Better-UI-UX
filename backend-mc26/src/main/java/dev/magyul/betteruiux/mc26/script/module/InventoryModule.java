@@ -18,18 +18,27 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * {@code uiux:inventory} (WRITE): 지금 열린 컨테이너(메뉴). 슬롯 목록과 아이템, 손에 든 아이템, 화로 진행도 같은 값, 슬롯 누르기.
- * 슬롯 클릭은 보통 바닐라가 처리하므로({@code <item-slot>}) 스크립트는 정보 표시와 단축 동작(모두 옮기기 등)에 쓴다.
+ * {@code uiux:inventory} (READ, {@code click}/{@code drop}/{@code close} 는 WRITE): 지금 열린 컨테이너(메뉴). 슬롯 목록과 아이템, 손에 든 아이템,
+ * 화로 진행도 같은 값, 슬롯 누르기. 슬롯 클릭은 보통 바닐라가 처리하므로({@code <item-slot>}) 스크립트는 정보 표시와 단축 동작(모두 옮기기 등)에 쓴다.
  * 틱마다 바뀐 슬롯은 이벤트 {@code slot}({index, item}), 손에 든 아이템은 {@code carried}, 진행도는 {@code progress} 로 온다.
+ *
+ * <p>WRITE 함수(인벤토리를 바꾸거나 닫는 것)는 부른 문서가 지금 화면의 문서({@link dev.magyul.betteruiux.mc26.UiApi#current()}, 대체된 컨테이너 포함)이거나
+ * 그 문서가 방금 실제 사용자 입력을 받았을 때({@link dev.magyul.betteruiux.core.doc.UiDocument#hasRecentUserInput()})만 받는다.
+ * HUD 스크립트가 사용자 입력 없이 아이템을 버리거나 옮기지 못하게 한다(code-issues 8.1-14).
  */
 public final class InventoryModule implements ScriptModule {
     static final String NAME = "uiux:inventory";
-    private static final List<String> FUNCTIONS = List.of("menu", "slot", "carried", "progress", "click", "quickMove", "drop", "close");
+    /** {@code host.call} 허용 목록. {@code quickMove} 는 래퍼가 {@code click(index, 0, 'quick_move')} 로 바꾸므로 없다(code-issues 6-quickmove). */
+    private static final List<String> FUNCTIONS = List.of("menu", "slot", "carried", "progress", "click", "drop", "close");
+    /** 인벤토리를 바꾸거나 닫는 함수: WRITE 이고 {@link Session#requireActive} 를 지나야 한다. */
+    private static final Set<String> WRITES = Set.of("click", "drop", "close");
     private static final Set<Session> SESSIONS = new CopyOnWriteArraySet<>();
 
     @Override public String name() { return NAME; }
 
-    @Override public Access access() { return Access.WRITE; }
+    @Override public Access access() { return Access.READ; }
+
+    @Override public Access access(String fn) { return WRITES.contains(fn) ? Access.WRITE : Access.READ; }
 
     @Override public List<String> functions() { return FUNCTIONS; }
 
@@ -45,9 +54,12 @@ public final class InventoryModule implements ScriptModule {
                   carried() { return host.call('carried'); },
                   /** 화로류: {lit, burn, fuel}(0~1). 다른 메뉴는 null. */
                   progress() { return host.call('progress'); },
-                  /** 슬롯을 누른다: mode = pickup | quick_move | swap | clone | throw | pickup_all, button = 0(왼쪽)/1(오른쪽) 또는 swap 의 핫바 번호. */
+                  /**
+                   * 슬롯을 누른다: mode = pickup | quick_move | swap | clone | throw | pickup_all, button = 0(왼쪽)/1(오른쪽) 또는 swap 의 핫바 번호.
+                   * click·quickMove·drop·close 는 지금 열린 화면의 문서이거나 방금 사용자가 조작한 문서만 부를 수 있다(HUD 는 NotAllowedError).
+                   */
                   click(index, button, mode) { host.call('click', index, button || 0, mode || 'pickup'); },
-                  /** Shift+클릭처럼 옮긴다. */
+                  /** Shift+클릭처럼 옮긴다(click 과 같은 규칙). */
                   quickMove(index) { host.call('click', index, 0, 'quick_move'); },
                   /** 슬롯의 아이템을 버린다(all 이면 한 묶음). */
                   drop(index, all) { host.call('drop', index, !!all); },
@@ -135,6 +147,17 @@ public final class InventoryModule implements ScriptModule {
             return m.slots.get(n.intValue());
         }
 
+        /**
+         * WRITE 함수를 받는지(렌더 스레드에서): 이 문서가 지금 화면의 문서이거나, 방금 실제 사용자 입력을 받았다.
+         * 하위 화면({@code openVanilla} 등)을 연 바로 그 클릭의 처리기는 지금 화면이 아니어도 최근 입력으로 통과한다.
+         * HUD(입력을 받지 않는다)·문서 없는 세션은 거절한다(code-issues 8.1-14).
+         */
+        private void requireActive(String fn) {
+            dev.magyul.betteruiux.core.doc.UiDocument d = ctx.document();
+            if (d != null && (d == dev.magyul.betteruiux.mc26.UiApi.current() || d.hasRecentUserInput())) return;
+            throw new dev.magyul.betteruiux.core.script.ScriptDom.DomError("NotAllowedError", I18n.tr("better_uiux.script.module.inventory.not_active", fn));
+        }
+
         private static AbstractContainerMenu requireMenu() {
             AbstractContainerMenu m = menu();
             if (m == null) throw new dev.magyul.betteruiux.core.script.ScriptDom.DomError("InvalidStateError", I18n.tr("better_uiux.script.module.inventory.no_menu"));
@@ -201,6 +224,7 @@ public final class InventoryModule implements ScriptModule {
                     }
                     if (input == ContainerInput.QUICK_CRAFT) throw new IllegalArgumentException(I18n.tr("better_uiux.script.module.inventory.bad_mode", "quick_craft"));
                     ctx.onRender(() -> {
+                        requireActive(fn);
                         AbstractContainerMenu m = requireMenu();
                         Slot s = slot(m, index);
                         mc.gameMode.handleContainerInput(m.containerId, s.index, button, input, mc.player);
@@ -212,6 +236,7 @@ public final class InventoryModule implements ScriptModule {
                     Object index = ModuleArgs.at(args, 0);
                     boolean all = Boolean.TRUE.equals(ModuleArgs.at(args, 1));
                     ctx.onRender(() -> {
+                        requireActive(fn);
                         AbstractContainerMenu m = requireMenu();
                         mc.gameMode.handleContainerInput(m.containerId, slot(m, index).index, all ? 1 : 0, ContainerInput.THROW, mc.player);
                         return null;
@@ -220,6 +245,7 @@ public final class InventoryModule implements ScriptModule {
                 }
                 case "close" -> {
                     ctx.onRender(() -> {
+                        requireActive(fn);
                         if (mc.player != null && mc.player.containerMenu != mc.player.inventoryMenu) mc.player.closeContainer();
                         else dev.magyul.betteruiux.mc26.screen.ScreenClose.toGame(mc);   // 플레이어 인벤토리: 커서·2x2 제작 칸을 돌려놓는다(code-issues 8.5-13)
                         return null;
