@@ -58,6 +58,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             slotOutsideAreaNotThrown(ctx, world);
             gridLimits(ctx, world);
             guiArea(ctx, world);
+            slotsRestored(ctx);
         } finally {
             config(Map.of("screens.packs", "\"\""));
             ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
@@ -233,6 +234,99 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty(), "1대1 에서도 바깥은 원래 화면 규칙대로 떨어뜨려야 한다: " + state(ctx));
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /**
+     * 5.2: 자유 배치 인벤토리 문서가 옮긴 공유 {@code player.inventoryMenu} 의 {@code Slot.x/y} 를 닫을 때, 실행 중 1대1 로 바뀔 때 되돌린다.
+     * 전에는 옮긴 자리(9번은 화면 밖 -10000)가 그 뒤의 바닐라 {@code InventoryScreen}(openVanilla, 대체 실패)에 남았다.
+     */
+    private void slotsRestored(ClientGameTestContext ctx) {
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
+                + " \"minecraft:inventory\": \"inv.uiml\"}}");
+        String free = "<screen><column container-area=\"true\"><item-grid from=\"36\" count=\"9\"/></column></screen>";
+        write(packs.resolve("gt_cont/inv.uiml"), free);
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        int[][] home = ctx.computeOnClient(mc -> positions(mc.player.inventoryMenu));
+        check(home[9][0] == 8 && home[9][1] == 84 && home[36][0] == 8 && home[36][1] == 142,
+                "바닐라 인벤토리 자리가 시험 시작에 맞아야 한다: 9=" + java.util.Arrays.toString(home[9]) + " 36=" + java.util.Arrays.toString(home[36]));
+
+        // 닫은 뒤 openVanilla 로 연 바닐라 인벤토리
+        openInventory(ctx);
+        checkMoved(ctx, home);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(
+                new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+        checkVanillaAt(ctx, home, "openWithoutReplacing");
+
+        // 열린 채 1대1(vanilla-slots)로 바뀐다
+        openInventory(ctx);
+        checkMoved(ctx, home);
+        ctx.runOnClient(mc -> {
+            UiDocument d = doc(mc);
+            var lock = d.lock();
+            lock.lock();
+            try {
+                d.query("screen").setAttr("vanilla-slots", "true");
+            } finally {
+                lock.unlock();
+            }
+        });
+        ctx.waitTicks(3);
+        String live = ctx.computeOnClient(mc -> diff(home, positions(mc.player.inventoryMenu)));
+        check(live.isEmpty(), "실행 중 1대1 로 바뀌면 슬롯이 바닐라 자리여야 한다:" + live);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
+        // 깨진 문서: 대체가 실패해 바닐라가 열린다
+        openInventory(ctx);
+        checkMoved(ctx, home);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        write(packs.resolve("gt_cont/inv.uiml"), "<screen><column container-area=\"true\"><item-grid from=\"36\"");
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+        checkVanillaAt(ctx, home, "broken document");
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+    }
+
+    private void openInventory(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && "minecraft:inventory".equals(c.replacedScreenId()), "인벤토리가 gt_cont 문서로 대체돼야 한다");
+        waitUntil(ctx, mc -> doc(mc) != null && !doc(mc).layoutPending() && !doc(mc).scriptBusy(), "배치가 반영돼야 한다");
+        ctx.waitTicks(2);
+    }
+
+    /** 자유 배치 문서가 슬롯을 옮겼다: 9번(가방 첫 칸)은 화면 밖, 36번(핫바 첫 칸)은 다른 자리. */
+    private static void checkMoved(ClientGameTestContext ctx, int[][] home) {
+        int[][] now = ctx.computeOnClient(mc -> positions(mc.player.inventoryMenu));
+        check(now[9][0] == -10_000 && (now[36][0] != home[36][0] || now[36][1] != home[36][1]),
+                "문서가 슬롯을 옮겨야 이 시험이 뜻이 있다: 9=" + java.util.Arrays.toString(now[9]) + " 36=" + java.util.Arrays.toString(now[36]));
+    }
+
+    /** 바닐라 인벤토리 화면이 열렸고 모든 슬롯이 처음 자리다. 닫고 돌아간다. */
+    private static void checkVanillaAt(ClientGameTestContext ctx, int[][] home, String how) {
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen, how + ": 바닐라 인벤토리가 열려야 한다");
+        ctx.waitTicks(2);
+        String bad = ctx.computeOnClient(mc -> diff(home, positions(mc.player.inventoryMenu)));
+        check(bad.isEmpty(), how + ": 닫은 뒤 바닐라 인벤토리의 슬롯이 처음 자리여야 한다:" + bad);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    private static int[][] positions(net.minecraft.world.inventory.AbstractContainerMenu menu) {
+        int[][] out = new int[menu.slots.size()][];
+        for (int i = 0; i < out.length; i++) out[i] = new int[] {menu.slots.get(i).x, menu.slots.get(i).y};
+        return out;
+    }
+
+    private static String diff(int[][] want, int[][] got) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < want.length; i++)
+            if (want[i][0] != got[i][0] || want[i][1] != got[i][1])
+                out.append(' ').append(i).append('=').append(got[i][0]).append(',').append(got[i][1]).append(" want ").append(want[i][0]).append(',').append(want[i][1]);
+        return out.toString();
     }
 
     private void reopenWith(ClientGameTestContext ctx, TestSingleplayerContext world, String chestUiml) {
