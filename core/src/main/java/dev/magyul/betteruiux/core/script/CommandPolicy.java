@@ -19,11 +19,15 @@ public final class CommandPolicy {
     /** {@link #shared} 정책들이 같이 쓰는 한도. */
     private static final RateWindow SHARED_COMMANDS = new RateWindow(20, System::nanoTime);
     private static final ChatThrottle SHARED_CHAT = new ChatThrottle(System::nanoTime);
+    /** 게임 안 명령의 킥 방지 한도: 바닐라는 명령에도 채팅과 같은 {@code TickThrottler(20, 200)} 를 두어 op 가 아닌 플레이어를 10개에 내보낸다. */
+    private static final ChatThrottle SHARED_COMMAND_BURST = new ChatThrottle(ChatThrottle.COMMAND_BURST, ChatThrottle.COST, System::nanoTime);
 
     private final Set<String> allowed = new HashSet<>();
     private final int maxPerCall;
     private final RateWindow commandWindow;
     private final ChatThrottle chat;
+    /** 명령의 킥 방지 한도(게임 안 정책만). null 이면 초당 창만. */
+    private final ChatThrottle commandBurst;
 
     /** 이 정책만 쓰는 한도(초당 창, 채팅 한도)로 만든다. */
     public CommandPolicy(Set<String> allowedRoots, int maxPerCall, int maxPerSecond, LongSupplier nanoClock) {
@@ -32,10 +36,15 @@ public final class CommandPolicy {
 
     /** 주어진 한도를 쓴다(같은 한도를 받은 정책끼리 같이 센다). */
     public CommandPolicy(Set<String> allowedRoots, int maxPerCall, RateWindow commandWindow, ChatThrottle chat) {
+        this(allowedRoots, maxPerCall, commandWindow, chat, null);
+    }
+
+    private CommandPolicy(Set<String> allowedRoots, int maxPerCall, RateWindow commandWindow, ChatThrottle chat, ChatThrottle commandBurst) {
         for (String r : allowedRoots) allowed.add(r.toLowerCase(Locale.ROOT).trim());
         this.maxPerCall = maxPerCall;
         this.commandWindow = commandWindow;
         this.chat = chat;
+        this.commandBurst = commandBurst;
     }
 
     /** 허용 명령이 하나도 없는 정책(기본). 채팅 한도는 이 정책만의 것이다. */
@@ -47,7 +56,7 @@ public final class CommandPolicy {
      * 게임의 문서마다 쓰는 정책: 허용 목록({@code roots}, 비면 명령은 모두 거부)은 그 문서의 것이고, 명령의 초당 창(20개)과 채팅 한도는
      * 모든 {@code shared} 정책이 같이 쓴다. 호출당 한도(8개)는 문서마다 센다.
      */
-    public static CommandPolicy shared(Set<String> roots) { return new CommandPolicy(roots, 8, SHARED_COMMANDS, SHARED_CHAT); }
+    public static CommandPolicy shared(Set<String> roots) { return new CommandPolicy(roots, 8, SHARED_COMMANDS, SHARED_CHAT, SHARED_COMMAND_BURST); }
 
     public int maxPerCall() { return maxPerCall; }
 
@@ -60,7 +69,7 @@ public final class CommandPolicy {
         if (t.startsWith("/")) t = t.substring(1);
         String root = t.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
         if (!allowed.contains(root)) return I18n.tr("better_uiux.script.cmd_not_allowed", root);
-        if (!commandWindow.admit()) return I18n.tr("better_uiux.script.cmd_rate_limited");
+        if (!commandWindow.admit() || (commandBurst != null && !commandBurst.admit())) return I18n.tr("better_uiux.script.cmd_rate_limited");
         return null;
     }
 
@@ -120,16 +129,26 @@ public final class CommandPolicy {
     /**
      * 일반 채팅 한도. 바닐라 서버는 플레이어마다 채팅에 {@code TickThrottler(20, 20 × chat-spam-threshold-seconds)}(기본 200)를 두어
      * 메시지마다 20 을 더하고 틱마다 1 을 빼며, 200 에 닿으면(한 번에 10개) op 가 아닌 플레이어를 {@code disconnect.spam} 으로 내보낸다.
-     * 여기서는 그 절반만 쓴다: 한 번에 {@value #BURST}개, 그 뒤로는 1초에 하나(바닐라가 1초에 빼는 양). 나머지는 플레이어가 직접 치는 채팅 몫이다.
+     * 여기서는 그 절반만 쓴다: 한 번에 {@value #BURST}개, 그 뒤로는 2초에 하나. 바닐라가 빼는 양(20 TPS 에서 1초에 하나)보다 느려서
+     * 서버가 느려져도(TPS 가 떨어져 빼는 양이 줄어도) 쌓이지 않는다. 나머지는 플레이어가 직접 치는 채팅 몫이다.
      */
     public static final class ChatThrottle {
         public static final int BURST = 5;
-        private static final long COST = 1_000_000_000L;                    // 메시지 하나 = 1초
+        /** 명령 한 번에 쓸 수 있는 수(호출당 한도와 같다). 바닐라는 10개에 내보낸다. */
+        public static final int COMMAND_BURST = 8;
+        /** 메시지 하나가 차지하는 시간(2초). */
+        public static final long COST = 2_000_000_000L;
 
+        private final int burst;
+        private final long cost;
         private final LongSupplier nanoClock;
         private long busyUntil;                                             // 지금까지 보낸 메시지가 다 빠지는 시각
 
-        public ChatThrottle(LongSupplier nanoClock) {
+        public ChatThrottle(LongSupplier nanoClock) { this(BURST, COST, nanoClock); }
+
+        public ChatThrottle(int burst, long costNanos, LongSupplier nanoClock) {
+            this.burst = burst;
+            this.cost = costNanos;
             this.nanoClock = nanoClock;
             this.busyUntil = nanoClock.getAsLong();
         }
@@ -138,8 +157,8 @@ public final class CommandPolicy {
         synchronized boolean admit() {
             long now = nanoClock.getAsLong();
             long from = busyUntil - now > 0 ? busyUntil : now;
-            if (from + COST - now > BURST * COST) return false;
-            busyUntil = from + COST;
+            if (from + cost - now > burst * cost) return false;
+            busyUntil = from + cost;
             return true;
         }
     }

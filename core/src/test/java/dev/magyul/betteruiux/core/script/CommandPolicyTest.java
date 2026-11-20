@@ -50,17 +50,17 @@ class CommandPolicyTest {
     }
 
     @Test
-    void chatAllowsABurstOfFiveThenOnePerSecond() {
+    void chatAllowsABurstOfFiveThenOneEveryTwoSeconds() {
         long[] now = {0};
         CommandPolicy p = new CommandPolicy(Set.of(), 8, 20, () -> now[0]);
         int sent = 0;
         for (int i = 0; i < 15; i++) if (p.checkChat("hi") == null) sent++;   // 처리기 하나의 반복문
         assertEquals(CommandPolicy.ChatThrottle.BURST, sent, "바닐라는 한 번에 10개면 킥한다: 그 절반까지만");
-        now[0] += SECOND;
-        assertNull(p.checkChat("1초 뒤"), "1초에 하나씩 다시 생긴다");
+        now[0] += 2 * SECOND;
+        assertNull(p.checkChat("2초 뒤"), "2초에 하나씩 다시 생긴다(바닐라가 빼는 1초에 하나보다 느리게)");
         assertNotNull(p.checkChat("또"));
-        now[0] += SECOND / 2;
-        assertNotNull(p.checkChat("반 초 뒤"), "1초가 안 됐다");
+        now[0] += SECOND;
+        assertNotNull(p.checkChat("1초 뒤"), "2초가 안 됐다");
         now[0] += 10 * SECOND;
         sent = 0;
         for (int i = 0; i < 15; i++) if (p.checkChat("hi") == null) sent++;
@@ -214,5 +214,14 @@ class CommandPolicyTest {
         assertEquals("QuotaExceededError", send(h, "/say 3"), "호출당 2개");
         h.dom().beginTask();
         assertNull(send(h, "/say 4"), "새 작업이면 다시 센다");
+    }
+
+    /** 게임 안 정책(shared)의 명령은 바닐라 킥(한 번에 10개) 아래로 묶인다: 한 번에 8개, 그 뒤 2초에 하나. */
+    @Test
+    void sharedCommandsStayBelowTheVanillaKick() {
+        CommandPolicy p = CommandPolicy.shared(Set.of("say"));
+        int sent = 0;
+        for (int i = 0; i < 40; i++) if (p.check("say " + i) == null) sent++;
+        assertTrue(sent <= CommandPolicy.ChatThrottle.COMMAND_BURST, "바닐라는 명령 10개에 내보낸다: " + sent);
     }
 }
