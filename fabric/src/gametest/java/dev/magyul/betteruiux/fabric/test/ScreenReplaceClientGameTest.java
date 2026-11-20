@@ -556,8 +556,16 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         String chestId = ctx.computeOnClient(mc -> ((dev.magyul.betteruiux.mc26.screen.UiHostScreen) mc.gui.screen()).uiId());
         check(ctx.computeOnClient(mc -> UiApi.current() != null && UiApi.current() == doc(mc)), "UiApi.current() 는 대체된 상자의 문서여야 한다");
         java.util.List<String> lines = ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.commandLines());
-        check(lines.stream().anyMatch(l -> l.contains("minecraft:container/generic_9x3") && l.contains(chestId)),
-                "/uiux screens 는 상자를 대체된 화면으로 보여야 한다(" + chestId + "): " + lines);
+        // "마지막으로 연 화면" 줄(cmd.last)도 상자 id 와 문서 id 를 담으므로, 지금 화면 줄(cmd.replaced) 그 자체를 맞춘다.
+        // 위젯 정책 칸만 표시로 비워 두고 그 앞뒤가 같은 줄을 찾는다
+        String[] replacedLine = ctx.computeOnClient(mc -> dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.screens.cmd.replaced",
+                "minecraft:container/generic_9x3", net.minecraft.client.gui.screens.inventory.ContainerScreen.class.getName(), chestId, "\u0001")
+                .split("\u0001", -1));
+        check(lines.stream().anyMatch(l -> l.startsWith(replacedLine[0]) && l.endsWith(replacedLine[1])),
+                "/uiux screens 의 지금 화면 줄은 상자를 대체된 화면으로 보여야 한다(" + String.join("…", replacedLine) + "): " + lines);
+        // 대체된 컨테이너 화면은 아직 다시 읽지 못한다(screen-replace-plan 6.2): 브리지는 다시 읽었다고 답하지 않는다
+        Map<String, Object> reload = offThread(ctx, () -> GameBridge.handle("reload", Map.of()));
+        check("".equals(reload.get("reloaded")), "다시 읽지 못하는 상자에 브리지 reload 는 빈 id 로 답해야 한다: " + reload);
         Map<String, Object> state = offThread(ctx, () -> GameBridge.handle("state", Map.of()));
         check(chestId.equals(state.get("screen")), "브리지 state 의 screen 은 상자 문서여야 한다: " + state);
         Map<String, Object> dom = offThread(ctx, () -> GameBridge.handle("dom", Map.of()));

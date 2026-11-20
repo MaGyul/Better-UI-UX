@@ -281,9 +281,10 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     /** 편집기 브리지가 요청한 다시 불러오기: 에디터가 열려 있으면 바깥 변경 처리(저장하지 않은 변경 보호), 아니면 다시 읽는다. 렌더 스레드에서. */
     @Override
-    public void reloadNow() {
+    public boolean reloadNow() {
         if (editor != null) editor.externalChanged();
         else reload();
+        return true;
     }
 
     /** 편집기 브리지의 eval: 이 화면의 스크립트 샌드박스에서 돌린다(결과는 console 로). 스크립트가 없으면 false. */
