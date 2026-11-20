@@ -2,9 +2,12 @@ package dev.magyul.betteruiux.script.graal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.script.ScriptRuntime;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -80,6 +83,36 @@ class GraalScriptRuntimeTest {
         assertTrue((System.nanoTime() - t0) / 1_000_000 < 5_000, "한도 안에 끝난다");
         assertTrue(e.getMessage().contains("한도"), e.getMessage());
         assertEquals("alive", call("fine"), "중단 뒤에도 다음 호출은 동작한다");
+    }
+
+    /** 문장 수 한도는 사실상 없고 시간 한도만 짧은 런타임(시간 한도의 interrupt 만 일어난다). */
+    private static GraalScriptRuntime timeOnly() { return new GraalScriptRuntime(Long.MAX_VALUE / 2, Duration.ofMillis(200)); }
+
+    @Test
+    void timeLimitInterruptResetsTheScriptState() throws Exception {
+        GraalScriptRuntime t = timeOnly();
+        try {
+            t.load("t.uijs", "var n = 0; function spin() { n = 99; for (;;) {} } function get() { return n; }");
+            ScriptRuntime.ScriptException e = assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("call", "spin"));
+            assertEquals(I18n.tr("better_uiux.script.time_limit", 200L), e.getMessage());
+            assertEquals(0.0, t.invoke("call", "get"), "시간 한도 뒤에는 컨텍스트를 새로 만들어 반쯤 끝난 상태가 남지 않는다");
+        } finally {
+            t.close();
+        }
+    }
+
+    @Test
+    void rebuildIsBoundedByTheTimeLimit() throws Exception {
+        GraalScriptRuntime t = timeOnly();
+        t.load("a.uijs", "function arm() { globalThis.ok = true; } function fine() { return 'alive'; }");
+        t.invoke("call", "arm");
+        t.load("b.uijs", "if (!globalThis.ok) { for (;;) {} }");                   // 처음엔 바로 끝나고, 다시 만들 때만 멈춘다
+        t.setModules(rel -> null, "sub");                                           // cwd 가 바뀌어 다음 호출에서 다시 만든다
+        ScriptRuntime.ScriptException e = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("call", "fine")),
+                "다시 만들기에도 감시 타이머가 걸린다");
+        assertEquals(I18n.tr("better_uiux.script.time_limit", 200L), e.getMessage());
+        t.close();                                                                  // 멈췄다면 호출이 잠금을 쥐고 있어 닫지 않는다
     }
 
     @Test

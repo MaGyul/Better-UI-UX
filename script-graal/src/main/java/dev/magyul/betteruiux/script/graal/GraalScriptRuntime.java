@@ -94,7 +94,8 @@ public final class GraalScriptRuntime implements ScriptRuntime {
         }
     }
 
-    private Context context;
+    /** 감시 타이머 스레드도 읽는다(다시 만들기 중에 새 컨텍스트를 끊어야 한다). */
+    private volatile Context context;
     private Value entry;
     private boolean closed, needsRebuild;
     /** 불러온 스크립트 소스(이름, 내용). 한도로 컨텍스트가 닫히면 이것으로 새 컨텍스트를 만든다(스크립트 상태는 초기화). */
@@ -305,20 +306,26 @@ public final class GraalScriptRuntime implements ScriptRuntime {
         needsRebuild = false;
     }
 
-    /** 한도 초과로 닫힌 컨텍스트를 버리고 같은 스크립트로 새로 만든다. */
+    /**
+     * 한도 초과로 닫힌(또는 시간 한도로 끊긴) 컨텍스트를 버리고 같은 스크립트로 새로 만든다.
+     * 중간에 실패하면 반쯤 만든 컨텍스트를 쓰지 않도록 다음 호출에서 다시 만든다.
+     */
     private void rebuild() throws ScriptException {
         try {
             if (context != null) context.close(true);
         } catch (RuntimeException ignored) {
             // 이미 닫힘
         }
-        create();
-        for (String[] src : sources) {
-            try {
+        String at = "uiux:bootstrap";
+        try {
+            create();
+            for (String[] src : sources) {
+                at = src[0];
                 context.eval(Source.newBuilder("js", src[1], src[0]).buildLiteral());
-            } catch (PolyglotException e) {
-                throw new ScriptException(describe(e, src[0]), e);
             }
+        } catch (PolyglotException e) {
+            needsRebuild = true;
+            throw new ScriptException(describe(e, at), e);
         }
     }
 
@@ -423,24 +430,38 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     }
 
     private Value runInLoader(Job job, String what) throws ScriptException {
-        if (needsRebuild) rebuild();
+        if (needsRebuild) {
+            ScheduledFuture<?> timer = armWatchdog();                          // 다시 만들기(모든 소스 다시 실행)도 시간 한도 안에서
+            try {
+                rebuild();
+            } finally {
+                timer.cancel(false);
+            }
+        }
         context.resetLimits();
         consoleLines = 0;
-        ScheduledFuture<?> timer = WATCHDOG.schedule(() -> {
-            try {
-                context.interrupt(Duration.ofSeconds(1));                  // 실행 중인 호출만 끊고 컨텍스트는 계속 쓴다
-            } catch (java.util.concurrent.TimeoutException | RuntimeException ignored) {
-                // 이미 끝났거나 닫힘
-            }
-        }, timeLimit.toMillis(), TimeUnit.MILLISECONDS);
+        ScheduledFuture<?> timer = armWatchdog();
         try {
             return job.run();
         } catch (PolyglotException e) {
-            if (e.isResourceExhausted() || e.isCancelled() && !e.isInterrupted()) needsRebuild = true;   // 한도 초과면 컨텍스트가 닫힌다
+            // 문장 수 한도면 컨텍스트가 닫히고, 시간 한도(interrupt)면 반쯤 끝난 상태가 남는다. 둘 다 새로 만든다(상태 초기화).
+            if (e.isResourceExhausted() || e.isCancelled() || e.isInterrupted()) needsRebuild = true;
             throw new ScriptException(describe(e, what), e, location(e), guestStack(e));
         } finally {
             timer.cancel(false);
         }
+    }
+
+    /** 시간 한도가 지나면 그때의 컨텍스트에서 실행 중인 호출을 끊는다. */
+    private ScheduledFuture<?> armWatchdog() {
+        return WATCHDOG.schedule(() -> {
+            try {
+                Context c = context;
+                if (c != null) c.interrupt(Duration.ofSeconds(1));
+            } catch (java.util.concurrent.TimeoutException | RuntimeException ignored) {
+                // 이미 끝났거나 닫힘
+            }
+        }, timeLimit.toMillis(), TimeUnit.MILLISECONDS);
     }
 
     /** 오류가 난 스크립트 위치(모르면 null). */
