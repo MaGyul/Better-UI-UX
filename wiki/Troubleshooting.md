@@ -53,7 +53,7 @@ Check `/uiux screens` while the screen is open, then:
 | The screen has a `<script>` and the script runtime is not installed | Install `script-graal-<version>-bundle.jar` ([Installation](Installation#download)) |
 | `foreignWidgets = "vanilla"` and another mod added a button | Add `<mod-widgets>` to the screen or use `overlay` ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)) |
 | The pack came from a server | Server packs can never replace screens |
-| It is the creative inventory | Not supported yet |
+| It is the creative inventory, or the player inventory in creative mode | Never replaced (`/uiux screens` shows "kept (creative)") |
 
 ## Edits don't reload
 

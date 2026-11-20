@@ -53,7 +53,7 @@
 | 화면에 `<script>` 가 있는데 스크립트 런타임이 없다 | `script-graal-<버전>-bundle.jar` 를 넣는다([설치](Installation-ko#받기)) |
 | `foreignWidgets = "vanilla"` 이고 다른 모드가 버튼을 붙였다 | 화면에 `<mod-widgets>` 를 두거나 `overlay` 를 쓴다([다른 모드가 붙인 버튼](Replacing-Vanilla-Screens-ko#다른-모드가-붙인-버튼)) |
 | 서버가 보낸 팩이다 | 서버 팩은 화면을 대체할 수 없다 |
-| 크리에이티브 인벤토리다 | 아직 지원하지 않는다 |
+| 크리에이티브 인벤토리이거나, 크리에이티브 모드의 플레이어 인벤토리다 | 대체하지 않는다(`/uiux screens` 가 "kept (creative)" 를 보인다) |
 
 ## 고쳐도 다시 읽지 않는다
 

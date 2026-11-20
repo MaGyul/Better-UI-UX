@@ -44,6 +44,24 @@ public final class ScreenReplacer {
     /** 마지막으로 열린 화면에 대한 기록(/uiux screens 진단용). */
     record Last(String screenId, String className, String result) {}
 
+    /** {@link #build} 의 결과: 열 화면과, 원래 화면을 둔 이유(대체했으면 null). 이유는 {@code /uiux screens} 와 GameTest 가 본다. */
+    record Built(Screen screen, String reason) {
+        static Built replaced(Screen s) { return new Built(s, null); }
+
+        static Built kept(Screen original, String reason) { return new Built(original, reason); }
+    }
+
+    /**
+     * 대체하지 않는 화면인가. 크리에이티브 인벤토리는 클라이언트 전용 {@code ItemPickerMenu} 위에서 클릭을 클라이언트가 처리하므로 대체하면
+     * 서버와 어긋나고, 크리에이티브에서 여는 {@code InventoryScreen} 은 init 안에서 크리에이티브 화면으로 넘어가 레시피 책이 초기화되지 않는다
+     * (다음 틱 NPE, code-issues 2.4). id 가 아니라 형식으로 본다: {@code class:} id 로 적어도 막힌다(screen-replace-plan 2.1).
+     */
+    static boolean creative(Screen s) {
+        if (s instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen) return true;
+        var player = Minecraft.getInstance().player;
+        return s instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen && player != null && player.hasInfiniteMaterials();
+    }
+
     /** 이미 로그에 남긴 교체 실패(화면 id | 오류 키). 팩을 다시 찾으면 비운다. */
     private static final Set<String> REPORTED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
@@ -94,6 +112,9 @@ public final class ScreenReplacer {
 
     static Last last() { return last; }
 
+    /** 마지막 가로채기의 결과 글("not replaced", "kept (creative)", "replaced by …"). GameTest 용. */
+    public static String lastResult() { return last.result(); }
+
     /** 대체하지 않고 이 화면을 연다(스크립트의 openVanilla). */
     public static void openWithoutReplacing(Screen s) {
         if (s == null) return;
@@ -140,9 +161,17 @@ public final class ScreenReplacer {
                 last = new Last(id, next.getClass().getName(), "not replaced");
                 return next;
             }
-            Screen out = build(next, id, r, config, dir);
-            last = new Last(id, next.getClass().getName(), out == next ? "kept (" + r.pack().id() + ")" : "replaced by " + r.location().id());
-            return out;
+            if (creative(next)) {
+                if (next instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen && REPORTED.add(id + "|creative"))
+                    LOG.warn("[better-uiux] {} targets the creative inventory ({}); it is never replaced", r.pack().id(), id);
+                last = new Last(id, next.getClass().getName(), "kept (creative)");
+                return next;
+            }
+            Built out = build(next, id, r, config, dir);
+            String result = out.reason() != null ? out.reason()
+                    : out.screen() == next ? "kept (" + r.pack().id() + ")" : "replaced by " + r.location().id();
+            last = new Last(id, next.getClass().getName(), result);
+            return out.screen();
         } catch (RuntimeException | LinkageError e) {
             replaceFailed(id, "?", dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, e.toString())
                     .withStack(dev.magyul.betteruiux.core.diag.UiDiagnostic.javaStack(e, 16)));
@@ -153,7 +182,7 @@ public final class ScreenReplacer {
         }
     }
 
-    private static Screen build(Screen original, String id, UiPacks.Replacement r, UiConfig config, Path dir) {
+    private static Built build(Screen original, String id, UiPacks.Replacement r, UiConfig config, Path dir) {
         Minecraft mc = Minecraft.getInstance();
         McTextMetrics metrics = new McTextMetrics(mc.font);
         UiDocument doc;
@@ -161,25 +190,33 @@ public final class ScreenReplacer {
             doc = UiDocumentLoader.load(r.location(), metrics);
         } catch (UiParseException e) {
             replaceFailed(id, r.location().id(), e.diagnostic());
-            return original;
+            return Built.kept(original, "kept (load error)");
         } catch (IOException e) {
             replaceFailed(id, r.location().id(), dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, e.toString()));
-            return original;
+            return Built.kept(original, "kept (load error)");
         }
         boolean scripted = !doc.queryAll("script").isEmpty();
         if (scripted && !ScriptBridge.runtimeAvailable()) {                  // 버튼이 스크립트로 동작하는 화면을 죽은 채로 띄우지 않는다
             LOG.warn("[better-uiux] keeping vanilla {}: {} needs the script runtime (script-graal) which is not installed", id, r.location().id());
-            return original;
+            return Built.kept(original, "kept (no script runtime)");
         }
         ShadowScreen shadow = new ShadowScreen(original);
         String policy = !r.foreignWidgets().isEmpty() ? r.foreignWidgets() : config.get("screens.foreignWidgets");
         if (policy == null || !dev.magyul.betteruiux.core.doc.source.PackManifest.FOREIGN_POLICIES.contains(policy)) policy = "overlay";
         shadow.setPolicy(policy);
+        // 원래 화면의 init 이 다른 화면을 열면(바닐라 InventoryScreen 의 크리에이티브 분기 등) 대체를 포기하고 그 화면을 둔다.
+        // 그대로 대체하면 init 을 끝까지 하지 못한 원래 화면 위에 호스트가 서서 다음 틱에 튕긴다(screen-replace-plan 2.1 의 3).
+        Screen before = mc.gui.screen();
         shadow.init(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+        if (mc.gui.screen() != before) {
+            if (REPORTED.add(id + "|init-changed")) LOG.warn("[better-uiux] {}: the original screen opened {} during init; not replacing it", id,
+                    mc.gui.screen() == null ? "null" : mc.gui.screen().getClass().getName());
+            return Built.kept(mc.gui.screen(), "abandoned (screen changed during init)");
+        }
         boolean hasSlot = !doc.queryAll("mod-widgets").isEmpty();
         if (policy.equals("vanilla") && !shadow.foreign().isEmpty() && !hasSlot) {
             LOG.info("[better-uiux] keeping vanilla {}: {} widget(s) from other mods and no <mod-widgets> in {}", id, shadow.foreign().size(), r.location().id());
-            return original;
+            return Built.kept(original, "kept (foreign widgets)");
         }
         if (!shadow.foreign().isEmpty() && !hasSlot && policy.equals("hide")) {
             LOG.warn("[better-uiux] {}: hiding {} widget(s) from other mods (foreignWidgets = hide)", id, shadow.foreign().size());
@@ -194,10 +231,10 @@ public final class ScreenReplacer {
             UiContainerScreen screen = new UiContainerScreen(acs.getMenu(), mc.player.getInventory(), original.getTitle(), docId, r.location(), dir,
                     metrics, doc, options);
             screen.attachShadow(shadow);
-            return screen;
+            return Built.replaced(screen);
         }
         UiScreen screen = new UiScreen(original.getTitle(), docId, r.location(), dir, metrics, doc, null, options);
         screen.attachShadow(shadow);
-        return screen;
+        return Built.replaced(screen);
     }
 }

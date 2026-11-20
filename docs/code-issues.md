@@ -58,7 +58,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - `2.3-layers`: `HudLayers.SEEN` 은 감싼 레이어만 채워서, Fabric 에서 `uiux:hud` 의 `layers()` 는 바닐라와 이미 감싼 레이어만 보인다. 정함(D5): 믹스인 없이 알려진 한계로 위키에 적는다.
 - 위키: [HUD](../wiki/HUD.md) "Hiding the vanilla HUD".
 
-### 2.4 크리에이티브에서 E 를 누르면 게임이 튕기고, 크리에이티브 인벤토리가 대체된다 — 확인(2026-11-20 재점검, 높음)
+### 2.4 크리에이티브에서 E 를 누르면 게임이 튕기고, 크리에이티브 인벤토리가 대체된다 — 확인(2026-11-20 재점검, 높음) — 고침(F2a-a2, 2026-11-20)
 - 내장 팩처럼 `minecraft:inventory` 를 대체하면, 크리에이티브에서 E 를 누른 다음 틱에 두 로더 모두 튕긴다. `ScreenReplacer.java:178` `shadow.init` 이 `InventoryScreen.init()` 의 크리에이티브 분기를 타서 `AbstractRecipeBookScreen.init` 을 건너뛰고(레시피 책이 초기화되지 않음), `build` 는 그래도 `UiContainerScreen` 을 돌려준다. 다음 틱 `containerTick` 의 레시피 책 틱이 NPE 를 던진다. 1대1 이 아닌 문서는 서바이벌 UI 를 보이고, 클라이언트 메뉴는 `ItemPickerMenu` 라 서버와 어긋난다. NeoForge 는 `Opening` 이벤트 전에 `old` 를 잡아 두어 크리에이티브 화면의 `removed()` 가 불리지 않는다(슬롯 리스너 누수).
 - `containerId()` 가 `CreativeModeInventoryScreen` 에 null 을 돌려줘 id 가 `class:net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen` 이 되고, 이를 막는 곳이 없다. 문서는 크리에이티브는 대체하지 않는다고 한다. 대체하면 `ItemPickerMenu`(containerId 0) 위에 `UiContainerScreen` 이 생겨 서버가 그 번호를 `inventoryMenu` 에 적용하고, 열 때마다 `CreativeInventoryListener` 하나가 샌다.
 - 고칠 방향: [계획](screen-replace-plan.md) 2.1. `ScreenReplacer.intercept` 가 `build()` 전에 **형식으로** 막는다(`CreativeModeInventoryScreen`, 그리고 `hasInfiniteMaterials` 인 동안의 `InventoryScreen`). id 로 막으면 `class:` id 로 다시 닿는다. 방어로 `recipeBook()` 이 초기화되지 않은 책을 돌려주지 않게 하고, `shadow.init` 중 화면이 바뀌면 대체를 포기한다(NeoForge 는 `Opening` 취소).
