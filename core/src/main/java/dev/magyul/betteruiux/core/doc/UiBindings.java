@@ -98,7 +98,8 @@ final class UiBindings {
         if (!b.classes.isEmpty()) applyClasses(n, b);
         for (Map.Entry<String, String> s : b.styles.entrySet()) {
             String text = doc.interpolate(s.getValue());
-            String v = text == null || text.isBlank() || text.contains("{") ? null : text.trim();
+            // 값 하나만 받는다: 데이터(스크립트가 dataSet 으로 쓸 수 있다)에 든 ';' '{' '}' 로 선언을 더 끼워 넣지 못하게 한다
+            String v = text == null || text.isBlank() || text.contains("{") || text.contains("}") || text.contains(";") ? null : text.trim();
             if (java.util.Objects.equals(v, b.appliedStyles.get(s.getKey())) && b.appliedStyles.containsKey(s.getKey())) continue;
             b.appliedStyles.put(s.getKey(), v);
             write(() -> doc.elementOf(n).setStyle(s.getKey(), v));
