@@ -12,9 +12,11 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,8 +42,10 @@ import java.util.regex.Pattern;
  *       쓰는 쪽의 {@code class id style} 은 component 의 뿌리 요소(하나일 때)에 붙는다. component 안의 {@code <style>} 은 문서에 한 번만 들어간다.</li>
  * </ul>
  * 문제는 예외가 아니라 경고로 모은다(해당 요소만 빠지고 문서는 계속 표시된다).
- * 펼쳐 넣는 노드 수는 문서 하나 전체에서 {@value #MAX_NODES} 개까지다(include·component·use 를 합쳐서): 자기 자신을 여러 번 쓰는
+ * 펼치면서 새로 만드는 노드 수는 문서 하나 전체에서 {@value #MAX_NODES} 개까지다(include·component·use 를 합쳐서): 자기 자신을 여러 번 쓰는
  * component·template 나 여러 파일에 걸친 include 팬아웃이 단계마다 곱으로 커지는 것을 막는다.
+ * 세는 것은 불러온 파일의 노드, template·component 틀의 복사본, slot 내용을 두 번째부터 복사한 것, 그리고 펼치려 한 자리마다 1(실패한 자리도)이다.
+ * 이미 센 노드는 바깥 단계에서 다시 세지 않는다(slot 내용은 처음 한 번은 복사하지 않고 옮긴다).
  */
 public final class UiExpander {
     private static final int MAX_DEPTH = 8;
@@ -52,7 +56,7 @@ public final class UiExpander {
     private final List<UiDiagnostic> warnings;
     private final String docFile;
     private final Set<String> reportedMissing = new LinkedHashSet<>();
-    /** 지금까지 펼쳐 넣은 노드 수(펼친 자리 하나도 1로 센다). */
+    /** 지금까지 새로 만든 노드 수(펼치려 한 자리 하나도 1로 센다). */
     private int expanded;
     /** 예산이 떨어졌다: 남은 include·component·use 는 펼치지 않고 지운다(경고는 한 번). */
     private boolean overBudget;
@@ -97,7 +101,7 @@ public final class UiExpander {
                 warn(inc, I18n.tr("better_uiux.doc.include_root"));
                 continue;
             }
-            if (overBudget) {
+            if (!spend(inc, 1)) {                                          // 펼치려 한 자리 하나: 찾지 못하거나 순환인 include 도 1을 쓴다
                 inc.detach();
                 continue;
             }
@@ -116,7 +120,7 @@ public final class UiExpander {
                 continue;
             }
             UiNode included = load(target, src, inc);
-            if (included == null) {
+            if (included == null || !spend(inc, size(included))) {        // 불러온 파일의 노드는 여기서 한 번만 센다(바깥 include 는 다시 세지 않는다)
                 inc.detach();
                 continue;
             }
@@ -124,17 +128,26 @@ public final class UiExpander {
             UiNode holder = wrap(included);
             expandIncludes(holder, target, stack);
             stack.pop();
-            expandIncludes(inc, at, stack);                                // 슬롯 내용은 이 파일에 적혀 있다: 이 파일 기준으로 먼저 펼친 뒤 복사한다
+            expandIncludes(inc, at, stack);                                // 슬롯 내용은 이 파일에 적혀 있다: 이 파일 기준으로 먼저 펼친 뒤 옮긴다
+            // 다른 include·use·component 의 slot 내용으로 준 include: slot="이름" 은 펼친 뿌리 요소가 이어받아 바깥 fillSlots 가 보낸다
+            String routeTo = isSlotContent(inc) ? inc.attr("slot") : null;
 
             Map<String, String> params = new HashMap<>(inc.attributes());
             params.remove("src");
             substitute(holder, params, "include '" + src + "'", inc);
-            if (!fillSlots(holder, inc.childNodes(), inc) || !spend(inc, holder.childNodes())) {
+            if (!fillSlots(holder, inc.childNodes(), inc)) {
                 inc.detach();
                 continue;
             }
+            if (routeTo != null) for (UiNode r : holder.children()) r.attributes().put("slot", routeTo);
             replace(inc, new ArrayList<>(holder.childNodes()));
         }
+    }
+
+    /** include 가 다른 include·use·component 태그 바로 아래(그 slot 내용)에 있는지. */
+    private static boolean isSlotContent(UiNode inc) {
+        String tag = inc.parent() == null ? "" : inc.parent().tag();
+        return tag.equals("include") || tag.equals("use") || COMPONENT_TAG.matcher(tag).matches() && !TagSpecs.known(tag);
     }
 
     private UiNode load(UiLocation target, String src, UiNode inc) {
@@ -195,7 +208,9 @@ public final class UiExpander {
             List<UiNode> uses = new ArrayList<>();
             collectTags(root, components.keySet(), uses);
             if (uses.isEmpty()) return;
-            for (UiNode use : uses) expandComponent(use, components.get(use.tag()));
+            for (UiNode use : uses) {
+                if (root.isAncestorOf(use)) expandComponent(use, components.get(use.tag()));   // 바깥 태그와 함께 버려진 것은 펼치지 않는다
+            }
         }
         List<UiNode> left = new ArrayList<>();
         collectTags(root, components.keySet(), left);
@@ -275,7 +290,7 @@ public final class UiExpander {
     private static final Set<String> ROOT_ATTRS = Set.of("class", "id", "style");
 
     private void expandComponent(UiNode use, Component c) {
-        if (overBudget) {
+        if (!spend(use, 1 + size(c.body().childNodes()))) {                  // 복사하기 전에: 틀의 복사본과 자리 하나
             use.detach();
             return;
         }
@@ -314,10 +329,6 @@ public final class UiExpander {
             if (st != null && !st.isBlank()) r.attributes().put("style", r.attr("style") == null ? st : r.attr("style") + "; " + st);
         }
         if (use.sourceIndex() >= 0) for (UiNode root : holder.children()) root.setSourceIndex(use.sourceIndex());
-        if (!spend(use, holder.childNodes())) {
-            use.detach();
-            return;
-        }
         replace(use, new ArrayList<>(holder.childNodes()));
     }
 
@@ -341,7 +352,9 @@ public final class UiExpander {
         for (int pass = 0; pass < MAX_DEPTH; pass++) {
             List<UiNode> uses = find(root, "use");
             if (uses.isEmpty()) return;
-            for (UiNode use : uses) expandUse(use, templates);
+            for (UiNode use : uses) {
+                if (root.isAncestorOf(use)) expandUse(use, templates);      // 바깥 use 와 함께 버려진 것(slot 에 들어가지 않은 내용)은 펼치지 않는다
+            }
         }
         for (UiNode leftover : find(root, "use")) {
             warn(leftover, I18n.tr("better_uiux.doc.use_too_deep"));
@@ -357,7 +370,7 @@ public final class UiExpander {
             use.detach();
             return;
         }
-        if (overBudget) {
+        if (!spend(use, 1 + size(t.childNodes()))) {                          // 복사하기 전에: 틀의 복사본과 자리 하나
             use.detach();
             return;
         }
@@ -375,10 +388,6 @@ public final class UiExpander {
         }
         // 확장된 요소의 뿌리는 원본의 <use> 요소를 대표하게 한다: 에디터가 구조 트리에서 보여 주고 고를 수 있다(속성은 <use> 의 매개변수).
         if (use.sourceIndex() >= 0) for (UiNode root : holder.children()) root.setSourceIndex(use.sourceIndex());
-        if (!spend(use, holder.childNodes())) {
-            use.detach();
-            return;
-        }
         replace(use, new ArrayList<>(holder.childNodes()));
     }
 
@@ -405,9 +414,19 @@ public final class UiExpander {
     }
 
     private static int size(UiNode n) {
-        int s = 1;
-        for (UiNode c : n.childNodes()) s += size(c);
+        return 1 + size(n.childNodes());
+    }
+
+    private static int size(List<UiNode> nodes) {
+        int s = 0;
+        for (UiNode c : nodes) s += size(c);
         return s;
+    }
+
+    /** slot 으로 옮겨 넣는 원본: 복사본처럼 원본 문서의 자리 번호를 지운다(펼친 결과는 원본 요소를 대표하지 않는다). */
+    private static void unindex(UiNode n) {
+        n.setSourceIndex(-1);
+        for (UiNode c : n.children()) unindex(c);
     }
 
     /** {@code need} 개를 더 넣어도 예산 안인지. 처음 넘을 때 한 번 경고하고, 그 뒤의 확장은 모두 멈춘다. */
@@ -420,10 +439,8 @@ public final class UiExpander {
         return false;
     }
 
-    /** replace 전에: 넣을 노드와 펼친 자리 하나를 예산에서 쓴다(빈 파일을 곱으로 불러오는 것도 세어진다). */
-    private boolean spend(UiNode site, List<UiNode> nodes) {
-        int need = 1;
-        for (UiNode n : nodes) need += size(n);
+    /** 새로 만들 노드 {@code need} 개를 예산에서 쓴다. 모자라면 false(그 뒤의 확장은 모두 멈춘다). */
+    private boolean spend(UiNode site, int need) {
         if (!fits(site, need)) return false;
         expanded += need;
         return true;
@@ -473,10 +490,11 @@ public final class UiExpander {
     }
 
     /**
-     * holder 안의 {@code <slot/>} 을 content 의 복사본으로 바꾼다. {@code slot="이름"} 을 붙인 자식은 같은 이름의 {@code <slot name>} 으로,
+     * holder 안의 {@code <slot/>} 을 content 로 바꾼다. {@code slot="이름"} 을 붙인 자식은 같은 이름의 {@code <slot name>} 으로,
      * 나머지는 이름 없는 slot 으로 간다. 들어갈 것이 없으면 slot 의 기본 내용을 쓴다.
      * 그런 이름의 slot 이 없으면 {@code slot} 속성은 보통 속성이다({@code <item-slot slot="0">}).
-     * 복사본이 노드 예산을 넘으면 복사하지 않고 false(slot 이 여러 개면 같은 내용이 여러 번 복사된다).
+     * 내용은 처음 쓰는 slot 으로는 옮기고(이미 세었거나 문서에 있던 노드), 같은 내용을 또 쓰는 slot 에만 복사한다.
+     * 복사본이 노드 예산을 넘으면 옮기지도 복사하지도 않고 false. 어느 쪽이든 부른 쪽은 이 뒤에 쓰는 쪽 요소를 버린다.
      */
     private boolean fillSlots(UiNode holder, List<UiNode> content, UiNode site) {
         List<UiNode> slots = find(holder, "slot");
@@ -491,21 +509,24 @@ public final class UiExpander {
             else rest.add(c);
         }
         int need = 0;
+        Set<UiNode> used = Collections.newSetFromMap(new IdentityHashMap<>());
         for (UiNode slot : slots) {
             String name = slot.attr("name");
             List<UiNode> source = name == null ? rest : named.getOrDefault(name, List.of());
-            for (UiNode c : source.isEmpty() ? slot.childNodes() : source) need += size(c);
+            for (UiNode c : source.isEmpty() ? slot.childNodes() : source) if (!used.add(c)) need += size(c);   // 두 번째부터만 복사본
         }
-        if (!fits(site, need)) return false;
+        if (!spend(site, need)) return false;
+        Set<UiNode> moved = Collections.newSetFromMap(new IdentityHashMap<>());
         for (UiNode slot : slots) {
             String name = slot.attr("name");
             List<UiNode> source = name == null ? rest : named.getOrDefault(name, List.of());
             if (source.isEmpty()) source = slot.childNodes();
             List<UiNode> repl = new ArrayList<>();
             for (UiNode c : source) {
-                UiNode copy = c.copy();
-                if (name != null && source != slot.childNodes()) copy.attributes().remove("slot");
-                repl.add(copy);
+                UiNode n = moved.add(c) ? c : c.copy();
+                if (n == c) unindex(n);
+                if (name != null && source != slot.childNodes()) n.attributes().remove("slot");
+                repl.add(n);
             }
             replace(slot, repl);
         }
