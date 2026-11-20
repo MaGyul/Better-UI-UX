@@ -16,10 +16,12 @@ class TextAreaTest {
     private final List<String> submitted = new ArrayList<>();
 
     @AfterEach
-    void cleanup() { UiActions.unregister("gt.send"); }
+    void cleanup() { UiActions.unregister("gt.send", onSend); }
+
+    private final java.util.function.Consumer<UiActions.Context> onSend = c -> submitted.add(c.source().attr("value"));
 
     private UiDocument doc(String attrs) throws Exception {
-        UiActions.register("gt.send", c -> submitted.add(c.source().attr("value")));
+        if (!UiActions.isRegistered("gt.send")) UiActions.register("gt.send", onSend);   // 이미 등록된 id 는 거절된다(D7)
         UiDocument d = UiDocument.parse("<screen><textarea id='t' x='10' y='10' " + attrs + "/></screen>", new FixedMetrics());
         d.layout(300, 200);
         d.paint(new DrawList(), -1, -1);

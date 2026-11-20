@@ -11,7 +11,8 @@ class OnClickAnyElementTest {
     @Test
     void stackWithOnClickActsLikeAButton() throws Exception {
         AtomicInteger hits = new AtomicInteger();
-        UiActions.register("test:stack_click", ctx -> hits.incrementAndGet());
+        java.util.function.Consumer<UiActions.Context> click = ctx -> hits.incrementAndGet();
+        UiActions.register("test:stack_click", click);
         try {
             String xml = "<screen><stack id=\"s\" width=\"100\" height=\"20\" onClick=\"test:stack_click\"><label text=\"Hi\" /></stack>"
                     + "<stack id=\"off\" y=\"40\" width=\"100\" height=\"20\" enabled=\"false\" onClick=\"test:stack_click\"><label text=\"No\" /></stack></screen>";
@@ -26,7 +27,7 @@ class OnClickAnyElementTest {
             d.mouseReleased(off.x() + 1, off.y() + 1, 0);
             assertEquals(1, hits.get(), "비활성 요소는 onClick 을 부르지 않는다");
         } finally {
-            UiActions.unregister("test:stack_click");
+            UiActions.unregister("test:stack_click", click);
         }
     }
 }

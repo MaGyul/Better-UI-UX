@@ -18,10 +18,13 @@ class MoreWidgetsTest {
     private final List<String> actions = new ArrayList<>();
 
     @AfterEach
-    void cleanup() { UiActions.unregister("changed"); }
+    void cleanup() { UiActions.unregister("changed", onChanged); }
+
+    private final java.util.function.Consumer<UiActions.Context> onChanged =
+            ctx -> actions.add(ctx.source().id() + ":" + ctx.source().attr("value") + ":" + ctx.source().attr("checked"));
 
     private UiDocument doc(String body) throws Exception {
-        UiActions.register("changed", ctx -> actions.add(ctx.source().id() + ":" + ctx.source().attr("value") + ":" + ctx.source().attr("checked")));
+        if (!UiActions.isRegistered("changed")) UiActions.register("changed", onChanged);   // 이미 등록된 id 는 거절된다(D7)
         UiDocument d = UiDocument.parse("<screen>" + body + "</screen>", new FixedMetrics());
         d.layout(400, 300);
         d.paint(new DrawList(), -1, -1);

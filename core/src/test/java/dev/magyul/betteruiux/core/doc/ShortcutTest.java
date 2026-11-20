@@ -21,15 +21,21 @@ class ShortcutTest {
 
     @AfterEach
     void cleanup() {
-        UiActions.unregister("gt.save");
-        UiActions.unregister("gt.help");
-        UiActions.unregister("gt.next");
+        UiActions.unregister("gt.save", onSave);
+        UiActions.unregister("gt.help", onHelp);
+        UiActions.unregister("gt.next", onNext);
     }
 
+    private final java.util.function.Consumer<UiActions.Context> onSave = c -> fired.add("save");
+    private final java.util.function.Consumer<UiActions.Context> onHelp = c -> fired.add("help");
+    private final java.util.function.Consumer<UiActions.Context> onNext = c -> fired.add("next");
+
     private UiDocument doc(String body) throws Exception {
-        UiActions.register("gt.save", c -> fired.add("save"));
-        UiActions.register("gt.help", c -> fired.add("help"));
-        UiActions.register("gt.next", c -> fired.add("next"));
+        if (!UiActions.isRegistered("gt.save")) {                 // 이미 등록된 id 는 거절된다(D7)
+            UiActions.register("gt.save", onSave);
+            UiActions.register("gt.help", onHelp);
+            UiActions.register("gt.next", onNext);
+        }
         UiDocument d = UiDocument.parse("<screen>" + body + "</screen>", new FixedMetrics());
         d.layout(300, 200);
         d.paint(new DrawList(), -1, -1);
