@@ -114,7 +114,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - 확장 `betterUiux.unlinkFolder` 를 인자 없이 부르면 `workspacePacks()[0]`(작업 폴더의 가장 깊은 팩)을 끊는데, 연결된 팩이 아닐 수 있다.
 - 폴더 연결 확인 창이 2분 지나면 이전 화면 대신 `setScreen(null)` 로 닫는다.
 - 서버 화면·설정 화면·동의 창은 `editorEnabled=false` 로 만들어져, 에디터를 켜 두었어도 F8 이 "에디터가 꺼져 있다" 고 안내한다. "이 화면은 편집할 수 없다" 로 바꾼다.
-- 대체된 컨테이너 화면(`UiContainerScreen`: 인벤토리·상자·화로)에는 에디터가 없어 F8 이 아무 반응이 없다. 안내라도 띄우거나 에디터를 붙인다. → [계획](screen-replace-plan.md) 6.4(지금은 안내, 나중에 제자리 편집기).
+- 대체된 컨테이너 화면(`UiContainerScreen`: 인벤토리·상자·화로)에는 에디터가 없어 F8 이 아무 반응이 없다. 지금은 안내를 띄우고(1단계), 컨테이너 팩이 필요로 할 때 제자리 편집기를 붙인다(2단계, 선택). → [계획](screen-replace-plan.md) 6.4(1-9 B).
 
 ## 5.5 Java API 의 틈
 
@@ -167,7 +167,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 ### 8.1 스크립트 보안·모듈
 
 1. **`screen.vanillaValue` 가 아무 private 필드를 읽고 인자 없는 메서드를 부른다** — 확인. 화면 대체가 남으므로 가장 먼저 고친다. UIML 쪽(`vanilla-field/-left/-top/-same/-paint`)도 같은 `path()` 를 쓰고 스크립트가 그 속성을 만들 수 있어, `path()` 한 곳에서 막아야 한다. 허용 목록 표와 나머지 설계는 [screen-replace-plan.md](screen-replace-plan.md) 7절(내장 컨테이너 문서가 읽는 필드 포함). `mc26/…/script/module/ScreenModule.java:175-181` → `mc26/…/screen/VanillaBinding.java:544-585` `path()` 가 점 경로를 따라 모든 객체의 private·정적 필드를 `setAccessible(true)` 로 읽고 인자 없는 메서드를 `invoke` 한다(`field()`/`method()` 276-300). 대체 화면에서 `vanillaValue('minecraft.user.accessToken')` 이 계정 토큰 문자열을 돌려준다(26.x 는 난독화가 없어 이름 그대로). 끝이 부수 효과 메서드(`stop`, `save` …)면 실행도 된다. 모듈은 READ 이고, 화면 대체 팩은 `[scripting] enabled` 와 상관없이 스크립트를 켠다(`ScreenReplacer.java:189`). 문서는 "값을 읽기만" 한다고 한다.
-   고칠 방향: 시작점과 경로 조각을 허용 목록으로(알려진 화면 형식의 공개 getter 만), 목록 밖의 필드 읽기·메서드 호출은 하지 않는다. UIML `vanilla="…"` 쪽이 같은 `path()` 를 쓰는지도 함께 본다.
+   고칠 방향(7-1 의 (a) 닫힌 표): 미리 찾아 둔 소유 클래스·조각 표(필드와 순수 getter. 메뉴 화면과 내장 컨테이너 문서가 읽는 것)만 따라가고, 표 밖의 필드 읽기·메서드 호출은 하지 않는다. 모드 화면 필드가 필요하면 표를 늘리거나 `UiApi.allowVanillaPath(Class, member)` 같은 API 를 둔다. `vanilla-scale` 은 남긴다(7-8).
 2. **`uiux:worlds` 의 `delete`/`rename`/`backup` 이 아무 경로나 받는다** — 확인. `mc26/…/script/module/WorldsModule.java:98-111, 176-208` 는 `id` 를 목록의 월드와 대조하지 않고 `levelExists(id)` → `createAccess(id)` 를 부른다. 바닐라는 둘 다 `baseDir.resolve(id)` 만 하고 검사하지 않으므로(검사는 `validateAndCreateAccess`), `delete("..")` 이나 절대 경로가 그 폴더 트리를 지운다. `rename` 은 거기에 level.dat 를 쓰고 `backup` 은 압축한다.
    고칠 방향: `findLevelCandidates()` 에 있는 id 만, 구분자·`..` 없는 이름만 받고 `validateAndCreateAccess` 를 쓴다.
 3. **스크립트가 `poster` 를 마음대로 바꿔 네트워크 요청을 보낼 수 있다** — 확인. `core/…/script/ScriptDom.java:426-437` `checkAttr` 는 `src`·`style` 만 검사하고, `innerHTML` 용 `check()`(783-797)도 같다. `video.poster = 'https://…/?d=<자료>#sha256=<아무거나>'` 가 모든 검사를 지나 `UiPainter.java:571` → `ExternalImages` → `RemoteMedia.fetch` 로 요청이 나간다. 기본 `[media] remote = pinned` 여도 요청은 나가고 해시 검사만 나중에 실패한다. `file:`·팩 주소도 받는다. 2.1 의 "`poster` 도 `SecurityError`" 는 틀렸다(고쳐 둠).
@@ -293,7 +293,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: "시도함" 표시를 두고 감시자가 알릴 때나 초기화 때만 다시 시도한다.
 5. **다른 화면에 갔다 돌아온 `UiScreen` 은 핫리로드가 멈춘다** — 확인. `UiScreen.java:262-264` `removed()` 가 감시자를 닫는데 감시자는 `init()`(처음 한 번만 불림)에서만 만든다. `uiux:screen.open` 자식이나 `UiErrorScreen` 에서 돌아오면 `watcher == null` 로 남는다.
    고칠 방향: `added()` 에서 다시 연 경우 감시자를 다시 시작한다.
-6. **컨테이너 화면의 바닐라 연결 입력칸에 글이 안 들어가고 E 가 화면을 닫는다** — 확인. `UiContainerScreen.java:537-555` 는 `mouseClicked` 만 `shadow.binding` 으로 보내고 `keyPressed`/`charTyped`/`mouseScrolled` 는 안 보낸다. 모루 팩의 `vanilla="kind:edit"` 등.
+6. **컨테이너 화면의 바닐라 연결 입력칸에 글이 안 들어가고 E 가 화면을 닫는다** — 확인. `UiContainerScreen.java:537-555` 는 `mouseClicked` 만 `shadow.binding` 으로 보내고 `keyPressed`/`charTyped`/`mouseScrolled` 는 안 보낸다. `vanilla="kind:edit"` 로 이은 입력칸 등(모루는 1-1 A 로 바닐라에 남으므로 해당하지 않는다).
    고칠 방향: [계획](screen-replace-plan.md) 4.2·4.3. `UiScreen` 처리를 옮기는 것만으로는 부족하다. 키 순서 전체(연결 입력칸, 레시피 책 검색, 포커스 위젯, 포커스 없는 문서)와 포커스 풀기를 함께 정한다.
 7. **대체된 컨테이너 화면은 핫리로드가 안 된다(위키는 된다고 함)** — 확인. `UiContainerScreen.java:57` `final UiDocument doc`, 감시자 없음. `Replacing-Vanilla-Screens.md` 의 "폴더 팩은 핫리로드되므로 열어 둔 채 고칠 수 있다" 와 다르다.
    고칠 방향: [계획](screen-replace-plan.md) 6.2. 같은 호스트에서 문서만 바꾼다(감시자는 `init()` 에서 시작, 그림자 화면 다시 붙이기, 슬롯 되돌리고 다시 놓기, 메뉴는 건드리지 않음).
@@ -315,7 +315,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 14. **대체된 컨테이너 화면으로 돌아오면 다시 대체된다(겹친 호스트, 레시피 책·효과·스크립트 상태를 잃음)** — 확인. [계획](screen-replace-plan.md) 2.2.
 15. **하위 클래스가 자기 입력·슬롯 처리를 가진 컨테이너 화면(마법 부여대, 석재 절단기, 베틀, 상인, 제작기, 모루)이 대체되면 조용히 고장 난다** — 확인. [계획](screen-replace-plan.md) 2.3.
 16. **슬롯 없는 `MenuAccess` 화면(독서대)이 살아 있는 메뉴 위의 일반 `UiScreen` 으로 대체된다** — 확인. [계획](screen-replace-plan.md) 2.4.
-17. **바닐라 메뉴용 모드 직속 화면이 팩의 상자·인벤토리 문서로 바뀐다** — 추정. [계획](screen-replace-plan.md) 2.5.
+17. **바닐라 메뉴용 모드 직속 화면이 팩의 상자·인벤토리 문서로 바뀐다** — 추정. [계획](screen-replace-plan.md) 2.5. 문서에 적힌 지금 동작이라 그대로 두고, 우리 `UiHostScreen` 빼기(2.2, 8.5-14)와 `VanillaScreens.java:15-16` javadoc 만 고친다(1-10 A).
 18. **컨테이너 그림자 화면이 원래 화면의 `tick`·`added`·`removed`·`onClose` 를 돌리지 않는다(신호기, 대장장이 작업대, 크리에이티브 전환)** — 확인. [계획](screen-replace-plan.md) 3.3.
 19. **`UiOpener` 의 파싱 오류·새 문서 분기가 부모를 빠뜨린다** — 확인. [계획](screen-replace-plan.md) 3.5.
 20. **화면이 바뀐 뒤에도 `repositionElements` 가 돈다** — 추정. [계획](screen-replace-plan.md) 3.6.
