@@ -10,7 +10,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ## 0. 배포 (릴리스 전에 먼저)
 
-### 0.1 배포 jar 에 `api` 모듈 클래스가 없다 — 확인
+### 0.1 배포 jar 에 `api` 모듈 클래스가 없다 — 확인 — 고침(F1, 2026-11-20: Fabric `include(project(":api"))`, NeoForge jar 에 api 출력 합침, `verifyReleaseJar` 가 `build` 에서 검사. 깨끗한 인스턴스 실행은 R1 관문에서)
 - `fabric/build/libs/fabric-0.1.0-SNAPSHOT.jar`, 그 안의 `META-INF/jars/core-0.1.0-SNAPSHOT.jar`, `neoforge/build/libs/neoforge-0.1.0-SNAPSHOT.jar` 어디에도 `dev/magyul/betteruiux/api/`(`UiGfx`, `Cursor`, `DrawList` …)가 없다.
 - `core/build.gradle.kts` 는 `api(project(":api"))` 로 의존하고 core 의 25개 파일이 쓰는데, Fabric 은 `include(project(":core"))` 만, NeoForge `tasks.jar` 는 core 출력만 합친다.
 - 개발 실행·GameTest 는 클래스패스에 api 가 있어 드러나지 않는다. 빌드한 jar 를 개발 환경 밖에서 실행하면 `NoClassDefFoundError` 가 날 것으로 보인다(실행해 확인 필요).
