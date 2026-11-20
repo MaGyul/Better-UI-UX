@@ -905,6 +905,7 @@
   "better_uiux.script.remove_root": "The root cannot be removed",
   "better_uiux.script.request_not_object": "Script request must be an object",
   "better_uiux.script.request_refused": "Script request refused (%s): %s",
+  "better_uiux.script.reset_init_failed": "Re-running init after a script reset failed: %s",
   "better_uiux.script.response_not_array": "Script response must be an array of requests",
   "better_uiux.script.response_not_json": "Script response is not JSON: %s",
   "better_uiux.script.runtime_closed": "The script runtime is closed",
