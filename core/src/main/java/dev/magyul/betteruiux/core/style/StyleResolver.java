@@ -33,7 +33,10 @@ public final class StyleResolver {
             "visibility", "pointer-events", "accent-color", "text-indent", "word-break", "overflow-wrap");
     private static final Map<String, String> ALIASES = Map.of("background-color", "background",
             "justify-content", "justify", "align-items", "align", "flex-grow", "grow");
-    private static final int MAX_VAR_DEPTH = 8;
+    /** {@code var()} 가 다른 변수를 거쳐 들어갈 수 있는 깊이. */
+    private static final int MAX_VAR_DEPTH = 32;
+    /** {@code var()} 를 푼 값의 최대 길이(글자). 넘으면 무효. 서로를 여러 번 부르는 변수 사슬이 메모리를 다 쓰지 않게 한다. */
+    static final int MAX_VAR_LENGTH = 16 * 1024;
 
     private final List<Entry> entries = new ArrayList<>();
     private final Map<String, Keyframes> keyframes = new HashMap<>();
@@ -385,71 +388,105 @@ public final class StyleResolver {
 
     private static void substituteVars(StyleMap m) { substituteVars(m, m); }
 
-    /** @param customSource {@code --변수} 를 찾을 맵(오버레이는 기준 스타일의 변수를 쓴다) */
+    /**
+     * {@code var()} 를 푼다. CSS 처럼 순환하는 {@code --변수}(자기 참조 포함), 정의 없는 변수를 fallback 없이 부르는 {@code --변수},
+     * 풀린 길이가 {@link #MAX_VAR_LENGTH} 를 넘는 값은 무효로 보고 맵에서 지운다(그 변수는 정의되지 않은 것처럼 되어
+     * {@code var()} 의 fallback 이 쓰인다). 그래서 풀린 {@code --변수} 값에는 {@code var()} 가 남지 않고, 자식이 다시 펼치지 않는다.
+     * @param customSource {@code --변수} 를 찾을 맵(오버레이는 기준 스타일의 변수를 쓴다)
+     */
     private static void substituteVars(StyleMap m, StyleMap customSource) {
-        // 변수 값끼리의 참조를 먼저 풀어 둔다.
-        Map<String, String> custom = new HashMap<>();
+        Map<String, String> raw = new HashMap<>();
         for (Map.Entry<String, String> e : customSource.entries().entrySet()) {
-            if (e.getKey().startsWith("--")) custom.put(e.getKey(), e.getValue());
+            if (e.getKey().startsWith("--")) raw.put(e.getKey(), e.getValue());
         }
-        for (int pass = 0; pass < MAX_VAR_DEPTH; pass++) {
-            boolean changed = false;
-            for (Map.Entry<String, String> e : custom.entrySet()) {
-                String r = replaceVars(e.getValue(), custom);
-                if (!r.equals(e.getValue())) {
-                    e.setValue(r);
-                    changed = true;
-                }
-            }
-            if (!changed) break;
-        }
+        Vars vars = new Vars(raw);
+        boolean own = m == customSource;
         for (Map.Entry<String, String> e : new ArrayList<>(m.entries().entrySet())) {
-            String v = e.getValue();
+            String key = e.getKey(), v = e.getValue();
             if (!v.contains("var(")) continue;
-            m.put(e.getKey(), e.getKey().startsWith("--") ? custom.getOrDefault(e.getKey(), replaceVars(v, custom))
-                    : replaceVars(v, custom));
+            String r = !key.startsWith("--") ? vars.replace(v, true) : own ? vars.get(key) : vars.replace(v, false);
+            if (r == null) m.entries().remove(key);
+            else m.put(key, r);
         }
     }
 
-    /** {@code var(--name)} / {@code var(--name, fallback)} 를 한 단계 치환한다. 정의가 없고 fallback 도 없으면 그대로 둔다. */
-    static String replaceVars(String value, Map<String, String> custom) {
-        StringBuilder out = new StringBuilder();
-        int i = 0;
-        while (i < value.length()) {
-            int at = value.indexOf("var(", i);
-            if (at < 0) {
-                out.append(value, i, value.length());
-                break;
+    /** 한 요소의 {@code --변수} 들. 값은 처음 쓰일 때 한 번만 풀고, 푸는 중인 이름을 따라가 순환을 찾는다. */
+    private static final class Vars {
+        private final Map<String, String> raw;
+        private final Map<String, String> resolved = new HashMap<>();
+        private final Set<String> invalid = new java.util.HashSet<>();
+        private final List<String> resolving = new ArrayList<>();   // 지금 푸는 중인 이름(바깥 → 안)
+        private final Set<String> cyclic = new java.util.HashSet<>();
+
+        Vars(Map<String, String> raw) { this.raw = raw; }
+
+        /** 풀린 값. 정의가 없거나 무효(순환, 너무 김, 너무 깊음)면 null. */
+        String get(String name) {
+            String done = resolved.get(name);
+            if (done != null) return done;
+            String v = raw.get(name);
+            if (v == null || invalid.contains(name)) return null;
+            int at = resolving.indexOf(name);
+            if (at >= 0) {                                        // 순환: 고리에 든 이름은 모두 무효
+                cyclic.addAll(resolving.subList(at, resolving.size()));
+                return null;
             }
-            out.append(value, i, at);
-            int depth = 0, end = -1;
-            for (int k = at + 3; k < value.length(); k++) {
-                char c = value.charAt(k);
-                if (c == '(') depth++;
-                else if (c == ')' && --depth == 0) {
-                    end = k;
+            if (resolving.size() >= MAX_VAR_DEPTH) return null;   // 너무 깊은 사슬(이 경로에서만 무효)
+            resolving.add(name);
+            String r = v.contains("var(") ? replace(v, false) : v;
+            resolving.remove(resolving.size() - 1);
+            if (r == null || cyclic.contains(name)) {
+                invalid.add(name);
+                return null;
+            }
+            resolved.put(name, r);
+            return r;
+        }
+
+        /**
+         * {@code var(--name)} / {@code var(--name, fallback)} 를 끝까지 치환한다. 결과가 {@link #MAX_VAR_LENGTH} 를 넘으면 null(무효).
+         * @param keepUnknown 정의가 없고 fallback 도 없을 때 {@code var()} 를 그대로 둘지(일반 속성). false 면 null(사용자 정의 속성)
+         */
+        String replace(String value, boolean keepUnknown) {
+            StringBuilder out = new StringBuilder();
+            int i = 0;
+            while (i < value.length()) {
+                int at = value.indexOf("var(", i);
+                if (at < 0) {
+                    out.append(value, i, value.length());
                     break;
                 }
+                out.append(value, i, at);
+                int depth = 0, end = -1;
+                for (int k = at + 3; k < value.length(); k++) {
+                    char c = value.charAt(k);
+                    if (c == '(') depth++;
+                    else if (c == ')' && --depth == 0) {
+                        end = k;
+                        break;
+                    }
+                }
+                if (end < 0) {
+                    out.append(value, at, value.length());
+                    break;
+                }
+                String inner = value.substring(at + 4, end);
+                String name = inner, fallback = null;
+                int comma = topLevelComma(inner);
+                if (comma >= 0) {
+                    name = inner.substring(0, comma);
+                    fallback = inner.substring(comma + 1).trim();
+                }
+                String resolved = get(name.trim());
+                if (resolved == null && fallback != null) resolved = fallback.contains("var(") ? replace(fallback, keepUnknown) : fallback;
+                if (resolved != null) out.append(resolved);
+                else if (fallback == null && keepUnknown) out.append(value, at, end + 1);
+                else return null;
+                if (out.length() > MAX_VAR_LENGTH) return null;
+                i = end + 1;
             }
-            if (end < 0) {
-                out.append(value, at, value.length());
-                break;
-            }
-            String inner = value.substring(at + 4, end);
-            String name = inner, fallback = null;
-            int comma = topLevelComma(inner);
-            if (comma >= 0) {
-                name = inner.substring(0, comma);
-                fallback = inner.substring(comma + 1).trim();
-            }
-            name = name.trim();
-            String resolved = custom.get(name);
-            if (resolved != null) out.append(resolved);
-            else if (fallback != null) out.append(fallback);
-            else out.append(value, at, end + 1);
-            i = end + 1;
+            return out.length() > MAX_VAR_LENGTH ? null : out.toString();
         }
-        return out.toString();
     }
 
     private static int topLevelComma(String s) {

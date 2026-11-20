@@ -116,8 +116,9 @@ public final class UiElement {
     private void setStyleRaw(String prop, String value) {
         Map<String, String> m = new LinkedHashMap<>();
         for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(node.attr("style"))) m.put(d.prop(), d.value());
-        if (value == null) m.remove(prop.toLowerCase());
-        else m.put(prop.toLowerCase(), value);
+        String key = Stylesheet.propName(prop);          // --변수 는 대소문자를 구분한다
+        if (value == null) m.remove(key);
+        else m.put(key, value);
         if (m.isEmpty()) {
             node.attributes().remove("style");
         } else {
@@ -131,7 +132,7 @@ public final class UiElement {
 
     /** 인라인 스타일({@code style=""})에 적힌 값(없으면 null). */
     public String inlineStyle(String prop) {
-        String p = prop.toLowerCase();
+        String p = Stylesheet.propName(prop);
         for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(node.attr("style"))) if (d.prop().equals(p)) return d.value();
         return null;
     }

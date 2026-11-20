@@ -593,7 +593,7 @@ public final class ScriptDom {
         try {
             UiNode n = elementNode(uid);
             UiElement el = doc.elementOf(n);
-            return prop == null ? null : el.style(prop.toLowerCase(Locale.ROOT));
+            return prop == null ? null : el.style(dev.magyul.betteruiux.core.style.Stylesheet.propName(prop));
         } finally {
             unlock();
         }
