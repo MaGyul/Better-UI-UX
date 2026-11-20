@@ -5,6 +5,7 @@ import dev.magyul.betteruiux.core.edit.PropertyModel.PropRow;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.style.Selector;
+import dev.magyul.betteruiux.core.style.Stylesheet;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -455,7 +456,7 @@ final class StyleText {
         Rule r = rules.get(ruleNo);
         boolean remove = value == null || value.isBlank();
         for (Decl d : r.decls()) {
-            if (!d.prop().equalsIgnoreCase(prop)) continue;
+            if (!Stylesheet.propName(d.prop()).equals(Stylesheet.propName(prop))) continue;   // --변수는 대소문자 구분, 나머지는 무시
             if (!remove) return t.substring(0, d.valueStart()) + value.trim() + t.substring(d.valueEnd());
             int s = d.declStart(), e = d.declEnd();
             while (s > r.bodyStart() && t.charAt(s - 1) != '\n' && Character.isWhitespace(t.charAt(s - 1))) s--;   // 줄 들여쓰기까지

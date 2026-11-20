@@ -12,7 +12,7 @@ import dev.magyul.betteruiux.core.layout.FixedMetrics;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
-/** {@code --변수} 와 {@code var()}: 순환·길이 상한(8.4-1), 이름 대소문자(8.4-2). */
+/** {@code --변수} 와 {@code var()}: 순환·길이·깊이·예산 상한(8.4-1), 이름 대소문자(8.4-2). */
 class CustomPropertyTest {
     private static UiDocument doc(String xml) throws Exception {
         UiDocument d = UiDocument.parse(xml, new FixedMetrics());
@@ -86,6 +86,56 @@ class CustomPropertyTest {
         assertNotNull(v5);
         assertEquals(32 * 10 + 31, v5.length());
         assertTrue(prop(d, "l", "--v20") == null || prop(d, "l", "--v20").length() <= StyleResolver.MAX_VAR_LENGTH);
+    }
+
+    @Test
+    void deeplyNestedFallbacksAreInvalidInsteadOfOverflowingTheStack() throws Exception {
+        String deep = "var(--n, ".repeat(20000) + "3" + ")".repeat(20000);
+        String ok = "var(--n, ".repeat(StyleResolver.MAX_VAR_FALLBACK_DEPTH) + "var(--m, 3" + ")".repeat(StyleResolver.MAX_VAR_FALLBACK_DEPTH + 1);
+        UiDocument d = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                () -> doc("<screen><style>#a { width: " + deep + " } #b { width: " + ok + "; --c: " + deep + " }</style>"
+                        + "<label id='a' text='x'/><label id='b' text='y'/></screen>"));
+        assertNull(prop(d, "a", "width"), "너무 깊이 겹친 fallback 은 무효");
+        assertNull(prop(d, "b", "--c"));
+        assertEquals("3", prop(d, "b", "width"), "상한까지 겹친 fallback 은 푼다");
+    }
+
+    @Test
+    void longChainKeepsShallowMembersValidWhateverTheOrder() throws Exception {
+        StringBuilder css = new StringBuilder(":root { --v0: 7;");
+        for (int i = 1; i <= 40; i++) css.append(" --v").append(i).append(": var(--v").append(i - 1).append(");");
+        css.append(" } #a { width: var(--v40, 1) } #b { width: var(--v5, 1) }");
+        UiDocument d = doc("<screen><style>" + css + "</style><label id='a' text='x'/><label id='b' text='y'/></screen>");
+        for (int i = 0; i <= StyleResolver.MAX_VAR_DEPTH; i++) assertEquals("7", prop(d, "a", "--v" + i), "--v" + i);
+        for (int i = StyleResolver.MAX_VAR_DEPTH + 1; i <= 40; i++) assertNull(prop(d, "a", "--v" + i), "--v" + i);
+        assertEquals("1", prop(d, "a", "width"));
+        assertEquals("7", prop(d, "b", "width"));
+    }
+
+    @Test
+    void manyElementsCannotEachCopyALargeValue() throws Exception {
+        StringBuilder css = new StringBuilder(":root { --b0: 0123456789;");
+        for (int i = 1; i <= 10; i++) css.append(" --b").append(i).append(": var(--b").append(i - 1).append(") var(--b").append(i - 1).append(");");
+        css.append(" } panel { --x: var(--b10);");
+        for (int i = 0; i < 20; i++) css.append(" --y").append(i).append(": var(--b10) a;");
+        css.append(" }");
+        StringBuilder xml = new StringBuilder("<screen><style>").append(css).append("</style>");
+        for (int i = 0; i < 50; i++) xml.append("<panel id='p").append(i).append("'/>");
+        UiDocument d = doc(xml.append("</screen>").toString());
+        String big = prop(d, "p0", "--x");
+        assertEquals(1024 * 10 + 1023, big.length());
+        assertTrue(big == prop(d, "p49", "--x"), "값 전체가 var() 하나면 복사하지 않고 같은 문자열을 쓴다");
+        assertEquals(big + " a", prop(d, "p0", "--y0"));
+        long total = 0;
+        for (int i = 0; i < 50; i++) {
+            for (int k = 0; k < 20; k++) {
+                String v = prop(d, "p" + i, "--y" + k);
+                if (v != null) total += v.length();
+            }
+        }
+        assertTrue(total <= StyleResolver.MAX_VAR_TOTAL, "레이아웃 한 번의 치환 글자 수는 예산 안: " + total);
+        d.layout(320, 240);
+        assertEquals(big + " a", prop(d, "p0", "--y0"), "예산은 레이아웃마다 되돌린다");
     }
 
     @Test

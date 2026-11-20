@@ -33,10 +33,17 @@ public final class StyleResolver {
             "visibility", "pointer-events", "accent-color", "text-indent", "word-break", "overflow-wrap");
     private static final Map<String, String> ALIASES = Map.of("background-color", "background",
             "justify-content", "justify", "align-items", "align", "flex-grow", "grow");
-    /** {@code var()} 가 다른 변수를 거쳐 들어갈 수 있는 깊이. */
-    private static final int MAX_VAR_DEPTH = 32;
+    /** {@code var()} 가 다른 변수를 거쳐 들어갈 수 있는 깊이(그 변수에서 잰 참조 사슬 길이). 넘으면 그 {@code --변수} 는 무효. */
+    static final int MAX_VAR_DEPTH = 32;
+    /** {@code var(--a, var(--b, ...))} 처럼 fallback 이 겹칠 수 있는 깊이. 넘으면 그 값은 무효(재귀가 스택을 다 쓰지 않게 한다). */
+    static final int MAX_VAR_FALLBACK_DEPTH = 8;
     /** {@code var()} 를 푼 값의 최대 길이(글자). 넘으면 무효. 서로를 여러 번 부르는 변수 사슬이 메모리를 다 쓰지 않게 한다. */
     static final int MAX_VAR_LENGTH = 16 * 1024;
+    /**
+     * 레이아웃 한 번에서 {@code var()} 치환으로 새로 만들 수 있는 글자 수의 합. 다 쓰면 그 뒤로 새 문자열을 만들어야 하는 값은 무효.
+     * 요소마다 긴 변수를 다시 펼쳐 메모리를 다 쓰지 않게 한다(값 전체가 {@code var()} 하나면 복사하지 않으니 세지 않는다).
+     */
+    static final int MAX_VAR_TOTAL = 4 * 1024 * 1024;
 
     private final List<Entry> entries = new ArrayList<>();
     private final Map<String, Keyframes> keyframes = new HashMap<>();
@@ -386,15 +393,31 @@ public final class StyleResolver {
 
     // ---- var() 치환 ----
 
-    private static void substituteVars(StyleMap m) { substituteVars(m, m); }
+    /** 이번 레이아웃에서 {@code var()} 치환으로 새로 만든 글자 수({@link #MAX_VAR_TOTAL} 까지). */
+    private long varChars;
+
+    /** 레이아웃(위에서 아래로 스타일 해석) 한 번을 시작할 때 부른다. {@code var()} 치환 글자 예산을 되돌린다. */
+    public void beginLayout() { varChars = 0; }
+
+    private void substituteVars(StyleMap m) { substituteVars(m, m); }
 
     /**
      * {@code var()} 를 푼다. CSS 처럼 순환하는 {@code --변수}(자기 참조 포함), 정의 없는 변수를 fallback 없이 부르는 {@code --변수},
-     * 풀린 길이가 {@link #MAX_VAR_LENGTH} 를 넘는 값은 무효로 보고 맵에서 지운다(그 변수는 정의되지 않은 것처럼 되어
-     * {@code var()} 의 fallback 이 쓰인다). 그래서 풀린 {@code --변수} 값에는 {@code var()} 가 남지 않고, 자식이 다시 펼치지 않는다.
+     * 풀린 길이가 {@link #MAX_VAR_LENGTH} 를 넘는 값, 참조 깊이가 {@link #MAX_VAR_DEPTH} 를 넘는 {@code --변수},
+     * fallback 이 {@link #MAX_VAR_FALLBACK_DEPTH} 보다 깊이 겹친 값, 레이아웃 예산({@link #MAX_VAR_TOTAL})을 넘긴 값은 무효로 보고
+     * 맵에서 지운다(그 변수는 정의되지 않은 것처럼 되어 {@code var()} 의 fallback 이 쓰인다).
+     * 그래서 풀린 {@code --변수} 값에는 {@code var()} 가 남지 않고, 자식이 다시 펼치지 않는다.
      * @param customSource {@code --변수} 를 찾을 맵(오버레이는 기준 스타일의 변수를 쓴다)
      */
-    private static void substituteVars(StyleMap m, StyleMap customSource) {
+    private void substituteVars(StyleMap m, StyleMap customSource) {
+        boolean any = false;
+        for (String v : m.entries().values()) {
+            if (v.contains("var(")) {
+                any = true;
+                break;
+            }
+        }
+        if (!any) return;
         Map<String, String> raw = new HashMap<>();
         for (Map.Entry<String, String> e : customSource.entries().entrySet()) {
             if (e.getKey().startsWith("--")) raw.put(e.getKey(), e.getValue());
@@ -404,38 +427,39 @@ public final class StyleResolver {
         for (Map.Entry<String, String> e : new ArrayList<>(m.entries().entrySet())) {
             String key = e.getKey(), v = e.getValue();
             if (!v.contains("var(")) continue;
-            String r = !key.startsWith("--") ? vars.replace(v, true) : own ? vars.get(key) : vars.replace(v, false);
+            String r = !key.startsWith("--") ? vars.replace(v, true, 0) : own ? vars.get(key) : vars.replace(v, false, 0);
             if (r == null) m.entries().remove(key);
             else m.put(key, r);
         }
     }
 
-    /** 한 요소의 {@code --변수} 들. 값은 처음 쓰일 때 한 번만 풀고, 푸는 중인 이름을 따라가 순환을 찾는다. */
-    private static final class Vars {
+    /**
+     * 한 요소의 {@code --변수} 들. 값은 처음 쓰일 때 한 번만 푼다. 순환과 참조 깊이는 푸는 순서와 상관없도록 미리 참조 그래프에서 정한다
+     * (fallback 안의 참조도 간선이다). 그래서 실제로 푸는 재귀는 깊이 {@link #MAX_VAR_DEPTH} 를 넘지 않는다.
+     */
+    private final class Vars {
         private final Map<String, String> raw;
         private final Map<String, String> resolved = new HashMap<>();
-        private final Set<String> invalid = new java.util.HashSet<>();
-        private final List<String> resolving = new ArrayList<>();   // 지금 푸는 중인 이름(바깥 → 안)
-        private final Set<String> cyclic = new java.util.HashSet<>();
+        private final Set<String> invalid;
+        private int depth;   // 지금 푸는 중인 get() 깊이(안전망)
 
-        Vars(Map<String, String> raw) { this.raw = raw; }
+        Vars(Map<String, String> raw) {
+            this.raw = raw;
+            this.invalid = unusable(raw);
+        }
 
         /** 풀린 값. 정의가 없거나 무효(순환, 너무 김, 너무 깊음)면 null. */
         String get(String name) {
             String done = resolved.get(name);
             if (done != null) return done;
             String v = raw.get(name);
-            if (v == null || invalid.contains(name)) return null;
-            int at = resolving.indexOf(name);
-            if (at >= 0) {                                        // 순환: 고리에 든 이름은 모두 무효
-                cyclic.addAll(resolving.subList(at, resolving.size()));
-                return null;
-            }
-            if (resolving.size() >= MAX_VAR_DEPTH) return null;   // 너무 깊은 사슬(이 경로에서만 무효)
-            resolving.add(name);
-            String r = v.contains("var(") ? replace(v, false) : v;
-            resolving.remove(resolving.size() - 1);
-            if (r == null || cyclic.contains(name)) {
+            if (v == null || invalid.contains(name) || name.indexOf('(') >= 0) return null;   // '(' 가 든 이름은 그래프에 없다
+            if (!v.contains("var(")) return v;
+            if (depth >= MAX_VAR_DEPTH) return null;   // 그래프가 막으니 닿지 않는다(스택 안전망, 기억하지 않는다)
+            depth++;
+            String r = replace(v, false, 0);
+            depth--;
+            if (r == null) {
                 invalid.add(name);
                 return null;
             }
@@ -444,10 +468,12 @@ public final class StyleResolver {
         }
 
         /**
-         * {@code var(--name)} / {@code var(--name, fallback)} 를 끝까지 치환한다. 결과가 {@link #MAX_VAR_LENGTH} 를 넘으면 null(무효).
+         * {@code var(--name)} / {@code var(--name, fallback)} 를 끝까지 치환한다. 결과가 {@link #MAX_VAR_LENGTH} 를 넘거나
+         * 레이아웃 예산이 모자라면 null(무효). 값 전체가 {@code var()} 하나면 풀린 문자열을 그대로 돌려준다(복사하지 않는다).
          * @param keepUnknown 정의가 없고 fallback 도 없을 때 {@code var()} 를 그대로 둘지(일반 속성). false 면 null(사용자 정의 속성)
+         * @param nest        지금 몇 겹의 fallback 안인지
          */
-        String replace(String value, boolean keepUnknown) {
+        String replace(String value, boolean keepUnknown, int nest) {
             StringBuilder out = new StringBuilder();
             int i = 0;
             while (i < value.length()) {
@@ -478,15 +504,113 @@ public final class StyleResolver {
                     fallback = inner.substring(comma + 1).trim();
                 }
                 String resolved = get(name.trim());
-                if (resolved == null && fallback != null) resolved = fallback.contains("var(") ? replace(fallback, keepUnknown) : fallback;
-                if (resolved != null) out.append(resolved);
+                if (resolved == null && fallback != null) {
+                    if (!fallback.contains("var(")) resolved = fallback;
+                    else if (nest >= MAX_VAR_FALLBACK_DEPTH) return null;   // fallback 이 너무 깊이 겹쳤다
+                    else resolved = replace(fallback, keepUnknown, nest + 1);
+                }
+                if (resolved != null) {
+                    if (at == 0 && end == value.length() - 1 && resolved.length() <= MAX_VAR_LENGTH) return resolved;   // 값 전체가 var() 하나: 복사하지 않는다
+                    out.append(resolved);
+                }
                 else if (fallback == null && keepUnknown) out.append(value, at, end + 1);
                 else return null;
-                if (out.length() > MAX_VAR_LENGTH) return null;
+                if (out.length() > limit()) return null;
                 i = end + 1;
             }
-            return out.length() > MAX_VAR_LENGTH ? null : out.toString();
+            if (out.length() > limit()) return null;
+            varChars += out.length();
+            return out.toString();
         }
+
+        /** 지금 새로 만들 수 있는 값의 최대 길이: 값 하나의 상한과 남은 레이아웃 예산 중 작은 것. */
+        private int limit() { return (int) Math.min(MAX_VAR_LENGTH, MAX_VAR_TOTAL - varChars); }
+    }
+
+    /**
+     * 참조 그래프에서 처음부터 쓸 수 없는 {@code --변수}: 순환(자기 참조 포함)에 든 이름과, 참조 깊이가 {@link #MAX_VAR_DEPTH} 를 넘는 이름.
+     * 깊이는 그 변수에서 잰다: {@code var()} 가 없는 값은 0, 나머지는 쓸 수 있는 참조 중 가장 깊은 것 + 1.
+     * Tarjan 강결합 요소를 반복문으로 구한다(재귀 없음). 강결합 요소는 그것이 닿는 요소들 뒤에 나오므로 깊이를 바로 정할 수 있다.
+     */
+    private static Set<String> unusable(Map<String, String> raw) {
+        Map<String, List<String>> refs = new HashMap<>();
+        for (Map.Entry<String, String> e : raw.entrySet()) {
+            if (e.getValue().contains("var(")) refs.put(e.getKey(), references(e.getValue(), raw));
+        }
+        Set<String> bad = new java.util.HashSet<>();
+        if (refs.isEmpty()) return bad;
+        Map<String, Integer> index = new HashMap<>(), low = new HashMap<>(), height = new HashMap<>();
+        java.util.ArrayDeque<String> scc = new java.util.ArrayDeque<>(), path = new java.util.ArrayDeque<>();
+        java.util.ArrayDeque<int[]> pos = new java.util.ArrayDeque<>();
+        Set<String> onScc = new java.util.HashSet<>();
+        int counter = 0;
+        for (String root : refs.keySet()) {
+            if (index.containsKey(root)) continue;
+            index.put(root, counter);
+            low.put(root, counter++);
+            scc.push(root);
+            onScc.add(root);
+            path.push(root);
+            pos.push(new int[1]);
+            while (!path.isEmpty()) {
+                String v = path.peek();
+                List<String> out = refs.get(v);
+                int[] p = pos.peek();
+                if (p[0] < out.size()) {
+                    String w = out.get(p[0]++);
+                    if (!refs.containsKey(w)) continue;                       // var() 없는 값: 잎
+                    if (!index.containsKey(w)) {
+                        index.put(w, counter);
+                        low.put(w, counter++);
+                        scc.push(w);
+                        onScc.add(w);
+                        path.push(w);
+                        pos.push(new int[1]);
+                    } else if (onScc.contains(w)) {
+                        low.put(v, Math.min(low.get(v), index.get(w)));
+                    }
+                    continue;
+                }
+                path.pop();
+                pos.pop();
+                if (!path.isEmpty()) low.put(path.peek(), Math.min(low.get(path.peek()), low.get(v)));
+                if (!low.get(v).equals(index.get(v))) continue;
+                List<String> comp = new ArrayList<>();
+                String w;
+                do {
+                    w = scc.pop();
+                    onScc.remove(w);
+                    comp.add(w);
+                } while (!w.equals(v));
+                if (comp.size() > 1 || out.contains(v)) {
+                    bad.addAll(comp);
+                    continue;
+                }
+                int h = 1;
+                for (String r : out) {
+                    if (refs.containsKey(r) && !bad.contains(r)) h = Math.max(h, height.get(r) + 1);
+                }
+                if (h > MAX_VAR_DEPTH) bad.add(v);
+                else height.put(v, h);
+            }
+        }
+        return bad;
+    }
+
+    /** 값 안 모든 {@code var(이름} 의 이름 중 {@code raw} 에 있는 것(fallback 안까지). 이름에 '(' 가 있거나 닫히지 않은 것은 뺀다. */
+    private static List<String> references(String value, Map<String, String> raw) {
+        List<String> out = new ArrayList<>();
+        int at = value.indexOf("var(");
+        while (at >= 0) {
+            int s = at + 4, k = s;
+            while (k < value.length() && ",()".indexOf(value.charAt(k)) < 0) k++;
+            if (k < value.length() && value.charAt(k) != '(') {
+                String name = value.substring(s, k).trim();
+                if (raw.containsKey(name)) out.add(name);
+            }
+            at = value.indexOf("var(", s);
+        }
+        return out;
     }
 
     private static int topLevelComma(String s) {
