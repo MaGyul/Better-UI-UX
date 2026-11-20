@@ -72,8 +72,10 @@ public final class ShadowScreen {
     private String policy = "overlay";
 
     /**
-     * 원래 화면이 컨테이너 화면인가. 그렇다면 메뉴를 대체 화면과 나눠 쓰므로 원래 화면의 {@code removed()}(메뉴를 닫는다)와
-     * {@code tick()}(컨테이너 틱)은 부르지 않고 모드 이벤트만 일으킨다.
+     * 원래 화면이 컨테이너 화면인가. 그렇다면 메뉴를 대체 화면과 나눠 쓴다. 원래 화면의 {@code tick}·{@code added}·{@code removed} 는 그래도 돌린다
+     * (신호기 단추, 대장장이 아이콘, 크리에이티브 전환, 슬롯 리스너 정리. screen-replace-plan 3.3). 클라이언트의 {@code AbstractContainerScreen.removed} 는
+     * {@code menu.removed} 만 부르고 그것은 서버 플레이어에만 동작하므로 메뉴를 닫지 않는다. 대신 호스트가 자기 {@code removed} 에서 {@code menu.removed} 를 건너뛰어
+     * 바닐라처럼 원래 화면을 거쳐 꼭 한 번 돈다.
      */
     final boolean container;
     /** 문서 요소를 이 화면의 바닐라 위젯에 묶는다({@code vanilla="..."}). */
@@ -205,18 +207,22 @@ public final class ShadowScreen {
         ScreenHooks.get().afterExtract(original, g, mouseX, mouseY, delta);
     }
 
+    /**
+     * 원래 화면을 틱한다. 컨테이너 화면이면 {@code AbstractContainerScreen.tick}(final)이 {@code containerTick} 을 돌린다. 호스트의
+     * {@code containerTick} 에서만 불리므로 플레이어가 살아 있을 때만 오고, 죽은 플레이어의 {@code closeContainer} 분기가 두 번 돌지 않는다.
+     */
     void tick() {
         ScreenHooks.Impl h = ScreenHooks.get();
         h.beforeTick(original);
-        if (!container) original.tick();
+        original.tick();
         h.afterTick(original);
     }
 
     /** 대체 화면이 다시 열릴 때(하위 화면에서 돌아옴). */
-    void added() { if (!container) original.added(); }
+    void added() { original.added(); }
 
     void removed() {
-        if (!container) original.removed();
+        original.removed();                                                // 컨테이너 화면이면 슬롯 리스너 정리와 menu.removed(호스트는 건너뛴다)
         ScreenHooks.get().removed(original);
     }
 
