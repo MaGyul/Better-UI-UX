@@ -1,0 +1,200 @@
+package dev.magyul.betteruiux.fabric.test;
+
+import static com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE;
+import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
+import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT;
+
+import dev.magyul.betteruiux.core.doc.UiConfig;
+import dev.magyul.betteruiux.core.doc.UiDocument;
+import dev.magyul.betteruiux.mc26.UiApi;
+import dev.magyul.betteruiux.mc26.screen.UiContainerScreen;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+/**
+ * 옮긴 배치(자유 배치) 컨테이너 문서를 실제 게임에서 확인한다(screen-replace-plan 9.1). 내장 팩은 모두 1대1({@code vanilla-slots})이라
+ * {@code item-grid}·{@code container-area} 로 슬롯을 옮기는 경로는 이 테스트만 돌린다. 팩 {@code gt_cont} 를 실행 중에 쓴다.
+ * 서바이벌에서 돈다(크리에이티브 클릭은 {@code ItemPickerMenu} 로 간다). 서버 쪽 결과는 서버 틱을 기다린 뒤 본다.
+ */
+@SuppressWarnings("UnstableApiUsage")
+public class ContainerPlacementClientGameTest implements FabricClientGameTest {
+    /** 메뉴 번호: 상자 0-26, 가방 27-53, 핫바 54-62. */
+    private static final int HOTBAR0 = 54;
+    private Path base, packs;
+
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        base = FabricLoader.getInstance().getConfigDir().resolve("better-uiux");
+        packs = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks");
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+        // 가방·상자 칸은 가운데 container-area 안에, 핫바만 화면 왼쪽 위에 따로 둔다: 핫바는 GUI 영역 밖이다.
+        write(packs.resolve("gt_cont/chest.uiml"), """
+                <screen>
+                  <column id="area" container-area="true" anchor="center">
+                    <item-grid from="0" count="27" columns="9"/>
+                    <item-grid from="27" count="27" columns="9"/>
+                  </column>
+                  <row id="hotbar" style="position: fixed; left: 4px; top: 4px"><item-grid from="54" count="9" columns="9"/></row>
+                </screen>
+                """);
+        config(Map.of("screens.packs", "\"packs:gt_cont\""));
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+            world.getConnection().waitForChunksRender();
+            slotOutsideAreaNotThrown(ctx, world);
+        } finally {
+            config(Map.of("screens.packs", "\"\""));
+            ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
+        }
+    }
+
+    /**
+     * 4.1 의 1단계: GUI 영역 밖에 놓인 슬롯을 눌러도 그 아이템을 버리지 않는다. Fabric 의 바닐라 {@code mouseClicked} 는 바깥이면 슬롯 위여도
+     * slotId=-999 로 두어, 빈 커서로 좌클릭하면 1개, 우클릭하면 묶음을 버렸다. 영역 밖 빈 곳을 누르면 든 아이템은 그대로 떨어져야 한다.
+     */
+    private void slotOutsideAreaNotThrown(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:dirt 5");                // 핫바 첫 칸(메뉴 54)에 들어간다
+        ctx.waitFor(mc -> mc.player.getInventory().countItem(Items.DIRT) == 5);
+        openChest(ctx, world);
+        int[] hot = slotCenter(ctx, HOTBAR0);
+        boolean outside = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            int[] o = UiContainerScreen.origin(c);
+            return hot[0] < o[0] || hot[1] < o[1];
+        });
+        check(outside, "핫바 칸이 GUI 영역 밖이어야 이 시험이 뜻이 있다: " + hot[0] + "," + hot[1] + " origin=" + ctx.computeOnClient(mc -> java.util.Arrays.toString(UiContainerScreen.origin((UiContainerScreen) mc.gui.screen()))));
+        check(ctx.computeOnClient(mc -> mc.player.containerMenu.getSlot(HOTBAR0).getItem().is(Items.DIRT)), "흙이 메뉴 54번(핫바 첫 칸)에 있어야 한다");
+
+        // 좌클릭: 다섯 개를 모두 집는다(버리지 않는다)
+        clickAt(ctx, hot, MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().getCount() == 5, "좌클릭으로 흙 5개를 집어야 한다: " + state(ctx));
+        ctx.waitTicks(3);
+        check(droppedNear(world) == 0, "좌클릭이 아이템을 버리면 안 된다(ItemEntity " + droppedNear(world) + "개)");
+        clickAt(ctx, hot, MOUSE_BUTTON_LEFT);                                       // 되돌려 놓는다
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(HOTBAR0).getItem().getCount() == 5, "흙을 제자리에 놓아야 한다: " + state(ctx));
+
+        // 우클릭: 절반(3개)을 집고 2개가 남는다
+        clickAt(ctx, hot, MOUSE_BUTTON_RIGHT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().getCount() == 3 && mc.player.containerMenu.getSlot(HOTBAR0).getItem().getCount() == 2,
+                "우클릭으로 3개를 집고 칸에 2개가 남아야 한다: " + state(ctx));
+        ctx.waitTicks(3);
+        check(droppedNear(world) == 0, "우클릭이 묶음을 버리면 안 된다(ItemEntity " + droppedNear(world) + "개)");
+        clickAt(ctx, hot, MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(HOTBAR0).getItem().getCount() == 5, "다시 5개가 돼야 한다: " + state(ctx));
+
+        // Shift+클릭: 상자로 옮긴다(게임테스트의 holdShift 는 마우스 이벤트 수정 키로 가지 않아서 화면에 직접 보낸다)
+        ctx.runOnClient(mc -> {
+            var ev = new net.minecraft.client.input.MouseButtonEvent(hot[0], hot[1],
+                    new net.minecraft.client.input.MouseButtonInfo(MOUSE_BUTTON_LEFT, com.mojang.blaze3d.platform.InputConstants.MOD_SHIFT));
+            mc.gui.screen().mouseClicked(ev, false);
+            mc.gui.screen().mouseReleased(ev);
+        });
+        waitUntil(ctx, mc -> mc.player.containerMenu.getSlot(0).getItem().is(Items.DIRT), "Shift+클릭으로 상자 첫 칸에 옮겨져야 한다: " + state(ctx));
+
+        // 든 아이템으로 영역 밖 빈 곳을 누르면 바닐라처럼 떨어진다(바깥 버리기는 그대로). 오른쪽 아래는 개발 오류 배지 자리라 왼쪽 아래를 누른다
+        int[] chest0 = slotCenter(ctx, 0);
+        clickAt(ctx, chest0, MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().is(Items.DIRT), "상자 칸의 흙을 집어야 한다: " + state(ctx));
+        int[] far = ctx.computeOnClient(mc -> new int[] {6, mc.gui.screen().height - 6});
+        clickAt(ctx, far, MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty(), "바깥을 누르면 든 아이템이 떨어져야 한다: " + state(ctx));
+        for (int i = 0; i < 40 && droppedNear(world) == 0; i++) ctx.waitTick();
+        check(droppedNear(world) > 0, "바깥에 떨어뜨린 흙이 ItemEntity 로 있어야 한다");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    // ---- 도우미 ----
+
+    private void openChest(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new SimpleMenuProvider(
+                (id, inv, p) -> ChestMenu.threeRows(id, inv), Component.literal("GT Chest"))));
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && "minecraft:container/generic_9x3".equals(c.replacedScreenId()), "상자가 gt_cont 문서로 대체돼야 한다");
+        waitUntil(ctx, mc -> doc(mc) != null && !doc(mc).layoutPending() && !doc(mc).scriptBusy(), "배치가 반영돼야 한다");
+        ctx.waitTicks(2);
+    }
+
+    /** 플레이어 둘레(4칸)의 떨어진 아이템 수. */
+    private static int droppedNear(TestSingleplayerContext world) {
+        return world.getServer().computeOnServer(server -> {
+            var p = server.getPlayerList().getPlayers().get(0);
+            return p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(4)).size();
+        });
+    }
+
+    private static String state(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> {
+            var m = mc.player.containerMenu;
+            ItemStack c = m.getCarried();
+            return "carried=" + c + " slot54=" + m.getSlot(HOTBAR0).getItem() + " slot0=" + m.getSlot(0).getItem() + " menu=" + m.getClass().getSimpleName()
+                    + " screen=" + (mc.gui.screen() == null ? "null" : mc.gui.screen().getClass().getSimpleName());
+        });
+    }
+
+    /** 메뉴 슬롯의 화면 좌표(가운데). */
+    private static int[] slotCenter(ClientGameTestContext ctx, int index) {
+        return ctx.computeOnClient(mc -> {
+            var screen = (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) mc.gui.screen();
+            var slot = screen.getMenu().getSlot(index);
+            int[] origin = UiContainerScreen.origin(screen);
+            return new int[] {origin[0] + slot.x + 8, origin[1] + slot.y + 8};
+        });
+    }
+
+    private static void clickAt(ClientGameTestContext ctx, int[] at, int button) {
+        double gs = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        ctx.getInput().setCursorPos(at[0] * gs, at[1] * gs);
+        ctx.waitTicks(2);
+        ctx.getInput().pressMouse(button);
+        ctx.waitTicks(3);
+    }
+
+    private static UiDocument doc(Minecraft mc) { return mc.gui.screen() instanceof UiContainerScreen c ? c.document() : null; }
+
+    private static void waitUntil(ClientGameTestContext ctx, java.util.function.Predicate<Minecraft> cond, String what) {
+        for (int i = 0; i < 200; i++) {
+            if (ctx.computeOnClient(cond::test)) return;
+            ctx.waitTick();
+        }
+        throw new AssertionError(what);
+    }
+
+    private void config(Map<String, String> changes) {
+        Map<String, String> all = new java.util.LinkedHashMap<>(changes);
+        String p = changes.get("screens.packs");
+        if (p != null) all.put("screens.enabled", String.valueOf(!p.equals("\"\"")));
+        try {
+            UiConfig.update(base.resolve("config.toml"), all);
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static void write(Path p, String text) {
+        try {
+            Files.createDirectories(p.getParent());
+            Files.writeString(p, text);
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+}

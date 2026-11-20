@@ -422,6 +422,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     protected boolean hasClickedOutside(double mx, double my, int xo, int yo) {
+        // 슬롯 위는 늘 안쪽이다. 옮긴 배치에서는 슬롯이 GUI 영역 밖에 있을 수 있는데, Fabric(패치 없는 바닐라)은 바깥이면 슬롯 위여도
+        // slotId=-999 로 그 아이템을 버린다. NeoForge 는 패치로 같은 검사를 한다(screen-replace-plan 4.1, code-issues 8.5-21).
+        if (slotAt(mx, my)) return false;
         var rb = recipeBook();
         boolean outside = super.hasClickedOutside(mx, my, xo, yo);
         return rb == null ? outside : rb.hasClickedOutside(mx, my, leftPos, topPos, imageWidth, imageHeight) && outside;

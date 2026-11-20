@@ -336,7 +336,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 18. **컨테이너 그림자 화면이 원래 화면의 `tick`·`added`·`removed`·`onClose` 를 돌리지 않는다(신호기, 대장장이 작업대, 크리에이티브 전환)** — 확인. [계획](screen-replace-plan.md) 3.3.
 19. **`UiOpener` 의 파싱 오류·새 문서 분기가 부모를 빠뜨린다** — 확인. [계획](screen-replace-plan.md) 3.5.
 20. **화면이 바뀐 뒤에도 `repositionElements` 가 돈다** — 추정. [계획](screen-replace-plan.md) 3.6.
-21. **Fabric 에서 GUI 영역 밖 슬롯을 누르면 그 아이템이 버려지고, 패널 여백 클릭이 든 아이템을 떨어뜨린다** — 확인. [계획](screen-replace-plan.md) 4.1.
+21. **Fabric 에서 GUI 영역 밖 슬롯을 누르면 그 아이템이 버려지고, 패널 여백 클릭이 든 아이템을 떨어뜨린다** — 확인. 앞부분(슬롯 위는 늘 안쪽) 고침(F2a-a1, 2026-11-20). 패널 여백은 a6 에서. [계획](screen-replace-plan.md) 4.1.
 22. **슬롯·레시피 책·연결 위젯이 클릭을 받거나 화면을 떠나도 문서 포커스가 남는다** — 확인. [계획](screen-replace-plan.md) 4.3.
 23. **컨테이너 화면에서 IME 조합(preedit)이 보이지 않는다** — 확인. [계획](screen-replace-plan.md) 4.4.
 24. **문서 포인터 리스너나 바쁜 스크립트가 슬롯 밖 클릭을 모두 먹는다** — 확인. [계획](screen-replace-plan.md) 4.5.

@@ -317,4 +317,5 @@ code-issues 의 항목은 모두 5절 어딘가에 한 번 나온다. 계획 몫
 | 2026-11-20 | 계획 | — | 이 문서 |
 | 2026-11-20 | 4절 | — | D1~D29 모두 추천안으로 정함 |
 | 2026-11-20 | F0 | 0441ec5 | code-issues 바로잡기·이름표·결정, 계획 6.2 순서, 계획 12절 6.1 이동 |
-| 2026-11-20 | F1a | (fix(build) 커밋) | 0.1. 옛 jar 두 개에 api 클래스 0개, 새 jar 에 Fabric `META-INF/jars/api-*.jar`, NeoForge 26개. 없는 클래스를 넣어 검사가 실패하는 것도 확인 |
+| 2026-11-20 | F1a | 122c0e9 | 0.1. 옛 jar 두 개에 api 클래스 0개, 새 jar 에 Fabric `META-INF/jars/api-*.jar`, NeoForge 26개. 없는 클래스를 넣어 검사가 실패하는 것도 확인 |
+| 2026-11-20 | F2a-a1 | (fix(container) 커밋) | 계획 4.1 1단계. 새 GT `ContainerPlacement`: 고치기 전 좌클릭이 흙을 5→4 로 버림, 고친 뒤 통과. GT `ScreenReplace` 통과. 처음 `ScreenReplace` 실행은 병렬 Gradle 부하 속에서 Fabric GameTest 시작 단계에서 멈춰(우리 코드 밖) 다시 돌림 |
