@@ -32,6 +32,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
@@ -46,7 +47,7 @@ import net.minecraft.world.item.Items;
  * 컨테이너 위에 연 화면에서 돌아오기·게임으로 닫기(screen-replace-plan 3.2·3.4·3.5, code-issues 8.5-11).
  * <ul>
  *   <li>3.2: 우리 API 가 컨테이너 위에 연 바닐라 화면(일시정지)이 {@code setScreen(null)} 로 게임으로 닫히면 {@code ContainerGuard} 가 서버에서도 닫는다.
- *       전에는 화면은 없는데 클라이언트·서버의 {@code containerMenu} 가 상자로 남아 다음 인벤토리 클릭이 버려졌다. 대체된 인벤토리의 Esc 는 닫기 패킷이 꼭 하나다.</li>
+ *       전에는 화면은 없는데 클라이언트·서버의 {@code containerMenu} 가 상자로 남아 다음 인벤토리 클릭이 버려졌다. 대체된 인벤토리의 Esc, 하위 화면에서 돌아온 대체된 상자의 Esc 는 닫기 패킷이 꼭 하나이고, 그 Esc 직후 감시는 풀려 있다.</li>
  *   <li>3.5: 파싱 오류가 있는 하위 화면도 부모를 둬, Esc 가 컨테이너로 돌아간다(전에는 게임으로 가며 상자를 닫았다).</li>
  *   <li>3.4: 그사이 닫힌 컨테이너 부모로는 돌아가지 않고 게임으로 간다. 살아 있는 부모(대체된 인벤토리)로는 그대로 돌아간다.</li>
  * </ul>
@@ -107,6 +108,7 @@ public class ContainerGuardClientGameTest implements FabricClientGameTest {
             replacedChestPauseThenGame(ctx, world);
             hudPauseOverVanillaChest(ctx, world);
             replacedInventoryEscSendsOneClose(ctx, world);
+            replacedChestChildThenEscSendsOneClose(ctx, world);
             brokenChildReturnsToContainer(ctx, world);
             childReturnsToLiveInventory(ctx, world);
             childOfClosedContainerGoesToGame(ctx, world);
@@ -170,15 +172,38 @@ public class ContainerGuardClientGameTest implements FabricClientGameTest {
         }
     }
 
-    /** 3.2 이중 닫기: 대체된 인벤토리의 Esc 는 닫기 패킷을 꼭 하나 보낸다(플레이어 인벤토리 메뉴는 감시를 무장하지 않는다). */
+    /**
+     * 3.2 이중 닫기: 대체된 인벤토리의 Esc 는 닫기 패킷을 꼭 하나 보낸다. 플레이어 인벤토리 메뉴는 감시를 무장하지 않는다:
+     * 무장은 Esc 와 같은 호출에서 본다(다음 틱의 {@code tick} 은 {@code hasContainerOpen()} 으로 어차피 풀어, 틱 뒤에는 차이가 안 보인다).
+     */
     private void replacedInventoryEscSendsOneClose(ClientGameTestContext ctx, TestSingleplayerContext world) {
         openInventory(ctx);
         CLOSES.set(0);
-        ctx.getInput().pressKey(KEY_ESCAPE);
-        ctx.waitFor(mc -> mc.gui.screen() == null);
+        check(!escArms(ctx), "대체된 인벤토리의 Esc 는 감시를 무장하면 안 된다(플레이어 인벤토리 메뉴): " + state(ctx, world));
+        check(ctx.computeOnClient(mc -> mc.gui.screen() == null), "Esc 로 인벤토리가 닫혀야 한다");
         ctx.waitTicks(10);
         check(!ctx.computeOnClient(mc -> ContainerGuard.isArmed()), "인벤토리를 닫은 뒤 감시가 무장돼 있으면 안 된다");
         check(CLOSES.get() == 1, "대체된 인벤토리의 Esc 는 닫기 패킷이 하나여야 한다: " + CLOSES.get());
+    }
+
+    /**
+     * 3.2 이중 닫기(무장한 길): 대체된 상자가 하위 화면을 열면 감시가 무장되고, 하위 화면의 Esc 로 상자에 돌아오면 풀린다.
+     * 상자의 Esc 는 닫기 패킷을 꼭 하나 보내고, 그 호출이 끝났을 때 감시는 이미 풀려 있다(감시가 두 번째 닫기를 보낼 수 없다).
+     */
+    private void replacedChestChildThenEscSendsOneClose(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        Screen host = openChest(ctx, world);
+        eval(ctx, "gtChild()");
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen u && "packs:gt_guard/panel".equals(u.uiId()), "하위 화면이 열려야 한다");
+        check(ctx.computeOnClient(mc -> ContainerGuard.isArmed()), "상자 위에 연 하위 화면은 감시를 무장해야 한다");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        waitUntil(ctx, mc -> mc.gui.screen() == host, "하위 화면의 Esc 는 같은 상자 화면으로 돌아와야 한다: " + state(ctx, world));
+        check(!ctx.computeOnClient(mc -> ContainerGuard.isArmed()), "상자 화면이 다시 보이면 감시가 풀려야 한다");
+        CLOSES.set(0);
+        check(!escArms(ctx), "상자의 Esc 뒤에 감시가 무장돼 있으면 안 된다: " + state(ctx, world));
+        check(ctx.computeOnClient(mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu), "Esc 로 상자가 닫혀야 한다");
+        waitServer(ctx, world, p -> p.containerMenu == p.inventoryMenu, "서버도 상자를 닫아야 한다");
+        ctx.waitTicks(10);
+        check(CLOSES.get() == 1, "대체된 상자의 Esc 는 닫기 패킷이 하나여야 한다: " + CLOSES.get());
     }
 
     /**
@@ -239,6 +264,14 @@ public class ContainerGuardClientGameTest implements FabricClientGameTest {
     }
 
     // ---- 도우미 ----
+
+    /** 지금 화면에 Esc 를 보내고(키보드 처리기처럼 {@code keyPressed}), 같은 호출 안에서 감시가 무장돼 있는지 돌려준다(틱이 끼지 않는다). */
+    private static boolean escArms(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> {
+            mc.gui.screen().keyPressed(new KeyEvent(KEY_ESCAPE, 0, 0));
+            return ContainerGuard.isArmed();
+        });
+    }
 
     /** 일시정지 화면(바닐라 또는 대체된 것)이 떠 있다. */
     private static boolean pauseShown(Minecraft mc) {
