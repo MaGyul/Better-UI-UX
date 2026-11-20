@@ -64,8 +64,8 @@ public final class UiDocumentLoader {
 
         List<Stylesheet> sheets = new ArrayList<>();
         List<UiDiagnostic> diags = new ArrayList<>();
-        UiExpander.expandDiagnostics(root, loc, diags);   // include / template / use / slot
         try {
+            UiExpander.expandDiagnostics(root, loc, diags);   // include / template / use / slot. 붙이기 전에 깊이를 보고, 넘치면 tooDeep
             UiParser.checkDepth(root);                     // 파일마다 상한 안이어도 펼쳐 합친 트리는 넘을 수 있다(서버가 보낸 화면도 이 길로 온다)
         } catch (UiParseException e) {
             throw e.located(loc.path(), xml);

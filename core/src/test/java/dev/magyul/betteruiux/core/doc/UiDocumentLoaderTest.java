@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.core.doc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -175,5 +177,41 @@ class UiDocumentLoaderTest {
         UiDocument ok = UiDocumentLoader.loadText(dir, fits, new FixedMetrics());
         assertTrue(ok.root().height() <= UiNode.MAX_DEPTH, String.valueOf(ok.root().height()));
         assertTrue(ok.root().height() > 120, "template 이 실제로 펼쳐졌다");
+    }
+
+    /**
+     * 펼친 뒤에야 깊이를 보면 늦다: include 사슬 + component + 자기 자신을 쓰는 template 을 겹치면 노드 예산 안에서도 트리가 수천 층
+     * (노드 하나에 한 층)이 되어, 검사 전에 UiExpander 의 재귀 순회가 스택을 넘긴다. 펼치는 동안(붙이기 전에) 상한을 보므로,
+     * 렌더 스레드(약 1MB)의 절반 스택에서도 StackOverflowError 가 아니라 tooDeep 오류로 거절된다. 고치기 전에는 두 경우 모두 512KB 에서 넘쳤다.
+     */
+    @Test
+    void deepMultiFileExpansionIsRejectedBeforeTheExpanderOverflows() throws Exception {
+        int deep = UiNode.MAX_DEPTH - 8;
+        for (int k = 0; k < 7; k++) {
+            Files.writeString(dir.resolve("i" + k + ".uiml"), "<fragment>" + columns(deep, "<include src=\"i" + (k + 1) + "\"><slot/></include>") + "</fragment>");
+        }
+        Files.writeString(dir.resolve("i7.uiml"), "<fragment>" + columns(deep, "<slot/>") + "</fragment>");
+        Files.writeString(dir.resolve("c.uiml"), "<component><include src=\"i5\"><slot/></include></component>");   // 360층 x my-c 8겹
+        Files.writeString(dir.resolve("main.uiml"), "<screen><import src=\"c\" as=\"my-c\"/><template id=\"t\">"
+                + "<my-c>".repeat(8) + "<use template=\"t\"/>" + "</my-c>".repeat(8) + "</template><use template=\"t\"/></screen>");
+        // component 없이 include 사슬(840층) + 자기 자신을 쓰는 template
+        Files.writeString(dir.resolve("plain.uiml"), "<screen><template id=\"t\"><include src=\"i1\"><use template=\"t\"/></include></template>"
+                + "<use template=\"t\"/></screen>");
+        for (String id : List.of("main", "plain")) {
+            AtomicReference<Throwable> thrown = new AtomicReference<>();
+            Thread t = new Thread(null, () -> {
+                try {
+                    UiDocumentLoader.load(dir, id, new FixedMetrics());
+                } catch (Throwable e) {
+                    thrown.set(e);
+                }
+            }, "small-stack-load", 1 << 19);
+            t.start();
+            t.join(60_000);
+            assertFalse(t.isAlive(), id + ": 끝나야 한다");
+            UiParseException e = assertInstanceOf(UiParseException.class, thrown.get(), id + ": " + thrown.get());
+            assertTrue(e.tooDeep(), id + ": " + e.getMessage());
+            assertTrue(e.file() != null && e.file().matches(".*i[0-7][.]uiml"), id + ": 넘친 요소가 있는 파일: " + e.file());
+        }
     }
 }

@@ -206,6 +206,7 @@
   "better_uiux.doc.directive_missing": "<%s> needs the '%s' attribute",
   "better_uiux.doc.directive_orphan": "<%s> must come right after %s; it is ignored",
   "better_uiux.doc.directive_too_many_nodes": "<for>/<if> expanded more than %s nodes in this document; the rest is not shown",
+  "better_uiux.doc.expand_too_many_chars": "include/component/template parameters produced more than %s characters of text in this document; the rest is not shown",
   "better_uiux.doc.expand_too_many_nodes": "include/component/template expanded more than %s nodes in this document; the rest is not shown",
   "better_uiux.doc.for_duplicate_key": "<for>: duplicate key '%s' (items with the same key fall back to their position)",
   "better_uiux.doc.for_not_list": "<for each=\"%s\">: the value is not a list",
