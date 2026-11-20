@@ -277,6 +277,18 @@ class UiExpanderTest {
     }
 
     @Test
+    void slottedIncludeSurvivesWhenItsSlotContentUsesUpTheBudget() throws Exception {
+        // 슬롯 내용 안의 include 가 예산을 다 써도, 이미 불러온 바깥 include 와 작성자의 내용은 남는다(옮기기는 새 노드가 아니다)
+        for (int i = 1; i < 8; i++) write("a" + i + ".uiml", "<fragment>" + ("<include src='a" + (i + 1) + "'/>").repeat(10) + "</fragment>");
+        write("a8.uiml", "<fragment><label text='x'/></fragment>");
+        write("card.uiml", "<fragment><panel class='card'><slot/></panel></fragment>");
+        write("main.uiml", "<screen><include src='card'><include src='a1'/><label id='mine' text='kept'/></include></screen>");
+        UiDocument d = assertTimeoutPreemptively(Duration.ofSeconds(20), () -> load("main"));
+        assertTrue(budgetWarned(d.warnings()), d.warnings().toString());
+        assertNotNull(d.query(".card > #mine"), "예산이 떨어진 뒤에도 슬롯으로 옮기는 내용은 버리지 않는다");
+    }
+
+    @Test
     void nestedIncludesAndSlotContentAreChargedOnce() throws Exception {
         // 실제로 쓸 만한 문서: layout → panel → content(3,400개) 의 include 사슬과, slot 내용으로 준 include. 예산의 절반도 안 된다.
         write("layout.uiml", "<fragment><column class='layout'><include src='panel'/><slot/></column></fragment>");
