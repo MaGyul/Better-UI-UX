@@ -45,8 +45,9 @@ public final class ScriptModules {
      * {@link #global()} 에 {@code uiux:} 이름을 넣으려 하면 {@link IllegalArgumentException}.
      */
     public void register(ScriptModule module) {
-        checkNotReserved(module.name());
-        add(module);
+        String name = module.name();                                       // 이름은 한 번만 읽는다: 부를 때마다 바뀌는 name() 으로 검사를 비켜 가지 못하게
+        checkNotReserved(name);
+        add(module, name);
     }
 
     /**
@@ -59,15 +60,17 @@ public final class ScriptModules {
      */
     public synchronized void registerBuiltins(Collection<? extends ScriptModule> builtins) {
         java.util.Set<String> seen = new java.util.HashSet<>();
-        for (ScriptModule m : builtins) {
+        java.util.Map<String, ScriptModule> checked = new java.util.LinkedHashMap<>();   // 검사한 이름 그대로 넣는다(두 번 읽지 않는다)
+        for (ScriptModule m : java.util.List.copyOf(builtins)) {
             String name = m.name();
             if (name == null || !name.startsWith(RESERVED_PREFIX)) throw new IllegalArgumentException("not a built-in script module: " + name);
-            check(m);
+            check(m, name);
             if (!seen.add(name) || modules.containsKey(name)) throw new IllegalArgumentException("script module already registered: " + name);
+            checked.put(name, m);
         }
         if (builtinsDone) throw new IllegalStateException("built-in script modules are already registered");
         builtinsDone = true;
-        for (ScriptModule m : builtins) modules.put(m.name(), m);
+        modules.putAll(checked);
     }
 
     private void checkNotReserved(String name) {
@@ -81,17 +84,19 @@ public final class ScriptModules {
         if (reserveUiux) throw new IllegalStateException("script modules in the global registry cannot be replaced or removed: " + name);
     }
 
-    private static void check(ScriptModule module) {
-        String name = module.name();
+    private static void check(ScriptModule module) { check(module, module.name()); }
+
+    private static void check(ScriptModule module, String name) {
         if (name == null || !NAME.matcher(name).matches()) throw new IllegalArgumentException("invalid script module name: " + name);
         for (String f : module.functions()) {
             if (f == null || !FUNCTION.matcher(f).matches()) throw new IllegalArgumentException("invalid function name in " + name + ": " + f);
         }
     }
 
-    private void add(ScriptModule module) {
-        check(module);
-        String name = module.name();
+    private void add(ScriptModule module) { add(module, module.name()); }
+
+    private void add(ScriptModule module, String name) {
+        check(module, name);
         if (modules.putIfAbsent(name, module) != null) throw new IllegalArgumentException("script module already registered: " + name);
     }
 
@@ -100,9 +105,10 @@ public final class ScriptModules {
      * {@link #global()} 에서는 {@link IllegalStateException}: 등록한 쪽을 알 수 없어 다른 모드의 모듈을 바꿔치기할 수 있기 때문이다.
      */
     public void replace(ScriptModule module) {
-        checkMutable(module.name());
-        modules.remove(module.name());
-        add(module);
+        String name = module.name();
+        checkMutable(name);
+        modules.remove(name);
+        add(module, name);
     }
 
     /** 모듈을 지운다(따로 만든 레지스트리에서). {@link #global()} 에서는 {@link #replace} 와 같은 까닭으로 {@link IllegalStateException}. */
