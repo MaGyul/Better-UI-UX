@@ -175,6 +175,64 @@ class EditorCodeTest {
     }
 
     @Test
+    void outsideChangeToTheDocumentReloadsItsCleanCodeWindow() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode(null, 1);
+        String outside = XML.replace("width=\"100\"", "width=\"120\"");
+        h.disk = outside;
+        e.externalChanged();
+        assertEquals(outside, e.text(), "비주얼 에디터가 받아들인다");
+        assertEquals(outside, e.codeText(), "문서 코드 창도 새 글로");
+    }
+
+    @Test
+    void savingTheDocumentFromADirtyCodeWindowAsksOnceAfterOutsideChange() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode(null, 3);
+        e.keyPressed(EditorKey.HOME, false, false);
+        e.keyPressed(EditorKey.END, false, true);                 // 3번 줄 고르기
+        type(e, "<label text=\"hi\"/>");
+        String mine = e.codeText();
+        String outside = XML.replace("width=\"100\"", "width=\"120\"");
+        h.disk = outside;                                        // VS Code 에서 고쳐 저장
+        e.externalChanged();
+        assertEquals(mine, e.codeText(), "저장하지 않은 코드 창 글은 그대로");
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(outside, h.disk, "밖에서 바뀐 문서는 조용히 덮어쓰지 않고 한 번 묻는다");
+        assertTrue(e.isCodeOpen());
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(mine, h.disk, "한 번 더 저장하면 덮어쓴다");
+        assertEquals(mine, e.text());
+    }
+
+    @Test
+    void outsideLineEndingChangeIsFollowedOnSave() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode("theme.uicss", 1);
+        h.files.put("theme.uicss", "panel {\r\n  padding: 4;\r\n}\r\n");   // 밖에서 CRLF 로만 바꿨다
+        e.externalChanged();
+        type(e, "x");
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals("xpanel {\r\n  padding: 4;\r\n}\r\n", h.files.get("theme.uicss"), "LF 로 연 파일도 지금 파일의 줄바꿈으로 저장");
+    }
+
+    @Test
+    void documentCodeWindowAsksOnceWhenTheDiskChangedBeforeItOpened() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        String outside = XML.replace("width=\"100\"", "width=\"120\"");
+        h.disk = outside;                                        // 알림(감시)이 오기 전에 연다
+        e.openCode(null, 1);
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(outside, h.disk, "비주얼 세션이 보지 못한 디스크 글은 덮어쓰기 전에 묻는다");
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(XML, h.disk, "두 번째는 한 번만 묻고 쓴다");
+    }
+
+    @Test
     void ingameSettingRoutesExternalOpenToCodeEditor() throws Exception {
         Host h = new Host();
         h.ingame = true;

@@ -1843,13 +1843,15 @@ public final class EditorController {
         if (blank) return;
         if (code.isOpen() && code.ref() != null) {                // 코드 편집기로 연 연결 파일
             String now = host.readFile(code.ref());
-            if (code.externalChanged(now)) codeBase = now;
+            codeExternalChanged(now);
         }
         String disk = host.diskText();
         boolean docChanged = disk != null && !java.util.Objects.equals(disk, diskBase);
+        boolean docCode = code.isOpen() && code.ref() == null;      // 코드 편집기로 연 문서 자신
         if (docChanged && (session.isDirty() || session.inTransient() || editKey != null)) {
             sheetCache.clear();
             setStatus(I18n.tr("better_uiux.editor.status.external_conflict"), true);
+            if (docCode) code.externalConflict();                   // 코드 창 글에도 저장하지 않은 변경이 있다: codeBase 는 그대로(저장할 때 묻는다)
             return;
         }
         if (docChanged) {
@@ -1860,6 +1862,7 @@ public final class EditorController {
                     session.clearRedo();
                     session.markSaved();
                     reload();
+                    if (docCode) codeExternalChanged(disk);         // 코드 창에서는 깨진 글을 보고 고칠 수 있다
                     return;                                         // diskBase 는 그대로: 저장하면 "밖에서 바뀜" 확인을 거친다
                 }
                 if (XmlSource.parse(before).all().size() != XmlSource.parse(disk).all().size()) multi.clear();
@@ -1870,12 +1873,22 @@ public final class EditorController {
             diskBase = disk;
             overwriteArmed = false;
             setStatus(I18n.tr("better_uiux.editor.status.external_reloaded", host.title()), false);
+            if (docCode) codeExternalChanged(disk);             // 코드 창도 새 글로(저장하지 않은 변경이 있으면 알리기만)
             return;
         }
         String sig = linkedSignature();
         if (sig.equals(linkedSig)) return;                          // 에디터가 직접 쓴 파일이거나 상관없는 파일: 알릴 것이 없다
         linkedSig = sig;
         if (reload()) setStatus(I18n.tr("better_uiux.editor.status.external_files"), false);
+    }
+
+    /**
+     * 코드 창에 바깥 변경을 알린다(저장하지 않은 변경이 없으면 새 글로 바뀐다). 그 뒤 코드 창 글이 디스크 글 그대로면
+     * 그것을 바탕으로 삼는다(줄바꿈만 바뀐 경우 포함). 아니면 {@link #codeBase} 는 그대로라 저장할 때 한 번 묻는다.
+     */
+    private void codeExternalChanged(String disk) {
+        code.externalChanged(disk);
+        if (disk != null && !code.isDirty()) codeBase = disk;
     }
 
     /** 연결된 파일들의 내용 지문(바뀌었는지만 본다). */
@@ -1914,7 +1927,7 @@ public final class EditorController {
     // ---- 인게임 코드 편집기 ----
 
     private CodeEditorOverlay code;
-    /** 코드 편집기로 연 연결 파일의 디스크 내용(밖에서 바뀌었는지 저장할 때 본다). */
+    /** 코드 편집기 글의 바탕이 된 디스크 내용(연결 파일이든 문서든, 밖에서 바뀌었는지 저장할 때 본다). */
     private String codeBase;
     private boolean codeOverwriteArmed;
 
@@ -1940,7 +1953,7 @@ public final class EditorController {
             setStatus(I18n.tr("better_uiux.editor.code.unreadable", ref), true);
             return;
         }
-        codeBase = ref == null ? null : content;
+        codeBase = ref == null ? diskBase : content;               // 문서는 비주얼 세션이 바탕으로 삼은 디스크 글
         codeOverwriteArmed = false;
         menu.close();
         code.open(ref == null ? host.title() : ref, ref, content, ref == null ? CodeLang.XML : CodeLang.of(ref), line,
@@ -1948,6 +1961,11 @@ public final class EditorController {
     }
 
     private CodeEditorOverlay.SaveResult saveDocFromCode(String t) {
+        String disk = host.diskText();
+        if (!codeOverwriteArmed && !java.util.Objects.equals(disk, codeBase)) {   // 코드 창이 보지 못한 바깥 변경: 한 번 묻는다
+            codeOverwriteArmed = true;
+            return CodeEditorOverlay.SaveResult.fail(I18n.tr("better_uiux.editor.status.changed_on_disk"), 0);
+        }
         try {
             host.load(t);
         } catch (UiParseException e) {
@@ -1970,7 +1988,15 @@ public final class EditorController {
                 extRedo.clear();
             }
         }
+        boolean armed = overwriteArmed;
+        overwriteArmed = true;                                      // 바깥 변경은 위에서 코드 창 기준으로 이미 물었다: save() 가 다시 묻지 않는다
         boolean ok = save();
+        if (ok) {
+            codeBase = host.diskText();
+            codeOverwriteArmed = false;
+        } else {
+            overwriteArmed = armed;
+        }
         return ok ? CodeEditorOverlay.SaveResult.ok(status) : CodeEditorOverlay.SaveResult.fail(status, 0);
     }
 

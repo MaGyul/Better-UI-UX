@@ -32,6 +32,35 @@ class CodeTextTest {
     }
 
     @Test
+    void mixedLineEndingsAreKeptForUntouchedLines() {
+        CodeText t = new CodeText("a\r\nb\nc\r\nd\n", CodeLang.PLAIN);
+        assertEquals("a\r\nb\nc\r\nd\n", t.fileText(), "손대지 않으면 그대로");
+        t.setCaret(3, false);                                     // "b" 뒤
+        t.type("x");
+        assertEquals("a\r\nbx\nc\r\nd\n", t.fileText(), "줄 수가 같으면 줄마다 원래 줄바꿈");
+
+        CodeText u = new CodeText("a\r\nb\r\nc\n", CodeLang.PLAIN);
+        u.setCaret(1, false);                                     // "a" 뒤에 새 줄
+        u.newline();
+        u.type("z");
+        assertEquals("a\nz\nb\nc\n", u.text());
+        assertEquals("a\r\nz\r\nb\r\nc\n", u.fileText(), "앞뒤 그대로인 줄은 원래 줄바꿈, 새 줄은 파일에 많은 쪽(CRLF)");
+    }
+
+    @Test
+    void reloadDecidesLineEndingsAgain() {
+        CodeText t = new CodeText("a\nb\n", CodeLang.PLAIN);
+        t.reloadFrom("a\r\nb\r\nc\r\n");
+        assertEquals("a\nb\nc\n", t.text());
+        assertEquals("a\r\nb\r\nc\r\n", t.fileText(), "LF 로 연 파일이 바깥에서 CRLF 가 되면 CRLF 로 저장");
+
+        CodeText u = new CodeText("a\r\nb", CodeLang.PLAIN);
+        u.reloadFrom("a\nb");
+        assertEquals("a\nb", u.fileText(), "줄바꿈만 바뀌어도 따른다");
+        assertFalse(u.undo(), "글이 같으면 되돌리기 단계를 만들지 않는다");
+    }
+
+    @Test
     void detectsIndentUnit() {
         assertEquals("\t", CodeText.detectIndent("a\n\tb\n\tc\n  d"));
         assertEquals("    ", CodeText.detectIndent("a {\n    b;\n        c;\n}"));
