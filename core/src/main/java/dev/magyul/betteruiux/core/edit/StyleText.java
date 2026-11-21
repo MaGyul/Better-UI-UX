@@ -122,12 +122,17 @@ final class StyleText {
         }
     }
 
-    /** 주석({@code /* *}{@code /})을 같은 길이의 공백으로 바꾼 사본(위치를 그대로 쓰려고). */
+    /**
+     * 주석({@code /* *}{@code /})을 같은 길이의 공백으로 바꾼 사본(위치를 그대로 쓰려고).
+     * 따옴표 문자열 안의 {@code /*} 는 주석이 아니다({@code content: "/*"}): 엔진({@link Stylesheet})과 같이 건너뛴다.
+     */
     private static char[] mask(String text, int from, int to) {
         char[] m = text.toCharArray();
         int i = from;
         while (i < to - 1) {
-            if (m[i] == '/' && m[i + 1] == '*') {
+            if (m[i] == '"' || m[i] == '\'') {
+                i = stringEnd(text, i, to);
+            } else if (m[i] == '/' && m[i + 1] == '*') {
                 int e = text.indexOf("*/", i + 2);
                 int end = e < 0 || e + 2 > to ? to : e + 2;
                 for (int k = i; k < end; k++) if (m[k] != '\n') m[k] = ' ';
@@ -144,10 +149,18 @@ final class StyleText {
         return -1;
     }
 
+    /** {@code i} 의 따옴표로 시작한 문자열이 끝난 다음 위치({@link Stylesheet#stringEnd}, 이스케이프 포함). {@code to} 를 넘지 않는다. */
+    private static int stringEnd(CharSequence s, int i, int to) {
+        return Math.min(Stylesheet.stringEnd(s, i), to);
+    }
+
+    /** {@code open} 의 '{' 를 닫는 '}' 위치. 따옴표 문자열 안의 중괄호는 세지 않는다({@code content: "}"}). */
     private static int matching(char[] m, int open, int to) {
+        CharSequence cs = java.nio.CharBuffer.wrap(m);
         int depth = 0;
         for (int i = open; i < to; i++) {
-            if (m[i] == '{') depth++;
+            if (m[i] == '"' || m[i] == '\'') i = stringEnd(cs, i, to) - 1;
+            else if (m[i] == '{') depth++;
             else if (m[i] == '}' && --depth == 0) return i;
         }
         return -1;
@@ -155,15 +168,11 @@ final class StyleText {
 
     private static List<Decl> decls(char[] m, int from, int to) {
         List<Decl> out = new ArrayList<>();
+        CharSequence cs = java.nio.CharBuffer.wrap(m);
         int start = from, paren = 0;
-        char quote = 0;
         for (int i = from; i <= to; i++) {
             char c = i < to ? m[i] : ';';
-            if (quote != 0) {
-                if (c == quote) quote = 0;
-                continue;
-            }
-            if (c == '"' || c == '\'') quote = c;
+            if (c == '"' || c == '\'') i = stringEnd(cs, i, to) - 1;      // 따옴표 문자열(이스케이프 포함)은 통째로 건너뛴다
             else if (c == '(') paren++;
             else if (c == ')' && paren > 0) paren--;
             else if (c == ';' && paren == 0) {

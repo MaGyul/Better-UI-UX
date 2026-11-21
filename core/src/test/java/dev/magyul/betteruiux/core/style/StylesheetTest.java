@@ -44,6 +44,40 @@ class StylesheetTest {
     }
 
     @Test
+    void quotedBraceInANestedRuleStaysInsideIt() {
+        // NestedCss.matching 도 따옴표 문자열(이스케이프 포함) 안의 '}' 를 세지 않는다(code-issues 8.4-12)
+        Stylesheet s = Stylesheet.parse(".a { &::before { content: \"}\" } &::after { content: \"\\\"}\" } color: red }");
+        assertTrue(s.warnings().isEmpty(), () -> s.warnings().toString());
+        java.util.Map<String, List<Stylesheet.Declaration>> by = new java.util.HashMap<>();
+        for (Stylesheet.Rule r : s.rules()) by.computeIfAbsent(r.selector().toString(), k -> new java.util.ArrayList<>()).addAll(r.declarations());
+        assertEquals(java.util.Set.of(".a", ".a::before", ".a::after"), by.keySet());
+        assertEquals(List.of("\"}\""), by.get(".a::before").stream().map(Stylesheet.Declaration::value).toList());
+        assertEquals(List.of("\"\\\"}\""), by.get(".a::after").stream().map(Stylesheet.Declaration::value).toList());
+        assertEquals(List.of("color"), by.get(".a").stream().map(Stylesheet.Declaration::prop).toList());
+        assertEquals("red", by.get(".a").get(0).value());
+    }
+
+    @Test
+    void unclosedStringEndsAtTheLineEnd() {
+        // CSS 처럼 닫히지 않은 문자열은 줄바꿈에서 끝난다: 시트 나머지를 삼키지 않는다
+        Stylesheet s = Stylesheet.parse(".a { content: \"x\n; color: red }\n.b { color: blue }");
+        assertEquals(List.of(".a", ".b"), s.rules().stream().map(r -> r.selector().toString()).toList());
+        assertEquals("red", s.rules().get(0).declarations().stream().filter(d -> d.prop().equals("color")).findFirst().orElseThrow().value());
+        assertEquals("blue", s.rules().get(1).declarations().get(0).value());
+        assertTrue(s.warnings().stream().noneMatch(w -> w.contains(".a")), () -> s.warnings().toString());
+    }
+
+    @Test
+    void warningLinesStayRightWhenAStringPrecedesAComment() {
+        // 문자열 안의 '/*' 는 주석이 아니고, 뒤의 진짜 주석의 줄바꿈은 그대로 센다
+        Stylesheet s = Stylesheet.parse(".a::before { content: \"/*\" }\n/* 진짜\n   주석 */\n.b {\n  colr: red;\n}");
+        var d = s.diagnostics("t.uicss", 0, null);
+        assertEquals(1, d.size(), d.toString());
+        assertEquals(new dev.magyul.betteruiux.core.diag.SourcePos("t.uicss", 5, 3), d.get(0).pos());
+        assertEquals(List.of(".a::before", ".b"), s.rules().stream().map(r -> r.selector().toString()).toList());
+    }
+
+    @Test
     void escapedQuoteDoesNotEndTheString() {
         var d = Stylesheet.parseDeclarations("content: \"x\\\";y\"; color: red");
         assertEquals(2, d.size());

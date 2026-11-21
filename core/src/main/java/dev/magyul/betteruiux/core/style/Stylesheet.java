@@ -505,8 +505,9 @@ public final class Stylesheet {
     /**
      * {@code i} 의 따옴표({@code "} 또는 {@code '})로 시작한 문자열이 끝난 다음 위치. 역슬래시 뒤 글자는 문자열의 일부로 건너뛴다.
      * 닫히지 않은 문자열은 CSS 처럼 이스케이프되지 않은 줄바꿈(그 위치를 돌려준다) 또는 글 끝에서 끝난다.
+     * 에디터의 규칙 읽기({@code edit.StyleText})도 이것을 써서 엔진과 같은 곳에서 문자열을 끝낸다.
      */
-    static int stringEnd(CharSequence s, int i) {
+    public static int stringEnd(CharSequence s, int i) {
         char quote = s.charAt(i);
         int n = s.length();
         for (int k = i + 1; k < n; k++) {
