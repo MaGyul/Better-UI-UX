@@ -1975,6 +1975,32 @@ public final class UiDocument {
     /** 지금 포커스를 가진 요소(없으면 null). */
     public UiElement focusedElement() { return focusNode == null ? null : element(focusNode); }
 
+    /**
+     * 글자 입력 칸({@link UiWidget#acceptsText}: textfield, textarea, number)에 포커스가 있는가. 그러면 호스트는 글자 키를
+     * 게임·컨테이너 단축키(E, Q, 숫자 키)나 레시피 책보다 먼저 문서에 준다(screen-replace-plan 4.2). 잠금 안에서 읽는다.
+     */
+    public boolean textEntryFocused() {
+        lock.lock();
+        try {
+            LayoutBox b = focusNode == null ? null : boxes.get(focusNode);
+            return b != null && b.widget != null && b.widget.acceptsText();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * 포커스를 푼다(blur/focusout, 글 입력 끄기). 문서 밖의 것(슬롯, 레시피 책, 연결한 바닐라 위젯)이 클릭을 받았거나 화면을 떠날 때
+     * 호스트가 부른다: 바닐라가 바깥 클릭과 화면 바꾸기에 포커스를 푸는 것과 같다(screen-replace-plan 4.3). 스크립트가 바쁘면 다른 입력처럼 줄을 선다.
+     */
+    public void blur() {
+        input(() -> {
+            focus(null);
+            applyDirty();
+            return false;
+        });
+    }
+
     /** 글자 입력 칸에 포커스가 있으면 글자 커서의 화면 위치 {x, y, 높이}(IME 조합창 위치), 아니면 null. */
     public int[] caretScreen() {
         lock.lock();
@@ -2313,7 +2339,7 @@ public final class UiDocument {
             return true;
         }
         // <shortcut key="ctrl+s" onPress="...">: 무언가에 포커스가 있으면(글자 입력 중일 수 있다) Ctrl/Alt/Meta 가 붙은 것만
-        UiNode sc = k == null ? null : Shortcuts.find(root, k, ctrl, shift, focusNode != null);
+        UiNode sc = k == null ? null : Shortcuts.find(root, k, ctrl, shift, focusNode != null, this::interpolate);
         if (sc != null) {
             String a = sc.attr("onPress");
             if (a == null) a = sc.attr("onpress");

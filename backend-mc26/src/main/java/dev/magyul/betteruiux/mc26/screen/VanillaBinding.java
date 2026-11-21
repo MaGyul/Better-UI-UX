@@ -448,6 +448,9 @@ public final class VanillaBinding {
         }
         layoutLists(mouseX, mouseY, delta);                                       // 바닐라 코드는 문서 잠금 밖에서
         List<AbstractWidget> all = widgets(shadow.original);
+        // 크기 바꾸기·돌아오기로 원래 화면이 위젯을 다시 만들면(모루 같은 화면은 resize 에서 새 EditBox) 낡은 참조를 버린다(screen-replace-plan 4.2)
+        if (focused != null && !all.contains(focused)) focused = null;
+        if (pressed != null && !all.contains(pressed)) pressed = null;
         List<LayoutElement> entries = entries(shadow.original);
         Map<Object, AbstractWidget> own = new IdentityHashMap<>();
         Map<Object, Object> rowOf = new IdentityHashMap<>();
@@ -969,14 +972,44 @@ public final class VanillaBinding {
         return false;
     }
 
+    /**
+     * 키·글자를 받을 연결 입력 칸(screen-replace-plan 4.2). 누른 칸({@link #focused} 의 끝)이 아니면 원래 화면이 스스로 포커스를 준 묶인 칸
+     * (모루처럼 init 에서 {@code setInitialFocus}, 크기를 바꾼 뒤 새로 만든 칸)이다. 포커스가 있고 아직 원래 화면에 있는 칸만 돌려준다. 없으면 null.
+     */
+    EditBox textTarget() {
+        // 누른 칸이 낡았으면(다음 apply 전에 원래 화면이 위젯을 다시 만들었다) 원래 화면의 포커스로 넘어간다
+        if (focused != null && leaf(focused) instanceof EditBox b && live(b)) return b;
+        return leaf(shadow.original) instanceof EditBox b && isBound(b) && live(b) ? b : null;
+    }
+
+    /** 포커스가 있고 아직 원래 화면에 있는 칸인가. */
+    private boolean live(EditBox b) { return b.isFocused() && widgets(shadow.original).contains(b); }
+
+    /** 키·글자를 보낼 위젯: 누른 칸이 그 입력 칸을 가진 목록이면 목록(바닐라처럼 목록이 나눠 준다), 아니면 입력 칸. */
+    private AbstractWidget inputTarget() {
+        EditBox box = textTarget();
+        if (box == null) return null;
+        return focused != null && leaf(focused) == box ? focused : box;
+    }
+
     /** 이 키를 묶인 위젯(또는 키를 기다리는 원래 화면)이 받는가. Esc 는 입력 칸이 아니라 화면이 받는다. */
     boolean wantsKey(KeyEvent e) {
-        return capturing() || (focused != null && e.key() != com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+        return capturing() || (!e.isEscape() && textTarget() != null);
     }
 
     boolean keyPressed(KeyEvent e) {
         if (capturing()) return shadow.original.keyPressed(e);
-        return focused != null && focused.keyPressed(e);
+        AbstractWidget w = inputTarget();
+        return w != null && w.keyPressed(e);
+    }
+
+    /**
+     * 연결 입력 칸이 글자를 받는 중인가({@code EditBox.canConsumeInput}: 보이고 포커스가 있고 고칠 수 있음). 그러면 그 칸이 쓰지 않은 키
+     * (글자 키는 {@code charTyped} 로 오므로 {@code keyPressed} 가 false)도 화면의 단축키(E 닫기, Q 버리기, 숫자 키)로 보내지 않는다. 바닐라의 {@code AnvilScreen} 과 같다.
+     */
+    boolean consumesInput() {
+        EditBox box = textTarget();
+        return box != null && box.canConsumeInput();
     }
 
     /** 키 설정 화면은 키를 뗄 때도 처리한다(NeoForge 의 조합키). */
@@ -984,7 +1017,10 @@ public final class VanillaBinding {
         return shadow.original instanceof net.minecraft.client.gui.screens.options.controls.KeyBindsScreen && shadow.original.keyReleased(e);
     }
 
-    boolean charTyped(CharacterEvent e) { return focused != null && focused.charTyped(e); }
+    boolean charTyped(CharacterEvent e) {
+        AbstractWidget w = inputTarget();
+        return w != null && w.charTyped(e);
+    }
 
     boolean hasFocus() { return focused != null; }
 }

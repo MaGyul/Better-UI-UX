@@ -54,6 +54,12 @@ public interface UiWidget {
     /** true 면 눌렀을 때/Tab 으로 포커스를 받는다. */
     default boolean focusable() { return false; }
 
+    /**
+     * 포커스가 있으면 글자 입력을 받는 칸인가(textfield, textarea, number). 그러면 글자 키(E, Q, 숫자 ...)가 게임·컨테이너 단축키가 아니라
+     * 이 칸으로 간다({@link UiDocument#textEntryFocused}, screen-replace-plan 4.2). 슬라이더·체크박스 같은 다른 포커스 위젯은 false.
+     */
+    default boolean acceptsText() { return false; }
+
     default void focusChanged(UiElement el, boolean focused) { }
 
     /** 위에 마우스가 있을 때의 포인터 모양(null 이면 스타일/기본값을 따른다). */

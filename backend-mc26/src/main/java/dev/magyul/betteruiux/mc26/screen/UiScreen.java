@@ -578,7 +578,10 @@ public final class UiScreen extends Screen implements UiHostScreen {
             vanillaPressed = true;
             return true;
         }
-        if (shadow != null && shadow.binding.mouseClicked(event, doubleClick)) return true;   // 바닐라 위젯에 묶인 요소는 바닐라가 처리
+        if (shadow != null && shadow.binding.mouseClicked(event, doubleClick)) {   // 바닐라 위젯에 묶인 요소는 바닐라가 처리
+            doc.blur();                                                    // 바닐라 칸이 포커스를 가져갔다: 문서 입력 칸에 캐럿을 남기지 않는다(screen-replace-plan 4.3)
+            return true;
+        }
         doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);   // 포인터 이벤트의 shiftKey 등
         boolean used = doc.mousePressed((int) event.x(), (int) event.y(), uiButton(event));
         if (DEBUG) LOG.info("[better-uiux] press ({}, {}) mc-button={} -> consumed={}", event.x(), event.y(), event.button(), used);

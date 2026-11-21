@@ -4,6 +4,7 @@ import static com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.mc26.UiApi;
@@ -65,6 +66,12 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             slotDiagnostics(ctx, world);
             slotsRestored(ctx);
             hoverUnderDomChurn(ctx);
+            linkedEditBoxKeys(ctx, world);
+            focusAfterSlotClickAndRoundTrip(ctx, world);
+            numberAndCheckboxKeys(ctx, world);
+            popoverEscape(ctx, world);
+            containerKeysSkipTheDocument(ctx, world);
+            recipeBookAfterDocumentField(ctx, world);
         } finally {
             config(Map.of("screens.packs", "\"\""));
             ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
@@ -865,6 +872,326 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         openChest(ctx, world);
     }
 
+    // ---- 키·포커스(screen-replace-plan 4.2·4.3, 9.4) ----
+
+    /**
+     * 연결 입력 칸이 있는 컨테이너 화면(모드 화면 흉내). {@code AbstractContainerScreen} 직속이고 입력 메서드를 재정의하지 않아 메뉴 id 로 대체된다.
+     * 모루처럼 init 에서 입력 칸에 포커스를 주고, 크기를 바꾸면 칸을 새로 만든다.
+     */
+    public static final class GtEditScreen extends net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<ChestMenu> {
+        net.minecraft.client.gui.components.EditBox box;
+
+        public GtEditScreen(ChestMenu menu, net.minecraft.world.entity.player.Inventory inventory, Component title) { super(menu, inventory, title); }
+
+        @Override
+        protected void init() {
+            super.init();
+            box = new net.minecraft.client.gui.components.EditBox(this.font, leftPos + 60, topPos + 3, 100, 12, Component.literal("GT name"));
+            box.setMaxLength(50);
+            addRenderableWidget(box);
+            setInitialFocus(box);
+        }
+    }
+
+    /** 1대1 상자 문서: 연결 입력 칸, 문서 입력 칸·숫자 칸·체크박스, 오른쪽 클릭 메뉴(popover). 칸들은 상자 GUI 왼쪽 위 바깥에 둔다. */
+    private static final String KEYS_CHEST = """
+            <screen vanilla-slots="true" use="none">
+              <stack id="edit" vanilla="kind:edit"/>
+              <column style="position: fixed; left: 2px; top: 2px; width: 70px; gap: 4px">
+                <textfield id="f" style="width: 60px"/>
+                <number id="n" style="width: 60px"/>
+                <checkbox id="c" text="c"/>
+                <panel id="area" context-menu="#pop" style="width: 60px; height: 12px"/>
+              </column>
+              <popover id="pop" style="width: 40px; height: 20px"><label text="menu"/></popover>
+            </screen>
+            """;
+
+    /** 메뉴 번호 54(핫바 첫 칸)에 흙 5, 55 에 돌 3. 상자 문서를 {@code chestUiml} 로 바꾼다. */
+    private void keysSetup(ClientGameTestContext ctx, TestSingleplayerContext world, String chestUiml) {
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"keys.uiml\","
+                + " \"minecraft:inventory\": \"keys_inv.uiml\"}}");
+        write(packs.resolve("gt_cont/keys.uiml"), chestUiml);
+        write(packs.resolve("gt_cont/keys_inv.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"><textfield id=\"f\" style=\"position: fixed; left: 2px; top: 2px; width: 60px\"/></screen>");
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:dirt 5");
+        world.getServer().runCommand("give @a minecraft:stone 3");
+        ctx.waitFor(mc -> mc.player.getInventory().countItem(Items.DIRT) == 5 && mc.player.getInventory().countItem(Items.STONE) == 3);
+    }
+
+    /** 키 시험이 끝나면 처음 상자 문서로 돌린다. */
+    private void keysTeardown(ClientGameTestContext ctx) {
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+    }
+
+    /**
+     * 4.2 (a): 연결한 바닐라 입력 칸({@code vanilla="kind:edit"})이 키를 받는다. 전에는 키가 {@code AbstractContainerScreen.keyPressed} 로 가서
+     * 돌 위에서 Q 가 돌을 버리고, 1 이 핫바와 바꾸고, E 가 화면을 닫았다. 크기를 바꿔 원래 화면이 새로 만든 칸도 받는다.
+     * 그다음 문서 {@code <textfield>} 가 연결 칸보다 먼저 받고, 슬롯을 누르면 문서 포커스가 풀리며 SDL 글 입력이 아직 포커스를 가진 연결 칸에 돌아간다(4.3 (b)).
+     */
+    private void linkedEditBoxKeys(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        keysSetup(ctx, world, KEYS_CHEST);
+        openChest(ctx, world);
+        ctx.runOnClient(mc -> mc.gui.setScreen(new GtEditScreen((ChestMenu) mc.player.containerMenu, mc.player.getInventory(), Component.literal("GT Edit"))));
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && c.shadow().original instanceof GtEditScreen && c.document().query("#edit").width() > 0,
+                "연결 입력 칸이 있는 화면이 대체되고 #edit 이 칸 자리에 놓여야 한다");
+        ctx.waitTicks(2);
+        clickAt(ctx, center(ctx, "#edit"), MOUSE_BUTTON_LEFT);
+        hover(ctx, slotCenter(ctx, HOTBAR0 + 1));                                 // 돌 위: 새면 Q 가 버리고 1 이 바꾼다
+        typeKey(ctx, InputConstants.KEY_Q, 'q');
+        typeKey(ctx, InputConstants.KEY_1, '1');
+        typeKey(ctx, InputConstants.KEY_E, 'e');
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen), "E 가 화면을 닫으면 안 된다: " + state(ctx));
+        check("q1e".equals(ctx.computeOnClient(mc -> editBox(mc).getValue())), "연결 입력 칸에 q1e 가 들어가야 한다: '" + ctx.computeOnClient(mc -> editBox(mc).getValue()) + "'");
+        checkHotbarKept(ctx, world, "연결 입력 칸에 친 키");
+
+        var before = ctx.computeOnClient(ContainerPlacementClientGameTest::editBox);
+        ctx.getInput().resizeWindow(1600, 900);                                    // 원래 화면이 새 EditBox 를 만들고 포커스를 준다(모루와 같다)
+        ctx.waitTicks(5);
+        check(ctx.computeOnClient(mc -> editBox(mc) != before), "크기를 바꾸면 원래 화면이 입력 칸을 새로 만들어야 이 시험이 뜻이 있다");
+        typeKey(ctx, InputConstants.KEY_X, 'x');
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> editBox(mc).getValue().endsWith("x")), "새 입력 칸이 x 를 받아야 한다: '" + ctx.computeOnClient(mc -> editBox(mc).getValue()) + "'");
+        ctx.getInput().resizeWindow(1920, 1080);
+        ctx.waitTicks(5);
+
+        // 문서 입력 칸이 먼저: 원래 화면이 포커스를 준 연결 칸은 그대로다
+        String boxValue = ctx.computeOnClient(mc -> editBox(mc).getValue());
+        clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+        typeKey(ctx, InputConstants.KEY_A, 'a');
+        typeKey(ctx, InputConstants.KEY_B, 'b');
+        ctx.waitTicks(2);
+        check("ab".equals(ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value"))), "#f 에 ab 가 들어가야 한다: " + ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value")));
+        check(boxValue.equals(ctx.computeOnClient(mc -> editBox(mc).getValue())), "연결 입력 칸은 그대로여야 한다: " + ctx.computeOnClient(mc -> editBox(mc).getValue()));
+        check(ctx.computeOnClient(mc -> textInputOwner(mc) == mc.gui.screen()), "문서 칸이 SDL 글 입력을 가져야 한다");
+
+        // 슬롯을 누르면(돌을 집고 놓기) 문서 포커스가 풀리고, 포커스를 가진 연결 칸이 글 입력을 다시 받는다
+        clickAt(ctx, slotCenter(ctx, HOTBAR0 + 1), MOUSE_BUTTON_LEFT);
+        clickAt(ctx, slotCenter(ctx, HOTBAR0 + 1), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(HOTBAR0 + 1).getItem().getCount() == 3, "돌을 집고 제자리에 놓아야 한다: " + state(ctx));
+        check(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null), "슬롯을 누르면 문서 포커스가 풀려야 한다: " + ctx.computeOnClient(mc -> String.valueOf(doc(mc).focusedElement())));
+        check(ctx.computeOnClient(mc -> textInputEnabled(mc) && textInputOwner(mc) == editBox(mc)),
+                "포커스를 가진 연결 칸에 SDL 글 입력이 돌아가야 한다: enabled=" + ctx.computeOnClient(ContainerPlacementClientGameTest::textInputEnabled));
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /**
+     * 4.3: 문서 입력 칸의 포커스는 슬롯을 누르거나 화면을 떠나면 풀린다. 전에는 #f 의 캐럿이 남아 슬롯 위의 1(핫바와 바꾸기)을 삼켰고,
+     * 옵션에 갔다 돌아와도 글 입력은 꺼졌는데 포커스가 남았다.
+     */
+    private void focusAfterSlotClickAndRoundTrip(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        keysSetup(ctx, world, KEYS_CHEST);
+        openChest(ctx, world);
+        clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+        check("f".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "#f 를 누르면 포커스를 받아야 한다");
+        clickAt(ctx, slotCenter(ctx, HOTBAR0 + 1), MOUSE_BUTTON_LEFT);                 // 돌을 집고 놓는다
+        clickAt(ctx, slotCenter(ctx, HOTBAR0 + 1), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(HOTBAR0 + 1).getItem().getCount() == 3, "돌을 집고 제자리에 놓아야 한다: " + state(ctx));
+        ctx.getInput().pressKey(InputConstants.KEY_1);                               // 돌 위에서 1: 핫바 첫 칸(흙)과 바꾼다
+        waitUntil(ctx, mc -> mc.player.containerMenu.getSlot(HOTBAR0).getItem().is(Items.STONE) && mc.player.containerMenu.getSlot(HOTBAR0 + 1).getItem().is(Items.DIRT),
+                "슬롯을 누른 뒤에는 1 이 바닐라 숫자 키로 가야 한다: " + state(ctx));
+        check(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null), "슬롯을 누르면 문서 포커스가 풀려야 한다");
+
+        clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+        UiContainerScreen host = ctx.computeOnClient(mc -> (UiContainerScreen) mc.gui.screen());
+        check(ctx.computeOnClient(mc -> host.document().focusedElement() != null && textInputEnabled(mc)), "#f 가 다시 포커스와 글 입력을 가져야 한다");
+        ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.options.OptionsScreen(host, mc.options)));
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.options.OptionsScreen, "옵션이 열려야 한다");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        waitUntil(ctx, mc -> mc.gui.screen() == host, "옵션에서 Esc 로 같은 호스트에 돌아와야 한다");
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> host.document().focusedElement() == null), "돌아온 뒤 문서 포커스가 풀려 있어야 한다");
+        check(!ctx.computeOnClient(ContainerPlacementClientGameTest::textInputEnabled), "돌아온 뒤 SDL 글 입력이 꺼져 있어야 한다");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /**
+     * 4.2 (c): {@code <number>} 는 글자 칸이라 숫자 키·E 를 받는다(전에는 포커스된 위젯이 키를 모두 삼켜 마침 맞았지만 SDL 글 입력을 켜지 않았다).
+     * 포커스된 체크박스는 글자 칸이 아니라 E 가 컨테이너를 닫는다(전에는 삼켰다).
+     */
+    private void numberAndCheckboxKeys(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        keysSetup(ctx, world, KEYS_CHEST);
+        openChest(ctx, world);
+        clickAt(ctx, center(ctx, "#n"), MOUSE_BUTTON_LEFT);
+        check(ctx.computeOnClient(mc -> textInputEnabled(mc) && textInputOwner(mc) == mc.gui.screen()), "숫자 칸도 SDL 글 입력을 켜야 한다(아니면 실제 게임에서 숫자가 오지 않는다)");
+        hover(ctx, slotCenter(ctx, HOTBAR0 + 1));
+        typeKey(ctx, InputConstants.KEY_1, '1');
+        ctx.getInput().pressKey(InputConstants.KEY_RETURN);
+        waitUntil(ctx, mc -> number(mc) == 1.0, "숫자 칸 값이 1 이어야 한다: " + ctx.computeOnClient(mc -> doc(mc).query("#n").attr("value")));
+        checkHotbarKept(ctx, world, "숫자 칸에 친 1");
+        typeKey(ctx, InputConstants.KEY_1, '1');
+        typeKey(ctx, InputConstants.KEY_E, 'e');
+        typeKey(ctx, InputConstants.KEY_2, '2');
+        ctx.getInput().pressKey(InputConstants.KEY_RETURN);
+        waitUntil(ctx, mc -> number(mc) == 100.0, "1e2 를 치면 100 이어야 한다: " + ctx.computeOnClient(mc -> doc(mc).query("#n").attr("value")));
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen), "숫자 칸의 e 가 화면을 닫으면 안 된다");
+
+        clickAt(ctx, center(ctx, "#c"), MOUSE_BUTTON_LEFT);
+        check("c".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "체크박스가 포커스를 받아야 이 시험이 뜻이 있다");
+        ctx.getInput().pressKey(InputConstants.KEY_E);
+        waitUntil(ctx, mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu, "포커스된 체크박스에서 E 는 컨테이너를 닫아야 한다: " + state(ctx));
+    }
+
+    /** 4.2 (d): 포커스 없이 연 팝오버(오른쪽 클릭 메뉴)를 첫 Esc 가 닫고, 두 번째 Esc 가 화면을 닫는다. 전에는 첫 Esc 가 컨테이너를 닫았다. */
+    private void popoverEscape(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        keysSetup(ctx, world, KEYS_CHEST);
+        openChest(ctx, world);
+        clickAt(ctx, center(ctx, "#area"), MOUSE_BUTTON_RIGHT);
+        waitUntil(ctx, mc -> "true".equals(doc(mc).query("#pop").attr("open")), "오른쪽 클릭으로 팝오버가 열려야 한다");
+        check(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null), "팝오버를 연 클릭은 포커스를 주지 않는다");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen), "첫 Esc 는 팝오버만 닫아야 한다");
+        check("false".equals(ctx.computeOnClient(mc -> doc(mc).query("#pop").attr("open"))), "첫 Esc 가 팝오버를 닫아야 한다");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        waitUntil(ctx, mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu, "두 번째 Esc 는 컨테이너를 닫아야 한다: " + state(ctx));
+    }
+
+    /**
+     * 4.2 (d)·(e): 포커스가 없어도 문서가 컨테이너 키가 아닌 키를 받는다(keydown, {@code <shortcut>}). 컨테이너 키(1)는 바닐라만 받는다:
+     * Fabric 의 {@code AbstractContainerScreen.keyPressed} 는 바꾼 뒤에도 false 를 돌려줘 "바닐라 다음 문서" 면 리스너가 한 번 더 돈다.
+     */
+    private void containerKeysSkipTheDocument(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        keysSetup(ctx, world, """
+                <screen vanilla-slots="true" use="none">
+                  <row style="position: fixed; left: 2px; top: 2px; gap: 4px"><label id="kd" text="-"/><label id="kk" text="-"/></row>
+                  <script><![CDATA[
+                    let one = 0, k = 0;
+                    const kd = document.getElementById('kd'), kk = document.getElementById('kk');
+                    kd.setAttribute('text', '0');
+                    kk.setAttribute('text', '0');
+                    document.addEventListener('keydown', e => {
+                      if (e.key === '1') kd.setAttribute('text', String(++one));
+                      if (e.key === 'k') kk.setAttribute('text', String(++k));
+                    });
+                  ]]></script>
+                </screen>
+                """);
+        openChest(ctx, world);
+        waitUntil(ctx, mc -> "0".equals(doc(mc).query("#kd").attr("text")), "스크립트가 돌아야 한다");
+        hover(ctx, slotCenter(ctx, HOTBAR0 + 1));
+        ctx.getInput().pressKey(InputConstants.KEY_1);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getSlot(HOTBAR0).getItem().is(Items.STONE) && mc.player.containerMenu.getSlot(HOTBAR0 + 1).getItem().is(Items.DIRT),
+                "돌 위에서 1 은 핫바 첫 칸과 바꿔야 한다: " + state(ctx));
+        ctx.getInput().pressKey(InputConstants.KEY_K);
+        waitUntil(ctx, mc -> "1".equals(doc(mc).query("#kk").attr("text")), "포커스 없는 문서도 k 의 keydown 을 받아야 한다: " + ctx.computeOnClient(mc -> doc(mc).query("#kk").attr("text")));
+        check("0".equals(ctx.computeOnClient(mc -> doc(mc).query("#kd").attr("text"))), "컨테이너 키 1 은 문서에 가지 않아야 한다: keydown " + ctx.computeOnClient(mc -> doc(mc).query("#kd").attr("text")));
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /**
+     * 4.2 (b): 레시피 책을 연 1대1 인벤토리에서 문서 입력 칸이 레시피 책 단축키보다 먼저 받는다. 전에는 T 가 레시피 검색에 포커스를 주고
+     * 뒤 글자를 가져갔다. 4.3: 레시피 검색을 누르면 문서 포커스가 풀린다.
+     */
+    private void recipeBookAfterDocumentField(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        keysSetup(ctx, world, KEYS_CHEST);
+        ctx.runOnClient(mc -> mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, true));
+        try {
+            ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && "minecraft:inventory".equals(c.replacedScreenId()), "인벤토리가 keys_inv 문서로 대체돼야 한다");
+            waitUntil(ctx, mc -> searchBox(mc) != null, "레시피 책이 열려 있어야 이 시험이 뜻이 있다");
+            ctx.waitTicks(2);
+            clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+            typeKey(ctx, InputConstants.KEY_T, 't');
+            typeKey(ctx, InputConstants.KEY_SPACE, ' ');
+            typeKey(ctx, InputConstants.KEY_A, 'a');
+            ctx.waitTicks(2);
+            check("t a".equals(ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value"))), "#f 에 't a' 가 들어가야 한다: '" + ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value")) + "'");
+            check(ctx.computeOnClient(mc -> searchBox(mc).getValue().isEmpty() && !searchBox(mc).isFocused()),
+                    "레시피 검색은 빈 채 포커스가 없어야 한다: '" + ctx.computeOnClient(mc -> searchBox(mc).getValue()) + "'");
+            int[] search = ctx.computeOnClient(mc -> new int[] {searchBox(mc).getX() + searchBox(mc).getWidth() / 2, searchBox(mc).getY() + searchBox(mc).getHeight() / 2});
+            clickAt(ctx, search, MOUSE_BUTTON_LEFT);
+            check(ctx.computeOnClient(mc -> searchBox(mc).isFocused() && doc(mc).focusedElement() == null), "레시피 검색을 누르면 그것이 포커스를 받고 문서 포커스는 풀려야 한다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+        } finally {
+            ctx.runOnClient(mc -> mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, false));
+            keysTeardown(ctx);
+        }
+    }
+
+    /** 흙 5 가 핫바 첫 칸에, 돌 3 이 둘째 칸에 그대로이고 버린 것이 없다. */
+    private static void checkHotbarKept(ClientGameTestContext ctx, TestSingleplayerContext world, String what) {
+        ctx.waitTicks(3);
+        boolean kept = ctx.computeOnClient(mc -> {
+            var m = mc.player.containerMenu;
+            return m.getSlot(HOTBAR0).getItem().is(Items.DIRT) && m.getSlot(HOTBAR0).getItem().getCount() == 5
+                    && m.getSlot(HOTBAR0 + 1).getItem().is(Items.STONE) && m.getSlot(HOTBAR0 + 1).getItem().getCount() == 3;
+        });
+        check(kept, what + "가 핫바를 바꾸면 안 된다: " + state(ctx) + " slot55=" + ctx.computeOnClient(mc -> mc.player.containerMenu.getSlot(HOTBAR0 + 1).getItem()));
+        check(droppedNear(world) == 0, what + "가 아이템을 버리면 안 된다(ItemEntity " + droppedNear(world) + "개)");
+    }
+
+    /** 키를 누른 채 글자를 보내고 뗀다(실제 입력의 순서: keyPressed → charTyped → keyReleased). {@code typeChars} 만으로는 keyPressed 가 돌지 않는다. */
+    private static void typeKey(ClientGameTestContext ctx, int key, char c) {
+        ctx.getInput().holdKey(key);
+        ctx.getInput().typeChar(c);
+        ctx.getInput().releaseKey(key);
+        ctx.waitTick();
+    }
+
+    private static void hover(ClientGameTestContext ctx, int[] at) {
+        double gs = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        ctx.getInput().setCursorPos(at[0] * gs, at[1] * gs);
+        ctx.waitTicks(2);
+    }
+
+    /** 지금 문서 요소의 가운데. */
+    private static int[] center(ClientGameTestContext ctx, String selector) {
+        return ctx.computeOnClient(mc -> {
+            var e = doc(mc).query(selector);
+            return new int[] {e.x() + e.width() / 2, e.y() + e.height() / 2};
+        });
+    }
+
+    private static net.minecraft.client.gui.components.EditBox editBox(Minecraft mc) {
+        return mc.gui.screen() instanceof UiContainerScreen c && c.shadow().original instanceof GtEditScreen g ? g.box : null;
+    }
+
+    private static double number(Minecraft mc) {
+        try {
+            return Double.parseDouble(String.valueOf(doc(mc).query("#n").attr("value")).trim());
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
+    }
+
+    /** 1대1 인벤토리의 원래 화면이 가진 레시피 책 검색 칸(없으면 null). */
+    private static net.minecraft.client.gui.components.EditBox searchBox(Minecraft mc) {
+        if (!(mc.gui.screen() instanceof UiContainerScreen c)) return null;
+        try {
+            var f = net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class.getDeclaredField("recipeBookComponent");
+            f.setAccessible(true);
+            Object book = f.get(c.shadow().original);
+            if (!(book instanceof net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?> rb) || !rb.isVisible()) return null;
+            var s = net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.class.getDeclaredField("searchBox");
+            s.setAccessible(true);
+            return (net.minecraft.client.gui.components.EditBox) s.get(rb);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static boolean textInputEnabled(Minecraft mc) { return (Boolean) textInputField(mc, "textInputEnabled"); }
+
+    private static Object textInputOwner(Minecraft mc) { return textInputField(mc, "owner"); }
+
+    private static Object textInputField(Minecraft mc, String name) {
+        try {
+            var f = com.mojang.blaze3d.platform.TextInputManager.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(mc.textInputManager());
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     // ---- 도우미 ----
 
     private void openChest(ClientGameTestContext ctx, TestSingleplayerContext world) {
@@ -887,7 +1214,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         return ctx.computeOnClient(mc -> {
             var m = mc.player.containerMenu;
             ItemStack c = m.getCarried();
-            return "carried=" + c + " slot54=" + m.getSlot(HOTBAR0).getItem() + " slot0=" + m.getSlot(0).getItem() + " menu=" + m.getClass().getSimpleName()
+            return "carried=" + c + " slot54=" + (m.slots.size() > HOTBAR0 ? m.getSlot(HOTBAR0).getItem() : "-") + " slot0=" + m.getSlot(0).getItem() + " menu=" + m.getClass().getSimpleName()
                     + " screen=" + (mc.gui.screen() == null ? "null" : mc.gui.screen().getClass().getSimpleName());
         });
     }
