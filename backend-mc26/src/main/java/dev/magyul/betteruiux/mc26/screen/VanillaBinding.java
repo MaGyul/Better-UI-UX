@@ -31,6 +31,7 @@ import net.minecraft.client.gui.layouts.LayoutElement;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.PreeditEvent;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -1020,6 +1021,12 @@ public final class VanillaBinding {
     boolean charTyped(CharacterEvent e) {
         AbstractWidget w = inputTarget();
         return w != null && w.charTyped(e);
+    }
+
+    /** IME 조합 중인 글자: 글자를 받는 연결 입력 칸(목록이면 목록이 나눠 준다)에 보낸다. 칸이 조합창을 스스로 그린다(screen-replace-plan 4.4). */
+    boolean preeditUpdated(PreeditEvent e) {
+        AbstractWidget w = inputTarget();
+        return w != null && w.preeditUpdated(e);
     }
 
     boolean hasFocus() { return focused != null; }

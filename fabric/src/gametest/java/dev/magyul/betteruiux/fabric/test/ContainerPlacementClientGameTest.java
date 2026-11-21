@@ -71,6 +71,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             numberAndCheckboxKeys(ctx, world);
             popoverEscape(ctx, world);
             containerKeysSkipTheDocument(ctx, world);
+            imePreedit(ctx, world);
             recipeBookAfterDocumentField(ctx, world);
         } finally {
             config(Map.of("screens.packs", "\"\""));
@@ -1083,6 +1084,67 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         check("0".equals(ctx.computeOnClient(mc -> doc(mc).query("#kd").attr("text"))), "컨테이너 키 1 은 문서에 가지 않아야 한다: keydown " + ctx.computeOnClient(mc -> doc(mc).query("#kd").attr("text")));
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /**
+     * 4.4: IME 조합(preedit)이 문서 입력 칸과 연결 입력 칸에 간다. 전에는 호스트에 {@code preeditUpdated} 가 없어 바닐라가 포커스 자식(없음)에만 보냈다.
+     * 실제 SDL IME 대신 바닐라가 SDL 조합 이벤트에 부르는 {@code KeyboardHandler.submitPreeditEvent} 를 직접 부른다.
+     */
+    private void imePreedit(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        // #edit 에 크기를 주고 바닐라가 그리게 한다: 연결 칸과 그 조합창이 스크린샷에 보인다
+        keysSetup(ctx, world, KEYS_CHEST.replace("<stack id=\"edit\" vanilla=\"kind:edit\"/>",
+                "<stack id=\"edit\" vanilla=\"kind:edit\" vanilla-render=\"true\" style=\"position: fixed; left: 90px; top: 2px; width: 100px; height: 12px\"/>"));
+        openChest(ctx, world);
+        ctx.runOnClient(mc -> mc.gui.setScreen(new GtEditScreen((ChestMenu) mc.player.containerMenu, mc.player.getInventory(), Component.literal("GT Edit"))));
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && c.shadow().original instanceof GtEditScreen && c.document().query("#edit").width() > 0,
+                "연결 입력 칸이 있는 화면이 대체되고 #edit 이 칸 자리에 놓여야 한다");
+        ctx.waitTicks(2);
+        var hangul = new net.minecraft.client.input.PreeditEvent("ㅎ", 1, java.util.List.of("ㅎ"), 0);
+
+        // 문서 입력 칸: 호스트가 받아 캐럿 자리에 그린다
+        clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+        check("f".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "#f 를 누르면 포커스를 받아야 한다");
+        ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> hostPreedit(mc) == hangul), "문서 입력 칸의 조합이 호스트에 남아야 한다: " + ctx.computeOnClient(ContainerPlacementClientGameTest::hostPreedit));
+        check(ctx.computeOnClient(mc -> editBox(mc).getValue().isEmpty() && editBoxPreedit(mc) == null), "문서 칸이 받는 조합은 연결 칸에 가지 않아야 한다");
+        ctx.takeScreenshot("container-preedit-doc");
+        ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), null));   // 조합이 끝났다
+        check(ctx.computeOnClient(mc -> hostPreedit(mc) == null), "조합이 끝나면 조합창을 지워야 한다");
+        ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
+        clickAt(ctx, slotCenter(ctx, 0), MOUSE_BUTTON_LEFT);                     // 빈 상자 칸: 문서 포커스가 풀리며 글 입력이 꺼지고 조합창도 지운다
+        check(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null), "슬롯을 누르면 문서 포커스가 풀려야 한다");
+        check(ctx.computeOnClient(mc -> hostPreedit(mc) == null), "글 입력을 끄면 조합창을 지워야 한다");
+
+        // 연결 입력 칸: 그 EditBox 가 받아 스스로 그린다
+        clickAt(ctx, center(ctx, "#edit"), MOUSE_BUTTON_LEFT);
+        ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> editBoxPreedit(mc) != null), "연결 입력 칸이 조합을 받아야 한다");
+        check(ctx.computeOnClient(mc -> hostPreedit(mc) == null), "연결 칸의 조합은 호스트가 그리지 않는다");
+        ctx.takeScreenshot("container-preedit-linked");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    private static Object hostPreedit(Minecraft mc) {
+        try {
+            var f = UiContainerScreen.class.getDeclaredField("preedit");
+            f.setAccessible(true);
+            return f.get(mc.gui.screen());
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static Object editBoxPreedit(Minecraft mc) {
+        try {
+            var f = net.minecraft.client.gui.components.EditBox.class.getDeclaredField("preeditOverlay");
+            f.setAccessible(true);
+            return f.get(editBox(mc));
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /**
