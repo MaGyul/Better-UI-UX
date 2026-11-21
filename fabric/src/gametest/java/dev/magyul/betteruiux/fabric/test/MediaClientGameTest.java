@@ -97,21 +97,28 @@ public class MediaClientGameTest implements FabricClientGameTest {
     /**
      * code-issues 8.7-1: UI 팩 본 문서의 상대 {@code <audio src>} 가 재생되고, {@code <video src poster>} 는 재생기를 한 번만 만들어(전에는 250ms 마다
      * 다시 만들었다) 팩의 poster 를 그린다. 전에는 요소 찾기가 날것의 경로를 넘겨 소리는 "지원하지 않는 주소" 로 실패했다.
+     * include 로 들어온 조각의 {@code <video poster>} 는 그 조각 기준이다. 재생기를 다시 만들었는지는 재생기 key({@code media:<번호>})로 본다
+     * (멈춘 {@code <video>} 는 재생 위치로 알 수 없고, 다시 만들어도 옛것을 먼저 놓아 재생기 수는 그대로다).
      */
     private void packRelativeMedia(ClientGameTestContext ctx) {
         openPack(ctx, PACK + "/screens/index");
-        ctx.waitFor(mc -> byId(mc).size() == 2 && byId(mc).values().stream().noneMatch(d -> d.state().equals("LOADING")), 400);
+        ctx.waitFor(mc -> byId(mc).size() == 3 && byId(mc).values().stream().noneMatch(d -> d.state().equals("LOADING")), 400);
+        Map<String, String> keys = ctx.computeOnClient(mc -> keys(mc));
         ctx.waitTicks(20);                                             // 요소 찾기(250ms)가 네 번 돌아도 그대로인지
         Map<String, MediaPlayers.Debug> m = ctx.computeOnClient(MediaClientGameTest::byId);
         LOG.info("[gt-media] pack: {}", m.values());
         check(m.get("pa").state().equals("READY") && m.get("pa").playing() && m.get("pa").soundActive(), "팩 상대 <audio src> 가 재생된다: " + m.get("pa"));
         check(m.get("pv").state().equals("READY") && !m.get("pv").playing(), "팩 상대 <video src> 가 열린 채 멈춰 있다: " + m.get("pv"));
+        check(m.get("iv").state().equals("READY") && !m.get("iv").playing(), "조각의 <video src> 도 열린다: " + m.get("iv"));
+        check(ctx.computeOnClient(mc -> keys(mc)).equals(keys), "요소 찾기가 돌아도 재생기를 다시 만들지 않는다: " + keys + " → " + ctx.computeOnClient(mc -> keys(mc)));
         List<String> tex = ctx.computeOnClient(mc -> textures(mc));
         check(tex.contains("uipack://packs/gt_media/media/poster.png"), "팩 상대 poster 를 팩 파일로 그린다: " + tex);
+        check(tex.contains("uipack://packs/gt_media/parts/thumb.png"), "조각의 poster 는 그 조각 기준: " + tex);
         long before = ctx.computeOnClient(mc -> byId(mc).get("pa").positionMs());
         ctx.waitTicks(10);
         long after = ctx.computeOnClient(mc -> byId(mc).get("pa").positionMs());
-        check(after > before && ctx.computeOnClient(mc -> MediaPlayers.activeCount()) == 2, "재생기를 다시 만들지 않고 이어서 재생: " + before + " → " + after);
+        check(after > before && ctx.computeOnClient(mc -> MediaPlayers.activeCount()) == 3, "재생기를 다시 만들지 않고 이어서 재생: " + before + " → " + after);
+        check(ctx.computeOnClient(mc -> keys(mc)).equals(keys), "그린 뒤에도 같은 재생기: " + keys + " → " + ctx.computeOnClient(mc -> keys(mc)));
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
         check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0, "닫으면 소리 0");
@@ -560,11 +567,18 @@ public class MediaClientGameTest implements FabricClientGameTest {
             java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(16, 9, java.awt.image.BufferedImage.TYPE_INT_ARGB);
             for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) img.setRGB(x, y, 0xFF3366CC);
             javax.imageio.ImageIO.write(img, "png", pack.resolve("media/poster.png").toFile());
+            // include 조각의 poster 는 그 조각(parts/) 기준
+            Files.createDirectories(pack.resolve("parts"));
+            javax.imageio.ImageIO.write(img, "png", pack.resolve("parts/thumb.png").toFile());
+            Files.writeString(pack.resolve("parts/clip.uiml"), """
+                    <fragment><video id="iv" src="../media/gt_av.mp4" poster="thumb.png" autoplay="false" width="80" height="45"/></fragment>
+                    """);
             Files.writeString(pack.resolve("screens/index.uiml"), """
                     <screen>
                       <column gap="4" anchor="top-left" x="10" y="10">
                         <audio id="pa" src="../media/gt_tone.ogg" autoplay="" loop=""/>
                         <video id="pv" src="../media/gt_av.mp4" poster="../media/poster.png" autoplay="false" muted="false" width="160" height="90"/>
+                        <include src="../parts/clip"/>
                       </column>
                     </screen>
                     """);
@@ -606,6 +620,11 @@ public class MediaClientGameTest implements FabricClientGameTest {
     private static Map<String, MediaPlayers.Debug> byId(net.minecraft.client.Minecraft mc) {
         if (!(mc.gui.screen() instanceof UiScreen)) return Map.of();
         return MediaPlayers.debug(doc(mc)).stream().filter(d -> d.id() != null).collect(Collectors.toMap(MediaPlayers.Debug::id, d -> d, (a, b) -> a));
+    }
+
+    /** 요소 id → 재생기 key({@code media:<번호>}). 바뀌면 재생기를 다시 만든 것이다. */
+    private static Map<String, String> keys(net.minecraft.client.Minecraft mc) {
+        return byId(mc).entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().key()));
     }
 
     private static void check(boolean ok, String message) {
