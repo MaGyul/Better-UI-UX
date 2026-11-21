@@ -208,13 +208,16 @@ public class MediaClientGameTest implements FabricClientGameTest {
             check(sounds == 4 && end.entrySet().stream().filter(e -> !e.getKey().equals("o5")).allMatch(e -> e.getValue().soundActive())
                     && !end.get("o5").soundActive(), "시계가 끝난 때는 아직 칸을 쥔다(마지막 버퍼를 자르지 않는다): sounds=" + sounds + " " + end.values());
         }
+        // 넷은 서로 다른 프레임에 시작해 칸도 따로 돌려준다. o5 는 매 프레임 칸을 찾다가 처음 비는 칸을 바로 쥐므로(엔진 play 는 즉시 활성),
+        // o5 가 소리를 내기 시작한 때는 나머지 셋이 아직 칸을 쥐고 있을 수 있다: 셋도 돌려줄 때까지 기다린다(끝난 소리가 칸을 쥐고 있으면 여기서 실패)
         try {
             ctx.waitFor(mc -> byId(mc).get("o5").soundActive(), 300);   // 엔진이 마지막 버퍼까지 들려준 뒤, 다섯째가 스스로
+            ctx.waitFor(mc -> MediaPlayers.soundCount() == 1, 300);     // 나머지 셋도 칸을 돌려줘 다섯째만 소리 칸을 쓴다
         } catch (AssertionError e) {
             LOG.error("[gt-media] one-shots: sounds={} players={}", ctx.computeOnClient(mc -> MediaPlayers.soundCount()), ctx.computeOnClient(MediaClientGameTest::byId).values());
             throw e;
         }
-        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 1, "다섯째만 소리 칸을 쓴다");
+        check(ctx.computeOnClient(mc -> byId(mc).get("o5").soundActive()), "다섯째는 계속 소리를 낸다");
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
         check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0, "닫으면 소리 0");
