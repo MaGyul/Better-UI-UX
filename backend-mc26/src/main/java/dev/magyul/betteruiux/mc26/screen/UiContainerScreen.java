@@ -76,8 +76,14 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     // 프레임마다 수십 번 DOM 을 돌았고, 스크립트 스레드가 DOM 을 바꾸는 중이면 튕길 수 있었다.
     // isHovering·slotAt·레시피 책 위임은 이 값만 읽는다(잠금도 질의도 없다). 렌더 스레드 전용.
 
-    /** 포인터 입력을 막는가: 지금은 오류 화면(덮개의 포인터 잡기는 screen-replace-plan 5.5 가 더한다). */
-    private boolean pointerBlocked;
+    /** 오류 화면이 입력을 막는가. */
+    private boolean inputBlocked;
+    /** 문서 덮개가 포인터를 모두 잡는가: 열린 팝업(드롭다운)이나 모달 대화상자({@link UiDocument#capturesPointer}, screen-replace-plan 5.5). */
+    private boolean overlayCaptures;
+    /** 열린 popover 상자들 {x, y, w, h}: 그 안의 포인터 입력은 문서가 먼저 받는다. */
+    private int[][] popoverAreas = new int[0][];
+    /** 이 프레임의 마우스 아래 요소나 조상이 {@code tooltip} 을 가졌는가(빈 값 포함, screen-replace-plan 5.10). 그러면 바닐라 아이템 툴팁을 띄우지 않는다. */
+    private boolean authorTooltip;
     /** 1대1 모드인가({@code <screen vanilla-slots="true">}, 원래 화면이 컨테이너 화면). */
     private boolean oneToOne;
     /** 원래 화면의 레시피 책(1대1 모드이고 원래 화면이 초기화된 레시피 책 화면일 때만, 아니면 null)과 좁은 창 여부. */
@@ -86,7 +92,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     /** 스냅숏을 찍는다. 문서 잠금 안에서만 부른다. */
     private void snapshotLocked() {
-        pointerBlocked = blocked();
+        inputBlocked = blocked();
+        overlayCaptures = doc.capturesPointer();
+        popoverAreas = doc.popoverAreas();
         UiNode root = doc.root();
         oneToOne = shadow != null && shadow.original instanceof AbstractContainerScreen<?> && root != null
                 && "true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-slots")).trim());
@@ -105,6 +113,16 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
     }
 
+    /**
+     * 이 점의 포인터 입력(누름, 휠, 슬롯 호버)을 문서가 먼저 받는가: 덮개가 포인터를 잡았거나 점이 열린 popover 안(screen-replace-plan 5.5).
+     * 스냅숏만 읽는다. 그러면 바닐라는 그 아래 슬롯을 호버·클릭·툴팁으로 보지 않는다.
+     */
+    private boolean pointerBlocked(double x, double y) {
+        if (overlayCaptures) return true;
+        for (int[] r : popoverAreas) if (x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]) return true;
+        return false;
+    }
+
     UiContainerScreen(AbstractContainerMenu menu, Inventory inventory, Component title, String id, UiLocation loc, Path baseDir,
                       TextMetrics metrics, UiDocument doc, UiScreen.Options options) {
         super(menu, inventory, title, 176, 166);
@@ -119,7 +137,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     void attachShadow(ShadowScreen s) {
         this.shadow = s;
-        if (s != null) s.bind(doc);
+        if (s != null) {
+            s.bind(doc);
+            s.setHost(this);                                               // 이 화면에도 붙은 모드 위젯의 쌍둥이를 거른다(screen-replace-plan 5.11)
+        }
     }
 
     private static Field leftField, topField;
@@ -159,6 +180,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     private void bind() {
         doc.setOnClose(this::onClose);
+        doc.setDeferredOverlays(true);                                     // 팝업·툴팁·토스트·popover·모달은 아이템 위에(extractCarriedItem, screen-replace-plan 5.5)
         doc.diagnosticStore().setStickyErrors(devErrors);
         if (scriptHost != null) scriptHost.close();
         scriptHost = ScriptBridge.attach(doc, loc, options);
@@ -343,11 +365,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      * 레이아웃 객체가 같아도 상자는 제자리에서 옮겨질 수 있어(스크롤, {@code {binding}} 글, 언어, 늦은 그림 크기, 팝오버) 늘 계산하고,
      * 실제 값과 다른 것만 쓴다(screen-replace-plan 5.0·5.3, code-issues 8.5-31).
      */
-    void placeSlots() {
+    void placeSlots(int mouseX, int mouseY) {
         var lock = doc.lock();
         lock.lock();                                                       // 스크립트 스레드가 DOM 을 바꾸는 중일 수 있다
         try {
             snapshotLocked();                                              // 이 프레임의 스냅숏(screen-replace-plan 5.0)
+            authorTooltip = mouseX != Integer.MIN_VALUE && doc.authorTooltipAt(mouseX, mouseY);   // 이 프레임의 extractTooltip 이 읽는다(5.10)
             doPlaceSlots();
         } finally {
             lock.unlock();
@@ -436,8 +459,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
     }
 
-    /** 이 화면 좌표에 (보이는) 슬롯이 있는가. */
+    /** 이 화면 좌표에 (보이는) 슬롯이 있는가. 덮개가 막는 점은 슬롯 위가 아니다(screen-replace-plan 5.5). */
     private boolean slotAt(double x, double y) {
+        if (pointerBlocked(x, y)) return false;
         for (Slot s : menu.slots) {
             int sx = leftPos + s.x, sy = topPos + s.y;
             if (s.isActive() && x >= sx - 1 && y >= sy - 1 && x < sx + 17 && y < sy + 17) return true;
@@ -451,7 +475,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     protected void init() {
         super.init();
         doc.layout(this.width, this.height);
-        placeSlots();
+        placeSlots(Integer.MIN_VALUE, Integer.MIN_VALUE);
     }
 
     @Override
@@ -551,6 +575,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+        frameDelta = a;
         super.extractBackground(graphics, mouseX, mouseY, a);              // 게임 위의 흐림/어둡게
         var rb = book;
         // 좁은 창에서 레시피 책이 열리면 바닐라는 세계를 한 번 더 어둡게 하고 책만 그린다. 그 어둡게를 문서 앞에 그린다
@@ -562,9 +587,43 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             shadow.beginFrame();
             shadow.binding.apply(doc, mouseX, mouseY, a);
         }
-        doc.paint(gfx, mouseX, mouseY);                                    // 슬롯·아이템은 이 위에 바닐라가 그린다
+        doc.paint(gfx, mouseX, mouseY);                                    // 슬롯·아이템은 이 위에 바닐라가 그린다(덮개는 extractCarriedItem 에서)
         if (shadow != null) shadow.binding.paint(graphics, mouseX, mouseY, a);
-        placeSlots();                                                      // 이 프레임의 스냅숏과 슬롯 배치: 바로 뒤의 getHoveredSlot 이 읽는다
+        placeSlots(mouseX, mouseY);                                        // 이 프레임의 스냅숏과 슬롯 배치: 바로 뒤의 getHoveredSlot 이 읽는다
+    }
+
+    /** 이 프레임의 부분 틱(extractCarriedItem 은 받지 않는다). */
+    private float frameDelta;
+
+    /**
+     * 든 아이템 바로 앞: 원래 화면 쪽 외래 위젯(정책 overlay)과 문서의 덮개(뿌리의 모달 대화상자, 열린 popover, 팝업·작성자 툴팁, 토스트)를 슬롯·아이템 위에 그린다
+     * (screen-replace-plan 5.5·5.11, code-issues 8.5-33·8.5-37). 전에는 문서 전체가 extractBackground 에서 그려져 드롭다운·툴팁이 아이템 아래에
+     * 깔렸고(모달 밖의 아이템도 어둡게 되지 않았다), 외래 위젯은 든 아이템을 덮었다. 바닐라 {@code extractRenderState} 와 레시피 책 분기가 모두 {@code extractContents} 바로 뒤에 부르므로
+     * 순서는 문서, 슬롯·아이템, 호스트 위젯, 외래 위젯, 덮개, 든 아이템, 바닐라 툴팁(화면을 다 그린 뒤)이 된다.
+     */
+    @Override
+    public void extractCarriedItem(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        if (shadow != null) shadow.paintOverlay(graphics, mouseX, mouseY, frameDelta);
+        graphics.nextStratum();
+        doc.paintOverlays(new McGfx(graphics, this.font));
+        super.extractCarriedItem(graphics, mouseX, mouseY);
+    }
+
+    /** 바닐라 아이템 툴팁을 맡긴 프레임 수(테스트용, screen-replace-plan 5.10): 슬롯에 아이템이 있고 작성자 툴팁·덮개가 없을 때만 는다. */
+    private int vanillaTooltips;
+
+    public int vanillaTooltipCalls() { return vanillaTooltips; }
+
+    /**
+     * 바닐라 아이템 툴팁. 마우스 아래 요소나 조상에 {@code tooltip} 이 있으면(빈 값은 바닐라를 끄기만 한다) 작성자 툴팁이 이기고,
+     * 덮개(팝업, 모달, popover) 아래도 띄우지 않는다(screen-replace-plan 5.10, code-issues 8.5-36). 전에는 둘이 함께 떴다.
+     * 레시피 책 분기의 {@code this.extractTooltip} 도 여기로 온다.
+     */
+    @Override
+    protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        if (authorTooltip || pointerBlocked(mouseX, mouseY)) return;
+        if (this.hoveredSlot != null && this.hoveredSlot.hasItem()) vanillaTooltips++;
+        super.extractTooltip(graphics, mouseX, mouseY);
     }
 
     /** 제목/"인벤토리" 글자는 문서가 그린다. */
@@ -686,11 +745,14 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
     }
 
-    /** 슬롯마다, 매 프레임과 마우스 이벤트마다 불린다: 스냅숏만 읽는다(잠금·질의·할당 없음, screen-replace-plan 5.0·5.12). */
+    /**
+     * 슬롯마다, 매 프레임과 마우스 이벤트마다 불린다: 스냅숏만 읽는다(잠금·질의·할당 없음, screen-replace-plan 5.0·5.12).
+     * 문서 덮개(열린 드롭다운, 모달, popover)가 막는 점은 호버가 아니다: 바닐라의 호버 강조·클릭·드래그·뗌·툴팁이 모두 이것을 거친다(5.5).
+     */
     @Override
     protected boolean isHovering(int left, int top, int w, int h, double xm, double ym) {
         var rb = book;
-        return (rb == null || !bookNarrow || !rb.isVisible()) && super.isHovering(left, top, w, h, xm, ym);
+        return (rb == null || !bookNarrow || !rb.isVisible()) && !pointerBlocked(xm, ym) && super.isHovering(left, top, w, h, xm, ym);
     }
 
     @Override
@@ -722,10 +784,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             this.extractTooltip(graphics, mouseX, mouseY);
             rb.extractTooltip(graphics, mouseX, mouseY, this.hoveredSlot);
         }
-        if (shadow != null) {
-            shadow.paintOverlay(graphics, mouseX, mouseY, a);
-            shadow.afterExtract(graphics, mouseX, mouseY, a);
-        }
+        if (shadow != null) shadow.afterExtract(graphics, mouseX, mouseY, a);   // 외래 위젯은 extractCarriedItem 이 든 아이템 앞에 그렸다(5.11)
         if (highlight.active()) {
             graphics.nextStratum();                                         // 편집기 브리지가 고른 요소: 슬롯의 아이템 위에(screen-replace-plan 6.1)
             highlight.paint(new McGfx(graphics, this.font), doc);
@@ -743,42 +802,77 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
     }
 
-    // ---- 입력: 슬롯 위는 바닐라, 그 밖은 문서가 먼저 ----
+    // ---- 입력: 슬롯 위는 바닐라, 그 밖은 문서가 먼저(screen-replace-plan 4.0 의 순서 하나) ----
 
     private static int uiButton(MouseButtonEvent event) { return event.button() - InputConstants.MOUSE_BUTTON_LEFT; }
 
+    /**
+     * 누름 순서(screen-replace-plan 4.0). 항목마다 따로 고치면 서로 부딪쳐 한 순서로 쓴다:
+     * <ol>
+     *   <li>오류 화면, 2. 키 바꾸기 입력({@code KeybindsModule.capture})</li>
+     *   <li>문서 덮개가 막는 점(열린 드롭다운·모달은 어디든, 열린 popover 는 그 안): 문서가 먼저 받는다. 전에는 슬롯 검사가 먼저라
+     *       슬롯 위의 드롭다운 항목을 누르면 아이템을 집고 팝업은 열린 채였고, 모달이 슬롯을 막지 못했다(5.5, code-issues 8.5-33)</li>
+     *   <li>원래 화면 쪽 외래 위젯(호스트에도 붙은 쌍둥이는 빠진다, 5.11), 5. 레시피 책, 6. 좁은 창의 책 가림, 7. 연결한 바닐라 위젯</li>
+     *   <li>(자리만: 호스트에 붙은 모드 위젯 {@code getChildAt}, 4.6)</li>
+     *   <li>슬롯 밖: 문서, 쓰지 않으면 바닐라(뿌리·빈 곳의 {@code docSidePress} 는 4.5 가 더한다)</li>
+     *   <li>슬롯 위: 바닐라</li>
+     * </ol>
+     * 문서가 아닌 것이 받으면 문서 포커스를 풀고(4.3) 그 점 바깥의 popover 를 닫는다(문서의 바깥 누름과 같은 가벼운 닫기, 5.5).
+     */
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         snapshot();
-        if (devErrors && errorView.mouseClicked(event.x(), event.y())) return true;   // 오류 화면 또는 오류 배지
+        double x = event.x(), y = event.y();
+        // 1. 오류 화면 또는 오류 배지
+        if (devErrors && errorView.mouseClicked(x, y)) return true;
+        // 2. 키 바꾸기 입력이 마우스 단추를 기다린다
         if (KeybindsModule.capture(doc, InputConstants.Type.MOUSE.getOrCreate(event.button()))) return true;
-        // 문서가 아닌 것(맨 위 모드 위젯, 레시피 책, 연결한 바닐라 위젯, 슬롯)이 클릭을 받으면 문서 포커스를 푼다: 바닐라가 바깥 클릭에 포커스를 푸는 것과 같다.
+        // 3. 문서 덮개가 그 점을 막는다: 아래의 슬롯·위젯은 받지 않는다
+        if (pointerBlocked(x, y)) {
+            doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);
+            doc.mousePressed((int) x, (int) y, uiButton(event));
+            docPressed = true;
+            return true;
+        }
+        // 4~7. 문서가 아닌 것(맨 위 외래 위젯, 레시피 책, 연결한 바닐라 위젯)이 받으면 문서 포커스를 푼다: 바닐라가 바깥 클릭에 포커스를 푸는 것과 같다.
         // 전에는 #f 의 캐럿이 남은 채 키를 삼켰다(screen-replace-plan 4.3, code-issues 8.5-22)
         if (shadow != null && shadow.overlayPressed(event, doubleClick)) {
+            pressedOutsideDoc(x, y);
             doc.blur();
             return true;
         }
         var rb = book;
         if (rb != null && rb.mouseClicked(event, doubleClick)) {              // 레시피 책이 먼저(바닐라와 같다)
             setFocused(rb);
+            pressedOutsideDoc(x, y);
             doc.blur();
             return true;
         }
         if (rb != null && bookNarrow && rb.isVisible()) return true;   // 좁은 창에서 책이 열려 있으면 화면을 가린다(바닐라와 같다)
         if (shadow != null && shadow.binding.mouseClicked(event, doubleClick)) {
+            pressedOutsideDoc(x, y);
             blurDoc();
             return true;
         }
-        if (!slotAt(event.x(), event.y())) {
+        // 8. (screen-replace-plan 4.6: 호스트에 붙은 모드 위젯 getChildAt → blur, super 가 이 자리에 온다)
+        if (!slotAt(x, y)) {
+            // 9. 슬롯 밖: 문서가 먼저, 쓰지 않으면 바닐라(바깥 버리기, 호스트 자식)
             doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);
-            if (doc.mousePressed((int) event.x(), (int) event.y(), uiButton(event))) {
+            if (doc.mousePressed((int) x, (int) y, uiButton(event))) {
                 docPressed = true;
                 return true;
             }
-        } else {
-            blurDoc();                                                     // 슬롯 위: 바닐라가 받는다
+            return super.mouseClicked(event, doubleClick);
         }
+        // 10. 슬롯 위: 바닐라가 받는다
+        pressedOutsideDoc(x, y);
+        blurDoc();
         return super.mouseClicked(event, doubleClick);
+    }
+
+    /** 문서가 아닌 것이 누름을 받았다: 그 점 바깥의 열린 popover 를 닫는다(누름은 그대로 간다, screen-replace-plan 5.5). 열린 것이 없으면 문서에 묻지 않는다. */
+    private void pressedOutsideDoc(double x, double y) {
+        if (popoverAreas.length > 0) doc.dismissPopovers((int) x, (int) y);
     }
 
     /**
@@ -792,10 +886,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (box != null && box.canConsumeInput()) this.minecraft.onTextInputFocusChange(box, true);
     }
 
+    /** 뗌(screen-replace-plan 4.0): 오류 화면, 문서가 가진 누름, (4.5 의 {@code docSidePress}: 바닐라 다음 문서), 외래·연결 위젯, 바닐라. */
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         snapshot();
-        if (pointerBlocked) {
+        if (inputBlocked) {
             docPressed = false;                                            // 누른 사이 오류 화면이 떴다: 다음 뗌이 문서로 가지 않게
             return true;
         }
@@ -808,10 +903,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         return super.mouseReleased(event);
     }
 
+    /** 끌기: 뗌과 같은 순서에 레시피 책이 외래·연결 위젯 앞이다. */
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         snapshot();
-        if (pointerBlocked) return true;
+        if (inputBlocked) return true;
         if (docPressed) return doc.mouseDragged((int) event.x(), (int) event.y());
         var rb = book;
         if (rb != null && rb.mouseDragged(event, dx, dy)) return true;
@@ -819,10 +915,19 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         return super.mouseDragged(event, dx, dy);
     }
 
+    /**
+     * 휠(screen-replace-plan 4.0): 오류 화면, 덮개가 막는 점은 문서만(번들 고르기·연결 목록이 그 아래에서 돌지 않게, 5.5), 연결한 바닐라 위젯,
+     * 슬롯 위는 바닐라(번들) 다음 문서, 그 밖은 문서 다음 바닐라. {@code getChildAt} 은 넣지 않는다: 바닐라 {@code AbstractContainerScreen.mouseScrolled} 도
+     * 자식에게 휠을 보내지 않는다.
+     */
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
         snapshot();
         if (devErrors && errorView.mouseScrolled(scrollY)) return true;
+        if (pointerBlocked(x, y)) {
+            doc.mouseScrolled((int) x, (int) y, scrollY);
+            return true;
+        }
         if (shadow != null && shadow.binding.mouseScrolled(x, y, scrollX, scrollY)) return true;   // 연결한 바닐라 위젯(목록, 슬라이더). UiScreen 과 같다(screen-replace-plan 4.2)
         // 슬롯 위: 바닐라 먼저(번들 고르기만 true), 그다음 문서. 슬롯으로 꽉 찬 스크롤 격자도 칸 위에서 스크롤된다(screen-replace-plan 4.0·5.3)
         if (slotAt(x, y)) return super.mouseScrolled(x, y, scrollX, scrollY) || doc.mouseScrolled((int) x, (int) y, scrollY);
@@ -839,8 +944,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      *       ({@code <shortcut>}, keydown, Tab, Esc 로 팝오버 닫기).</li>
      *   <li>컨테이너 키는 문서에 보내지 않는다: Fabric 의 {@code AbstractContainerScreen.keyPressed} 는 처리한 뒤에도 false 를 돌려줘
      *       "바닐라 다음 문서" 로 보내면 keydown 리스너·{@code <shortcut key="1">} 이 한 번 더 돈다.</li>
+     *   <li>덮개가 포인터를 잡았으면(열린 드롭다운, 모달 대화상자) 키도 문서가 먼저 받고, 쓰지 않은 키는 Esc 만 아래로 간다: 모달 아래에서
+     *       E·Q·1-9·레시피 책 단축키가 돌지 않는다(5.5, 4.2 의 7단계).</li>
      * </ul>
-     * 모달·덮개가 키를 잡는 것(5.5)은 아직 없다: 7번째는 포커스 검사만 한다.
      */
     @Override
     public boolean keyPressed(KeyEvent event) {
@@ -855,10 +961,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
         // 연결한 바닐라 입력 칸: 쓰지 않은 키(글자 키는 charTyped 로 온다)도 컨테이너 키로 보내지 않는다(바닐라 AnvilScreen 과 같다)
         if (shadow != null && shadow.binding.wantsKey(event) && (shadow.binding.keyPressed(event) || shadow.binding.consumesInput())) return true;
-        if (!sent && doc.focusedElement() != null) {                       // 포커스된 문서 위젯(체크박스, 슬라이더, select): 쓰지 않은 키는 아래로 간다
+        boolean captured = doc.capturesPointer();                          // 열린 드롭다운·모달(screen-replace-plan 5.5)
+        if (!sent && (captured || doc.focusedElement() != null)) {         // 포커스된 문서 위젯(체크박스, 슬라이더, select): 쓰지 않은 키는 아래로 간다
             if (docKey(event)) return true;
             sent = true;
         }
+        if (captured && !event.isEscape()) return true;                      // 모달 아래의 컨테이너 키·레시피 책 키는 막는다. Esc 는 바닐라처럼 화면을 닫는다
         if (rb != null && rb.keyPressed(event)) return true;                 // 레시피 책: T 로 검색, 좁은 창의 Esc, Space·Enter 로 다시 놓기
         boolean navigation = event.isEscape() || event.isCycleFocus();
         if (!sent && navigation && docKey(event)) return true;               // 팝오버·팝업을 닫거나 포커스를 옮겼을 때만 문서가 쓴다

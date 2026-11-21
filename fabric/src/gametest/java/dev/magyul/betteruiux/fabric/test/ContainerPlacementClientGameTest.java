@@ -73,7 +73,12 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             containerKeysSkipTheDocument(ctx, world);
             imePreedit(ctx, world);
             recipeBookAfterDocumentField(ctx, world);
+            selectOverSlots(ctx, world);
+            modalDialogBlocksSlots(ctx, world);
+            authorTooltipHidesVanilla(ctx, world);
+            sortButtonOnce(ctx, world);
         } finally {
+            sortOn = false;
             config(Map.of("screens.packs", "\"\""));
             ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
         }
@@ -1176,6 +1181,223 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             ctx.runOnClient(mc -> mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, false));
             keysTeardown(ctx);
         }
+    }
+
+    // ---- 덮개·툴팁·쌍둥이 위젯(screen-replace-plan 5.5·5.10·5.11, 9.5) ----
+
+    /** 옮긴 배치 상자: select 의 목록이 상자 첫 줄을 덮는다. 오른쪽 클릭 메뉴(popover)는 슬롯 밖 왼쪽 위. */
+    private static final String SELECT_CHEST = """
+            <screen>
+              <column id="area" container-area="true" anchor="center">
+                <select id="sel" options="a,b,c" value="c" style="width: 60px"/>
+                <item-grid from="0" count="27" columns="9"/>
+                <item-grid from="27" count="36" columns="9"/>
+              </column>
+              <panel id="ctx" context-menu="#pop" style="position: fixed; left: 2px; top: 2px; width: 30px; height: 10px; background: #444"/>
+              <popover id="pop" style="width: 40px; height: 20px"><label text="menu"/></popover>
+            </screen>
+            """;
+
+    /** 상자 0번 칸에 다이아몬드(서버 쪽 메뉴에 넣고 클라이언트가 볼 때까지 기다린다). */
+    private static void diamondInChest0(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runOnServer(server -> {
+            var p = server.getPlayerList().getPlayers().get(0);
+            p.containerMenu.getSlot(0).set(new ItemStack(Items.DIAMOND));
+            p.containerMenu.broadcastChanges();
+        });
+        waitUntil(ctx, mc -> mc.player.containerMenu.getSlot(0).getItem().is(Items.DIAMOND), "상자 0번에 다이아몬드가 보여야 한다");
+    }
+
+    /** 호스트가 이 프레임에 호버로 본 슬롯(바닐라의 호버 강조·툴팁·클릭 대상). */
+    private static net.minecraft.world.inventory.Slot hoveredSlot(Minecraft mc) {
+        try {
+            var f = net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class.getDeclaredField("hoveredSlot");
+            f.setAccessible(true);
+            return (net.minecraft.world.inventory.Slot) f.get(mc.gui.screen());
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /**
+     * 5.5: 열린 드롭다운은 슬롯 위에서도 먼저 받는다. 전에는 슬롯 검사가 먼저라 0번 위의 항목을 누르면 다이아몬드를 집고 목록은 열린 채였다.
+     * 목록이 아이템 위에 그려진다(스크린샷). 열린 popover 는 슬롯 누름에 닫히고, 그 누름은 슬롯으로 간다.
+     */
+    private void selectOverSlots(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        serverClosed(ctx, world);
+        world.getServer().runCommand("clear @a");
+        reopenWith(ctx, world, SELECT_CHEST);
+        diamondInChest0(ctx, world);
+        int[] slot0 = slotCenter(ctx, 0);
+        clickAt(ctx, center(ctx, "#sel"), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> doc(mc).capturesPointer(), "select 를 누르면 목록이 열려야 한다");
+        boolean covers = ctx.computeOnClient(mc -> {
+            var s = doc(mc).query("#sel");
+            int top = s.y() + s.height(), bottom = top + 3 * 13 + 2;
+            return slot0[0] >= s.x() && slot0[0] < s.x() + s.width() && slot0[1] >= top && slot0[1] < bottom;
+        });
+        check(covers, "select 목록이 0번 칸을 덮어야 이 시험이 뜻이 있다: slot0=" + slot0[0] + "," + slot0[1]);
+        hover(ctx, slot0);
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> hoveredSlot(mc) == null), "열린 목록 아래의 슬롯은 호버(강조)가 아니어야 한다: " + ctx.computeOnClient(mc -> String.valueOf(hoveredSlot(mc))));
+        ctx.takeScreenshot("container-select-over-items");
+        clickAt(ctx, slot0, MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+        check("a".equals(ctx.computeOnClient(mc -> doc(mc).query("#sel").attr("value"))), "0번 위의 항목(a)이 골라져야 한다: " + ctx.computeOnClient(mc -> doc(mc).query("#sel").attr("value")));
+        check(ctx.computeOnClient(mc -> !doc(mc).capturesPointer()), "항목을 고르면 목록이 닫혀야 한다");
+        check(ctx.computeOnClient(mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(0).getItem().is(Items.DIAMOND)),
+                "목록을 누른 클릭이 슬롯으로 가면 안 된다: " + state(ctx));
+
+        // 목록이 닫히면 슬롯은 다시 바닐라: 오른쪽 클릭 메뉴를 열어 둔 채 0번을 누르면 메뉴가 닫히고 다이아몬드를 집는다
+        clickAt(ctx, center(ctx, "#ctx"), MOUSE_BUTTON_RIGHT);
+        waitUntil(ctx, mc -> "true".equals(doc(mc).query("#pop").attr("open")), "오른쪽 클릭으로 팝오버가 열려야 한다");
+        clickAt(ctx, slot0, MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().is(Items.DIAMOND), "팝오버 밖의 슬롯 누름은 슬롯으로 가야 한다: " + state(ctx));
+        check("false".equals(ctx.computeOnClient(mc -> doc(mc).query("#pop").attr("open"))), "슬롯 누름이 팝오버를 닫아야 한다");
+        clickAt(ctx, slot0, MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(0).getItem().is(Items.DIAMOND), "다이아몬드를 되돌려 놓아야 한다: " + state(ctx));
+        closeSynced(ctx, world);
+    }
+
+    /**
+     * 5.5·4.2 의 7단계: 모달 대화상자가 열려 있으면 그 밖의 슬롯은 호버·클릭되지 않고, 컨테이너 키(1, E)도 돌지 않는다. Esc 는 화면을 닫는다.
+     * 전에는 슬롯 클릭이 모달을 뚫고 다이아몬드를 집었다.
+     */
+    private void modalDialogBlocksSlots(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("clear @a");
+        reopenWith(ctx, world, """
+                <screen>
+                  <column id="area" container-area="true" anchor="center">
+                    <item-grid from="0" count="27" columns="9"/>
+                    <item-grid from="27" count="36" columns="9"/>
+                  </column>
+                  <dialog id="dlg" style="width: 60px; height: 30px"><label text="modal"/></dialog>
+                </screen>
+                """);
+        diamondInChest0(ctx, world);
+        int[] slot0 = slotCenter(ctx, 0);
+        check(ctx.computeOnClient(mc -> {
+            var d = doc(mc).query("#dlg");
+            return doc(mc).capturesPointer() && !(slot0[0] >= d.x() && slot0[0] < d.x() + d.width() && slot0[1] >= d.y() && slot0[1] < d.y() + d.height());
+        }), "모달이 열려 있고 0번 칸이 대화상자 밖이어야 이 시험이 뜻이 있다");
+        hover(ctx, slot0);
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> hoveredSlot(mc) == null), "모달 밖의 슬롯은 호버(강조)가 아니어야 한다");
+        ctx.takeScreenshot("container-modal-over-slots");
+        clickAt(ctx, slot0, MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(0).getItem().is(Items.DIAMOND)),
+                "모달이 슬롯 클릭을 막아야 한다: " + state(ctx));
+        ctx.getInput().pressKey(InputConstants.KEY_1);                           // 0번 위에서 1: 바닐라면 핫바 첫 칸과 바꾼다
+        ctx.getInput().pressKey(InputConstants.KEY_E);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen && mc.player.containerMenu.getSlot(0).getItem().is(Items.DIAMOND)),
+                "모달 아래에서 1·E 가 돌면 안 된다: " + state(ctx));
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        waitUntil(ctx, mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu, "모달이 열려 있어도 Esc 는 화면을 닫아야 한다: " + state(ctx));
+        serverClosed(ctx, world);
+    }
+
+    /**
+     * 5.10: 칸이나 그 조상에 작성자 {@code tooltip} 이 있으면 바닐라 아이템 툴팁을 띄우지 않고, {@code tooltip=""} 는 바닐라 툴팁만 끈다.
+     * 전에는 둘이 함께 떴다. 바닐라 툴팁은 호스트의 테스트 계수기로 센다.
+     */
+    private void authorTooltipHidesVanilla(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        for (String tip : new String[] {"Storage", ""}) {
+            world.getServer().runCommand("clear @a");
+            world.getServer().runCommand("give @a minecraft:diamond 2");            // 핫바 첫 칸(메뉴 54): 툴팁이 없는 격자
+            ctx.waitFor(mc -> mc.player.getInventory().countItem(Items.DIAMOND) == 2);
+            reopenWith(ctx, world, """
+                    <screen>
+                      <column id="area" container-area="true" anchor="center">
+                        <item-grid tooltip="%s" from="0" count="27" columns="9"/>
+                        <item-grid from="27" count="36" columns="9"/>
+                      </column>
+                    </screen>
+                    """.formatted(tip));
+            diamondInChest0(ctx, world);
+            hover(ctx, slotCenter(ctx, 0));
+            int before = ctx.computeOnClient(mc -> ((UiContainerScreen) mc.gui.screen()).vanillaTooltipCalls());
+            ctx.waitTicks(12);                                                      // 작성자 툴팁의 지연(450ms)보다 길게
+            int after = ctx.computeOnClient(mc -> ((UiContainerScreen) mc.gui.screen()).vanillaTooltipCalls());
+            check(ctx.computeOnClient(mc -> hoveredSlot(mc) == mc.player.containerMenu.getSlot(0)), "0번 칸 위여야 이 시험이 뜻이 있다");
+            if (!tip.isEmpty()) ctx.takeScreenshot("container-author-tooltip");
+            check(after == before, "tooltip='" + tip + "' 칸 위에서는 바닐라 툴팁이 뜨면 안 된다: " + before + " -> " + after);
+            hover(ctx, slotCenter(ctx, HOTBAR0));
+            ctx.waitTicks(3);
+            check(ctx.computeOnClient(mc -> ((UiContainerScreen) mc.gui.screen()).vanillaTooltipCalls()) > after, "tooltip 이 없는 칸은 바닐라 툴팁을 띄워야 한다");
+            closeSynced(ctx, world);
+        }
+    }
+
+    /** 모든 컨테이너 화면에 "GT Sort" 단추를 붙이는 모드 흉내(정렬 단추 모드). 켠 동안만 붙인다(Fabric 리스너는 지울 수 없다). */
+    private static volatile boolean sortOn;
+    private static boolean sortRegistered;
+    private static final java.util.concurrent.atomic.AtomicInteger sortPresses = new java.util.concurrent.atomic.AtomicInteger();
+
+    private static boolean isSort(Object w) {
+        return w instanceof net.minecraft.client.gui.components.AbstractWidget a && "GT Sort".equals(a.getMessage().getString());
+    }
+
+    /**
+     * 5.11: 모든 컨테이너 화면을 꾸미는 모드는 원래(그림자) 화면과 호스트 둘 다에 위젯을 붙인다(init 이 두 번 돈다). 호스트 쪽만 남아
+     * 단추가 하나이고 한 번 누르면 한 번 돈다. 전에는 그림자 쪽도 외래 위젯으로 그려져 둘이었다(자유 배치는 두 자리, 1대1 은 겹침).
+     */
+    private void sortButtonOnce(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        if (!sortRegistered) {
+            sortRegistered = true;
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+                if (!sortOn || !(screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs)) return;
+                int[] o = UiContainerScreen.origin(acs);
+                net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(net.minecraft.client.gui.components.Button.builder(
+                        Component.literal("GT Sort"), b -> sortPresses.incrementAndGet()).bounds(o[0], Math.max(0, o[1] - 22), 40, 20).build());
+            });
+        }
+        sortOn = true;
+        try {
+            String[] docs = {SELECT_CHEST, "<screen vanilla-slots=\"true\" use=\"none\"><label text=\"x\" style=\"position: fixed; left: 2px; top: 2px\"/></screen>"};
+            for (String chest : docs) {
+                String how = chest == SELECT_CHEST ? "자유 배치" : "1대1";
+                reopenWith(ctx, world, chest);
+                int[] counts = ctx.computeOnClient(mc -> {
+                    var c = (UiContainerScreen) mc.gui.screen();
+                    int host = (int) c.children().stream().filter(ContainerPlacementClientGameTest::isSort).count();
+                    int shadowSide = (int) c.shadow().foreign().stream().filter(f -> isSort(f.widget())).count();
+                    return new int[] {host, shadowSide};
+                });
+                check(counts[0] == 1, how + ": 호스트에 GT Sort 가 하나 붙어야 이 시험이 뜻이 있다: " + counts[0]);
+                check(counts[1] == 0, how + ": 그림자 쪽 쌍둥이 GT Sort 는 외래 위젯에서 빠져야 한다: " + counts[1]);
+                if (chest == SELECT_CHEST) ctx.takeScreenshot("container-sort-once");
+                int[] at = ctx.computeOnClient(mc -> {
+                    var b = (net.minecraft.client.gui.components.AbstractWidget) mc.gui.screen().children().stream().filter(ContainerPlacementClientGameTest::isSort).findFirst().orElseThrow();
+                    return new int[] {b.getX() + b.getWidth() / 2, b.getY() + b.getHeight() / 2};
+                });
+                int before = sortPresses.get();
+                clickAt(ctx, at, MOUSE_BUTTON_LEFT);
+                check(sortPresses.get() == before + 1, how + ": GT Sort 를 한 번 누르면 한 번 돌아야 한다: " + (sortPresses.get() - before));
+                closeSynced(ctx, world);
+            }
+        } finally {
+            sortOn = false;
+        }
+    }
+
+    /** Esc 로 닫고 서버도 상자를 닫을 때까지 기다린다: 닫기 패킷이 다음 openMenu 뒤에 처리되면 새 상자가 서버에서 닫힌다. */
+    private static void closeSynced(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        serverClosed(ctx, world);
+    }
+
+    private static void serverClosed(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        for (int i = 0; i < 100; i++) {
+            if (world.getServer().computeOnServer(server -> {
+                var p = server.getPlayerList().getPlayers().get(0);
+                return p.containerMenu == p.inventoryMenu;
+            })) return;
+            ctx.waitTick();
+        }
+        throw new AssertionError("서버가 상자를 닫아야 한다");
     }
 
     /** 흙 5 가 핫바 첫 칸에, 돌 3 이 둘째 칸에 그대로이고 버린 것이 없다. */
