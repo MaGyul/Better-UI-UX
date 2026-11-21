@@ -134,4 +134,31 @@ class MultiAnimationTest {
         hoverFrame(d, 700);
         assertEquals(60, d.findById("b").w, "지연이 끝나면 다른 다시 배치 없이도 시작한다");
     }
+
+    @Test
+    void relayoutDropsAnimationStateOfRemovedNodesAndPseudoBoxes() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><style>.t { transition: width 100ms } "
+                + "#box::before { content: 'x'; transition: width 100ms }</style>"
+                + "<column><panel id='first' class='t' width='10' height='5'/><panel class='t' width='10' height='5'/></column>"
+                + "<panel id='box' width='50' height='20'><panel width='5' height='5'/></panel></screen>", new FixedMetrics());
+        d.setClock(() -> now);
+        d.layout(300, 200);
+        assertEquals(3, d.trackedAnimationNodes(), "두 .t 와 #box::before");
+        d.layout(300, 200);
+        d.layout(300, 200);
+        assertEquals(3, d.trackedAnimationNodes(), "레이아웃마다 새로 만드는 ::before 상자의 상태가 쌓이지 않는다");
+        d.query("#first").remove();
+        d.layout(300, 200);
+        assertEquals(2, d.trackedAnimationNodes(), "지운 요소의 상태는 다음 전체 레이아웃에서 버린다");
+    }
+
+    @Test
+    void popoverRelayoutKeepsOnlyTheSecondPassesNodes() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><style>#in::before { content: 'x'; transition: width 100ms }</style>"
+                + "<popover id='pop' open='true' width='40' height='20'>"
+                + "<panel id='in' width='30' height='10'><panel width='5' height='5'/></panel></popover></screen>", new FixedMetrics());
+        d.setClock(() -> now);
+        d.layout(300, 200);                                   // popover 자리를 정하느라 한 번 더 배치한다
+        assertEquals(1, d.trackedAnimationNodes(), "첫 패스에서 만든 ::before 상자의 상태는 남지 않는다");
+    }
 }

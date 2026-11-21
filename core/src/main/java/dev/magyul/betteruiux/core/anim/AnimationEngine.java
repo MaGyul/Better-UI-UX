@@ -158,7 +158,7 @@ public final class AnimationEngine {
     }
 
     /** 전환·애니메이션 상태를 가진 노드 수(테스트용). */
-    int trackedNodes() {
+    public int trackedNodes() {
         Set<UiNode> all = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         all.addAll(transitions.keySet());
         all.addAll(runs.keySet());
