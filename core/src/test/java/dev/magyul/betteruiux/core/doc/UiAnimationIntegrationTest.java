@@ -271,6 +271,83 @@ class UiAnimationIntegrationTest {
     }
 
     @Test
+    void committedEndValueBeatsInlineAliasAndLonghandOfTheSameProperty() throws Exception {
+        // 인라인이 같은 값을 별칭(background-color)이나 롱핸드(padding-left, border-width)로 적었으면 끝 값을 인라인에 적어야 한다
+        // (애니메이션 층에 적으면 인라인 선언이 그 위에 덮여 끝 값이 되돌아간다)
+        UiDocument d = doc("<screen>"
+                + "<panel id='c' x='0' y='0' width='10' height='5' style='background-color: #000000FF'/>"
+                + "<panel id='p' x='0' y='10' width='60' height='30' style='padding-left: 4'/>"
+                + "<panel id='b' x='0' y='50' width='10' height='5' style='border-width: 1'/></screen>");
+        paint(d, 0, -1, -1);
+        d.query("#c").animate().to("background", "#FFFFFFFF").duration(100).play();
+        d.query("#p").animate().to("padding", "10").duration(100).play();
+        d.query("#b").animate().to("border", "3").duration(100).play();
+        paint(d, 0, -1, -1);
+        paint(d, 200, -1, -1);
+        paint(d, 250, -1, -1);
+        assertEquals("#FFFFFFFF", d.query("#c").style("background").toUpperCase(), "background-color 인라인이 끝 값을 덮지 않는다");
+        assertEquals(null, d.query("#c").inlineStyle("background-color"), "별칭은 하나로 합친다");
+        assertEquals("10", d.query("#p").style("padding"), "padding-left 인라인이 끝 값의 왼쪽을 되돌리지 않는다");
+        assertEquals("3", d.query("#b").style("border"), "border-width 인라인이 끝 값을 덮지 않는다");
+    }
+
+    @Test
+    void clearingAnAliasOrLonghandDropsTheCommittedEndValueItReplaces() throws Exception {
+        UiDocument d = doc("<screen><style>#c { background: #FF0000FF } #b { border: 2 }</style>"
+                + "<panel id='c' x='0' y='0' width='10' height='5'/>"
+                + "<panel id='b' x='0' y='10' width='10' height='5'/></screen>");
+        paint(d, 0, -1, -1);
+        d.query("#c").animate().to("background", "#FFFFFFFF").duration(100).play();
+        d.query("#b").animate().to("border", "5").duration(100).play();
+        paint(d, 0, -1, -1);
+        paint(d, 200, -1, -1);
+        paint(d, 250, -1, -1);
+        assertEquals("#FFFFFFFF", d.query("#c").style("background").toUpperCase());
+        assertEquals("5", d.query("#b").style("border"));
+        var c = d.query("#c");
+        c.setStyle("background-color", "#00FF00FF");
+        c.setStyle("background-color", null);
+        var b = d.query("#b");
+        b.setStyle("border-width", "1");
+        b.setStyle("border-width", null);
+        paint(d, 300, -1, -1);
+        assertEquals("#FF0000FF", c.style("background").toUpperCase(), "별칭으로 지워도 시트 값으로 돌아간다(끝 값이 되살아나지 않는다)");
+        assertEquals("2", b.style("border"), "border-width 로 지워도 시트 값으로 돌아간다");
+    }
+
+    @Test
+    void longhandWrittenAfterACommittedShorthandKeepsTheOtherSides() throws Exception {
+        UiDocument d = doc("<screen><style>#p { padding: 2 }</style><panel id='p' x='0' y='0' width='60' height='30'/></screen>");
+        paint(d, 0, -1, -1);
+        var p = d.query("#p");
+        p.animate().to("padding", "10").duration(100).play();
+        paint(d, 0, -1, -1);
+        paint(d, 200, -1, -1);
+        paint(d, 250, -1, -1);
+        p.setStyle("padding-left", "4");
+        paint(d, 300, -1, -1);
+        assertEquals("10 10 10 4", p.style("padding"), "한 변 롱핸드는 그 변만 바꾼다");
+    }
+
+    @Test
+    void replacingTheWholeStyleAttributeDropsCommittedEndValues() throws Exception {
+        UiDocument d = doc("<screen><style>#a, #b { width: 10 }</style>"
+                + "<panel id='a' x='0' y='0' height='5'/><panel id='b' x='0' y='10' height='5' style='height: 5'/></screen>");
+        paint(d, 0, -1, -1);
+        for (String id : new String[] {"#a", "#b"}) d.query(id).animate().to("width", 30).duration(100).play();
+        paint(d, 0, -1, -1);
+        paint(d, 200, -1, -1);
+        paint(d, 250, -1, -1);
+        assertEquals(30, d.findById("a").w);
+        assertEquals(30, d.findById("b").w);
+        d.query("#a").setAttr("style", null);              // style 이 없던 요소에서 지우기(스크립트의 style.cssText = '')
+        d.query("#b").setAttr("style", "height: 6");       // 통째로 바꾸기(setAttribute('style', ...))
+        paint(d, 300, -1, -1);
+        assertEquals(10, d.findById("a").w, "style 을 지우면 시트 값으로 돌아간다");
+        assertEquals(10, d.findById("b").w, "style 을 바꾸면 끝 값도 없어진다");
+    }
+
+    @Test
     void animateValidatesProperties() throws Exception {
         UiDocument d = doc("<screen><label id='l' text='x'/></screen>");
         var l = d.query("#l");

@@ -166,6 +166,13 @@ public final class UiNode {
         return !value.equals(animatedStyle.put(prop, value));
     }
 
+    /** {@link #animatedStyle} 을 모두 지운다. 지운 것이 있었으면 true. */
+    public boolean clearAnimatedStyle() {
+        if (animatedStyle == null) return false;
+        animatedStyle = null;
+        return true;
+    }
+
     /** {@code <for>}/{@code <if>} 가 틀에서 펼친 복사본인지(에디터는 이런 요소를 고치면 틀의 원문을 고친다). 복사본({@link #copy})에는 이어지지 않는다. */
     public boolean generated() { return generated; }
 
