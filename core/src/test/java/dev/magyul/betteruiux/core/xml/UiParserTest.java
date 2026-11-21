@@ -60,6 +60,38 @@ class UiParserTest {
         assertFalse(assertThrows(UiParseException.class, () -> UiParser.parse("<a><b></a>")).tooDeep());
     }
 
+    /** 식 속성의 {@code <}·{@code &} 를 고치는 일은 시작 태그 안에서만 한다. CDATA 스크립트·스타일 본문은 그대로 둔다(code-issues 8.3-10). */
+    @Test
+    void expressionEscapingLeavesScriptAndStyleBodiesAlone() throws Exception {
+        String script = " const key = \"<b> & more\"; let test = 'R&D'; const end = \"</script>\"; each = \"a<b\"; ";
+        String css = " .x[ key=\"a&b\"] { color: red; } ";
+        UiNode root = UiParser.parse("<screen>\n"
+                + "  <script><![CDATA[" + script + "]]></script>\n"
+                + "  <style><![CDATA[" + css + "]]></style>\n"
+                + "  <!-- <if test=\"x < 1\"> -->\n"
+                + "  <if test=\"hp > 1 && hp < 6\"><label/></if>\n"
+                + "  <for each='q in list | where:\"n<3\"' key=\"q.id &amp; q.n\"><label/></for>\n"
+                + "</screen>");
+        assertEquals(script, root.children().get(0).text(), "CDATA 스크립트 본문은 한 글자도 바뀌지 않는다");
+        assertEquals(css, root.children().get(1).text(), "CDATA 스타일 본문도 그대로");
+        UiNode ifNode = root.children().get(2);
+        assertEquals("hp > 1 && hp < 6", ifNode.attr("test"), "따옴표 안의 > 뒤에서도 식 속성은 고쳐진다");
+        UiNode forNode = root.children().get(3);
+        assertEquals("q in list | where:\"n<3\"", forNode.attr("each"));
+        assertEquals("q.id & q.n", forNode.attr("key"), "이미 엔티티로 쓴 것은 두 번 바꾸지 않는다");
+    }
+
+    @Test
+    void expressionEscapingOnlyTouchesExpressionAttributeValues() {
+        String plain = "<screen>\n  <style>.a { color: red; }</style>\n  <script>let key = 1;</script>\n  <label text=\"key\"/>\n</screen>";
+        assertEquals(plain, UiParser.escapeExpressionAttrs(plain), "고칠 것이 없으면 문서가 그대로");
+        assertEquals("<if test=\"a &lt; b &amp;&amp; c\"/><script><![CDATA[ key = \"<\" ]]></script><if key='&lt;'/>",
+                UiParser.escapeExpressionAttrs("<if test=\"a < b && c\"/><script><![CDATA[ key = \"<\" ]]></script><if key='<'/>"),
+                "스크립트 뒤의 태그는 다시 고친다");
+        assertEquals("<script/><if test=\"a &lt; b\"/>", UiParser.escapeExpressionAttrs("<script/><if test=\"a < b\"/>"),
+                "닫힌 빈 <script/> 뒤는 본문이 아니다");
+    }
+
     @Test
     void mixedTextBecomesTextNodesBetweenElements() throws Exception {
         UiNode col = UiParser.parse("<column>\n  one<label/>two\n  <label/>\n</column>");

@@ -41,26 +41,115 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
         return (at >= 0 ? m.substring(at + "Message:".length()) : m).trim();
     }
 
-    private static final java.util.regex.Pattern EXPR_ATTR = java.util.regex.Pattern.compile("(\\s(?:test|each|key)\\s*=\\s*)(\"[^\"]*\"|'[^']*')");
+    private static final java.util.Set<String> EXPR_ATTRS = java.util.Set.of("test", "each", "key");
 
     /**
      * 지시자의 식 속성({@code <if test="hp < 6 && on">}, {@code each}, {@code key})에 XML 이 허용하지 않는 {@code <} 와 단독 {@code &} 를 그대로 쓸 수 있게
      * {@code &lt;} / {@code &amp;} 로 바꿔 준다(이미 엔티티로 쓴 것은 그대로).
+     *
+     * <p>시작 태그의 속성 자리만 본다. 주석·CDATA·처리 명령과 {@code <script>}·{@code <style>} 의 본문은 그대로 옮긴다(예전에는 정규식이 문서 전체에 돌아
+     * CDATA 스크립트의 {@code const key = "<b>"} 가 {@code "&lt;b>"} 로, 홀로 있는 {@code &} 가 {@code &amp;} 로 바뀌었다. code-issues 8.3-10).
      */
     static String escapeExpressionAttrs(String xml) {
         if (xml.indexOf("test") < 0 && xml.indexOf("each") < 0 && xml.indexOf("key") < 0) return xml;
-        java.util.regex.Matcher m = EXPR_ATTR.matcher(xml);
-        StringBuilder out = new StringBuilder();
-        while (m.find()) {
-            String v = m.group(2);
-            String body = v.substring(1, v.length() - 1);
-            if (body.indexOf('<') >= 0 || body.indexOf('&') >= 0) {
+        int n = xml.length();
+        StringBuilder out = new StringBuilder(n + 16);
+        int i = 0;
+        while (i < n) {
+            int lt = xml.indexOf('<', i);
+            if (lt < 0) { out.append(xml, i, n); break; }
+            out.append(xml, i, lt);
+            int markupEnd = skipMarkup(xml, lt);
+            if (markupEnd >= 0) { out.append(xml, lt, markupEnd); i = markupEnd; continue; }
+            if (lt + 1 >= n || !isNameStart(xml.charAt(lt + 1))) { out.append('<'); i = lt + 1; continue; }   // 끝 태그나 태그가 아닌 '<'
+            int nameEnd = lt + 1;
+            while (nameEnd < n && isNameChar(xml.charAt(nameEnd))) nameEnd++;
+            String name = xml.substring(lt + 1, nameEnd);
+            i = copyStartTag(xml, lt, nameEnd, out);
+            boolean selfClosing = i >= 2 && xml.charAt(i - 1) == '>' && xml.charAt(i - 2) == '/';
+            if (!selfClosing && (name.equals("script") || name.equals("style"))) {
+                int bodyEnd = rawBodyEnd(xml, i, name);
+                out.append(xml, i, bodyEnd);
+                i = bodyEnd;
+            }
+        }
+        return out.toString();
+    }
+
+    /** {@code at} 의 {@code <} 가 주석·CDATA·처리 명령·선언({@code <!…>})이면 그 끝 다음 위치, 아니면 -1. */
+    private static int skipMarkup(String xml, int at) {
+        if (xml.startsWith("<!--", at)) return pastEnd(xml, at + 4, "-->");
+        if (xml.startsWith("<![CDATA[", at)) return pastEnd(xml, at + 9, "]]>");
+        if (xml.startsWith("<?", at)) return pastEnd(xml, at + 2, "?>");
+        if (xml.startsWith("<!", at)) return pastEnd(xml, at + 2, ">");
+        return -1;
+    }
+
+    private static int pastEnd(String xml, int from, String end) {
+        int e = xml.indexOf(end, from);
+        return e < 0 ? xml.length() : e + end.length();
+    }
+
+    /** {@code <script>}·{@code <style>} 본문이 끝나는 곳(제 끝 태그의 {@code <}). 본문 안 CDATA·주석 속의 {@code </script>} 는 끝으로 보지 않는다. */
+    private static int rawBodyEnd(String xml, int from, String name) {
+        int n = xml.length();
+        int p = from;
+        while (true) {
+            int lt = xml.indexOf('<', p);
+            if (lt < 0) return n;
+            if (xml.startsWith("<![CDATA[", lt) || xml.startsWith("<!--", lt)) { p = skipMarkup(xml, lt); continue; }
+            int after = lt + 2 + name.length();
+            if (xml.startsWith("</" + name, lt) && (after >= n || !isNameChar(xml.charAt(after)))) return lt;
+            p = lt + 1;
+        }
+    }
+
+    /**
+     * 시작 태그 하나({@code at} 의 {@code <} 부터 {@code >} 까지)를 {@code out} 에 옮기며 식 속성 값만 고친다. 따옴표 안의 {@code >} 는 태그 끝이 아니다.
+     * 태그 끝 다음 위치를 돌려준다.
+     */
+    private static int copyStartTag(String xml, int at, int nameEnd, StringBuilder out) {
+        int n = xml.length();
+        out.append(xml, at, nameEnd);
+        int i = nameEnd;
+        while (i < n) {
+            char c = xml.charAt(i);
+            if (c == '>') { out.append(c); return i + 1; }
+            if (c == '"' || c == '\'') {                       // 이름 없는 값(잘못된 문서): 그대로 옮기고 파서가 알린다
+                int e = pastEnd(xml, i + 1, String.valueOf(c));
+                out.append(xml, i, e);
+                i = e;
+                continue;
+            }
+            if (!isNameStart(c)) { out.append(c); i++; continue; }
+            int attrStart = i;
+            while (i < n && isNameChar(xml.charAt(i))) i++;
+            String attr = xml.substring(attrStart, i);
+            int j = i;
+            while (j < n && Character.isWhitespace(xml.charAt(j))) j++;
+            if (j >= n || xml.charAt(j) != '=') { out.append(xml, attrStart, i); continue; }
+            j++;
+            while (j < n && Character.isWhitespace(xml.charAt(j))) j++;
+            if (j >= n || (xml.charAt(j) != '"' && xml.charAt(j) != '\'')) { out.append(xml, attrStart, j); i = j; continue; }
+            char q = xml.charAt(j);
+            int close = xml.indexOf(q, j + 1);
+            if (close < 0) { out.append(xml, attrStart, n); return n; }
+            String body = xml.substring(j + 1, close);
+            if (EXPR_ATTRS.contains(attr) && (body.indexOf('<') >= 0 || body.indexOf('&') >= 0)) {
                 body = LONE_AMP.matcher(body).replaceAll("&amp;").replace("<", "&lt;");
             }
-            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(m.group(1) + v.charAt(0) + body + v.charAt(0)));
+            out.append(xml, attrStart, j + 1).append(body).append(q);
+            i = close + 1;
         }
-        m.appendTail(out);
-        return out.toString();
+        return n;
+    }
+
+    private static boolean isNameStart(char c) {
+        return Character.isLetter(c) || c == '_' || c == ':';
+    }
+
+    private static boolean isNameChar(char c) {
+        return isNameStart(c) || Character.isDigit(c) || c == '-' || c == '.';
     }
 
     public static UiNode parse(String xml) throws UiParseException {
