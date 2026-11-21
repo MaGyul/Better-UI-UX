@@ -21,8 +21,13 @@ class EditorExternalStyleTest {
 
     private static final class Host implements EditorHost {
         final Map<String, String> files = new HashMap<>(Map.of("t.uicss", ".card { padding: 8; }\n"));
+        /** 이 글이 든 문서는 만들 수 없다(null 이면 모두 된다). */
+        String failOn;
 
-        @Override public UiDocument load(String text) throws UiParseException { return UiDocument.parse(text, new FixedMetrics()); }
+        @Override public UiDocument load(String text) throws UiParseException {
+            if (failOn != null && text.contains(failOn)) throw new UiParseException("boom", 1);
+            return UiDocument.parse(text, new FixedMetrics());
+        }
 
         @Override public void save(String text) throws IOException { }
 
@@ -137,6 +142,27 @@ class EditorExternalStyleTest {
         for (int i = 0; i < 200; i++) e.undo();                  // 남은 문서 편집을 모두 되돌린다
         e.undo();                                                // 그다음은 파일 편집
         assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"), "버려진 문서 단계가 순서 기록에 남지 않는다");
+    }
+
+    @Test
+    void failedDocumentEditKeepsTheSheetRedo() throws Exception {
+        Host host = new Host();
+        EditorController e = selected(host);
+        e.alignSelected("bottom-right");                         // 문서 편집
+        editPadding(e, "16");                                    // 파일 편집
+        e.undo();                                                // 파일 편집 되돌리기
+        e.undo();                                                // 문서 편집 되돌리기
+        assertEquals(XML, e.text());
+        assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"));
+        host.failOn = "anchor=\"center\"";
+        e.alignSelected("center");                               // 문서를 만들 수 없는 편집: 되돌린다
+        assertEquals(XML, e.text());
+        host.failOn = null;
+        e.redo();                                                // 파일은 건드리지 않았으니 파일 편집은 다시 실행된다
+        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"), "실패한 문서 편집이 파일 다시 실행을 지우지 않는다");
+        assertEquals(XML, e.text(), "실패한 편집이 비운 문서 다시 실행은 돌아오지 않는다");
+        e.redo();
+        assertEquals(XML, e.text());
     }
 
     @Test

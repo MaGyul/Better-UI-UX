@@ -803,13 +803,13 @@ public final class EditorController {
     /**
      * 방금 한 문서 편집이 문서를 만들지 못했다: 되돌리고 다시 실행 목록을 비운다. {@code session.undo()} 가 깨진 글을
      * 다시 실행 목록에 넣으므로, 비우지 않으면 Ctrl+Y 가 그 글을 돌려놓고 저장하면 깨진 문서가 쓰인다. 편집이 이미
-     * 세션의 다시 실행 목록을 비웠으므로 외부 스타일시트 다시 실행도 함께 비운다(순서가 어긋나지 않게).
+     * 세션의 다시 실행 목록을 비웠으므로 순서 기록에서도 문서 단계만 지운다. 실패한 편집은 스타일시트 파일을 건드리지
+     * 않았으니 외부 스타일시트 다시 실행은 그대로 둔다(파일이 바뀌었는지는 다시 실행할 때 {@link #writeExt} 가 본다).
      */
     private void rollbackFailedEdit() {
         session.undo();
         session.clearRedo();
-        redoHist.clear();
-        extRedo.clear();
+        redoHist.removeIf(Boolean.FALSE::equals);
         reload();
     }
 
