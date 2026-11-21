@@ -97,4 +97,41 @@ class MultiAnimationTest {
         frame(d, 530);
         assertEquals(170, d.findById("a").w, "멈춘 자리(40ms)에서 30ms 더 진행");
     }
+
+    /** 마우스를 {@code (5,5)} 에 두고 {@code t} 에 그린다. */
+    private void hoverFrame(UiDocument d, long t) {
+        now = t;
+        d.paint(new DrawList(), 5, 5);
+    }
+
+    @Test
+    void hoverOnlyLayoutAnimationStartsWithTheHoverAndStopsRelayoutingWhenDone() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><style>@keyframes grow { to { width: 100 } } "
+                + "#b { width: 20 } #b:hover { animation: grow 1000ms linear forwards }</style>"
+                + "<panel id='b' x='0' y='0' height='20'/></screen>", new FixedMetrics());
+        d.setClock(() -> now);
+        d.layout(300, 200);
+        hoverFrame(d, 0);
+        hoverFrame(d, 500);
+        assertEquals(60, d.findById("b").w, ":hover 로 켠 width 애니메이션이 hover 때 시작해 다른 다시 배치 없이도 움직인다");
+        hoverFrame(d, 1000);
+        assertEquals(100, d.findById("b").w);
+        var done = d.findById("b");
+        hoverFrame(d, 1100);
+        assertEquals(100, d.findById("b").w, "forwards 라 끝 값 유지");
+        assertTrue(done == d.findById("b"), "끝난 뒤(forwards)에는 매 프레임 다시 배치하지 않는다");
+    }
+
+    @Test
+    void delayedLayoutAnimationStartsAfterTheDelayWithoutAnotherRelayout() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><style>@keyframes grow { to { width: 100 } } "
+                + "#b { width: 20 } #b:hover { animation: grow 1000ms linear 200ms }</style>"
+                + "<panel id='b' x='0' y='0' height='20'/></screen>", new FixedMetrics());
+        d.setClock(() -> now);
+        d.layout(300, 200);
+        hoverFrame(d, 0);
+        assertEquals(20, d.findById("b").w, "지연 중");
+        hoverFrame(d, 700);
+        assertEquals(60, d.findById("b").w, "지연이 끝나면 다른 다시 배치 없이도 시작한다");
+    }
 }

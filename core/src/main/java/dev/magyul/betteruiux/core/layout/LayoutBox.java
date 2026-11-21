@@ -34,7 +34,12 @@ public final class LayoutBox {
     public List<DynRule> dynRules = List.of();
     private final Map<Long, StyleMap> dynCache = new java.util.HashMap<>();
 
-    public record DynRule(Selector selector, StyleMap normal, StyleMap important, int specificity, int ordinal) {}
+    /**
+     * @param animatesLayout 이 규칙의 {@code animation}(또는 {@code animation-play-state} 가 멈추고 푸는 기준 스타일의 애니메이션)이
+     *                       레이아웃 속성을 움직이는 {@code @keyframes} 를 쓰는지. 그러면 레이아웃 속성이 없어도 상태가 바뀔 때 다시 배치한다
+     */
+    public record DynRule(Selector selector, StyleMap normal, StyleMap important, int specificity, int ordinal,
+                          boolean animatesLayout) {}
 
     /**
      * {@link #style} 의 속성마다 그 값을 정한 선언의 자리. 상태 규칙의 선언은 이 자리보다 높을 때만 값을 덮는다
@@ -173,7 +178,9 @@ public final class LayoutBox {
         return mask;
     }
 
+    /** 맞고 안 맞고에 따라 배치가 달라지는 상태 규칙인지(레이아웃 속성, 또는 레이아웃 속성을 움직이는 애니메이션). */
     static boolean hasLayoutKey(DynRule r) {
+        if (r.animatesLayout()) return true;
         for (String k : r.normal().entries().keySet()) if (isLayoutKey(k)) return true;
         for (String k : r.important().entries().keySet()) if (isLayoutKey(k)) return true;
         return false;
