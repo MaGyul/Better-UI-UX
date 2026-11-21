@@ -490,6 +490,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (p != null && menu != p.inventoryMenu && p.containerMenu == menu) ContainerGuard.arm(menu);
         wasRemoved = true;
         docPressed = false;
+        // 바닐라 Gui.setScreen 이 떠나는 화면의 포커스를 푸는 것처럼(clearFocus): 돌아왔을 때(자식 화면, JEI, 옵션) 캐럿이 남은 채 키를 삼키지 않게.
+        // 화면을 바꾸면 게임이 SDL 글 입력을 끄므로 문서 쪽도 맞춘다(screen-replace-plan 4.3 (c))
+        doc.blur();
         if (shadow != null) {
             shadow.removed();
             shadow.unbind(doc);
@@ -747,22 +750,44 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         snapshot();
         if (devErrors && errorView.mouseClicked(event.x(), event.y())) return true;   // 오류 화면 또는 오류 배지
         if (KeybindsModule.capture(doc, InputConstants.Type.MOUSE.getOrCreate(event.button()))) return true;
-        if (shadow != null && shadow.overlayPressed(event, doubleClick)) return true;
+        // 문서가 아닌 것(맨 위 모드 위젯, 레시피 책, 연결한 바닐라 위젯, 슬롯)이 클릭을 받으면 문서 포커스를 푼다: 바닐라가 바깥 클릭에 포커스를 푸는 것과 같다.
+        // 전에는 #f 의 캐럿이 남은 채 키를 삼켰다(screen-replace-plan 4.3, code-issues 8.5-22)
+        if (shadow != null && shadow.overlayPressed(event, doubleClick)) {
+            doc.blur();
+            return true;
+        }
         var rb = book;
         if (rb != null && rb.mouseClicked(event, doubleClick)) {              // 레시피 책이 먼저(바닐라와 같다)
             setFocused(rb);
+            doc.blur();
             return true;
         }
         if (rb != null && bookNarrow && rb.isVisible()) return true;   // 좁은 창에서 책이 열려 있으면 화면을 가린다(바닐라와 같다)
-        if (shadow != null && shadow.binding.mouseClicked(event, doubleClick)) return true;
+        if (shadow != null && shadow.binding.mouseClicked(event, doubleClick)) {
+            blurDoc();
+            return true;
+        }
         if (!slotAt(event.x(), event.y())) {
             doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);
             if (doc.mousePressed((int) event.x(), (int) event.y(), uiButton(event))) {
                 docPressed = true;
                 return true;
             }
+        } else {
+            blurDoc();                                                     // 슬롯 위: 바닐라가 받는다
         }
         return super.mouseClicked(event, doubleClick);
+    }
+
+    /**
+     * 문서 포커스를 풀고, 연결한 바닐라 입력 칸이 아직 포커스를 가졌으면 SDL 글 입력을 그 칸에 돌려준다(screen-replace-plan 4.3 (b)).
+     * 문서 칸이 글 입력을 끄면 원래 화면이 스스로 포커스를 준 칸(모루처럼 {@code setInitialFocus})에 글자가 오지 않는다.
+     */
+    private void blurDoc() {
+        if (doc.focusedElement() == null) return;
+        doc.blur();
+        net.minecraft.client.gui.components.EditBox box = shadow == null ? null : shadow.binding.textTarget();
+        if (box != null && box.canConsumeInput()) this.minecraft.onTextInputFocusChange(box, true);
     }
 
     @Override
@@ -796,30 +821,79 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
         snapshot();
         if (devErrors && errorView.mouseScrolled(scrollY)) return true;
+        if (shadow != null && shadow.binding.mouseScrolled(x, y, scrollX, scrollY)) return true;   // 연결한 바닐라 위젯(목록, 슬라이더). UiScreen 과 같다(screen-replace-plan 4.2)
         // 슬롯 위: 바닐라 먼저(번들 고르기만 true), 그다음 문서. 슬롯으로 꽉 찬 스크롤 격자도 칸 위에서 스크롤된다(screen-replace-plan 4.0·5.3)
         if (slotAt(x, y)) return super.mouseScrolled(x, y, scrollX, scrollY) || doc.mouseScrolled((int) x, (int) y, scrollY);
         if (doc.mouseScrolled((int) x, (int) y, scrollY)) return true;
         return super.mouseScrolled(x, y, scrollX, scrollY);
     }
 
+    /**
+     * 키 순서(screen-replace-plan 4.2, code-issues 8.5-6). 글을 치는 칸이 먼저고(레시피 책 검색을 잡은 동안은 책, 문서 입력 칸, 연결한 바닐라 입력 칸),
+     * 그다음 포커스된 문서 위젯, 레시피 책 단축키(T, Space·Enter), 마지막에 바닐라 컨테이너 키(E, Q, 1-9, F, 집기)와 문서다.
+     * <ul>
+     *   <li>전에는 연결한 {@code EditBox}({@code vanilla="kind:edit"})가 키를 받지 못해 E 가 화면을 닫고 Q 가 아이템을 버렸고, 레시피 책이 문서 입력 칸보다 먼저
+     *       T·Space 를 가져갔고, 포커스된 체크박스·슬라이더가 Esc 밖의 키를 모두 삼켰고, 포커스가 없으면 문서가 키를 받지 못했다
+     *       ({@code <shortcut>}, keydown, Tab, Esc 로 팝오버 닫기).</li>
+     *   <li>컨테이너 키는 문서에 보내지 않는다: Fabric 의 {@code AbstractContainerScreen.keyPressed} 는 처리한 뒤에도 false 를 돌려줘
+     *       "바닐라 다음 문서" 로 보내면 keydown 리스너·{@code <shortcut key="1">} 이 한 번 더 돈다.</li>
+     * </ul>
+     * 모달·덮개가 키를 잡는 것(5.5)은 아직 없다: 7번째는 포커스 검사만 한다.
+     */
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (devErrors && errorView.keyPressed(DevErrors.key(event))) return true;   // 오류 화면: Esc 닫기, ←/→ 넘기기, 나머지 키는 막는다
         if (KeybindsModule.capture(doc, InputConstants.getKey(event))) return true;
         var rb = book;
-        if (rb != null && rb.keyPressed(event)) return true;                 // 레시피 책 검색 칸
-        // 입력 칸에 포커스가 있을 때만 문서가 먼저(그 밖의 키 E/Q/숫자키/Esc 는 바닐라 컨테이너 동작)
-        if (doc.focusedElement() != null && doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
-        if (doc.focusedElement() != null && event.key() != InputConstants.KEY_ESCAPE) return true;
-        return super.keyPressed(event);
+        if (rb != null && rb.capturesInput() && rb.keyPressed(event)) return true;   // 레시피 책 검색 칸에 글을 치는 중
+        boolean sent = false;                                              // 문서가 이 키를 이미 받았는가(두 번 보내지 않는다)
+        if (doc.textEntryFocused()) {                                      // 문서 입력 칸: Esc(포커스 풀기) 밖의 키는 모두 그 칸의 것이다
+            if (docKey(event) || !event.isEscape()) return true;
+            sent = true;
+        }
+        // 연결한 바닐라 입력 칸: 쓰지 않은 키(글자 키는 charTyped 로 온다)도 컨테이너 키로 보내지 않는다(바닐라 AnvilScreen 과 같다)
+        if (shadow != null && shadow.binding.wantsKey(event) && (shadow.binding.keyPressed(event) || shadow.binding.consumesInput())) return true;
+        if (!sent && doc.focusedElement() != null) {                       // 포커스된 문서 위젯(체크박스, 슬라이더, select): 쓰지 않은 키는 아래로 간다
+            if (docKey(event)) return true;
+            sent = true;
+        }
+        if (rb != null && rb.keyPressed(event)) return true;                 // 레시피 책: T 로 검색, 좁은 창의 Esc, Space·Enter 로 다시 놓기
+        boolean navigation = event.isEscape() || event.isCycleFocus();
+        if (!sent && navigation && docKey(event)) return true;               // 팝오버·팝업을 닫거나 포커스를 옮겼을 때만 문서가 쓴다
+        if (sent || navigation || containerKey(event)) return super.keyPressed(event);
+        if (super.keyPressed(event)) return true;
+        return docKey(event);                                              // 포커스 없는 문서: <shortcut>, keydown
     }
 
+    private boolean docKey(KeyEvent event) {
+        return doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event));
+    }
+
+    /** 바닐라 컨테이너 화면이 쓰는 키인가(인벤토리 닫기, 왼손 바꾸기, 집기, 버리기, 핫바 숫자 키). */
+    private boolean containerKey(KeyEvent event) {
+        var o = this.minecraft.options;
+        if (o.keyInventory.matches(event) || o.keySwapOffhand.matches(event) || o.keyPickItem.matches(event) || o.keyDrop.matches(event)) return true;
+        for (var k : o.keyHotbarSlots) if (k.matches(event)) return true;
+        return false;
+    }
+
+    /** 바닐라 먼저(레시피 책이 T 뒤의 글자 무시를 되돌린다), 그다음 문서의 keyup. 문서는 늘 받는다: 키를 뗀 것을 알아야 다음 누름을 사용자 입력으로 친다. */
+    @Override
+    public boolean keyReleased(KeyEvent event) {
+        if (blocked()) return true;
+        boolean used = super.keyReleased(event);
+        return doc.keyReleased(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event)) || used;
+    }
+
+    /** 글자: 레시피 책 검색(잡은 동안), 포커스된 문서 위젯, 연결한 바닐라 입력 칸, 레시피 책, 바닐라 순. 포커스가 없으면 문서에 보내지 않는다(screen-replace-plan 4.2). */
     @Override
     public boolean charTyped(CharacterEvent event) {
         if (blocked()) return true;
         var rb = book;
+        if (rb != null && rb.capturesInput() && rb.charTyped(event)) return true;
+        if (doc.focusedElement() != null && event.codepoint() <= 0xFFFF && doc.charTyped((char) event.codepoint())) return true;
+        if (shadow != null && shadow.binding.charTyped(event)) return true;
         if (rb != null && rb.charTyped(event)) return true;
-        if (event.codepoint() <= 0xFFFF && doc.charTyped((char) event.codepoint())) return true;
         return super.charTyped(event);
     }
 

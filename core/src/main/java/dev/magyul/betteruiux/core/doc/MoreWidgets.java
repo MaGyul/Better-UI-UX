@@ -126,6 +126,9 @@ final class MoreWidgets {
 
         @Override public boolean focusable() { return enabled(); }
 
+        /** 숫자를 글로 친다(숫자·{@code . - e}). 포커스가 있으면 E·숫자 키가 컨테이너 단축키로 가지 않는다(screen-replace-plan 4.2). */
+        @Override public boolean acceptsText() { return true; }
+
         @Override public Cursor cursor() { return enabled() ? Cursor.TEXT : null; }
 
         @Override
@@ -260,6 +263,10 @@ final class MoreWidgets {
         @Override
         public void focusChanged(UiElement e, boolean focused) {
             if (!focused) commit();
+            // 글자는 SDL 글 입력이 켜져 있어야 온다: textfield 처럼 켜고 끈다(전에는 켜지 않아 다른 칸이 켜 두지 않으면 숫자를 칠 수 없었다, screen-replace-plan 4.2)
+            LayoutBox b = box();
+            if (b != null) doc.textInput(focused, b.x, b.y, b.w, b.h);
+            else doc.textInput(focused, 0, 0, 0, 0);
         }
     }
 
@@ -320,6 +327,8 @@ final class MoreWidgets {
         @Override public int intrinsicHeight() { return rows() * styledLine() + PAD * 2; }
 
         @Override public boolean focusable() { return enabled(); }
+
+        @Override public boolean acceptsText() { return true; }
 
         @Override public Cursor cursor() { return enabled() ? Cursor.TEXT : null; }
 

@@ -85,6 +85,30 @@ class ShortcutTest {
         assertEquals(1, d.findById("r").children.size(), "단축키는 레이아웃 상자가 없다");
     }
 
+    /** code-issues 8.3-7, D11: {@code enabled} 의 바인딩을 위젯처럼 풀고, 아직 풀리지 않은 바인딩은 꺼짐으로 본다. 전에는 날것의 값을 읽어 늘 켜짐이었다. */
+    @Test
+    void boundEnabledIsResolvedAndUnresolvedCountsAsOff() throws Exception {
+        UiDocument d = doc("<shortcut key='F1' onPress='gt.help' enabled='{dirty}'/><shortcut key='F2' onPress='gt.save' enabled='{t:gt.none}'/>"
+                + "<label text='x'/>");
+        assertFalse(d.keyPressed(UiKey.OTHER, false, false, key("F1", "F1")), "값이 없는 {dirty} 는 꺼짐");
+        assertTrue(d.keyPressed(UiKey.OTHER, false, false, key("F2", "F2")), "바인딩이 아닌 글(풀린 문구)은 켜짐");
+        d.setScriptData("dirty", false);
+        assertFalse(d.keyPressed(UiKey.OTHER, false, false, key("F1", "F1")), "{dirty} = false 는 꺼짐");
+        d.setScriptData("dirty", true);
+        assertTrue(d.keyPressed(UiKey.OTHER, false, false, key("F1", "F1")), "{dirty} = true 는 켜짐");
+        assertEquals(List.of("save", "help"), fired);
+    }
+
+    @Test
+    void enabledValueRule() {
+        assertTrue(Shortcuts.enabled(null, s -> s), "없으면 켜짐");
+        assertFalse(Shortcuts.enabled(" FALSE ", s -> s));
+        assertTrue(Shortcuts.enabled("0", s -> s), "위젯과 같이 \"false\" 만 꺼짐");
+        assertFalse(Shortcuts.enabled("{x}", s -> s), "풀리지 않은 바인딩");
+        assertFalse(Shortcuts.enabled("{a}{b}", s -> s.replace("{a}", "true")), "하나라도 남으면 꺼짐");
+        assertTrue(Shortcuts.enabled("{a}", s -> "true"));
+    }
+
     @Test
     void badKeysAreLinted() throws Exception {
         String xml = "<screen><shortcut key='ctrl+' onPress='x'/></screen>";

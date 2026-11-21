@@ -367,6 +367,8 @@ public final class BuiltinWidgets {
 
         @Override public boolean focusable() { return enabled(); }
 
+        @Override public boolean acceptsText() { return true; }
+
         @Override public Cursor cursor() { return enabled() ? Cursor.TEXT : null; }
 
         @Override
