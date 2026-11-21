@@ -1371,6 +1371,7 @@ public final class UiDocument {
             boxes.clear();
             index(layout);
         }
+        if (animationsEnabled) anim.endLayoutPass();       // 이번 트리에 없는 노드(지운 요소 등)의 애니메이션 상태를 버린다
         dev.magyul.betteruiux.core.render.InkBounds.compute(layout, textMetrics, this::interpolate);
         this.background = ScreenBackground.parse(layout.style.get("use"));
         dirty = false;
