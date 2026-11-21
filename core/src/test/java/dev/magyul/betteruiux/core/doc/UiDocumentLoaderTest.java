@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.magyul.betteruiux.api.DrawCommand;
 import dev.magyul.betteruiux.api.DrawList;
+import dev.magyul.betteruiux.core.doc.source.UiPacks;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import dev.magyul.betteruiux.core.xml.UiParseException;
@@ -213,5 +214,57 @@ class UiDocumentLoaderTest {
             assertTrue(e.tooDeep(), id + ": " + e.getMessage());
             assertTrue(e.file() != null && e.file().matches(".*i[0-7][.]uiml"), id + ": 넘친 요소가 있는 파일: " + e.file());
         }
+    }
+
+    private static void write(Path root, String rel, String text) throws IOException {
+        Path f = root.resolve(rel);
+        Files.createDirectories(f.getParent());
+        Files.writeString(f, text);
+    }
+
+    /** UI 팩: 하위 폴더의 include·component 가 {@code <style>} 에서 {@code @import} 한 시트는 그 파일 옆에서 찾는다(본 문서 옆이 아니라). */
+    @Test
+    void styleImportsInPackIncludesResolveAgainstTheirOwnFile() throws Exception {
+        Path packs = dir.resolve("uiuxpacks");
+        Path pack = packs.resolve("test");
+        write(pack, "manifest.json", "{\"format\": 1, \"name\": \"Test\"}");
+        write(pack, "sub/card.uiml", """
+            <fragment>
+              <style>@import "card.uicss"; @import url('wide.uicss') (min-width: 100px);</style>
+              <label id='c' class='card' text='card'/>
+            </fragment>""");
+        write(pack, "sub/card.uicss", "@import 'deep/more.uicss'; .card { color: #00FF00; }");
+        write(pack, "sub/wide.uicss", ".card { width: 77; }");
+        write(pack, "sub/deep/more.uicss", ".card { height: 9; }");                // @import 한 시트의 @import 는 그 시트 기준
+        write(pack, "sub/tag.uiml", "<component><style>@import url(tag.uicss);</style><label id='t' class='tag' text='tag'/></component>");
+        write(pack, "sub/tag.uicss", ".tag { color: #0000FF; }");
+        write(pack, "card.uicss", ".card { color: #FF0000; }");                    // 본 문서 옆의 같은 이름(잘못 찾으면 이것을 읽는다)
+        write(pack, "index.uiml", "<screen><import src='sub/tag' as='ui-tag'/><include src='sub/card'/><ui-tag/></screen>");
+        try {
+            List<String> problems = UiPacks.rescan(packs, List.of());
+            assertTrue(problems.isEmpty(), problems.toString());
+            UiDocument d = UiDocumentLoader.load(UiPacks.locate("packs:test"), new FixedMetrics());
+            d.layout(200, 100);
+            assertTrue(d.warnings().isEmpty(), d.warnings().toString());
+            assertEquals("#00FF00", d.findById("c").style.get("color"), "sub/card.uicss");
+            assertEquals("77", d.findById("c").style.get("width"), "url() 꼴과 미디어 조건");
+            assertEquals("9", d.findById("c").style.get("height"));
+            assertEquals("#0000FF", d.findById("t").style.get("color"), "component 의 <style>");
+        } finally {
+            UiPacks.rescan(null, List.of());
+        }
+    }
+
+    /** 옛 {@code ui/} 폴더(평면)에서도 include·component 의 import·{@code @import} 는 그대로 된다. */
+    @Test
+    void legacyFolderIncludesStillImport() throws Exception {
+        Files.writeString(dir.resolve("part.uicss"), ".p { color: #00FF00; }");
+        Files.writeString(dir.resolve("badge.uiml"), "<component><label id='b' class='p' text='b'/></component>");
+        Files.writeString(dir.resolve("part.uiml"), "<fragment><style>@import 'part.uicss';</style><import src='badge' as='ui-badge'/><ui-badge/></fragment>");
+        Files.writeString(dir.resolve("t.uiml"), "<screen><include src='part'/></screen>");
+        UiDocument d = UiDocumentLoader.load(dir, "t", new FixedMetrics());
+        d.layout(100, 100);
+        assertTrue(d.warnings().isEmpty(), d.warnings().toString());
+        assertEquals("#00FF00", d.findById("b").style.get("color"));
     }
 }

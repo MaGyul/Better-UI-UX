@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.magyul.betteruiux.core.diag.Diagnostics;
+import dev.magyul.betteruiux.core.doc.source.UiPacks;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
 import java.nio.file.Files;
@@ -145,5 +146,32 @@ class ComponentTest {
         assertTrue(d.queryAll("column").size() <= UiExpander.MAX_NODES, "펼친 노드는 예산 안: " + d.queryAll("column").size());
         assertNull(d.query("ui-boom"), "펼치지 못한 태그는 지운다");
         assertNotNull(d.query("#alive"));
+    }
+
+    /**
+     * UI 팩의 하위 폴더 component 가 옆 파일의 component 를 불러오고, 옆의 시트를 {@code @import} 한다.
+     * 루트에 같은 이름의 파일을 두어, 본 문서 기준으로 잘못 찾으면 틀린 값이 나오게 한다.
+     */
+    @Test
+    void packComponentsInASubFolderImportTheirNeighbours() throws Exception {
+        Path pack = dir.resolve("uiuxpacks").resolve("test");
+        write("uiuxpacks/test/manifest.json", "{\"format\": 1, \"name\": \"Test\"}");
+        write("uiuxpacks/test/sub/badge.uiml", "<component text='?'><style>@import \"badge.uicss\";</style><label class='badge' text='[${text}]'/></component>");
+        write("uiuxpacks/test/sub/badge.uicss", ".badge { color: #00FF00; }");
+        write("uiuxpacks/test/sub/row.uiml", "<component name=''><import src='badge.uiml' as='ui-badge'/><row class='r'><label text='${name}'/><ui-badge text='${name}'/></row></component>");
+        write("uiuxpacks/test/sub/more.uiml", "<fragment><import src='row' as='ui-row'/><ui-row name='c'/></fragment>");   // include 로 들어오는 조각의 import
+        write("uiuxpacks/test/badge.uicss", ".badge { color: #FF0000; }");                                                 // 본 문서 옆의 엉뚱한 시트
+        write("uiuxpacks/test/index.uiml", "<screen><import src='sub/row.uiml' as='ui-row'/><ui-row name='a'/><include src='sub/more'/></screen>");
+        try {
+            List<String> problems = UiPacks.rescan(pack.getParent(), List.of());
+            assertTrue(problems.isEmpty(), problems.toString());
+            UiDocument d = UiDocumentLoader.load(UiPacks.locate("packs:test"), new FixedMetrics());
+            d.layout(300, 200);
+            assertEquals(List.of(), messages(d), "component 안의 import 와 @import 는 그 파일 기준");
+            assertEquals(List.of("a", "[a]", "c", "[c]"), labels(d));
+            assertEquals("#00FF00", d.query(".badge").style("color"));
+        } finally {
+            UiPacks.rescan(null, List.of());
+        }
     }
 }
