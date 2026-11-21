@@ -147,7 +147,14 @@ class UiAnimationIntegrationTest {
         UiDocument d = doc("<screen><panel width='20' height='10' style='scale: 2; translate-x: 5; rotate: 90'>"
                 + "<panel width='20' height='10' style='background: #FFFFFFFF'/></panel></screen>");   // 변환 뒤에도 화면에 걸치는 크기(화면 밖이면 그리지 않는다)
         List<DrawCommand> c = paint(d, 0, -1, -1);
-        assertEquals(new DrawCommand.PushTransform(5, 0, 2, 90, 10, 5), c.get(0));
+        // 가운데 (10,5) 기준 2배·90도 뒤 5 이동: x' = -2y + 25, y' = 2x - 15 (클릭 판정과 같은 행렬)
+        DrawCommand.PushMatrix m = (DrawCommand.PushMatrix) c.get(0);
+        assertEquals(0, m.a(), 1e-5);
+        assertEquals(2, m.b(), 1e-5);
+        assertEquals(-2, m.c(), 1e-5);
+        assertEquals(0, m.d(), 1e-5);
+        assertEquals(25, m.e(), 1e-4);
+        assertEquals(-15, m.f(), 1e-4);
         assertTrue(c.get(1) instanceof DrawCommand.FillRect, "자식도 변환 안에서 그려진다");
         assertEquals(new DrawCommand.PopTransform(), c.get(c.size() - 2), "마지막은 포인터 모양 요청(RequestCursor), 그 앞이 변환 해제");
         assertTrue(c.get(c.size() - 1) instanceof DrawCommand.RequestCursor);

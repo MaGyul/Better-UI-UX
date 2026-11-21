@@ -181,9 +181,16 @@ final class Backgrounds {
         if ((tint >>> 24) == 0) return;
         boolean inside = x0 >= clip[0] && y0 >= clip[1] && x0 + nx * tw <= clip[0] + clip[2] && y0 + ny * th <= clip[1] + clip[3];
         if (radii.none()) {
-            if (!inside) g.pushClip(clip[0], clip[1], clip[2], clip[3]);
-            drawTiles(g, src, natural, x0, y0, tw, th, nx, ny, tint, clip);
-            if (!inside) g.popClip();
+            if (inside) {
+                drawTiles(g, src, natural, x0, y0, tw, th, nx, ny, tint, clip);
+                return;
+            }
+            g.pushClip(clip[0], clip[1], clip[2], clip[3]);
+            try {
+                drawTiles(g, src, natural, x0, y0, tw, th, nx, ny, tint, clip);
+            } finally {                                      // 그리다 던져도 클립 스택을 되돌린다
+                g.popClip();
+            }
             return;
         }
         // 둥근 모서리: 한 장이 클립 상자를 꼭 채우면 셰이더로 한 번에, 아니면 모서리 행 묶음마다 사각형 클립을 걸고 다시 그린다.
@@ -191,8 +198,11 @@ final class Backgrounds {
                 && g.drawRoundTexture(src, x0, y0, tw, th, radii.tl(), radii.tr(), radii.br(), radii.bl(), tint)) return;
         for (int[] st : BoxPainter.clipStrips(clip[0], clip[1], clip[2], clip[3], radii)) {
             g.pushClip(st[0], st[1], st[2], st[3]);
-            drawTiles(g, src, natural, x0, y0, tw, th, nx, ny, tint, st);
-            g.popClip();
+            try {
+                drawTiles(g, src, natural, x0, y0, tw, th, nx, ny, tint, st);
+            } finally {
+                g.popClip();
+            }
         }
     }
 
@@ -383,12 +393,15 @@ final class Backgrounds {
         }
         boolean overflow = Math.abs(count * tile - len) > 0.5;
         if (overflow) g.pushClip(x, y, w, h);
-        for (int i = 0; i < count; i++) {
-            int a = (int) Math.round(i * tile), z = (int) Math.round((i + 1) * tile);
-            if (along) piece(g, src, natural, x + a, y, z - a, h, u, v, rw, rh, tint);
-            else piece(g, src, natural, x, y + a, w, z - a, u, v, rw, rh, tint);
+        try {
+            for (int i = 0; i < count; i++) {
+                int a = (int) Math.round(i * tile), z = (int) Math.round((i + 1) * tile);
+                if (along) piece(g, src, natural, x + a, y, z - a, h, u, v, rw, rh, tint);
+                else piece(g, src, natural, x, y + a, w, z - a, u, v, rw, rh, tint);
+            }
+        } finally {
+            if (overflow) g.popClip();
         }
-        if (overflow) g.popClip();
     }
 
     /** 1~4개 값(위 오른쪽 아래 왼쪽; px 또는 %)을 넷으로 펼친다. {@code auto} 나 읽을 수 없는 값은 {@code def}. */

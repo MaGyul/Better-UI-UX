@@ -66,17 +66,8 @@ public record Affine(double a, double b, double c, double d, double e, double f)
     }
 
     /**
-     * {@code transform} 없이 예전 속성만으로 표현되는가: 이동({@code translate-x/y}), 균일 {@code scale}, {@code rotate}, 상자 가운데 기준.
-     * 이 경우 그리기 쪽은 {@code pushTransform} 한 번으로 충분하다.
-     */
-    public static boolean simple(StyleMap s) {
-        if (s.has("transform") || s.has("translate") || s.has("transform-origin")) return false;
-        String sc = s.get("scale");
-        return sc == null || CssMath.tokens(sc).size() <= 1;
-    }
-
-    /**
-     * 상자 (x, y, w, h) 에 스타일 {@code s} 가 주는 변환(화면 좌표 → 화면 좌표). 변환이 없으면 null.
+     * 상자 (x, y, w, h) 에 스타일 {@code s} 가 주는 변환(화면 좌표 → 화면 좌표). 변환이 없으면 null. 그리기({@code UiPainter})와
+     * 클릭 판정·컬링이 모두 이 행렬을 쓴다.
      * 순서는 CSS 와 같다: {@code translate} → {@code rotate} → {@code scale} → {@code transform} 의 함수들(왼쪽부터), 모두 {@code transform-origin} 기준.
      */
     public static Affine ofBox(StyleMap s, int x, int y, int w, int h) {
