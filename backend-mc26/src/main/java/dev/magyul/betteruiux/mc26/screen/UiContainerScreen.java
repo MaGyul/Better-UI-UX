@@ -6,6 +6,7 @@ import dev.magyul.betteruiux.mc26.render.McGfx;
 import dev.magyul.betteruiux.mc26.script.ScriptBridge;
 import dev.magyul.betteruiux.mc26.script.module.KeybindsModule;
 import dev.magyul.betteruiux.mc26.script.module.ScreenModule;
+import dev.magyul.betteruiux.mc26.widget.ContainerWidgets;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.core.diag.ErrorView;
@@ -37,7 +38,8 @@ import org.slf4j.LoggerFactory;
  * 이 화면은 문서를 그리고, 레이아웃이 끝날 때마다 메뉴의 각 {@link Slot} 좌표를 문서의 {@code <item-slot>}/{@code <item-grid>} 자리로 옮긴다.
  * 그래서 이 메서드들에 붙는 다른 모드(JEI/REI/EMI 오버레이, 정렬 버튼, Mouse Tweaks)도 그대로 동작한다.
  *
- * <p>문서에 자리가 없는 슬롯은 화면 밖으로 보낸다(보이지도 눌리지도 않는다).
+ * <p>문서에 자리가 없는 슬롯은 화면 밖으로 보낸다(보이지도 눌리지도 않는다). 칸이 숨었거나 잘렸거나 다른 상자에 가려도 그렇다:
+ * 바닐라 슬롯은 변환·잘라내기 없이 그려지므로 보이는 칸만 쓴다(조상의 이동은 따른다).
  * {@code leftPos/topPos/imageWidth/imageHeight}(다른 모드가 GUI 영역으로 쓰는 값)는 {@code container-area="true"} 요소들,
  * 없으면 슬롯 자리들을 감싼 사각형이다.
  *
@@ -187,36 +189,37 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
     }
 
-    private static int attrInt(UiElement e, String name, int def) {
-        try {
-            String v = e.attr(name);
-            return v == null ? def : Integer.parseInt(v.trim());
-        } catch (NumberFormatException ex) {
-            return def;
-        }
-    }
-
-    /** 문서의 자리에서 슬롯 번호 → 화면 좌표(아이템 왼쪽 위, 16x16). 슬롯을 하나라도 놓은 요소는 {@code placers} 에 모은다. */
+    /**
+     * 문서의 자리에서 슬롯 번호 → 화면 좌표(아이템 왼쪽 위, 16x16). 슬롯을 하나라도 놓은 요소는 {@code placers} 에 모은다.
+     * 칸 번호는 위젯과 같은 해석기({@link ContainerWidgets#target}: 자르기, {@code {바인딩}}·{@code <for>} 별칭, screen-replace-plan 5.0·5.7·5.8)로 풀고,
+     * 칸 자리는 문서가 그린 그대로 본다({@link UiDocument#visibleCellOrigin}: 조상의 이동을 따르고, 숨었거나 잘렸거나 가려진 칸은 빼서 화면 밖으로, 5.4).
+     */
     private Map<Integer, int[]> slotPositions(List<UiElement> placers) {
         Map<Integer, int[]> out = new HashMap<>();
-        for (UiElement e : doc.queryAll("item-slot")) {
-            if (e.width() <= 0) continue;
-            int i = attrInt(e, "slot", -1);
-            if (i >= 0) {
-                out.put(i, new int[] {e.x() + (e.width() - 16) / 2, e.y() + (e.height() - 16) / 2});
-                placers.add(e);
+        int size = menu.slots.size();
+        for (String tag : SLOT_TAGS) {
+            for (UiElement e : doc.queryAll(tag)) {
+                if (!doc.shown(e)) continue;
+                var cells = ContainerWidgets.GridCells.of(e);
+                boolean slot = "item-slot".equals(tag), any = false;
+                for (int k = 0; k < cells.count(); k++) {
+                    int i = cells.target(k, size);
+                    if (i < 0) continue;
+                    // 칸 틀(18x18)의 왼쪽 위. item-slot 은 상자 가운데의 아이템(16x16) 자리에서 1 을 뺀다
+                    int fx = slot ? e.x() + (e.width() - 16) / 2 - 1 : e.x() + cells.cellX(k);
+                    int fy = slot ? e.y() + (e.height() - 16) / 2 - 1 : e.y() + cells.cellY(k);
+                    int[] at = doc.visibleCellOrigin(e, fx, fy);
+                    if (at == null) continue;
+                    out.put(i, new int[] {at[0] + 1, at[1] + 1});
+                    any = true;
+                }
+                if (any) placers.add(e);
             }
-        }
-        for (UiElement e : doc.queryAll("item-grid")) {
-            if (e.width() <= 0) continue;
-            var cells = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.GridCells.of(e);   // 위젯과 같은 자르기(screen-replace-plan 5.7)
-            int first = cells.first(), end = cells.end(menu.slots.size());
-            for (int k = first; k < end; k++)
-                out.put(cells.from() + k, new int[] {e.x() + cells.cellX(k) + 1, e.y() + cells.cellY(k) + 1});
-            if (first < end) placers.add(e);
         }
         return out;
     }
+
+    private static final String[] SLOT_TAGS = {"item-slot", "item-grid"};
 
     /**
      * GUI 영역 {x, y, w, h}. {@code leftPos/topPos/imageWidth/imageHeight}(다른 모드가 읽는 사각형)와 바깥 클릭 판정이 함께 쓴다(screen-replace-plan 5.0).
@@ -224,17 +227,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      */
     private int[] guiArea;
 
-    /** 놓였고 보이는 상자인가(숨긴 요소는 놓이지 않아 상자가 없거나 크기가 0 이다. screen-replace-plan 5.9 의 간단한 검사). */
-    private static boolean shown(UiElement e) {
-        var b = e.box();
-        return b != null && b.w > 0 && b.h > 0 && b.visible();
-    }
-
-    /** 보이는 {@code container-area} 요소들의 합. 없으면 null. */
+    /** 보이는 {@code container-area} 요소들의 합. 없으면 null. 슬롯 칸과 같은 보임 검사(숨긴 조상, 비활성 탭, 닫힌 대화상자, screen-replace-plan 5.9·5.4)를 쓴다. */
     private int[] visibleAreas() {
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
         for (UiElement a : doc.queryAll("[container-area=true]")) {
-            if (!shown(a)) continue;
+            if (!doc.shown(a)) continue;
             minX = Math.min(minX, a.x());
             minY = Math.min(minY, a.y());
             maxX = Math.max(maxX, a.x() + a.width());
@@ -247,7 +244,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      * 슬롯을 놓은 요소 전부의 가장 가까운 공통 조상(뿌리 제외)의 상자. 보통 패널이라 제목줄·여백을 눌러도 든 아이템을 떨어뜨리지 않는다
      * (screen-replace-plan 1-6 A). 공통 조상이 슬롯 요소 자신이면 그 부모를 쓴다. 없거나 뿌리면 null.
      */
-    private static int[] commonAncestorArea(List<UiElement> placers) {
+    private int[] commonAncestorArea(List<UiElement> placers) {
         if (placers.isEmpty()) return null;
         List<UiElement> chain = new ArrayList<>();
         for (UiElement e = placers.get(0); e != null; e = e.parent()) chain.add(e);
@@ -267,7 +264,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
         if (best >= chain.size() - 1) return null;                              // 없거나 뿌리
         UiElement a = chain.get(best);
-        return shown(a) ? new int[] {a.x(), a.y(), a.width(), a.height()} : null;
+        return doc.shown(a) ? new int[] {a.x(), a.y(), a.width(), a.height()} : null;
     }
 
     /** 이 화면 좌표가 GUI 영역 안인가. */
