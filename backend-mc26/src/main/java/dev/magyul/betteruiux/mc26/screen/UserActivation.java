@@ -21,7 +21,10 @@ public final class UserActivation {
 
     private UserActivation() {}
 
-    /** {@code d} 의 스크립트가 사용자 동작으로 인정되는 일을 해도 되는가. HUD·문서 없는 세션은 실제 입력이 없으므로 늘 false 다. */
+    /**
+     * {@code d} 의 스크립트가 사용자 동작으로 인정되는 일을 해도 되는가. 문서 없는 세션은 늘 false 고, HUD 는 HUD 마우스 키를 누른 채
+     * 실제로 누른 뒤에만 true 다({@link dev.magyul.betteruiux.mc26.hud.HudInput}).
+     */
     public static boolean allowed(UiDocument d) {
         if (d == null) return false;
         if (d.hasRecentUserInput()) return true;

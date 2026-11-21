@@ -57,7 +57,7 @@ public final class InventoryModule implements ScriptModule {
                   progress() { return host.call('progress'); },
                   /**
                    * 슬롯을 누른다: mode = pickup | quick_move | swap | clone | throw | pickup_all, button = 0(왼쪽)/1(오른쪽) 또는 swap 의 핫바 번호.
-                   * click·quickMove·drop·close 는 지금 열린 화면의 문서이거나 방금 사용자가 조작한 문서만 부를 수 있다(HUD 는 NotAllowedError).
+                   * click·quickMove·drop·close 는 지금 열린 화면의 문서이거나 방금 사용자가 조작한 문서만 부를 수 있다(입력 없는 HUD 는 NotAllowedError).
                    */
                   click(index, button, mode) { host.call('click', index, button || 0, mode || 'pickup'); },
                   /** Shift+클릭처럼 옮긴다(click 과 같은 규칙). */
@@ -151,7 +151,7 @@ public final class InventoryModule implements ScriptModule {
         /**
          * WRITE 함수를 받는지(렌더 스레드에서): 이 문서가 지금 화면의 문서이거나, 방금 실제 사용자 입력을 받았다.
          * 하위 화면({@code openVanilla} 등)을 연 바로 그 클릭의 처리기는 지금 화면이 아니어도 최근 입력으로 통과한다.
-         * HUD(입력을 받지 않는다)·문서 없는 세션은 거절한다. 사용자 동작 없이 스크립트가 연 화면(HUD 의 {@code game.openScreen} 등)은
+         * 입력 없는 HUD(HUD 마우스 키를 누른 채 누른 적이 없다)·문서 없는 세션은 거절한다. 사용자 동작 없이 스크립트가 연 화면(HUD 의 {@code game.openScreen} 등)은
          * 지금 화면이어도 실제 입력이 있어야 한다({@link dev.magyul.betteruiux.mc26.screen.UserActivation}, code-issues 8.1-14).
          */
         private void requireActive(String fn) {

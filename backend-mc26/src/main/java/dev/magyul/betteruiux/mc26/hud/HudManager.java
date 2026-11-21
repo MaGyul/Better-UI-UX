@@ -26,7 +26,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * XML 로 정의한 HUD 를 게임 화면(인게임)에 그린다. 입력은 받지 않는 읽기 전용 화면이라 마우스/키 처리가 없다.
+ * XML 로 정의한 HUD 를 게임 화면(인게임)에 그린다. 평소에는 입력을 받지 않고, HUD 마우스 키(기본 왼쪽 Alt, 조작 설정에서 바꿀 수 있다)를
+ * 누르고 있는 동안에만 마우스(누르기·떼기·끌기·휠·hover)를 받는다({@link HudInput}). 키보드는 어느 때도 받지 않는다.
  *
  * <p>설정({@code config.toml}): {@code [hud] ids = "hud_demo,my_hud"} — 켤 문서 id 들({@code config/better-uiux/ui/<id>.uiml} 또는 기본 제공).
  * 값은 {@link DataSources} 의 {@code {player.health}} 같은 바인딩으로 채우고, 파일을 고치면 바로 다시 불러온다(핫리로드).
@@ -38,11 +39,11 @@ public final class HudManager {
     private static Path baseDir;
     private static List<String> ids = List.of();
     private static final Map<String, UiDocument> DOCS = new LinkedHashMap<>();
-    /** HUD 문서의 스크립트(설정 [scripting] enabled 일 때). 입력은 없고 READ/WRITE 모듈은 로컬 화면과 같은 규칙이다. */
+    /** HUD 문서의 스크립트(설정 [scripting] enabled 일 때). 입력은 HUD 마우스 키를 누른 동안의 마우스뿐이고 READ/WRITE 모듈은 로컬 화면과 같은 규칙이다. */
     private static final Map<String, ScriptBridge.Attached> SCRIPTS = new LinkedHashMap<>();
     private static final List<UiFileWatcher> WATCHERS = new ArrayList<>();
     private static boolean loadedConfig;
-    /** 개발 모드 오류 표시({@code [errors] overlay}): HUD 는 입력을 못 받으니 오른쪽 위 배지 + {@code /uiux errors}. */
+    /** 개발 모드 오류 표시({@code [errors] overlay}): HUD 는 오류 화면을 누를 수 없으니 오른쪽 위 배지 + {@code /uiux errors}. */
     private static boolean devErrors;
     private static int lastW = -1, lastH = -1;
 
@@ -162,9 +163,17 @@ public final class HudManager {
             for (UiDocument d : DOCS.values()) d.layout(w, h);
         }
         McGfx gfx = new McGfx(graphics, mc.font);
-        for (UiDocument d : DOCS.values()) d.paint(gfx, -1, -1);
+        int[] mouse = HudInput.frame(mc);                // HUD 마우스 키를 누른 동안만 마우스 위치(hover)와 끌기가 있다
+        int mx = mouse == null ? -1 : mouse[0], my = mouse == null ? -1 : mouse[1];
+        for (UiDocument d : DOCS.values()) d.paint(gfx, mx, my);
         if (devErrors) paintBadge(gfx, new McTextMetrics(mc.font), w, h);
     }
+
+    /** 불러온 HUD 문서들(그리는 차례: 뒤의 것이 위에 있다). */
+    static List<UiDocument> documents() { return List.copyOf(DOCS.values()); }
+
+    /** 불러온 HUD 문서가 있는가. */
+    static boolean hasDocuments() { return !DOCS.isEmpty(); }
 
     /** 오류 화면·로그에 보일 출처 이름. */
     private static String source(String id) { return "HUD '" + id + "'"; }

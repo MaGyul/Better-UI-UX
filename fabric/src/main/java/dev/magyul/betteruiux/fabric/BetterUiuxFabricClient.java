@@ -53,6 +53,10 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientSync.onDisconnect());
         // XML HUD: 설정(config.toml 의 [hud] ids)에 적은 문서를 인게임 HUD 맨 위에 그린다.
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "hud"), HudManager::render);
+        // HUD 마우스 키(기본 왼쪽 Alt, 조작 설정에서 바꾼다): 누르는 동안 HUD 문서가 마우스를 받는다. 버튼·휠은 MouseHandlerMixin 이 넘긴다
+        net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(
+                dev.magyul.betteruiux.mc26.hud.HudInput.keyMapping(net.minecraft.client.KeyMapping.Category.register(dev.magyul.betteruiux.mc26.hud.HudInput.CATEGORY_ID)));
+        ClientTickEvents.END_CLIENT_TICK.register(dev.magyul.betteruiux.mc26.hud.HudInput::tick);
         // 바닐라 화면 대체(Gui.setScreen mixin): 원래 화면(그림자)의 모드 이벤트를 대신 일으키고, init 직후 바닐라 위젯 목록을 다른 모드보다 먼저 찍는다.
         dev.magyul.betteruiux.mc26.screen.ScreenHooks.install(new FabricScreenHooks());
         Identifier early = Identifier.fromNamespaceAndPath(MOD_ID, "shadow_snapshot");

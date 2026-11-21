@@ -47,6 +47,20 @@ public final class BetterUiuxNeoForgeClient {
         // XML HUD: 설정(config.toml 의 [hud] ids)에 적은 문서를 인게임 HUD 맨 위에 그린다.
         modBus.addListener((RegisterGuiLayersEvent e) ->
                 e.registerAboveAll(Identifier.fromNamespaceAndPath(MOD_ID, "hud"), HudManager::render));
+        // HUD 마우스 키(기본 왼쪽 Alt, 조작 설정에서 바꾼다): 누르는 동안 HUD 문서가 마우스를 받는다.
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent e) -> {
+            net.minecraft.client.KeyMapping.Category category = new net.minecraft.client.KeyMapping.Category(dev.magyul.betteruiux.mc26.hud.HudInput.CATEGORY_ID);
+            e.registerCategory(category);
+            e.register(dev.magyul.betteruiux.mc26.hud.HudInput.keyMapping(category));
+        });
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.hud.HudInput.tick(Minecraft.getInstance()));
+        // 버튼은 바닐라 처리(마우스 잡기·화면·키 상태) 전에 오는 Pre 에서, 휠은 핫바를 돌리기 전에 오는 이벤트에서 가로챈다
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.InputEvent.MouseButton.Pre e) -> {
+            if (dev.magyul.betteruiux.mc26.hud.HudInput.onButton(e.getMouseButtonInfo(), e.getAction())) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.InputEvent.MouseScrollingEvent e) -> {
+            if (dev.magyul.betteruiux.mc26.hud.HudInput.scrolled(e.getScrollDeltaY())) e.setCanceled(true);
+        });
         // 바닐라 화면 대체: 다른 모드가 화면을 바꾼 뒤(LOW)에 보고 바닐라 클래스일 때만 바꾼다. init 직후(HIGHEST) 바닐라 위젯 목록을 찍는다.
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOW, (net.neoforged.neoforge.client.event.ScreenEvent.Opening e) -> {
             net.minecraft.client.gui.screens.Screen cur = e.getCurrentScreen();

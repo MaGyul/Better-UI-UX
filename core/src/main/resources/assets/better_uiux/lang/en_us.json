@@ -1104,5 +1104,7 @@
   "better_uiux.script.module.advancements.unknown": "Unknown advancement tab: %s",
   "better_uiux.script.module.chat.not_connected": "Not connected to a world or server",
   "better_uiux.script.module.chat.too_long": "Message is too long (max %s characters)",
-  "better_uiux.script.module.hud.bad_layer": "Invalid HUD layer id: %s"
+  "better_uiux.script.module.hud.bad_layer": "Invalid HUD layer id: %s",
+  "key.better_uiux.hud_mouse": "Use Mouse on HUD (hold)",
+  "key.category.better_uiux.main": "Better UI/UX"
 }

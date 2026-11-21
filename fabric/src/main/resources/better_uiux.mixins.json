@@ -4,7 +4,8 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "ChatComponentMixin",
-    "GuiScreenMixin"
+    "GuiScreenMixin",
+    "MouseHandlerMixin"
   ],
   "injectors": {
     "defaultRequire": 1
