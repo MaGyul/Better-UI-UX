@@ -259,6 +259,8 @@ public final class EditorController {
         this.help = new HelpOverlay(tm);
         this.code = new CodeEditorOverlay(tm, host, () -> clock.getAsLong());
         this.session = new EditSession(text);
+        // 세션이 200단계를 넘어 가장 오래된 문서 편집을 버리면 순서 기록에서도 가장 오래된 문서 편집을 지운다(외부 편집은 남는다)
+        this.session.onDrop(() -> hist.removeLastOccurrence(Boolean.FALSE));
         this.viewW = viewW;
         this.viewH = viewH;
         this.doc = host.load(text);
@@ -1130,10 +1132,11 @@ public final class EditorController {
                 deleteIndex(d.index);
                 return true;
             }
-            session.commitTransient();
-            hist.push(false);
-            redoHist.clear();
-            extRedo.clear();
+            if (session.commitTransient()) {                        // 제자리로 끌어 놓았으면 세션 단계가 없다: 순서 기록도 남기지 않는다
+                hist.push(false);
+                redoHist.clear();
+                extRedo.clear();
+            }
             selected = d.resultIndex;
             reload();
             setStatus("", false);
