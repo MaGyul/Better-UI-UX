@@ -12,7 +12,8 @@ import java.util.regex.Pattern;
  *   <li>스타일시트(.uicss, {@code <style>}): 텍스트에서 {@code url(...)} 과 {@code src: ...} 를 바꾼다({@code @import url(...)} 은 제외).</li>
  *   <li>메인 문서의 속성({@code src}, {@code style}, {@code url(} 이 든 값): 트리는 건드리지 않고 스타일을 계산할 때 바꾼다
  *       (에디터가 원문 그대로의 속성값을 보여 주고 고칠 수 있게).</li>
- *   <li>include 로 들어온 조각: 끼워 넣기 전에 속성을 직접 바꾼다({@code <link href>}/{@code <script src>} 도 절대 참조로).</li>
+ *   <li>include·component 로 들어온 조각: 끼워 넣기 전에 속성을 직접 바꾼다({@code <link href>}/{@code <script src>}/{@code <import src>} 와
+ *       {@code <style>} 의 {@code @import} 도 절대 참조로).</li>
  * </ul>
  * 콜론이 든 주소(게임 텍스처 {@code ns:path}, {@code file:}, 원격)와 바인딩({@code {..}}, {@code ${..}})은 그대로 둔다.
  */
@@ -20,6 +21,9 @@ public final class PackAssets {
     private static final Pattern URL = Pattern.compile("url\\(\\s*(?:\"([^\"]*)\"|'([^']*)'|([^'\")\\s][^)]*?))\\s*\\)", Pattern.CASE_INSENSITIVE);
     private static final Pattern SRC = Pattern.compile("(?<![\\w-])src(\\s*:\\s*)([^;{}]+)", Pattern.CASE_INSENSITIVE);
     private static final Pattern IMPORT_BEFORE = Pattern.compile("@import\\s*$", Pattern.CASE_INSENSITIVE);
+    /** {@code @import} 의 주소: {@code url("..")}, {@code url('..')}, {@code url(..)}, {@code ".."}, {@code '..'} 가 각각 1~5 번 묶음. */
+    private static final Pattern IMPORT = Pattern.compile(
+            "@import\\s*(?:url\\(\\s*(?:\"([^\"]*)\"|'([^']*)'|([^'\")\\s][^)]*?))\\s*\\)|\"([^\"]*)\"|'([^']*)')", Pattern.CASE_INSENSITIVE);
 
     private PackAssets() {}
 
@@ -70,12 +74,16 @@ public final class PackAssets {
         return key.equals("style") || value.contains("url(") ? rewriteCss(value, at) : value;
     }
 
-    /** include 로 불러온 조각: 끼워 넣으면 어느 파일에서 왔는지 알 수 없게 되므로, 그 전에 상대 참조를 모두 풀어 둔다. */
+    /**
+     * include·component 로 불러온 조각: 끼워 넣으면 어느 파일에서 왔는지 알 수 없게 되므로, 그 전에 상대 참조를 모두 풀어 둔다.
+     * 파일을 가리키는 참조({@code <link href>}, {@code <script src>}, {@code <import src>}, {@code <style>} 의 {@code @import})는
+     * 이미지 주소가 아니라 절대 참조({@code ns:pack/path})로 바꾼다.
+     */
     public static void absolutize(UiNode n, UiLocation at) {
         if (!at.source().rewritesAssets()) return;
         String tag = n.tag();
-        if (tag.equals("style")) n.setText(rewriteCss(n.text(), at));
-        boolean fileRef = tag.equals("link") || tag.equals("script");
+        if (tag.equals("style")) n.setText(absoluteImports(rewriteCss(n.text(), at), at));
+        boolean fileRef = tag.equals("link") || tag.equals("script") || tag.equals("import");
         for (Map.Entry<String, String> e : n.attributes().entrySet()) {
             String k = e.getKey(), v = e.getValue();
             if (v == null || v.contains("${")) continue;                   // 매개변수는 include 하는 쪽이 채운다
@@ -87,6 +95,24 @@ public final class PackAssets {
             }
         }
         for (UiNode c : n.children()) absolutize(c, at);
+    }
+
+    /**
+     * 시트 텍스트의 {@code @import "a.uicss"}·{@code @import url(a.uicss)} 주소를 절대 참조로 바꾼다. 조각의 {@code <style>} 은 본 문서의 시트로
+     * 모이므로, 그대로 두면 로더가 본 문서 위치를 기준으로 찾는다. 바꿀 수 없는 주소(다른 팩, 매개변수)는 그대로 둔다.
+     */
+    private static String absoluteImports(String css, UiLocation at) {
+        if (css == null || !containsIgnoreCase(css, "@import")) return css;
+        Matcher m = IMPORT.matcher(css);
+        StringBuilder sb = null;
+        while (m.find()) {
+            int g = m.group(1) != null ? 1 : m.group(2) != null ? 2 : m.group(3) != null ? 3 : m.group(4) != null ? 4 : 5;
+            String abs = at.source().absoluteRef(at.path(), m.group(g).trim());
+            if (abs == null) continue;
+            if (sb == null) sb = new StringBuilder();
+            m.appendReplacement(sb, Matcher.quoteReplacement(m.group(0).substring(0, m.start(g) - m.start()) + abs + m.group(0).substring(m.end(g) - m.start())));
+        }
+        return sb == null ? css : m.appendTail(sb).toString();
     }
 
     private static String unquote(String s) {

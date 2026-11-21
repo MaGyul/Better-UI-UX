@@ -249,7 +249,7 @@ public final class UiExpander {
     private static final Pattern COMPONENT_TAG = Pattern.compile("[a-z][a-z0-9]*(-[a-z0-9]+)+");
     private static final int MAX_COMPONENTS = 64;
 
-    /** 불러온 component: 틀(자식), 매개변수 기본값, 필수 매개변수. */
+    /** 불러온 component: 파일({@link UiLocation#key()}), 틀(자식), 매개변수 기본값, 필수 매개변수. */
     private record Component(String tag, String file, UiNode body, Map<String, String> defaults, List<String> required, String scopeClass) {}
 
     /** component 파일 → {@code <style scoped>} 의 범위 클래스(파일당 하나, 처음 불러온 이름으로). */
@@ -294,17 +294,17 @@ public final class UiExpander {
                 warn(imp, I18n.tr("better_uiux.doc.import_bad_name", as));
                 continue;
             }
-            if (components.containsKey(as)) {
-                if (!components.get(as).file().equals(src)) warn(imp, I18n.tr("better_uiux.doc.import_duplicate", as));
+            String file = src.endsWith(".uiml") ? src : src + ".uiml";
+            UiLocation target = at == null ? null : at.resolve(file);
+            String key = target == null ? file : target.key();
+            if (components.containsKey(as)) {                                 // 같은 파일인지는 푼 위치로 본다(팩 조각의 src 는 절대 참조로 바뀌어 있다)
+                if (!components.get(as).file().equals(key)) warn(imp, I18n.tr("better_uiux.doc.import_duplicate", as));
                 continue;
             }
             if (components.size() >= MAX_COMPONENTS) {
                 warn(imp, I18n.tr("better_uiux.doc.include_too_deep", src));
                 continue;
             }
-            String file = src.endsWith(".uiml") ? src : src + ".uiml";
-            UiLocation target = at == null ? null : at.resolve(file);
-            String key = target == null ? file : target.key();
             if (stack.contains(key) || stack.size() >= MAX_DEPTH) {
                 warn(imp, I18n.tr(stack.contains(key) ? "better_uiux.doc.include_cycle" : "better_uiux.doc.include_too_deep", src));
                 continue;
@@ -335,7 +335,7 @@ public final class UiExpander {
             String req = defaults.remove("required");
             List<String> required = new ArrayList<>();
             if (req != null) for (String r : req.split("[,\\s]+")) if (!r.isBlank()) required.add(r.trim());
-            components.put(as, new Component(as, src, parsed, defaults, required, scopeOf.get(key)));
+            components.put(as, new Component(as, key, parsed, defaults, required, scopeOf.get(key)));
         }
     }
 
