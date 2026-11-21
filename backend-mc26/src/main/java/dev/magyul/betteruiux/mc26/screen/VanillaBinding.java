@@ -422,6 +422,19 @@ public final class VanillaBinding {
 
     private void visible(UiElement e, boolean v) { style(e, "visible", v ? null : "false"); }
 
+    /** 레시피 책 단추 안내를 낸 요소(요소마다 한 번). */
+    private final java.util.Set<UiNode> warnedBook = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /**
+     * 레시피 책 화면({@code AbstractRecipeBookScreen.initButton})의 책 단추인가: 책 스프라이트를 쓰는 {@code ImageButton}. 스프라이트를 읽지 못하면
+     * 바닐라 레시피 책 화면의 {@code ImageButton} 은 그것 하나라 단추로 본다.
+     */
+    private static boolean isRecipeBookButton(Object t) {
+        if (!(t instanceof net.minecraft.client.gui.components.ImageButton b)) return false;
+        Object sprites = get(field(net.minecraft.client.gui.components.ImageButton.class, "sprites"), b);
+        return sprites == null || sprites == net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.RECIPE_BUTTON_SPRITES;
+    }
+
     private boolean failed;
 
     /** 문서의 묶인 요소를 바닐라 위젯에 맞춘다(그리기 직전, 렌더 스레드에서). 바뀐 것만 고친다. 실패해도 게임을 멈추지 않는다(한 번 기록). */
@@ -474,6 +487,9 @@ public final class VanillaBinding {
             List<Bound> out = new ArrayList<>();
             List<Paint> ps = new ArrayList<>();
             List<Object> ab = new ArrayList<>();
+            UiNode root = doc.root();
+            boolean bookOff = shadow.host() instanceof UiContainerScreen && shadow.original instanceof net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen<?>
+                    && (root == null || !"true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-slots")).trim()));
             for (UiElement e : doc.queryAll("[vanilla]")) {
                 String sel = String.valueOf(e.attr("vanilla")).trim();
                 if (sel.equals("screen")) {                                        // 원래 화면 자신(컨테이너의 GUI 영역)
@@ -490,6 +506,13 @@ public final class VanillaBinding {
                 boolean render = "true".equalsIgnoreCase(String.valueOf(e.attr("vanilla-render")).trim());
                 if (t == null) {
                     visible(e, false);
+                    continue;
+                }
+                if (bookOff && isRecipeBookButton(t)) {
+                    // 자유 배치 컨테이너 문서의 레시피 책 단추: 책은 1대1 모드에서만 그려지고 입력을 받는다. 이으면 보이지 않는 책을 토글하고
+                    // 서버에 "열림" 을 저장해 다음 바닐라 인벤토리가 책이 열린 채 열렸다(screen-replace-plan 5.15, code-issues 8.5-45). 숨기고 한 번 알린다
+                    visible(e, false);
+                    if (warnedBook.add(e.node())) doc.warn(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.doc.recipe_book_needs_vanilla_slots", e.tag()));
                     continue;
                 }
                 if (t instanceof AbstractWidget w) {
@@ -580,6 +603,16 @@ public final class VanillaBinding {
     private static final Map<String, java.util.Set<String>> PAINT_METHODS = Map.of(
             "net.minecraft.client.gui.screens.advancements.AdvancementsScreen", java.util.Set.of("extractInside", "extractTooltips"),
             "net.minecraft.client.gui.components.CommandSuggestions", java.util.Set.of("extractRenderState"));
+
+    /**
+     * 표의 한 줄: 바닐라 컨테이너 화면({@code AbstractContainerScreen} 의 바닐라 하위 클래스)의 {@code extractBackground}. 컨테이너 문서가
+     * {@code vanilla-paint="extractBackground" vanilla-paint-layer="below"} 로 원래 GUI 배경을 그 자리에 그린다(screen-replace-plan 5.6·7-2).
+     * 원래 화면의 어둡게도 함께 돌아 세계가 한 번 더 어두워지므로 보통은 {@code <screen use="vanilla">} 가 낫다.
+     */
+    private static boolean containerBackground(Class<?> c, String name) {
+        return name.equals("extractBackground") && c.getName().startsWith("net.minecraft.")
+                && net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class.isAssignableFrom(c);
+    }
 
     /**
      * 모드 화면의 필드·순수 getter 를 팩이 읽게 허락한다({@code UiApi.allowVanillaPath}). 값을 돌려주기만 하고 상태를 바꾸지 않는 멤버만 넣는다.
@@ -805,7 +838,7 @@ public final class VanillaBinding {
             String name = dot < 0 ? spec : spec.substring(dot + 1);
             if (owner == null) return;
             for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                if (!PAINT_METHODS.getOrDefault(c.getName(), java.util.Set.of()).contains(name)) continue;   // 표에 있는 그리기 메서드만(screen-replace-plan 7-2)
+                if (!PAINT_METHODS.getOrDefault(c.getName(), java.util.Set.of()).contains(name) && !containerBackground(c, name)) continue;   // 표에 있는 그리기 메서드만(screen-replace-plan 7-2)
                 for (Method m : c.getDeclaredMethods()) {
                     Class<?>[] ps = m.getParameterTypes();
                     if (!m.getName().equals(name) || ps.length == 0 || ps[0] != GuiGraphicsExtractor.class) continue;

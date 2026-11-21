@@ -312,9 +312,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
                         if (!slot || cells.from() != -1) warnOnce(warnedOutside, e, "better_uiux.doc.slot_not_in_menu", tag, (long) cells.from() + k, size);
                         continue;
                     }
-                    // 칸 틀(18x18)의 왼쪽 위. item-slot 은 상자 가운데의 아이템(16x16) 자리에서 1 을 뺀다
-                    int fx = slot ? e.x() + (e.width() - 16) / 2 - 1 : e.x() + cells.cellX(k);
-                    int fy = slot ? e.y() + (e.height() - 16) / 2 - 1 : e.y() + cells.cellY(k);
+                    // 칸 틀(18x18)의 왼쪽 위. item-slot 은 위젯이 틀을 그리는 자리와 같은 도우미로 상자 가운데에 둔다(17px 상자도 맞는다, screen-replace-plan 5.15)
+                    int fx = slot ? ContainerWidgets.slotFrameStart(e.x(), e.width()) : e.x() + cells.cellX(k);
+                    int fy = slot ? ContainerWidgets.slotFrameStart(e.y(), e.height()) : e.y() + cells.cellY(k);
                     int[] at = doc.visibleCellOrigin(e, fx, fy);
                     if (at == null) continue;
                     // 두 번 잡힌 번호: 먼저 것(item-slot 이 격자보다 먼저, 같은 태그는 문서 순서)이 갖는다. 전에는 나중 것이 조용히 가져갔다.
@@ -691,16 +691,35 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (devErrors) errorView.update(ErrorView.items(doc.diagnostics(), error));
         mouseX = underPanel(mouseX);                                       // 오류 화면 아래의 문서·연결 위젯은 호버를 받지 않는다(UiScreen 과 같다)
         mouseY = underPanel(mouseY);
-        super.extractBackground(graphics, mouseX, mouseY, a);              // 게임 위의 흐림/어둡게
+        // 순서(screen-replace-plan 5.0): 호스트의 어둡게(use=vanilla 가 아닐 때만) → 좁은 창의 덧 어둡게 → 문서 배경(use=vanilla 면 원래 화면의 배경) → 연결 → 아래층 → 문서
+        boolean useVanilla = useVanillaBackground();
+        if (!useVanilla) super.extractBackground(graphics, mouseX, mouseY, a);   // 게임 위의 흐림/어둡게. use=vanilla 면 원래 화면의 배경이 한다(두 번 어둡게 하지 않는다)
         var rb = book;
         // 좁은 창에서 레시피 책이 열리면 바닐라는 세계를 한 번 더 어둡게 하고 책만 그린다. 그 어둡게를 문서 앞에 그린다
         // (전에는 extractRenderState 가 이 메서드를 다시 불러 문서를 두 번 그렸고, blur 문서는 한 프레임 두 번 blur 로 튕겼다. screen-replace-plan 5.1)
         if (rb != null && rb.isVisible() && bookNarrow) extractTransparentBackground(graphics);
         McGfx gfx = new McGfx(graphics, this.font);
-        doc.paintBackground(gfx);
+        if (useVanilla) {
+            // use="vanilla": 그 자리에 원래 화면의 배경(어둡게, GUI 텍스처, 양조기 거품·진행, 대장장이 미리보기 …)과 미룬 자막을 꼭 한 번(UiScreen 과 같다).
+            // 전에는 인자 하나짜리 paintBackground 라 바닐라 층이 빠져 GUI 자리에 아무것도 없었다(screen-replace-plan 5.6, code-issues 8.5-34)
+            int mx = mouseX, my = mouseY;
+            doc.paintBackground(gfx, () -> {
+                try {
+                    shadow.original.extractBackground(graphics, mx, my, a);
+                } catch (IllegalStateException e) {                          // 앞의 blur 와 원래 화면의 블러가 겹쳤다("한 프레임에 한 번만")
+                    if (!blurClashLogged) {
+                        blurClashLogged = true;
+                        LOG.warn("[better-uiux] use=\"blur, vanilla\": {} blurs by itself; drop blur", shadow.screenId);
+                    }
+                }
+            });
+        } else {
+            doc.paintBackground(gfx);
+        }
         if (shadow != null) {
             shadow.beginFrame();
             shadow.binding.apply(doc, mouseX, mouseY, a);
+            shadow.binding.paintBelow(graphics, mouseX, mouseY, a);        // vanilla-paint-layer="below": 문서 아래에(UiScreen 과 같다. 전에는 빠졌다, 5.6)
         }
         doc.paint(gfx, mouseX, mouseY);                                    // 슬롯·아이템은 이 위에 바닐라가 그린다(덮개는 extractCarriedItem 에서)
         if (shadow != null) shadow.binding.paint(graphics, mouseX, mouseY, a);
@@ -709,6 +728,21 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     /** 이 프레임의 부분 틱(extractCarriedItem 은 받지 않는다). */
     private float frameDelta;
+
+    private boolean blurClashLogged;
+    private final java.util.Set<UiNode> warnedUseVanilla = weakSet();
+
+    /**
+     * {@code <screen use="..., vanilla">} 를 원래 화면의 배경으로 그리는가: 1대1 모드에서만(스냅숏의 {@link #oneToOne}).
+     * 자유 배치에서는 원래 화면이 자기 {@code leftPos} 에 GUI 텍스처를 그려 문서와 맞지 않으므로 그 층을 빼고 문서마다 한 번 경고한다(screen-replace-plan 5.6).
+     */
+    private boolean useVanillaBackground() {
+        if (shadow == null || !doc.background().vanilla()) return false;
+        if (oneToOne) return true;
+        UiNode root = doc.root();
+        if (root != null && warnedUseVanilla.add(root)) doc.warn(I18n.tr("better_uiux.doc.use_vanilla_needs_vanilla_slots"));
+        return false;
+    }
 
     /** 오류 화면이 막는 동안 패널 아래에 넘길 마우스 좌표: 막으면 -1(UiScreen 과 같다, screen-replace-plan 6.3). */
     private int underPanel(int v) { return blocked() ? -1 : v; }
@@ -818,6 +852,16 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
     }
 
+    /**
+     * 화면이 상태 효과를 보여 주는가: {@code Hud.extractEffects} 는 이것이 true 일 때만 HUD 의 효과 아이콘을 숨긴다. {@link #paintEffects} 가 실제로 그리는 경우
+     * (1대1 인벤토리)에 원래 화면의 답을 따른다. 전에는 기본값 false 라 대체된 인벤토리에 효과가 두 번(목록과 HUD 아이콘) 보였다(screen-replace-plan 5.15, code-issues 8.5-41).
+     * HUD 가 프레임마다 부르므로 문서를 질의하지 않고 스냅숏의 {@link #oneToOne} 을 읽는다.
+     */
+    @Override
+    public boolean showsActiveEffects() {
+        return oneToOne && shadow != null && shadow.original instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen inv && inv.showsActiveEffects();
+    }
+
     @Override
     protected void extractSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         super.extractSlots(graphics, mouseX, mouseY);
@@ -908,6 +952,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             else this.extractContents(graphics, mouseX, mouseY, a);
             graphics.nextStratum();
             rb.extractRenderState(graphics, mx, my, a);
+            // NeoForge: AbstractRecipeBookScreen 처럼 여기서 ScreenEvent.Render.Foreground(다른 분기는 super 가 게시한다). 이 분기는 그 순서를 다시 짜면서
+            // 빠뜨려 슬롯 덮개를 그리는 모드가 인벤토리·화로·제작대에서 아무것도 못 그렸다(screen-replace-plan 5.15, code-issues 8.5-42). Fabric 은 아무것도 안 한다
+            ScreenHooks.get().foreground(this, graphics, mouseX, mouseY, a);
             graphics.nextStratum();
             this.extractCarriedItem(graphics, mouseX, mouseY);
             this.extractTooltip(graphics, mouseX, mouseY);

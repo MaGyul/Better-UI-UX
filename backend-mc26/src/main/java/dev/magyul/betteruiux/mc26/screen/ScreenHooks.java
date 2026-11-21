@@ -14,6 +14,12 @@ public final class ScreenHooks {
         /** 화면을 다 그린 뒤의 모드 이벤트(Fabric {@code ScreenEvents.afterExtract}, NeoForge {@code ScreenEvent.Render.Post}). */
         default void afterExtract(Screen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) { }
 
+        /**
+         * 화면의 내용 뒤, 든 아이템·툴팁 앞의 모드 이벤트(NeoForge {@code ScreenEvent.Render.Foreground}, Fabric 에는 없다). 바닐라 순서를 다시 짠
+         * 레시피 책 분기({@code UiContainerScreen.extractRenderState})가 부른다.
+         */
+        default void foreground(Screen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) { }
+
         default void beforeTick(Screen screen) { }
 
         default void afterTick(Screen screen) { }

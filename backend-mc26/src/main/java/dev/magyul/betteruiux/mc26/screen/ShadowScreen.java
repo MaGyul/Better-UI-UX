@@ -201,6 +201,9 @@ public final class ShadowScreen {
 
     void setHost(Screen host) { this.host = host; }
 
+    /** 대체 화면(컨테이너 호스트, 아니면 null). */
+    Screen host() { return host; }
+
     private static final Set<String> TWIN_LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("better_uiux");
 
