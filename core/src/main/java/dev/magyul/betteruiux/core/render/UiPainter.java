@@ -233,6 +233,19 @@ public final class UiPainter {
         return BoxPainter.isGradient(bg) || (s.color("background", 0) >>> 24) != 0 || s.has("background-image");
     }
 
+    /**
+     * 상자가 자기 자리를 칠하는가: 배경(색·그라디언트·그림), 버튼, 글·그림·아이템 태그, 위젯(자식을 담는 틀인 스크롤·목록·탭은 배경이 있을 때만), 대화상자.
+     * 테두리·그림자만 있거나 아무것도 칠하지 않는 배치용 상자는 아래가 그대로 보인다. 컨테이너 화면이 칸을 덮는 상자를 고를 때 쓴다(screen-replace-plan 5.4).
+     */
+    public static boolean paintsContent(LayoutBox b, StyleMap s) {
+        if (hidden(s)) return false;
+        switch (b.tag()) {
+            case "button", "label", "image", "video", "icon", "item", "dialog" -> { return true; }
+            case "scroll", "list", "tabs" -> { return paintsBackground(s, false); }
+            default -> { return b.widget != null || paintsBackground(s, false); }
+        }
+    }
+
     private static boolean hidden(StyleMap s) {
         String v = s.get("visibility");
         return v != null && (v.equalsIgnoreCase("hidden") || v.equalsIgnoreCase("collapse"));
@@ -302,6 +315,7 @@ public final class UiPainter {
         stats.painted++;
         boolean hovered = state.hovered(b), pressed = state.pressed(b);
         StyleMap s = styleOf(b, state);
+        b.paintStyle = s;                                    // 보임 검사(UiDocument.shown)가 그린 그대로 본다
 
         // 불투명도는 자식에게 곱해서 전달한다(CSS 의 opacity 처럼 서브트리 전체가 함께 흐려진다).
         float opacity = parentOpacity * opacity(s);

@@ -1853,8 +1853,10 @@ public final class UiDocument {
         return !"none".equalsIgnoreCase(b.style.get("pointer-events")) && !hiddenVisibility(b);
     }
 
-    private static boolean hiddenVisibility(LayoutBox b) {
-        String v = b.style.get("visibility");
+    private static boolean hiddenVisibility(LayoutBox b) { return hiddenVisibility(b.style); }
+
+    private static boolean hiddenVisibility(StyleMap s) {
+        String v = s.get("visibility");
         return v != null && (v.equalsIgnoreCase("hidden") || v.equalsIgnoreCase("collapse"));
     }
 
@@ -1891,6 +1893,7 @@ public final class UiDocument {
     /**
      * 요소가 지금 화면에 보이는가: 놓였고(상자가 있고 크기가 0 이 아님), 자신과 조상이 모두 보이고({@code display:none}·{@code visible:false}·
      * 비활성 탭·닫힌 대화상자가 아님), {@code visibility} 가 hidden/collapse 가 아니고, 자신이나 조상의 {@code opacity} 가 0 이 아니다.
+     * {@code opacity}·{@code visibility} 는 마지막으로 그린 값(애니메이션·전환·{@code :hover} 같은 상태 규칙 반영)으로 본다.
      * 컨테이너 화면이 {@code container-area}·GUI 영역과 슬롯 칸을 고를 때 쓴다(screen-replace-plan 5.4·5.9·4.1).
      */
     public boolean shown(UiElement e) {
@@ -1904,12 +1907,16 @@ public final class UiDocument {
 
     private LayoutBox shownBox(UiElement e) {
         LayoutBox box = e == null || e.document() != this ? null : boxOf(e.node());
-        if (box == null || box.w <= 0 || box.h <= 0 || hiddenVisibility(box)) return null;   // visibility 는 상속되므로 자기 값만 본다
+        // opacity·visibility 는 그린 스타일로 본다: 애니메이션·전환·상태 규칙 값은 레이아웃 스타일에 닿지 않는다(그리기 전이면 레이아웃 스타일)
+        if (box == null || box.w <= 0 || box.h <= 0 || hiddenVisibility(drawn(box))) return null;   // visibility 는 상속되므로 자기 값만 본다
         for (LayoutBox p = box; p != null; p = p.parent) {
-            if (!p.visible() || UiPainter.opacity(p.style) <= 0f) return null;
+            if (!p.visible() || UiPainter.opacity(drawn(p)) <= 0f) return null;
         }
         return box;
     }
+
+    /** 상자를 마지막으로 그릴 때 쓴 스타일(아직 그리지 않았으면 레이아웃 스타일). */
+    private static StyleMap drawn(LayoutBox b) { return b.paintStyle != null ? b.paintStyle : b.style; }
 
     /**
      * 슬롯 칸 하나가 화면에 보이는 자리(screen-replace-plan 5.4). {@code (x, y)} 는 요소 {@code e} 의 레이아웃 좌표에서 18x18 칸 틀의 왼쪽 위이고,
@@ -1918,8 +1925,8 @@ public final class UiDocument {
      * <ul>
      *   <li>요소가 보이지 않는다({@link #shown}).</li>
      *   <li>잘라내는 조상({@code overflow:hidden}, {@code <scroll>}, {@code <list>})의 사각형 안에 칸 전체가 들지 않는다.</li>
-     *   <li>칸 가운데의 맨 위 상자가 이 요소나 그 자손·조상이 아니다(다른 상자에 가려짐). 장식 덮개는 {@code pointer-events:none} 을 쓴다.
-     *       이렇게 뺀 칸이 있으면 요소마다 한 번 경고한다.</li>
+     *   <li>칸 가운데에서 이 요소보다 위에 그려진, 마우스를 받고 무언가를 칠하는 상자가 있다(다른 상자에 가려짐, {@code cover}). 배경 없는
+     *       배치용 상자는 가리지 않는다. 장식 덮개는 {@code pointer-events:none} 을 쓴다. 이렇게 뺀 칸이 있으면 요소마다 한 번 경고한다.</li>
      * </ul>
      * 조상의 변환이 이동뿐이면 정확하다. 크기·회전이 있으면 변환된 칸 가운데에 칸을 두고(어림) 요소마다 한 번 경고한다.
      * 팝업·모달 층은 여기서 보지 않는다(screen-replace-plan 5.5).
@@ -1950,8 +1957,8 @@ public final class UiDocument {
                 cx = ncx;
                 cy = ncy;
             }
-            LayoutBox top = hitTest((int) Math.floor(cx), (int) Math.floor(cy));
-            if (top != null && !related(top, box)) {
+            LayoutBox top = layout == null ? null : cover(layout, Math.floor(cx) + 0.5, Math.floor(cy) + 0.5, box);
+            if (top != null && top != box) {
                 if (cellCoveredWarned.add(box.node)) addRuntimeWarning(I18n.tr("better_uiux.doc.slot_covered", box.tag(), top.tag()));
                 return null;
             }
@@ -1962,11 +1969,35 @@ public final class UiDocument {
         }
     }
 
-    /** {@code a} 가 {@code b} 자신이거나 그 자손·조상인가. */
-    private static boolean related(LayoutBox a, LayoutBox b) {
-        for (LayoutBox p = a; p != null; p = p.parent) if (p == b) return true;
-        for (LayoutBox p = b.parent; p != null; p = p.parent) if (p == a) return true;
-        return false;
+    /**
+     * 점 (x, y)(화면 좌표, {@link #hit} 처럼 픽셀 가운데)에서 {@code target} 보다 위에 그려져 칸을 덮는 상자. 그리기 순서를 위에서부터 따라가다
+     * target 에 먼저 닿으면 target 을, 덮개도 target 도 없으면 null 을 돌려준다. 덮개는 마우스를 받고({@code pointer-events:none}·
+     * {@code visibility:hidden} 이 아님) 그 자리를 칠하는({@link UiPainter#paintsContent}, 투명도 0 이 아님) 상자다: 배경 없는 배치용 상자
+     * (격자 위에 겹친 전체 크기 줄 등)는 덮지 않는다. target 은 pointer-events 와 상관없이 닿는다: 상속된 {@code none} 때문에 아래에 그린
+     * 상자가 덮개로 잡히지 않게. target 의 조상은 target 아래에 그려지므로 덮개가 아니다. 판정은 마지막으로 그린 스타일로 한다.
+     */
+    private static LayoutBox cover(LayoutBox b, double x, double y, LayoutBox target) {
+        if (b == target) return target;
+        if (!b.visible()) return null;
+        StyleMap s = drawn(b);
+        if (UiPainter.opacity(s) <= 0f) return null;                        // 이 가지는 보이지 않는다(target 이 여기 있으면 shown 이 이미 걸렀다)
+        if (b.paintMatrix != null) {
+            dev.magyul.betteruiux.core.layout.Affine inv = b.paintMatrix.inverse();
+            if (inv == null) return null;
+            double nx = inv.x(x, y), ny = inv.y(x, y);
+            x = nx;
+            y = ny;
+        }
+        if (!b.contains((int) Math.floor(x), (int) Math.floor(y))) return null;
+        java.util.List<LayoutBox> order = b.paintOrder();
+        for (int i = order.size() - 1; i >= 0; i--) {
+            if (order.get(i).synthetic) continue;                           // hit 과 같다
+            LayoutBox r = cover(order.get(i), x, y, target);
+            if (r != null) return r;
+        }
+        if ("none".equalsIgnoreCase(s.get("pointer-events")) || !UiPainter.paintsContent(b, s)) return null;
+        for (LayoutBox p = target.parent; p != null; p = p.parent) if (p == b) return null;
+        return b;
     }
 
     private UiNode buttonNode(LayoutBox from) {
