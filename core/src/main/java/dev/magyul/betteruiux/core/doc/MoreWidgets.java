@@ -423,25 +423,28 @@ final class MoreWidgets {
                 return;
             }
             g.pushClip(x + 1, y + 1, w - 2, h - 2);
-            int first = scroll / lh, last = Math.min(lines.length - 1, (scroll + innerH) / lh);
-            int color = en ? style("color", C_TEXT) : C_DIM;
-            for (int i = first; i <= last; i++) {
-                int ly = innerY + i * lh - scroll, a = lines[i][0], e = lineEnd(i);
-                if (foc && model.hasSelection()) {
-                    int sa = Math.max(a, model.selStart()), sb = Math.min(e, model.selEnd());
-                    boolean nl = model.selEnd() > e && model.selStart() <= e;   // 줄 끝을 넘어 이어지는 선택
-                    if (sb > sa || nl) {
-                        int x1 = innerX + tw(s.substring(a, Math.max(a, sa))), x2 = innerX + tw(s.substring(a, Math.max(a, sb))) + (nl ? 3 : 0);
-                        g.fillRect(x1, ly, Math.max(1, x2 - x1), lh, 0xFF3A62B0);
+            try {
+                int first = scroll / lh, last = Math.min(lines.length - 1, (scroll + innerH) / lh);
+                int color = en ? style("color", C_TEXT) : C_DIM;
+                for (int i = first; i <= last; i++) {
+                    int ly = innerY + i * lh - scroll, a = lines[i][0], e = lineEnd(i);
+                    if (foc && model.hasSelection()) {
+                        int sa = Math.max(a, model.selStart()), sb = Math.min(e, model.selEnd());
+                        boolean nl = model.selEnd() > e && model.selStart() <= e;   // 줄 끝을 넘어 이어지는 선택
+                        if (sb > sa || nl) {
+                            int x1 = innerX + tw(s.substring(a, Math.max(a, sa))), x2 = innerX + tw(s.substring(a, Math.max(a, sb))) + (nl ? 3 : 0);
+                            g.fillRect(x1, ly, Math.max(1, x2 - x1), lh, 0xFF3A62B0);
+                        }
                     }
+                    textStyle().draw(g, s.substring(a, e), innerX, ly + 1, color, false);
                 }
-                textStyle().draw(g, s.substring(a, e), innerX, ly + 1, color, false);
+                if (foc && (f.nowMillis() / 500) % 2 == 0) {
+                    int cl = lineOf(model.cursor());
+                    g.fillRect(innerX + xOf(model.cursor()), innerY + cl * lh - scroll, 1, lh, C_TEXT);
+                }
+            } finally {                                                // 그리다 던져도 클립 스택을 되돌린다(code-issues 8.4-7)
+                g.popClip();
             }
-            if (foc && (f.nowMillis() / 500) % 2 == 0) {
-                int cl = lineOf(model.cursor());
-                g.fillRect(innerX + xOf(model.cursor()), innerY + cl * lh - scroll, 1, lh, C_TEXT);
-            }
-            g.popClip();
             int total = lines.length * lh;
             if (total > innerH) {                                      // 얇은 세로 막대
                 int th = Math.max(6, innerH * innerH / total), ty = innerY + (innerH - th) * scroll / Math.max(1, total - innerH);

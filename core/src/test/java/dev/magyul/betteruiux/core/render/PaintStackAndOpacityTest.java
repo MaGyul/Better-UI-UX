@@ -63,23 +63,23 @@ class PaintStackAndOpacityTest {
 
     // ---- 예외가 나도 스택이 맞는다 ----
 
-    /** 깊이만 세고, 빨간 사각형을 그리라고 하면 던지는 그리기 대상. */
+    /** 깊이만 세고, 빨간 사각형·글자 {@code BOOM}·텍스처·아이템을 그리라고 하면 던지는 그리기 대상. */
     private static final class Throwing implements UiGfx {
         int clips, transforms, maxClips, maxTransforms;
         boolean threw;
 
-        @Override public void fillRect(int x, int y, int w, int h, int argb) {
-            if (argb == 0xFFFF0000) {
-                threw = true;
-                throw new IllegalStateException("그리기 실패(시험)");
-            }
-        }
+        @Override public void fillRect(int x, int y, int w, int h, int argb) { if (argb == 0xFFFF0000) boom(); }
 
         @Override public void fillGradient(int x, int y, int w, int h, int a, int b) { }
 
-        @Override public void drawTexture(String t, int x, int y, int w, int h, float u, float v, int rw, int rh, int tw, int th, int argb) { }
+        @Override public void drawTexture(String t, int x, int y, int w, int h, float u, float v, int rw, int rh, int tw, int th, int argb) { boom(); }
 
-        @Override public void drawText(String text, int x, int y, int argb, boolean shadow) { }
+        @Override public void drawText(String text, int x, int y, int argb, boolean shadow) { if (text.contains("BOOM")) boom(); }
+
+        private void boom() {
+            threw = true;
+            throw new IllegalStateException("그리기 실패(시험)");
+        }
 
         @Override public void pushClip(int x, int y, int w, int h) { maxClips = Math.max(maxClips, ++clips); }
 
@@ -95,7 +95,7 @@ class PaintStackAndOpacityTest {
 
         @Override public void blurBackground() { }
 
-        @Override public void drawItem(String itemId, int x, int y, int count) { }
+        @Override public void drawItem(String itemId, int x, int y, int count) { boom(); }
 
         @Override public void requestCursor(dev.magyul.betteruiux.api.Cursor cursor) { }
     }
@@ -117,6 +117,29 @@ class PaintStackAndOpacityTest {
             assertEquals(0, g.clips, k[1] + ": 클립 스택");
             assertEquals(0, g.transforms, k[1] + ": 변환 스택");
             assertFalse(d.diagnostics().isEmpty(), k[1] + ": 오류는 문서 진단으로 알린다");
+        }
+    }
+
+    /** 배경 타일 클립, 확대한 글자, 확대한 아이템, textarea 의 클립도 던져도 되돌린다. */
+    @Test
+    void anExceptionInsideNestedPaintersLeavesTheStacksBalanced() throws Exception {
+        String[][] cases = {   // css, body, 무엇을 걸어야 하나(c=클립, t=변환), 설명
+                {"#o { width: 40; height: 24; background-image: url(tile.png) }", "<panel id='o'/>", "c", "넘치는 배경 타일 클립"},
+                {"#o { width: 40; height: 24; background-image: url(tile.png); border-radius: 6 }", "<panel id='o'/>", "c", "둥근 배경 타일 띠 클립"},
+                {"#o { font-size: 16 }", "<label id='o' text='BOOM'/>", "t", "확대한 글자"},
+                {"#o { width: 32; height: 32 }", "<item id='o' item='minecraft:stone'/>", "t", "확대한 아이템 아이콘"},
+                {"#o { width: 80; height: 30 }", "<textarea id='o' value='BOOM'/>", "c", "textarea 글자 클립"},
+        };
+        for (String[] k : cases) {
+            UiDocument d = doc(k[0], k[1]);
+            d.setTextureSizer(src -> "file:tile.png".equals(src) ? new int[] {16, 16} : null);
+            Throwing g = new Throwing();
+            d.paint(g, -1, -1);
+            assertTrue(g.threw, k[3] + ": 시험용 예외가 났어야 한다");
+            assertTrue(k[2].equals("c") ? g.maxClips > 0 : g.maxTransforms > 0, k[3] + ": 클립/변환을 걸었어야 한다");
+            assertEquals(0, g.clips, k[3] + ": 클립 스택");
+            assertEquals(0, g.transforms, k[3] + ": 변환 스택");
+            assertFalse(d.diagnostics().isEmpty(), k[3] + ": 오류는 문서 진단으로 알린다");
         }
     }
 }
