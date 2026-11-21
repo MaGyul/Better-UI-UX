@@ -230,7 +230,7 @@ public final class ScriptBridge {
                         options.serverUi() ? ModuleOrigin.server(origin) : ModuleOrigin.local(origin));
                 doc.setDefaultHoldMillis(configNumber("scripting.defaultHoldMillis", 250, 0, 5_000));
                 attachStorage(handle, host, loc);
-                host.loadScripts((node, name) -> read(dev.magyul.betteruiux.core.doc.source.PackAssets.refBase(node, loc), name));   // 팩 조각의 <script src> 는 그 조각 파일 기준
+                host.loadScripts(loc, (name, e) -> LOG.warn("[better-uiux] cannot read script {}: {}", name, e.toString()));   // 팩 조각의 <script src> 는 그 조각의 팩에서도 찾는다
                 host.init();
                 handle.host = host;
             });

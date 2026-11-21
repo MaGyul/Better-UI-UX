@@ -69,6 +69,46 @@ class ScriptHostTest {
         assertTrue(rt.dom != null, "문서 API 가 연결됐다");
     }
 
+    @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir;
+
+    private static void write(java.nio.file.Path root, String rel, String text) throws java.io.IOException {
+        java.nio.file.Path f = root.resolve(rel);
+        java.nio.file.Files.createDirectories(f.getParent());
+        java.nio.file.Files.writeString(f, text);
+    }
+
+    /**
+     * 팩 문서를 그 위치로 불러오면({@link ScriptHost#loadScripts(dev.magyul.betteruiux.core.doc.source.UiLocation, java.util.function.BiConsumer)},
+     * 게임의 ScriptBridge 가 쓰는 길) 의존 팩 조각의 {@code <script src>} 도 읽는다: app → lib → base 에서 app 은 base 를 선언하지 않았다.
+     * 본 문서 위치와 이름만으로 읽으면 "스크립트를 찾을 수 없음"이 된다.
+     */
+    @Test
+    void packDocumentScriptsFromDependencyFragmentsAreLoaded() throws Exception {
+        java.nio.file.Path packs = dir.resolve("uiuxpacks");
+        write(packs, "app/manifest.json", "{\"format\": 1, \"name\": \"App\", \"dependencies\": [\"packs:lib\"]}");
+        write(packs, "lib/manifest.json", "{\"format\": 1, \"name\": \"Lib\", \"dependencies\": [\"packs:base\"]}");
+        write(packs, "base/manifest.json", "{\"format\": 1, \"name\": \"Base\"}");
+        write(packs, "base/sub/card.uiml", "<fragment><script src='card.uijs'/><label text='card'/></fragment>");
+        write(packs, "base/sub/card.uijs", "var card = 1;");
+        write(packs, "lib/frag.uiml", "<fragment><include src='packs:base/sub/card'/></fragment>");
+        write(packs, "app/main.uijs", "var main = 1;");
+        write(packs, "app/index.uiml", "<screen><script src='main.uijs'/><include src='packs:lib/frag'/></screen>");
+        try {
+            List<String> problems = dev.magyul.betteruiux.core.doc.source.UiPacks.rescan(packs, List.of());
+            assertTrue(problems.isEmpty(), problems.toString());
+            var loc = dev.magyul.betteruiux.core.doc.source.UiPacks.locate("packs:app");
+            UiDocument d = dev.magyul.betteruiux.core.doc.UiDocumentLoader.load(loc, new FixedMetrics());
+            d.layout(400, 300);
+            List<String> errors = new ArrayList<>();
+            host(d, CommandPolicy.denyAll()).loadScripts(loc, (name, e) -> errors.add(name + ": " + e));
+            assertEquals(List.of(), errors);
+            assertTrue(d.warnings().isEmpty(), d.warnings().toString());
+            assertEquals(List.of("main.uijs:var main = 1;", "packs:base/sub/card.uijs:var card = 1;"), rt.loaded);
+        } finally {
+            dev.magyul.betteruiux.core.doc.source.UiPacks.rescan(null, List.of());
+        }
+    }
+
     @Test
     void missingScriptFilesBecomeWarnings() throws Exception {
         UiDocument d = doc("<script src=\"nope.uijs\"/>");

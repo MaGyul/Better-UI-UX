@@ -289,8 +289,7 @@ class UiDocumentLoaderTest {
             assertEquals("77", d.findById("c").style.get("width"), "<link href>");
             assertEquals("9", d.findById("c").style.get("height"), "다른 팩 조각이 적은 packs: 참조");
             UiNode script = d.query("script").node();
-            var base = dev.magyul.betteruiux.core.doc.source.PackAssets.refBase(script, loc);
-            assertEquals("var card = 1;", base.source().readScript(base.path(), script.attr("src")).orElse(null), "<script src>");
+            assertEquals("var card = 1;", dev.magyul.betteruiux.core.doc.source.PackAssets.readScript(script, loc, script.attr("src")).orElse(null), "<script src>");
         } finally {
             UiPacks.rescan(null, List.of());
         }
@@ -313,6 +312,107 @@ class UiDocumentLoaderTest {
             d.layout(200, 100);
             assertTrue(d.warnings().isEmpty(), d.warnings().toString());
             assertEquals("#00FF00", d.findById("c").style.get("color"));
+        } finally {
+            UiPacks.rescan(null, List.of());
+        }
+    }
+
+    /**
+     * 조각의 {@code <style>} 에 적힌 {@code url(${..})}: include 하는 쪽이 준 값은 전처럼 본 문서 기준으로 푼다(조각 파일 옆이 아니라).
+     * 조각에 직접 적힌 {@code url()} 은 그 조각 파일 기준.
+     */
+    @Test
+    void parameterUrlsInPackIncludeStylesResolveAgainstTheIncluder() throws Exception {
+        Path packs = dir.resolve("uiuxpacks");
+        Path pack = packs.resolve("test");
+        write(pack, "manifest.json", "{\"format\": 1, \"name\": \"Test\"}");
+        write(pack, "sub/card.uiml", """
+            <fragment>
+              <style>.c { background-image: url(${img}); } .d { background-image: url(own.png); }</style>
+              <label id='c' class='c' text='c'/>
+              <label id='d' class='d' text='d'/>
+            </fragment>""");
+        write(pack, "index.uiml", "<screen><include src='sub/card' img='bg.png'/></screen>");
+        try {
+            List<String> problems = UiPacks.rescan(packs, List.of());
+            assertTrue(problems.isEmpty(), problems.toString());
+            UiDocument d = UiDocumentLoader.load(UiPacks.locate("packs:test"), new FixedMetrics());
+            d.layout(200, 100);
+            assertEquals("url(\"uipack://packs/test/bg.png\")", d.findById("c").style.get("background-image"), "매개변수 값은 본 문서 기준");
+            assertEquals("url(\"uipack://packs/test/sub/own.png\")", d.findById("d").style.get("background-image"), "조각에 적힌 주소는 조각 기준");
+        } finally {
+            UiPacks.rescan(null, List.of());
+        }
+    }
+
+    /**
+     * app → lib → base(app 은 base 를 선언하지 않았다): base 조각의 한 {@code <style>} 에 매개변수 {@code @import} 와 상대 {@code @import} 가
+     * 함께 있어도 저마다 맞는 기준으로 찾는다. 상대 것({@code packs:base/..} 로 바뀐다)은 base 의 팩에서, include 하는 lib 이 준
+     * {@code packs:lib/..}(base 는 lib 을 선언하지 않았다)는 본 문서의 팩에서.
+     */
+    @Test
+    void dependencyPackStyleMixingParameterAndRelativeImportsResolvesBoth() throws Exception {
+        Path packs = dir.resolve("uiuxpacks");
+        write(packs, "app/manifest.json", "{\"format\": 1, \"name\": \"App\", \"dependencies\": [\"packs:lib\"]}");
+        write(packs, "lib/manifest.json", "{\"format\": 1, \"name\": \"Lib\", \"dependencies\": [\"packs:base\"]}");
+        write(packs, "base/manifest.json", "{\"format\": 1, \"name\": \"Base\"}");
+        write(packs, "base/sub/card.uiml", "<fragment><style>@import \"${sheet}\"; @import \"card.uicss\";</style><label id='c' class='card' text='card'/></fragment>");
+        write(packs, "base/sub/card.uicss", ".card { color: #00FF00; }");
+        write(packs, "lib/theme.uicss", ".card { width: 55; }");
+        write(packs, "lib/frag.uiml", "<fragment><include src='packs:base/sub/card' sheet='packs:lib/theme.uicss'/></fragment>");
+        write(packs, "app/index.uiml", "<screen><include src='packs:lib/frag'/></screen>");
+        try {
+            List<String> problems = UiPacks.rescan(packs, List.of());
+            assertTrue(problems.isEmpty(), problems.toString());
+            UiDocument d = UiDocumentLoader.load(UiPacks.locate("packs:app"), new FixedMetrics());
+            d.layout(200, 100);
+            assertTrue(d.warnings().isEmpty(), d.warnings().toString());
+            assertEquals("#00FF00", d.findById("c").style.get("color"), "조각 옆의 상대 @import");
+            assertEquals("55", d.findById("c").style.get("width"), "매개변수로 받은 @import");
+        } finally {
+            UiPacks.rescan(null, List.of());
+        }
+    }
+
+    /**
+     * 의존 팩(lib)의 조각에 적힌 절대 참조는 본 문서의 팩(app)이 풀 수 있는 것도 된다(전처럼): lib 은 theme 을 선언하지 않았지만 app 은 했다.
+     * app 자신의 파일({@code packs:app/..})도 그렇다.
+     */
+    @Test
+    void dependencyPackFragmentRefsTheMainPackCanResolveStillLoad() throws Exception {
+        Path packs = dir.resolve("uiuxpacks");
+        write(packs, "app/manifest.json", "{\"format\": 1, \"name\": \"App\", \"dependencies\": [\"packs:lib\", \"packs:theme\"]}");
+        write(packs, "lib/manifest.json", "{\"format\": 1, \"name\": \"Lib\"}");
+        write(packs, "theme/manifest.json", "{\"format\": 1, \"name\": \"Theme\"}");
+        write(packs, "theme/t.uicss", ".x { color: #00FF00; }");
+        write(packs, "theme/u.uicss", ".x { width: 44; }");
+        write(packs, "theme/badge.uiml", "<component><label id='b' text='b'/></component>");
+        write(packs, "theme/s.uijs", "var s = 1;");
+        write(packs, "app/own.uicss", ".x { height: 6; }");
+        write(packs, "lib/frag.uiml", """
+            <fragment>
+              <link href='packs:theme/t.uicss'/>
+              <style>@import "packs:theme/u.uicss";</style>
+              <link href='packs:app/own.uicss'/>
+              <import src='packs:theme/badge' as='ui-badge'/>
+              <script src='packs:theme/s.uijs'/>
+              <label id='x' class='x' text='x'/>
+              <ui-badge/>
+            </fragment>""");
+        write(packs, "app/index.uiml", "<screen><include src='packs:lib/frag'/></screen>");
+        try {
+            List<String> problems = UiPacks.rescan(packs, List.of());
+            assertTrue(problems.isEmpty(), problems.toString());
+            dev.magyul.betteruiux.core.doc.source.UiLocation loc = UiPacks.locate("packs:app");
+            UiDocument d = UiDocumentLoader.load(loc, new FixedMetrics());
+            d.layout(200, 100);
+            assertTrue(d.warnings().isEmpty(), d.warnings().toString());
+            assertEquals("#00FF00", d.findById("x").style.get("color"), "<link href>");
+            assertEquals("44", d.findById("x").style.get("width"), "<style> @import");
+            assertEquals("6", d.findById("x").style.get("height"), "본 문서 팩 자신의 파일");
+            assertNotNull(d.findById("b"), "<import src>");
+            UiNode script = d.query("script").node();
+            assertEquals("var s = 1;", dev.magyul.betteruiux.core.doc.source.PackAssets.readScript(script, loc, script.attr("src")).orElse(null), "<script src>");
         } finally {
             UiPacks.rescan(null, List.of());
         }
