@@ -77,7 +77,7 @@ An element cannot be dropped inside itself (red outline). While you drag an elem
 | Wrap / unwrap | **Wrap ▸ row/column/panel/stack**, or **Ctrl+G** (column). **Ctrl+Shift+G** unwraps. `x`, `y` and `anchor` move to the new container so nothing shifts |
 | Align | **Align** menu (nine directions). In a free-layout parent it sets the anchor; in a row/column it sets `align-self` |
 | Draw order | **[** back, **]** forward (within the same parent) |
-| Undo / redo | **Ctrl+Z / Ctrl+Y** (or **Ctrl+Shift+Z**). One drag is one step |
+| Undo / redo | **Ctrl+Z / Ctrl+Y** (or **Ctrl+Shift+Z**). One drag is one step; the last 200 document steps are kept |
 
 With several elements selected, dragging, arrow keys, Delete, Ctrl+D and Align apply to all of them (one undo step). Esc keeps only the primary one;
 the Properties panel shows the primary one.
@@ -128,7 +128,7 @@ if a stylesheet sets it, the editor writes an inline `style` (XML attributes los
 - **Stylesheet: file**: the same for stylesheets loaded with `<link href="x.uicss"/>`, plus `+ New rule`. Changes are written to that file immediately.
 - **Keyframes: name**: the `@keyframes` used by the element's `animation`, by stop (`from`, `50%`, `to`). Edit, delete, `+ Add` a declaration, `+ New stop`.
 
-Comments and indentation in stylesheets are kept, and **Ctrl+Z/Y** undo file edits in the same timeline as document edits.
+Comments and indentation in stylesheets are kept, and **Ctrl+Z/Y** undo file edits in the same timeline as document edits. If the file was changed outside the game after that edit (for example in VS Code), Ctrl+Z/Y writes nothing and warns first; press it again to overwrite the file anyway.
 
 ## Menus
 
@@ -156,7 +156,7 @@ Close it without saving and nothing is left behind. In a pack, new screens are c
 
 **Save conflicts.** If the file changed outside the editor since you opened it, the first save only warns; save again to overwrite.
 
-**Autosave and recovery.** Unsaved edits are written every 5 seconds to `config/better-uiux/autosave/<id>.uiml`. They are removed when you save or close normally.
+**Autosave and recovery.** Unsaved edits are written every 5 seconds to a file in `config/better-uiux/autosave/`, one per screen id. The name starts with `~`; lowercase letters, digits, `.` and `-` are kept, and every other byte is written as `~xx` (for example `packs:p/sub/x` becomes `~packs~3ap~2fsub~2fx.uiml`). Files left by versions before this change are not read. They are removed when you save or close normally.
 If the game ended without saving, opening the editor offers **Recover / Discard / Later**.
 
 While editing, animations and hover effects are paused and hot reload of the edited document is held back.
@@ -174,10 +174,11 @@ With `[editor] externalEditor = "ingame"`, **Ctrl+E**, **Ctrl+Shift+E** and the 
 | Move | Arrows, **Ctrl+←/→** by word, **Home** (first character ↔ line start), **Ctrl+Home/End**, **PageUp/Down**, wheel, click or drag to select, double-click for a word |
 
 - Enter keeps the indentation and adds a level after `{ [ (` or an opening XML tag; typing `}` on a blank line removes one. The indent unit (tab, 2 or 4 spaces)
-  and CRLF line endings are detected from the file and kept.
+  and line endings are detected from the file and kept: in a file that mixes CRLF and LF, lines you did not touch (including lines you moved) keep their own ending, and new lines use the more common one. If only the line endings change outside, the editor follows the file.
 - XML/CSS/JS highlighting, line numbers, current-line highlight, matching-bracket underline, and a status line with line, column, language and indentation.
 - **Saving the document** turns it into the visual editor's text (Ctrl+Z in the visual editor undoes it). If the XML is broken, nothing is saved and the error line turns red.
-- **Saving a linked file** writes it at once and redraws. If it changed outside since you opened it, press Ctrl+S again to overwrite.
+  If the document changes outside while open, it reloads when the code editor has no edits (also when the outside text is broken XML, so you can fix it here), and only warns when it does or when the visual editor has unsaved changes.
+- **Saving a linked file** writes it at once and redraws. If it changed outside since you opened it, press Ctrl+S again to overwrite. The same applies to the document. If the file changes outside again after that warning, Ctrl+S asks again.
   If it changes outside while open, it reloads when you have no edits, and only warns when you do.
 - Not yet: syntax checks for `.uijs`/`.uicss` (errors show in the [Error Overlay](Error-Overlay) when run), completion, autosave of code-editor text.
 
