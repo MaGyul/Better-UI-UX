@@ -197,6 +197,21 @@ class DynamicStateRulesTest {
     }
 
     @Test
+    void shorthandExpandedAfterVarSubstitutionKeepsTheShorthandsRank() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <style>
+                #a { --c: #00FF00FF; border: 2 solid var(--c) }
+                panel:hover { border-color: #808080FF }
+              </style>
+              <panel id='a' x='0' y='0' width='20' height='20'/>
+            </screen>""");
+        d.paint(new DrawList(), 5, 5);
+        assertEquals("#00FF00FF", d.findById("a").effective(true, false).get("border-color"),
+                "var() 를 푼 뒤에 펼친 border 의 border-color 도 #a 의 자리를 따른다");
+    }
+
+    @Test
     void layoutPropsInHoverRulesFollowTheCascadeToo() throws Exception {
         UiDocument d = doc("""
             <screen>
