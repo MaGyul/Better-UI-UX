@@ -5,22 +5,23 @@ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import java.util.HashMap;
-import java.util.Map;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.resources.Identifier;
 
 /**
  * 둥근 사각형용 렌더 파이프라인(셰이더 {@code better_uiux:core/round}): 채움, 테두리 고리, 번지는 그림자. 반지름/두께/번짐은 셰이더 정의라서
- * 조합마다 파이프라인이 하나 필요하고 처음 쓸 때 만든다. 만들기에 실패하거나 조합이 너무 많으면 null(호출자가 사각형 여러 개로 대신 그린다).
+ * 조합마다 파이프라인이 하나 필요하고 처음 쓸 때 만든다. 만들기에 실패하거나 이번 프레임 몫을 넘으면 null(호출자가 사각형 여러 개로 대신 그린다).
+ * <p>
+ * 값을 uniform 으로 넘기면 조합마다 만들 필요가 없지만, GUI 그리기({@code GuiGraphicsExtractor.blit})는 그리기마다 uniform 을 줄 수 없어 정의를 쓴다.
+ * 대신 {@link PipelineLru} 가 오래 안 쓴 조합을 프레임 끝에 지워(컴파일된 것까지) 애니메이션이 지나간 뒤에도 새 조합을 정확히 그린다.
  */
 public final class RoundPipelines {
     private RoundPipelines() {}
 
-    /** 만들어 둘 수 있는 서로 다른 조합의 수(파이프라인 컴파일 비용을 제한). */
-    private static final int MAX = 64;
+    /** 들고 있을 조합 수(넘으면 지난 프레임에 쓰지 않은 것부터 지운다), 한 프레임에 새로 만들 수, 한 프레임이 모두 쓸 때의 상한. */
+    private static final int KEEP = 64, PER_FRAME = 16, HARD = 256;
 
-    private static final Map<String, RenderPipeline> CACHE = new HashMap<>();
+    private static final PipelineLru CACHE = new PipelineLru(KEEP, PER_FRAME, HARD);
     private static boolean broken;
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("better-uiux");
     private static final Identifier SHADER = Identifier.parse("better_uiux:core/round");
@@ -61,7 +62,7 @@ public final class RoundPipelines {
                 + (gs == null ? "" : ",g" + angle + "," + rep + "," + rs + "," + rl + "," + shape + "," + size + "," + cxm + "," + cym + "," + from);
         RenderPipeline p = CACHE.get(key);
         if (p != null) return p;
-        if (CACHE.size() >= MAX) return null;
+        if (!CACHE.canCreate()) return null;
         try {
             p = RenderPipeline.builder()
                     .withLocation(Identifier.parse("better_uiux:round_" + key.replace(',', '_').replace('-', 'm')))
@@ -101,7 +102,12 @@ public final class RoundPipelines {
             return null;
         }
         CACHE.put(key, p);
-        LOGGER.info("[better-uiux] 둥근 사각형 파이프라인 생성: {}", key);
+        LOGGER.debug("[better-uiux] 둥근 사각형 파이프라인 생성: {}", key);
         return p;
     }
+
+    /** 지금 들고 있는 조합 수(GameTest 용). */
+    public static int cachedCount() { return CACHE.size(); }
+
+    static void endFrame(long ended) { CACHE.endFrame(ended); }
 }

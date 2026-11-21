@@ -5,6 +5,8 @@ import dev.magyul.betteruiux.api.DrawList;
 import dev.magyul.betteruiux.core.edit.EditorController;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.mc26.UiOpener;
+import dev.magyul.betteruiux.mc26.render.GradientTextures;
+import dev.magyul.betteruiux.mc26.render.RoundPipelines;
 import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -45,7 +47,66 @@ public class Css3VisualClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(3);
             newFeatures(ctx);
             phase8(ctx);
+            shaderCaches(ctx);
         }
+    }
+
+    /**
+     * code-issues 8.4-4 / 8.4-8: border-radius·그림자 흐림·그라디언트 각도·불투명도를 프레임마다 다른 값으로 움직여도
+     * (1) 둥근 모양 파이프라인 캐시가 차서 멈추지 않고 오래 안 쓴 것을 지우며, 그 뒤 처음 보는 정적인 둥근 모양·그라디언트도 근사가 아니라 셰이더로 정확히 그린다.
+     * (2) 불투명도는 색 띠에 굽지 않아 페이드가 띠 텍스처를 새로 만들지 않는다.
+     * (3) 한 프레임에 색 띠가 64개보다 많이 필요해도 그 프레임이 쓰는 띠를 중간에 해제하지 않는다(해제는 프레임 끝, 쓰지 않은 것만).
+     */
+    private void shaderCaches(ClientGameTestContext ctx) {
+        open(ctx, "gt_vis_bands", false);
+        ctx.waitTicks(5);
+        int held = ctx.computeOnClient(mc -> GradientTextures.cachedCount());
+        check(held >= 70, "한 프레임에 쓰는 색 띠(70개)는 그 프레임 동안 모두 남아 있어야 한다: " + held);
+        BufferedImage img = read(ctx.takeScreenshot("vis-gradient-bands"));
+        int s = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        double sx = img.getWidth() / (double) ctx.computeOnClient(mc -> mc.getWindow().getWidth());
+        int[] reds = new int[3];
+        int[] which = {0, 35, 69};
+        for (int n = 0; n < which.length; n++) {
+            LayoutBox b = box(ctx, "b" + which[n]);
+            int[] top = px(img, sx, b.x + b.w / 2, b.y + 3, s), bottom = px(img, sx, b.x + b.w / 2, b.y + b.h - 4, s);
+            check(top[0] > top[2] + 60 && bottom[2] > bottom[0] + 60, "띠 #" + which[n] + " 는 빨강 → 파랑으로 그려져야 한다: " + hex(top) + " / " + hex(bottom));
+            reds[n] = top[0];
+        }
+        // 첫 색의 빨강이 #0(FF) > #35(DC) > #69(BA) 로 줄어든다. 프레임 중간에 해제된 텍스처는 GL 이 이름을 다시 쓰므로 앞 상자가 뒤 상자의 띠로 그려진다
+        check(reds[0] > reds[1] + 15 && reds[1] > reds[2] + 15, "상자마다 자기 색 띠로 그려져야 한다(해제된 텍스처를 쓰지 않음): " + java.util.Arrays.toString(reds));
+
+        open(ctx, "gt_vis_churn", false);
+        int created0 = ctx.computeOnClient(mc -> GradientTextures.createdCount());
+        for (int i = 0; i < 120; i++) {
+            int k = i;
+            ctx.runOnClient(mc -> {
+                var el = ((UiScreen) mc.gui.screen()).document().query("#anim");
+                el.setStyle("border-radius", Integer.toString(1 + k % 60));
+                el.setStyle("box-shadow", "0 0 " + (1 + k % 47) + " #000000");
+                el.setStyle("background", "linear-gradient(" + (k * 3 % 360) + "deg, #FF0000, #0000FF)");
+                el.setStyle("opacity", String.format(java.util.Locale.ROOT, "%.2f", 0.2 + (k % 80) / 100.0));
+            });
+            ctx.waitTick();
+        }
+        ctx.waitTicks(3);
+        int pipelines = ctx.computeOnClient(mc -> RoundPipelines.cachedCount());
+        check(pipelines <= 64 + 8, "둥근 모양 파이프라인은 오래 안 쓴 것부터 지워져야 한다: " + pipelines);
+        int created = ctx.computeOnClient(mc -> GradientTextures.createdCount()) - created0;
+        check(created <= 2, "불투명도·각도만 바뀌는 그라디언트는 색 띠를 새로 만들지 않아야 한다: " + created);
+        int after = ctx.computeOnClient(mc -> GradientTextures.cachedCount());
+        check(after <= 64, "쓰지 않는 색 띠는 프레임 끝에 64개까지 정리된다: " + after);
+
+        open(ctx, "gt_vis_static", false);
+        ctx.waitTicks(5);
+        img = read(ctx.takeScreenshot("vis-shader-caches"));
+        LayoutBox con = box(ctx, "scon"), solid = box(ctx, "ssolid");
+        int[] conBottom = px(img, sx, con.x + con.w / 2, con.y + con.h - 4, s), conTop = px(img, sx, con.x + con.w / 2 + 3, con.y + 3, s);
+        check(conBottom[1] > conBottom[0] + 60 && conBottom[1] > conBottom[2] + 60,
+                "애니메이션 뒤에 처음 보는 원뿔 그라디언트도 셰이더로 그린다(근사면 한 색): 아래쪽은 초록 쪽: " + hex(conBottom));
+        check(conTop[2] > conTop[1] + 40 || conTop[0] > conTop[1] + 40, "원뿔 그라디언트 위쪽은 초록이 아니다: " + hex(conTop));
+        int[] sc = px(img, sx, solid.x + solid.w / 2, solid.y + solid.h / 2, s), sk = px(img, sx, solid.x, solid.y, s);
+        check(isNear(sc, 0x00, 0xDD, 0x00, 30) && !isNear(sk, 0x00, 0xDD, 0x00, 60), "처음 보는 반지름(23)의 둥근 상자: " + hex(sc) + " / " + hex(sk));
     }
 
     /**
@@ -334,6 +395,32 @@ public class Css3VisualClientGameTest implements FabricClientGameTest {
                       </column>
                     </screen>
                     """);
+            Files.writeString(base.resolve("ui/gt_vis_churn.uiml"), """
+                    <screen>
+                      <style>
+                        screen { background: #101010; }
+                        #anim { width: 80; height: 40; background: linear-gradient(0deg, #FF0000, #0000FF); border-radius: 1; box-shadow: 0 0 1 #000000; }
+                      </style>
+                      <panel id="anim" anchor="top-left" x="40" y="40"/>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_vis_static.uiml"), """
+                    <screen>
+                      <style>
+                        screen { background: #101010; }
+                        #scon { width: 50; height: 50; border-radius: 13; background: conic-gradient(from 17deg, #FF0000, #00FF00, #0000FF); }
+                        #ssolid { width: 60; height: 50; border-radius: 23; background: #00DD00; box-shadow: 0 0 7 #000000; }
+                      </style>
+                      <row gap="20" anchor="top-left" x="40" y="40"><panel id="scon"/><panel id="ssolid"/></row>
+                    </screen>
+                    """);
+            StringBuilder bands = new StringBuilder("<screen><style>screen { background: #101010; } .b { width: 40; height: 20; border-radius: 4; }</style>"
+                    + "<column gap=\"4\" anchor=\"top-left\" x=\"20\" y=\"20\">");
+            for (int i = 0; i < 70; i++) {                          // 70개 모두 정지점 색이 달라 색 띠가 70개 필요하다
+                if (i % 10 == 0) bands.append(i == 0 ? "" : "</row>").append("<row gap=\"4\">");
+                bands.append(String.format(java.util.Locale.ROOT, "<panel id=\"b%d\" class=\"b\" style=\"background: linear-gradient(#%02X0000, #0000FF)\"/>", i, 255 - i));
+            }
+            Files.writeString(base.resolve("ui/gt_vis_bands.uiml"), bands.append("</row></column></screen>").toString());
             Files.writeString(base.resolve("ui/gt_vis_editor.uiml"), """
                     <screen>
                       <style>

@@ -54,6 +54,8 @@ public final class BetterUiuxNeoForgeClient {
             e.register(dev.magyul.betteruiux.mc26.hud.HudInput.keyMapping(category));
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.hud.HudInput.tick(Minecraft.getInstance()));
+        // 프레임 끝(GameRenderer.render 직후): GUI 를 다 그렸으니 캐시가 쓰지 않은 그라디언트 띠·셰이더 조합을 정리한다
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderFrameEvent.Post e) -> dev.magyul.betteruiux.mc26.render.RenderFrames.endFrame());
         // 버튼은 바닐라 처리(마우스 잡기·화면·키 상태) 전에 오는 Pre 에서 가로챈다. 휠은 믹스인(MouseHandlerMixin)이 onScroll 처음에서 받는다:
         // MouseScrollingEvent 는 핫바 휠 값이 한 칸이 되었을 때만 불려서 한 칸보다 작은 휠을 놓친다
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.InputEvent.MouseButton.Pre e) -> {

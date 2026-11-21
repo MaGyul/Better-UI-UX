@@ -404,7 +404,7 @@ final class BoxPainter {
         boolean plainVertical = r.none() && o.mode() == 0 && !angled && (gr.ext() == null || !gr.ext().repeating());
         if (!plainVertical) {                               // 모서리 없는 세로 그라디언트는 fillGradient 가 가장 싸다. 그 밖에는 지원하면 셰이더로 한 번에
             Radii f = r.fit(w, h);
-            if (g.fillRoundGradient(x, y, w, h, f.tl(), f.tr(), f.br(), f.bl(), spec(gr, cs, w, h, opacity))) return;
+            if (g.fillRoundGradient(x, y, w, h, f.tl(), f.tr(), f.br(), f.bl(), spec(gr, w, h, opacity))) return;
         }
         if (o.conic()) {                                    // 셰이더가 없으면 원뿔은 첫 색 단색으로 근사
             fillShape(g, x, y, w, h, r, o.colors()[0]);
@@ -455,17 +455,20 @@ final class BoxPainter {
         }
     }
 
-    /** 셰이더에 넘길 그라디언트 매개변수(상자 크기에 따라 정해지는 모서리 방향·{@code at} 위치를 이 시점에 푼다). */
-    static GradientSpec spec(Gradient gr, int[] scaledColors, int w, int h, float opacity) {
+    /**
+     * 셰이더에 넘길 그라디언트 매개변수(상자 크기에 따라 정해지는 모서리 방향·{@code at} 위치를 이 시점에 푼다).
+     * 불투명도는 색에 곱하지 않고 {@link GradientSpec#opacity()} 로 따로 넘긴다: 백엔드가 같은 색 띠를 두고 정점 색으로 곱하므로 페이드가 색 띠를 새로 만들지 않는다.
+     */
+    static GradientSpec spec(Gradient gr, int w, int h, float opacity) {
         Ext e = gr.ext();
         boolean angled = e != null && !gr.radial() && !gr.conic() && (!Double.isNaN(e.angle()) || e.corner() != null);
-        int[] colors = scaledColors;
+        int[] colors = gr.colors();
         float[] stops = gr.pos();
         if (angled || e != null && e.repeating() || gr.radial() || gr.conic()) {         // 방향이 각도에 들어 있으니 원래 순서의 정지점을 쓴다
-            colors = new int[e.rawColors().length];
-            for (int i = 0; i < colors.length; i++) colors[i] = scaleAlpha(e.rawColors()[i], opacity);
+            colors = e.rawColors();
             stops = e.rawPos();
         }
+        opacity = Math.max(0f, Math.min(1f, opacity));
         float repStart = 0f, repLen = 1f;
         if (e != null && e.repeating() && stops.length > 1) {
             repStart = stops[0];
@@ -475,18 +478,18 @@ final class BoxPainter {
             stops = norm;
         }
         if (gr.conic()) return new GradientSpec(3, colors, stops, 0, e.repeating(), repStart, repLen, 0, 0,
-                position(e.at(), w, h, true), position(e.at(), w, h, false), (float) e.from());
+                position(e.at(), w, h, true), position(e.at(), w, h, false), (float) e.from(), opacity);
         if (gr.radial()) return new GradientSpec(2, colors, stops, 0, e.repeating(), repStart, repLen, e.shape(), e.size(),
-                position(e.at(), w, h, true), position(e.at(), w, h, false), 0f);
+                position(e.at(), w, h, true), position(e.at(), w, h, false), 0f, opacity);
         if (angled) {
             double deg = e.angle();
             if (e.corner() != null) {                       // to top right: 반대쪽 두 모서리를 잇는 선에 수직으로
                 double dx = e.corner().contains("right") ? 1 : -1, dy = e.corner().contains("bottom") ? 1 : -1;
                 deg = Math.toDegrees(Math.atan2(dx * h, -dy * w));
             }
-            return new GradientSpec(4, colors, stops, (int) Math.round(((deg % 360) + 360) % 360), e.repeating(), repStart, repLen, 0, 0, 0.5f, 0.5f, 0f);
+            return new GradientSpec(4, colors, stops, (int) Math.round(((deg % 360) + 360) % 360), e.repeating(), repStart, repLen, 0, 0, 0.5f, 0.5f, 0f, opacity);
         }
-        return new GradientSpec(gr.mode(), colors, stops, 0, e != null && e.repeating(), repStart, repLen, 0, 0, 0.5f, 0.5f, 0f);
+        return new GradientSpec(gr.mode(), colors, stops, 0, e != null && e.repeating(), repStart, repLen, 0, 0, 0.5f, 0.5f, 0f, opacity);
     }
 
     /** {@code at 30% 40%} / {@code at left top} / {@code at 10px 20px} 같은 위치 → 0..1 (가로 또는 세로). 없거나 읽을 수 없으면 0.5. */

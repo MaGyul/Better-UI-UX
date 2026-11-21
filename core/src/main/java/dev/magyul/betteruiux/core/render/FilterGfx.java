@@ -61,10 +61,16 @@ final class FilterGfx implements UiGfx {
         return g.shadowRoundRect(x, y, w, h, tl, tr, br, bl, blur, c(argb));
     }
 
+    /** 그라디언트는 색 행렬만 색에 굽고, 불투명도는 {@link GradientSpec#opacity()} 에 곱한다(필터 opacity 를 움직여도 색 띠가 그대로다). */
     @Override public boolean fillRoundGradient(int x, int y, int w, int h, int tl, int tr, int br, int bl, GradientSpec spec) {
-        int[] colors = spec.colors().clone();
-        for (int i = 0; i < colors.length; i++) colors[i] = c(colors[i]);
-        return g.fillRoundGradient(x, y, w, h, tl, tr, br, bl, spec.withColors(colors));
+        GradientSpec s = spec;
+        if (m != null) {
+            int[] colors = spec.colors().clone();
+            for (int i = 0; i < colors.length; i++) colors[i] = Filter.apply(m, 1f, colors[i]);
+            s = s.withColors(colors);
+        }
+        if (alpha < 1f) s = s.withOpacity(s.opacity() * alpha);
+        return g.fillRoundGradient(x, y, w, h, tl, tr, br, bl, s);
     }
 
     /** 둥글게 자른 텍스처는 필터를 입힐 수 없어 false 를 돌려준다 → 호출자가 사각형 조각(필터 적용)으로 나누어 그린다. */
