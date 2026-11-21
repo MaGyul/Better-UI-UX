@@ -77,46 +77,64 @@ public final class PackAssets {
     /**
      * include·component 로 불러온 조각: 끼워 넣으면 어느 파일에서 왔는지 알 수 없게 되므로, 그 전에 상대 참조를 모두 풀어 둔다.
      * 파일을 가리키는 참조({@code <link href>}, {@code <script src>}, {@code <import src>}, {@code <style>} 의 {@code @import})는
-     * 이미지 주소가 아니라 절대 참조({@code ns:pack/path})로 바꾸고, 그 요소에 이 파일의 위치를 {@link UiNode#setRefBase 기준}으로 남긴다:
-     * 끼워 넣은 뒤에도 본 문서의 팩뿐 아니라 이 조각의 팩에서도 풀 수 있다({@link #resolveRef}).
-     * 매개변수({@code ${..}})가 든 참조와 {@code url(${..})} 는 include 하는 쪽이 채우므로 바꾸지 않는다(채운 값은 전처럼 본 문서 기준).
+     * 이미지 주소가 아니라 절대 참조({@code ns:pack/path})로 바꾸고, 그 요소에 이 파일의 위치와 <b>이 조각이 직접 적은</b> 참조들을
+     * {@link UiNode#setRefBase 기준}으로 남긴다: 끼워 넣은 뒤에도 그 참조들만은 본 문서의 팩뿐 아니라 이 조각의 팩에서도 풀 수 있다({@link #resolveRef}).
+     * 매개변수({@code ${..}})가 든 참조와 {@code url(${..})} 는 include 하는 쪽이 채우므로 바꾸지도 남기지도 않는다: 채운 값은 언제나 본 문서
+     * 기준이다(서버 팩이 매개변수로 클라이언트 로컬 조각의 팩 권한을 빌려 로컬 파일을 고르지 못하게).
      */
     public static void absolutize(UiNode n, UiLocation at) {
         if (!at.source().rewritesAssets()) return;
         String tag = n.tag();
-        if (tag.equals("style")) {
-            n.setText(absoluteImports(rewriteCss(n.text(), at), at));
-            n.setRefBase(at);                                              // 절대 참조로 바꾼 @import 만 이 조각 기준으로도 푼다({@link #resolveRef})
-        }
+        java.util.Set<String> own = new java.util.HashSet<>();
+        if (tag.equals("style")) n.setText(absoluteImports(rewriteCss(n.text(), at), at, own));
         boolean fileRef = tag.equals("link") || tag.equals("script") || tag.equals("import");
         boolean media = tag.equals("video") || tag.equals("audio");
         for (Map.Entry<String, String> e : n.attributes().entrySet()) {
             String k = e.getKey(), v = e.getValue();
-            if (v == null || v.contains("${")) continue;                   // 매개변수는 include 하는 쪽이 채운다
+            if (v == null || v.contains("${")) continue;                   // 매개변수는 include 하는 쪽이 채운다(채운 값은 본 문서 기준)
             if (fileRef && (k.equals("href") || k.equals("src"))) {
                 String abs = at.source().absoluteRef(at.path(), v);
                 if (abs != null) e.setValue(abs);
-                n.setRefBase(at);                                          // 이미 절대인 참조(packs:dep/..)도 이 조각의 dependencies 로 풀 수 있게
+                String ref = abs != null ? abs : v;
+                ownRef(own, ref);                                          // 이미 절대인 참조(packs:dep/..)도 이 조각의 dependencies 로 풀 수 있게
+                if (tag.equals("import") && !ref.trim().endsWith(".uiml")) ownRef(own, ref.trim() + ".uiml");   // 확장기는 .uiml 을 붙여 찾는다
             } else if (media && k.equals("poster")) {                      // poster 도 src 처럼 주소 그대로(그리기는 본 문서 기준으로 다시 풀므로 여기서 이 조각 기준으로)
                 e.setValue(rewriteAttr("src", v, at));
             } else if (!tag.equals("include")) {                           // 중첩 include 의 src 는 확장기가 그 파일 기준으로 푼다
                 e.setValue(rewriteAttr(k, v, at));
             }
         }
+        n.setRefBase(own.isEmpty() ? null : new FragmentRefs(at, java.util.Set.copyOf(own)));
         for (UiNode c : n.children()) absolutize(c, at);
+    }
+
+    /**
+     * {@link UiNode#refBase} 에 남기는 값: 조각 파일의 위치와, 그 조각이 이 요소에 직접 적은 절대 참조들(매개변수로 채운 값은 들지 않는다).
+     *
+     * @param refs 앞뒤 공백을 뺀 꼴과 원래 꼴(시트 파서가 어느 쪽으로 돌려주든 맞도록)
+     */
+    private record FragmentRefs(UiLocation at, java.util.Set<String> refs) {}
+
+    /** 조각이 직접 적은 참조를 남긴다. 매개변수가 든 것과 상대 참조(조각 기준으로 풀지 않는다)는 뺀다. */
+    private static void ownRef(java.util.Set<String> own, String ref) {
+        if (ref == null || ref.contains("$") || ref.indexOf(':') < 0) return;
+        own.add(ref);
+        own.add(ref.trim());
     }
 
     /**
      * 시트 텍스트의 {@code @import "a.uicss"}·{@code @import url(a.uicss)} 주소를 절대 참조로 바꾼다. 조각의 {@code <style>} 은 본 문서의 시트로
      * 모이므로, 그대로 두면 로더가 본 문서 위치를 기준으로 찾는다. 바꿀 수 없는 주소(다른 팩, 매개변수)는 그대로 둔다.
+     * 이 텍스트가 직접 적은 절대 참조(바꾼 것과 원래 절대였던 것, 매개변수 제외)는 {@code own} 에 더한다.
      */
-    private static String absoluteImports(String css, UiLocation at) {
+    private static String absoluteImports(String css, UiLocation at, java.util.Set<String> own) {
         if (css == null || !containsIgnoreCase(css, "@import")) return css;
         Matcher m = IMPORT.matcher(css);
         StringBuilder sb = null;
         while (m.find()) {
             int g = m.group(1) != null ? 1 : m.group(2) != null ? 2 : m.group(3) != null ? 3 : m.group(4) != null ? 4 : 5;
             String abs = at.source().absoluteRef(at.path(), m.group(g).trim());
+            ownRef(own, abs != null ? abs : m.group(g));
             if (abs == null) continue;
             if (sb == null) sb = new StringBuilder();
             m.appendReplacement(sb, Matcher.quoteReplacement(m.group(0).substring(0, m.start(g) - m.start()) + abs + m.group(0).substring(m.end(g) - m.start())));
@@ -124,17 +142,21 @@ public final class PackAssets {
         return sb == null ? css : m.appendTail(sb).toString();
     }
 
-    /** {@link #absolutize} 가 요소에 남긴 그 조각 파일의 위치(팩 조각에서 온 요소가 아니면 null). */
-    public static UiLocation refBase(UiNode n) {
-        return n != null && n.refBase() instanceof UiLocation l ? l : null;
+    /**
+     * 요소 {@code n} 이 온 팩 조각 파일의 위치. 단 {@code ref} 가 {@link #absolutize} 때 그 조각이 이 요소에 직접 적은 절대 참조일 때만이고,
+     * 아니면(팩 조각에서 온 요소가 아니거나, include 하는 쪽이 매개변수로 채운 값이거나, 나중에 바뀐 값) null.
+     */
+    private static UiLocation fragmentBase(UiNode n, String ref) {
+        return ref != null && n != null && n.refBase() instanceof FragmentRefs f && f.refs().contains(ref) ? f.at() : null;
     }
 
     /**
      * 요소 {@code n} 에 적힌 파일 참조({@code <import src>}, {@code <link href>}, {@code <style>} 의 {@code @import})가 가리키는 위치.
-     * 본 문서({@code main}) 기준으로 먼저 풀고, 안 되면 그 요소가 온 팩 조각({@link #refBase}) 기준으로 푼다. 단 조각 기준은 절대 참조
-     * ({@code ns:pack/path})에만 쓴다: 조각에 적힌 상대 참조는 {@link #absolutize} 가 이미 절대 참조로 바꿨으므로, 남은 상대 참조는
-     * include 하는 쪽이 매개변수({@code ${..}})로 준 값이고 전처럼 본 문서 기준이다. 절대 참조는 어느 쪽 기준이든 같은 파일을 가리키고
-     * 허용하는 팩만 다르다: 본 문서의 팩이 선언한 팩도, 조각의 팩이 선언한 팩(본 문서의 팩이 선언하지 않은 A → B → C 의 C)도 된다.
+     * 본 문서({@code main}) 기준으로 먼저 풀고, 안 되면 그 요소가 온 팩 조각 기준으로 푼다. 단 조각 기준은 <b>그 조각이 직접 적은</b> 절대
+     * 참조({@code ns:pack/path})에만 쓴다: include 하는 쪽이 매개변수({@code ${..}})로 채운 값은 상대든 절대든 본 문서 기준뿐이다
+     * (서버 팩이 매개변수로 클라이언트의 로컬 조각에 로컬 파일 주소를 넣어 그 조각의 팩 권한으로 읽게 하지 못하게).
+     * 조각이 적은 절대 참조는 어느 쪽 기준이든 같은 파일을 가리키고 허용하는 팩만 다르다: 본 문서의 팩이 선언한 팩도, 조각의 팩이 선언한 팩
+     * (본 문서의 팩이 선언하지 않은 A → B → C 의 C)도 된다.
      *
      * @param main 본 문서의 위치(null 이면 조각 기준만)
      * @return 허용되지 않으면 null
@@ -142,16 +164,16 @@ public final class PackAssets {
     public static UiLocation resolveRef(UiNode n, UiLocation main, String ref) {
         UiLocation l = main == null ? null : main.resolve(ref);
         if (l != null) return l;
-        UiLocation base = refBase(n);
-        return base == null || base == main || ref == null || ref.indexOf(':') < 0 ? null : base.resolve(ref);
+        UiLocation base = fragmentBase(n, ref);
+        return base == null || base == main ? null : base.resolve(ref);
     }
 
-    /** {@code <script src>} 를 읽는다. {@link #resolveRef} 와 같은 규칙(본 문서 기준 먼저, 절대 참조는 조각 기준으로도). */
+    /** {@code <script src>} 를 읽는다. {@link #resolveRef} 와 같은 규칙(본 문서 기준 먼저, 조각이 직접 적은 절대 참조는 조각 기준으로도). */
     public static java.util.Optional<String> readScript(UiNode n, UiLocation main, String ref) throws java.io.IOException {
         java.util.Optional<String> text = main.source().readScript(main.path(), ref);
         if (text.isPresent()) return text;
-        UiLocation base = refBase(n);
-        return base == null || base == main || ref == null || ref.indexOf(':') < 0 ? text : base.source().readScript(base.path(), ref);
+        UiLocation base = fragmentBase(n, ref);
+        return base == null || base == main ? text : base.source().readScript(base.path(), ref);
     }
 
     private static String unquote(String s) {

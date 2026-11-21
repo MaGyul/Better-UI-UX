@@ -134,7 +134,8 @@ public final class UiNode {
 
     /**
      * 이 요소에 적힌 파일 참조({@code <link href>}, {@code <script src>}, {@code <import src>}, {@code <style>} 의 {@code @import})를
-     * 풀 기준 위치. UI 팩의 include·component 조각에서 온 요소만 그 조각 파일의 위치({@code UiLocation})를 갖고, 나머지는 null(문서 기준).
+     * 풀 기준. UI 팩의 include·component 조각에서 온 요소만 그 조각 파일의 위치와 그 조각이 직접 적은 참조들(PackAssets 가 정하는 값)을
+     * 갖고, 나머지는 null(문서 기준).
      * xml 패키지가 문서 소스에 기대지 않도록 {@code Object} 로 둔다. 복사본에도 이어진다.
      */
     public Object refBase() { return refBase; }

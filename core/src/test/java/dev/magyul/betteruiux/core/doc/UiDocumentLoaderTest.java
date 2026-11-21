@@ -418,6 +418,60 @@ class UiDocumentLoaderTest {
         }
     }
 
+    /**
+     * 서버 팩 규칙(F5a): 서버 팩 S 가 서버가 배포한다고 알린 packs:lib 을 쓰지만 클라이언트에 같은 id 의 로컬 lib 이 있어 그것이 쓰이고,
+     * 로컬 lib 은 로컬 packs:private 를 선언했다. S 가 lib 조각에 매개변수({@code ${..}})로 packs:private 주소를 넣어도 그 값은 본 문서(S)
+     * 기준으로만 풀리므로 막힌다({@code <style> @import}, {@code <link href>}, {@code <script src>}, {@code <import src>} 모두).
+     * lib 조각이 직접 적은 절대 참조는 전처럼 lib 의 팩에서 풀린다(같은 {@code <style>} 안에 있어도).
+     */
+    @Test
+    void serverPackParametersCannotBorrowALocalFragmentPacksPermissions() throws Exception {
+        Path packs = dir.resolve("uiuxpacks");
+        Path cache = dir.resolve("cache");
+        write(packs, "lib/manifest.json", "{\"format\": 1, \"name\": \"Lib\", \"dependencies\": [\"packs:private\"]}");
+        write(packs, "private/manifest.json", "{\"format\": 1, \"name\": \"Private\"}");
+        write(packs, "private/secret.uicss", ".x { color: #FF0000; }");
+        write(packs, "private/wide.uicss", ".x { width: 77; }");
+        write(packs, "private/own.uicss", ".x { height: 9; }");
+        write(packs, "private/s.uijs", "var secret = 1;");
+        write(packs, "private/badge.uiml", "<component><label id='secret' text='secret'/></component>");
+        write(packs, "lib/frag.uiml", """
+            <fragment>
+              <style>@import "${sheet}"; @import "packs:private/own.uicss";</style>
+              <link href='${css}'/>
+              <script src='${js}'/>
+              <import src='${comp}' as='ui-secret'/>
+              <label id='x' class='x' text='x'/>
+              <ui-secret/>
+            </fragment>""");
+        write(cache, "app/manifest.json", "{\"format\": 1, \"name\": \"App\", \"dependencies\": [\"packs:lib\"]}");
+        write(cache, "app/index.uiml", """
+            <screen><include src='packs:lib/frag' sheet='packs:private/secret.uicss' css='packs:private/wide.uicss'
+                js='packs:private/s.uijs' comp='packs:private/badge'/></screen>""");
+        try {
+            List<String> problems = UiPacks.rescan(packs, List.of());
+            assertTrue(problems.isEmpty(), problems.toString());
+            problems = UiPacks.setServerRoot(cache, java.util.Set.of("packs:lib"));
+            assertTrue(problems.isEmpty(), problems.toString());
+            assertEquals(dev.magyul.betteruiux.core.doc.source.UiPack.Kind.SERVER, UiPacks.get("server:app").kind());
+            assertEquals(dev.magyul.betteruiux.core.doc.source.UiPack.Kind.FOLDER, UiPacks.get("packs:lib").kind(), "로컬 lib 이 쓰인다");
+            dev.magyul.betteruiux.core.doc.source.UiLocation loc = UiPacks.locate("server:app");
+            UiDocument d = UiDocumentLoader.load(loc, new FixedMetrics());
+            d.layout(200, 100);
+            assertNotNull(d.findById("x"), "조각은 들어온다");
+            assertEquals("9", d.findById("x").style.get("height"), "lib 조각이 직접 적은 @import 는 lib 의 팩에서");
+            assertFalse("#FF0000".equals(d.findById("x").style.get("color")), "매개변수 @import 는 막힌다");
+            assertFalse("77".equals(d.findById("x").style.get("width")), "매개변수 <link href> 는 막힌다");
+            assertEquals(null, d.findById("secret"), "매개변수 <import src> 는 막힌다");
+            UiNode script = d.query("script").node();
+            assertEquals("packs:private/s.uijs", script.attr("src"));
+            assertTrue(dev.magyul.betteruiux.core.doc.source.PackAssets.readScript(script, loc, script.attr("src")).isEmpty(), "매개변수 <script src> 는 막힌다");
+        } finally {
+            UiPacks.setServerRoot(null, java.util.Set.of());
+            UiPacks.rescan(null, List.of());
+        }
+    }
+
     /** 옛 {@code ui/} 폴더(평면)에서도 include·component 의 import·{@code @import} 는 그대로 된다. */
     @Test
     void legacyFolderIncludesStillImport() throws Exception {
