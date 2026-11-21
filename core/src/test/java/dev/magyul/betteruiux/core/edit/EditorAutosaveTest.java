@@ -160,15 +160,51 @@ class EditorAutosaveTest {
             String a = EditorHost.autosaveName(p[0]), b = EditorHost.autosaveName(p[1]);
             assertNotEquals(a.toLowerCase(), b.toLowerCase(), p[0] + " / " + p[1]);
         }
-        assertEquals("demo.uiml", EditorHost.autosaveName("demo"));               // 바꿀 글자가 없으면 예전 이름 그대로
-        assertEquals("packs~3ap~2fsub~2fx.uiml", EditorHost.autosaveName("packs:p/sub/x"));
+        assertEquals("~demo.uiml", EditorHost.autosaveName("demo"));
+        assertEquals("~packs~3ap~2fsub~2fx.uiml", EditorHost.autosaveName("packs:p/sub/x"));
         for (String id : new String[] {"packs:p/a b", "packs:p/한글", "x".repeat(300), "packs:p/" + "가".repeat(100)}) {
             String n = EditorHost.autosaveName(id);
-            assertTrue(n.matches("[a-z0-9.~-]+\\.uiml"), n);
+            assertTrue(n.matches("~[a-z0-9.~-]+\\.uiml"), n);
             assertTrue(n.length() <= 230, n);
         }
         String longA = "packs:p/" + "a".repeat(300), longB = longA + "b";      // 앞부분이 같아도 해시로 갈린다
         assertNotEquals(EditorHost.autosaveName(longA), EditorHost.autosaveName(longB));
         assertNotEquals(EditorHost.autosaveName("a".repeat(150)), EditorHost.autosaveName("a".repeat(151)));
+    }
+
+    /**
+     * 새 이름은 예전 이름(허용 밖 글자 → _, 대소문자 그대로)과 대소문자를 무시해도 겹치지 않는다. 예전에는 {@code demo} 의 새 이름이 {@code demo.uiml} 이라
+     * 대소문자를 가리지 않는 파일 시스템에서 {@code Demo} 가 남긴 {@code Demo.uiml} 을 자기 것으로 읽었다.
+     */
+    @Test
+    void autosaveNamesNeverMatchOldFiles() {
+        String[] ids = {"demo", "Demo", "MyScreen", "myscreen", "a.b-c", "packs:p/x", "packs_p_x", "con"};
+        for (String x : ids) {
+            for (String y : ids) {
+                String oldName = y.replaceAll("[^A-Za-z0-9_.\\-]", "_") + ".uiml";
+                assertFalse(EditorHost.autosaveName(x).equalsIgnoreCase(oldName), x + " / 예전 " + y);
+            }
+        }
+    }
+
+    /** 긴 이름을 자르는 곳이 ~xx 안이면 앞으로 당긴다: 잘린 앞부분은 온전한 글자·~xx 로만 되고, 되돌리면 id 의 앞부분이다. */
+    @Test
+    void longAutosaveNamesCutOnWholeEscapes() {
+        for (int at = 145; at <= 151; at++) {                  // ~ 가 149·148 번째(자르는 곳 150 의 바로 앞·두 칸 앞)에 오는 경우를 포함
+            String id = "a".repeat(at) + "_" + "a".repeat(10);
+            String n = EditorHost.autosaveName(id);
+            assertTrue(n.matches("~([a-z0-9.-]|~[0-9a-f]{2})*~~[0-9a-f]{64}\\.uiml"), at + ": " + n);
+            String head = n.substring(1, n.indexOf("~~"));
+            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+            for (int i = 0; i < head.length(); i++) {
+                if (head.charAt(i) == '~') {
+                    bytes.write(Integer.parseInt(head.substring(i + 1, i + 3), 16));
+                    i += 2;
+                } else bytes.write(head.charAt(i));
+            }
+            String decoded = bytes.toString(java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(id.startsWith(decoded), at + ": " + decoded);
+            assertTrue(head.length() >= 148 && head.length() <= 150, at + ": " + head.length());
+        }
     }
 }

@@ -63,12 +63,14 @@ public interface EditorHost {
     default String readAutosave() { return null; }
 
     /**
-     * 화면 id 의 자동 저장 파일 이름({@code <이름>.uiml}). 서로 다른 id 는 늘 다른 이름이 된다: 소문자·숫자·{@code .}·{@code -} 는 그대로 두고,
+     * 화면 id 의 자동 저장 파일 이름({@code ~<이름>.uiml}). 서로 다른 id 는 늘 다른 이름이 된다: 소문자·숫자·{@code .}·{@code -} 는 그대로 두고,
      * 나머지(대문자·{@code _}·{@code :}·{@code /}·한글 등)는 UTF-8 바이트마다 {@code ~xx}(16진)로 바꾼다. 대문자도 바꾸므로 대소문자를 가리지 않는
      * 파일 시스템(Windows)에서도 겹치지 않는다. 너무 길면 앞부분 뒤에 {@code ~~} 와 id 의 SHA-256 을 붙인다({@code ~~} 는 바꾼 글자에서 나오지 않는다).
      *
      * <p>예전 이름(허용 밖 글자를 모두 {@code _} 로)은 {@code packs:p/a b} 와 {@code packs:p/a_b} 가 같은 파일을 써서, 다른 화면의 글을 복구하라고 물었다.
-     * 예전 파일은 읽지 않는다: 새 이름이 예전 이름과 같은 것은 바꿀 글자가 없는 id(그 이름을 쓸 수 있는 id 가 하나뿐)일 때뿐이다.
+     * 예전 파일은 읽지 않는다: 새 이름은 늘 {@code ~} 로 시작하고 예전 이름에는 {@code ~} 가 없어서, 예전 파일과 새 이름이 겹치는 일이 없다.
+     * (앞의 {@code ~} 가 없으면 예전 {@code Demo.uiml} 을 대소문자를 가리지 않는 파일 시스템에서 {@code demo} 의 {@code demo.uiml} 로 읽었다.)
+     * 앞에 붙은 {@code ~} 덕에 {@code con.uiml} 같은 Windows 예약 이름도 되지 않는다.
      */
     static String autosaveName(String id) {
         StringBuilder sb = new StringBuilder();
@@ -89,7 +91,7 @@ public interface EditorHost {
                 throw new IllegalStateException(e);               // 모든 JVM 에 SHA-256 이 있다
             }
         }
-        return sb.append(".uiml").toString();
+        return "~" + sb + ".uiml";                              // ~ : 예전 이름(~ 없음)과 겹치지 않는 표시
     }
 
     /** 문서가 {@code <link>} 로 불러오는 스타일시트 파일(.uicss)의 글. 없거나 읽을 수 없으면 null. */

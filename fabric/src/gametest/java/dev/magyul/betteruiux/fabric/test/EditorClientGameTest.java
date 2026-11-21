@@ -244,6 +244,14 @@ public class EditorClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(2);
         check(!Files.exists(autoA), "버리면 임시 저장본이 지워져야 한다");
         check(editor(ctx, ed -> ed.text().contains("first")), "버리면 저장된 글 그대로다");
+
+        // 예전 이름의 파일은 읽지 않는다: GtAutoCase 가 남긴 GtAutoCase.uiml 을 대소문자를 가리지 않는 파일 시스템에서 gtautocase 의 것으로 읽지 않게
+        Path oldCase = base.resolve("autosave/GtAutoCase.uiml");
+        openEditor(ctx, "gtautocase");
+        ctx.takeScreenshot("9c-autosave-old-other-case");
+        check(find(ctx, "복구") == null, "대소문자만 다른 id 가 예전 이름으로 남긴 임시 저장본을 복구하라고 묻지 않아야 한다");
+        check(editor(ctx, ed -> ed.text().contains("own case") && !ed.isDirty()), "자기 글 그대로여야 한다");
+        check(Files.exists(oldCase), "예전 파일은 건드리지 않는다");
     }
 
     /**
@@ -539,6 +547,10 @@ public class EditorClientGameTest implements FabricClientGameTest {
                 Files.deleteIfExists(base.resolve("autosave").resolve(dev.magyul.betteruiux.core.edit.EditorHost.autosaveName(id)));
             }
             Files.deleteIfExists(base.resolve("autosave/packs_gt_autoname_sub_x.uiml"));   // 예전 이름(이전 실행이 남긴 것)
+            // autosavePerScreen: 대소문자만 다른 id(GtAutoCase)가 예전 이름으로 남긴 파일
+            Files.writeString(base.resolve("ui/gtautocase.uiml"), "<screen>\n  <label text=\"own case\"/>\n</screen>\n");
+            Files.deleteIfExists(base.resolve("autosave").resolve(dev.magyul.betteruiux.core.edit.EditorHost.autosaveName("gtautocase")));
+            Files.writeString(base.resolve("autosave/GtAutoCase.uiml"), "<screen>\n  <label text=\"other case\"/>\n</screen>\n");
         } catch (IOException e) {
             throw new AssertionError("테스트 파일을 만들지 못했다: " + e, e);
         }
