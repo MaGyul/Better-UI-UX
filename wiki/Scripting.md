@@ -216,7 +216,10 @@ bgm.play().catch((e) => console.warn(e.name, e.message));   // NotSupportedError
 - No event is lost if the file opens before the script is ready: events are queued and delivered in order after the top-level code has run.
 - Playback runs on the render thread, but its state is visible at once: `el.play(); el.paused === false`, `el.currentTime = 5; el.currentTime === 5`.
 - Without the attributes, `<video>` is `muted`, `loop` and `autoplay`; `<audio>` is none of them.
-- Writing `src`/`poster` follows the [protection rules](#limits-and-security) (game texture ids and sprites only), so a script can't point a player at another file — give each file its own element.
+- Writing `src`/`poster` follows the [protection rules](#limits-and-security). Besides game texture ids and sprites, a script may set a path in the document's UI pack
+  (relative to the document, like `el.src = 'next.ogg'`, or `/media/a.ogg` from the pack root) or `file:<name>` (from `config/better-uiux/images/`).
+  Network addresses (`https://`, `//host`), other packs' addresses and bindings throw `SecurityError`. Scripts of a screen opened by a server may use pack paths
+  only (`file:` throws `SecurityError` too). Changing `src` starts a new player for that element.
 - Not available: `playbackRate`, `buffered`, `played`, `seekable`, `textTracks`, `load()`, `new Audio()` (use `document.createElement('audio')`). There is no autoplay restriction.
 
 ## Timers and async
@@ -343,7 +346,7 @@ Unhandled Promise rejections and uncaught errors in handlers and timers appear i
   a script can reach are the document API bridge; reflection such as `getClass` is not visible. `eval` and `new Function` throw `EvalError`.
 - **Protection rules** (for attributes, `style`, inline styles and UIML fragments alike):
   - The `template` attribute can't be changed.
-  - Address attributes (`src`, `poster`, `<link href>`, `<import src>`) accept only game texture ids (`minecraft:textures/...`) and GUI sprites (`sprite:...`). File, network and pack addresses can only be written in the document itself.
+  - Address attributes (`src`, `poster`, `<link href>`, `<import src>`) accept only game texture ids (`minecraft:textures/...`) and GUI sprites (`sprite:...`). File, network and pack addresses can only be written in the document itself. Exception: `src` and `poster` of `<video>`/`<audio>` also accept paths in the document's pack and `file:<name>` (`file:` not on screens opened by a server); network addresses stay refused ([Video and audio](#video-and-audio)).
   - Event and action attributes (`onClick`, `onChange`, `onSubmit`, `onPress` ...) accept only `script:` values.
   - Images in styles (`url()`, `minecraft()`, `sprite()`) written by a script, in any property including `--variables`, accept only game texture ids and sprites. Relative `url("a.png")` is refused.
   - Data bindings: a script can bind only plain attributes (`value`, `checked`, `text` ..., `data-*`, `aria-*`) with `bind:name` or `{=path}`. Address and event attributes, `style`, and CSS-property attributes can't be bound. `style:prop` / `style.prop` from a script must be a fixed value (no `{path}`). `class:name` bindings are fine. To set a style from data, have the script write `element.style` instead.

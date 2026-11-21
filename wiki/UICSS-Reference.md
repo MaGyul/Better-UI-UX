@@ -28,6 +28,8 @@ This page lists everything the engine understands. Styles can also be edited liv
 
 From weakest to strongest: inherited value < tag default < XML attribute < stylesheet rules (by specificity, then order) < inline `style=""`.
 A sheet's `!important` beats a normal inline value; an inline `!important` wins over everything.
+Interaction-state rules (`:hover`, `:active`, `:focus` …) follow the same order: `#play { background: green }` stays green under `button:hover { background: gray }`,
+and an inline `style=""` beats a normal state-rule declaration. To let a state rule win over them, mark it `!important` (an inline `!important` still wins).
 
 Inherited properties: `color shadow text-align cursor font-style font-family font-size line-height letter-spacing font-weight white-space
 text-transform visibility pointer-events accent-color text-indent word-break overflow-wrap` and all `--variables`.
@@ -36,7 +38,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 
 | Feature | Supported |
 |---|---|
-| Rules | `selector, selector { prop: value; }`, comments `/* */`, `!important` |
+| Rules | `selector, selector { prop: value; }`, comments `/* */`, `!important`. Quoted strings may contain `{`, `}`, `;` and `/*` (for example `content: "}"`); escape a quote inside a string with a backslash (`"a\"b"`). A string left unclosed ends at the end of its line. |
 | Variables | `--name: value`, `var(--name, fallback)` — inherited like in CSS. Names are case-sensitive (`--mainColor` and `--maincolor` differ). A variable is invalid, so `var()` uses its fallback, when it refers to itself or is part of a cycle (references inside fallbacks count), refers to an undefined variable without a fallback, expands to more than 16K characters, or is more than 32 references away from a plain value. Fallbacks nest up to 8 levels. |
 | `@import` | `@import "file.uicss" [media query];` or `@import url(file.uicss);` — the imported sheet comes first (lower priority) |
 | `@media` | see below |
@@ -76,7 +78,7 @@ The viewport is the screen size in GUI pixels, so it changes with the GUI scale.
 | Pseudo-elements | `::before`, `::after` (old `:before`/`:after` accepted) |
 
 **Interaction states** work at any step of a selector (`.card:hover .title`, `#a:hover + #b`, `:not(:hover)`) and are checked while drawing.
-A state rule may also change layout properties (`width`, `margin`, `padding`, `gap`, `font-size`, `display` …): the screen is laid out again when the state changes.
+A state rule may also change layout properties (`width`, `margin`, `padding`, `gap`, `font-size`, `display` …) or start an `animation` whose keyframes move them: the screen is laid out again when the state changes.
 If only painting properties change, nothing is re-laid out. `:focus-visible` matches focus moved with Tab and text inputs.
 
 **`::before` / `::after`** need `content`:
@@ -206,6 +208,11 @@ radial becomes up to 6 centred bands, conic a single colour, repeating gradients
 
 Rounded corners, solid borders with equal widths, blurred shadows, `inset` shadows and rounded images/video are drawn smoothly in one pass by the mod's shader,
 even with different radii per corner. Dotted borders, borders with different widths per side and partial image regions (`uv`) fall back to a rectangle-based approximation.
+Each distinct combination of corner radii, border width, shadow blur/offset and gradient shape (angle, position, repeat) is a separate shader variant that is
+compiled the first time it is drawn. The 64 most recently used are kept; past that, variants the last frame did not draw are freed at the end of the frame.
+A newly opened screen compiles all the variants it needs right away. While variants are being replaced (animating `border-radius`, a shadow blur or a gradient),
+at most 16 new ones are compiled per frame, and a frame that needs more draws the rest with the approximation for that frame only.
+Opacity and fades never create new variants or gradient textures.
 `overflow: hidden` together with `border-radius` clips children to the rounded shape by redrawing them per corner band; it costs more with many heavy children.
 
 ### Text
@@ -309,17 +316,25 @@ button:hover { background: #7777AA; width: 120; }
 A longhand overrides only its part of the shorthand (`:hover { transition-duration: 100ms }`); a shorthand written later clears earlier longhands.
 Easings: `linear ease ease-in ease-out ease-in-out cubic-bezier() steps(n[, jump-*]) step-start step-end spring`.
 Scripts and Java can animate too (`element.animate().to(...)`, see [Scripting](Scripting) and [Java API](Java-API)).
+When such an animation finishes, its end values are written into the element's inline `style=""` (like `commitStyles()` in Web Animations), so they stay.
+Like any inline value they then beat normal `:hover`/`:active`/`:focus` rules: after an animation to `height: 40`, `#p:hover { height: 60 }` no longer applies.
+A painting property that has no inline value and ends on the element's current value (an entrance from `scale: 1.25` back to `1`) is not written, so state rules
+for it keep working; layout properties are always written. To hand a property back to the state rules, clear its inline value when the animation ends
+(`.onFinish(() -> el.setStyle("height", null))`).
 
 **What can move:**
 
 - Painting properties (no re-layout): `opacity translate-x translate-y translate scale rotate transform transform-origin filter background color border-color border border-radius box-shadow outline-color outline-width outline-offset tint`.
 - Layout properties: `width height min-/max-width min-/max-height margin padding gap row-gap column-gap x y font-size letter-spacing line-height`.
   The screen is laid out every frame while they move, so neighbours are pushed along.
+  This stops when an animation has finished, also with `forwards`.
 
 Multi-value margins (`4 8`), `%`, and `box-shadow` lists are interpolated item by item. `transform` lists interpolate function by function when names and counts match (`none` counts as the same list with no effect).
 Pairs that cannot be interpolated (`auto`/`fill` ↔ a number) switch halfway.
 
 A transition does not start from the very first style an element gets, so put `transition` in the base rule (`button { transition: … }`), not only in `:hover`.
+A `transition` or `animation` set in a state rule (`.b:hover { animation: pulse 1s infinite; }`) keeps its progress when the screen is laid out again
+(a binding or class change); it starts over only when the state itself changes.
 
 ## Nesting
 

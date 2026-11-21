@@ -159,6 +159,11 @@ The listener runs on the client thread before the first layout; an exception in 
 ctx.source().animate().from("scale", 1.25).to("scale", 1).duration(350).easing("spring").play();
 ```
 
+When the animation ends, its end values are written into the element's inline `style=""` so they stay. A painting property that already has that value
+(no inline value and the computed value equals the end value, like `scale` back to 1 above) is not written, so `:hover`/`:active` rules for it keep working;
+an inline value beats a normal state rule (see [Cascade](UICSS-Reference#cascade)). To let state rules apply again after an animation that changed a value,
+clear it when it ends: `.onFinish(() -> el.setStyle("height", null))`.
+
 ## Data sources and filters
 
 A data source is a read-only value every document can use, like the built-in `{player.health}` ([HUD](HUD#data-sources)).

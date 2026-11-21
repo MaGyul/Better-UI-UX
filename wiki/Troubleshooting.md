@@ -103,7 +103,7 @@ Check `/uiux screens` while the screen is open, then:
 
 | Error | Cause |
 |---|---|
-| `SecurityError` (`DOMException`) | A [protection rule](Scripting#limits-and-security): setting `src` (also on `<video>`/`<audio>`, and `poster`) to anything but a game texture or sprite, putting something other than `script:` in `onClick`/`onChange`/`onSubmit`, creating `<script>`, `<include>`, `<link>`, `<for>` … or changing `template`. Write such values in the document itself; for media, give each file its own element |
+| `SecurityError` (`DOMException`) | A [protection rule](Scripting#limits-and-security): setting `src` (or `<link href>`, `<import src>`) to anything but a game texture or sprite (on `<video>`/`<audio>`, `src` and `poster` also take paths in the document's pack and `file:` names, but never `https://`, and on a screen opened by a server not `file:`), putting something other than `script:` in `onClick`/`onChange`/`onSubmit`, creating `<script>`, `<include>`, `<link>`, `<for>` … or changing `template`. Write such values in the document itself |
 | `SecurityError` from `require('uiux:…')` | The module is blocked by `[scripting] modules`, or it is a WRITE module on a screen a server opened ([Permissions](Script-Modules#permissions)) |
 | `Command not allowed: …` | The command's first word is not in `[scripting] commands` (empty by default). Scripts on server screens can never run commands |
 | `QuotaExceededError`, or the script restarts | A per-call limit (time, statements, document changes …) was exceeded ([Limits and security](Scripting#limits-and-security)) |

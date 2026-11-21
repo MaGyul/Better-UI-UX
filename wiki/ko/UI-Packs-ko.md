@@ -90,7 +90,7 @@ Java: `UiApi.open("packs:shop/pages/buy.uiml")`. `UiApi.onDocumentOpened` 에 �
 
 ## 팩 안 경로
 
-`<link href>`, `@import`, `<include src>`, `<script src>`, 이미지·영상 주소(`<image src>`, `url(...)`)에 같은 규칙을 쓴다.
+`<link href>`, `@import`, `<include src>`, `<import src>`, `<script src>`, 이미지·영상 주소(`<image src>`, `url(...)`)에 같은 규칙을 쓴다.
 
 | 형태 | 기준 |
 |---|---|
@@ -98,7 +98,10 @@ Java: `UiApi.open("packs:shop/pages/buy.uiml")`. `UiApi.onDocumentOpened` 에 �
 | `/assets/css/main.uicss` | 팩 루트 |
 | `packs:common/theme.uicss` | 다른 팩. 자기 팩이거나 `dependencies` 에 적은 팩만 된다 |
 
-- 스타일시트 안의 `url()` 과 `@import` 는 그 시트 기준이고, include 한 조각 안의 참조는 그 조각 기준이다.
+- 스타일시트 안의 `url()` 과 `@import` 는 그 시트 기준이고, include 한 조각이나 import 한 컴포넌트 안의 참조는 그 파일 기준이다
+  (그 안의 `<import src>` 와 `<style>` 의 `@import` 도). 조각이 직접 적은 파일 참조(`<link href>`, `<script src>`, `<import src>`,
+  `<style>` 의 `@import`)는 조각의 팩이 `dependencies` 에 적은 팩도 쓸 수 있다. include 하는 문서가 `${매개변수}` 로 넘긴 값은 언제나
+  include 한 (본) 문서와 그 팩의 `dependencies` 기준으로만 풀린다. 그래서 서버 팩이 매개변수로 클라이언트의 로컬 조각에 다른 로컬 파일을 읽게 할 수 없다.
 - 팩 밖으로 나가는 경로(`../../x`)와 선언하지 않은 팩 참조는 "찾을 수 없습니다" 경고가 된다.
 - 경로에는 영문, 숫자, `_`, `-`, `.`, 공백, `/` 만 쓸 수 있다.
 

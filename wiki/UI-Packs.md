@@ -90,7 +90,7 @@ Keys for replacing vanilla screens are described in [Replacing Vanilla Screens](
 
 ## Paths inside a pack
 
-The same rules apply to `<link href>`, `@import`, `<include src>`, `<script src>` and image or video addresses (`<image src>`, `url(...)`).
+The same rules apply to `<link href>`, `@import`, `<include src>`, `<import src>`, `<script src>` and image or video addresses (`<image src>`, `url(...)`).
 
 | Form | Resolves from |
 |---|---|
@@ -98,7 +98,11 @@ The same rules apply to `<link href>`, `@import`, `<include src>`, `<script src>
 | `/assets/css/main.uicss` | the pack root |
 | `packs:common/theme.uicss` | another pack — only your own pack or one listed in `dependencies` |
 
-- `url()` and `@import` inside a stylesheet resolve from that stylesheet; references inside an included fragment resolve from the fragment.
+- `url()` and `@import` inside a stylesheet resolve from that stylesheet; references inside an included fragment or an imported component resolve from that file
+  (its `<import src>` and the `@import` lines of its `<style>` too). A file reference the fragment writes itself (`<link href>`, `<script src>`,
+  `<import src>`, `<style>` `@import`) may also use the packs the fragment's own pack lists in `dependencies`. A value the including document passes in
+  as a `${parameter}` always resolves from the including (main) document and its pack's `dependencies` only. This way a server pack cannot use a
+  parameter to make a client's local fragment load other local files.
 - A path that leaves the pack (`../../x`) or names an undeclared pack produces a "not found" warning.
 - Paths may contain letters, digits, `_`, `-`, `.`, spaces and `/`.
 
