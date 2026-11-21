@@ -10,11 +10,19 @@ import dev.magyul.betteruiux.mc26.render.GradientTextures;
 import dev.magyul.betteruiux.mc26.render.RoundPipelines;
 import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.awt.image.BufferedImage;
+import com.mojang.blaze3d.pipeline.PipelineCache;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import javax.imageio.ImageIO;
+import net.minecraft.resources.Identifier;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -122,7 +130,82 @@ public class Css3VisualClientGameTest implements FabricClientGameTest {
         int[] sc = px(img, sx, solid.x + solid.w / 2, solid.y + solid.h / 2, s), sk = px(img, sx, solid.x, solid.y, s);
         check(isNear(sc, 0x00, 0xDD, 0x00, 30) && !isNear(sk, 0x00, 0xDD, 0x00, 60), "처음 보는 반지름(23)의 둥근 상자: " + hex(sc) + " / " + hex(sk));
 
+        quietBurst(ctx);
+        unrelatedPipelines(ctx);
         filterCaches(ctx, s, sx);
+    }
+
+    /**
+     * 캐시가 한 번 찬 뒤에도 애니메이션이 멈추고 한동안(60 프레임) 지운 것이 없으면 한 프레임 몫(16)을 다시 풀어, 처음 보는 반지름 20개를 연 첫 프레임부터 모두 정확히 그린다.
+     */
+    private void quietBurst(ClientGameTestContext ctx) {
+        ctx.waitTicks(80);
+        int rounds = ctx.computeOnClient(mc -> RoundPipelines.cachedCount());
+        check(rounds >= 64, "애니메이션 뒤에는 둥근 모양 캐시가 차 있어야 한다(테스트 전제): " + rounds);
+        int denied0 = ctx.computeOnClient(mc -> RoundPipelines.deniedCount());
+        open(ctx, "gt_vis_burst2", false);
+        int denied = ctx.computeOnClient(mc -> RoundPipelines.deniedCount()) - denied0;
+        check(denied == 0, "애니메이션이 멈춘 뒤에는 캐시가 차 있어도 새 조합을 미루지 않는다(거절 수): " + denied);
+    }
+
+    /**
+     * 게임의 파이프라인 캐시에 이 모드와 상관없는 파이프라인이 1200 개 더 생겨도(큰 모드팩이 나중에 컴파일하는 것) 재활용이 꺼지지 않는다:
+     * 누수 감시는 이 모드의 파이프라인만 센다.
+     */
+    private void unrelatedPipelines(ClientGameTestContext ctx) {
+        List<RenderPipeline> added = new java.util.ArrayList<>();
+        ctx.runOnClient(mc -> {
+            Map<RenderPipeline, CompiledRenderPipeline> m = gamePipelineCache();
+            RenderPipeline vanilla = m.keySet().stream().filter(k -> "minecraft".equals(k.getLocation().getNamespace())).findFirst()
+                    .orElseThrow(() -> new AssertionError("게임 캐시에 바닐라 파이프라인이 없다"));
+            CompiledRenderPipeline compiled = m.get(vanilla);      // 맵의 항목 객체는 넣으면(재해시) 다른 칸을 가리키므로 값을 먼저 꺼내 둔다
+            for (int i = 0; i < 1200; i++) {
+                RenderPipeline p = RenderPipeline.builder().withLocation(Identifier.parse("minecraft:gt_unrelated_" + i))
+                        .withVertexShader(vanilla.getShaders().get(ShaderType.VERTEX))
+                        .withFragmentShader(vanilla.getShaders().get(ShaderType.FRAGMENT))
+                        .withPrimitiveTopology(vanilla.getPrimitiveTopology()).build();   // 컴파일하지 않는다: 값은 바닐라 것을 같이 쓴다
+                m.put(p, compiled);
+                added.add(p);
+            }
+        });
+        try {
+            open(ctx, "gt_vis_churn", false);
+            int closed0 = ctx.computeOnClient(mc -> RoundPipelines.closedCount()), denied0 = ctx.computeOnClient(mc -> RoundPipelines.deniedCount());
+            for (int i = 0; i < 40; i++) {
+                int k = i;
+                ctx.runOnClient(mc -> {
+                    var el = ((UiScreen) mc.gui.screen()).document().query("#anim");
+                    el.setStyle("border-radius", Integer.toString(2 + k));
+                    el.setStyle("box-shadow", "0 0 " + (3 + k) + " #000000");
+                });
+                ctx.waitTick();
+            }
+            ctx.waitTicks(3);
+            int closed = ctx.computeOnClient(mc -> RoundPipelines.closedCount()) - closed0, denied = ctx.computeOnClient(mc -> RoundPipelines.deniedCount()) - denied0;
+            check(closed >= 40, "상관없는 파이프라인이 늘어도 지운 둥근 모양 파이프라인을 계속 닫아야 한다: " + closed);
+            check(denied == 0, "상관없는 파이프라인이 늘어도 재활용이 꺼져 새 조합을 거절하면 안 된다: " + denied);
+        } finally {
+            ctx.runOnClient(mc -> {
+                Map<RenderPipeline, CompiledRenderPipeline> m = gamePipelineCache();
+                for (RenderPipeline p : added) m.remove(p);         // 값은 바닐라 것을 같이 쓰므로 닫지 않는다
+            });
+        }
+    }
+
+    /** 게임의 지금 파이프라인 캐시(없으면 대체 캐시)의 내용. 비공개 필드라 이름으로 읽는다(26.x 는 난독화가 없다). */
+    @SuppressWarnings("unchecked")
+    private static Map<RenderPipeline, CompiledRenderPipeline> gamePipelineCache() {
+        try {
+            Field cur = RenderSystem.class.getDeclaredField("currentPipelineCache"), fb = RenderSystem.class.getDeclaredField("fallbackPipelineCache");
+            Field map = PipelineCache.class.getDeclaredField("cache");
+            cur.setAccessible(true);
+            fb.setAccessible(true);
+            map.setAccessible(true);
+            Object pc = cur.get(null) != null ? cur.get(null) : fb.get(null);
+            return (Map<RenderPipeline, CompiledRenderPipeline>) map.get(pc);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("게임의 파이프라인 캐시를 읽지 못했다", e);
+        }
     }
 
     /**
@@ -499,6 +582,13 @@ public class Css3VisualClientGameTest implements FabricClientGameTest {
                 burst.append(String.format(java.util.Locale.ROOT, "<image id=\"f%d\" src=\"file:gt_magenta.png\" style=\"filter: brightness(%.2f)\"/>", i, 0.30 + 0.02 * i));
             }
             Files.writeString(base.resolve("ui/gt_vis_burst.uiml"), burst.append("</row></column></screen>").toString());
+            StringBuilder burst2 = new StringBuilder("<screen><style>screen { background: #101010; } .r { width: 42; height: 42; background: #00DD00; }</style>"
+                    + "<column gap=\"4\" anchor=\"top-left\" x=\"20\" y=\"20\"><row gap=\"2\">");
+            for (int i = 0; i < 20; i++) {                          // 앞에서 쓰지 않은 반지름 조합 20개(한 프레임 몫 16개보다 많다)
+                if (i == 10) burst2.append("</row><row gap=\"2\">");
+                burst2.append(String.format(java.util.Locale.ROOT, "<panel id=\"q%d\" class=\"r\" style=\"border-radius: 2 %d 2 %d\"/>", i, 1 + i, 1 + i));
+            }
+            Files.writeString(base.resolve("ui/gt_vis_burst2.uiml"), burst2.append("</row></column></screen>").toString());
             Files.writeString(base.resolve("ui/gt_vis_fchurn.uiml"), """
                     <screen>
                       <style>
