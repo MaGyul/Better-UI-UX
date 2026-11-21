@@ -591,8 +591,7 @@ public final class ScriptDom {
             checkAttr(n.tag(), name, value);
             String key = existingKey(n, name);
             String old = n.attr(key);
-            // 같은 값이어도 style 을 쓰면 끝난 애니메이션이 확정한 끝 값을 지운다(style 이 없던 요소의 style.cssText = '' 등)
-            if ((value == null ? old == null : value.equals(old)) && !(key.equals("style") && !n.animatedStyle().isEmpty())) return;
+            if (value == null ? old == null : value.equals(old)) return;
             mutation();
             doc.elementOf(n).setAttr(key, value);
         } finally {
