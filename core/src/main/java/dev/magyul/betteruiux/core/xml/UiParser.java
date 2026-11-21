@@ -13,25 +13,7 @@ import javax.xml.stream.XMLStreamReader;
 public final class UiParser {
     private UiParser() {}
 
-    private static final java.util.regex.Pattern STYLE_BLOCK = java.util.regex.Pattern.compile("(<style(?:[ \t\r\n][^>]*)?>)(.*?)(</style>)", java.util.regex.Pattern.DOTALL);
     private static final java.util.regex.Pattern LONE_AMP = java.util.regex.Pattern.compile("&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)");
-
-    /**
-     * {@code <style>} 안의 CSS 중첩({@code &:hover { }})에 쓰는 {@code &} 가 XML 에서는 엔티티 시작이라 파싱이 깨진다. CDATA 로 감싸지 않은
-     * style 블록 안의 단독 {@code &} 를 {@code &amp;} 로 바꿔 준다(이미 엔티티인 것과 CDATA 블록은 그대로).
-     */
-    static String escapeStyleAmpersands(String xml) {
-        if (xml.indexOf('&') < 0) return xml;
-        java.util.regex.Matcher m = STYLE_BLOCK.matcher(xml);
-        StringBuilder out = new StringBuilder();
-        while (m.find()) {
-            String body = m.group(2);
-            if (!body.contains("<![CDATA[")) body = LONE_AMP.matcher(body).replaceAll("&amp;");
-            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(m.group(1) + body + m.group(3)));
-        }
-        m.appendTail(out);
-        return out.toString();
-    }
 
     /** StAX 메시지 앞의 "ParseError at [row,col]:[3,5]
 Message: " 를 뗀다(위치는 따로 보여 준다). */
@@ -44,14 +26,18 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
     private static final java.util.Set<String> EXPR_ATTRS = java.util.Set.of("test", "each", "key");
 
     /**
-     * 지시자의 식 속성({@code <if test="hp < 6 && on">}, {@code each}, {@code key})에 XML 이 허용하지 않는 {@code <} 와 단독 {@code &} 를 그대로 쓸 수 있게
-     * {@code &lt;} / {@code &amp;} 로 바꿔 준다(이미 엔티티로 쓴 것은 그대로).
+     * XML 이 허용하지 않지만 UI 문서에서는 그대로 쓰게 해 주는 두 가지를 엔티티로 바꿔 준다(이미 엔티티로 쓴 것은 그대로).
+     * <ul>
+     *   <li>지시자의 식 속성({@code <if test="hp < 6 && on">}, {@code each}, {@code key}) 값의 {@code <} 와 단독 {@code &} → {@code &lt;} / {@code &amp;}.</li>
+     *   <li>CDATA 로 감싸지 않은 {@code <style>} 본문의 CSS 중첩({@code &:hover { }}) 등에 쓰는 단독 {@code &} → {@code &amp;}.</li>
+     * </ul>
      *
-     * <p>시작 태그의 속성 자리만 본다. 주석·CDATA·처리 명령과 {@code <script>}·{@code <style>} 의 본문은 그대로 옮긴다(예전에는 정규식이 문서 전체에 돌아
-     * CDATA 스크립트의 {@code const key = "<b>"} 가 {@code "&lt;b>"} 로, 홀로 있는 {@code &} 가 {@code &amp;} 로 바뀌었다. code-issues 8.3-10).
+     * <p>시작 태그를 따라가는 한 번의 훑기로 한다. 주석·CDATA·처리 명령과 {@code <script>} 의 본문은 그대로 옮기고, style 본문은 진짜 {@code <style>} 시작
+     * 태그 뒤만 본다(예전에는 정규식이 문서 전체에 돌아 CDATA 스크립트의 {@code const key = "<b>"} 가 {@code "&lt;b>"} 로, 스크립트 문자열이나 주석 속의
+     * {@code "<style>a & b</style>"} 의 {@code &} 가 {@code &amp;} 로 바뀌었다. code-issues 8.3-10).
      */
-    static String escapeExpressionAttrs(String xml) {
-        if (xml.indexOf("test") < 0 && xml.indexOf("each") < 0 && xml.indexOf("key") < 0) return xml;
+    static String escapeLenientXml(String xml) {
+        if (xml.indexOf('&') < 0 && xml.indexOf("test") < 0 && xml.indexOf("each") < 0 && xml.indexOf("key") < 0) return xml;
         int n = xml.length();
         StringBuilder out = new StringBuilder(n + 16);
         int i = 0;
@@ -69,7 +55,9 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
             boolean selfClosing = i >= 2 && xml.charAt(i - 1) == '>' && xml.charAt(i - 2) == '/';
             if (!selfClosing && (name.equals("script") || name.equals("style"))) {
                 int bodyEnd = rawBodyEnd(xml, i, name);
-                out.append(xml, i, bodyEnd);
+                String body = xml.substring(i, bodyEnd);
+                if (name.equals("style") && !body.contains("<![CDATA[")) body = LONE_AMP.matcher(body).replaceAll("&amp;");
+                out.append(body);
                 i = bodyEnd;
             }
         }
@@ -153,7 +141,7 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
     }
 
     public static UiNode parse(String xml) throws UiParseException {
-        xml = escapeExpressionAttrs(escapeStyleAmpersands(xml));
+        xml = escapeLenientXml(xml);
         XMLInputFactory f = XMLInputFactory.newFactory();
         f.setProperty(XMLInputFactory.SUPPORT_DTD, false);
         f.setProperty(XMLInputFactory.IS_COALESCING, true); // CDATA(<style> 안의 CSS 등)를 일반 텍스트와 합친다
