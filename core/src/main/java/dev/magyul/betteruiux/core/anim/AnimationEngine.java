@@ -138,9 +138,32 @@ public final class AnimationEngine {
     }
 
     private boolean layoutAnimating;
+    /** 이번 레이아웃 패스에서 {@link #applyLayout} 에 들어온 노드들. */
+    private final Set<UiNode> seenInLayout = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** 레이아웃 패스를 시작한다(움직이는 레이아웃 속성이 있는지 다시 모은다). */
-    public void beginLayoutPass() { layoutAnimating = false; }
+    public void beginLayoutPass() {
+        layoutAnimating = false;
+        seenInLayout.clear();
+    }
+
+    /**
+     * 전체 레이아웃 패스(모든 상자의 스타일을 해석한 패스)를 끝낸다. 그 패스에서 보지 못한 노드의 전환·애니메이션 상태를 버린다
+     * ({@code <for>} 다시 펼치기·{@code innerHTML} 로 지운 노드, 레이아웃마다 새로 만드는 {@code ::before}/{@code ::after} 상자).
+     */
+    public void endLayoutPass() {
+        transitions.keySet().retainAll(seenInLayout);
+        runs.keySet().retainAll(seenInLayout);
+        seenInLayout.clear();
+    }
+
+    /** 전환·애니메이션 상태를 가진 노드 수(테스트용). */
+    int trackedNodes() {
+        Set<UiNode> all = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        all.addAll(transitions.keySet());
+        all.addAll(runs.keySet());
+        return all.size();
+    }
 
     /** 마지막 레이아웃 패스에서 레이아웃 속성이 아직 움직이는 중이었는지 → 다음 프레임에도 다시 배치해야 한다. */
     public boolean layoutActive() { return layoutAnimating; }
@@ -152,6 +175,7 @@ public final class AnimationEngine {
 
     /** 레이아웃 속성({@link Interpolator#LAYOUT})에 전환·애니메이션을 덧입힌다(레이아웃 패스에서 호출). */
     public StyleMap applyLayout(UiNode node, StyleMap target, long now) {
+        seenInLayout.add(node);
         return run(node, target, now, Interpolator.LAYOUT, true);
     }
 

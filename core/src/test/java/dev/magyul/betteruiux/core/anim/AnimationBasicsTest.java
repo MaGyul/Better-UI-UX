@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.magyul.betteruiux.core.layout.StyleMap;
 import dev.magyul.betteruiux.core.style.Stylesheet;
+import dev.magyul.betteruiux.core.xml.UiNode;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -120,5 +121,36 @@ class AnimationBasicsTest {
         assertEquals("10", k.evaluate(base, 1.0, Easing.LINEAR).get("translate-x"));
         assertTrue(Stylesheet.parse("@keyframes k { to { width: 5 } }").keyframes().get("k")
                 .evaluate(base, 0.5, Easing.LINEAR).isEmpty(), "레이아웃 속성은 애니메이션하지 않는다");
+    }
+
+    // ---- 상태 정리 ----
+
+    @Test
+    void forgetsNodesNotSeenInAFullLayout() {
+        Keyframes k = Stylesheet.parse("@keyframes k { to { opacity: 0 } }").keyframes().get("k");
+        AnimationEngine e = new AnimationEngine(name -> k);
+        UiNode kept = new UiNode("panel"), removed = new UiNode("panel");
+        StyleMap tr = new StyleMap();
+        tr.put("transition", "opacity 100ms linear");
+        tr.put("opacity", "1");
+        StyleMap an = new StyleMap();
+        an.put("animation", "k 1000ms linear");
+        e.beginLayoutPass();
+        e.applyLayout(kept, tr, 0);
+        e.applyLayout(removed, an, 0);
+        e.endLayoutPass();
+        e.apply(kept, tr, 0);
+        e.apply(removed, an, 0);
+        assertEquals(2, e.trackedNodes());
+
+        e.beginLayoutPass();                                   // 다음 전체 레이아웃: removed 는 트리에 없다
+        e.applyLayout(kept, tr, 50);
+        e.endLayoutPass();
+        assertEquals(1, e.trackedNodes(), "지운 노드의 전환·애니메이션 상태는 전체 레이아웃 뒤 사라진다");
+
+        StyleMap to = tr.copy();
+        to.put("opacity", "0");
+        e.apply(kept, to, 100);
+        assertEquals("0.5", e.apply(kept, to, 150).get("opacity"), "남은 노드의 전환 상태는 그대로 이어진다");
     }
 }
