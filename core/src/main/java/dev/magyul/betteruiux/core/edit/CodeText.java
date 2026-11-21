@@ -6,7 +6,8 @@ import java.util.Locale;
 
 /**
  * 인게임 코드 편집기의 글과 커서(docs/editor-code-plan.md B). 위치는 글자 번호(0부터)이고 줄은 {@code '\n'} 으로 나눈다.
- * 파일이 CRLF 였으면 안에서는 LF 로 다루고 {@link #fileText()} 에서 되돌린다(저장할 때 파일 전체가 바뀐 것처럼 보이지 않게).
+ * 안에서는 줄바꿈을 LF 로 다루고 {@link #fileText()} 에서 파일의 줄바꿈으로 되돌린다(저장할 때 파일 전체가 바뀐 것처럼 보이지 않게).
+ * 줄바꿈이 섞인 파일이면 손대지 않은 줄은 원래 줄바꿈을 지키고, 새로 생긴 줄은 파일에 많은 쪽을 쓴다.
  *
  * <p>되돌리기: 이어서 친 글자는 한 단계로 묶는다(공백·줄바꿈에서 끊는다). 지우기도 같다. 그 밖의 편집은 한 번이 한 단계.
  */
@@ -14,7 +15,16 @@ final class CodeText {
     private static final int MAX_UNDO = 500;
 
     private String text;
-    private final boolean crlf;
+    /** 마지막으로 읽은 파일의 줄들(LF 기준)과, 줄마다 그 뒤 줄바꿈이 CRLF 였는지(마지막 줄은 늘 false). */
+    private String[] baseLines;
+    private boolean[] baseCrlf;
+    /** 파일 줄바꿈: 0 모두 LF(또는 줄바꿈 없음), 1 모두 CRLF, 2 섞임. */
+    private int eolMode;
+    /** 섞인 파일에서 새로 생긴 줄에 쓸 줄바꿈(파일에 많은 쪽). */
+    private boolean preferCrlf;
+    /** 섞인 파일의 {@link #fileText()} 결과(글이 바뀌기 전까지). */
+    private String fileCache;
+    private int fileCacheVersion = -1;
     private int caret, anchor;
     /** 위/아래로 움직일 때 지키는 열(글자 번호). -1 이면 지금 열. */
     private int goalCol = -1;
@@ -34,9 +44,7 @@ final class CodeText {
     private int lastEnd = -1;
 
     CodeText(String fileText, CodeLang lang) {
-        String t = fileText == null ? "" : fileText;
-        this.crlf = t.contains("\r\n");
-        this.text = t.replace("\r\n", "\n");
+        this.text = adoptBase(fileText == null ? "" : fileText);
         this.lang = lang;
         this.indentUnit = detectIndent(this.text);
         reindex();
@@ -46,8 +54,32 @@ final class CodeText {
 
     String text() { return text; }
 
-    /** 저장할 글(원래 CRLF 였으면 CRLF). */
-    String fileText() { return crlf ? text.replace("\n", "\r\n") : text; }
+    /**
+     * 저장할 글(파일의 줄바꿈으로). 섞인 파일이면 줄 수가 그대로일 때 줄마다 원래 줄바꿈을, 줄이 늘거나 줄었으면
+     * 앞뒤로 그대로인 줄은 원래 줄바꿈을, 그 사이 바뀐 줄은 파일에 많은 쪽을 쓴다.
+     */
+    String fileText() {
+        if (eolMode == 0) return text;
+        if (eolMode == 1) return text.replace("\n", "\r\n");
+        if (fileCacheVersion == version) return fileCache;
+        String[] cur = text.split("\n", -1);
+        int n = cur.length, m = baseLines.length, pre = 0, suf = 0;
+        while (pre < n && pre < m && cur[pre].equals(baseLines[pre])) pre++;
+        while (suf < n - pre && suf < m - pre && cur[n - 1 - suf].equals(baseLines[m - 1 - suf])) suf++;
+        StringBuilder sb = new StringBuilder(text.length() + m);
+        for (int i = 0; i < n; i++) {
+            sb.append(cur[i]);
+            if (i == n - 1) break;
+            boolean crlf = n == m ? baseCrlf[i]                         // 줄 수가 같다: 바뀐 줄도 자리대로 원래 줄바꿈
+                    : i < pre && i < m - 1 ? baseCrlf[i]                // 앞쪽 그대로인 줄
+                    : i >= n - suf ? baseCrlf[m - (n - i)]              // 뒤쪽 그대로인 줄(마지막 줄이 아니니 원래도 뒤에 줄바꿈이 있다)
+                    : preferCrlf;
+            sb.append(crlf ? "\r\n" : "\n");
+        }
+        fileCache = sb.toString();
+        fileCacheVersion = version;
+        return fileCache;
+    }
 
     int caret() { return caret; }
 
@@ -316,9 +348,9 @@ final class CodeText {
         return true;
     }
 
-    /** 밖에서 바뀐 파일로 바꾼다(되돌리기 한 단계). 커서는 같은 줄·열 근처로. */
+    /** 밖에서 바뀐 파일로 바꾼다(되돌리기 한 단계). 커서는 같은 줄·열 근처로. 줄바꿈은 새 파일에서 다시 정한다(글이 같아도). */
     void reloadFrom(String fileText) {
-        String t = fileText.replace("\r\n", "\n");
+        String t = adoptBase(fileText);
         if (t.equals(text)) return;
         int ln = lineOf(caret), col = colOf(caret);
         snapshot();
@@ -466,6 +498,27 @@ final class CodeText {
         if (lt < 0 || lt + 1 >= trimmed.length()) return false;
         char c = trimmed.charAt(lt + 1);
         return c != '/' && c != '!' && c != '?';
+    }
+
+    /** 파일 글의 줄과 줄마다의 줄바꿈을 기억하고, 줄바꿈을 LF 로 바꾼 글을 돌려준다. */
+    private String adoptBase(String fileText) {
+        String[] parts = fileText.split("\n", -1);
+        boolean[] crlf = new boolean[parts.length];
+        int crlfs = 0;
+        for (int i = 0; i < parts.length - 1; i++) {
+            if (parts[i].endsWith("\r")) {
+                parts[i] = parts[i].substring(0, parts[i].length() - 1);
+                crlf[i] = true;
+                crlfs++;
+            }
+        }
+        int lfs = parts.length - 1 - crlfs;
+        baseLines = parts;
+        baseCrlf = crlf;
+        eolMode = crlfs == 0 ? 0 : lfs == 0 ? 1 : 2;
+        preferCrlf = crlfs > lfs;
+        fileCacheVersion = -1;
+        return String.join("\n", parts);
     }
 
     private void replaceSelection(String s) {

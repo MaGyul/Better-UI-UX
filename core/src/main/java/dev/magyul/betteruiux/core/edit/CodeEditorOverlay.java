@@ -129,7 +129,9 @@ final class CodeEditorOverlay {
     boolean externalChanged(String diskText) {
         if (!open || diskText == null) return false;
         String disk = diskText;
-        if (disk.equals(saved) || disk.replace("\r\n", "\n").equals(text.text())) {
+        if (disk.equals(saved)) return false;
+        if (disk.replace("\r\n", "\n").equals(text.text())) {   // 글은 같다(줄바꿈만 바뀌었을 수 있다): 파일의 줄바꿈을 따른다
+            text.reloadFrom(disk);
             saved = disk;
             return false;
         }
@@ -141,6 +143,11 @@ final class CodeEditorOverlay {
         saved = disk;
         setMessage(I18n.tr("better_uiux.editor.code.external_reloaded"), false);
         return true;
+    }
+
+    /** 열린 파일이 밖에서 바뀌었지만 받아들이지 않았다(문서: 비주얼 에디터에 저장하지 않은 변경이 있다). 알리기만 한다. */
+    void externalConflict() {
+        if (open) setMessage(I18n.tr("better_uiux.editor.code.external_conflict"), true);
     }
 
     /** 저장. 실패하면 알리고 오류 줄로 간다. */
