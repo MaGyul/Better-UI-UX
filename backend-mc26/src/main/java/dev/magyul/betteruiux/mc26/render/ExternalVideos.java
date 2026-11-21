@@ -37,14 +37,14 @@ import org.slf4j.LoggerFactory;
  *   <li>상한: 동시에 최대 {@value #MAX_ACTIVE}개 재생(해독 스레드는 쫓겨난 항목 것까지 전역으로 센다), 해독 크기는 가장 긴 변 {@value #MAX_SIDE}px 이하로 줄인다.
  *       계속 반복(loop) 재생한다.</li>
  *   <li>다시 열면(쉬었다 다시 그릴 때, 실패 뒤 다시 시도) 그때 고른 해독기의 크기를 쓴다: 프레임마다 크기를 실어 바뀌면 텍스처를 다시 만든다.</li>
- *   <li>실패한 영상은 그리는 동안 {@value #RETRY_MS}ms 마다, 그리고 FFmpeg 가 준비될 때({@link #retryFailures()}) 다시 연다.</li>
+ *   <li>실패한 영상은 그리는 동안 {@value #RETRY_MS}ms 마다(https 는 다시 받으므로 {@value #REMOTE_RETRY_MS}ms 부터 두 배씩 늘려), 그리고 FFmpeg 가 준비될 때({@link #retryFailures()}) 다시 연다.</li>
  *   <li>캐시는 {@value #MAX_ENTRIES}개 안팎. 프레임 끝({@link RenderFrames#endFrame()})에 그 프레임에 그리지 않은 것만 오래된 것부터 쫓아낸다.</li>
  * </ul>
  */
 public final class ExternalVideos {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     static final int MAX_ACTIVE = 3, MAX_ENTRIES = 6, MAX_SIDE = 960, QUEUE = 4;
-    private static final long IDLE_STOP_MS = 2500, RETRY_MS = 5000;
+    private static final long IDLE_STOP_MS = 2500, RETRY_MS = 5000, REMOTE_RETRY_MS = 30_000, REMOTE_RETRY_MAX_MS = 600_000;
     private static final String PREFIX = "file:";
 
     private static Path baseDir;
@@ -74,6 +74,7 @@ public final class ExternalVideos {
         volatile State state = State.OPENING;
         volatile String error;
         volatile long failedAt;                                      // 실패한 때(다시 시도 타이머). 0 이면 다음에 바로 다시 연다
+        volatile int failures;                                       // 열리기 전까지 연달아 실패한 수(https 다시 받기 간격을 늘린다)
         volatile dev.magyul.betteruiux.core.media.MediaDecoder.Info info;
         volatile long lastUse = System.currentTimeMillis();
         volatile boolean running, stop;
@@ -143,13 +144,22 @@ public final class ExternalVideos {
             CACHE.put(name, e);
             created++;
             start(e);
-        } else if (e.state == State.FAILED && System.currentTimeMillis() - e.failedAt >= RETRY_MS) {   // 그리는 동안에도 다시 시도한다
+        } else if (e.state == State.FAILED && System.currentTimeMillis() - e.failedAt >= retryDelay(e)) {   // 그리는 동안에도 다시 시도한다
             e.state = State.OPENING;
             e.error = null;
             e.uploaded = false;
             start(e);
         }
         return e;
+    }
+
+    /**
+     * 실패한 영상을 다시 열 때까지 기다릴 시간. 로컬 파일은 {@value #RETRY_MS}ms. https 는 다시 열 때마다 파일을 다시 받으므로
+     * (성공한 것만 캐시한다) {@value #REMOTE_RETRY_MS}ms 부터 실패할 때마다 두 배로, 최대 {@value #REMOTE_RETRY_MAX_MS}ms.
+     */
+    private static long retryDelay(Entry e) {
+        if (!RemoteUrl.looksRemote(e.name)) return RETRY_MS;
+        return Math.min(REMOTE_RETRY_MAX_MS, REMOTE_RETRY_MS << Math.min(10, Math.max(0, e.failures - 1)));
     }
 
     /** FFmpeg 가 새로 준비됐다: 실패한 영상을 다음에 그릴 때 바로 다시 연다(렌더 스레드). */
@@ -191,11 +201,11 @@ public final class ExternalVideos {
     // ---- GameTest 용 ----
 
     /** 항목 상태(GameTest 용). 캐시에 없으면 null. */
-    public record Debug(String state, boolean running, int texW, int texH, boolean uploaded, String error) {}
+    public record Debug(String state, boolean running, int texW, int texH, boolean uploaded, String error, int failures) {}
 
     public static Debug debug(String src) {
         Entry e = CACHE.get(nameOf(src));
-        return e == null ? null : new Debug(e.state.name(), e.running, e.texW, e.texH, e.uploaded, e.error);
+        return e == null ? null : new Debug(e.state.name(), e.running, e.texW, e.texH, e.uploaded, e.error, e.failures);
     }
 
     /** 돌고 있는 해독 스레드 수(GameTest 용). */
@@ -232,6 +242,7 @@ public final class ExternalVideos {
             var info = dec.info();                                   // 다시 열 때도 지금 고른 해독기의 정보(크기가 처음과 다를 수 있다)
             if (!info.hasVideo()) throw new IOException("영상 트랙이 없습니다");
             e.info = info;
+            e.failures = 0;
             if (e.state != State.READY) {
                 e.state = State.READY;
                 mc.execute(() -> {
@@ -259,6 +270,7 @@ public final class ExternalVideos {
         } catch (IOException | RuntimeException | LinkageError ex) {
             LOG.warn("[better-uiux] video '{}' 을(를) 재생하지 못했습니다: {}", e.name, ex.getMessage());
             e.error = String.valueOf(ex.getMessage());
+            e.failures++;
             e.failedAt = System.currentTimeMillis();
             e.state = State.FAILED;
             mc.execute(() -> {
