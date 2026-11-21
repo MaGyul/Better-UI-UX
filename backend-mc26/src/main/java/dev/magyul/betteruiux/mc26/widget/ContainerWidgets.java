@@ -37,14 +37,35 @@ public final class ContainerWidgets {
 
     private static boolean framed(UiElement el) { return !"false".equalsIgnoreCase(String.valueOf(el.attr("frame")).trim()); }
 
-    private static int attrInt(UiElement el, String name, int def) {
+    /**
+     * 정수 속성. 값에 {@code {바인딩}}·식·{@code <for>} 별칭이 있으면 문서의 지금 값으로 푼다(screen-replace-plan 5.8, code-issues 8.3-13):
+     * 전에는 원문을 그대로 읽어 {@code count="{n}"} 이 0, {@code slot="{i}"} 가 놓이지 않음이 됐다. 정수인 실수({@code 3.0}, 스크립트 숫자)도 받는다.
+     * 없거나 숫자가 아니면 {@code def}. 문서 잠금은 재진입이라 레이아웃·그리기·슬롯 배치 안에서 불러도 된다.
+     */
+    public static int intAttr(UiElement el, String name, int def) {
+        String v = el.attr(name);
+        if (v == null) return def;
+        if (v.indexOf('{') >= 0 && el.document() != null) v = el.document().resolveText(v);
+        String t = v.trim();
         try {
-            String v = el.attr(name);
-            return v == null ? def : Integer.parseInt(v.trim());
+            return Integer.parseInt(t);
         } catch (NumberFormatException e) {
-            return def;
+            try {
+                double d = Double.parseDouble(t);
+                return d == Math.rint(d) ? (int) d : def;                  // (int) 는 int 범위로 포화한다. NaN 은 def
+            } catch (NumberFormatException e2) {
+                return def;
+            }
         }
     }
+
+    /**
+     * 칸 해석기(screen-replace-plan 5.0 "칸 해석기 하나"·8.3): 슬롯 요소 {@code el} 의 칸 {@code k} 가 가리키는 메뉴 번호. 칸이 없거나
+     * 메뉴(크기 {@code size}) 밖이면 -1. {@code <item-slot>} 은 칸 0 하나({@code slot}), {@code <item-grid>} 는 {@code from + k}({@code k < count}).
+     * 위젯과 컨테이너 화면이 같은 규칙(자르기 5.7, 바인딩 5.8)을 써서 틀과 놓인 슬롯이 다른 칸을 가리키지 않게 한다.
+     * 여러 칸을 볼 때는 {@link GridCells#of} 를 한 번 부르고 {@link GridCells#target} 을 쓴다(값을 칸마다 다시 풀지 않게).
+     */
+    public static int target(UiElement el, int k, int size) { return GridCells.of(el).target(k, size); }
 
     static final class SlotWidget implements UiWidget {
         private final UiElement el;
@@ -65,13 +86,15 @@ public final class ContainerWidgets {
      * 틀과 놓인 슬롯이 어긋나지 않는다(screen-replace-plan 5.0·5.7). 서버 UI 와 스크립트도 이 태그를 쓰므로 큰 값으로 그리기·배치를 멈추게 하지 못하게
      * {@code count} 는 [0, {@value #MAX_COUNT}], {@code columns} 는 [1, {@value #MAX_COLUMNS}] 로 자른다. {@code from} 은 자르지 않는다
      * (음수 {@code from} 을 자르면 칸 위치가 모두 밀린다): 메뉴 밖을 가리키는 칸은 건너뛰고 자리는 그대로다.
+     * 값의 {@code {바인딩}} 은 부를 때마다 지금 값으로 푼다({@link #intAttr}). {@code <item-slot>} 은 칸 하나({@code from} = {@code slot}, 없으면 -1)다.
      */
     public record GridCells(int from, int count, int columns) {
         public static final int MAX_COUNT = 256, MAX_COLUMNS = 64;
         private static final java.util.Set<UiElement> WARNED = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
         public static GridCells of(UiElement el) {
-            int from = attrInt(el, "from", 0), rawCount = attrInt(el, "count", 0), rawCols = attrInt(el, "columns", 9);
+            if ("item-slot".equals(el.tag())) return new GridCells(intAttr(el, "slot", -1), 1, 1);
+            int from = intAttr(el, "from", 0), rawCount = intAttr(el, "count", 0), rawCols = intAttr(el, "columns", 9);
             int count = Math.clamp(rawCount, 0, MAX_COUNT), cols = Math.clamp(rawCols, 1, MAX_COLUMNS);
             if ((count != Math.max(0, rawCount) || cols != Math.max(1, rawCols)) && el.document() != null) {
                 boolean first;
@@ -85,10 +108,12 @@ public final class ContainerWidgets {
 
         public int height() { return ((count + columns - 1) / columns) * 18; }
 
-        /** 메뉴 크기가 {@code size} 일 때 쓸 칸 번호 [first, end). 메뉴 번호는 {@code from + k}. */
-        public int first() { return (int) Math.min(count, Math.max(0L, -(long) from)); }
-
-        public int end(int size) { return (int) Math.max(0L, Math.min(count, (long) size - from)); }
+        /** 칸 {@code k} 의 메뉴 번호(메뉴 크기 {@code size}). 칸이 없거나 메뉴 밖이면 -1({@link ContainerWidgets#target}). */
+        public int target(int k, int size) {
+            if (k < 0 || k >= count) return -1;
+            long i = (long) from + k;
+            return i >= 0 && i < size ? (int) i : -1;
+        }
 
         public int cellX(int k) { return (k % columns) * 18; }
 
@@ -123,7 +148,7 @@ public final class ContainerWidgets {
         @Override public void paint(UiGfx gfx, int x, int y, int w, int h, Frame frame) {
             var player = Minecraft.getInstance().player;
             if (player == null || !(gfx.unwrapped() instanceof McGfx mc)) return;
-            int scale = Math.max(1, attrInt(el, "scale", 30));
+            int scale = Math.max(1, intAttr(el, "scale", 30));
             net.minecraft.client.gui.screens.inventory.InventoryScreen.extractEntityInInventoryFollowsMouse(
                     mc.graphics(), x, y, x + w, y + h, scale, 0.0625f, frame.mouseX(), frame.mouseY(), player);
         }

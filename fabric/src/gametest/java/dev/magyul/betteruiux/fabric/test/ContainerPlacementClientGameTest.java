@@ -60,6 +60,8 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             gridLimits(ctx, world);
             guiArea(ctx, world);
             stalePlacement(ctx, world);
+            boundSlots(ctx, world);
+            hiddenCells(ctx, world);
             slotsRestored(ctx);
         } finally {
             config(Map.of("screens.packs", "\"\""));
@@ -341,6 +343,176 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         var s = c.getMenu().getSlot(0);
         return o[0] + s.x == bg.x() + 1 && o[1] + s.y == bg.y() + 1 ? ""
                 : " 0 at " + (o[0] + s.x) + "," + (o[1] + s.y) + " want " + (bg.x() + 1) + "," + (bg.y() + 1);
+    }
+
+    /**
+     * 5.8: {@code item-grid} 의 {@code count} 와 {@code <for>} 안 {@code item-slot} 의 {@code slot} 에 쓴 {@code {바인딩}}·별칭을 푼다.
+     * 전에는 원문을 {@code parseInt} 해서 {@code count="{gt.n}"} 이 0, {@code slot="{i}"} 가 놓이지 않음이 되어 모든 슬롯이 화면 밖으로 갔다.
+     * 값이 바뀌면 슬롯과 격자 크기가 따라간다.
+     */
+    private void boundSlots(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        reopenWith(ctx, world, """
+                <screen>
+                  <column container-area="true" anchor="center">
+                    <item-grid id="g" from="27" count="{gt.n}"/>
+                    <row><for each="{gt.list}" as="it" index="i"><item-slot slot="{i}"/></for></row>
+                  </column>
+                </screen>
+                """);
+        var n = new java.util.concurrent.atomic.AtomicInteger(27);
+        withDoc(ctx, d -> {
+            d.bind("gt.n", n::get);
+            d.bindJson("gt.list", () -> "[\"a\", \"b\", \"c\"]");
+        });
+        ctx.waitTicks(3);
+        String bound = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            UiDocument d = c.document();
+            var g = d.query("#g");
+            int[] o = UiContainerScreen.origin(c);
+            StringBuilder out = new StringBuilder();
+            var s53 = c.getMenu().getSlot(53);
+            int wantX = g.x() + 8 * 18 + 1, wantY = g.y() + 2 * 18 + 1;              // 27칸의 마지막(셋째 줄 아홉째)
+            if (o[0] + s53.x != wantX || o[1] + s53.y != wantY)
+                out.append(" 53 at ").append(o[0] + s53.x).append(',').append(o[1] + s53.y).append(" want ").append(wantX).append(',').append(wantY);
+            if (g.height() != 3 * 18) out.append(" g.h=").append(g.height());
+            var slots = d.queryAll("item-slot");
+            if (slots.size() != 3) out.append(" item-slots=").append(slots.size());
+            for (int i = 0; i < Math.min(3, slots.size()); i++) {
+                var e = slots.get(i);
+                var s = c.getMenu().getSlot(i);
+                int wx = e.x() + (e.width() - 16) / 2, wy = e.y() + (e.height() - 16) / 2;
+                if (o[0] + s.x != wx || o[1] + s.y != wy)
+                    out.append(' ').append(i).append(" at ").append(o[0] + s.x).append(',').append(o[1] + s.y).append(" want ").append(wx).append(',').append(wy);
+            }
+            if (c.getMenu().getSlot(3).x != -10_000) out.append(" 3 not offscreen");
+            return out.toString();
+        });
+        check(bound.isEmpty(), "바인딩한 count 와 <for> 의 slot 으로 슬롯을 놓아야 한다:" + bound);
+        n.set(9);
+        ctx.waitTicks(3);
+        String smaller = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            var g = c.document().query("#g");
+            int[] o = UiContainerScreen.origin(c);
+            var s35 = c.getMenu().getSlot(35);
+            StringBuilder out = new StringBuilder();
+            if (c.getMenu().getSlot(53).y != -10_000) out.append(" 53 not offscreen");
+            if (c.getMenu().getSlot(36).y != -10_000) out.append(" 36 not offscreen");
+            if (o[0] + s35.x != g.x() + 8 * 18 + 1 || o[1] + s35.y != g.y() + 1) out.append(" 35 at ").append(o[0] + s35.x).append(',').append(o[1] + s35.y);
+            if (g.height() != 18) out.append(" g.h=").append(g.height());
+            return out.toString();
+        });
+        check(smaller.isEmpty(), "바인딩 값이 9 로 바뀌면 격자와 슬롯이 따라가야 한다:" + smaller);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /**
+     * 5.4: 바닐라 슬롯은 변환·잘라내기 없이 그려지므로 슬롯 요소의 칸이 숨었거나 잘렸거나 가려지면 그 슬롯을 화면 밖으로 보내고, 조상의 이동은 따른다.
+     * 전에는 {@code width <= 0} 만 보아 스크롤 밖 칸이 옆 UI 위에 그려지고 눌렸고, 이동한 틀과 아이템이 어긋났고, 숨긴·덮인 칸도 눌렸다.
+     */
+    private void hiddenCells(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        // 스크롤 잘라내기: 한 줄 높이의 스크롤 안 54칸
+        write(packs.resolve("gt_cont/chest6.uiml"), """
+                <screen>
+                  <column container-area="true" anchor="center">
+                    <scroll id="sc" style="height: 18px"><item-grid id="g" from="0" count="54" columns="9"/></scroll>
+                    <item-grid from="54" count="36" columns="9"/>
+                  </column>
+                </screen>
+                """);
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        openChest6(ctx, world, false);
+        String clipped = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            var g = c.document().query("#g");
+            int[] o = UiContainerScreen.origin(c);
+            var s0 = c.getMenu().getSlot(0);
+            StringBuilder out = new StringBuilder();
+            if (c.getMenu().getSlot(9).y != -10_000) out.append(" 9 at ").append(c.getMenu().getSlot(9).y).append(" want offscreen");
+            if (o[0] + s0.x != g.x() + 1 || o[1] + s0.y != g.y() + 1) out.append(" 0 at ").append(o[0] + s0.x).append(',').append(o[1] + s0.y);
+            return out.toString();
+        });
+        check(clipped.isEmpty(), "스크롤 밖 칸의 슬롯은 화면 밖이어야 한다:" + clipped);
+        int top = ctx.computeOnClient(mc -> doc(mc).query("#sc").y());
+        withDoc(ctx, d -> {
+            ((dev.magyul.betteruiux.core.doc.BuiltinWidgets.Scroll) d.findById("sc").widget).setScrollY(18);
+            d.requestRelayout();
+        });
+        ctx.waitTicks(3);
+        String scrolled = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            int[] o = UiContainerScreen.origin(c);
+            var s9 = c.getMenu().getSlot(9);
+            StringBuilder out = new StringBuilder();
+            if (c.getMenu().getSlot(0).y != -10_000) out.append(" 0 not offscreen");
+            if (o[1] + s9.y != top + 1) out.append(" 9 at y ").append(o[1] + s9.y).append(" want ").append(top + 1);
+            return out.toString();
+        });
+        check(scrolled.isEmpty(), "한 줄 스크롤하면 둘째 줄이 놓이고 첫 줄이 화면 밖이어야 한다:" + scrolled);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
+        // 이동, visibility: hidden, 덮개
+        reopenWith(ctx, world, """
+                <screen>
+                  <column container-area="true" anchor="center">
+                    <item-grid id="t" from="0" count="9" style="translate: 20px 0"/>
+                    <row><item-slot id="h" slot="9" style="visibility: hidden"/><item-slot id="v" slot="10"/></row>
+                    <column style="position: relative">
+                      <item-grid id="c" from="27" count="9"/>
+                      <panel id="cover" style="position: absolute; left: 0px; top: 0px; width: 36px; height: 18px; background: #333"/>
+                    </column>
+                    <item-grid from="54" count="9"/>
+                  </column>
+                </screen>
+                """);
+        String moved = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            UiDocument d = c.document();
+            var t = d.query("#t");
+            var cg = d.query("#c");
+            int[] o = UiContainerScreen.origin(c);
+            var m = c.getMenu();
+            StringBuilder out = new StringBuilder();
+            if (o[0] + m.getSlot(0).x != t.x() + 20 + 1 || o[1] + m.getSlot(0).y != t.y() + 1)
+                out.append(" 0 at ").append(o[0] + m.getSlot(0).x).append(',').append(o[1] + m.getSlot(0).y).append(" want ").append(t.x() + 21).append(',').append(t.y() + 1);
+            if (m.getSlot(9).x != -10_000) out.append(" hidden 9 placed");
+            if (m.getSlot(10).x == -10_000) out.append(" 10 offscreen");
+            if (m.getSlot(27).x != -10_000 || m.getSlot(28).x != -10_000) out.append(" covered 27/28 placed");
+            if (o[0] + m.getSlot(29).x != cg.x() + 2 * 18 + 1) out.append(" 29 at ").append(o[0] + m.getSlot(29).x);
+            long covered = d.warnings().stream().filter(w -> w.contains("<panel>")).count();
+            if (covered != 1) out.append(" cover warnings ").append(d.warnings());
+            return out.toString();
+        });
+        check(moved.isEmpty(), "이동을 따르고 숨긴·덮인 칸은 화면 밖이어야 한다:" + moved);
+        withDoc(ctx, d -> d.query("#cover").setStyle("pointer-events", "none"));
+        ctx.waitTicks(3);
+        String passThrough = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            var cg = c.document().query("#c");
+            int[] o = UiContainerScreen.origin(c);
+            var s27 = c.getMenu().getSlot(27);
+            return o[0] + s27.x == cg.x() + 1 && o[1] + s27.y == cg.y() + 1 ? "" : " 27 at " + (o[0] + s27.x) + "," + (o[1] + s27.y);
+        });
+        check(passThrough.isEmpty(), "pointer-events: none 덮개는 칸을 가리지 않아야 한다:" + passThrough);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /** 지금 컨테이너 문서를 잠금 안에서 고친다(스크립트 스레드와 겹치지 않게). */
+    private static void withDoc(ClientGameTestContext ctx, java.util.function.Consumer<UiDocument> change) {
+        ctx.runOnClient(mc -> {
+            UiDocument d = doc(mc);
+            var lock = d.lock();
+            lock.lock();
+            try {
+                change.accept(d);
+            } finally {
+                lock.unlock();
+            }
+        });
     }
 
     private static dev.magyul.betteruiux.core.doc.BuiltinWidgets.Scroll scroll(Minecraft mc) {

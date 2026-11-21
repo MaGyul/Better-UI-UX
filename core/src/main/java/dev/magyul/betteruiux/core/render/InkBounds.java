@@ -60,7 +60,8 @@ public final class InkBounds {
         b.inkUnbounded = unbounded;
     }
 
-    static boolean clips(StyleMap s, String tag) { return "hidden".equals(s.get("overflow")) || tag.equals("scroll") || tag.equals("list"); }
+    /** 이 상자가 자식을 자기 사각형으로 자르는가(그리기와 컨테이너 슬롯의 보임 검사가 같이 쓴다, screen-replace-plan 5.4). */
+    public static boolean clips(StyleMap s, String tag) { return "hidden".equals(s.get("overflow")) || tag.equals("scroll") || tag.equals("list"); }
 
     /** 그릴 때 칠하는 영역이 레이아웃 때와 달라질 수 있는 상자인가. */
     private static boolean dynamic(LayoutBox b) {

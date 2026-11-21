@@ -1744,6 +1744,95 @@ public final class UiDocument {
         return new int[] {(int) Math.floor(px), (int) Math.floor(py)};
     }
 
+    // ---- 보임 검사(컨테이너 화면의 바닐라 슬롯 자리) ----
+
+    /** 슬롯 칸(바닐라 슬롯 틀) 한 변의 길이. */
+    private static final int CELL = 18;
+    /** 칸 경고를 한 번만 낸 요소: 크기·회전 변환으로 자리를 어림함, 다른 상자에 가려 칸을 뺌. */
+    private final Set<UiNode> cellApproxWarned = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<UiNode> cellCoveredWarned = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /**
+     * 요소가 지금 화면에 보이는가: 놓였고(상자가 있고 크기가 0 이 아님), 자신과 조상이 모두 보이고({@code display:none}·{@code visible:false}·
+     * 비활성 탭·닫힌 대화상자가 아님), {@code visibility} 가 hidden/collapse 가 아니고, 자신이나 조상의 {@code opacity} 가 0 이 아니다.
+     * 컨테이너 화면이 {@code container-area}·GUI 영역과 슬롯 칸을 고를 때 쓴다(screen-replace-plan 5.4·5.9·4.1).
+     */
+    public boolean shown(UiElement e) {
+        lock.lock();
+        try {
+            return shownBox(e) != null;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private LayoutBox shownBox(UiElement e) {
+        LayoutBox box = e == null || e.document() != this ? null : boxOf(e.node());
+        if (box == null || box.w <= 0 || box.h <= 0 || hiddenVisibility(box)) return null;   // visibility 는 상속되므로 자기 값만 본다
+        for (LayoutBox p = box; p != null; p = p.parent) {
+            if (!p.visible() || UiPainter.opacity(p.style) <= 0f) return null;
+        }
+        return box;
+    }
+
+    /**
+     * 슬롯 칸 하나가 화면에 보이는 자리(screen-replace-plan 5.4). {@code (x, y)} 는 요소 {@code e} 의 레이아웃 좌표에서 18x18 칸 틀의 왼쪽 위이고,
+     * 돌려주는 값은 마지막으로 그린 변환을 적용한 화면 좌표의 틀 왼쪽 위다. 렌더 스레드에서 {@code paint} 뒤에 부른다(변환은 그릴 때 정해진다).
+     * 바닐라 슬롯은 변환·잘라내기 없이 그려지므로 칸을 그대로 쓸 수 없으면 null 이다:
+     * <ul>
+     *   <li>요소가 보이지 않는다({@link #shown}).</li>
+     *   <li>잘라내는 조상({@code overflow:hidden}, {@code <scroll>}, {@code <list>})의 사각형 안에 칸 전체가 들지 않는다.</li>
+     *   <li>칸 가운데의 맨 위 상자가 이 요소나 그 자손·조상이 아니다(다른 상자에 가려짐). 장식 덮개는 {@code pointer-events:none} 을 쓴다.
+     *       이렇게 뺀 칸이 있으면 요소마다 한 번 경고한다.</li>
+     * </ul>
+     * 조상의 변환이 이동뿐이면 정확하다. 크기·회전이 있으면 변환된 칸 가운데에 칸을 두고(어림) 요소마다 한 번 경고한다.
+     * 팝업·모달 층은 여기서 보지 않는다(screen-replace-plan 5.5).
+     */
+    public int[] visibleCellOrigin(UiElement e, int x, int y) {
+        lock.lock();
+        try {
+            LayoutBox box = shownBox(e);
+            if (box == null) return null;
+            double x0 = x, y0 = y, x1 = x + CELL, y1 = y + CELL;          // 칸 사각형(지금 상자의 좌표)
+            double cx = x + CELL / 2.0, cy = y + CELL / 2.0;             // 칸 가운데
+            boolean approx = false;
+            for (LayoutBox p = box; p != null; p = p.parent) {
+                // 그리기는 상자의 변환을 건 뒤 그 상자 좌표에서 자식을 자른다: 잘라내기를 먼저 보고 그 상자의 변환으로 부모 좌표로 옮긴다.
+                // 요소 자신의 잘라내기는 그 자식만 자른다
+                if (p != box && dev.magyul.betteruiux.core.render.InkBounds.clips(p.style, p.tag())
+                        && (x0 < p.x || y0 < p.y || x1 > p.x + p.w || y1 > p.y + p.h)) return null;
+                dev.magyul.betteruiux.core.layout.Affine m = p.paintMatrix;
+                if (m == null) continue;
+                if (m.a() != 1 || m.b() != 0 || m.c() != 0 || m.d() != 1) approx = true;
+                double ax = m.x(x0, y0), ay = m.y(x0, y0), bx = m.x(x1, y0), by = m.y(x1, y0);
+                double qx = m.x(x0, y1), qy = m.y(x0, y1), dx = m.x(x1, y1), dy = m.y(x1, y1);
+                x0 = Math.min(Math.min(ax, bx), Math.min(qx, dx));
+                y0 = Math.min(Math.min(ay, by), Math.min(qy, dy));
+                x1 = Math.max(Math.max(ax, bx), Math.max(qx, dx));
+                y1 = Math.max(Math.max(ay, by), Math.max(qy, dy));
+                double ncx = m.x(cx, cy), ncy = m.y(cx, cy);
+                cx = ncx;
+                cy = ncy;
+            }
+            LayoutBox top = hitTest((int) Math.floor(cx), (int) Math.floor(cy));
+            if (top != null && !related(top, box)) {
+                if (cellCoveredWarned.add(box.node)) addRuntimeWarning(I18n.tr("better_uiux.doc.slot_covered", box.tag(), top.tag()));
+                return null;
+            }
+            if (approx && cellApproxWarned.add(box.node)) addRuntimeWarning(I18n.tr("better_uiux.doc.slot_transform_approx", box.tag()));
+            return new int[] {(int) Math.round(cx - CELL / 2.0), (int) Math.round(cy - CELL / 2.0)};
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** {@code a} 가 {@code b} 자신이거나 그 자손·조상인가. */
+    private static boolean related(LayoutBox a, LayoutBox b) {
+        for (LayoutBox p = a; p != null; p = p.parent) if (p == b) return true;
+        for (LayoutBox p = b.parent; p != null; p = p.parent) if (p == a) return true;
+        return false;
+    }
+
     private UiNode buttonNode(LayoutBox from) {
         for (LayoutBox b = from; b != null; b = b.parent) {
             // button, 그리고 onClick 이 붙은 다른 요소(웹처럼): 자식 위에서 눌러도 가장 가까운 조상이 받는다
