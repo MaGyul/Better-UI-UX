@@ -259,6 +259,8 @@
   "better_uiux.doc.slot_not_in_menu": "<%s>: slot %s is not in this menu (%s slots, numbered from 0), so that cell stays empty",
   "better_uiux.doc.slot_duplicate": "<%s>: slot %s is already placed by another <%s>; the first one keeps it, so this cell stays empty",
   "better_uiux.doc.slot_no_container_area": "No element has container-area=\"true\": the GUI area (outside clicks, JEI/REI/EMI) is the nearest element around all slots",
+  "better_uiux.doc.use_vanilla_needs_vanilla_slots": "<screen use=\"vanilla\"> needs vanilla-slots=\"true\" on container screens (the original screen draws its background at its own place); the vanilla layer is skipped",
+  "better_uiux.doc.recipe_book_needs_vanilla_slots": "<%s>: the recipe book only works with <screen vanilla-slots=\"true\">, so its button is hidden",
   "better_uiux.doc.action_not_from_server": "Action '%s' is not available on screens opened by the server (the mod did not allow it)",
   "better_uiux.doc.stylesheet_not_found": "Stylesheet '%s' not found",
   "better_uiux.doc.tab_default": "Tab %s",

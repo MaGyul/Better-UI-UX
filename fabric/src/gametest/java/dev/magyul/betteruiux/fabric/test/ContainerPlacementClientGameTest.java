@@ -82,6 +82,10 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             errorPanelBlocksHover(ctx, world);
             hotReloadSameHost(ctx, world);
             f8Hint(ctx, world);
+            useVanillaBackground(ctx, world);
+            activeEffectsShownOnce(ctx, world);
+            slotBox17px(ctx, world);
+            recipeBookButtonInFreeLayout(ctx, world);
         } finally {
             sortOn = false;
             modOn = false;
@@ -1688,6 +1692,237 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             closeSynced(ctx, world);
         } finally {
             config(Map.of("editor.enabled", before == null ? "false" : before, "errors.overlay", "\"auto\""));
+        }
+    }
+
+    // ---- 배경·효과·칸 맞춤·레시피 책 단추(screen-replace-plan 5.6·5.15, 9.5) ----
+
+    /**
+     * 5.6(code-issues 8.5-34): 1대1 컨테이너 문서의 {@code <screen use="vanilla">} 가 원래 화면의 배경(GUI 텍스처)을 그 자리에 그리고 세계는 한 번만 어둡게 한다.
+     * {@code vanilla-paint="extractBackground" vanilla-paint-layer="below"} 도 같은 GUI 화소를 낸다. 전에는 둘 다 무시돼 GUI 자리에 어두운 세계만 보였다.
+     * 양조기도 바닐라와 같고 경고가 없다. 자유 배치의 {@code use="vanilla"} 는 한 번 경고한다.
+     */
+    private void useVanillaBackground(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
+                + " \"minecraft:container/brewing_stand\": \"brew.uiml\"}}");
+        write(packs.resolve("gt_cont/brew.uiml"), "<screen vanilla-slots=\"true\" use=\"vanilla\"/>");
+        world.getServer().runCommand("clear @a");
+        try {
+            reopenWith(ctx, world, "<screen vanilla-slots=\"true\" use=\"vanilla\"/>");
+            hover(ctx, new int[] {1, 1});                                       // 슬롯 호버·툴팁이 없게
+            check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), "use=vanilla 1대1 상자에 경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
+            var ours = shot(ctx, "container-use-vanilla");
+            closeSynced(ctx, world);
+            reopenWith(ctx, world, "<screen vanilla-slots=\"true\" use=\"none\"><stack class=\"gui\" vanilla=\"screen\" vanilla-paint=\"extractBackground\" vanilla-paint-layer=\"below\"/></screen>");
+            check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), "vanilla-paint-layer=below 상자에 경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
+            var below = shot(ctx, "container-use-vanilla-below");
+            closeSynced(ctx, world);
+
+            int[] gui = new int[4];
+            var vanilla = vanillaShot(ctx, world, (id, inv, p) -> ChestMenu.threeRows(id, inv), "container-vanilla-chest", gui);
+            String bad = diffPixels(ctx, ours, vanilla, gui, true) + diffPixels(ctx, below, vanilla, gui, false);
+            check(bad.isEmpty(), "use=vanilla·below 상자의 GUI 화소가 바닐라와 같아야 한다:" + bad);
+
+            world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new SimpleMenuProvider(
+                    (id, inv, p) -> new net.minecraft.world.inventory.BrewingStandMenu(id, inv), Component.literal("GT Brew"))));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && "minecraft:container/brewing_stand".equals(c.replacedScreenId()), "양조기가 gt_cont 문서로 대체돼야 한다");
+            waitUntil(ctx, mc -> !doc(mc).layoutPending(), "배치가 반영돼야 한다");
+            check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), "use=vanilla 양조기에 경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
+            var brew = shot(ctx, "container-use-vanilla-brewing");
+            closeSynced(ctx, world);
+            var vanillaBrew = vanillaShot(ctx, world, (id, inv, p) -> new net.minecraft.world.inventory.BrewingStandMenu(id, inv), "container-vanilla-brewing", gui);
+            bad = diffPixels(ctx, brew, vanillaBrew, gui, true);
+            check(bad.isEmpty(), "use=vanilla 양조기의 화소가 바닐라와 같아야 한다:" + bad);
+
+            reopenWith(ctx, world, "<screen use=\"vanilla\"><column container-area=\"true\" anchor=\"center\"><item-grid from=\"0\" count=\"63\" columns=\"9\"/></column></screen>");
+            String needs = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.doc.use_vanilla_needs_vanilla_slots");
+            waitUntil(ctx, mc -> doc(mc).warnings().contains(needs), "자유 배치의 use=vanilla 는 vanilla-slots 가 필요하다고 경고해야 한다");
+            closeSynced(ctx, world);
+        } finally {
+            write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+        }
+    }
+
+    /** 화면 대체를 잠시 끄고 이 메뉴를 바닐라 화면으로 열어 스크린샷을 읽는다. {@code gui} 에 그 GUI 영역 {left, top, w, h} 를 담는다. */
+    private java.awt.image.BufferedImage vanillaShot(ClientGameTestContext ctx, TestSingleplayerContext world, net.minecraft.world.inventory.MenuConstructor menu,
+                                                     String name, int[] gui) {
+        config(Map.of("screens.packs", "\"\""));
+        try {
+            world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new SimpleMenuProvider(menu, Component.literal("GT Vanilla"))));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> s && !(s instanceof UiContainerScreen),
+                    "대체를 끄면 바닐라 컨테이너 화면이 열려야 한다");
+            hover(ctx, new int[] {1, 1});
+            int[] g = ctx.computeOnClient(mc -> {
+                var s = (net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) mc.gui.screen();
+                int[] o = UiContainerScreen.origin(s);
+                try {
+                    var iw = net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class.getDeclaredField("imageWidth");
+                    var ih = net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class.getDeclaredField("imageHeight");
+                    iw.setAccessible(true);
+                    ih.setAccessible(true);
+                    return new int[] {o[0], o[1], iw.getInt(s), ih.getInt(s)};
+                } catch (ReflectiveOperationException e) {
+                    throw new AssertionError(e);
+                }
+            });
+            System.arraycopy(g, 0, gui, 0, 4);
+            var img = shot(ctx, name);
+            closeSynced(ctx, world);
+            return img;
+        } finally {
+            config(Map.of("screens.packs", "\"packs:gt_cont\""));
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+        }
+    }
+
+    /**
+     * 두 스크린샷의 GUI 안쪽 점(네 모서리 안, 첫 칸 둘레; 글자가 없는 곳)을 비교한다. {@code world} 면 GUI 밖 세계의 점(왼쪽 아래)도 비교한다:
+     * 어둡게가 한 번이어야 같다(조금 다를 수 있어 채널마다 6 까지 봐준다). 다른 점을 적어 돌려준다.
+     */
+    private static String diffPixels(ClientGameTestContext ctx, java.awt.image.BufferedImage a, java.awt.image.BufferedImage b, int[] gui, boolean world) {
+        int l = gui[0], t = gui[1], w = gui[2], h = gui[3];
+        int[][] points = {{l + 3, t + 3}, {l + w - 4, t + 3}, {l + 3, t + h - 4}, {l + w - 4, t + h - 4}, {l + 7, t + 17}, {l + 9, t + 19}, {l + w / 2, t + h - 30}};
+        StringBuilder out = new StringBuilder();
+        for (int[] p : points) {
+            int pa = px(ctx, a, p[0], p[1]), pb = px(ctx, b, p[0], p[1]);
+            if (pa != pb) out.append(String.format(" (%d,%d) %06X vs %06X", p[0], p[1], pa, pb));
+        }
+        if (world) {
+            int gh = ctx.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
+            int pa = px(ctx, a, 2, gh - 3), pb = px(ctx, b, 2, gh - 3);
+            int d = Math.max(Math.abs((pa >> 16 & 0xFF) - (pb >> 16 & 0xFF)), Math.max(Math.abs((pa >> 8 & 0xFF) - (pb >> 8 & 0xFF)), Math.abs((pa & 0xFF) - (pb & 0xFF))));
+            if (d > 6) out.append(String.format(" world %06X vs %06X", pa, pb));
+        }
+        return out.toString();
+    }
+
+    /** 스크린샷을 찍어 읽는다. */
+    private static java.awt.image.BufferedImage shot(ClientGameTestContext ctx, String name) {
+        ctx.waitTicks(3);
+        Path p = ctx.takeScreenshot(name);
+        try {
+            return javax.imageio.ImageIO.read(p.toFile());
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** GUI 좌표의 화소(RGB). 스크린샷의 크기에서 배율을 구한다. */
+    private static int px(ClientGameTestContext ctx, java.awt.image.BufferedImage img, int gx, int gy) {
+        double s = img.getWidth() / (double) ctx.computeOnClient(mc -> mc.getWindow().getGuiScaledWidth());
+        int x = (int) Math.min(img.getWidth() - 1, gx * s + s / 2), y = (int) Math.min(img.getHeight() - 1, gy * s + s / 2);
+        return img.getRGB(x, y) & 0xFFFFFF;
+    }
+
+    /**
+     * 5.15(code-issues 8.5-41): 대체된 1대1 인벤토리는 원래 화면이 효과 목록을 그리므로 {@code showsActiveEffects()} 가 바닐라 인벤토리와 같다.
+     * 전에는 늘 false 라 HUD 의 효과 아이콘이 함께 남아 효과가 두 번 보였다(스크린샷 {@code container-effects-inventory} 에 HUD 아이콘이 없다).
+     */
+    private void activeEffectsShownOnce(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
+                + " \"minecraft:inventory\": \"eff_inv.uiml\"}}");
+        write(packs.resolve("gt_cont/eff_inv.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"/>");
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        world.getServer().runCommand("effect give @a minecraft:speed 60");
+        try {
+            ctx.waitFor(mc -> !mc.player.getActiveEffects().isEmpty());
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen, "바닐라 인벤토리가 열려야 한다");
+            ctx.waitTicks(2);
+            boolean vanilla = ctx.computeOnClient(mc -> mc.gui.screen().showsActiveEffects());
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+            check(vanilla, "기본 시험 창에서 바닐라 인벤토리는 효과를 보여야 이 시험이 뜻이 있다");
+            openInventory(ctx);
+            hover(ctx, new int[] {1, 1});
+            boolean ours = ctx.computeOnClient(mc -> mc.gui.screen().showsActiveEffects());
+            ctx.takeScreenshot("container-effects-inventory");
+            check(ours == vanilla, "대체된 인벤토리의 showsActiveEffects 가 바닐라와 같아야 한다(HUD 효과 아이콘을 숨긴다): " + ours);
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+        } finally {
+            world.getServer().runCommand("effect clear @a");
+            write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+        }
+    }
+
+    /**
+     * 5.15(code-issues 8.5-43): 정확히 17px 인 {@code <item-slot>} 상자에서도 틀과 아이템이 맞는다: 틀은 {@code x + floorDiv(17 - 18, 2)}, 아이템은 그 + 1.
+     * 전에는 둘 다 0 쪽으로 버려 같은 x 에 놓여 아이템이 틀의 어두운 테두리에 걸렸다(스크린샷의 틀 왼쪽 위가 아이템 자리였다).
+     */
+    private void slotBox17px(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("clear @a");
+        reopenWith(ctx, world, """
+                <screen>
+                  <column container-area="true" anchor="center" style="gap: 4px">
+                    <item-slot id="s" slot="0" style="width: 17px; height: 17px"/>
+                    <item-grid from="27" count="36" columns="9"/>
+                  </column>
+                </screen>
+                """);
+        hover(ctx, new int[] {1, 1});
+        int[] at = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            var e = c.document().query("#s");
+            int[] o = UiContainerScreen.origin(c);
+            var s0 = c.getMenu().getSlot(0);
+            return new int[] {e.x(), e.y(), e.width(), e.height(), o[0] + s0.x, o[1] + s0.y};
+        });
+        check(at[2] == 17 && at[3] == 17, "#s 상자가 17x17 이어야 이 시험이 뜻이 있다: " + at[2] + "x" + at[3]);
+        check(at[4] == at[0] + Math.floorDiv(17 - 18, 2) + 1 && at[5] == at[1] + Math.floorDiv(17 - 18, 2) + 1,
+                "17px 상자의 아이템 자리: " + at[4] + "," + at[5] + " 상자 " + at[0] + "," + at[1]);
+        var img = shot(ctx, "container-slot-17px");
+        int corner = px(ctx, img, at[4] - 1, at[5] - 1), inner = px(ctx, img, at[4], at[5]);
+        check(corner == 0x373737 && inner == 0x8B8B8B,
+                String.format("틀의 어두운 왼쪽 위는 아이템 자리 바로 바깥(%06X 여야 373737), 아이템 자리는 틀 안(%06X 여야 8B8B8B)", corner, inner));
+        closeSynced(ctx, world);
+    }
+
+    /**
+     * 5.15(code-issues 8.5-45): 자유 배치 인벤토리 문서가 내장 문서처럼 레시피 책 단추({@code vanilla="type:ImageButton"})를 이으면 요소를 숨기고 한 번 안내한다.
+     * 단추 자리를 눌러도 레시피 책 설정이 바뀌지 않는다. 전에는 보이지 않는 책을 토글해 서버에 "열림" 을 저장했고, 다음 바닐라 인벤토리가 책이 열린 채 열렸다.
+     */
+    private void recipeBookButtonInFreeLayout(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
+                + " \"minecraft:inventory\": \"rb_inv.uiml\"}}");
+        write(packs.resolve("gt_cont/rb_inv.uiml"), """
+                <screen use="none">
+                  <column container-area="true" style="position: fixed; left: 2px; top: 2px">
+                    <item-grid id="g" from="9" count="36" columns="9"/>
+                  </column>
+                  <stack id="recipe-book" vanilla="type:ImageButton" vanilla-render="true"/>
+                </screen>
+                """);
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        var crafting = net.minecraft.world.inventory.RecipeBookType.CRAFTING;
+        ctx.runOnClient(mc -> mc.player.getRecipeBook().setOpen(crafting, false));
+        try {
+            openInventory(ctx);
+            int[] button = ctx.computeOnClient(mc -> {
+                for (var w : dev.magyul.betteruiux.mc26.screen.VanillaBinding.widgets(((UiContainerScreen) mc.gui.screen()).shadow().original))
+                    if (w instanceof net.minecraft.client.gui.components.ImageButton b) return new int[] {b.getX() + b.getWidth() / 2, b.getY() + b.getHeight() / 2};
+                return null;
+            });
+            check(button != null, "원래 인벤토리에 레시피 책 단추가 있어야 이 시험이 뜻이 있다");
+            clickAt(ctx, button, MOUSE_BUTTON_LEFT);
+            check(!ctx.computeOnClient(mc -> mc.player.getRecipeBook().isOpen(crafting)), "숨긴 단추 자리를 눌러도 레시피 책이 열림으로 바뀌면 안 된다");
+            String needs = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.doc.recipe_book_needs_vanilla_slots", "stack");
+            waitUntil(ctx, mc -> doc(mc).warnings().contains(needs), "자유 배치의 레시피 책 단추는 vanilla-slots 가 필요하다고 안내해야 한다");
+            check(ctx.computeOnClient(mc -> !doc(mc).shown(doc(mc).query("#recipe-book"))), "자유 배치의 레시피 책 단추 요소는 숨겨져야 한다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen, "바닐라 인벤토리가 열려야 한다");
+            ctx.waitTicks(2);
+            check(!ctx.computeOnClient(mc -> mc.player.getRecipeBook().isOpen(crafting)), "다음 바닐라 인벤토리도 책이 닫힌 채여야 한다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+        } finally {
+            ctx.runOnClient(mc -> mc.player.getRecipeBook().setOpen(crafting, false));
+            write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
         }
     }
 

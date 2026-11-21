@@ -80,6 +80,10 @@ public final class BetterUiuxNeoForgeClient {
                 NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.client.event.ScreenEvent.Render.Post(s, g, mx, my, d));
             }
 
+            @Override public void foreground(net.minecraft.client.gui.screens.Screen s, net.minecraft.client.gui.GuiGraphicsExtractor g, int mx, int my, float d) {
+                NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.client.event.ScreenEvent.Render.Foreground(s, g, mx, my, d));   // 레시피 책 분기(screen-replace-plan 5.15)
+            }
+
             @Override public void removed(net.minecraft.client.gui.screens.Screen s) {
                 NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.client.event.ScreenEvent.Closing(s));
             }
