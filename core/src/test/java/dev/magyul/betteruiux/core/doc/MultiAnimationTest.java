@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.core.doc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.magyul.betteruiux.api.DrawList;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
@@ -20,6 +21,42 @@ class MultiAnimationTest {
     private void frame(UiDocument d, long t) {
         now = t;
         d.paint(new DrawList(), -1, -1);
+    }
+
+    /** 마우스를 {@code (5,5)} 에 두고 그렸을 때 {@code #b} 의 배경이 {@code argb} 인지. */
+    private boolean hoverPaints(UiDocument d, long t, int argb) {
+        now = t;
+        DrawList l = new DrawList();
+        d.paint(l, 5, 5);
+        var b = d.findById("b");
+        return l.commands().contains(new dev.magyul.betteruiux.api.DrawCommand.FillRect(b.x, b.y, b.w, b.h, argb));
+    }
+
+    @Test
+    void hoverAnimationSurvivesARelayoutWithoutRestarting() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><style>@keyframes glow { from { background: #000000FF } to { background: #C80000FF } } "
+                + "#b { background: #000000FF } #b:hover { animation: glow 1000ms linear forwards }</style>"
+                + "<panel id='b' x='0' y='0' width='20' height='20'/></screen>", new FixedMetrics());
+        d.setClock(() -> now);
+        d.layout(300, 200);
+        hoverPaints(d, 0, 0xFF000000);
+        assertTrue(hoverPaints(d, 500, 0xFF640000), "가운데쯤");
+        d.layout(300, 200);                                   // 바인딩 변경 같은 다시 배치
+        assertTrue(hoverPaints(d, 600, 0xFF780000), "다시 배치해도 이어서 돈다(처음부터 다시 시작하지 않는다)");
+    }
+
+    @Test
+    void hoverTransitionStateSurvivesARelayout() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><style>#b { background: #000000FF } #b:hover { transition: background 1000ms linear } "
+                + "#b.on:hover { background: #C80000FF }</style>"
+                + "<panel id='b' x='0' y='0' width='20' height='20'/></screen>", new FixedMetrics());
+        d.setClock(() -> now);
+        d.layout(300, 200);
+        assertTrue(hoverPaints(d, 0, 0xFF000000));
+        now = 100;
+        d.query("#b").addClass("on");                         // 클래스가 바뀌어 다시 배치된다
+        assertTrue(hoverPaints(d, 100, 0xFF000000), "전환이 막 시작됐다");
+        assertTrue(hoverPaints(d, 600, 0xFF640000), "다시 배치 뒤에도 :hover 규칙의 전환 상태가 남아 이어서 움직인다");
     }
 
     @Test

@@ -250,7 +250,25 @@ public final class UiDocument {
         this.layoutEngine = new LayoutEngine(textMetrics, resolver, this::interpolate, this::widgetFor);
         this.layoutEngine.setImageSizer(imageSizer);
         this.layoutEngine.setDynState(state);              // :hover 같은 상태 규칙의 width/margin 등도 배치에 반영
-        this.layoutEngine.setStyleAnimator((box, s) -> animationsEnabled ? anim.applyLayout(box.node, s, clock.nowMillis()) : s);
+        this.layoutEngine.setStyleAnimator((box, s) -> animationsEnabled ? animateLayout(box, s) : s);
+    }
+
+    /**
+     * 레이아웃 단계의 전환·애니메이션. 엔진에는 그리기 단계와 같은 대상({@code :hover} 등 상태 규칙의 {@code transition}/{@code animation}
+     * 까지 덧입힌 스타일)을 준다. 다르면 다시 배치할 때마다 엔진이 상태 규칙의 애니메이션을 지우거나 처음부터 다시 돌린다.
+     * 돌려주는 스타일에는 움직인 레이아웃 속성만 반영한다(상태 규칙의 값은 그릴 때 덧입힌다).
+     */
+    private StyleMap animateLayout(LayoutBox box, StyleMap s) {
+        StyleMap target = box.withDynTiming(s, state);
+        StyleMap out = anim.applyLayout(box.node, target, clock.nowMillis());
+        if (out == target) return s;
+        if (target == s) return out;
+        StyleMap r = s.copy();
+        for (String k : dev.magyul.betteruiux.core.anim.Interpolator.LAYOUT) {
+            String v = out.get(k);
+            if (v != null && !v.equals(target.get(k))) r.put(k, v);
+        }
+        return r;
     }
 
     /** 레이아웃 속성(width, margin …)이 아직 움직이는 중이면 매 프레임 다시 배치한다. */
