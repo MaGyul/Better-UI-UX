@@ -28,7 +28,8 @@
       "dev.magyul.betteruiux.fabric.test.AtlasTexturesClientGameTest",
       "dev.magyul.betteruiux.fabric.test.ConfigScreenClientGameTest",
       "dev.magyul.betteruiux.fabric.test.UimlBindingClientGameTest",
-      "dev.magyul.betteruiux.fabric.test.UimlExtrasClientGameTest"
+      "dev.magyul.betteruiux.fabric.test.UimlExtrasClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.HudInputClientGameTest"
     ]
   },
   "depends": {
