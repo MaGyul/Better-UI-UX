@@ -4,14 +4,12 @@ import com.mojang.blaze3d.pipeline.PipelineCache;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import dev.magyul.betteruiux.core.render.PipelineTransforms;
 import java.lang.reflect.Field;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.resources.Identifier;
 
 /**
  * 셰이더 정의로 만든 렌더 파이프라인의 캐시(키 = 정의 값 조합). 오래 안 쓴 것부터 지워 {@code keep} 개를 넘지 않게 한다.
@@ -20,7 +18,8 @@ import net.minecraft.resources.Identifier;
  *       한 프레임이 정말로 {@code keep} 개보다 많이 쓰면 그만큼은 둔다({@code hard} 개까지).</li>
  *   <li>지울 때 게임의 파이프라인 캐시({@code RenderSystem} 의 현재·대체 {@link PipelineCache})에서 컴파일된 것도 빼서 닫는다. 게임이 빼는 방법을 주지 않아
  *       비공개 필드를 이름으로 읽는다(26.x 는 난독화가 없다). 읽지 못하면 지우지 않고 예전처럼 {@code keep} 개에서 멈춘다(컴파일된 것이 쌓이지 않게).
- *       NeoForge 의 파이프라인 수정자가 바꾼 파이프라인(수정자 변환 캐시에 적힌 수정본, 이름이 {@code <위치>/transform/...} 인 것)도 함께 뺀다.
+ *       NeoForge 의 파이프라인 수정자가 새로 만든 수정본(수정자 변환 캐시에 적힌 것, 이름이 {@code <위치>/transform/...} 인 것)도 함께 뺀다.
+ *       수정자가 돌려준 기존 파이프라인(바닐라 등 공유)은 건드리지 않는다({@link PipelineTransforms}).
  *       NeoForge 인데 그 변환 캐시를 읽지 못하면 수정본을 찾을 수 없으니 처음부터 {@code keep} 개에서 멈춘다.</li>
  *   <li>새 파이프라인은 처음 그릴 때 렌더 스레드에서 컴파일된다. 캐시가 {@code keep} 개보다 적거나 최근({@link #QUIET_FRAMES} 프레임 안)에 지운 적이 없으면
  *       한 프레임에 {@code keep} 개까지 만들고(예전처럼 처음 보는 화면을 바로 정확히 그린다), 지우며 바꿔 쓰는 동안(애니메이션)에만 한 프레임에 {@code perFrame} 개까지
@@ -137,7 +136,7 @@ final class PipelineLru {
                 }
                 if (!ok) LOGGER.warn("[better-uiux] cannot read the game's pipeline cache; shader variants are capped instead of recycled");
                 findTransforms();
-                if (ok && modifiers && transforms == null) {
+                if (ok && !PipelineTransforms.recyclable(true, modifiers, transforms != null)) {
                     ok = false;                             // 수정본은 이름을 마음대로 지을 수 있어 변환 캐시 없이는 찾지 못한다: 쌓이지 않게 처음부터 멈춘다
                     LOGGER.warn("[better-uiux] cannot read the pipeline modifier cache; shader variants are capped instead of recycled");
                 }
@@ -165,40 +164,18 @@ final class PipelineLru {
             }
         }
 
+        /** 수정본 찾기(순수 로직, core 단위 테스트). 위치는 {@code 이름공간:경로}. */
+        private static final PipelineTransforms CHASE = new PipelineTransforms(NAMESPACE,
+                k -> k instanceof RenderPipeline r && r.getLocation() != null ? r.getLocation().toString() : null);
+
         /** {@code k} 가 {@code p} 이거나 {@code p} 에서 나온 수정본(같은 위치 또는 {@code <위치>/...})인가. */
         private static boolean derives(Object k, RenderPipeline p) {
-            if (k == p) return true;
-            if (!(k instanceof RenderPipeline r)) return false;
-            Identifier a = r.getLocation(), b = p.getLocation();
-            if (a == null || b == null || !a.getNamespace().equals(b.getNamespace())) return false;
-            String path = a.getPath();
-            return path.equals(b.getPath()) || path.startsWith(b.getPath() + "/");
+            return CHASE.derives(k, p);
         }
 
         /** 이 모드의 파이프라인인가(위치의 이름공간). */
         private static boolean ours(Object k) {
-            return k instanceof RenderPipeline r && r.getLocation() != null && NAMESPACE.equals(r.getLocation().getNamespace());
-        }
-
-        /**
-         * NeoForge 수정자 변환 캐시에서 {@code p} 와 그 수정본(수정본의 수정본까지)을 빼고, 빼낸 수정본을 {@code found} 에 더한다.
-         * 수정본의 이름은 수정자가 정하므로 이름이 아니라 이 캐시로 찾는다.
-         */
-        private static void dropTransforms(RenderPipeline p, Set<Object> found) {
-            if (transforms == null) return;
-            boolean grew = true;
-            while (grew) {
-                grew = false;
-                for (Object inner : transforms.values()) {
-                    if (!(inner instanceof Map<?, ?> m)) continue;
-                    for (Iterator<? extends Map.Entry<?, ?>> it = m.entrySet().iterator(); it.hasNext(); ) {
-                        Map.Entry<?, ?> en = it.next();
-                        if (!found.contains(en.getKey()) && !derives(en.getKey(), p)) continue;
-                        if (en.getValue() != null) grew |= found.add(en.getValue());
-                        it.remove();
-                    }
-                }
-            }
+            return CHASE.ours(k);
         }
 
         /** {@code p} 와 그 수정본을 게임 캐시에서 빼서 닫는다. 닫은 수. */
@@ -206,9 +183,7 @@ final class PipelineLru {
             if (!releasable()) return 0;
             int count = 0, own = 0;
             try {
-                Set<Object> found = Collections.newSetFromMap(new IdentityHashMap<>());
-                found.add(p);
-                dropTransforms(p, found);
+                Set<Object> found = CHASE.drop(transforms == null ? null : transforms.values(), p);
                 Object seen = null;
                 for (Field f : new Field[] {current, fallback}) {
                     Object pc = f.get(null);
