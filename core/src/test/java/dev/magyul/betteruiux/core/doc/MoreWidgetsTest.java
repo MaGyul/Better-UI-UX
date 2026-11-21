@@ -57,6 +57,17 @@ class MoreWidgetsTest {
         assertTrue(d.query("toggle:checked") != null, ":checked 선택자");
     }
 
+    @Test
+    void spaceKeyAndItsCharacterFlipAToggleOnce() throws Exception {
+        // Space 누름 + 뒤따르는 ' ' 글자(SDL 글 입력이 켜진 동안): 한 번만 바뀐다(screen-replace-plan 4.7, code-issues 8.5-27)
+        UiDocument d = doc("<toggle id='t' x='20' y='20' text='Sound'/>");
+        UiElement t = d.query("#t");
+        d.focus(t);
+        assertTrue(d.keyPressed(UiKey.SPACE, false, false));
+        assertTrue(d.charTyped(' '));
+        assertEquals("true", t.attr("checked"));
+    }
+
     // ---- number ----
 
     @Test

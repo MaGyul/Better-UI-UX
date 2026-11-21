@@ -171,4 +171,46 @@ class LayeredInputTest {
     private static boolean hasText(DrawList l, String t) {
         return l.commands().stream().anyMatch(c -> c instanceof DrawCommand.DrawText x && x.text().contains(t));
     }
+
+    /**
+     * {@link UiDocument#pressTargetAt}: document 수준 pointerdown 리스너만으로는 빈 곳·표시만 하는 요소가 누름 대상이 아니다
+     * (대체된 컨테이너 화면이 그때 바닐라를 먼저 부른다, screen-replace-plan 4.5, code-issues 8.5-24). {@code mousePressed} 는 그래도 썼다고 한다.
+     */
+    @Test
+    void documentListenerDoesNotMakeEmptySpaceAPressTarget() throws Exception {
+        UiDocument d = doc();
+        List<String> got = new ArrayList<>();
+        UiDocument.ScriptEvents docLevel = listening(Set.of("pointerdown"), got);
+        UiNode label = d.query("#l").node();
+        d.setScriptEvents(new UiDocument.ScriptEvents() {               // document.addEventListener('pointerdown') 와 #l 의 click 리스너
+            @Override public boolean wants(String type, UiNode target) { return docLevel.wants(type, target) || wantsOnElement(type, target); }
+
+            @Override public boolean wantsOnElement(String type, UiNode target) {
+                for (UiNode n = target; n != null; n = n.parent()) if (n == label && type.equals("click")) return true;
+                return false;
+            }
+
+            @Override public boolean holds(String type, UiNode target) { return false; }
+
+            @Override public int reserve() { return 1; }
+
+            @Override public void dispatch(String type, UiNode target, Map<String, Object> fields, int eventId) { got.add(type); }
+
+            @Override public int resolve(int eventId, boolean expired) { return 1; }
+        });
+        assertFalse(d.pressTargetAt(290, 190, 0), "빈 곳(뿌리)");
+        assertTrue(d.mousePressed(290, 190, 0), "document 리스너가 있으면 mousePressed 는 썼다고 한다(그래서 따로 묻는다)");
+        d.mouseReleased(290, 190, 0);
+        int[] b = mid(d, "#b"), f = mid(d, "#f"), l = mid(d, "#l"), a = mid(d, "#area");
+        assertTrue(d.pressTargetAt(b[0], b[1], 0), "단추");
+        assertTrue(d.pressTargetAt(f[0], f[1], 0), "위젯");
+        assertTrue(d.pressTargetAt(l[0], l[1], 0), "그 요소의 리스너");
+        assertFalse(d.pressTargetAt(a[0], a[1], 0), "오른쪽 클릭 메뉴만 있는 패널의 왼쪽 클릭");
+        assertTrue(d.pressTargetAt(a[0], a[1], 2), "오른쪽 클릭 메뉴");
+        Runnable off = d.on("#area", UiEvent.Type.CLICK, e -> { });
+        assertTrue(d.pressTargetAt(a[0], a[1], 0), "Java 처리기");
+        off.run();
+        d.on("screen", UiEvent.Type.CLICK, e -> { });
+        assertFalse(d.pressTargetAt(290, 190, 0), "뿌리의 처리기는 세지 않는다");
+    }
 }

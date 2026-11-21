@@ -1106,6 +1106,14 @@ public final class ScriptDom {
     /** 경로(또는 document/window)에 리스너가 있는지. 렌더 스레드에서 불린다. */
     public boolean wants(String type, UiNode target) { return has(target, type, false); }
 
+    /** target 에서 뿌리 바로 아래까지의 요소에 리스너가 있는지(뿌리·document·window 빼고, {@code UiDocument.pressTargetAt}). 렌더 스레드에서 불린다. */
+    public boolean wantsOnElement(String type, UiNode target) {
+        if (listeners.isEmpty()) return false;
+        String alias = ALIAS.get(type);
+        for (UiNode n = target; n != null && n.parent() != null; n = n.parent()) if (check(n.uid(), type, alias, false)) return true;
+        return false;
+    }
+
     /** 경로에 passive 가 아닌 리스너가 있는지. */
     public boolean holds(String type, UiNode target) { return has(target, type, true); }
 

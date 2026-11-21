@@ -72,12 +72,9 @@ final class MoreWidgets {
             return true;
         }
 
+        /** Space 의 글자는 삼키기만 한다: 바꾸기는 {@link #keyPressed} 가 한다(체크박스와 같다, screen-replace-plan 4.7, code-issues 8.5-27). */
         @Override
-        public boolean charTyped(UiElement e, char c) {
-            if (c != ' ') return false;
-            flip();
-            return true;
-        }
+        public boolean charTyped(UiElement e, char c) { return c == ' '; }
 
         private void flip() {
             if (!enabled()) return;

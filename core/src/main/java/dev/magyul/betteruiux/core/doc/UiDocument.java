@@ -591,6 +591,12 @@ public final class UiDocument {
         /** target 에서 루트까지의 경로(또는 document)에 이 종류의 리스너가 있는지. */
         boolean wants(String type, UiNode target);
 
+        /**
+         * target 에서 뿌리 바로 아래까지의 요소에 이 종류의 리스너가 있는지(뿌리·document·window 의 리스너는 세지 않는다, {@link #pressTargetAt}).
+         * 기본은 {@link #wants}(넓게 본다).
+         */
+        default boolean wantsOnElement(String type, UiNode target) { return wants(type, target); }
+
         /** 경로에 passive 가 아닌 리스너가 있는지(기본 동작을 보류할지). */
         boolean holds(String type, UiNode target);
 
@@ -1966,9 +1972,14 @@ public final class UiDocument {
     private UiNode buttonNode(LayoutBox from) {
         for (LayoutBox b = from; b != null; b = b.parent) {
             // button, 그리고 onClick 이 붙은 다른 요소(웹처럼): 자식 위에서 눌러도 가장 가까운 조상이 받는다
-            if ((b.tag().equals("button") || b.style.get("onclick") != null || formButton(b.node) != null) && b.enabled()) return b.node;
+            if (isButton(b)) return b.node;
         }
         return null;
+    }
+
+    /** 누르면 동작하는 단추인가: 켜진 button, onClick 이 붙은 다른 요소, 폼 단추. */
+    private boolean isButton(LayoutBox b) {
+        return (b.tag().equals("button") || b.style.get("onclick") != null || formButton(b.node) != null) && b.enabled();
     }
 
     public LayoutBox findById(String id) { return layout == null ? null : find(layout, id); }
@@ -2245,6 +2256,39 @@ public final class UiDocument {
             if (b.widget != null && b.enabled()) return true;
         }
         return false;
+    }
+
+    /**
+     * 이 점의 누름을 받을 상호작용 요소가 뿌리 아래에 있는가: 위젯, 단추·{@code onClick}, 오른쪽 클릭 메뉴, 그 요소(뿌리 빼고)나 조상에 붙은
+     * 누르기·떼기·클릭 스크립트 리스너나 Java 처리기. 빈 곳·뿌리만 지나거나 document·window·뿌리의 리스너만 있으면 false 다
+     * ({@link #mousePressed} 는 그런 리스너만 있어도, 스크립트가 바쁘기만 해도 썼다고 한다). 열린 드롭다운·모달은 보지 않는다(부르는 쪽이 먼저 본다).
+     * 대체된 컨테이너 화면이 바닐라(바깥 버리기, 호스트 자식)를 문서보다 먼저 부를지 정한다(screen-replace-plan 4.0 의 9단계·4.5, code-issues 8.5-24).
+     */
+    public boolean pressTargetAt(int x, int y, int button) {
+        lock.lock();
+        try {
+            if (layout == null) return false;
+            LayoutBox hit = hitTest(x, y);
+            if (hit == null || hit == layout) return false;
+            ScriptEvents se = scriptEvents;
+            if (se != null) for (String t : PRESS_EVENTS) if (se.wantsOnElement(t, hit.node)) return true;
+            List<HandlerReg> regs = handlers.isEmpty() ? List.of() : List.copyOf(handlers);
+            for (LayoutBox b = hit; b != null && b != layout; b = b.parent) {
+                if (b.widget != null && b.enabled()) return true;
+                if (button == 0 && isButton(b)) return true;
+                if (button == 2) {
+                    String sel = b.node.attr("context-menu");
+                    if (sel != null && !sel.isBlank()) return true;
+                }
+                for (HandlerReg r : regs) {
+                    if (r.type() != UiEvent.Type.PRESS && r.type() != UiEvent.Type.RELEASE && r.type() != UiEvent.Type.CLICK) continue;
+                    if (r.node() != null ? r.node() == b.node : r.selector().matches(b.node)) return true;
+                }
+            }
+            return false;
+        } finally {
+            lock.unlock();
+        }
     }
 
     /** 스크립트가 바쁠 때 이 문서가 휠을 받을지 어림한다({@link #doMouseScrolled}). 락을 잡고. */

@@ -109,6 +109,8 @@ public final class ScriptHost {
     private final class Events implements UiDocument.ScriptEvents {
         @Override public boolean wants(String type, dev.magyul.betteruiux.core.xml.UiNode target) { return !broken && dom.wants(type, target); }
 
+        @Override public boolean wantsOnElement(String type, dev.magyul.betteruiux.core.xml.UiNode target) { return !broken && dom.wantsOnElement(type, target); }
+
         @Override public boolean holds(String type, dev.magyul.betteruiux.core.xml.UiNode target) { return !broken && dom.holds(type, target); }
 
         @Override public int reserve() { return dom.reserve(); }
