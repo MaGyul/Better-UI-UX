@@ -180,7 +180,8 @@ class UiAnimationIntegrationTest {
         assertEquals(0x00FFFFFF, textColor(paint(d, 300, -1, -1), "hello"));
         assertTrue(finished.get());
         assertFalse(handle.isRunning());
-        assertTrue(l.attr("style").contains("opacity: 0"), "끝 상태가 인라인 스타일로 확정");
+        assertEquals("0", d.findById("l").node.animatedStyle().get("opacity"), "끝 상태가 애니메이션 층에 확정");
+        assertEquals(null, l.attr("style"), "작성자의 인라인 스타일은 건드리지 않는다");
         assertEquals(0x00FFFFFF, textColor(paint(d, 400, -1, -1), "hello"), "끝난 뒤에도 유지");
     }
 
@@ -216,6 +217,57 @@ class UiAnimationIntegrationTest {
         assertEquals("2", d.findById("b").effective(true, false).get("scale"), ":hover 규칙이 계속 듣는다");
         var cb = d.findById("c");
         assertTrue(paint(d, 400, 5, 35).contains(new DrawCommand.FillRect(cb.x, cb.y, cb.w, cb.h, 0xFF808080)));
+    }
+
+    /** 끝 값은 상태 규칙을 막지 않는다: 입장 애니메이션 뒤에도 :hover 가 듣는다(F5e 최종 검토 2). */
+    @Test
+    void committedEndValuesDoNotBeatStateRules() throws Exception {
+        UiDocument d = doc("<screen><style>#p { height: 40 } #p:hover { height: 60 } "
+                + "#c { background: #000000FF } #c:hover { background: #808080FF }</style>"
+                + "<panel id='p' x='0' y='0' width='20'/><panel id='c' x='0' y='70' width='20' height='20'/></screen>");
+        var p = d.query("#p");
+        var c = d.query("#c");
+        paint(d, 0, -1, -1);
+        p.animate().from("height", 0).to("height", 40).duration(100).play();      // 입장 애니메이션
+        c.animate().from("background", "#FFFFFFFF").to("background", "#202020FF").duration(100).play();
+        paint(d, 0, -1, -1);
+        paint(d, 200, -1, -1);
+        paint(d, 250, -1, -1);
+        assertEquals(40, d.findById("p").h);
+        assertEquals(null, p.attr("style"));
+        paint(d, 300, 5, 5);
+        paint(d, 350, 5, 5);
+        assertEquals(60, d.findById("p").h, ":hover 가 레이아웃 속성의 끝 값을 이긴다");
+        var cb = d.findById("c");
+        assertTrue(paint(d, 400, 5, 75).contains(new DrawCommand.FillRect(cb.x, cb.y, cb.w, cb.h, 0xFF808080)),
+                ":hover 가 그리기 속성의 끝 값을 이긴다");
+        assertTrue(paint(d, 450, -1, -1).contains(new DrawCommand.FillRect(cb.x, cb.y, cb.w, cb.h, 0xFF202020)),
+                "벗어나면 끝 값이 다시 보인다(시트의 보통 규칙 위)");
+        paint(d, 500, -1, -1);
+        assertEquals(40, d.findById("p").h);
+    }
+
+    @Test
+    void committedEndValueSitsAboveNormalRulesButBelowInlineAndImportant() throws Exception {
+        UiDocument d = doc("<screen><style>#a { width: 10 } #b { width: 10 !important }</style>"
+                + "<panel id='a' x='0' y='0' height='5'/><panel id='b' x='0' y='10' height='5'/>"
+                + "<panel id='c' x='0' y='20' height='5' style='width: 10'/></screen>");
+        paint(d, 0, -1, -1);
+        for (String id : new String[] {"#a", "#b", "#c"}) d.query(id).animate().to("width", 30).duration(100).play();
+        paint(d, 0, -1, -1);
+        paint(d, 200, -1, -1);
+        paint(d, 250, -1, -1);
+        assertEquals(30, d.findById("a").w, "시트의 보통 규칙 위");
+        assertEquals(10, d.findById("b").w, "시트의 !important 아래");
+        assertEquals(30, d.findById("c").w, "인라인에 이미 있던 속성은 인라인 값을 바꿔 끝 값이 유지된다");
+        assertEquals("30", d.query("#c").inlineStyle("width"));
+        var a = d.query("#a");
+        a.setStyle("width", "15");
+        paint(d, 300, -1, -1);
+        assertEquals(15, d.findById("a").w, "작성자의 인라인 스타일이 끝 값을 이긴다");
+        a.setStyle("width", null);
+        paint(d, 350, -1, -1);
+        assertEquals(10, d.findById("a").w, "인라인을 지우면 시트 값으로 돌아간다(끝 값이 되살아나지 않는다)");
     }
 
     @Test

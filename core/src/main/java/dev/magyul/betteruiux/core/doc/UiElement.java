@@ -117,6 +117,7 @@ public final class UiElement {
         Map<String, String> m = new LinkedHashMap<>();
         for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(node.attr("style"))) m.put(d.prop(), d.value());
         String key = Stylesheet.propName(prop);          // --변수 는 대소문자를 구분한다
+        node.setAnimatedStyle(key, null);                 // 직접 적은 값이 애니메이션이 확정한 끝 값을 대신한다(지워도 되살아나지 않는다)
         if (value == null) m.remove(key);
         else m.put(key, value);
         if (m.isEmpty()) {
@@ -128,6 +129,19 @@ public final class UiElement {
         }
         doc.markDirty();
         
+    }
+
+    /**
+     * 끝난 애니메이션의 끝 값을 요소의 애니메이션 층({@link UiNode#animatedStyle()})에 확정한다. 인라인 스타일과 달리 {@code :hover} 같은
+     * 상태 규칙을 막지 않는다. @param value null 이면 지운다
+     */
+    void setAnimatedStyle(String prop, String value) {
+        doc.lock().lock();
+        try {
+            if (node.setAnimatedStyle(Stylesheet.propName(prop), value)) doc.markDirty();
+        } finally {
+            doc.lock().unlock();
+        }
     }
 
     /** 인라인 스타일({@code style=""})에 적힌 값(없으면 null). */
