@@ -8,7 +8,8 @@
   "client": [
     "ChatComponentMixin",
     "ClientConfigurationListenerMixin",
-    "ClientLoginListenerMixin"
+    "ClientLoginListenerMixin",
+    "MouseHandlerMixin"
   ],
   "injectors": {
     "defaultRequire": 1
