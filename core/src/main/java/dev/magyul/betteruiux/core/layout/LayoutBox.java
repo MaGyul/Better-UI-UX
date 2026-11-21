@@ -35,8 +35,8 @@ public final class LayoutBox {
     private final Map<Long, StyleMap> dynCache = new java.util.HashMap<>();
 
     /**
-     * @param animatesLayout 이 규칙의 {@code animation}(또는 {@code animation-play-state} 가 멈추고 푸는 기준 스타일의 애니메이션)이
-     *                       레이아웃 속성을 움직이는 {@code @keyframes} 를 쓰는지. 그러면 레이아웃 속성이 없어도 상태가 바뀔 때 다시 배치한다
+     * @param animatesLayout 이 규칙이 애니메이션({@code animation*})을 건드리고, 그 애니메이션이나 그것이 바꾸거나 멈추는 기준 스타일의
+     *                       애니메이션이 레이아웃 속성을 움직이는 {@code @keyframes} 를 쓰는지. 그러면 레이아웃 속성이 없어도 상태가 바뀔 때 다시 배치한다
      */
     public record DynRule(Selector selector, StyleMap normal, StyleMap important, int specificity, int ordinal,
                           boolean animatesLayout) {}
