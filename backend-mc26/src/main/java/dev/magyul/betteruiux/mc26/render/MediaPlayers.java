@@ -94,9 +94,9 @@ public final class MediaPlayers {
     /** 지금 엔진에 넘긴 소리 수(테스트/디버그). */
     public static int soundCount() { return MediaPlayer.soundCount(); }
 
-    /** 재생기 상태(테스트/디버그). */
+    /** 재생기 상태(테스트/디버그). {@code key} 는 재생기마다 새로 붙는 텍스처 이름({@code media:<번호>}): 바뀌면 재생기를 다시 만든 것이다. */
     public record Debug(String id, boolean video, String state, boolean playing, boolean soundActive, boolean textureReady,
-                        long positionMs, String decoder, String error) {}
+                        long positionMs, String decoder, String error, String key) {}
 
     /** 문서의 재생기들 상태(렌더 스레드). */
     public static List<Debug> debug(UiDocument doc) {
@@ -108,7 +108,7 @@ public final class MediaPlayers {
             var info = p.info();
             UiNode n = h.nodes.get(e.getKey());
             out.add(new Debug(n == null ? null : n.attr("id"), p.video, p.state().name(), !p.paused(), p.soundActive(), p.textureReady(),
-                    p.currentMs(), info == null ? null : info.decoder(), p.error()));
+                    p.currentMs(), info == null ? null : info.decoder(), p.error(), p.key));
         }
         return out;
     }
