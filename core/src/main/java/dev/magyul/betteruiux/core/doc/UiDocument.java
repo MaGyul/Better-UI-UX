@@ -1871,16 +1871,82 @@ public final class UiDocument {
      * 이 문서가 누름을 <b>받을 때만</b> 실제 사용자 입력으로 친다: 소비하거나(버튼·위젯·열린 팝업·대화상자·오른쪽 클릭 메뉴),
      * 누른 요소의 경로에 스크립트의 pointerdown/pointerup/click/dblclick/contextmenu 리스너가 있을 때. 표시만 하는 요소나 빈 곳을
      * 지나간 누름은 이 문서의 스크립트에 사용자 활성화를 주지 않는다(그 버튼의 떼기도 세지 않는다). 치는 때는 스크립트에 이벤트를 보내기 전이다.
+     * 스크립트가 바빠 누름이 줄을 서면 "줄 섰으니 소비" 로 보지 않고, 지금 레이아웃으로 받을지 가늠해({@link #predictsPress}) 돌려주고
+     * 그 자리에서 사용자 입력으로 친다(줄 선 누름이 나중에 돌 때는 다시 세지 않는다). 그래야 바쁜 위 문서가 아래 문서의 누름을 삼키지 않고,
+     * 바로 뒤의 떼기가 버튼 표시를 늦게 보지 않는다.
      */
     public boolean mousePressedLayered(int x, int y, int button) {
-        return input(() -> {
-            takeButton = button;
-            try {
-                return doMousePressed(x, y, button);
-            } finally {
-                takeButton = -1;
+        lock.lock();
+        try {
+            if (!scriptBusy) {
+                drainInput();
+                pumpDefaults();
+                takeButton = button;
+                try {
+                    return doMousePressed(x, y, button);
+                } finally {
+                    takeButton = -1;
+                }
             }
-        });
+            boolean take = predictsPress(x, y, button);
+            if (take) {
+                markUserInput();
+                if (button >= 0 && button < 31) userButtonsDown |= 1 << button;
+            }
+            deferredInput.add(() -> doMousePressed(x, y, button));    // takeButton 은 -1: 다시 세지 않는다
+            return take;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * 문서 여럿이 위에서부터 차례로 받는 휠(HUD). {@link #mouseScrolled} 와 같지만 스크립트가 바빠 줄을 서면 지금 레이아웃으로
+     * 받을지 가늠해 돌려준다(위젯이나 wheel 리스너가 있는 요소 위인가).
+     */
+    public boolean mouseScrolledLayered(int x, int y, double amount) {
+        lock.lock();
+        try {
+            if (!scriptBusy) {
+                drainInput();
+                pumpDefaults();
+                return doMouseScrolled(x, y, amount);
+            }
+            boolean take = predictsScroll(x, y);
+            deferredInput.add(() -> doMouseScrolled(x, y, amount));
+            return take;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 스크립트가 바쁠 때 이 문서가 누름을 받을지 어림한다({@link #doMousePressed} 가 소비하거나 {@link #takePress} 하는 조건). 락을 잡고. */
+    private boolean predictsPress(int x, int y, int button) {
+        if (layout == null) return false;
+        if (popupNode != null || modalDialog() != null) return true;
+        LayoutBox hit = hitTest(x, y);
+        if (hit == null) return false;
+        if (button == 0 && buttonNode(hit) != null) return true;
+        if (scriptListensToPress(hit.node)) return true;
+        for (LayoutBox b = hit; b != null; b = b.parent) {
+            if (button == 2) {
+                String sel = b.node.attr("context-menu");
+                if (sel != null && !sel.isBlank()) return true;
+            }
+            if (b.widget != null && b.enabled()) return true;
+        }
+        return false;
+    }
+
+    /** 스크립트가 바쁠 때 이 문서가 휠을 받을지 어림한다({@link #doMouseScrolled}). 락을 잡고. */
+    private boolean predictsScroll(int x, int y) {
+        if (layout == null || popupNode != null) return false;
+        LayoutBox hit = hitTest(x, y);
+        if (hit == null) return false;
+        ScriptEvents se = scriptEvents;
+        if (se != null && se.wants("wheel", hit.node)) return true;
+        for (LayoutBox b = hit; b != null; b = b.parent) if (b.widget != null && b.enabled()) return true;
+        return false;
     }
 
     /** {@link #mousePressedLayered} 로 처리 중인 버튼(아니면 -1). 렌더 스레드 전용. */

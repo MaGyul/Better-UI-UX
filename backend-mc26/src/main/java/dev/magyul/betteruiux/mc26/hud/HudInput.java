@@ -130,7 +130,7 @@ public final class HudInput {
         if (amount == 0) return true;
         int x = cursorX(mc), y = cursorY(mc);
         List<UiDocument> docs = HudManager.documents();
-        for (int i = docs.size() - 1; i >= 0; i--) if (docs.get(i).mouseScrolled(x, y, amount)) break;
+        for (int i = docs.size() - 1; i >= 0; i--) if (docs.get(i).mouseScrolledLayered(x, y, amount)) break;   // 바쁜 문서도 가늠해 넘긴다
         return true;
     }
 
