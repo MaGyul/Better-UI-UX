@@ -124,6 +124,35 @@ class StyleTextTest {
         assertThrows(IllegalArgumentException.class, () -> StyleText.applyExternal(css, "xcss+:t.uicss:0", "엉터리"));
     }
 
+    private static List<String> props(StyleText.Rule r) { return r.decls().stream().map(StyleText.Decl::prop).toList(); }
+
+    @Test
+    void bracesAndCommentMarksInsideStringsAreText() {
+        // 엔진(Stylesheet)과 같이 따옴표 안의 '}' / '/*' 는 글자다: 규칙 목록이 실제로 그려지는 것과 같아야 한다(code-issues 8.4-12)
+        String xml = "<screen><style>.a::before { content: \"}\"; color: red } .b { color: blue }</style></screen>";
+        List<StyleText.Rule> rules = StyleText.rules(src(xml));
+        assertEquals(List.of(".a::before", ".b"), rules.stream().map(StyleText.Rule::selector).toList());
+        assertEquals(List.of("content", "color"), props(rules.get(0)));
+        assertEquals(xml.replace("color: red", "color: green"), StyleText.setDecl(src(xml), 0, "color", "green"));
+
+        String css = ".a::before { content: '/*'; color: red }\n.b { color: blue } /* 진짜 주석 */\n.c { width: 1 }\n";
+        List<StyleText.Rule> ext = StyleText.cssRules(css);
+        assertEquals(List.of(".a::before", ".b", ".c"), ext.stream().map(StyleText.Rule::selector).toList());
+        assertEquals(List.of("content", "color"), props(ext.get(0)));
+        assertEquals("'/*'", css.substring(ext.get(0).decls().get(0).valueStart(), ext.get(0).decls().get(0).valueEnd()));
+    }
+
+    @Test
+    void escapedQuoteKeepsTheParentDeclarationBesideANestedRule() {
+        String css = ".a { content: \"a\\\"b\"; &:hover { color: red } }";
+        List<StyleText.Rule> rules = StyleText.cssRules(css);
+        assertEquals(List.of(".a", ".a:hover"), rules.stream().map(StyleText.Rule::selector).toList());
+        assertEquals(List.of("content"), props(rules.get(0)));
+        StyleText.Decl d = rules.get(0).decls().get(0);
+        assertEquals("\"a\\\"b\"", css.substring(d.valueStart(), d.valueEnd()));
+        assertEquals(List.of("color"), props(rules.get(1)));
+    }
+
     @Test
     void matchingRulesForAnElement() throws Exception {
         UiDocument d = UiDocument.parse(XML, new FixedMetrics());
