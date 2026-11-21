@@ -100,15 +100,51 @@ class Phase8BTransformTest {
     // ---- 그리기 ----
 
     @Test
-    void generalTransformsUsePushMatrixAndLegacyOnesKeepPushTransform() throws Exception {
+    void generalAndLegacyTransformsBothUsePushMatrix() throws Exception {
         UiDocument d = doc("<screen><style>#a { width: 40; height: 20; background: #FF0000; transform: skewX(45deg) } #b { width: 40; height: 20; background: #00FF00; scale: 2 }"
                 + "</style><column><panel id='a'/><panel id='b'/></column></screen>");
         List<DrawCommand> c = paint(d);
         DrawCommand.PushMatrix m = matrix(c);
         near(1, m.c(), "tan 45");
         near(-10, m.e(), "가운데(y=10) 기준이라 위쪽은 왼쪽으로");
-        assertEquals(1, c.stream().filter(x -> x instanceof DrawCommand.PushTransform).count(), "예전 속성만 쓴 상자");
+        assertEquals(0, c.stream().filter(x -> x instanceof DrawCommand.PushTransform).count(), "예전 속성만 쓴 상자도 같은 행렬로");
+        assertEquals(2, c.stream().filter(x -> x instanceof DrawCommand.PushMatrix).count());
         assertEquals(2, c.stream().filter(x -> x instanceof DrawCommand.PopTransform).count(), "짝이 맞는다");
+    }
+
+    /** 8.4-5: 예전 개별 속성의 %·em·turn·rad 도 그릴 때 클릭 판정(paintMatrix)과 같은 행렬로 건다. 예전에는 변환 없음으로 그렸다. */
+    @Test
+    void legacyPropertiesWithUnitsPaintTheSameMatrixAsHitTesting() throws Exception {
+        String[][] cases = {
+                {"scale: 150%", "1.5", "0"},
+                {"rotate: 0.25turn", "0", "1"},
+                {"rotate: 1rad", String.valueOf(Math.cos(1)), String.valueOf(Math.sin(1))},
+                {"translate-x: 50%", "1", "0"},
+                {"translate-x: 1em", "1", "0"},
+        };
+        for (String[] k : cases) {
+            UiDocument d = doc("<screen><style>#a { position: absolute; left: 20; top: 20; width: 40; height: 20; background: #FF0000; " + k[0] + " }"
+                    + "</style><panel id='a'/></screen>");
+            List<DrawCommand> c = paint(d);
+            DrawCommand.PushMatrix m = c.stream().filter(x -> x instanceof DrawCommand.PushMatrix).map(x -> (DrawCommand.PushMatrix) x)
+                    .findFirst().orElseThrow(() -> new AssertionError(k[0] + ": 변환 없이 그렸다"));
+            Affine hit = d.findById("a").paintMatrix;
+            assertNotNull(hit, k[0]);
+            near(Double.parseDouble(k[1]), m.a(), k[0] + " a");
+            near(Double.parseDouble(k[2]), m.b(), k[0] + " b");
+            near(hit.a(), m.a(), k[0] + " a = 판정");
+            near(hit.b(), m.b(), k[0] + " b = 판정");
+            near(hit.c(), m.c(), k[0] + " c = 판정");
+            near(hit.d(), m.d(), k[0] + " d = 판정");
+            assertEquals(hit.e(), m.e(), 1e-3, k[0] + " e = 판정");
+            assertEquals(hit.f(), m.f(), 1e-3, k[0] + " f = 판정");
+        }
+        UiDocument pct = doc("<screen><style>#a { position: absolute; left: 20; top: 20; width: 40; height: 20; background: #FF0000; translate-x: 50% }"
+                + "</style><panel id='a'/></screen>");
+        near(20, matrix(paint(pct)).e(), "50% 는 상자 너비(40)의 절반");
+        UiDocument em = doc("<screen><style>#a { position: absolute; left: 20; top: 20; width: 40; height: 20; background: #FF0000; translate-x: 1em }"
+                + "</style><panel id='a'/></screen>");
+        near(8, matrix(paint(em)).e(), "1em = 8px");
     }
 
     @Test

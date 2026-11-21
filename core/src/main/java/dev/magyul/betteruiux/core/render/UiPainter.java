@@ -226,7 +226,7 @@ public final class UiPainter {
     private static boolean hasTransformKey(StyleMap s) { return dev.magyul.betteruiux.core.layout.Affine.hasTransformKey(s); }
 
     private static boolean plain(StyleMap s) {
-        return number(s, "opacity", 1f) >= 1f && !dev.magyul.betteruiux.core.layout.Affine.hasTransformKey(s) && !s.has("filter");
+        return opacity(s) >= 1f && !dev.magyul.betteruiux.core.layout.Affine.hasTransformKey(s) && !s.has("filter");
     }
 
     private void addOccluder(LayoutBox b, PaintState state, int cx0, int cy0, int cx1, int cy1) {
@@ -289,21 +289,28 @@ public final class UiPainter {
         StyleMap s = styleOf(b, state);
 
         // 불투명도는 자식에게 곱해서 전달한다(CSS 의 opacity 처럼 서브트리 전체가 함께 흐려진다).
-        float opacity = parentOpacity * clamp01(number(s, "opacity", 1f));
+        float opacity = parentOpacity * opacity(s);
 
-        // transform: translate-x/translate-y/scale/rotate(도). 요소의 중심 기준이며 자식에게도 적용된다.
-        float tx = number(s, "translate-x", 0f), ty = number(s, "translate-y", 0f);
-        float scale = number(s, "scale", 1f), rotate = number(s, "rotate", 0f);
-        // transform / translate / scale / rotate / transform-origin (일반 변환은 pushMatrix 로). 예전 속성만 쓰면 pushTransform 한 번.
+        // transform / translate / translate-x/y / scale / rotate / transform-origin: 요소(기본은 가운데 기준)와 자식에게 적용된다.
+        // 클릭 판정·컬링이 쓰는 행렬(paintMatrix)을 그대로 pushMatrix 로 건다. 값을 따로 읽으면 %·em·turn·rad 에서 둘이 어긋난다.
         dev.magyul.betteruiux.core.layout.Affine matrix = dev.magyul.betteruiux.core.layout.Affine.ofBox(s, b.x, b.y, b.w, b.h);
         boolean transformed = matrix != null;
         b.paintMatrix = matrix;
         if (transformed) {
-            if (dev.magyul.betteruiux.core.layout.Affine.simple(s)) g.pushTransform(tx, ty, scale, rotate, b.x + b.w / 2f, b.y + b.h / 2f);
-            else g.pushMatrix((float) matrix.a(), (float) matrix.b(), (float) matrix.c(), (float) matrix.d(), (float) matrix.e(), (float) matrix.f());
+            g.pushMatrix((float) matrix.a(), (float) matrix.b(), (float) matrix.c(), (float) matrix.d(), (float) matrix.e(), (float) matrix.f());
             if (cull != null) cull = cull.inverse(matrix);
             occl = false;                                    // 가리개는 화면 좌표라 변환 안쪽과는 비교할 수 없다
         }
+        try {
+            paintTransformed(b, s, g, state, opacity, hovered, pressed, cull, occl);
+        } finally {                                          // 그리다 던져도 변환 스택을 되돌린다(그 프레임의 나머지가 밀리지 않게)
+            if (transformed) g.popTransform();
+        }
+    }
+
+    /** 변환을 건 뒤: 필터, clip-path, 본체. */
+    private void paintTransformed(LayoutBox b, StyleMap s, UiGfx g, PaintState state, float opacity, boolean hovered, boolean pressed,
+                                  Cull cull, boolean occl) {
         String shadow = s.get("box-shadow");
         List<BoxPainter.Shadow> shadows = shadow == null ? List.of() : BoxPainter.parseShadows(shadow);
         boolean button = b.tag().equals("button");
@@ -325,12 +332,13 @@ public final class UiPainter {
                 Cull c = cull == null ? null : cull.clip(st[0], st[1], st[2], st[3]);
                 if (c != null && c.empty()) continue;
                 g.pushClip(st[0], st[1], st[2], st[3]);
-                paintInside(b, s, g, state, opacity, hovered, pressed, button, shadows, dropShadows, c, false);
-                g.popClip();
+                try {
+                    paintInside(b, s, g, state, opacity, hovered, pressed, button, shadows, dropShadows, c, false);
+                } finally {
+                    g.popClip();
+                }
             }
         }
-
-        if (transformed) g.popTransform();
     }
 
     /** 변환·필터·clip-path 가 걸린 뒤의 본체: 자기 장식, 위젯, (클립을 건) 자식들. */
@@ -382,14 +390,20 @@ public final class UiPainter {
                 Cull c = cull == null ? null : cull.clip(st[0], st[1], st[2], st[3]);
                 if (c != null && c.empty()) continue;             // 이 띠는 보이지 않는다
                 g.pushClip(st[0], st[1], st[2], st[3]);
-                paintChildren(b, g, state, opacity, frame, c, selfVisible, occl);
-                g.popClip();
+                try {
+                    paintChildren(b, g, state, opacity, frame, c, selfVisible, occl);
+                } finally {
+                    g.popClip();
+                }
             }
         } else if (clip) {
             if (clipVisible) {                                     // 클립 영역이 통째로 안 보이면 자식도 안 보인다
                 g.pushClip(b.x, b.y, b.w, b.h);
-                paintChildren(b, g, state, opacity, frame, cull == null ? null : cull.clip(b.x, b.y, b.w, b.h), selfVisible, occl);
-                g.popClip();
+                try {
+                    paintChildren(b, g, state, opacity, frame, cull == null ? null : cull.clip(b.x, b.y, b.w, b.h), selfVisible, occl);
+                } finally {
+                    g.popClip();
+                }
             }
         } else {
             paintChildren(b, g, state, opacity, frame, cull, selfVisible, occl);
@@ -470,9 +484,16 @@ public final class UiPainter {
         if (item == null || item.isBlank()) return;
         float iconScale = Math.max(0.1f, Math.min(b.w, b.h) / 16f);
         boolean scaled = Math.abs(iconScale - 1f) > 0.01f;
-        if (scaled) g.pushTransform((b.w - 16 * iconScale) / 2f, (b.h - 16 * iconScale) / 2f, iconScale, 0f, b.x, b.y);
-        g.drawItem(item.trim(), b.x, b.y, Math.max(1, s.integer("count", 1)));
-        if (scaled) g.popTransform();
+        if (!scaled) {
+            g.drawItem(item.trim(), b.x, b.y, Math.max(1, s.integer("count", 1)));
+            return;
+        }
+        g.pushTransform((b.w - 16 * iconScale) / 2f, (b.h - 16 * iconScale) / 2f, iconScale, 0f, b.x, b.y);
+        try {
+            g.drawItem(item.trim(), b.x, b.y, Math.max(1, s.integer("count", 1)));
+        } finally {
+            g.popTransform();
+        }
     }
 
     private void paintChildren(LayoutBox b, UiGfx g, PaintState state, float opacity, UiWidget.Frame frame, Cull cull, boolean over, boolean occl) {
@@ -665,13 +686,19 @@ public final class UiPainter {
         }
     }
 
-    private static float number(StyleMap s, String key, float def) {
-        String v = s.get(key);
-        if (v == null) return def;
+    /**
+     * 이 상자의 {@code opacity}(0..1): 숫자 또는 퍼센트({@code 50%} = 0.5, 검사기도 둘 다 받는다). 없거나 읽을 수 없으면 1(불투명).
+     * 나중에 컨테이너 슬롯의 보임 검사 등도 같은 값을 쓸 수 있게 공개한다.
+     */
+    public static float opacity(StyleMap s) {
+        String v = s.get("opacity");
+        if (v == null) return 1f;
+        String t = v.trim();
         try {
-            return Float.parseFloat(v.trim().replace("px", "").replace("deg", ""));
+            float f = t.endsWith("%") ? Float.parseFloat(t.substring(0, t.length() - 1).trim()) / 100f : Float.parseFloat(t);
+            return Float.isNaN(f) ? 1f : clamp01(f);
         } catch (NumberFormatException e) {
-            return def;
+            return 1f;
         }
     }
 

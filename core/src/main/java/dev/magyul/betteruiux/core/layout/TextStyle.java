@@ -284,22 +284,25 @@ public final class TextStyle {
         }
         boolean scaled = scale != 1f;
         if (scaled) g.pushTransform(0, 0, scale, 0, x, y);
-        int dx = bold ? 1 : 0;
-        for (int pass = 0; pass <= dx; pass++) {
-            if (letterSpacing == 0) {
-                put(g, line, x + pass, y, argb, shadow && pass == 0);
-            } else {
-                int cx = x + pass;
-                for (int i = 0; i < line.length(); ) {
-                    int cp = line.codePointAt(i);
-                    String ch = new String(Character.toChars(cp));
-                    put(g, ch, cx, y, argb, shadow && pass == 0);
-                    cx += rawWidth(ch) + Math.round(letterSpacing / scale);
-                    i += ch.length();
+        try {
+            int dx = bold ? 1 : 0;
+            for (int pass = 0; pass <= dx; pass++) {
+                if (letterSpacing == 0) {
+                    put(g, line, x + pass, y, argb, shadow && pass == 0);
+                } else {
+                    int cx = x + pass;
+                    for (int i = 0; i < line.length(); ) {
+                        int cp = line.codePointAt(i);
+                        String ch = new String(Character.toChars(cp));
+                        put(g, ch, cx, y, argb, shadow && pass == 0);
+                        cx += rawWidth(ch) + Math.round(letterSpacing / scale);
+                        i += ch.length();
+                    }
                 }
             }
+        } finally {                                                  // 그리다 던져도 변환 스택을 되돌린다
+            if (scaled) g.popTransform();
         }
-        if (scaled) g.popTransform();
     }
 
     /** {@code text-decoration} 의 밑줄/취소선/윗줄 위치와 두께: {y 오프셋, 두께}. */

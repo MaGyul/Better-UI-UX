@@ -50,6 +50,11 @@ class CullingTest {
             return new Affine(a * cos + c * sin, b * cos + d * sin, -a * sin + c * cos, -b * sin + d * cos, a * le + c * lf + e, b * le + d * lf + f);
         }
 
+        Affine then(DrawCommand.PushMatrix t) {            // this · M
+            return new Affine(a * t.a() + c * t.b(), b * t.a() + d * t.b(), a * t.c() + c * t.d(), b * t.c() + d * t.d(),
+                    a * t.e() + c * t.f() + e, b * t.e() + d * t.f() + f);
+        }
+
         double[] bounds(double x, double y, double w, double h) {
             double x0 = Double.MAX_VALUE, y0 = Double.MAX_VALUE, x1 = -Double.MAX_VALUE, y1 = -Double.MAX_VALUE;
             for (double[] p : new double[][] {{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}}) {
@@ -80,6 +85,11 @@ class CullingTest {
             double[] r;
             switch (c) {
                 case DrawCommand.PushTransform t -> {
+                    transforms.push(m);
+                    m = m.then(t);
+                    continue;
+                }
+                case DrawCommand.PushMatrix t -> {
                     transforms.push(m);
                     m = m.then(t);
                     continue;
@@ -278,6 +288,11 @@ class CullingTest {
             int top, bottom;
             switch (c) {
                 case DrawCommand.PushTransform t -> {
+                    transforms.push(m);
+                    m = m.then(t);
+                    continue;
+                }
+                case DrawCommand.PushMatrix t -> {
                     transforms.push(m);
                     m = m.then(t);
                     continue;
