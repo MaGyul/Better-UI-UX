@@ -34,16 +34,25 @@ import org.slf4j.LoggerFactory;
  *   <li>파일 위치: {@code config/better-uiux/images/<이름>}(없으면 기본 제공). 폴더 밖 경로는 거부한다.</li>
  *   <li>해독은 영상마다 백그라운드 스레드(순수 Java JCodec)에서 하고, 렌더 스레드는 재생 시각에 맞는 가장 최근 프레임만 {@link DynamicTexture} 에 올린다.</li>
  *   <li>해독은 재생 속도보다 빨리 가지 않는다(대기 프레임 4개). 몇 초 동안 그려지지 않으면 해독 스레드가 멈추고, 다시 그려지면 처음부터 재생한다.</li>
- *   <li>상한: 동시에 최대 {@value #MAX_ACTIVE}개 재생, 해독 크기는 가장 긴 변 {@value #MAX_SIDE}px 이하로 줄인다. 계속 반복(loop) 재생한다.</li>
+ *   <li>상한: 동시에 최대 {@value #MAX_ACTIVE}개 재생(해독 스레드는 쫓겨난 항목 것까지 전역으로 센다), 해독 크기는 가장 긴 변 {@value #MAX_SIDE}px 이하로 줄인다.
+ *       계속 반복(loop) 재생한다.</li>
+ *   <li>다시 열면(쉬었다 다시 그릴 때, 실패 뒤 다시 시도) 그때 고른 해독기의 크기를 쓴다: 프레임마다 크기를 실어 바뀌면 텍스처를 다시 만든다.</li>
+ *   <li>실패한 영상은 그리는 동안 {@value #RETRY_MS}ms 마다, 그리고 FFmpeg 가 준비될 때({@link #retryFailures()}) 다시 연다.</li>
+ *   <li>캐시는 {@value #MAX_ENTRIES}개 안팎. 프레임 끝({@link RenderFrames#endFrame()})에 그 프레임에 그리지 않은 것만 오래된 것부터 쫓아낸다.</li>
  * </ul>
  */
 public final class ExternalVideos {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     static final int MAX_ACTIVE = 3, MAX_ENTRIES = 6, MAX_SIDE = 960, QUEUE = 4;
-    private static final long IDLE_STOP_MS = 2500;
+    private static final long IDLE_STOP_MS = 2500, RETRY_MS = 5000;
     private static final String PREFIX = "file:";
 
     private static Path baseDir;
+    /** 돌고 있는 해독 스레드 수(쫓겨난 항목의 스레드도 끝날 때까지 센다). */
+    private static final java.util.concurrent.atomic.AtomicInteger RUNNING = new java.util.concurrent.atomic.AtomicInteger();
+    private static int created, textureSerial;
+    /** 프레임 중간에 바꾼 텍스처: 이번 프레임에 모아 둔 그리기가 쓸 수 있어 프레임 끝에 닫는다. */
+    private static final List<Map.Entry<Identifier, DynamicTexture>> RETIRED = new ArrayList<>();
 
     private ExternalVideos() {}
 
@@ -55,7 +64,8 @@ public final class ExternalVideos {
 
     public static boolean handles(String src) { return MediaSources.handles(src) && dev.magyul.betteruiux.core.media.MediaFormats.isVideo(src); }
 
-    private record Timed(int[] argb, long ptsMs) {}
+    /** 해독한 프레임. 크기는 프레임을 만든 해독기의 것이다(다시 열면 처음과 다를 수 있다). */
+    private record Timed(int[] argb, int w, int h, long ptsMs) {}
 
     private enum State { OPENING, READY, FAILED }
 
@@ -63,6 +73,7 @@ public final class ExternalVideos {
         final String name;
         volatile State state = State.OPENING;
         volatile String error;
+        volatile long failedAt;                                      // 실패한 때(다시 시도 타이머). 0 이면 다음에 바로 다시 연다
         volatile dev.magyul.betteruiux.core.media.MediaDecoder.Info info;
         volatile long lastUse = System.currentTimeMillis();
         volatile boolean running, stop;
@@ -71,7 +82,9 @@ public final class ExternalVideos {
         final List<Runnable> onReady = new ArrayList<>();
         DynamicTexture texture;
         Identifier id;
+        int texW, texH;
         boolean uploaded;
+        long lastFrame = RenderFrames.current();                    // 마지막으로 그린 프레임(렌더 스레드)
 
         Entry(String name) { this.name = name; }
     }
@@ -87,83 +100,119 @@ public final class ExternalVideos {
         return e.state == State.READY ? new int[] {e.info.width(), e.info.height()} : null;
     }
 
-    /** 지금 보여 줄 프레임이 올라간 텍스처. 첫 프레임이 아직 없으면 null. */
     /** 재생하지 못한 영상이면 그 까닭, 아니면 null. */
     static String failure(String src) {
         Entry e = entry(nameOf(src));
         return e.state == State.FAILED ? (e.error == null ? "?" : e.error) : null;
     }
 
+    /** 지금 보여 줄 프레임이 올라간 텍스처. 첫 프레임이 아직 없으면 null. */
     static ExternalImages.Frame texture(String src) {
         Entry e = entry(nameOf(src));
         e.lastUse = System.currentTimeMillis();
+        e.lastFrame = RenderFrames.current();
+        if (e.state == State.FAILED) return null;
+        if (!e.running) start(e);                                    // 상한 때문에 아직 못 열었거나, 한동안 안 그려 멈췄다면 처음부터 다시
         if (e.state != State.READY) return null;
-        if (!e.running) start(e);                                    // 한동안 안 그려 멈췄다면 처음부터 다시
         long playheadMs = (System.nanoTime() - e.startNs) / 1_000_000L;
         Timed latest = null;
         for (Timed t = e.queue.peek(); t != null && t.ptsMs() <= playheadMs; t = e.queue.peek()) latest = e.queue.poll();
         if (latest != null) {
-            ensureTexture(e);
-            ExternalImages.upload(e.texture, e.info.width(), e.info.height(), latest.argb());
+            ensureTexture(e, latest.w(), latest.h());
+            ExternalImages.upload(e.texture, latest.w(), latest.h(), latest.argb());
             e.uploaded = true;
         }
-        return e.uploaded ? new ExternalImages.Frame(e.id, e.info.width(), e.info.height()) : null;
+        return e.uploaded ? new ExternalImages.Frame(e.id, e.texW, e.texH) : null;
     }
 
-    private static void ensureTexture(Entry e) {
-        if (e.texture != null) return;
-        e.texture = new DynamicTexture(() -> "better_uiux:video:" + e.name, e.info.width(), e.info.height(), false);
-        e.id = Identifier.fromNamespaceAndPath("better_uiux", "dyn/v" + hash(e.name));
+    /** 프레임 크기의 텍스처를 둔다. 크기가 바뀌면(다른 해독기로 다시 열었거나 파일이 바뀜) 새로 만들고, 옛것은 프레임 끝에 닫는다. */
+    private static void ensureTexture(Entry e, int w, int h) {
+        if (e.texture != null && e.texW == w && e.texH == h) return;
+        if (e.texture != null) RETIRED.add(Map.entry(e.id, e.texture));
+        e.texW = w;
+        e.texH = h;
+        e.texture = new DynamicTexture(() -> "better_uiux:video:" + e.name, w, h, false);
+        e.id = Identifier.fromNamespaceAndPath("better_uiux", "dyn/v" + hash(e.name) + "_" + (textureSerial++));
         Minecraft.getInstance().getTextureManager().register(e.id, e.texture);
     }
 
     private static Entry entry(String name) {
         Entry e = CACHE.get(name);
-        if (e == null || (e.state == State.FAILED && System.currentTimeMillis() - e.lastUse > 5000)) {
-            if (e != null) release(name, e);
+        if (e == null) {
             e = new Entry(name);
             CACHE.put(name, e);
-            evictIfNeeded(name);
+            created++;
+            start(e);
+        } else if (e.state == State.FAILED && System.currentTimeMillis() - e.failedAt >= RETRY_MS) {   // 그리는 동안에도 다시 시도한다
+            e.state = State.OPENING;
+            e.error = null;
+            e.uploaded = false;
             start(e);
         }
         return e;
     }
 
-    private static int activeCount() {
-        int n = 0;
-        for (Entry x : CACHE.values()) if (x.running) n++;
-        return n;
+    /** FFmpeg 가 새로 준비됐다: 실패한 영상을 다음에 그릴 때 바로 다시 연다(렌더 스레드). */
+    public static void retryFailures() {
+        for (Entry x : CACHE.values()) if (x.state == State.FAILED) x.failedAt = 0;
     }
 
-    private static void evictIfNeeded(String keep) {
-        Iterator<Map.Entry<String, Entry>> it = CACHE.entrySet().iterator();
+    /** 프레임 {@code ended} 를 다 그렸다: 바꾼 텍스처를 닫고, 상한을 넘으면 그 프레임에 그리지 않은 항목을 오래된 것부터 쫓아낸다. */
+    static void endFrame(long ended) {
+        for (Map.Entry<Identifier, DynamicTexture> r : RETIRED) close(r.getKey(), r.getValue());
+        RETIRED.clear();
+        if (CACHE.size() <= MAX_ENTRIES) return;
+        Iterator<Entry> it = CACHE.values().iterator();
         while (CACHE.size() > MAX_ENTRIES && it.hasNext()) {
-            Map.Entry<String, Entry> oldest = it.next();
-            if (oldest.getKey().equals(keep)) continue;
-            freeResources(oldest.getValue());
+            Entry x = it.next();
+            if (x.lastFrame >= ended) continue;                      // 이번 프레임에 그렸다: 상한을 넘어도 둔다(쫓아내면 다음 프레임에 또 연다)
+            freeResources(x);
             it.remove();
         }
     }
 
-    private static void release(String name, Entry e) {
-        freeResources(e);
-        CACHE.remove(name);
+    private static void close(Identifier id, DynamicTexture texture) {
+        try {
+            Minecraft.getInstance().getTextureManager().release(id);
+            texture.close();
+        } catch (RuntimeException ex) {
+            // 이미 닫혔으면 무시한다
+        }
     }
 
     private static void freeResources(Entry e) {
         e.stop = true;
         if (e.texture != null) {
-            Minecraft.getInstance().getTextureManager().release(e.id);
-            e.texture.close();
+            close(e.id, e.texture);
             e.texture = null;
         }
     }
+
+    // ---- GameTest 용 ----
+
+    /** 항목 상태(GameTest 용). 캐시에 없으면 null. */
+    public record Debug(String state, boolean running, int texW, int texH, boolean uploaded, String error) {}
+
+    public static Debug debug(String src) {
+        Entry e = CACHE.get(nameOf(src));
+        return e == null ? null : new Debug(e.state.name(), e.running, e.texW, e.texH, e.uploaded, e.error);
+    }
+
+    /** 돌고 있는 해독 스레드 수(GameTest 용). */
+    public static int decoderThreads() { return RUNNING.get(); }
+
+    /** 들고 있는 항목 수(GameTest 용). */
+    public static int cachedCount() { return CACHE.size(); }
+
+    /** 지금까지 만든 항목 수(GameTest 용: 쫓아내기·다시 만들기가 반복되지 않는지). */
+    public static int createdCount() { return created; }
 
     // ---- 해독 스레드 ----
 
     private static void start(Entry e) {
         if (e.running) return;
-        if (activeCount() >= MAX_ACTIVE) return;                     // 동시에 너무 많이 재생하지 않는다(다음 프레임에 다시 시도)
+        if (RUNNING.get() >= MAX_ACTIVE) return;                     // 동시에 너무 많이 재생하지 않는다(다음 프레임에 다시 시도)
+        RUNNING.incrementAndGet();
         e.running = true;
         e.stop = false;
         e.queue.clear();
@@ -180,10 +229,10 @@ public final class ExternalVideos {
         var opts = new dev.magyul.betteruiux.core.media.MediaDecoder.Options(MAX_SIDE, true, false);   // 배경 영상은 소리 없이
         try (var dec = dev.magyul.betteruiux.core.media.MediaDecoders.open(MediaSources.resolve(src),
                 dev.magyul.betteruiux.core.media.MediaFormats.extension(src), opts)) {
-            var info = e.info == null ? dec.info() : e.info;
+            var info = dec.info();                                   // 다시 열 때도 지금 고른 해독기의 정보(크기가 처음과 다를 수 있다)
             if (!info.hasVideo()) throw new IOException("영상 트랙이 없습니다");
-            if (e.info == null) {
-                e.info = info;
+            e.info = info;
+            if (e.state != State.READY) {
                 e.state = State.READY;
                 mc.execute(() -> {
                     List<Runnable> callbacks = new ArrayList<>(e.onReady);
@@ -202,7 +251,7 @@ public final class ExternalVideos {
                 }
                 if (!(p instanceof dev.magyul.betteruiux.core.media.MediaDecoder.VideoFrame f)) continue;
                 lastPts = f.ptsMs();
-                Timed timed = new Timed(f.argb(), loopOffsetMs + f.ptsMs());
+                Timed timed = new Timed(f.argb(), f.width(), f.height(), loopOffsetMs + f.ptsMs());
                 while (!e.stop && !e.queue.offer(timed, 50, TimeUnit.MILLISECONDS)) {
                     if (System.currentTimeMillis() - e.lastUse >= IDLE_STOP_MS) break;   // 소비자가 없다(안 그리는 중)
                 }
@@ -210,6 +259,7 @@ public final class ExternalVideos {
         } catch (IOException | RuntimeException | LinkageError ex) {
             LOG.warn("[better-uiux] video '{}' 을(를) 재생하지 못했습니다: {}", e.name, ex.getMessage());
             e.error = String.valueOf(ex.getMessage());
+            e.failedAt = System.currentTimeMillis();
             e.state = State.FAILED;
             mc.execute(() -> {
                 List<Runnable> callbacks = new ArrayList<>(e.onReady);
@@ -219,6 +269,7 @@ public final class ExternalVideos {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         } finally {
+            RUNNING.decrementAndGet();
             e.running = false;
         }
     }

@@ -32,11 +32,17 @@ public final class RemoteAccess {
         return cfg.choice("media.remote", "pinned", java.util.List.of("pinned", "on", "off"));
     }
 
+    /** 지금 {@code config.toml} 의 {@code [media] remote}(파일을 읽는다). 초기화 전이면 {@code pinned}. */
+    public static String currentMode() {
+        Path base = baseDir;
+        return base == null ? "pinned" : mode(UiConfig.load(base.resolve("config.toml")));
+    }
+
     public static byte[] fetch(String src, RemoteMedia.Kind kind) throws IOException {
         RemoteMedia m = media;
         Path base = baseDir;
         if (m == null || base == null) throw new IOException("원격 미디어가 초기화되지 않았습니다");
-        String mode = mode(UiConfig.load(base.resolve("config.toml")));
+        String mode = currentMode();
         if (mode.equals("off")) throw new IOException("원격 미디어가 꺼져 있습니다(config.toml [media] remote)");
         try {
             return m.fetch(src, kind, mode.equals("on"), kind == RemoteMedia.Kind.IMAGE ? MAX_IMAGE : kind == RemoteMedia.Kind.AUDIO ? MAX_AUDIO : MAX_VIDEO);

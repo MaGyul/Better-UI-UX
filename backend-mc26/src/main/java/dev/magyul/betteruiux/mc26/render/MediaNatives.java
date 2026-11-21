@@ -29,7 +29,10 @@ public final class MediaNatives {
                         FfmpegNatives.currentPlatform(), s.total() / (1024 * 1024));
                 case READY -> {
                     LOG.info("[better-uiux] FFmpeg {} 준비됨", FfmpegNatives.FFMPEG_VERSION);
-                    net.minecraft.client.Minecraft.getInstance().execute(MediaSources::forgetFailures);   // "FFmpeg 필요" 로 실패한 것을 다시 열게
+                    net.minecraft.client.Minecraft.getInstance().execute(() -> {   // "FFmpeg 필요" 로 실패한 것을 다시 열게
+                        MediaSources.forgetFailures();
+                        ExternalVideos.retryFailures();                       // 배경 영상 등(url(x.webm))도
+                    });
                 }
                 case FAILED -> LOG.warn("[better-uiux] {} — 순수 Java 해독기를 씁니다", s.reason());
                 default -> { }

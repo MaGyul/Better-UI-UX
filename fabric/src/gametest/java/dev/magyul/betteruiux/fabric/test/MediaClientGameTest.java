@@ -3,6 +3,8 @@ package dev.magyul.betteruiux.fabric.test;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.media.NativeFfmpeg;
 import dev.magyul.betteruiux.mc26.UiOpener;
+import dev.magyul.betteruiux.mc26.render.ExternalImages;
+import dev.magyul.betteruiux.mc26.render.ExternalVideos;
 import dev.magyul.betteruiux.mc26.render.MediaPlayers;
 import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.io.IOException;
@@ -39,6 +41,9 @@ public class MediaClientGameTest implements FabricClientGameTest {
         packRelativeMedia(ctx);
         scriptMediaAddresses(ctx);
         finishedSoundsFreeSlots(ctx);
+        externalVideoRetryAndResize(ctx);
+        externalCachesKeepDrawn(ctx);
+        remoteImageRetry(ctx);
         webmWithFfmpeg(ctx);
         builtinDemo(ctx);
     }
@@ -171,6 +176,132 @@ public class MediaClientGameTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
         check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0, "닫으면 소리 0");
+    }
+
+    /**
+     * code-issues 8.7-9, 8.7-4: 요소가 아닌 영상({@code <image src="x.mp4">}, 배경 영상과 같은 {@link ExternalVideos})이 처음에 없던 파일이면 실패하지만,
+     * 그리는 동안 파일이 생기면 다시 열린다(전에는 매 프레임 그려 실패 항목을 다시 시도하지 않았다). 쉬었다가 크기가 다른 파일로 다시 열면
+     * 텍스처를 그 크기로 다시 만든다(전에는 처음 크기의 텍스처에 써서 그림이 비틀리거나, 더 작으면 프레임마다 ArrayIndexOutOfBounds).
+     */
+    private void externalVideoRetryAndResize(ClientGameTestContext ctx) {
+        String src = "file:gt_late.mp4";
+        Path late = base.resolve("images/gt_late.mp4");
+        try {
+            Files.deleteIfExists(late);
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        open(ctx, "gt_media_bgvideo");
+        ctx.waitFor(mc -> ExternalVideos.debug(src) != null && ExternalVideos.debug(src).state().equals("FAILED"), 200);
+        copyWithRetry(ctx, "/assets/better_uiux/images/demo.mp4", late);   // 192x108
+        try {
+            ctx.waitFor(mc -> ExternalVideos.debug(src).uploaded(), 400);   // 다시 시도(5초) + 열기
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] background video retry: {}", (Object) ctx.computeOnClient(mc -> ExternalVideos.debug(src)));
+            throw e;
+        }
+        ExternalVideos.Debug d = ctx.computeOnClient(mc -> ExternalVideos.debug(src));
+        check(d.state().equals("READY") && d.texW() == 192 && d.texH() == 108, "그리는 동안 생긴 파일을 다시 연다: " + d);
+
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitFor(mc -> !ExternalVideos.debug(src).running(), 200);    // 2.5초 그리지 않으면 해독을 쉰다
+        copyWithRetry(ctx, "/gt-media/gt_av.mp4", late);                  // 160x90(더 작다)
+        open(ctx, "gt_media_bgvideo");
+        try {
+            ctx.waitFor(mc -> ExternalVideos.debug(src).texW() == 160, 200);
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] background video resize: {}", (Object) ctx.computeOnClient(mc -> ExternalVideos.debug(src)));
+            throw e;
+        }
+        ctx.waitTicks(10);
+        d = ctx.computeOnClient(mc -> ExternalVideos.debug(src));
+        check(d.state().equals("READY") && d.texW() == 160 && d.texH() == 90 && d.uploaded(), "다시 열면 프레임 크기로 텍스처를 다시 만든다: " + d);
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    /**
+     * code-issues 8.7-10: 한 화면이 캐시 상한보다 많이 그려도(영상 7개 &gt; 6, 이미지 36개 &gt; 32) 그 프레임에 그린 항목은 쫓아내지 않아,
+     * 쫓아내기·다시 열기가 반복되지 않는다. 해독 스레드는 쫓겨난 항목 것까지 전역으로 세어 상한(3)을 넘지 않는다. 화면을 닫으면 상한으로 줄어든다.
+     */
+    private void externalCachesKeepDrawn(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_manyvideos");
+        ctx.waitTicks(40);
+        int created = ctx.computeOnClient(mc -> ExternalVideos.createdCount());
+        int threads = ctx.computeOnClient(mc -> ExternalVideos.decoderThreads());
+        ctx.waitTicks(40);
+        int created2 = ctx.computeOnClient(mc -> ExternalVideos.createdCount());
+        int threads2 = ctx.computeOnClient(mc -> ExternalVideos.decoderThreads());
+        int cached = ctx.computeOnClient(mc -> ExternalVideos.cachedCount());
+        LOG.info("[gt-media] many videos: created {} → {}, threads {} / {}, cached {}", created, created2, threads, threads2, cached);
+        check(created2 == created, "그리는 영상을 쫓아냈다 다시 만들지 않는다: " + created + " → " + created2);
+        check(cached >= 7, "그 프레임에 그린 영상 7개를 모두 둔다: " + cached);
+        check(threads <= 3 && threads2 <= 3, "해독 스레드는 3개까지: " + threads + ", " + threads2);
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(5);
+        check(ctx.computeOnClient(mc -> ExternalVideos.cachedCount()) <= 6, "닫으면 상한(6)으로 줄어든다");
+        ctx.waitFor(mc -> ExternalVideos.decoderThreads() == 0, 200);
+
+        open(ctx, "gt_media_manyimages");
+        ctx.waitTicks(40);
+        int loads = ctx.computeOnClient(mc -> ExternalImages.loadCount());
+        ctx.waitTicks(40);
+        int loads2 = ctx.computeOnClient(mc -> ExternalImages.loadCount());
+        int images = ctx.computeOnClient(mc -> ExternalImages.cachedCount());
+        LOG.info("[gt-media] many images: loads {} → {}, cached {}", loads, loads2, images);
+        check(loads2 == loads, "그리는 이미지를 쫓아냈다 다시 해독하지 않는다: " + loads + " → " + loads2);
+        check(images >= 36, "그 프레임에 그린 이미지 36개를 모두 둔다: " + images);
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(5);
+        check(ctx.computeOnClient(mc -> ExternalImages.cachedCount()) <= 32, "닫으면 상한(32)으로 줄어든다");
+    }
+
+    /**
+     * code-issues 8.7-9: 실패한 https 이미지는 {@code [media] remote} 가 바뀌면 다시 받는다(전에는 stamp 가 늘 0 이라 다시 받지 않았다).
+     * 네트워크 없이 확인하려고 {@code localhost} 를 쓴다: {@code off} 면 "꺼져 있음", 기본({@code pinned})이면 주소 검사에서 다른 까닭으로 실패한다.
+     */
+    private void remoteImageRetry(ClientGameTestContext ctx) {
+        String src = "https://localhost/gt_remote.png";
+        String sep = System.lineSeparator();
+        try {
+            Files.writeString(base.resolve("config.toml"), "[scripting]" + sep + "enabled = true" + sep + "[media]" + sep + "remote = \"off\"" + sep);
+            open(ctx, "gt_media_remoteimg");
+            ctx.waitFor(mc -> ExternalImages.failure(src) != null, 200);
+            String off = ctx.computeOnClient(mc -> ExternalImages.failure(src));
+            LOG.info("[gt-media] remote off: {}", off);
+            Files.writeString(base.resolve("config.toml"), "[scripting]" + sep + "enabled = true" + sep);
+            try {
+                ctx.waitFor(mc -> ExternalImages.failure(src) != null && !ExternalImages.failure(src).equals(off), 200);
+            } catch (AssertionError e) {
+                LOG.error("[gt-media] remote retry: still '{}'", (Object) ctx.computeOnClient(mc -> ExternalImages.failure(src)));
+                throw e;
+            }
+            LOG.info("[gt-media] remote pinned: {}", (Object) ctx.computeOnClient(mc -> ExternalImages.failure(src)));
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        } finally {
+            try {
+                Files.writeString(base.resolve("config.toml"), "[scripting]" + sep + "enabled = true" + sep);
+            } catch (IOException ignored) {
+                // 위에서 이미 실패했다
+            }
+        }
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    /** 리소스를 파일로 복사한다. 방금까지 해독기가 열었던 파일이면(Windows 공유 위반) 잠깐 기다렸다 다시 한다. */
+    private static void copyWithRetry(ClientGameTestContext ctx, String resource, Path to) {
+        for (int i = 0; ; i++) {
+            try (InputStream in = MediaClientGameTest.class.getResourceAsStream(resource)) {
+                if (in == null) throw new AssertionError("테스트 리소스 없음: " + resource);
+                Files.copy(in, to, StandardCopyOption.REPLACE_EXISTING);
+                return;
+            } catch (IOException e) {
+                if (i >= 20) throw new AssertionError("복사하지 못했다: " + to + ": " + e, e);
+                ctx.waitTicks(5);
+            }
+        }
     }
 
     private static String waitLog(ClientGameTestContext ctx) {
@@ -384,6 +515,40 @@ public class MediaClientGameTest implements FabricClientGameTest {
             Files.writeString(base.resolve("ui/gt_media_webm.uiml"), """
                     <screen>
                       <video id="webm" src="file:gt_vp9.webm" muted="false" anchor="center" width="160" height="90"/>
+                    </screen>
+                    """);
+            // 요소가 아닌 영상·이미지(8.7-4, 8.7-9, 8.7-10)
+            Files.writeString(base.resolve("ui/gt_media_bgvideo.uiml"), """
+                    <screen>
+                      <image id="iv" src="file:gt_late.mp4" anchor="top-left" x="10" y="10" width="160" height="90"/>
+                    </screen>
+                    """);
+            StringBuilder videos = new StringBuilder("<screen>\n  <column gap=\"2\" anchor=\"top-left\" x=\"10\" y=\"10\">\n");
+            for (int r = 0; r < 2; r++) {
+                videos.append("    <row gap=\"2\">\n");
+                for (int i = r * 4 + 1; i <= Math.min(7, r * 4 + 4); i++) {
+                    Files.copy(base.resolve("images/gt_av.mp4"), base.resolve("images/gt_v" + i + ".mp4"), StandardCopyOption.REPLACE_EXISTING);
+                    videos.append("      <image src=\"file:gt_v").append(i).append(".mp4\" width=\"32\" height=\"18\"/>\n");
+                }
+                videos.append("    </row>\n");
+            }
+            Files.writeString(base.resolve("ui/gt_media_manyvideos.uiml"), videos.append("  </column>\n</screen>\n").toString());
+            Files.createDirectories(base.resolve("images/gt_many"));
+            StringBuilder images = new StringBuilder("<screen>\n  <column gap=\"2\" anchor=\"top-left\" x=\"10\" y=\"10\">\n");
+            for (int r = 0; r < 4; r++) {
+                images.append("    <row gap=\"2\">\n");
+                for (int i = r * 9; i < r * 9 + 9; i++) {
+                    java.awt.image.BufferedImage tile = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) tile.setRGB(x, y, 0xFF000000 | (i * 7 << 16) | (i * 3 << 8));
+                    javax.imageio.ImageIO.write(tile, "png", base.resolve("images/gt_many/i" + i + ".png").toFile());
+                    images.append("      <image src=\"file:gt_many/i").append(i).append(".png\" width=\"8\" height=\"8\"/>\n");
+                }
+                images.append("    </row>\n");
+            }
+            Files.writeString(base.resolve("ui/gt_media_manyimages.uiml"), images.append("  </column>\n</screen>\n").toString());
+            Files.writeString(base.resolve("ui/gt_media_remoteimg.uiml"), """
+                    <screen>
+                      <image id="ri" src="https://localhost/gt_remote.png" anchor="top-left" x="10" y="10" width="16" height="16"/>
                     </screen>
                     """);
             // UI 팩(8.7-1, 2.1): 본 문서가 하위 폴더에 있어 ../ 로 팩의 media/ 를 가리킨다
