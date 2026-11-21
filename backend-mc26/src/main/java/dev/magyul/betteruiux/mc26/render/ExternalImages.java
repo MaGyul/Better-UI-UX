@@ -33,6 +33,7 @@ import org.slf4j.LoggerFactory;
  *   <li>GIF 는 시간에 따라 프레임이 바뀌며, 프레임이 바뀔 때만 한 번 올린다(공식 {@link DynamicTexture} 경로만 사용).</li>
  *   <li>캐시: 최대 {@value #MAX_ENTRIES}개, 전체 {@code MAX_PIXEL_BUDGET} 픽셀-프레임. 넘으면 프레임 끝({@link RenderFrames#endFrame()})에
  *       그 프레임에 그리지 않은 것만 오래 안 쓴 것부터 텍스처를 닫는다(한 화면이 상한보다 많이 그리면 그 동안은 다 둔다).
+ *       쫓아낸 이미지의 크기는 기억해 두어, 배치만 묻는(스크롤 밖 등 그리지 않는) 이미지는 다시 해독하지 않는다.
  *       파일이 바뀌면(수정 시각) 다시 불러온다.</li>
  *   <li>실패한 https 이미지는 {@code REMOTE_RETRY_MS} 마다, 그리고 {@code [media] remote} 가 바뀌면 다시 받는다(stamp 가 늘 0 이라 파일처럼 알 수 없다).</li>
  * </ul>
@@ -78,6 +79,13 @@ public final class ExternalImages {
 
     /** 최근에 쓴 순서(접근 순서)로 유지한다. */
     private static final Map<String, Entry> CACHE = new LinkedHashMap<>(16, 0.75f, true);
+    /** 쫓아낸 이미지의 크기(배치용, 픽셀은 버렸다). 최대 {@value #MAX_KNOWN}개. */
+    private static final Map<String, Known> KNOWN = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Known> eldest) { return size() > MAX_KNOWN; }
+    };
+    private static final int MAX_KNOWN = 1024;
+    private record Known(int w, int h, long stamp, long checkedAt) {}
     private static int loads;
     private static String remoteMode;
     private static long remoteModeAt;
@@ -96,8 +104,32 @@ public final class ExternalImages {
     /** 이미지의 원래 크기 {w, h}. 아직 불러오는 중이거나 실패했으면 null({@code onReady} 는 준비되면 렌더 스레드에서 한 번 불린다). */
     public static int[] size(String src, Runnable onReady) {
         if (!handles(src)) return null;
-        Entry e = entry(nameOf(src), onReady);
+        String name = nameOf(src);
+        if (!CACHE.containsKey(name)) {                              // 쫓아낸 이미지: 배치는 기억해 둔 크기로 한다(그릴 때만 다시 해독한다)
+            int[] known = knownSize(name);
+            if (known != null) return known;
+        }
+        Entry e = entry(name, onReady);
         return e.state == State.READY ? new int[] {e.image.width(), e.image.height()} : null;
+    }
+
+    /**
+     * 쫓아낸 이미지의 기억해 둔 크기. 파일이 바뀌었으면(수정 시각, {@code RECHECK_MS} 에 한 번 확인) 잊고 null.
+     * 배치는 그리지 않는(스크롤 밖에서 잘린) 이미지의 크기도 다시 배치할 때마다 묻는다: 그때마다 항목을 다시 만들면
+     * 해독 → 준비 알림 → 다시 배치 → 프레임 끝에 또 쫓아냄이 끝없이 돈다.
+     */
+    private static int[] knownSize(String name) {
+        Known k = KNOWN.get(name);
+        if (k == null) return null;
+        long now = System.currentTimeMillis();
+        if (now - k.checkedAt() > RECHECK_MS) {
+            if (fileStamp(name) != k.stamp()) {
+                KNOWN.remove(name);
+                return null;
+            }
+            KNOWN.put(name, new Known(k.w(), k.h(), k.stamp(), now));
+        }
+        return new int[] {k.w(), k.h()};
     }
 
     /** 불러오지 못한 이미지면 그 까닭, 아니면(불러오는 중, 성공) null. GameTest 도 쓴다. */
@@ -223,6 +255,7 @@ public final class ExternalImages {
         while ((CACHE.size() > MAX_ENTRIES || total > MAX_PIXEL_BUDGET) && it.hasNext()) {
             Entry x = it.next();
             if (x.state == State.LOADING || x.lastFrame >= ended) continue;
+            if (x.state == State.READY) KNOWN.put(x.name, new Known(x.image.width(), x.image.height(), x.stamp, System.currentTimeMillis()));
             total -= x.cost();
             release(x);
             it.remove();

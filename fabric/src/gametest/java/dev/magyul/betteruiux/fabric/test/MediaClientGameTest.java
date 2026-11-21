@@ -44,7 +44,10 @@ public class MediaClientGameTest implements FabricClientGameTest {
         finishedSoundsFreeSlots(ctx);
         externalVideoRetryAndResize(ctx);
         externalCachesKeepDrawn(ctx);
+        evictedDecodersStillCount(ctx);
+        scrolledOutImagesKeepSize(ctx);
         remoteImageRetry(ctx);
+        remoteRetryTimers(ctx);
         webmWithFfmpeg(ctx);
         builtinDemo(ctx);
         finishedSoundsFreeSlotsWhilePaused(ctx);
@@ -296,6 +299,92 @@ public class MediaClientGameTest implements FabricClientGameTest {
     }
 
     /**
+     * code-issues 8.7-10 (F5j): 영상 3개를 재생하다 곧바로 다른 영상 6개 화면으로 바꾸면 앞의 3개가 쫓겨나지만, 그 해독 스레드는 끝날 때까지 세어
+     * 전체가 3개를 넘지 않는다(캐시에 남은 것만 세면 쫓겨난 스레드가 끝나기 전에 새 영상 3개를 더 연다). 처음에 상한 때문에 열지 못한 새 영상은
+     * 자리가 나면 그리는 동안 열린다.
+     */
+    private void evictedDecodersStillCount(ClientGameTestContext ctx) {
+        ctx.waitFor(mc -> ExternalVideos.decoderThreads() == 0, 200);
+        open(ctx, "gt_media_threevideos");
+        try {
+            ctx.waitFor(mc -> uploadedVideos("gt_a", 3) == 3, 400);
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] three videos: {}", (Object) ctx.computeOnClient(mc -> videoDebug("gt_a", 3)));
+            throw e;
+        }
+        var max = new java.util.concurrent.atomic.AtomicInteger();
+        var done = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread sampler = new Thread(() -> {                              // 틱 사이의 짧은 겹침도 보도록 따로 계속 센다
+            while (!done.get()) {
+                max.accumulateAndGet(ExternalVideos.decoderThreads(), Math::max);
+                Thread.onSpinWait();
+            }
+        }, "gt-media-decoder-sampler");
+        sampler.setDaemon(true);
+        sampler.start();
+        try {
+            open(ctx, "gt_media_sixvideos");
+            ctx.waitFor(mc -> uploadedVideos("gt_b", 6) >= 3, 400);
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] six videos: {}", (Object) ctx.computeOnClient(mc -> videoDebug("gt_b", 6)));
+            throw e;
+        } finally {
+            done.set(true);
+            try {
+                sampler.join(1000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        LOG.info("[gt-media] evicted decoders: max threads {}, six {}", max.get(), ctx.computeOnClient(mc -> videoDebug("gt_b", 6)));
+        check(ctx.computeOnClient(mc -> videoDebug("gt_a", 3)).stream().allMatch(java.util.Objects::isNull), "앞 화면의 영상 3개를 쫓아냈다");
+        check(max.get() <= 3, "쫓겨난 항목의 해독 스레드도 세어 3개를 넘지 않는다: " + max.get());
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitFor(mc -> ExternalVideos.decoderThreads() == 0, 200);
+    }
+
+    private static int uploadedVideos(String prefix, int n) {
+        return (int) videoDebug(prefix, n).stream().filter(d -> d != null && d.uploaded()).count();
+    }
+
+    private static List<ExternalVideos.Debug> videoDebug(String prefix, int n) {
+        List<ExternalVideos.Debug> out = new java.util.ArrayList<>();
+        for (int i = 1; i <= n; i++) out.add(ExternalVideos.debug("file:" + prefix + i + ".mp4"));
+        return out;
+    }
+
+    /**
+     * code-issues 8.7-10 (F5j): 스크롤 밖에서 잘려 그리지 않는 이미지도 배치는 다시 배치할 때마다 크기를 묻는다. 상한(32)을 넘어 쫓아낸 이미지는
+     * 기억해 둔 크기로 답해, 다시 배치해도 다시 해독하지 않는다(전에는 크기를 물으면 항목을 다시 만들어 해독 → 다시 배치 → 쫓아냄이 반복됐다).
+     */
+    private void scrolledOutImagesKeepSize(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_scrollimages");
+        ctx.waitTicks(60);
+        int loads = ctx.computeOnClient(mc -> ExternalImages.loadCount());
+        for (int i = 0; i < 10; i++) {
+            ctx.runOnClient(mc -> doc(mc).requestRelayout());
+            ctx.waitTicks(4);
+        }
+        int loads2 = ctx.computeOnClient(mc -> ExternalImages.loadCount());
+        int cached = ctx.computeOnClient(mc -> ExternalImages.cachedCount());
+        String sizes = ctx.computeOnClient(mc -> {                     // 40개 모두(쫓아낸 것 포함)
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 40; i++) {
+                int[] s = ExternalImages.size("file:gt_scroll/s" + i + ".png", null);
+                if (s == null || s[0] != 4 || s[1] != 4) sb.append(i).append('=').append(s == null ? "null" : s[0] + "x" + s[1]).append(' ');
+            }
+            return sb.toString();
+        });
+        int loads3 = ctx.computeOnClient(mc -> ExternalImages.loadCount());
+        LOG.info("[gt-media] scrolled-out images: loads {} → {} → {}, cached {}", loads, loads2, loads3, cached);
+        check(cached <= 32, "그리지 않는 이미지는 상한(32)까지 쫓아낸다: " + cached);
+        check(loads2 == loads, "다시 배치해도 쫓아낸 이미지를 다시 해독하지 않는다: " + loads + " → " + loads2);
+        check(sizes.isEmpty() && loads3 == loads2, "쫓아낸 이미지도 크기를 안다: [" + sizes + "], loads " + loads2 + " → " + loads3);
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    /**
      * code-issues 8.7-9: 실패한 https 이미지는 {@code [media] remote} 가 바뀌면 다시 받는다(전에는 stamp 가 늘 0 이라 다시 받지 않았다).
      * 네트워크 없이 확인하려고 {@code localhost} 를 쓴다: {@code off} 면 "꺼져 있음", 기본({@code pinned})이면 주소 검사에서 다른 까닭으로 실패한다.
      */
@@ -325,6 +414,43 @@ public class MediaClientGameTest implements FabricClientGameTest {
                 // 위에서 이미 실패했다
             }
         }
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    /**
+     * code-issues 8.7-9 (F5j): 실패한 https 이미지는 30초마다 다시 받는다. 실패한 https 영상은 다시 열 때마다 파일을 다시 받으므로 로컬 파일처럼
+     * 5초마다가 아니라 30초부터(그 뒤로 두 배씩) 다시 연다. 네트워크 없이 확인하려고 기본({@code pinned})에서 주소 검사로 실패하는 {@code localhost} 를 쓴다.
+     */
+    private void remoteRetryTimers(ClientGameTestContext ctx) {
+        String video = "https://localhost/gt_retry.mp4", image = "https://localhost/gt_retry.png";
+        open(ctx, "gt_media_remoteretry");
+        try {
+            ctx.waitFor(mc -> ExternalVideos.debug(video) != null && ExternalVideos.debug(video).state().equals("FAILED")
+                    && ExternalImages.failure(image) != null, 200);
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] remote retry: video {}, image {}", ctx.computeOnClient(mc -> ExternalVideos.debug(video)),
+                    ctx.computeOnClient(mc -> ExternalImages.failure(image)));
+            throw e;
+        }
+        long t0 = System.currentTimeMillis();
+        int loads = ctx.computeOnClient(mc -> ExternalImages.loadCount());
+        check(ctx.computeOnClient(mc -> ExternalVideos.debug(video)).failures() == 1, "https 영상이 한 번 실패했다");
+        ctx.waitTicks(160);                                              // 8초: 로컬 파일이면 벌써 다시 열었다
+        ExternalVideos.Debug early = ctx.computeOnClient(mc -> ExternalVideos.debug(video));
+        check(early.failures() == 1, "https 영상은 5초마다 다시 받지 않는다: " + early);
+        check(ctx.computeOnClient(mc -> ExternalImages.loadCount()) == loads, "https 이미지도 30초 전에는 다시 받지 않는다");
+        try {
+            ctx.waitFor(mc -> ExternalImages.loadCount() > loads && ExternalVideos.debug(video).failures() >= 2, 1000);
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] remote retry timer: video {}, loads {} → {}", ctx.computeOnClient(mc -> ExternalVideos.debug(video)), loads,
+                    ctx.computeOnClient(mc -> ExternalImages.loadCount()));
+            throw e;
+        }
+        long waited = System.currentTimeMillis() - t0;
+        ExternalVideos.Debug later = ctx.computeOnClient(mc -> ExternalVideos.debug(video));
+        LOG.info("[gt-media] remote retry timers: {} ms, video {}", waited, later);
+        check(waited >= 25_000 && later.failures() == 2, "30초 뒤에 이미지와 영상을 한 번씩 다시 받는다: " + waited + " ms, " + later);
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
     }
@@ -596,6 +722,34 @@ public class MediaClientGameTest implements FabricClientGameTest {
                 images.append("    </row>\n");
             }
             Files.writeString(base.resolve("ui/gt_media_manyimages.uiml"), images.append("  </column>\n</screen>\n").toString());
+            for (String set : List.of("a3", "b6")) {                       // 쫓겨난 해독 스레드 세기(8.7-10)
+                String p = set.substring(0, 1);
+                int n = set.charAt(1) - '0';
+                StringBuilder sb = new StringBuilder("<screen>\n  <row gap=\"2\" anchor=\"top-left\" x=\"10\" y=\"10\">\n");
+                for (int i = 1; i <= n; i++) {
+                    Files.copy(base.resolve("images/gt_av.mp4"), base.resolve("images/gt_" + p + i + ".mp4"), StandardCopyOption.REPLACE_EXISTING);
+                    sb.append("    <image src=\"file:gt_").append(p).append(i).append(".mp4\" width=\"32\" height=\"18\"/>\n");
+                }
+                Files.writeString(base.resolve("ui/gt_media_" + (n == 3 ? "three" : "six") + "videos.uiml"), sb.append("  </row>\n</screen>\n").toString());
+            }
+            // 스크롤 밖에서 잘리는 크기 auto 이미지 40개(8.7-10)
+            Files.createDirectories(base.resolve("images/gt_scroll"));
+            StringBuilder scrolled = new StringBuilder("<screen><style>scroll { width: 60; height: 24; }</style>\n  <scroll anchor=\"top-left\" x=\"10\" y=\"10\">\n");
+            for (int i = 0; i < 40; i++) {
+                java.awt.image.BufferedImage tile = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) tile.setRGB(x, y, 0xFF000000 | (i * 5 << 8) | 0x40);
+                javax.imageio.ImageIO.write(tile, "png", base.resolve("images/gt_scroll/s" + i + ".png").toFile());
+                scrolled.append("    <image src=\"file:gt_scroll/s").append(i).append(".png\"/>\n");
+            }
+            Files.writeString(base.resolve("ui/gt_media_scrollimages.uiml"), scrolled.append("  </scroll>\n</screen>\n").toString());
+            Files.writeString(base.resolve("ui/gt_media_remoteretry.uiml"), """
+                    <screen>
+                      <row gap="2" anchor="top-left" x="10" y="10">
+                        <image id="rv" src="https://localhost/gt_retry.mp4" width="32" height="18"/>
+                        <image id="rp" src="https://localhost/gt_retry.png" width="16" height="16"/>
+                      </row>
+                    </screen>
+                    """);
             Files.writeString(base.resolve("ui/gt_media_remoteimg.uiml"), """
                     <screen>
                       <image id="ri" src="https://localhost/gt_remote.png" anchor="top-left" x="10" y="10" width="16" height="16"/>
