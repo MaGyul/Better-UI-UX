@@ -63,7 +63,7 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - Without FFmpeg, webm, mkv, avi and ADTS `.aac` don't play. FFmpeg is only available for Windows x86-64, Linux x86-64/arm64 and macOS x86-64/arm64 ([Decoders](Images-Video-Audio#decoders)).
 - Video is decoded at most 960 px on its longest side; at most 3 videos decode and 4 sounds play at once ([Playback](Images-Video-Audio#playback)).
 - A `<video poster>` without `width`/`height` is 0×0 until the video's size is known; give it a size.
-- Scripts can't change `src` or `poster` of `<video>`/`<audio>` (that throws `SecurityError`); use one element per file. `playbackRate`, `buffered`, `textTracks`, `load()` and `new Audio()` are not available ([Scripting → Video and audio](Scripting#video-and-audio)).
+- Scripts can set `src`/`poster` of `<video>`/`<audio>` only to paths in the document's pack, `file:` names (not on screens opened by a server) and game textures/sprites; network addresses throw `SecurityError`. `playbackRate`, `buffered`, `textTracks`, `load()` and `new Audio()` are not available ([Scripting → Video and audio](Scripting#video-and-audio)).
 - The size limit of an `https://` download follows the file extension, not the tag: `<audio src="https://….webm">` gets the video limit.
 - The log line about falling back to the pure-Java decoders is in Korean (`— 순수 Java 해독기를 씁니다`).
 

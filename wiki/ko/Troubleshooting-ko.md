@@ -103,7 +103,7 @@
 
 | 오류 | 원인 |
 |---|---|
-| `SecurityError`(`DOMException`) | [보호 규칙](Scripting-ko#한계와-보안)에 걸렸다. `src`(`<video>`/`<audio>` 와 `poster` 포함)에 게임 텍스처·스프라이트 말고 다른 것을 넣거나, `onClick`/`onChange`/`onSubmit` 에 `script:` 말고 다른 값을 넣거나, `<script>`, `<include>`, `<link>`, `<for>` … 를 만들거나, `template` 을 바꿨다. 이런 값은 문서에 직접 적는다. 미디어는 파일마다 요소를 따로 둔다 |
+| `SecurityError`(`DOMException`) | [보호 규칙](Scripting-ko#한계와-보안)에 걸렸다. `src`(또는 `<link href>`, `<import src>`)에 게임 텍스처·스프라이트 말고 다른 것을 넣거나(`<video>`/`<audio>` 의 `src`·`poster` 는 문서가 든 팩의 경로와 `file:` 이름도 되지만 `https://` 는 안 되고, 서버가 연 화면에서는 `file:` 도 안 된다), `onClick`/`onChange`/`onSubmit` 에 `script:` 말고 다른 값을 넣거나, `<script>`, `<include>`, `<link>`, `<for>` … 를 만들거나, `template` 을 바꿨다. 이런 값은 문서에 직접 적는다 |
 | `require('uiux:…')` 의 `SecurityError` | `[scripting] modules` 가 막은 모듈이거나, 서버가 연 화면에서 WRITE 모듈을 불렀다([권한](Script-Modules-ko#권한)) |
 | `허용되지 않은 명령: …` | 명령의 첫 단어가 `[scripting] commands`(기본은 비어 있음)에 없다. 서버 화면의 스크립트는 명령을 아예 못 돌린다 |
 | `QuotaExceededError`, 또는 스크립트가 처음부터 다시 돈다 | 한 번 호출의 한도(시간, 문장 수, 문서 변경 수 …)를 넘었다([한계와 보안](Scripting-ko#한계와-보안)) |

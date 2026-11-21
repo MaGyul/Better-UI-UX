@@ -40,7 +40,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ## 2. 동작 버그
 
-### 2.1 스크립트에서 `<audio>`/`<video>` 의 `src` 를 바꾸면 `SecurityError` — 확인(보고 기준)
+### 2.1 스크립트에서 `<audio>`/`<video>` 의 `src` 를 바꾸면 `SecurityError` — 확인(보고 기준) — 고침(F5, 2026-11-21)
 - `script-graal` 의 `30-dom.js` setter 가 `setAttribute` 를 부르고, `ScriptDom.checkAttr` 는 `src` 를 텍스처 id·스프라이트만 통과시킨다(`file:`, 팩 경로 거부). 원래 문서는 쓸 수 있는 속성이라고 했다.
 - `poster` 는 반대로 아무 검사도 받지 않는다(2차 점검 8.1-3, 보안). 두 속성을 같은 규칙으로 맞춘다.
 - 고칠 방향(바로잡음, D3): 미디어 요소의 `src`/`poster` 는 팩 상대 경로·`file:`·텍스처 id 만 받고 **http(s) 는 막는다**. 핀 해시 검사는 요청이 나간 뒤라 스크립트가 만든 https 주소가 자료를 밖으로 보내는 통로가 된다([계획](screen-replace-plan.md) 7-6). 서버 화면 스크립트는 팩 상대만 받는다(`file:` 도 막음). 상대 경로는 8.7-1 의 주소 변환이 먼저 들어가야 풀린다. 8.1-3 과 같은 함수로 고친다.
@@ -242,11 +242,11 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 1. **`<include>` 의 슬롯 내용으로 준 `<include>` 가 펼쳐지지 않는다** — 고침(F2b, 2026-11-20). — 확인. `core/…/doc/UiExpander.java:87-120` 은 include 목록을 한 번에 만든 뒤 차례로 펼친다. `<include src="card"><include src="btn"/></include>` 에서 바깥이 먼저 `fillSlots` 로 안쪽을 복사하고, 원래 안쪽은 버려진 노드 안에서 펼쳐진다. 복사본은 날것의 `<include>` 로 남아 내용이 사라진다. 템플릿·컴포넌트는 여러 번 돌아 괜찮다.
    고칠 방향: `fillSlots` 전에 슬롯 내용의 include 를 먼저 펼치거나 `expandTemplates` 처럼 반복한다.
-2. **팩 안에서 컴포넌트·include 파일의 중첩 `<import>` 가 늘 "없음" 이다** — 확인. `core/…/doc/source/PackAssets.java:74-90` `absolutize` 가 include/link/script 를 뺀 모든 태그의 `src` 를 `rewriteAttr` → `assetUrl` 로 바꿔 `<import src="button.uiml">` 이 `uipack://…` 이 되고, `UiRef.parse` 가 이를 거절한다. 옛 `ui/` 폴더에서는 되고 모든 UI 팩에서 깨진다.
+2. **팩 안에서 컴포넌트·include 파일의 중첩 `<import>` 가 늘 "없음" 이다** — 고침(F5, 2026-11-21). — 확인. `core/…/doc/source/PackAssets.java:74-90` `absolutize` 가 include/link/script 를 뺀 모든 태그의 `src` 를 `rewriteAttr` → `assetUrl` 로 바꿔 `<import src="button.uiml">` 이 `uipack://…` 이 되고, `UiRef.parse` 가 이를 거절한다. 옛 `ui/` 폴더에서는 되고 모든 UI 팩에서 깨진다.
    고칠 방향: `absolutize` 에서 `import` 도 `link`/`script` 처럼 `absoluteRef` 로 처리한다.
 3. **include 한 파일의 인라인 `<script>` 안 JS 템플릿 리터럴이 깨진다** — 고침(F2b, 2026-11-20). — 확인. `UiExpander` `substitute()` 가 `<script>` 본문까지 `${…}` 를 바꿔 `` `HP ${hp}` `` → `` `HP ` `` 가 되고 "매개변수 없음" 경고가 난다.
    고칠 방향(바로잡음 2026-11-20): `substitute` 에서 `script` 글만 건너뛴다. `style` 까지 건너뛰면 include 의 `<style>` 에서 `${색}` 매개변수를 쓰는 경우가 깨진다.
-4. **`<for>` 안에서 인자가 있는 필터가 안 된다** — 확인. `core/…/doc/UiDirectives.java:548` 은 본문에 `:` 가 없을 때(또는 `?` 가 있을 때)만 반복 변수 이름을 바꾼다. `{q.price | fixed:2}`, `{q.name | default:'-'}` 는 `q.price` 를 못 찾아 글이 그대로 보인다. `{q.price | round}` 는 된다.
+4. **`<for>` 안에서 인자가 있는 필터가 안 된다** — 고침(F5, 2026-11-21). — 확인. `core/…/doc/UiDirectives.java:548` 은 본문에 `:` 가 없을 때(또는 `?` 가 있을 때)만 반복 변수 이름을 바꾼다. `{q.price | fixed:2}`, `{q.name | default:'-'}` 는 `q.price` 를 못 찾아 글이 그대로 보인다. `{q.price | round}` 는 된다.
    고칠 방향: `t:` 로 시작하지 않는 본문은 모두 `BindExpr.tryParse` 를 시도한다.
 5. **`checked=""`·`checked="checked"`·`checked="1"` 이 안 체크된 것으로 그려지지만 체크로 센다** — 확인. `BuiltinWidgets.java:87` `flag` 는 `"true"` 만 받는데 `Selector`(`:checked`), `UiForms`, `UiNarration`, `UiValidator` 는 다르게 본다. 폼은 true 를 보내고 내레이터는 "체크됨" 이라 하며, 첫 클릭이 "해제" 로 null 을 만든다. XSD 의 bool 형식은 `checked="checked"` 를 받지 않아 lint 와도 다르다.
    고칠 방향(정함 D9): `checked` 참·거짓 판단을 한 곳으로 모은다. HTML 식으로 속성이 있고 `"false"` 가 아니면 참. 위젯·선택자·폼·내레이터·lint·XSD 가 그 함수를 쓴다.
@@ -254,15 +254,15 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향(정함 D10): 파싱은 그대로 두고 lint 가 철자 차이를 경고한다.
 7. **`<shortcut enabled="{바인딩}">` 을 평가하지 않는다** — 확인. `Shortcuts.java:64` 가 날것의 값을 읽어 `enabled="{dirty}"` 가 늘 켜짐이다(위젯 `enabled` 는 바인딩을 푼다).
    고칠 방향(정함 D11): `doc.interpolate` 를 거치고 같은 거짓 규칙을 쓴다. 풀리지 않은 바인딩은 꺼짐으로 본다.
-8. **include·컴포넌트의 `<style>` 안 `@import` 가 본 문서 기준으로 풀린다** — 확인. `PackAssets` 가 `url()`·`src:` 는 미리 풀지만 `@import` 는 두고(`PackAssets.java:95`), `UiDocumentLoader.java:125` 가 본 문서 위치로 찾는다. `sub/card.uiml` 의 `@import "card.uicss"` 가 엉뚱한 파일을 읽거나 없다고 한다.
+8. **include·컴포넌트의 `<style>` 안 `@import` 가 본 문서 기준으로 풀린다** — 고침(F5, 2026-11-21). — 확인. `PackAssets` 가 `url()`·`src:` 는 미리 풀지만 `@import` 는 두고(`PackAssets.java:95`), `UiDocumentLoader.java:125` 가 본 문서 위치로 찾는다. `sub/card.uiml` 의 `@import "card.uicss"` 가 엉뚱한 파일을 읽거나 없다고 한다.
    고칠 방향: `absolutize` 에서 `@import` 주소도 절대로 바꾸거나 `n.sourceFile()` 기준으로 찾는다.
 9. **핫리로드가 의존 팩·다른 팩 include 를 감시하지 않는다** — 확인. `mc26/…/screen/UiScreen.java:198-202` 는 `loc.source().watchRoot()` 하나만 본다. `packs:common/card.uiml` 이나 `dependencies` 팩을 고쳐도 열린 화면이 안 바뀐다(위키는 "저장하면 열린 화면이 바뀐다").
    고칠 방향: 로더가 읽은 소스 루트를 모아 각각 감시한다.
-10. **`escapeExpressionAttrs` 가 CDATA 스크립트 안 글까지 바꾼다** — 확인(빈도는 추정). `core/…/xml/UiParser.java:44-64` 정규식이 문서 전체에 돈다. `<script><![CDATA[ const key = "<b>"; ]]>` 가 `"&lt;b>"` 가 되고(정규식이 공백 뒤 `test|each|key=` 를 찾으므로 변수 이름이 그럴 때만. 점검 때의 `let k` 예는 걸리지 않는다)(CDATA 는 되돌리지 않음) 홀로 있는 `&` 도 `&amp;` 가 된다.
+10. **`escapeExpressionAttrs` 가 CDATA 스크립트 안 글까지 바꾼다** — 고침(F5, 2026-11-21). — 확인(빈도는 추정). `core/…/xml/UiParser.java:44-64` 정규식이 문서 전체에 돈다. `<script><![CDATA[ const key = "<b>"; ]]>` 가 `"&lt;b>"` 가 되고(정규식이 공백 뒤 `test|each|key=` 를 찾으므로 변수 이름이 그럴 때만. 점검 때의 `let k` 예는 걸리지 않는다)(CDATA 는 되돌리지 않음) 홀로 있는 `&` 도 `&amp;` 가 된다.
     고칠 방향: CDATA·`<script>`·`<style>` 구간을 건너뛰거나 시작 태그 안에서만 찾는다.
 11. **자기 자신을 쓰는 컴포넌트가 지수적으로 커진다** — 고침(F2b, 2026-11-20). — 추정(실행 안 함). `UiExpander.java:178-183` 은 MAX_DEPTH=8 단계 제한만 있고 노드 수 상한이 없다. 본문에서 자기 태그를 N 번 쓰면 N^8 노드(N=10 이면 10^8)로 불러올 때 메모리가 바닥난다. `MAX_NODES` 는 `<for>`/`<if>` 만 지킨다. 서버가 보낸 화면도 같다.
     고칠 방향(바로잡음 2026-11-20): `UiExpander` 전체 노드 예산을 둔다. 컴포넌트만이 아니라 `<use template>` 의 자기 재귀와, 서로 다른 include 파일 8단계에 걸친 팬아웃도 같은 N^8 로 커지므로 자기 태그 거절로는 부족하다.
-12. **노드 예산에 걸린 `<for>` 가 나중에도 채워지지 않는다** — 확인. `UiDirectives.java:351-353, 405` 가 예산이 떨어져 중간에 멈춰도 `keys = next` 로 키 전체를 저장해, 다음 갱신에서 `next.equals(keys)` 로 건너뛴다.
+12. **노드 예산에 걸린 `<for>` 가 나중에도 채워지지 않는다** — 고침(F5, 2026-11-21). — 확인. `UiDirectives.java:351-353, 405` 가 예산이 떨어져 중간에 멈춰도 `keys = next` 로 키 전체를 저장해, 다음 갱신에서 `next.equals(keys)` 로 건너뛴다.
     고칠 방향: 실제로 만든 블록의 키만 저장한다. 더함(2026-11-20): `<if>` 에도 같은 문제가 있고(`UiDirectives.java:240`, 예산 실패 전에 `active` 저장), `<for>` 가 중간에 멈추면 그 뒤의 기존 블록도 버려진다.
 13. **`<item-slot>`·`<item-grid>` 의 `slot`·`from`·`count`·`columns` 에서 `{binding}` 과 `<for>` 별칭이 무시된다** — 확인(2026-11-20).
     고칠 방향: [계획](screen-replace-plan.md) 5.8.
@@ -275,25 +275,25 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: 푸는 중인 이름을 추적해 순환이면 무효(CSS 규칙대로), 결과 길이 상한.
 2. **사용자 정의 속성 이름은 소문자로 저장하는데 `var()` 는 그대로 찾는다** — 고침(F2b, 2026-11-20). — 확인. `Stylesheet.java:491` 이 속성 이름을 모두 소문자로, `StyleResolver.java:446` `custom.get(name)` 은 원래 철자로 찾는다. `--mainColor: red; color: var(--mainColor)` 가 조용히 무시된다. lint 도 `var()` 값을 보지 않는다.
    고칠 방향: `--` 로 시작하는 이름은 소문자로 바꾸지 않는다(CSS 사용자 정의 속성은 대소문자 구분).
-3. **`:hover`/`:active`/`:focus` 규칙이 더 구체적인 규칙·`!important`·인라인 값을 이긴다** — 확인. `layout/LayoutBox.java:188-190`, `LayoutEngine.java:146-157` `overlayLayoutDyn` 이 동적 규칙을 비교 없이 최종 스타일 위에 덮는다. `#play{background:green}` + `button:hover{background:gray}` 가 회색이 되고 `style="…"` 도 덮인다. 위키의 우선순위 설명과 다르다.
+3. **`:hover`/`:active`/`:focus` 규칙이 더 구체적인 규칙·`!important`·인라인 값을 이긴다** — 고침(F5, 2026-11-21). — 확인. `layout/LayoutBox.java:188-190`, `LayoutEngine.java:146-157` `overlayLayoutDyn` 이 동적 규칙을 비교 없이 최종 스타일 위에 덮는다. `#play{background:green}` + `button:hover{background:gray}` 가 회색이 되고 `style="…"` 도 덮인다. 위키의 우선순위 설명과 다르다.
    고칠 방향: 동적 선언도 (important, 구체성, 순서) 로 섞고 인라인은 그 뒤에 적용한다.
-4. **둥근 모양 파이프라인 캐시가 게임 내내 64개에서 멈춘다** — 확인. `mc26/…/render/RoundPipelines.java:21,64` 반지름·흐림·그라디언트 각도 조합마다 새로 컴파일하고 지우지 않는다. `border-radius`·`box-shadow` 흐림·각도를 애니메이션하면 금세 차고, 그 뒤로는 모든 화면의 둥근 모양·그림자·그라디언트가 재시작 전까지 근사치로 그려진다. 새 항목마다 프레임 중간 셰이더 컴파일.
+4. **둥근 모양 파이프라인 캐시가 게임 내내 64개에서 멈춘다** — 고침(F5, 2026-11-21). — 확인. `mc26/…/render/RoundPipelines.java:21,64` 반지름·흐림·그라디언트 각도 조합마다 새로 컴파일하고 지우지 않는다. `border-radius`·`box-shadow` 흐림·각도를 애니메이션하면 금세 차고, 그 뒤로는 모든 화면의 둥근 모양·그림자·그라디언트가 재시작 전까지 근사치로 그려진다. 새 항목마다 프레임 중간 셰이더 컴파일.
    고칠 방향: LRU 로 지우거나 키를 양자화하고, 바뀌는 값은 define 대신 uniform 으로 넘긴다.
 5. **단순 변형의 그리기 단위가 클릭 판정과 다르다** — 확인. `render/UiPainter.java:290-297` `number()` 는 px/deg 만 떼어, `scale:150%`, `rotate:0.25turn`/`1rad`, `translate-x:50%`/`1em` 을 변형 없음으로 그린다. 클릭·컬링은 `layout/Affine` 의 실제 행렬을 써서 보이는 곳과 눌리는 곳이 다르다.
    고칠 방향: 늘 `pushMatrix(matrix)` 로 그리거나 Affine 을 분해해 쓴다.
-6. **레이아웃·그리기 단계가 애니메이션 엔진에 다른 스타일을 줘 애니메이션이 처음부터 다시 돈다** — 확인(빈도는 재배치 빈도에 따름). `doc/UiDocument.java:160` 은 `effective()`(`:hover` 포함), `:243` 은 `b.style`. `.b:hover{animation:…}` 이면 재배치(바인딩 변경 등)마다 `anim/AnimationEngine.java:170-172, 220-230` 이 실행을 지우거나 서명을 바꿔 키프레임이 0부터, 전환 상태도 사라진다.
+6. **레이아웃·그리기 단계가 애니메이션 엔진에 다른 스타일을 줘 애니메이션이 처음부터 다시 돈다** — 고침(F5, 2026-11-21). — 확인(빈도는 재배치 빈도에 따름). `doc/UiDocument.java:160` 은 `effective()`(`:hover` 포함), `:243` 은 `b.style`. `.b:hover{animation:…}` 이면 재배치(바인딩 변경 등)마다 `anim/AnimationEngine.java:170-172, 220-230` 이 실행을 지우거나 서명을 바꿔 키프레임이 0부터, 전환 상태도 사라진다.
    고칠 방향: 같은 대상 스타일을 쓰거나 단계별 상태를 따로 두고 레이아웃 단계에서는 지우지 않는다.
 7. **그리기 중 예외가 나면 잘라내기·변형 스택이 어긋난 채 남는다** — 확인(보이는 효과는 추정). `UiPainter.java:297-328, 379-387` 에 try/finally 가 없고 `UiDocument.java:1405` 가 잡는다. 그 프레임의 나머지(바닐라 UI, 토스트)가 밀리거나 잘린다.
    고칠 방향: push/pop 마다 try/finally, 또는 깊이를 기록해 catch 에서 되감는다.
-8. **그라디언트 텍스처를 프레임 중간에 만들고 지운다** — 추정. `mc26/…/render/GradientTextures.java:28-36`, `McGfx.java:226` 키에 불투명도를 곱한 색이 들어가 페이드·색 전환 동안 프레임마다 새 256×1 텍스처를 만들고, 한 프레임에 64개를 넘으면 지연 그리기 목록이 아직 쓰는 텍스처를 `release()` 한다.
+8. **그라디언트 텍스처를 프레임 중간에 만들고 지운다** — 고침(F5, 2026-11-21). — 추정. `mc26/…/render/GradientTextures.java:28-36`, `McGfx.java:226` 키에 불투명도를 곱한 색이 들어가 페이드·색 전환 동안 프레임마다 새 256×1 텍스처를 만들고, 한 프레임에 64개를 넘으면 지연 그리기 목록이 아직 쓰는 텍스처를 `release()` 한다.
    고칠 방향: 불투명도는 정점 색으로 넘기고, 해제는 프레임 끝으로 미룬다. 더함(2026-11-20): `FilterGfx.java:67` 도 색 행렬을 색 띠에 구워 `filter` 애니메이션 때 같은 문제가 생긴다.
 9. **grid 줄 번호·span 에 상한이 없다** — 고침(F2b, 2026-11-20). — 확인. `layout/LayoutEngine.java:720-740, 802` `grid-row: 1000000` 이나 `span 100000000` 이 줄마다 배열·트랙을 만들어 OOM 이나 긴 멈춤.
    고칠 방향: 줄·span 을 (예: 1000 으로) 자른다.
 10. **큰 카운터 값이 레이아웃을 깬다** — 고침(F2b, 2026-11-20). — 확인. `style/Counters.java:81` `counter-reset: n 99999999999` 가 정규식을 통과한 뒤 `Integer.parseInt` 에서 던지고, 잡히지 않아 문서 전체가 레이아웃 오류가 된다.
     고칠 방향: long 으로 읽어 자르거나 예외를 잡는다.
-11. **지워진 노드의 애니메이션 상태가 남는다** — 추정. `anim/AnimationEngine.java:72-73` `transitions`·`runs`(UiNode 키 IdentityHashMap)는 스타일에서 `transition`/`animation` 이 빠질 때만 지운다. `<for>` 재전개나 `innerHTML` 로 지운 노드와 그 하위 트리가 문서 수명 내내 남는다.
+11. **지워진 노드의 애니메이션 상태가 남는다** — 고침(F5, 2026-11-21). — 추정. `anim/AnimationEngine.java:72-73` `transitions`·`runs`(UiNode 키 IdentityHashMap)는 스타일에서 `transition`/`animation` 이 빠질 때만 지운다. `<for>` 재전개나 `innerHTML` 로 지운 노드와 그 하위 트리가 문서 수명 내내 남는다.
     고칠 방향: 전체 레이아웃에서 못 본 키를 지운다.
-12. **문자열 안의 중괄호·주석 기호가 시트를 깬다** — 확인. `style/Stylesheet.java:502` `stripComments`, `:518` `matchingBrace` 가 따옴표를 건너뛰지 않는다. `content:"}"` 가 규칙을 일찍 닫고, `content:"/*"` 는 다음 `*/` 까지 지운다.
+12. **문자열 안의 중괄호·주석 기호가 시트를 깬다** — 고침(F5, 2026-11-21). — 확인. `style/Stylesheet.java:502` `stripComments`, `:518` `matchingBrace` 가 따옴표를 건너뛰지 않는다. `content:"}"` 가 규칙을 일찍 닫고, `content:"/*"` 는 다음 `*/` 까지 지운다.
     고칠 방향: 두 함수 모두 따옴표 문자열(이스케이프 포함)을 건너뛴다.
 13. **`%` 와 뷰포트·글꼴 단위를 섞은 `calc()` 가 `auto` 가 된다** — 확인. `layout/Size.java:115-124`, `CssMath.java:258`. `width: calc(100% - 2vw)`(`ch`, `ex`, `vmin`, `q` 도) 가 조용히 auto. 위키는 이 단위들을 적었다.
     고칠 방향: `Size.Calc` 에 뷰포트를 넘기고 CssMath 의 단위 표를 같이 쓴다. 더함(2026-11-20): `Size.Calc` 의 `em`/`rem` 은 8px 고정(`Size.java:120`)이라 `font-size` 와도 맞지 않는다. 환경을 넘기면 같이 고쳐진다.
@@ -407,13 +407,13 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 경로에서 `render/…` 는 `mc26/…/render/` 이다.
 
-1. **팩 본 문서의 `<audio>`/`<video>` 상대 `src` 가 동작하지 않는다** — 확인. `PackAssets.java:13, 64-71` 은 본 문서 속성을 계산된 스타일에서만 바꾸고 트리는 그대로 둔다. `render/MediaPlayers.java:151,157,196` `scan()` 은 날것의 `n.attr("src")`("assets/bgm.ogg")를 읽어 `MediaSources.resolve` 가 지원하지 않는 주소로 거절한다. 팩 화면의 `<audio>` 는 재생되지 않는다. `<video>` 는 그리기(`UiPainter.java:571,641`)가 바뀐 `uipack://…` 를 넘겨 `ensure()` 가 다른 `src` 로 보고 플레이어를 다시 만들고, 다음 scan 이 되돌려 250ms 마다 다시 만든다. 상대 `poster` 는 아예 바뀌지 않아(`rewriteAttr` 는 `src`·`style`·`url(` 만) 없는 텍스처로 그려진다. 데모·GameTest 는 `file:` 만 쓴다.
+1. **팩 본 문서의 `<audio>`/`<video>` 상대 `src` 가 동작하지 않는다** — 고침(F5, 2026-11-21). — 확인. `PackAssets.java:13, 64-71` 은 본 문서 속성을 계산된 스타일에서만 바꾸고 트리는 그대로 둔다. `render/MediaPlayers.java:151,157,196` `scan()` 은 날것의 `n.attr("src")`("assets/bgm.ogg")를 읽어 `MediaSources.resolve` 가 지원하지 않는 주소로 거절한다. 팩 화면의 `<audio>` 는 재생되지 않는다. `<video>` 는 그리기(`UiPainter.java:571,641`)가 바뀐 `uipack://…` 를 넘겨 `ensure()` 가 다른 `src` 로 보고 플레이어를 다시 만들고, 다음 scan 이 되돌려 250ms 마다 다시 만든다. 상대 `poster` 는 아예 바뀌지 않아(`rewriteAttr` 는 `src`·`style`·`url(` 만) 없는 텍스처로 그려진다. 데모·GameTest 는 `file:` 만 쓴다.
    고칠 방향(바로잡음 2026-11-20): 그리는 쪽과 `MediaPlayers.scan` 이 함께 쓰는 문서 자산 주소 변환 함수를 `UiDocument` 에 둔다. `rewriteAttr` 에 `poster` 를 더하는 것으로는 부족하다. `UiPainter.java:571` 이 계산된 스타일이 아니라 `node.attr("poster")` 를 바로 읽기 때문이다. include 조각은 `PackAssets.absolutize` 가 이미 트리를 바꿔 괜찮고, 본 문서만 해당한다.
-2. **끝난 소리가 전역 소리 칸 4개 중 하나를 계속 차지한다** — 확인. `render/MediaPlayer.java:229-238, 365, 372, 382` `SOUNDS` 는 `stopSound()` 에서만 준다. 반복 없는 소리가 저절로 끝나도 센 채로 남아, 한 번 재생하고 끝나는 `<audio>` 4개가 끝까지 돌면(HUD 문서는 닫히지 않음) 모든 문서의 다른 요소가 365행에서 돌아가 소리가 나지 않는다.
+2. **끝난 소리가 전역 소리 칸 4개 중 하나를 계속 차지한다** — 고침(F5, 2026-11-21). — 확인. `render/MediaPlayer.java:229-238, 365, 372, 382` `SOUNDS` 는 `stopSound()` 에서만 준다. 반복 없는 소리가 저절로 끝나도 센 채로 남아, 한 번 재생하고 끝나는 `<audio>` 4개가 끝까지 돌면(HUD 문서는 닫히지 않음) 모든 문서의 다른 요소가 365행에서 돌아가 소리가 나지 않는다.
    고칠 방향(바로잡음 2026-11-20): 엔진이 그 소리를 더 이상 활성으로 보지 않을 때 칸을 푼다. 끝나자마자 `stopSound()` 하면 엔진이 미리 채운 마지막 버퍼(최대 4초)가 잘린다.
 3. **뒤로 탐색하면 건너뛴 길이만큼 그림이 멈춘다** — 확인. `MediaPlayer.java:301, 348, 265` 해독 스레드는 큐가 차서 대개 `frames.offer(t, 50ms)` 에서 기다리는데, `requestVideoSeek` 의 `frames.clear()` 가 그 offer 를 깨워 탐색 전 프레임이 비운 뒤에 들어간다. `texture()` 는 맨 앞 프레임 시간이 재생 위치 이하일 때만 꺼내므로, Home·← 뒤 그 옛 프레임이 큐를 막아 시계가 옛 위치에 닿을 때까지 그림이 멈추고 소리는 새 위치에서 난다. 일시 정지 중에도 같다.
    고칠 방향: `Timed` 에 탐색 세대를 붙여 `texture()` 에서 낡은 것을 버린다.
-4. **`ExternalVideos` 가 다시 연 영상에도 처음 `Info` 를 쓴다** — 확인. `render/ExternalVideos.java:183, 107, 115` 2.5초 쉬었다 다시 열 때 지금 고른 해독기로 열지만 `e.info` 는 그대로다. 두 해독기의 출력 크기가 달라(1280×720 이 순수 Java 는 640×360, FFmpeg 는 960×540) 그 사이 FFmpeg 내려받기가 끝나면 큰 프레임이 640×360 텍스처에 쓰여 그림이 비틀린다. 프레임이 더 작으면(파일 교체) `upload()` 가 프레임마다 ArrayIndexOutOfBounds 를 던져 문서 그리기가 중단된다.
+4. **`ExternalVideos` 가 다시 연 영상에도 처음 `Info` 를 쓴다** — 고침(F5, 2026-11-21). — 확인. `render/ExternalVideos.java:183, 107, 115` 2.5초 쉬었다 다시 열 때 지금 고른 해독기로 열지만 `e.info` 는 그대로다. 두 해독기의 출력 크기가 달라(1280×720 이 순수 Java 는 640×360, FFmpeg 는 960×540) 그 사이 FFmpeg 내려받기가 끝나면 큰 프레임이 640×360 텍스처에 쓰여 그림이 비틀린다. 프레임이 더 작으면(파일 교체) `upload()` 가 프레임마다 ArrayIndexOutOfBounds 를 던져 문서 그리기가 중단된다.
    고칠 방향: `Timed` 에 프레임 크기를 실어 바뀌면 텍스처를 다시 만든다.
 5. **재생·탐색·음소거 해제마다 소리가 늦게 시작해 영상보다 뒤처진다** — 확인(지연 크기는 추정). `MediaPlayer.java:367`, `render/MediaSoundInstance.java:99-104, 133-139` 시작 위치를 소리 객체를 만들 때 정하고, 해독기 열기·탐색·처음 4초 버퍼링은 나중에 다른 스레드에서 하는 동안 시계와 영상은 계속 간다. FFmpeg 는 약 0.1초, 처음부터 해독해 탐색하는 순수 Java 는 몇 초 늦을 수 있다.
    고칠 방향: `open()` 에서 그 순간의 시계 위치로 탐색한다.
@@ -423,9 +423,9 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: 간격을 늘려 다시 시도하고, 연달아 N 번 실패하면 FAILED 로 둔다.
 8. **게임 일시 정지 때 HUD 미디어가 어긋나고 볼륨 변경이 무시된다** — 확인. 바닐라 `Minecraft.runTick` 의 `pauseAllExcept(MUSIC, UI)` 는 다른 범주(`category="ambient"` 등)의 소리를 멈추지만 `MediaClock` 은 벽시계 시간이라 시계와 영상은 계속 간다. 재개하면 소리는 멈춘 곳부터 이어져 영원히 뒤처지고 `ended` 가 일찍 온다. 일시 정지 중(바닐라 일시 정지·옵션 화면을 대체한 경우 포함)에는 `MediaSoundInstance.java:83-86` `tick()` 이 불리지 않아 스크롤·`volume` 변경이 적용되지 않는다(0 으로 내려도 들린다).
    고칠 방향: 엔진이 그 범주를 멈추면 시계도 멈추거나, 재개 때 소리를 다시 시작한다.
-9. **실패한 불러오기를 다시 시도하지 않는다** — 확인. `render/ExternalVideos.java:99, 122` 실패 항목은 5초 동안 안 그려져야 다시 시도하는데 `texture()` 가 매 프레임 `lastUse` 를 갱신하고, "FFmpeg 준비됨"(`MediaNatives.java:32`)은 `MediaSources` 의 실패만 지운다. 첫 실행 내려받기 중 실패한 배경 `url(x.webm)` 은 화면에 있는 동안 계속 빈다. `render/ExternalImages.java:138-143, 224-232` 의 https 항목은 stamp 가 0 이라 늘 현재 값과 같아, 실패한 https 이미지(시간 초과, 고정 안 됨, `remote = "off"`)는 다시 받지 않는다. 위키와 달리 `[media] remote` 변경이 바로 적용되지 않는다.
+9. **실패한 불러오기를 다시 시도하지 않는다** — 고침(F5, 2026-11-21). — 확인. `render/ExternalVideos.java:99, 122` 실패 항목은 5초 동안 안 그려져야 다시 시도하는데 `texture()` 가 매 프레임 `lastUse` 를 갱신하고, "FFmpeg 준비됨"(`MediaNatives.java:32`)은 `MediaSources` 의 실패만 지운다. 첫 실행 내려받기 중 실패한 배경 `url(x.webm)` 은 화면에 있는 동안 계속 빈다. `render/ExternalImages.java:138-143, 224-232` 의 https 항목은 stamp 가 0 이라 늘 현재 값과 같아, 실패한 https 이미지(시간 초과, 고정 안 됨, `remote = "off"`)는 다시 받지 않는다. 위키와 달리 `[media] remote` 변경이 바로 적용되지 않는다.
    고칠 방향: 실패 항목을 타이머로, 그리고 FFmpeg 가 준비될 때 다시 시도한다.
-10. **한 화면이 상한보다 많이 쓰면 이미지·영상 캐시가 쫓아내기를 반복한다** — 확인. `ExternalImages.java:187-198`, `ExternalVideos.java:132-146` 이 같은 프레임에 그리는 항목도 쫓아낸다. 한 화면에 이미지 32개 초과나 3200만 픽셀·프레임 초과(최대 크기 GIF 3개)면 쫓아내기·해독이 끝없이 돌아 깜빡이거나 안 보인다. `ExternalVideos` 는(영상 6개 초과) 쫓겨난 항목의 스레드를 `activeCount()` 가 세지 않아 `MAX_ACTIVE` 보다 많은 해독기가 돈다.
+10. **한 화면이 상한보다 많이 쓰면 이미지·영상 캐시가 쫓아내기를 반복한다** — 고침(F5, 2026-11-21). — 확인. `ExternalImages.java:187-198`, `ExternalVideos.java:132-146` 이 같은 프레임에 그리는 항목도 쫓아낸다. 한 화면에 이미지 32개 초과나 3200만 픽셀·프레임 초과(최대 크기 GIF 3개)면 쫓아내기·해독이 끝없이 돌아 깜빡이거나 안 보인다. `ExternalVideos` 는(영상 6개 초과) 쫓겨난 항목의 스레드를 `activeCount()` 가 세지 않아 `MAX_ACTIVE` 보다 많은 해독기가 돈다.
     고칠 방향: 이번 프레임에 쓴 항목은 쫓아내지 않고, 해독 스레드는 전역으로 센다.
 
 ### 8.9 수정 중 찾은 것 (2026-11-20, F2b 리뷰)
@@ -476,3 +476,23 @@ F4(컨테이너 돌아오기·닫기)를 고치며 리뷰가 찾았지만 이번
 9. **사용자 입력 판정은 처음 누른 키를 세지 않는다** — 정함(F4 마지막 리뷰 뒤). 화면이 열리기 전부터 누르던 키의 자동 반복이 `keyPressed` 로 오므로(바닐라 `KeyboardHandler` 는 REPEAT 도 화면에 넘긴다), 문서가 뗌을 본 키만 센다. 마우스 떼기는 그 문서에서 누른 버튼만, 글자는 따로 세지 않는다. 그래서 스크립트가 입력 없이 연 화면에서 키보드만으로 인벤토리를 바꾸려면 키를 한 번 떼고 다시 눌러야 한다. `uiux:clipboard` 쓰기 등 다른 WRITE 모듈은 아직 이 판정을 쓰지 않는다. 더함(2026-11-21, D30): HUD 문서 자체는 키보드를 받지 않고, HUD 마우스 키(기본 왼쪽 Alt)를 누른 채 누름을 실제로 받은 문서만 사용자 입력이 된다.
 10. **작은 것**: `GameModule` 에 `VanillaScreens.isTitle` 과 같은 타이틀 검사가 따로 있다(타이틀 인스턴스를 꺼내야 해서). 3.6 의 `resized` 를 닫힌 스크립트에 보내지 않는지는 테스트가 없다(고치기 전에도 실패하지 않아 넣지 않음).
 11. **HUD 마우스 키(D30)의 남은 것** — 정함·확인(리뷰). (a) NeoForge 는 스모크 클라이언트로 믹스인이 붙는 것만 보았고 Alt+클릭·휠·다시 잡기는 실행해 보지 않았다(R1). (b) 켜는 순간 바닐라 `releaseMouse()` 가 커서를 창 가운데로 옮기고, 켜는 그 입력의 누름은 버린다. (c) 가로 휠은 게임으로 보내지 않지만 문서에도 주지 않는다(`mouseScrolled` 가 세로만 받음). (d) 스크립트가 바쁜 HUD 문서가 누름·휠을 받을지는 지금 레이아웃으로 어림한다(`predictsPress`/`predictsScroll`): 위젯이 있지만 그 누름을 쓰지 않는 자리, 줄 선 앞 입력이 바꿀 상태는 실제와 다를 수 있다.
+
+### 8.12 F5 리뷰에서 남은 것 (2026-11-21)
+
+F5(UIML 문서 처리·스타일·애니메이션·셰이더·미디어)를 고치며 리뷰와 구현이 찾았지만 이번에 고치지 않은 것, 그리고 손으로 확인할 것.
+
+1. **끝난 `animate()` 의 끝 값은 인라인 스타일에 확정한다** — 정함(F5e 마지막 리뷰 뒤, dbe83be). 끝 값을 상태 규칙 아래 별도 층에 두던 5f816b3·dd86b3e 는 되돌렸다. 리뷰마다 그 층에서 새 문제(인라인 별칭·longhand, `background-image` 지워짐, 인라인 `!important` 빠짐, style 통째 지우기)가 나왔고, 웹도 끝 값을 확정하면(Web Animations `commitStyles`, fill-forwards) `:hover` 규칙을 이긴다. 그래서 값이 바뀐 애니메이션의 끝 값은 `:hover`/`:active` 를 이긴다. 요소의 지금 값에서 끝나는 애니메이션(흔한 등장 애니메이션 `scale` 1.25 → 1)은 아무것도 적지 않아 상태 규칙이 그대로 듣는다. 다만 이 건너뛰기는 그리기 속성만이다. 레이아웃 속성은 늘 적어서 `p.animate().from("height",0).to("height",40)` 뒤에는 `#p:hover{height:60}` 이 듣지 않는다(`UiDocument.commitAnimated`). 고칠 방향(필요하면): 레이아웃 상태 규칙이 걸리지 않은 상자(`layoutDynMask == 0`)면 레이아웃 속성도 비교해 같을 때 적지 않는다.
+2. **`setStyle` 이 다른 인라인 선언의 `!important` 를 지운다** — 확인(구현). `UiElement.setStyleRaw` 가 인라인 맵을 `Declaration.value()` 로 다시 만들어, 다른 속성을 쓰면 `style="color: red !important"` 가 `color: red` 가 된다. 끝난 `animate()` 가 인라인에 확정할 때도 같다. 예전부터다. 고칠 방향: `d.important()` 면 ` !important` 를 붙여 다시 쓴다.
+3. **에디터 스타일 스캐너(`StyleText`)가 엔티티로 쓴 따옴표를 문자열로 보지 않는다** — 확인(리뷰). 날것의 따옴표·CDATA·`.uicss` 는 4df9289 로 엔진과 같아졌다. 하지만 `StyleText` 는 인라인 `<style>` 의 날것의 XML 글을 읽고 엔진은 엔티티를 푼 글을 읽어, `<style>.a::before { content: &quot;}&quot;; color: red } .b { color: blue }</style>` 에서 규칙 범위가 어긋난다(8.4-12 와 같은 증상). 고칠 방향: CDATA 가 아닌 `<style>` 안에서는 `&quot;`·`&apos;` 도 따옴표로 본다.
+4. **시트 파서가 선택자의 `{` 와 `@import` 끝의 `;` 를 따옴표 없이 찾는다** — 확인(구현, 드묾). `Stylesheet` 가 `indexOf('{')`/`indexOf(';')` 를 써서 `[title="{"]` 선택자나 `;` 가 든 `@import` 주소가 잘못 나뉜다. 8.4-12 범위 밖이라 두었다.
+5. **팩 조각 주소 해석의 남은 한계** — 정함(구현·리뷰). (a) 조각이 직접 쓴 절대 주소만 조각 팩의 권한으로도 풀린다(e030769). `${…}` 매개변수로 채운 값은 본 문서 기준뿐이라, 의존 조각(lib)이 더 깊은 조각(base)에 넘긴 `packs:X/…` 는 본 팩이 X 를 선언하지 않으면 거절된다(6d5eb9e 전보다 엄격, 일부러). (b) 조각이 쓴 주소는 글자 그대로 비교해서, 스크립트가 나중에 바꾼 주소는 조각 팩으로 풀리지 않는다(막는 쪽). (c) 직접 쓴 주소 목록이 속성별이 아니라 노드별이라, 같은 요소의 다른 속성에 조각이 쓴 글자를 서버 팩이 매개변수로 넘기면 조각 팩으로 풀린다. 그 요소에 조각이 쓴 글자만 고를 수 있어 실제 누수는 아니다. 고칠 방향: 목록을 `href`/`src` 별로 둔다.
+6. **노드 예산 계산의 틈** — 확인(구현). 중첩 지시문의 틀을 빼기 전에 세어 예산을 조금 많이 센다. `<for-empty>` 블록은 예산을 아예 보지 않는다. 예산에 걸린 `<for>`/`<if>` 는 `update()` 가 다시 돌 때(데이터 버전이 바뀌거나 가상 `<list>` 스크롤)만 다시 채워진다.
+7. **미디어 요소: 백엔드 scan 은 `src` 속성을, 그리기는 계산된 스타일의 `src` 를 읽는다** — 확인(구현). 시트 규칙이 `src` 속성이 있는 `<video>` 에 `src:` 를 주면 둘이 다시 달라진다. 또 서버 화면 스크립트도 텍스처 id·스프라이트는 `src`/`poster` 에 쓸 수 있다(정함(F5g): 전부터 되던 것이고 플레이어 파일·네트워크에 닿지 않는다. D3 의 "팩 상대만" 보다 넓다).
+8. **`ExternalImages` 의 남은 것** — 확인(구현·리뷰). (a) 파일이 바뀌면(수정 시각) 옛 텍스처를 프레임 중간에 지워, 같은 프레임에 앞서 줄 선 그리기가 닫힌 텍스처를 쓸 수 있다(드묾). 고칠 방향: 영상처럼 프레임 끝에 닫는다. (b) 쫓겨난 이미지가 다시 보여 해독하는 동안(LOADING) `size()` 가 기억해 둔 크기(KNOWN)가 있어도 null 을 돌려, 스크롤할 때 그 아래 내용이 잠깐 올라갔다 내려온다. 예전부터다. 고칠 방향: LOADING 이면 KNOWN 크기를 돌려준다(한 줄).
+9. **`MediaSources.info` 프로브는 실패하면 5초마다 다시 시도한다** — 확인(구현). 크기를 스스로 정하는 `<video>` 나 원격 미디어의 크기 확인이라, 원격 `src` 는 5초가 지난 뒤 재배치마다 다시 내려받는다. F5 전부터다. 고칠 방향: `ExternalVideos` 의 원격 항목처럼 30초부터 두 배씩 늘린다.
+10. **셰이더 변형 컴파일은 아직 렌더 스레드에서 한다** — 확인(구현, 알려진 한계). 애니메이션 동안 새 반지름·흐림·각도·필터 값마다 컴파일 한 번이 든다(프레임당 둥근 모양 16, 필터 8, 마지막 쫓아내기 뒤 60프레임 동안만). 그리기 API 로는 그리기마다 uniform 을 넘길 수 없어 define 으로 남겼다. 없애려면 정점 속성을 더 가진 GUI 그리기 상태가 필요하다.
+11. **NeoForge 파이프라인 modifier 복사본의 남은 틈** — 추정(구현·리뷰). (a) 우리 이름공간 밖이면서 입력 이름 아래도 아닌 이름으로 만든 복사본은 기존 파이프라인과 구별할 수 없어 닫지 않는다(새는 쪽, NeoForge 규약 위반인 modifier 만). (b) modifier 가 돌려준 우리 쪽 기존 파이프라인이 다른 곳에서 안 쓰이면 닫힐 수 있다(다시 컴파일만 든다). (c) NeoForge modifier 가 아닌 것이 다른 이름공간으로 만든 우리 파이프라인 복사본은 누수 감시에 안 잡힌다. (d) 같은 modifier 를 스택에 두 번 넣고 그것이 입력 이름이 아닌 우리 이름공간 복사본을 만들면 그 복사본이 닫히지 않는다.
+12. **일시 정지 중 끝난 소리의 칸은 스트림 끝 6초 뒤에 준다** — 정함(구현). 일시 정지 동안 엔진이 UI·음악 말고는 멈춘 채널을 치우지 않아(`tickMusicWhenPaused`) 끝난 뒤 정해진 시간(`FINISHED_TAIL_MS`)이 지나면 칸을 준다. 멈춘 다른 범주의 소리가 나중에 이어지면 잠깐 소프트 상한 4개를 넘을 수 있다.
+13. **손으로 확인할 것(R1 관문)** — (a) FFmpeg 준비 전환: 게임을 끈 채 `config/better-uiux/natives` 를 지우고 켜서, FFmpeg 를 내려받는 동안 `background-image: url(file:x.webm)` 이나 `<image src="file:x.webm">` 을 띄운다. 순수 Java 해독기로 실패했다가 로그에 "FFmpeg … 준비됨" 이 뜨면 화면을 다시 열지 않아도 바로 재생돼야 한다(GameTest 실행 폴더에는 FFmpeg 가 이미 있어 시험하지 못함). (b) 서버 스크립트를 허용한 실제 서버가 보낸 팩 화면: 스크립트의 미디어 `src` 쓰기(`file:` 거절 포함). GameTest 는 서버 UI 를 로컬에서 흉내만 낸다(ClientSync 경로 없음). (c) NeoForge 실행: `RenderFrameEvent.Post` 가 매 프레임 불려 `RenderFrames.endFrame` 이 도는지(캐시가 한도에 머무는지), `border-radius` 애니메이션 뒤 둥근 모양·그라디언트가 맞게 그려지는지, 파이프라인 재활용과 modifier transform 캐시 경로(복사본 찾기, 못 읽으면 처음부터 재활용 끄기), 소리 칸. 모두 컴파일만 했다. (d) Vulkan 렌더러: 쫓겨난 파이프라인은 `VulkanRenderPipeline.close` 로 지움 대기열에 들어간다(바이트코드로 확인). `border-radius` 애니메이션을 눈으로 본다.
+14. **상태 규칙 애니메이션의 남은 틈** — 확인·정함(구현). `transition`/`animation` longhand 를 shorthand 에 합친 값의 순위는 shorthand 선언만 따라서, longhand 만 쓴 더 구체적인 규칙이 상태 규칙에 진다(드묾). `transition*` 만 쓴 상태 규칙은 레이아웃 상태 규칙으로 보지 않는다(정함: `:hover { transition: all … }` 이 호버마다 전체 레이아웃이 되므로).
+15. **작은 것**: `docs/uiml-plan.md:79` 가 아직 옛 이름 `UiParser.escapeExpressionAttrs` 를 쓴다(지금은 `escapeLenientXml`). CDATA 가 아닌 `<style>` 의 홀로 있는 `<` 는 전에는 우연히 이스케이프돼 읽혔지만 이제 보통의 파싱 오류다. `MediaClientGameTest.remoteRetryTimers` 는 첫 30초 재시도만 보고 두 배 늘리기·10분 상한은 보지 않는다(작은 정적 함수로 빼 JUnit 으로). `PipelineTransformsTest.chainedCopiesAreFollowedByIdentityAndDropped` 는 이름으로도 맞아 identity 추적을 실제로 시험하지 않는다. `UiDocumentLoaderTest.serverPackParametersCannotBorrowALocalFragmentPacksPermissions` 는 `@import` 경우만 옛 코드에서 실패한다. Media GameTest 를 고침을 되돌린 채 실패하는지는 시작 멈춤 때문에 보지 못했다. 이번에 손댄 render 파일의 남은 한국어 로그는 F10 에서. 8.10-10(미디어 캐시 파일 공유 위반)은 a47fadc 가 같은 파일을 동시에 풀 때 옮기기 실패만 고쳤다. F5j 실행에서 본 캐시 파일 열기 실패가 그것인지는 확인하지 않았다.

@@ -157,6 +157,11 @@ id 는 정규화되어 온다. `mymod:shop` 은 `mymod:shop/index` 로 온다. �
 ctx.source().animate().from("scale", 1.25).to("scale", 1).duration(350).easing("spring").play();
 ```
 
+애니메이션이 끝나면 끝 값을 요소의 인라인 `style=""` 에 적어 그 값이 유지된다. 이미 그 값인 그리기 속성(인라인 값이 없고 계산된 값이 끝 값과 같은 것,
+위의 `scale` 을 1 로 되돌리는 경우)은 적지 않으므로 그 속성의 `:hover`/`:active` 규칙이 계속 듣는다. 인라인 값은 보통 상태 규칙을 이긴다
+([캐스케이드](UICSS-Reference-ko#캐스케이드) 참고). 값을 바꾼 애니메이션 뒤에 상태 규칙이 다시 듣게 하려면 끝날 때 지운다:
+`.onFinish(() -> el.setStyle("height", null))`.
+
 ## 데이터 소스와 필터
 
 데이터 소스는 내장 `{player.health}` 처럼 모든 문서가 쓸 수 있는 읽기 전용 값이다([HUD](HUD-ko#데이터-소스)).

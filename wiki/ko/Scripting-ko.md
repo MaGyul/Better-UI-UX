@@ -213,7 +213,9 @@ bgm.play().catch((e) => console.warn(e.name, e.message));   // NotSupportedError
 - 파일이 스크립트보다 먼저 열려도 이벤트를 놓치지 않는다. 모아 두었다가 맨 위 코드가 실행된 뒤 순서대로 보낸다.
 - 재생은 렌더 스레드가 처리하지만 상태는 바로 보인다: `el.play(); el.paused === false`, `el.currentTime = 5; el.currentTime === 5`.
 - 속성이 없으면 `<video>` 는 `muted`, `loop`, `autoplay` 가 켜져 있고 `<audio>` 는 모두 꺼져 있다.
-- `src`/`poster` 쓰기는 [보호 규칙](#한계와-보안)을 따른다(게임 텍스처 id 와 스프라이트만). 그래서 스크립트가 다른 파일로 바꿀 수는 없다. 파일마다 요소를 따로 둔다.
+- `src`/`poster` 쓰기는 [보호 규칙](#한계와-보안)을 따른다. 게임 텍스처 id 와 스프라이트 말고도 문서가 든 UI 팩의 경로(문서 기준 상대 경로 `el.src = 'next.ogg'`,
+  팩 루트 기준 `/media/a.ogg`)와 `file:<이름>`(`config/better-uiux/images/`)을 넣을 수 있다. 네트워크 주소(`https://`, `//host`), 다른 팩 주소, 바인딩은
+  `SecurityError` 다. 서버가 연 화면의 스크립트는 팩 경로만 된다(`file:` 도 `SecurityError`). `src` 를 바꾸면 그 요소의 재생기를 새로 만든다.
 - 없는 것: `playbackRate`, `buffered`, `played`, `seekable`, `textTracks`, `load()`, `new Audio()`(`document.createElement('audio')` 를 쓴다). 자동 재생 제한은 없다.
 
 ## 타이머와 비동기
@@ -340,7 +342,7 @@ Better UI/UX 가 더한 것:
   문서 API 다리뿐이고, `getClass` 같은 리플렉션은 보이지 않는다. `eval` 과 `new Function` 은 `EvalError` 다.
 - **보호 규칙**(속성, `style`, 인라인 스타일, UIML 조각 모두 같다):
   - `template` 속성은 바꿀 수 없다.
-  - 주소 속성(`src`, `poster`, `<link href>`, `<import src>`)에는 게임 텍스처 id(`minecraft:textures/...`)와 GUI 스프라이트(`sprite:...`)만 넣을 수 있다. 파일·네트워크·팩 주소는 문서에만 쓸 수 있다.
+  - 주소 속성(`src`, `poster`, `<link href>`, `<import src>`)에는 게임 텍스처 id(`minecraft:textures/...`)와 GUI 스프라이트(`sprite:...`)만 넣을 수 있다. 파일·네트워크·팩 주소는 문서에만 쓸 수 있다. 다만 `<video>`/`<audio>` 의 `src`·`poster` 에는 문서가 든 팩의 경로와 `file:<이름>` 도 된다(서버가 연 화면에서는 `file:` 이 안 된다). 네트워크 주소는 계속 막힌다([영상과 소리](#영상과-소리)).
   - 이벤트·동작 속성(`onClick`, `onChange`, `onSubmit`, `onPress` ...)에는 `script:` 값만 넣을 수 있다.
   - 스크립트가 쓴 스타일의 이미지(`url()`, `minecraft()`, `sprite()`)는 속성 이름과 상관없이(`--변수` 포함) 게임 텍스처 id 와 스프라이트만 된다. 상대 `url("a.png")` 는 막힌다.
   - 데이터 바인딩: 스크립트는 보통 속성(`value`, `checked`, `text` ..., `data-*`, `aria-*`)만 `bind:이름` 이나 `{=경로}` 로 묶을 수 있다. 주소·이벤트 속성, `style`, CSS 속성으로 들어가는 속성은 묶을 수 없다. 스크립트가 쓰는 `style:속성` / `style.속성` 은 고정 값이어야 한다(`{경로}` 는 안 된다). `class:이름` 바인딩은 된다. 데이터로 스타일을 바꾸려면 스크립트가 `element.style` 에 직접 쓴다.

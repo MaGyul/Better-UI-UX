@@ -31,8 +31,8 @@ The same addresses work in UICSS `url(...)` (`background-image`, …).
 - Limits: 8 MB per file, 4096 px per side, 256 GIF frames, 16 million pixels in total (width × height × frames). An image over a limit
   is not drawn, and the log says why.
 - Images are decoded in the background. While loading, the space is empty; once ready, the document is laid out again at the image's size.
-- Up to 32 images (32 million pixel-frames) stay loaded; the least recently used are closed first. Editing a file (a new modification time)
-  reloads it within a couple of seconds.
+- Up to 32 images (32 million pixel-frames) stay loaded; at the end of a frame the least recently used are closed first, but never one drawn in that frame,
+  so a screen that shows more keeps them all while it is open. Editing a file (a new modification time) reloads it within a couple of seconds.
 
 Demo: `/uiux open images`.
 
@@ -45,7 +45,7 @@ Demo: `/uiux open images`.
 <audio src="file:click.mp3" controls=""/>          <!-- a 160-wide control bar -->
 ```
 
-`src` works as for images: `file:<name>` (also in `config/better-uiux/images/`), a pack path, or `https://`.
+`src` and `poster` work as for images: `file:<name>` (also in `config/better-uiux/images/`), a path relative to the document in its pack, or `https://`.
 The attributes (`autoplay`, `loop`, `muted`, `volume`, `controls`, `poster`, `category`) are listed in [Built-in Tags](Built-in-Tags#media-and-3d).
 
 ### Formats
@@ -68,12 +68,15 @@ How FFmpeg gets there, and what happens without it: [Decoders](#decoders). The f
 - Loudness is `volume` (0–1) × Minecraft's volume slider for the `category` (default `ui`; also `master`, `music`, `record`, `weather`, `block`,
   `hostile`, `neutral`, `player`, `ambient`, `voice`). Like vanilla music and UI sounds, the `ui` category keeps playing while the game is paused.
 - **Every element plays on its own**, even with the same file — each has its own position and play state. A video used elsewhere,
-  such as `background-image: url(intro.webm)`, is shared per `src`, silent and looped.
+  such as `background-image: url(intro.webm)`, is shared per `src`, silent and looped. If it can't be opened (missing file, a format that needs FFmpeg),
+  it is tried again every 5 seconds while it is drawn, and at once when FFmpeg becomes ready (https videos back off, see [Loading from https](#loading-from-https)).
 - Closing the screen, switching documents (hot reload included) or changing the HUD stops that document's playback at once.
   `<audio>` plays even while invisible. A video that has not been drawn for a second pauses decoding and resumes from the current position when it is drawn again.
 - Video is decoded at most 960 px on its longest side (sources up to 4096 px) and kept in sync with the sound; late frames are skipped.
   Sound goes through Minecraft's streaming sound system.
 - Limits: 3 videos decoding and 4 sounds at the same time, 128 MB per file (https: 64 MB video, 32 MB audio).
+  A sound that played to its end frees its place once Minecraft has played its last buffered part (at most about 6 s later, also while the game is paused);
+  an element waiting for a place starts its sound by itself.
   Pack files and downloads are unpacked into `config/better-uiux/cache/media/` (up to 512 MB, oldest removed first).
 - A `<video poster>` without `width`/`height` is 0×0 until the video's size is known (HTML would use the poster's size), so give it a size.
 
@@ -118,6 +121,9 @@ The setting applies immediately.
   Size limits: images 8 MB, video 64 MB, audio 32 MB. Timeout 15 seconds.
 - Downloads run in the background and are kept in `config/better-uiux/remote-cache/` (256 MB in total, oldest removed first). Pinned files are re-checked every
   time they are read; unpinned ones (`remote = "on"`) are fetched again after 24 hours.
+- A failed download is not repeated at once. While it stays on screen, a failed https image is fetched again after 30 seconds (or as soon as `[media] remote` changes).
+  A failed https video used as an image or background (`<image src="….mp4">`, `background-image: url(….webm)`) is tried again after 30 seconds, then 1, 2, 4 …
+  minutes, up to every 10 minutes. `<video>` elements are not affected.
 
 For servers sending screens that use https media, see [Server Sync](Server-Sync).
 

@@ -144,6 +144,7 @@ Inside `{...}`, and in `test`, `each` and `key` of the directives:
 - An expression is evaluated only if at least one of its paths is a known value; otherwise the text is left as it is (`{1 + 2}` and `json='{"text":"Hi"}'` stay unchanged).
 - A name containing `-` cannot be used in an expression (it reads as minus).
 - XML does not allow `<` or a lone `&` in attribute values. In `test`, `each` and `key` you may write them as they are — they are escaped for you.
+  Only those attribute values are changed: text inside `<script>`, `<style>`, comments and CDATA is left exactly as written.
   Everywhere else write `&lt;` and `&amp;&amp;`. Tools that check XML (the [schema](#xsd-schema), your IDE) still want the escaped form, so `&lt;` is the safe choice.
 
 ### Filters
@@ -322,7 +323,11 @@ Directives repeat or choose elements from bound values (`document.data`, data so
   Items with the same `key` keep their nodes even when reordered — focus, text being typed and references held by scripts survive. Without `key`, items are matched by position.
   Duplicate keys fall back to position, with a warning.
 - A nested `<for>` can use the outer variable (`<for each="g.items" as="x">`). With the same variable name, the inner one wins.
-- **Limits**: 1,000 items per `<for>`, 10,000 expanded nodes per document. Beyond that the rest is cut off with a warning.
+- The loop variable works in any expression, including filters with arguments (`{q.price | fixed:2}`, `{q.name | default:'-'}`) and `? :`.
+  Translation tokens `{t:key}` are not expressions and are left as they are.
+- **Limits**: 1,000 items per `<for>`, 10,000 expanded nodes per document. Items or branches that do not fit are left out with one warning
+  (blocks already built stay in place), and they are filled in automatically as soon as room frees up (another `<for>`/`<if>` in the document
+  shrinking, a virtual `<list>` scrolling), in the same update.
   For long lists use the virtual-scrolling `<list>` ([Built-in Tags → list](Built-in-Tags#list)).
 - **Scripts** see expanded elements as normal DOM elements (`querySelectorAll('.quest')`). Changes to `document.data` show up on the next frame.
   `data-*` attributes read back with bindings resolved (`<button data-id="{q.id}">` → `this.dataset.id`). Other attributes of expanded elements

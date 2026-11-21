@@ -63,7 +63,7 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 - FFmpeg 없이는 webm, mkv, avi, ADTS `.aac` 가 재생되지 않는다. FFmpeg 는 Windows x86-64, Linux x86-64/arm64, macOS x86-64/arm64 에만 있다([해독기](Images-Video-Audio-ko#해독기)).
 - 영상은 긴 변 960px 까지로 해독하고, 동시에 영상 3개 해독, 소리 4개 재생까지다([재생](Images-Video-Audio-ko#재생)).
 - `width`/`height` 가 없는 `<video poster>` 는 영상 크기를 알기 전까지 0×0 이다. 크기를 준다.
-- 스크립트는 `<video>`/`<audio>` 의 `src`, `poster` 를 바꿀 수 없다(`SecurityError`). 파일마다 요소를 따로 둔다. `playbackRate`, `buffered`, `textTracks`, `load()`, `new Audio()` 는 없다([스크립트 → 영상과 소리](Scripting-ko#영상과-소리)).
+- 스크립트는 `<video>`/`<audio>` 의 `src`, `poster` 에 문서가 든 팩의 경로, `file:` 이름(서버가 연 화면에서는 안 된다), 게임 텍스처·스프라이트만 넣을 수 있다. 네트워크 주소는 `SecurityError` 다. `playbackRate`, `buffered`, `textTracks`, `load()`, `new Audio()` 는 없다([스크립트 → 영상과 소리](Scripting-ko#영상과-소리)).
 - `https://` 다운로드의 크기 상한은 태그가 아니라 파일 확장자를 따른다. `<audio src="https://….webm">` 은 영상 상한을 받는다.
 - 순수 Java 해독기로 넘어간다는 로그 줄은 한국어(`— 순수 Java 해독기를 씁니다`)로 고정돼 있다.
 

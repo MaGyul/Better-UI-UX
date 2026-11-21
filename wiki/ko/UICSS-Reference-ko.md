@@ -28,6 +28,8 @@
 
 약한 것부터: 상속값 < 태그 기본값 < XML 속성 < 시트 규칙(특이도, 다음은 순서) < 인라인 `style=""`.
 시트의 `!important` 는 인라인 일반 값을 이기고, 인라인 `!important` 가 최종 승자다.
+상호작용 상태 규칙(`:hover`, `:active`, `:focus` …)도 같은 순서를 따른다. `#play { background: green }` 은 `button:hover { background: gray }` 아래에서도 초록이고,
+인라인 `style=""` 은 상태 규칙의 보통 선언을 이긴다. 상태 규칙이 이기게 하려면 `!important` 를 붙인다(인라인 `!important` 는 그래도 이긴다).
 
 상속되는 속성: `color shadow text-align cursor font-style font-family font-size line-height letter-spacing font-weight white-space
 text-transform visibility pointer-events accent-color text-indent word-break overflow-wrap` 과 모든 `--변수`.
@@ -36,7 +38,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 
 | 기능 | 지원 |
 |---|---|
-| 규칙 | `선택자, 선택자 { 속성: 값; }`, 주석 `/* */`, `!important` |
+| 규칙 | `선택자, 선택자 { 속성: 값; }`, 주석 `/* */`, `!important`. 따옴표 문자열 안에는 `{`, `}`, `;`, `/*` 를 써도 된다(예: `content: "}"`). 문자열 안의 따옴표는 역슬래시로 이스케이프한다(`"a\"b"`). 닫지 않은 문자열은 그 줄 끝에서 끝난다. |
 | 변수 | `--name: 값`, `var(--name, 대체값)` — CSS 처럼 상속된다. 이름은 대소문자를 구분한다(`--mainColor` 와 `--maincolor` 는 다르다). 자기 자신을 부르거나 순환에 든 변수(대체값 안의 참조도 센다), 정의 없는 변수를 대체값 없이 부르는 변수, 풀린 값이 16K 글자를 넘는 변수, 일반 값까지 참조가 32단계를 넘는 변수는 무효라 `var()` 가 대체값을 쓴다. 대체값은 8겹까지 겹칠 수 있다. |
 | `@import` | `@import "파일.uicss" [미디어 쿼리];` 또는 `@import url(파일.uicss);` — 가져온 시트가 먼저(낮은 우선순위) 적용된다 |
 | `@media` | 아래 참고 |
@@ -76,7 +78,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | 가상 요소 | `::before`, `::after`(옛 `:before`/`:after` 도 허용) |
 
 **상호작용 상태**는 선택자의 어느 단계에서든(`.card:hover .title`, `#a:hover + #b`, `:not(:hover)`) 쓸 수 있고 그릴 때 판정한다.
-상태 규칙에 레이아웃 속성(`width`, `margin`, `padding`, `gap`, `font-size`, `display` …)을 써도 되며, 상태가 바뀌면 화면을 다시 배치한다.
+상태 규칙에 레이아웃 속성(`width`, `margin`, `padding`, `gap`, `font-size`, `display` …)을 쓰거나 그것을 움직이는 키프레임의 `animation` 을 써도 되며, 상태가 바뀌면 화면을 다시 배치한다.
 그리기 속성만 바뀌면 다시 배치하지 않는다. `:focus-visible` 은 Tab 으로 옮긴 포커스와 글자 입력 칸에 맞는다.
 
 **`::before` / `::after`** 에는 `content` 가 있어야 한다.
@@ -206,6 +208,10 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 
 둥근 모서리, 네 변 두께가 같은 실선 테두리, 번지는 그림자, `inset` 그림자, 둥근 이미지/영상은 모드의 셰이더가 한 번에 매끄럽게 그린다.
 모서리마다 반지름이 달라도 된다. 점선 테두리, 변마다 두께가 다른 테두리, 이미지 일부 영역(`uv`)은 사각형 근사로 그린다.
+모서리 반지름, 테두리 두께, 그림자 흐림·오프셋, 그라디언트 모양(각도, 위치, 반복)의 서로 다른 조합은 각각 셰이더 변형이고, 처음 그릴 때 컴파일된다.
+가장 최근에 쓴 64개를 두고, 넘으면 지난 프레임에 그리지 않은 변형을 프레임 끝에 정리한다. 새로 연 화면은 필요한 변형을 바로 모두 컴파일한다.
+변형을 바꿔 쓰는 동안(`border-radius`, 그림자 흐림, 그라디언트를 움직일 때)에는 한 프레임에 새 변형을 16개까지만 컴파일하고,
+그보다 많이 필요한 프레임은 나머지를 그 프레임에만 근사로 그린다. 불투명도와 페이드는 새 변형이나 그라디언트 텍스처를 만들지 않는다.
 `overflow: hidden` 과 `border-radius` 를 같이 쓰면 자식을 모서리 띠마다 다시 그려 둥글게 자르므로, 무거운 자식이 많으면 비용이 든다.
 
 ### 글자
@@ -309,17 +315,24 @@ button:hover { background: #7777AA; width: 120; }
 롱핸드는 숏핸드의 해당 부분만 덮어쓰고(`:hover { transition-duration: 100ms }`), 뒤에 쓴 숏핸드는 앞의 롱핸드를 지운다.
 이징: `linear ease ease-in ease-out ease-in-out cubic-bezier() steps(n[, jump-*]) step-start step-end spring`.
 스크립트와 Java 로도 움직일 수 있다(`element.animate().to(...)`, [스크립팅](Scripting-ko)과 [Java API](Java-API-ko) 참고).
+이런 애니메이션이 끝나면 끝 값을 요소의 인라인 `style=""` 에 적어(Web Animations 의 `commitStyles()` 처럼) 그 값이 유지된다.
+다른 인라인 값처럼 보통 `:hover`/`:active`/`:focus` 규칙을 이기므로, `height: 40` 으로 가는 애니메이션 뒤에는 `#p:hover { height: 60 }` 이 더는 듣지 않는다.
+인라인 값이 없고 요소의 지금 값에서 끝나는 그리기 속성(`scale: 1.25` 에서 `1` 로 돌아오는 입장 효과)은 적지 않으므로 그 속성의 상태 규칙이 계속 듣는다.
+레이아웃 속성은 언제나 적는다. 상태 규칙에 속성을 돌려주려면 애니메이션이 끝날 때 인라인 값을 지운다(`.onFinish(() -> el.setStyle("height", null))`).
 
 **움직일 수 있는 속성:**
 
 - 그리기 속성(다시 배치하지 않음): `opacity translate-x translate-y translate scale rotate transform transform-origin filter background color border-color border border-radius box-shadow outline-color outline-width outline-offset tint`.
 - 레이아웃 속성: `width height min-/max-width min-/max-height margin padding gap row-gap column-gap x y font-size letter-spacing line-height`.
   움직이는 동안 매 프레임 다시 배치하므로 옆 요소도 함께 밀린다.
+  애니메이션이 끝나면(`forwards` 여도) 더는 매 프레임 다시 배치하지 않는다.
 
 여러 값의 margin(`4 8`), `%`, `box-shadow` 목록은 항목별로 보간한다. `transform` 목록은 함수 이름과 개수가 같으면 함수별로 보간한다(`none` 은 같은 모양의 "변환 없음"으로 본다).
 보간할 수 없는 쌍(`auto`/`fill` ↔ 숫자)은 중간에서 값이 바뀐다.
 
 전환은 요소가 처음 받은 스타일에서는 시작하지 않는다. 그러니 `transition` 은 `:hover` 에만 두지 말고 기본 규칙(`button { transition: … }`)에 둔다.
+상태 규칙에 둔 `transition`·`animation`(`.b:hover { animation: pulse 1s infinite; }`)은 화면을 다시 배치해도(바인딩·클래스 변경) 진행이 이어진다.
+상태 자체가 바뀔 때만 처음부터 다시 시작한다.
 
 ## 중첩
 
