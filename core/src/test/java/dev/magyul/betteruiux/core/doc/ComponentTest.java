@@ -174,4 +174,34 @@ class ComponentTest {
             UiPacks.rescan(null, List.of());
         }
     }
+
+    /**
+     * 의존 팩의 조각: app → lib(app 의 dependencies) → base(lib 의 dependencies 에만 있다). base 의 조각·component 가 옆 파일을
+     * import·{@code @import} 해도, lib 의 조각이 {@code packs:base/..} 를 import 해도 그 조각 파일 기준(그 팩의 dependencies)으로 푼다.
+     * 본 문서(app) 기준으로 풀면 base 를 선언하지 않았으므로 "찾을 수 없음"이 된다.
+     */
+    @Test
+    void dependencyPackFragmentsImportFromTheirOwnPack() throws Exception {
+        Path packs = dir.resolve("uiuxpacks");
+        write("uiuxpacks/app/manifest.json", "{\"format\": 1, \"name\": \"App\", \"dependencies\": [\"packs:lib\"]}");
+        write("uiuxpacks/lib/manifest.json", "{\"format\": 1, \"name\": \"Lib\", \"dependencies\": [\"packs:base\"]}");
+        write("uiuxpacks/base/manifest.json", "{\"format\": 1, \"name\": \"Base\"}");
+        write("uiuxpacks/base/sub/badge.uiml", "<component text='?'><style scoped='true'>@import \"badge.uicss\"; label { width: 33; }</style><label class='badge' text='[${text}]'/></component>");
+        write("uiuxpacks/base/sub/badge.uicss", ".badge { color: #00FF00; }");
+        write("uiuxpacks/base/sub/card.uiml", "<fragment><import src='badge' as='ui-badge'/><ui-badge text='card'/></fragment>");
+        write("uiuxpacks/lib/frag.uiml", "<fragment><import src='packs:base/sub/badge' as='ui-tag'/><ui-tag text='lib'/><include src='packs:base/sub/card'/></fragment>");
+        write("uiuxpacks/app/index.uiml", "<screen><include src='packs:lib/frag'/></screen>");
+        try {
+            List<String> problems = UiPacks.rescan(packs, List.of());
+            assertTrue(problems.isEmpty(), problems.toString());
+            UiDocument d = UiDocumentLoader.load(UiPacks.locate("packs:app"), new FixedMetrics());
+            d.layout(300, 200);
+            assertEquals(List.of(), messages(d), "의존 팩 조각의 import 와 @import 는 그 조각 파일 기준");
+            assertEquals(List.of("[lib]", "[card]"), labels(d));
+            assertEquals("#00FF00", d.query(".badge").style("color"), "<style scoped> 의 @import");
+            assertEquals("33", d.query(".badge").style("width"), "scoped 규칙도 그대로");
+        } finally {
+            UiPacks.rescan(null, List.of());
+        }
+    }
 }
