@@ -37,6 +37,62 @@ public final class LayoutBox {
     public record DynRule(Selector selector, StyleMap normal, StyleMap important, int specificity, int ordinal) {}
 
     /**
+     * {@link #style} 의 속성마다 그 값을 정한 선언의 자리. 상태 규칙의 선언은 이 자리보다 높을 때만 값을 덮는다
+     * (그래서 {@code #play{background:green}} 은 {@code button:hover{background:gray}} 에 지지 않는다). 없는 속성은 어떤 규칙에도 진다.
+     * 상태 규칙이 없으면 비어 있다.
+     */
+    public Map<String, Origin> origins = Map.of();
+
+    /** 선언의 캐스케이드 자리: 층(시트 &lt; inline &lt; 시트 !important &lt; inline !important) → 특이도 → 선언 순서. */
+    public record Origin(int tier, int specificity, int ordinal) implements Comparable<Origin> {
+        public static final int SHEET = 1, INLINE = 2, SHEET_IMPORTANT = 3, INLINE_IMPORTANT = 4;
+
+        @Override public int compareTo(Origin o) {
+            if (tier != o.tier) return Integer.compare(tier, o.tier);
+            if (specificity != o.specificity) return Integer.compare(specificity, o.specificity);
+            return Integer.compare(ordinal, o.ordinal);
+        }
+    }
+
+    /**
+     * {@code base} 에 맞은 상태 규칙({@code hit})의 선언을 캐스케이드 순서대로 덧입힌다. 기준 스타일의 선언이 더 높은 자리면 그 값이 남는다.
+     * {@code keys} 가 null 이 아니면 그 속성만 덧입힌다. 덮은 것이 없으면 {@code base} 그대로.
+     */
+    public StyleMap overlayDyn(StyleMap base, java.util.function.IntPredicate hit, java.util.function.Predicate<String> keys) {
+        StyleMap m = null;
+        for (int pass = 0; pass < 2; pass++) {                           // 보통 선언 → !important 순(규칙은 이미 특이도·순서 오름차순)
+            int tier = pass == 0 ? Origin.SHEET : Origin.SHEET_IMPORTANT;
+            for (int i = 0; i < dynRules.size(); i++) {
+                if (!hit.test(i)) continue;
+                DynRule r = dynRules.get(i);
+                Origin rank = new Origin(tier, r.specificity(), r.ordinal());
+                for (Map.Entry<String, String> e : (pass == 0 ? r.normal() : r.important()).entries().entrySet()) {
+                    if (keys != null && !keys.test(e.getKey())) continue;
+                    Origin own = origins.get(e.getKey());
+                    if (own != null && own.compareTo(rank) > 0) continue;
+                    if (m == null) m = base.copy();
+                    m.put(e.getKey(), e.getValue());
+                }
+            }
+        }
+        return m == null ? base : m;
+    }
+
+    /**
+     * {@code st} 에서 맞는 상태 규칙의 전환·애니메이션 속성({@code transition*}, {@code animation*})만 {@code base} 에 덧입힌다.
+     * 레이아웃 단계의 애니메이션 엔진이 그리기 단계와 같은 전환·애니메이션을 보게 해, 다시 배치할 때마다 처음부터 돌지 않게 한다.
+     * {@link #effective} 의 캐시를 쓰지 않는다(레이아웃 중에는 {@link #style} 이 아직 바뀐다).
+     */
+    public StyleMap withDynTiming(StyleMap base, Selector.DynState st) {
+        if (dynRules.isEmpty()) return base;
+        return overlayDyn(base, i -> dynRules.get(i).selector().matches(node, st), LayoutBox::isTimingKey);
+    }
+
+    private static boolean isTimingKey(String k) {
+        return k.equals("transition") || k.equals("animation") || k.startsWith("transition-") || k.startsWith("animation-");
+    }
+
+    /**
      * 잉크 경계: 이 상자와 자손이 칠할 수 있는 가장 큰 사각형 [x0,x1) x [y0,y1) (그림자·아웃라인·넘치는 글자 포함).
      * {@code inkUnbounded} 면 알 수 없다(변환·애니메이션 등) → 화면 밖 판정으로 건너뛰지 않는다. 레이아웃 뒤
      * {@code render.InkBounds.compute} 가 채우며, 채우기 전에는 "알 수 없음"이다.
@@ -185,9 +241,7 @@ public final class LayoutBox {
             StyleMap cached = dynCache.get(mask);
             if (cached != null) return cached;
         }
-        StyleMap m = style.copy();
-        for (int i = 0; i < n; i++) if (hit[i]) m.putAll(dynRules.get(i).normal());
-        for (int i = 0; i < n; i++) if (hit[i]) m.putAll(dynRules.get(i).important());
+        StyleMap m = overlayDyn(style, i -> hit[i], null);
         if (cacheable) dynCache.put(mask, m);
         return m;
     }

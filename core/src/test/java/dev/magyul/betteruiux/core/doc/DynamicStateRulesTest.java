@@ -127,6 +127,88 @@ class DynamicStateRulesTest {
     }
 
     @Test
+    void moreSpecificStaticRuleBeatsAHoverRule() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <style>
+                #play { background: #00FF00FF }
+                panel:hover { background: #808080FF }
+              </style>
+              <panel id='play' x='0' y='0' width='20' height='20'/>
+              <panel id='q' x='0' y='30' width='20' height='20'/>
+            </screen>""");
+        assertTrue(paints(d, d.findById("play"), 0xFF00FF00, 5, 5), "#play 가 panel:hover 보다 구체적이라 초록이 남는다");
+        assertTrue(paints(d, d.findById("q"), 0xFF808080, 5, 35), "더 구체적인 규칙이 없는 요소는 hover 색");
+    }
+
+    @Test
+    void staticImportantBeatsAHoverRuleAndHoverImportantBeatsStatic() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <style>
+                panel { background: #00FF00FF !important }
+                #a:hover { background: #808080FF }
+              </style>
+              <panel id='a' x='0' y='0' width='20' height='20'/>
+            </screen>""");
+        assertTrue(paints(d, d.findById("a"), 0xFF00FF00, 5, 5), "시트의 !important 는 더 구체적인 :hover(보통)를 이긴다");
+        UiDocument e = doc("""
+            <screen>
+              <style>
+                #b { background: #0000FFFF }
+                panel:hover { background: #808080FF !important }
+              </style>
+              <panel id='b' x='0' y='0' width='20' height='20'/>
+            </screen>""");
+        assertTrue(paints(e, e.findById("b"), 0xFF808080, 5, 5), ":hover 의 !important 는 더 구체적인 보통 규칙을 이긴다");
+    }
+
+    @Test
+    void inlineStyleBeatsAHoverRuleUnlessImportant() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <style>
+                #a:hover { background: #808080FF }
+                #b:hover { background: #808080FF !important }
+                #c:hover { background: #808080FF !important }
+              </style>
+              <panel id='a' x='0' y='0' width='20' height='20' style='background: #00FF00FF'/>
+              <panel id='b' x='0' y='30' width='20' height='20' style='background: #00FF00FF'/>
+              <panel id='c' x='0' y='60' width='20' height='20' style='background: #00FF00FF !important'/>
+            </screen>""");
+        assertTrue(paints(d, d.findById("a"), 0xFF00FF00, 5, 5), "inline 은 :hover 규칙(보통)을 이긴다");
+        assertTrue(paints(d, d.findById("b"), 0xFF808080, 5, 35), ":hover 의 !important 는 inline(보통)을 이긴다");
+        assertTrue(paints(d, d.findById("c"), 0xFF00FF00, 5, 65), "inline !important 가 마지막 승자");
+    }
+
+    @Test
+    void shorthandDerivedPropertiesKeepTheShorthandsRank() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <style>
+                #a { border: 2 solid #00FF00FF }
+                panel:hover { border-color: #808080FF }
+              </style>
+              <panel id='a' x='0' y='0' width='20' height='20'/>
+            </screen>""");
+        d.paint(new DrawList(), 5, 5);
+        assertEquals("#00FF00FF", d.findById("a").effective(true, false).get("border-color"),
+                "border 숏핸드에서 나온 border-color 도 #a 의 자리를 따른다");
+    }
+
+    @Test
+    void layoutPropsInHoverRulesFollowTheCascadeToo() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <style>#p { width: 20 } panel:hover { width: 100 }</style>
+              <panel id='p' x='0' y='0' height='20'/>
+            </screen>""");
+        d.paint(new DrawList(), 5, 5);
+        d.paint(new DrawList(), 5, 5);
+        assertEquals(20, d.findById("p").w, "더 구체적인 #p 의 width 가 남는다");
+    }
+
+    @Test
     void layoutAffectingPropsInStateRulesNowRelayout() throws Exception {
         UiDocument d = doc("""
             <screen>
