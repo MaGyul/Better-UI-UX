@@ -3,7 +3,8 @@
 # HUD
 
 A HUD document is a `.uiml` file drawn on the game screen all the time while you play — health, coordinates, a clock, anything built from
-[built-in tags](Built-in-Tags) and live values. It is display-only: it never takes mouse or keyboard input.
+[built-in tags](Built-in-Tags) and live values. It is display-only by default. While you hold the **Use Mouse on HUD** key (Left Alt unless you change it),
+it takes mouse input — see [Using the mouse on a HUD](#using-the-mouse-on-a-hud). It never takes keyboard input.
 
 ```xml
 <hud>
@@ -47,15 +48,37 @@ see [UI Packs → manifest.json](UI-Packs#manifestjson)). These are merged with 
 - Use `<hud>` as the root. A `<screen>` root also works, but only `<hud>` accepts `hide` ([below](#hiding-the-vanilla-hud)).
 - The document covers the whole game window (in GUI-scaled pixels). Place things with `anchor`, `margin`, `x`/`y` and rows/columns
   ([UICSS Reference](UICSS-Reference#positioning-and-visibility)); stylesheets, `<include>`, components and translations work as in any screen.
-- Since there is no input, hover/focus styles, buttons and text fields have no effect. Video and audio still play ([Images, Video and Audio](Images-Video-Audio)).
+- Buttons, sliders, checkboxes and hover styles work only while the player holds the HUD mouse key ([below](#using-the-mouse-on-a-hud)). Text fields can't be typed into,
+  because a HUD never gets keyboard input. Video and audio still play ([Images, Video and Audio](Images-Video-Audio)).
 - Nothing is drawn while F1 hides the HUD, or when no world is loaded.
+
+### Using the mouse on a HUD
+
+Hold **Use Mouse on HUD (hold)** (default **Left Alt**; change it under Options → Controls → Key Binds, category *Better UI/UX*) to point at and click HUD documents:
+
+- The cursor shows while you hold the key, and the mouse is captured again when you let go. If the mode ended because the game window lost focus (Alt+Tab),
+  the mouse is captured again when you come back to the window.
+- Moving, hover styles, clicks, dragging (sliders, scroll bars) and the mouse wheel go to the HUD. The wheel gets every scroll amount, even steps smaller than one notch
+  (touchpads, low wheel sensitivity).
+- Documents later in the list are on top and get a press or wheel first; one that lands on nothing in a document goes on to the document below. While a document's
+  script is busy, whether it takes the press or wheel is decided from its current layout, so empty space still lets it through to lower HUDs.
+- While the key is held, clicks and the wheel never reach the game, even over empty space: no attacking, using items, picking blocks or changing the hotbar slot.
+  The keyboard still controls the game; HUD documents never get key presses. If you bind the key to a mouse button, that button still goes to the game.
+- It works only in a world with no screen open, while the game window is focused and the HUD is not hidden with F1. If a screen opens (for example one a HUD script opens),
+  the HUD lets go of the mouse and the screen stays open.
+- When you let go of the key, a mouse button still held is cancelled with no click, open dropdowns, popovers and context menus on HUD documents close,
+  and focus is cleared. Only `toggle`, `blur` and `focusout` events fire then — no `click` or `change`.
+- A press counts as player input only for the HUD document that takes it: a button, a widget, an open dropdown or dialog, a context menu, or an element whose script
+  listens for `pointerdown`, `pointerup`, `click`, `dblclick` or `contextmenu` (on it or an element around it). Right after that, the document's script may use
+  `uiux:inventory` `click`/`quickMove`/`drop`/`close` ([Script Modules](Script-Modules#uiuxinventory)). A press that only passes through a document, turning the mode on,
+  hovering and the wheel never count.
 
 ### Hot reload and errors
 
 Saving the file reloads the HUD right away; this works for `config/better-uiux/ui` and for folder packs. If the new version doesn't parse,
 the **previous one stays on screen** and the log gets a warning naming the HUD.
 
-A HUD can't show the blocking error panel, because it takes no input. In development mode (`[errors] overlay`) a small badge appears in the
+A HUD can't show the blocking error panel, because it never takes keyboard input and is normally not clickable. In development mode (`[errors] overlay`) a small badge appears in the
 top-right corner instead — `HUD: 1 error(s) — /uiux errors` — and `/uiux errors` lists the HUD's problems together with the open screen's ([Error Overlay](Error-Overlay)).
 
 ## Data sources
@@ -114,8 +137,9 @@ Data sources can't be written. Changing game state is done by registered actions
 
 ## HUD scripts
 
-A HUD document can have `<script>` like any screen, when `[scripting] enabled = true` ([Scripting](Scripting)). Since a HUD gets no input,
-its scripts react to timers and module events instead — for example `require('uiux:player')` events or `uiux:hud`'s `title` and `actionbar` —
-and update the document or `document.data`. The same module rules as for your own screens apply ([Script Modules](Script-Modules)).
+A HUD document can have `<script>` like any screen, when `[scripting] enabled = true` ([Scripting](Scripting)). A HUD gets mouse input
+only while the player holds the HUD mouse key, so its scripts mostly react to timers and module events — for example `require('uiux:player')` events or
+`uiux:hud`'s `title` and `actionbar` — and update the document or `document.data`. While the key is held, pointer events (`click`, `pointerdown`, `pointerenter`,
+`wheel`, …) and `onClick` actions fire as on a screen; `keydown` never does. The same module rules as for your own screens apply ([Script Modules](Script-Modules)).
 
 When the HUD reloads or is turned off, its script stops, and layers it hid come back.
