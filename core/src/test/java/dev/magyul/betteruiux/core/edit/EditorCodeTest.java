@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.magyul.betteruiux.api.DrawCommand;
 import dev.magyul.betteruiux.api.DrawList;
 import dev.magyul.betteruiux.core.doc.UiDocument;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
 import dev.magyul.betteruiux.core.xml.UiParseException;
 import java.util.HashMap;
@@ -254,6 +255,130 @@ class EditorCodeTest {
         assertEquals(outside, h.disk, "비주얼 세션이 보지 못한 디스크 글은 덮어쓰기 전에 묻는다");
         e.keyPressed(EditorKey.S, true, false);
         assertEquals(XML, h.disk, "두 번째는 한 번만 묻고 쓴다");
+    }
+
+    @Test
+    void documentCodeWindowAsksAgainWhenTheDiskChangesAfterItAsked() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode(null, 3);
+        e.keyPressed(EditorKey.HOME, false, false);
+        e.keyPressed(EditorKey.END, false, true);                 // 3번 줄 고르기
+        type(e, "<label text=\"hi\"/>");
+        String mine = e.codeText();
+        String first = XML.replace("width=\"100\"", "width=\"120\"");
+        h.disk = first;                                          // 바깥 변경 1
+        e.externalChanged();
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(first, h.disk, "처음에는 묻는다");
+        String second = XML.replace("width=\"100\"", "width=\"140\"");
+        h.disk = second;                                         // 물은 뒤 바깥 변경 2
+        e.externalChanged();
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(second, h.disk, "물어본 뒤 또 바뀐 디스크 글은 다시 묻는다");
+        assertEquals(I18n.tr("better_uiux.editor.status.changed_on_disk"), e.codeMessage());
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(mine, h.disk, "그 다음에야 덮어쓴다");
+    }
+
+    @Test
+    void linkedCodeWindowAsksAgainWhenTheFileChangesAfterItAsked() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode("theme.uicss", 1);
+        type(e, "x");
+        h.files.put("theme.uicss", "a {}\n");
+        e.externalChanged();
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals("a {}\n", h.files.get("theme.uicss"), "처음에는 묻는다");
+        h.files.put("theme.uicss", "b {}\n");
+        e.externalChanged();
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals("b {}\n", h.files.get("theme.uicss"), "물어본 뒤 또 바뀌었으면 다시 묻는다");
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals("xpanel {\n  padding: 4;\n}\n", h.files.get("theme.uicss"));
+    }
+
+    @Test
+    void outsideChangeWhileTheVisualSessionIsDirtyOnlyWarnsTheDocumentCodeWindow() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.add("label");                                           // 비주얼 에디터에 저장하지 않은 변경
+        assertTrue(e.isDirty());
+        String mine = e.text();
+        e.openCode(null, 1);
+        assertEquals(mine, e.codeText());
+        String outside = XML.replace("width=\"100\"", "width=\"120\"");
+        h.disk = outside;
+        e.externalChanged();
+        assertEquals(mine, e.text(), "비주얼 세션은 받아들이지 않는다");
+        assertEquals(mine, e.codeText(), "코드 창 글도 그대로");
+        assertEquals(I18n.tr("better_uiux.editor.code.external_conflict"), e.codeMessage());
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(outside, h.disk, "저장할 때 한 번 묻는다");
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(mine, h.disk, "두 번째에 쓴다");
+    }
+
+    @Test
+    void outsideBrokenXmlLoadsIntoACleanDocumentCodeWindow() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode(null, 1);
+        String broken = XML + "<";
+        h.disk = broken;
+        e.externalChanged();
+        assertEquals(XML, e.text(), "비주얼 에디터는 지금 화면을 지킨다");
+        assertEquals(broken, e.codeText(), "코드 창은 깨진 글을 보여 고칠 수 있게 한다");
+        e.keyPressed(EditorKey.END, true, false);
+        e.keyPressed(EditorKey.BACKSPACE, false, false);          // 고친다
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(XML, h.disk, "코드 창은 깨진 글을 보고 고쳤다: 다시 묻지 않고 쓴다");
+        assertFalse(e.isDirty());
+    }
+
+    @Test
+    void visualSaveStillAsksAfterOutsideBrokenXml() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode(null, 1);
+        String broken = XML + "<";
+        h.disk = broken;
+        e.externalChanged();
+        e.keyPressed(EditorKey.ESCAPE, false, false);
+        assertFalse(e.isCodeOpen());
+        assertFalse(e.save(), "비주얼 세션의 바탕(diskBase)은 그대로: 깨진 디스크 글을 덮어쓰기 전에 묻는다");
+        assertEquals(broken, h.disk);
+    }
+
+    @Test
+    void outsideLineEndingOnlyChangeOfTheDocumentIsFollowed() throws Exception {
+        String crlf = XML.replace("\n", "\r\n");
+        Host h = new Host();
+        h.disk = crlf;
+        EditorController e = new EditorController(h, new FixedMetrics(), crlf, 640, 400);
+        paint(e);
+        e.openCode(null, 3);
+        h.disk = XML;                                            // 밖에서 LF 로만 바꿨다
+        e.externalChanged();
+        e.keyPressed(EditorKey.END, false, false);
+        type(e, " ");
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(XML.replace("height=\"80\"/>", "height=\"80\"/> "), h.disk, "묻지 않고 지금 파일의 줄바꿈(LF)으로 저장");
+
+        String mixed = "<screen>\r\n  <link href=\"theme.uicss\"/>\n  <panel width=\"100\" height=\"80\"/>\r\n</screen>";
+        String flipped = "<screen>\n  <link href=\"theme.uicss\"/>\r\n  <panel width=\"100\" height=\"80\"/>\n</screen>";
+        Host m = new Host();
+        m.disk = mixed;
+        EditorController f = new EditorController(m, new FixedMetrics(), mixed, 640, 400);
+        paint(f);
+        f.openCode(null, 3);
+        m.disk = flipped;                                        // 섞인 파일의 줄바꿈만 밖에서 바꿨다
+        f.externalChanged();
+        f.keyPressed(EditorKey.END, false, false);
+        type(f, " ");
+        f.keyPressed(EditorKey.S, true, false);
+        assertEquals(flipped.replace("height=\"80\"/>", "height=\"80\"/> "), m.disk, "줄마다 지금 파일의 줄바꿈으로");
     }
 
     @Test

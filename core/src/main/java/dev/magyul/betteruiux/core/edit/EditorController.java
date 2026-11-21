@@ -1970,7 +1970,9 @@ public final class EditorController {
     private CodeEditorOverlay code;
     /** 코드 편집기 글의 바탕이 된 디스크 내용(연결 파일이든 문서든, 밖에서 바뀌었는지 저장할 때 본다). */
     private String codeBase;
+    /** 바깥 변경을 한 번 물었다(그때의 디스크 글이 {@link #codeArmedDisk}). 디스크가 그 뒤 또 바뀌면 다시 묻는다. */
     private boolean codeOverwriteArmed;
+    private String codeArmedDisk;
 
     /** 코드 편집기가 열려 있는가. */
     public boolean isCodeOpen() { return code.isOpen(); }
@@ -1996,6 +1998,7 @@ public final class EditorController {
         }
         codeBase = ref == null ? diskBase : content;               // 문서는 비주얼 세션이 바탕으로 삼은 디스크 글
         codeOverwriteArmed = false;
+        codeArmedDisk = null;
         menu.close();
         code.open(ref == null ? host.title() : ref, ref, content, ref == null ? CodeLang.XML : CodeLang.of(ref), line,
                 ref == null ? this::saveDocFromCode : t -> saveLinkedFromCode(ref, t));
@@ -2003,8 +2006,7 @@ public final class EditorController {
 
     private CodeEditorOverlay.SaveResult saveDocFromCode(String t) {
         String disk = host.diskText();
-        if (!codeOverwriteArmed && !java.util.Objects.equals(disk, codeBase)) {   // 코드 창이 보지 못한 바깥 변경: 한 번 묻는다
-            codeOverwriteArmed = true;
+        if (codeAskOverwrite(disk)) {                                // 코드 창이 보지 못한 바깥 변경: 한 번 묻는다
             return CodeEditorOverlay.SaveResult.fail(I18n.tr("better_uiux.editor.status.changed_on_disk"), 0);
         }
         try {
@@ -2040,10 +2042,21 @@ public final class EditorController {
         return ok ? CodeEditorOverlay.SaveResult.ok(status) : CodeEditorOverlay.SaveResult.fail(status, 0);
     }
 
+    /**
+     * 코드 창 저장 전 확인. 디스크 글이 {@link #codeBase} 와 다르면 처음에는 거절하고(true) 그 디스크 글을 기억한다.
+     * 다음 저장은 디스크가 그대로일 때만 지나간다 — 물은 뒤 밖에서 또 바뀌었으면 그 변경도 다시 묻는다.
+     */
+    private boolean codeAskOverwrite(String disk) {
+        if (java.util.Objects.equals(disk, codeBase)) return false;
+        if (codeOverwriteArmed && java.util.Objects.equals(disk, codeArmedDisk)) return false;
+        codeOverwriteArmed = true;
+        codeArmedDisk = disk;
+        return true;
+    }
+
     private CodeEditorOverlay.SaveResult saveLinkedFromCode(String ref, String t) {
         String disk = host.readFile(ref);
-        if (!codeOverwriteArmed && disk != null && codeBase != null && !disk.equals(codeBase)) {
-            codeOverwriteArmed = true;
+        if (disk != null && codeBase != null && codeAskOverwrite(disk)) {
             return CodeEditorOverlay.SaveResult.fail(I18n.tr("better_uiux.editor.status.changed_on_disk"), 0);
         }
         try {
