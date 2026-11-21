@@ -47,6 +47,7 @@ public class EditorClientGameTest implements FabricClientGameTest {
             sizePreview(ctx);
             blankEditorAndLazyNewFile(ctx);
             autosaveRecovery(ctx);
+            autosavePerScreen(ctx);
             externalEditor(ctx);
             scriptTypes(ctx);
             codeEditor(ctx);
@@ -208,6 +209,41 @@ public class EditorClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressKey(KEY_ESCAPE);                              // 저장 안 한 채 닫기 요청 → 확인 대화상자
         ctx.waitTicks(2);
         ctx.takeScreenshot("9-exit-confirm");
+    }
+
+    /**
+     * 화면마다 임시 저장 파일이 따로다(code-issues 8.6-5). 예전 이름은 {@code packs:p/sub/x} 와 {@code packs:p/sub_x} 가 한 파일이라,
+     * 둘째 화면을 열면 첫 화면의 글을 복구하라고 물었다.
+     */
+    private void autosavePerScreen(ClientGameTestContext ctx) {
+        String a = "packs:gt_autoname/sub/x", b = "packs:gt_autoname/sub_x";
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.reloadPacks());
+        openEditor(ctx, a);
+        check(find(ctx, "복구") == null, "남은 임시 저장본이 없어야 한다");
+        long[] now = {0};
+        ctx.runOnClient(mc -> {
+            EditorController ed = ((UiScreen) mc.gui.screen()).editor();
+            ed.setClockForTests(() -> now[0]);
+            ed.add("label");
+            now[0] = 10_000_000_000L;                                     // 자동 저장 간격(5초)을 넘긴다
+        });
+        ctx.waitTicks(3);
+        Path autoA = base.resolve("autosave").resolve(dev.magyul.betteruiux.core.edit.EditorHost.autosaveName(a));
+        check(Files.exists(autoA), "첫 화면의 임시 저장본이 생겨야 한다: " + autoA);
+
+        openEditor(ctx, b);                                               // 저장하지 않은 채 다른 화면으로(임시 저장본은 남는다)
+        ctx.takeScreenshot("9b-autosave-other-screen");
+        check(find(ctx, "복구") == null, "다른 화면을 열 때 첫 화면의 임시 저장본을 복구하라고 묻지 않아야 한다");
+        check(editor(ctx, ed -> ed.text().contains("second") && !ed.isDirty()), "둘째 화면은 자기 글 그대로여야 한다");
+        check(Files.exists(autoA), "첫 화면의 임시 저장본은 그대로 남아야 한다");
+
+        openEditor(ctx, a);                                               // 첫 화면은 자기 임시 저장본을 묻는다
+        int[] discard = find(ctx, "버리기");
+        check(find(ctx, "복구") != null && discard != null, "첫 화면을 다시 열면 복구 대화상자가 떠야 한다");
+        click(ctx, discard[0] + 2, discard[1] + 2);
+        ctx.waitTicks(2);
+        check(!Files.exists(autoA), "버리면 임시 저장본이 지워져야 한다");
+        check(editor(ctx, ed -> ed.text().contains("first")), "버리면 저장된 글 그대로다");
     }
 
     /**
@@ -491,7 +527,18 @@ public class EditorClientGameTest implements FabricClientGameTest {
                             + "  <panel id=\"box\" class=\"card\" anchor=\"center\" width=\"160\" height=\"70\">\n"
                             + "    <button id=\"buy\" text=\"Buy\" onClick=\"script:buy\"/>\n  </panel>\n</screen>\n");
             Files.writeString(base.resolve("ui/gt_code.uijs"), "// gt\n\nfunction buy(e) { }\n");
-            Files.writeString(base.resolve("autosave/gt_auto.uiml"), "<screen>\n  <label text=\"recovered\"/>\n</screen>\n");
+            Files.writeString(base.resolve("autosave").resolve(dev.magyul.betteruiux.core.edit.EditorHost.autosaveName("gt_auto")),
+                    "<screen>\n  <label text=\"recovered\"/>\n</screen>\n");
+            // autosavePerScreen: 예전 이름이 겹치던 두 팩 화면
+            Path pack = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks/gt_autoname");
+            Files.createDirectories(pack.resolve("sub"));
+            Files.writeString(pack.resolve("manifest.json"), "{\"format\": 1}");
+            Files.writeString(pack.resolve("sub/x.uiml"), "<screen>\n  <label text=\"first\"/>\n</screen>\n");
+            Files.writeString(pack.resolve("sub_x.uiml"), "<screen>\n  <label text=\"second\"/>\n</screen>\n");
+            for (String id : new String[] {"packs:gt_autoname/sub/x", "packs:gt_autoname/sub_x"}) {
+                Files.deleteIfExists(base.resolve("autosave").resolve(dev.magyul.betteruiux.core.edit.EditorHost.autosaveName(id)));
+            }
+            Files.deleteIfExists(base.resolve("autosave/packs_gt_autoname_sub_x.uiml"));   // 예전 이름(이전 실행이 남긴 것)
         } catch (IOException e) {
             throw new AssertionError("테스트 파일을 만들지 못했다: " + e, e);
         }

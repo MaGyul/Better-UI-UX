@@ -145,4 +145,30 @@ class EditorAutosaveTest {
         assertEquals(0, h2.exits);
         assertNotNull(h2.auto);
     }
+
+    /** 예전 이름(허용 밖 글자 → _)은 아래 쌍마다 같은 파일이었다. 새 이름은 id 마다 다르고, 파일 이름에 쓸 수 있는 글자만 쓴다. */
+    @Test
+    void autosaveNamesAreDistinctPerId() {
+        String[][] pairs = {
+                {"packs:p/a b", "packs:p/a_b"},
+                {"packs:p/sub/x", "packs:p/sub_x"},
+                {"packs:p/x", "packs_p_x"},
+                {"Demo", "demo"},                            // 대소문자를 가리지 않는 파일 시스템에서도 겹치지 않게
+                {"packs:p/한글", "packs:p/__"},
+        };
+        for (String[] p : pairs) {
+            String a = EditorHost.autosaveName(p[0]), b = EditorHost.autosaveName(p[1]);
+            assertNotEquals(a.toLowerCase(), b.toLowerCase(), p[0] + " / " + p[1]);
+        }
+        assertEquals("demo.uiml", EditorHost.autosaveName("demo"));               // 바꿀 글자가 없으면 예전 이름 그대로
+        assertEquals("packs~3ap~2fsub~2fx.uiml", EditorHost.autosaveName("packs:p/sub/x"));
+        for (String id : new String[] {"packs:p/a b", "packs:p/한글", "x".repeat(300), "packs:p/" + "가".repeat(100)}) {
+            String n = EditorHost.autosaveName(id);
+            assertTrue(n.matches("[a-z0-9.~-]+\\.uiml"), n);
+            assertTrue(n.length() <= 230, n);
+        }
+        String longA = "packs:p/" + "a".repeat(300), longB = longA + "b";      // 앞부분이 같아도 해시로 갈린다
+        assertNotEquals(EditorHost.autosaveName(longA), EditorHost.autosaveName(longB));
+        assertNotEquals(EditorHost.autosaveName("a".repeat(150)), EditorHost.autosaveName("a".repeat(151)));
+    }
 }

@@ -62,6 +62,36 @@ public interface EditorHost {
     /** 이전 실행에서 남은 자동 저장본(없으면 null). */
     default String readAutosave() { return null; }
 
+    /**
+     * 화면 id 의 자동 저장 파일 이름({@code <이름>.uiml}). 서로 다른 id 는 늘 다른 이름이 된다: 소문자·숫자·{@code .}·{@code -} 는 그대로 두고,
+     * 나머지(대문자·{@code _}·{@code :}·{@code /}·한글 등)는 UTF-8 바이트마다 {@code ~xx}(16진)로 바꾼다. 대문자도 바꾸므로 대소문자를 가리지 않는
+     * 파일 시스템(Windows)에서도 겹치지 않는다. 너무 길면 앞부분 뒤에 {@code ~~} 와 id 의 SHA-256 을 붙인다({@code ~~} 는 바꾼 글자에서 나오지 않는다).
+     *
+     * <p>예전 이름(허용 밖 글자를 모두 {@code _} 로)은 {@code packs:p/a b} 와 {@code packs:p/a_b} 가 같은 파일을 써서, 다른 화면의 글을 복구하라고 물었다.
+     * 예전 파일은 읽지 않는다: 새 이름이 예전 이름과 같은 것은 바꿀 글자가 없는 id(그 이름을 쓸 수 있는 id 가 하나뿐)일 때뿐이다.
+     */
+    static String autosaveName(String id) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : id.getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+            int c = b & 0xFF;
+            if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-') sb.append((char) c);
+            else sb.append('~').append(Character.forDigit(c >> 4, 16)).append(Character.forDigit(c & 15, 16));
+        }
+        if (sb.length() > 150) {                                  // 파일 이름 길이 한도(255) 안에 들게
+            int cut = 150;
+            if (sb.charAt(cut - 1) == '~') cut -= 1;              // ~xx 중간에서 자르지 않는다
+            else if (sb.charAt(cut - 2) == '~') cut -= 2;
+            try {
+                byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(id.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                sb.setLength(cut);
+                sb.append("~~").append(java.util.HexFormat.of().formatHex(h));
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);               // 모든 JVM 에 SHA-256 이 있다
+            }
+        }
+        return sb.append(".uiml").toString();
+    }
+
     /** 문서가 {@code <link>} 로 불러오는 스타일시트 파일(.uicss)의 글. 없거나 읽을 수 없으면 null. */
     default String readFile(String name) { return null; }
 
