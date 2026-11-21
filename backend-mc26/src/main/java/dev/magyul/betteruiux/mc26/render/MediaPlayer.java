@@ -237,6 +237,12 @@ final class MediaPlayer {
                 // 소리는 멈추지 않는다: 엔진이 미리 채운 마지막 부분까지 들려주고 스스로 끝난다
             }
         }
+        // 엔진이 더 이상 내지 않는 소리(끝까지 들려줌, 버림)는 전역 소리 칸을 돌려준다. 끝나자마자 stopSound() 하면 미리 채운 마지막 버퍼(최대 4초)가
+        // 잘리므로 엔진이 활성으로 보지 않을 때까지 기다린다. sound 는 남겨 둔다: 끝난 소리를 지금 위치에서 다시 시작하지 않게
+        if (soundCounted && now - soundStartedMs > 1000 && !Minecraft.getInstance().getSoundManager().isActive(sound)) {
+            SOUNDS.decrementAndGet();
+            soundCounted = false;
+        }
         if (clock.playing() && wantsSound()) {
             boolean dropped = sound != null && now - soundStartedMs > 1000 && !sound.finished()
                     && !Minecraft.getInstance().getSoundManager().isActive(sound);   // 엔진이 버렸으면(채널 부족, 장치 변경 등) 다시

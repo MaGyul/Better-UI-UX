@@ -38,6 +38,7 @@ public class MediaClientGameTest implements FabricClientGameTest {
         scriptApi(ctx);
         packRelativeMedia(ctx);
         scriptMediaAddresses(ctx);
+        finishedSoundsFreeSlots(ctx);
         webmWithFfmpeg(ctx);
         builtinDemo(ctx);
     }
@@ -144,6 +145,32 @@ public class MediaClientGameTest implements FabricClientGameTest {
         check(log.equals("rel=ok,https=SecurityError,poster=ok,file=SecurityError"), "서버 화면의 스크립트는 팩 상대만: " + log);
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
+    }
+
+    /**
+     * code-issues 8.7-2: 한 번 재생하고 끝나는 {@code <audio>} 4개가 끝까지 돌면 전역 소리 칸(4개)을 돌려줘, 다섯째가 소리를 낸다.
+     * 전에는 끝난 소리가 칸을 계속 차지해 다섯째(그리고 다른 모든 문서의 소리)가 나지 않았다.
+     */
+    private void finishedSoundsFreeSlots(ClientGameTestContext ctx) {
+        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0, "시작 전 소리 0");
+        open(ctx, "gt_media_oneshots");
+        ctx.waitFor(mc -> byId(mc).size() == 5 && byId(mc).values().stream().allMatch(d -> d.state().equals("READY")), 400);
+        ctx.waitFor(mc -> MediaPlayers.soundCount() == 4, 100);
+        Map<String, MediaPlayers.Debug> m = ctx.computeOnClient(MediaClientGameTest::byId);
+        check(!m.get("o5").playing() && !m.get("o5").soundActive(), "다섯째는 멈춘 채: " + m.get("o5"));
+        ctx.waitFor(mc -> byId(mc).entrySet().stream().filter(e -> !e.getKey().equals("o5")).noneMatch(e -> e.getValue().playing()), 200);   // 3초짜리 넷이 끝남
+        try {
+            ctx.waitFor(mc -> MediaPlayers.soundCount() == 0, 200);   // 엔진이 마지막 버퍼까지 들려준 뒤
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] one-shots: sounds={} players={}", ctx.computeOnClient(mc -> MediaPlayers.soundCount()), ctx.computeOnClient(MediaClientGameTest::byId).values());
+            throw e;
+        }
+        clickPlay(ctx, "o5");                                         // ▶
+        ctx.waitFor(mc -> byId(mc).get("o5").playing() && byId(mc).get("o5").soundActive(), 100);
+        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 1, "다섯째만 소리 칸을 쓴다");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0, "닫으면 소리 0");
     }
 
     private static String waitLog(ClientGameTestContext ctx) {
@@ -341,6 +368,17 @@ public class MediaClientGameTest implements FabricClientGameTest {
                         });
                         s.addEventListener('seeked', () => { s.muted = true; s.pause(); });
                       </script>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_oneshots.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <audio id="o1" src="file:gt_tone.ogg" autoplay=""/>
+                        <audio id="o2" src="file:gt_tone.ogg" autoplay=""/>
+                        <audio id="o3" src="file:gt_tone.ogg" autoplay=""/>
+                        <audio id="o4" src="file:gt_tone.ogg" autoplay=""/>
+                        <audio id="o5" src="file:gt_tone.ogg" controls="" width="220"/>
+                      </column>
                     </screen>
                     """);
             Files.writeString(base.resolve("ui/gt_media_webm.uiml"), """
