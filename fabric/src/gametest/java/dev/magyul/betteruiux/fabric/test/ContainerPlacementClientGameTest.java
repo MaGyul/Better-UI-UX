@@ -64,6 +64,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             hiddenCells(ctx, world);
             slotDiagnostics(ctx, world);
             slotsRestored(ctx);
+            hoverUnderDomChurn(ctx);
         } finally {
             config(Map.of("screens.packs", "\"\""));
             ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
@@ -709,6 +710,99 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> UiApi.reloadPacks());
         ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
         checkVanillaAt(ctx, home, "broken document");
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+    }
+
+    /**
+     * 5.0 의 프레임 스냅숏 + 5.12: 바닐라는 {@code isHovering} 을 슬롯마다, 매 프레임과 마우스 이벤트마다 부른다. 전에는 그 안의 레시피 책 검사가
+     * 1대1 여부를 보려고 트리 전체를 잠금 없이 질의해, 다른 스레드가 잠금 안에서 DOM 을 바꾸는 중이면 {@code ConcurrentModificationException} 으로
+     * 튕길 수 있었다. 다른 스레드가 노드 200개를 계속 더하고 지우는 1대1 인벤토리에서 슬롯 호버를 직접 묻고, 마우스를 슬롯 위에 둔 채 프레임을 돌린다.
+     */
+    private void hoverUnderDomChurn(ClientGameTestContext ctx) {
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
+                + " \"minecraft:inventory\": \"inv.uiml\"}}");
+        write(packs.resolve("gt_cont/inv.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"><column id=\"churn\"/></screen>");
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        openInventory(ctx);
+        UiDocument d = ctx.computeOnClient(ContainerPlacementClientGameTest::doc);
+        var parent = ctx.computeOnClient(mc -> {
+            var lock = d.lock();
+            lock.lock();
+            try {
+                return d.query("#churn").node();
+            } finally {
+                lock.unlock();
+            }
+        });
+        int[] at = slotCenter(ctx, 36);
+        double gs = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        ctx.getInput().setCursorPos(at[0] * gs, at[1] * gs);
+        ctx.waitTicks(2);
+
+        var stop = new java.util.concurrent.atomic.AtomicBoolean();
+        var churnError = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        Thread churn = new Thread(() -> {
+            java.util.List<dev.magyul.betteruiux.core.xml.UiNode> added = new java.util.ArrayList<>();
+            try {
+                while (!stop.get()) {
+                    for (int i = 0; i < 200; i++) {
+                        var n = new dev.magyul.betteruiux.core.xml.UiNode("label");
+                        d.insertNode(parent, n, null);                   // 노드마다 문서 잠금을 잡고 놓는다(스크립트 DOM 처럼)
+                        added.add(n);
+                    }
+                    for (var n : added) d.removeNode(n);
+                    added.clear();
+                    Thread.sleep(1);                                     // 렌더 스레드도 잠금을 잡을 틈
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (Throwable t) {
+                churnError.set(t);
+            }
+        }, "gt-dom-churn");
+        churn.setDaemon(true);
+        churn.start();
+        try {
+            // 직접: 1.5초 동안 모든 슬롯의 isHovering 을 묻는다. 36번(커서 아래)만 호버여야 한다
+            String direct = ctx.computeOnClient(mc -> {
+                var screen = (UiContainerScreen) mc.gui.screen();
+                try {
+                    var m = UiContainerScreen.class.getDeclaredMethod("isHovering", int.class, int.class, int.class, int.class, double.class, double.class);
+                    m.setAccessible(true);
+                    var slots = screen.getMenu().slots;
+                    long end = System.nanoTime() + 1_500_000_000L;
+                    int rounds = 0;
+                    while (System.nanoTime() < end) {
+                        for (int i = 0; i < slots.size(); i++) {
+                            var s = slots.get(i);
+                            boolean over = (Boolean) m.invoke(screen, s.x, s.y, 16, 16, (double) at[0], (double) at[1]);
+                            if (over != (i == 36)) return " slot " + i + " hover=" + over;
+                        }
+                        rounds++;
+                    }
+                    return rounds > 0 ? "" : " no rounds";
+                } catch (java.lang.reflect.InvocationTargetException e) {
+                    return " " + e.getCause();
+                } catch (ReflectiveOperationException e) {
+                    return " " + e;
+                }
+            });
+            check(direct.isEmpty(), "DOM 이 바뀌는 동안 슬롯 호버 판정이 튕기거나 틀리면 안 된다:" + direct);
+            // 실제 프레임: 커서가 슬롯 위인 채로 2초
+            ctx.waitTicks(40);
+            check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen), "DOM 이 바뀌는 동안 인벤토리가 열려 있어야 한다");
+        } finally {
+            stop.set(true);
+            try {
+                churn.join(5_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        check(churnError.get() == null, "DOM 을 바꾸는 스레드가 실패하면 안 된다: " + churnError.get());
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
         write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
         ctx.runOnClient(mc -> UiApi.reloadPacks());
     }
