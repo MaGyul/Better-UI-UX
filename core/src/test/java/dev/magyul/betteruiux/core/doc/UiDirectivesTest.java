@@ -183,6 +183,56 @@ class UiDirectivesTest {
         assertEquals(List.of("2.00", "돌", "돌", "n", "안녕 이름"), labels(d));
     }
 
+    /** 항목마다 노드 10개({@code row} + spacer 9개)를 만드는 {@code <for each='big'>}: 1000개면 노드 예산을 다 쓴다. */
+    private static final String HOG = "<for each='big'><row>" + "<spacer/>".repeat(9) + "</row></for>";
+    /** 노드 11개짜리 틀: 예산이 다 찬 뒤 남는 자리(10개 미만)에 들어가지 않는다. */
+    private static final String ROW11 = "<row><label text='{item}'/>" + "<spacer/>".repeat(9) + "</row>";
+
+    private static String numbers(int n) {
+        StringBuilder s = new StringBuilder("[");
+        for (int i = 0; i < n; i++) s.append(i == 0 ? "" : ",").append(i);
+        return s.append("]").toString();
+    }
+
+    @Test
+    void forCutShortByTheNodeBudgetFillsWhenRoomFreesUp() throws Exception {
+        UiDocument d = doc("<column>" + HOG + "<for each='xs'>" + ROW11 + "</for></column>");
+        data(d, "big", numbers(UiDirectives.MAX_ITEMS));
+        labels(d);
+        data(d, "xs", "[\"a\",\"b\"]");
+        assertEquals(List.of(), labels(d), "예산이 다 차서 만들지 못한다");
+        assertTrue(d.warnings().stream().anyMatch(s -> s.contains(String.valueOf(UiDirectives.MAX_NODES))), d.warnings().toString());
+        data(d, "big", "[]");
+        assertEquals(List.of("a", "b"), labels(d), "자리가 나면 다음 갱신에서 채운다");
+    }
+
+    @Test
+    void ifCutShortByTheNodeBudgetFillsWhenRoomFreesUp() throws Exception {
+        UiDocument d = doc("<column>" + HOG + "<if test='on'>" + ROW11.replace("{item}", "보임") + "</if></column>");
+        data(d, "big", numbers(UiDirectives.MAX_ITEMS));
+        labels(d);
+        data(d, "on", "true");
+        assertEquals(List.of(), labels(d), "예산이 다 차서 만들지 못한다");
+        data(d, "big", "[]");
+        assertEquals(List.of("보임"), labels(d), "자리가 나면 다음 갱신에서 채운다");
+    }
+
+    @Test
+    void forStoppedByTheNodeBudgetKeepsTheBlocksAfterTheStop() throws Exception {
+        UiDocument d = doc("<column>" + HOG + "<for each='xs' key='item'>" + ROW11 + "</for></column>");
+        data(d, "xs", "[\"a\",\"b\"]");
+        assertEquals(List.of("a", "b"), labels(d));
+        UiNode a = d.queryAll("label").get(0).node();
+        data(d, "big", numbers(UiDirectives.MAX_ITEMS));
+        labels(d);
+        data(d, "xs", "[\"n\",\"a\",\"b\"]");
+        assertEquals(List.of("a", "b"), labels(d), "만들지 못한 새 항목 뒤의 기존 블록은 버리지 않는다");
+        assertSame(a, d.queryAll("label").get(0).node(), "기존 블록의 노드를 그대로 쓴다");
+        data(d, "big", "[]");
+        assertEquals(List.of("n", "a", "b"), labels(d), "자리가 나면 빠진 항목을 제자리에 채운다");
+        assertSame(a, d.queryAll("label").get(1).node());
+    }
+
     @Test
     void mutationListenerSeesGeneratedNodes() throws Exception {
         UiDocument d = doc("<column><for each='xs'><label text='{item}'/></for></column>");

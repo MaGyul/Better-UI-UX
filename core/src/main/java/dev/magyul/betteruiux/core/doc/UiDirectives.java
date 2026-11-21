@@ -237,10 +237,14 @@ final class UiDirectives {
             if (pick != active) {
                 if (content != null) content.dispose();
                 content = null;
-                active = pick;
-                if (pick >= 0 && budget(branches.get(pick).marker(), branches.get(pick).template())) {
+                if (pick < 0) {
+                    active = pick;
+                } else if (budget(branches.get(pick).marker(), branches.get(pick).template())) {
                     content = new Block(branches.get(pick).template(), Map.of(), null, null, 0);
                     place(branches.get(branches.size() - 1).marker(), List.of(content));
+                    active = pick;
+                } else {
+                    active = -2;                                       // 예산이 모자라 못 만들었다: 다음 갱신에서 다시 해 본다
                 }
             }
             if (content != null) content.updateNested();
@@ -349,8 +353,7 @@ final class UiDirectives {
             }
             List<String> next = keysOf(items, start, end);
             if (!next.equals(keys) || start != from) {
-                reconcile(items, next, start);
-                keys = next;
+                keys = reconcile(items, next, start);                      // 실제로 만든 블록의 키만(예산에 걸린 것은 다음 갱신에서 다시 해 본다)
                 from = start;
             } else if (listPath == null) {
                 for (Block b : blocks) doc.setAlias(b.itemAlias, new Object[] {items.get(b.index)});   // 계산한 목록: 값이 바뀌었을 수 있다
@@ -394,15 +397,23 @@ final class UiDirectives {
             return out;
         }
 
-        private void reconcile(List<?> items, List<String> next, int start) {
+        /** @return {@code blocks} 와 같은 차례의 키(예산이 모자라 못 만든 항목은 빠진다) */
+        private List<String> reconcile(List<?> items, List<String> next, int start) {
             Map<String, Block> old = new LinkedHashMap<>();
             for (int i = 0; i < blocks.size(); i++) old.put(keys.get(i), blocks.get(i));
+            Set<String> wanted = new HashSet<>(next);
+            old.entrySet().removeIf(e -> {                                 // 없어진 항목을 먼저 지워 새 블록의 예산을 비운다
+                boolean gone = !wanted.contains(e.getKey());
+                if (gone) e.getValue().dispose();
+                return gone;
+            });
             List<Block> now = new ArrayList<>(next.size());
+            List<String> built = new ArrayList<>(next.size());
             for (int i = 0; i < next.size(); i++) {
                 int n = start + i;                                         // 목록 안의 번호(가상 목록은 보이는 범위의 처음부터)
                 Block b = old.remove(next.get(i));
                 if (b == null) {
-                    if (!budget(marker, template)) break;
+                    if (!budget(marker, template)) continue;              // 이 항목만 건너뛴다(뒤의 기존 블록은 그대로 쓴다)
                     String alias = "__uiux" + (++aliasCounter);
                     String indexAlias = indexVar == null ? null : alias + "i";
                     Map<String, String> vars = new HashMap<>();
@@ -418,10 +429,11 @@ final class UiDirectives {
                     setAliases(b.itemAlias, b.indexAlias, items, n);
                 }
                 now.add(b);
+                built.add(next.get(i));
             }
-            for (Block gone : old.values()) gone.dispose();
             blocks = now;
             place(virtual() ? topSpacer : marker, blocks);
+            return built;
         }
 
         private void setAliases(String alias, String indexAlias, List<?> items, int n) {
