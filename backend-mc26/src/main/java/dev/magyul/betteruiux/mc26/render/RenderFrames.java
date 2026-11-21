@@ -21,5 +21,7 @@ public final class RenderFrames {
         GradientTextures.endFrame(ended);
         RoundPipelines.endFrame(ended);
         FilterPipelines.endFrame(ended);
+        ExternalImages.endFrame(ended);
+        ExternalVideos.endFrame(ended);
     }
 }

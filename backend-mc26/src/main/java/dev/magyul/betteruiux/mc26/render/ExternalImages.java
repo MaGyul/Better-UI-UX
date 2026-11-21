@@ -31,15 +31,18 @@ import org.slf4j.LoggerFactory;
  *   <li>파일은 {@code config/better-uiux/images/<이름>}, 없으면 기본 제공 {@code assets/better_uiux/images/<이름>}. 폴더 밖 경로는 거부한다.</li>
  *   <li>해독은 백그라운드 스레드({@link ImageDecoder}), 텍스처 올리기는 렌더 스레드. 준비되면 알림 콜백으로 문서가 다시 배치된다.</li>
  *   <li>GIF 는 시간에 따라 프레임이 바뀌며, 프레임이 바뀔 때만 한 번 올린다(공식 {@link DynamicTexture} 경로만 사용).</li>
- *   <li>캐시: 최대 {@value #MAX_ENTRIES}개, 전체 {@code MAX_PIXEL_BUDGET} 픽셀-프레임. 넘으면 오래 안 쓴 것부터 텍스처를 닫는다.
+ *   <li>캐시: 최대 {@value #MAX_ENTRIES}개, 전체 {@code MAX_PIXEL_BUDGET} 픽셀-프레임. 넘으면 프레임 끝({@link RenderFrames#endFrame()})에
+ *       그 프레임에 그리지 않은 것만 오래 안 쓴 것부터 텍스처를 닫는다(한 화면이 상한보다 많이 그리면 그 동안은 다 둔다).
  *       파일이 바뀌면(수정 시각) 다시 불러온다.</li>
+ *   <li>실패한 https 이미지는 {@code REMOTE_RETRY_MS} 마다, 그리고 {@code [media] remote} 가 바뀌면 다시 받는다(stamp 가 늘 0 이라 파일처럼 알 수 없다).</li>
  * </ul>
  */
 public final class ExternalImages {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     static final int MAX_ENTRIES = 32;
     private static final long MAX_PIXEL_BUDGET = 32_000_000L;
-    private static final long RECHECK_MS = 2000;
+    private static final long RECHECK_MS = 2000, REMOTE_RETRY_MS = 30_000;
+    private static final int MAX_WAITING = 16;
     private static final String PREFIX = "file:";
 
     private static Path baseDir;
@@ -63,6 +66,9 @@ public final class ExternalImages {
         Identifier id;
         int shownFrame = -1;
         long startMs = System.currentTimeMillis();
+        long failedAt;                    // 실패한 때(https 다시 받기 타이머)
+        String remoteMode;                // https: 받을 때의 [media] remote
+        long lastFrame = RenderFrames.current();   // 마지막으로 그린 프레임
         final List<Runnable> onReady = new ArrayList<>();
 
         Entry(String name) { this.name = name; }
@@ -72,6 +78,9 @@ public final class ExternalImages {
 
     /** 최근에 쓴 순서(접근 순서)로 유지한다. */
     private static final Map<String, Entry> CACHE = new LinkedHashMap<>(16, 0.75f, true);
+    private static int loads;
+    private static String remoteMode;
+    private static long remoteModeAt;
 
     private ExternalImages() {}
 
@@ -91,8 +100,8 @@ public final class ExternalImages {
         return e.state == State.READY ? new int[] {e.image.width(), e.image.height()} : null;
     }
 
-    /** 불러오지 못한 이미지면 그 까닭, 아니면(불러오는 중, 성공) null. */
-    static String failure(String src) {
+    /** 불러오지 못한 이미지면 그 까닭, 아니면(불러오는 중, 성공) null. GameTest 도 쓴다. */
+    public static String failure(String src) {
         if (!handles(src)) return null;
         Entry e = CACHE.get(nameOf(src));
         return e != null && e.state == State.FAILED ? e.error : null;
@@ -102,6 +111,7 @@ public final class ExternalImages {
     static Frame texture(String src) {
         if (!handles(src)) return null;
         Entry e = entry(nameOf(src), null);
+        e.lastFrame = RenderFrames.current();
         if (e.state != State.READY) return null;
         if (e.texture == null) {
             e.texture = new DynamicTexture(() -> "better_uiux:" + e.name, e.image.width(), e.image.height(), false);
@@ -137,20 +147,35 @@ public final class ExternalImages {
         long now = System.currentTimeMillis();
         if (e != null && e.state != State.LOADING && now - e.checkedAt > RECHECK_MS) {
             e.checkedAt = now;
-            if (fileStamp(name) != e.stamp) {                        // 파일이 바뀌었다: 버리고 다시 불러온다
+            if (fileStamp(name) != e.stamp || retryRemote(e, now)) {   // 파일이 바뀌었거나 실패한 https 를 다시 받을 때: 버리고 다시 불러온다
                 discard(name, e);
-                e = null;
+                Entry fresh = new Entry(name);
+                if (e.state == State.FAILED) fresh.onReady.addAll(e.onReady);   // 실패 동안 크기를 물은 문서: 이번에 되면 다시 배치한다
+                e = fresh;
+                e.checkedAt = now;
+                CACHE.put(name, e);
+                load(e);
             }
         }
         if (e == null) {
             e = new Entry(name);
             e.checkedAt = now;
             CACHE.put(name, e);
-            evictIfNeeded(name);
             load(e);
         }
-        if (onReady != null && e.state == State.LOADING) e.onReady.add(onReady);
+        if (onReady != null && (e.state == State.LOADING || e.state == State.FAILED && e.onReady.size() < MAX_WAITING)) e.onReady.add(onReady);
         return e;
+    }
+
+    /** 실패한 https 항목을 다시 받을 때인가: 타이머가 지났거나 {@code [media] remote} 가 실패할 때와 다르다. */
+    private static boolean retryRemote(Entry e, long now) {
+        if (e.state != State.FAILED || !RemoteUrl.looksRemote(e.name)) return false;
+        if (now - e.failedAt >= REMOTE_RETRY_MS) return true;
+        if (remoteMode == null || now - remoteModeAt > RECHECK_MS) {   // 설정 파일은 RECHECK_MS 에 한 번만 읽는다
+            remoteMode = RemoteAccess.currentMode();
+            remoteModeAt = now;
+        }
+        return !remoteMode.equals(e.remoteMode);
     }
 
     private static void load(Entry e) {
@@ -159,6 +184,7 @@ public final class ExternalImages {
             ImageDecoder.Decoded decoded = null;
             long stamp = 0;
             String why = null;
+            String mode = RemoteUrl.looksRemote(e.name) ? RemoteAccess.currentMode() : null;
             try {
                 byte[] bytes = readBytes(e.name);
                 stamp = fileStamp(e.name);
@@ -175,27 +201,39 @@ public final class ExternalImages {
                 e.stamp = st;
                 e.state = result == null ? State.FAILED : State.READY;
                 e.error = failure;
+                e.remoteMode = mode;
                 e.startMs = System.currentTimeMillis();
+                e.failedAt = result == null ? e.startMs : 0;
                 List<Runnable> callbacks = new ArrayList<>(e.onReady);
                 e.onReady.clear();
                 for (Runnable r : callbacks) r.run();
-                evictIfNeeded(e.name);
             });
         });
+        loads++;
     }
 
-    private static void evictIfNeeded(String keep) {
+    /**
+     * 프레임 {@code ended} 를 다 그렸다: 상한을 넘으면 그 프레임에 그리지 않은 항목을 오래 안 쓴 것부터 닫는다.
+     * 그 프레임에 그린 것은 상한을 넘어도 둔다(쫓아내면 다음 프레임에 또 해독해 끝없이 돈다). 불러오는 중인 것도 둔다.
+     */
+    static void endFrame(long ended) {
         long total = 0;
         for (Entry x : CACHE.values()) total += x.cost();
-        Iterator<Map.Entry<String, Entry>> it = CACHE.entrySet().iterator();
+        Iterator<Entry> it = CACHE.values().iterator();
         while ((CACHE.size() > MAX_ENTRIES || total > MAX_PIXEL_BUDGET) && it.hasNext()) {
-            Map.Entry<String, Entry> oldest = it.next();
-            if (oldest.getKey().equals(keep) || oldest.getValue().state == State.LOADING) continue;
-            total -= oldest.getValue().cost();
-            release(oldest.getValue());
+            Entry x = it.next();
+            if (x.state == State.LOADING || x.lastFrame >= ended) continue;
+            total -= x.cost();
+            release(x);
             it.remove();
         }
     }
+
+    /** 들고 있는 항목 수(GameTest 용). */
+    public static int cachedCount() { return CACHE.size(); }
+
+    /** 지금까지 시작한 불러오기 수(GameTest 용: 쫓아내기·다시 해독이 반복되지 않는지). */
+    public static int loadCount() { return loads; }
 
     private static void discard(String name, Entry e) {
         release(e);
