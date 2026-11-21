@@ -10,10 +10,13 @@ import dev.magyul.betteruiux.mc26.widget.ContainerWidgets;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.core.diag.ErrorView;
+import dev.magyul.betteruiux.core.diag.UiDiagnostic;
 import dev.magyul.betteruiux.core.doc.ErrorOverlay;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.doc.source.UiLocation;
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.xml.UiNode;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -41,7 +44,7 @@ import org.slf4j.LoggerFactory;
  * <p>문서에 자리가 없는 슬롯은 화면 밖으로 보낸다(보이지도 눌리지도 않는다). 칸이 숨었거나 잘렸거나 다른 상자에 가려도 그렇다:
  * 바닐라 슬롯은 변환·잘라내기 없이 그려지므로 보이는 칸만 쓴다(조상의 이동은 따른다).
  * {@code leftPos/topPos/imageWidth/imageHeight}(다른 모드가 GUI 영역으로 쓰는 값)는 {@code container-area="true"} 요소들,
- * 없으면 슬롯 자리들을 감싼 사각형이다.
+ * 없으면 슬롯 자리들을 감싼 사각형이다. 효과가 없는 슬롯 태그(1대1 문서 안, 메뉴 밖 번호, 두 번 잡힌 번호)는 문서 경고로 알린다.
  *
  * <p>1대1 모드({@code <screen vanilla-slots="true">}): 슬롯을 옮기지 않고(바닐라 자리), GUI 영역은 원래(그림자) 화면을 매 프레임 따른다.
  * 원래 화면에 레시피 책이 있으면(인벤토리, 화로, 제작대) 그리기·입력·고스트 레시피·서버의 레시피 갱신을 원래 화면의 레시피 책에 넘기고,
@@ -193,9 +196,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      * 문서의 자리에서 슬롯 번호 → 화면 좌표(아이템 왼쪽 위, 16x16). 슬롯을 하나라도 놓은 요소는 {@code placers} 에 모은다.
      * 칸 번호는 위젯과 같은 해석기({@link ContainerWidgets#target}: 자르기, {@code {바인딩}}·{@code <for>} 별칭, screen-replace-plan 5.0·5.7·5.8)로 풀고,
      * 칸 자리는 문서가 그린 그대로 본다({@link UiDocument#visibleCellOrigin}: 조상의 이동을 따르고, 숨었거나 잘렸거나 가려진 칸은 빼서 화면 밖으로, 5.4).
+     * 메뉴 밖 번호와 두 번 잡힌 번호(먼저 것이 갖는다)는 요소마다 한 번 경고한다(5.16).
      */
     private Map<Integer, int[]> slotPositions(List<UiElement> placers) {
         Map<Integer, int[]> out = new HashMap<>();
+        Map<Integer, UiElement> owner = new HashMap<>();
         int size = menu.slots.size();
         for (String tag : SLOT_TAGS) {
             for (UiElement e : doc.queryAll(tag)) {
@@ -204,12 +209,23 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
                 boolean slot = "item-slot".equals(tag), any = false;
                 for (int k = 0; k < cells.count(); k++) {
                     int i = cells.target(k, size);
-                    if (i < 0) continue;
+                    if (i < 0) {
+                        // 메뉴 밖 번호: 칸은 틀만 남는다(screen-replace-plan 5.16). 번호가 없는 item-slot(slot 없음, 아직 풀리지 않은 바인딩)은 알리지 않는다
+                        if (!slot || cells.from() != -1) warnOnce(warnedOutside, e, "better_uiux.doc.slot_not_in_menu", tag, (long) cells.from() + k, size);
+                        continue;
+                    }
                     // 칸 틀(18x18)의 왼쪽 위. item-slot 은 상자 가운데의 아이템(16x16) 자리에서 1 을 뺀다
                     int fx = slot ? e.x() + (e.width() - 16) / 2 - 1 : e.x() + cells.cellX(k);
                     int fy = slot ? e.y() + (e.height() - 16) / 2 - 1 : e.y() + cells.cellY(k);
                     int[] at = doc.visibleCellOrigin(e, fx, fy);
                     if (at == null) continue;
+                    // 두 번 잡힌 번호: 먼저 것(item-slot 이 격자보다 먼저, 같은 태그는 문서 순서)이 갖는다. 전에는 나중 것이 조용히 가져갔다.
+                    // 보이는 칸끼리만 본다: 탭마다 같은 슬롯을 두는 문서는 겹치지 않는다
+                    UiElement first = owner.putIfAbsent(i, e);
+                    if (first != null) {
+                        warnOnce(warnedDuplicate, e, "better_uiux.doc.slot_duplicate", tag, i, first.tag());
+                        continue;
+                    }
                     out.put(i, new int[] {at[0] + 1, at[1] + 1});
                     any = true;
                 }
@@ -220,6 +236,19 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     }
 
     private static final String[] SLOT_TAGS = {"item-slot", "item-grid"};
+
+    /**
+     * 효과가 없는 슬롯 태그의 진단(screen-replace-plan 5.16, code-issues 8.5-46): 1대1 문서의 슬롯 태그, 메뉴 밖 번호, 두 번 잡힌 번호,
+     * {@code container-area} 가 없는 옮긴 배치(안내). 요소(노드)와 종류마다 한 번이다: 배치는 프레임마다 돌아 스크롤·전이 중에도 되풀이되므로
+     * 위치 변화로는 다시 내지 않고, DOM 이 바뀌어 새 노드가 생기거나 다시 읽을 때만 다시 낸다. 렌더 스레드 전용.
+     */
+    private final java.util.Set<UiNode> warnedVanillaSlots = weakSet(), warnedOutside = weakSet(), warnedDuplicate = weakSet(), warnedNoArea = weakSet();
+
+    private static java.util.Set<UiNode> weakSet() { return java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()); }
+
+    private void warnOnce(java.util.Set<UiNode> warned, UiElement e, String key, Object... args) {
+        if (warned.add(e.node())) doc.warn(I18n.tr(key, args));
+    }
 
     /**
      * GUI 영역 {x, y, w, h}. {@code leftPos/topPos/imageWidth/imageHeight}(다른 모드가 읽는 사각형)와 바깥 클릭 판정이 함께 쓴다(screen-replace-plan 5.0).
@@ -315,6 +344,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             restoreSlots();                                                // 실행 중에 1대1 로 바뀌어도 바닐라 자리(screen-replace-plan 5.2)
             followShadow();
             guiArea = visibleAreas();                                      // 1대1 모드도 container-area 로 영역을 넓힐 수 있다(screen-replace-plan 4.1)
+            // 슬롯은 바닐라 자리에 있어 슬롯 태그의 자리는 쓰지 않는다: 메뉴에 묶인 칸은 틀만 그린다(screen-replace-plan 5.16, 8.2 의 4번)
+            for (String tag : SLOT_TAGS) {
+                for (UiElement e : doc.queryAll(tag)) warnOnce(warnedVanillaSlots, e, "better_uiux.doc.slot_vanilla_slots", tag);
+            }
             return;
         }
         // 캐시(지난번 레이아웃)와 비교하지 않는다: restoreSlots·핫리로드·1대1 분기가 실제 Slot.x/y·leftPos 를 바꾼 뒤에도 다시 놓게(screen-replace-plan 5.0)
@@ -324,6 +357,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
         // GUI 영역: 보이는 container-area 합 → 슬롯 요소들의 공통 조상 → 슬롯 사각형 + 8 (screen-replace-plan 5.0·5.9·1-6)
         int[] area = visibleAreas();
+        if (area == null && !placers.isEmpty() && doc.root() != null && !warnedNoArea.contains(doc.root())
+                && doc.queryAll("[container-area=true]").isEmpty()) {
+            // 기본값(1-6 A)을 알려 주는 안내라 작성 검사 경고로 낸다: 로그와 개발 배지에만 가고 위쪽 띠에는 나오지 않는다
+            warnedNoArea.add(doc.root());
+            doc.report(UiDiagnostic.lintWarning(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.doc.slot_no_container_area")));
+        }
         if (area == null) area = commonAncestorArea(placers);
         if (area != null) {
             minX = area[0];
