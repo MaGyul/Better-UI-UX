@@ -115,7 +115,15 @@ public final class MediaSources {
         }
         Path tmp = Files.createTempFile(dir, ".dl", ".tmp");
         Files.write(tmp, data);
-        Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
+        try {
+            Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            // 같은 파일을 두 재생기가 동시에 풀면(한 문서에 같은 팩 영상 둘) 먼저 쓴 쪽이 이미 열어 두어 Windows 는 덮어쓰기를 거부한다.
+            // 이름이 내용 해시라 이미 있는 파일이 같은 내용이다
+            Files.deleteIfExists(tmp);
+            if (Files.isRegularFile(f) && Files.size(f) == data.length) return f;
+            throw e;
+        }
         trim(dir, f);
         return f;
     }
