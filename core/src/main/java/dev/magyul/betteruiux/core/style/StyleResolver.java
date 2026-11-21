@@ -145,27 +145,53 @@ public final class StyleResolver {
 
     /** {@code animation} 값마다 그 {@code @keyframes} 가 레이아웃 속성을 움직이는지(시트가 같으면 답도 같다). */
     private final Map<String, Boolean> animatesLayoutCache = new HashMap<>();
+    /** {@link #animatesLayoutCache} 의 최대 크기. 키가 {@code var()} 를 푼 값이라 바인딩이 바뀌는 대로 늘 수 있어, 넘으면 비운다. */
+    static final int MAX_ANIMATES_LAYOUT_CACHE = 256;
 
     /**
-     * 상태 규칙의 덧입힘 {@code m} 이 레이아웃 속성({@link dev.magyul.betteruiux.core.anim.Interpolator#LAYOUT})을 움직이는
-     * 애니메이션을 켜거나 바꾸거나 멈추는지. {@code animation-play-state} 만 있으면 기준 스타일의 {@code animation} 을 본다.
+     * 상태 규칙의 덧입힘 {@code m} 이 맞고 안 맞고에 따라 레이아웃 속성({@link dev.magyul.betteruiux.core.anim.Interpolator#LAYOUT})을
+     * 움직이는 애니메이션이 바뀌는지. {@code m} 이 애니메이션을 건드리면({@code animation*}) 자기 애니메이션뿐 아니라 그것이 멈추거나 바꾸는
+     * 기준 스타일의 애니메이션도 본다({@code #b:hover { animation: none }} 이 레이아웃을 움직이는 기본 애니메이션을 멈추면, 벗어날 때
+     * 다시 배치해야 그 애니메이션이 다시 돈다).
      */
     private boolean animatesLayout(StyleMap m, StyleMap base) {
-        String value = m.get("animation");
-        if (value == null && m.has("animation-play-state")) value = base.get("animation");
-        if (value == null) return false;
-        return animatesLayoutCache.computeIfAbsent(value, v -> {
-            for (String part : Selector.splitList(v)) {
-                dev.magyul.betteruiux.core.anim.AnimationSpec spec = dev.magyul.betteruiux.core.anim.AnimationSpec.parse(part);
-                Keyframes kf = spec == null ? null : keyframes.get(spec.name());
-                if (kf == null) continue;
-                for (Keyframes.Stop s : kf.stops()) {
-                    for (String k : s.props().keySet()) if (dev.magyul.betteruiux.core.anim.Interpolator.LAYOUT.contains(k)) return true;
+        boolean touches = false;
+        for (String k : m.entries().keySet()) {
+            if (k.equals("animation") || k.startsWith("animation-")) {
+                touches = true;
+                break;
+            }
+        }
+        return touches && (movesLayout(m.get("animation")) || movesLayout(base.get("animation")));
+    }
+
+    /** {@code animation} 값의 어느 항목이든 레이아웃 속성을 움직이는 {@code @keyframes} 를 쓰는지. */
+    private boolean movesLayout(String value) {
+        if (value == null || value.isBlank()) return false;
+        Boolean cached = animatesLayoutCache.get(value);
+        if (cached != null) return cached;
+        boolean r = false;
+        search:
+        for (String part : Selector.splitList(value)) {
+            dev.magyul.betteruiux.core.anim.AnimationSpec spec = dev.magyul.betteruiux.core.anim.AnimationSpec.parse(part);
+            Keyframes kf = spec == null ? null : keyframes.get(spec.name());
+            if (kf == null) continue;
+            for (Keyframes.Stop s : kf.stops()) {
+                for (String k : s.props().keySet()) {
+                    if (dev.magyul.betteruiux.core.anim.Interpolator.LAYOUT.contains(k)) {
+                        r = true;
+                        break search;
+                    }
                 }
             }
-            return false;
-        });
+        }
+        if (animatesLayoutCache.size() >= MAX_ANIMATES_LAYOUT_CACHE) animatesLayoutCache.clear();
+        animatesLayoutCache.put(value, r);
+        return r;
     }
+
+    /** {@link #animatesLayoutCache} 의 크기(테스트용). */
+    int animatesLayoutCacheSize() { return animatesLayoutCache.size(); }
 
     // ---- 값 후처리: 숏핸드 마무리, inherit/initial/unset, currentColor, 단위/calc ----
 
