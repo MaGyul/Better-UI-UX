@@ -194,6 +194,35 @@ class UiPacksTest {
         assertEquals("clip.mp4", plain.assetUrl("clip.mp4"), "팩이 아닌 문서는 그대로");
     }
 
+    /**
+     * include 로 들어온 조각의 {@code <video poster>} 는 그 조각 파일 기준이다. 전에는 {@link PackAssets#absolutize} 가 poster 를 바꾸지 않아
+     * 그리기가 날것의 값을 본 문서({@code screens/}) 기준으로 풀었다(다른 파일이나 없는 텍스처).
+     */
+    @Test
+    void includedFragmentPosterResolvesAgainstTheFragment() throws Exception {
+        Path packs = dir.resolve("uiuxpacks");
+        writeExample(packs.resolve("test"));
+        write(packs.resolve("test"), "parts/clip.uiml", """
+            <fragment><video id='v' src='clip.mp4' poster='thumb.png' width='32' height='18' autoplay='false'/></fragment>""");
+        write(packs.resolve("test"), "screens/inc.uiml", "<screen><include src='../parts/clip'/></screen>");
+        UiPacks.rescan(packs, List.of());
+        UiDocument d = open("packs:test/screens/inc");
+        d.setMediaHost(new UiDocument.MediaHost() {
+            @Override public void frame(UiDocument doc) { }
+
+            @Override public String texture(dev.magyul.betteruiux.core.xml.UiNode node, String src) { return src; }
+        });
+        dev.magyul.betteruiux.api.DrawList l = new dev.magyul.betteruiux.api.DrawList();
+        d.paint(l, 0, 0);
+        List<String> textures = l.commands().stream().filter(c -> c instanceof dev.magyul.betteruiux.api.DrawCommand.DrawTexture)
+                .map(c -> ((dev.magyul.betteruiux.api.DrawCommand.DrawTexture) c).texture()).toList();
+
+        assertEquals("uipack://packs/test/parts/clip.mp4", d.assetUrl(d.query("#v").attr("src")));
+        assertEquals("uipack://packs/test/parts/thumb.png", d.query("#v").attr("poster"), "조각 기준으로 미리 바뀐다");
+        assertTrue(textures.contains("uipack://packs/test/parts/thumb.png"), "조각 기준 poster: " + textures);
+        assertFalse(textures.contains("uipack://packs/test/screens/thumb.png"), textures.toString());
+    }
+
     @Test
     void zipPackBehavesLikeFolderButIsReadOnly() throws Exception {
         Path src = dir.resolve("src");

@@ -89,6 +89,7 @@ public final class PackAssets {
             if (!importsParam(n.text())) n.setRefBase(at);
         }
         boolean fileRef = tag.equals("link") || tag.equals("script") || tag.equals("import");
+        boolean media = tag.equals("video") || tag.equals("audio");
         for (Map.Entry<String, String> e : n.attributes().entrySet()) {
             String k = e.getKey(), v = e.getValue();
             if (v == null || v.contains("${")) continue;                   // 매개변수는 include 하는 쪽이 채운다
@@ -96,6 +97,8 @@ public final class PackAssets {
                 String abs = at.source().absoluteRef(at.path(), v);
                 if (abs != null) e.setValue(abs);
                 n.setRefBase(at);                                          // 이미 절대인 참조(packs:dep/..)도 이 조각의 dependencies 로 푼다
+            } else if (media && k.equals("poster")) {                      // poster 도 src 처럼 주소 그대로(그리기는 본 문서 기준으로 다시 풀므로 여기서 이 조각 기준으로)
+                e.setValue(rewriteAttr("src", v, at));
             } else if (!tag.equals("include")) {                           // 중첩 include 의 src 는 확장기가 그 파일 기준으로 푼다
                 e.setValue(rewriteAttr(k, v, at));
             }
