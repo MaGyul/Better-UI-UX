@@ -24,12 +24,14 @@ import net.minecraft.resources.Identifier;
  * 키보드 처리기가 고치고, Alt+Tab 으로 창을 떠나면 눌린 채로 남을 수 있다.
  *
  * <p>켜지면 마우스를 풀어 커서를 보이고, 꺼지면 HUD 에서 누르던 버튼을 아무것도 없는 곳에서 뗀 것으로 끝내고(클릭이 되지 않는다)
- * 화면이 없고 창이 활성일 때만 마우스를 다시 잡는다. 켜져 있는 동안 마우스 버튼 누르기와 휠은 게임에 가지 않는다(공격·사용·핫바 휠이 없고,
- * 바닐라의 "화면 없을 때 누르면 마우스를 잡는다" 도 없다). 문서는 위(나중에 그린 것)부터 받고, 처음 소비한 문서에서 멈춘다.
- * 떼기는 그 누름을 받은 문서들에게 간다.
+ * 열린 드롭다운·popover 를 닫고 포커스를 푼 뒤({@link UiDocument#dismissTransient}) 화면이 없을 때만 마우스를 다시 잡는다.
+ * 창이 비활성이라 잡지 못했으면(Alt+Tab) 창이 돌아왔을 때 잡는다. 켜져 있는 동안 마우스 버튼 누르기와 휠은 어느 문서도 소비하지 않아도
+ * 게임에 가지 않는다(공격·사용·핫바 휠이 없고, 바닐라의 "화면 없을 때 누르면 마우스를 잡는다" 도 없다). 문서는 위(나중에 그린 것)부터 받고,
+ * 처음 소비한 문서에서 멈춘다. 사용자 입력({@link UiDocument#hasRecentUserInput})은 그 누름을 받은 문서만 친다
+ * ({@link UiDocument#mousePressedLayered}): 지나간 문서의 스크립트는 활성화되지 않는다. 떼기는 그 누름을 받은 문서들에게 간다.
  *
  * <p>로더는 키를 등록하고({@link #keyMapping(KeyMapping.Category)}), 틱마다 {@link #tick} 을 부르고, 마우스 버튼·휠을 {@link #onButton}
- * ·{@link #onScroll}(또는 {@link #scrolled}) 로 넘긴다. 끌기와 마우스 위치(hover)는 {@link HudManager#render} 가 {@link #frame} 으로 처리한다.
+ * ·{@link #onScroll} 로 넘긴다(둘 다 바닐라 처리의 처음에서: 휠은 핫바 휠 값을 모으기 전이어야 한 칸보다 작은 값도 온다). 끌기와 마우스 위치(hover)는 {@link HudManager#render} 가 {@link #frame} 으로 처리한다.
  * 렌더 스레드에서만.
  */
 public final class HudInput {
@@ -42,6 +44,8 @@ public final class HudInput {
 
     private static KeyMapping key;
     private static boolean active;
+    /** 꺼질 때 창이 비활성이라(Alt+Tab) 마우스를 다시 잡지 못했다: 창이 돌아오면 잡는다. 화면이 열리면 버린다(닫힐 때 게임이 잡는다). */
+    private static boolean regrabPending;
     /** 버튼(DOM 번호: 0=좌, 1=가운데, 2=우)마다 그 누름을 받은 문서들(위부터). */
     private static final Map<Integer, List<UiDocument>> PRESSED = new LinkedHashMap<>();
     private static int lastX = Integer.MIN_VALUE, lastY = Integer.MIN_VALUE;
@@ -98,7 +102,7 @@ public final class HudInput {
             UiDocument d = docs.get(i);
             got.add(d);
             d.setModifiers(info.hasShiftDown(), info.hasControlDown(), info.hasAltDown(), false);
-            if (d.mousePressed(x, y, button)) break;
+            if (d.mousePressedLayered(x, y, button)) break;               // 받은 문서만 사용자 입력으로 친다
         }
         PRESSED.put(button, got);
         return true;                                                           // 아무 문서도 소비하지 않아도 게임(공격·사용·마우스 잡기)으로 보내지 않는다
@@ -117,8 +121,8 @@ public final class HudInput {
         return scrolled((discrete ? Math.signum(yOffset) : yOffset) * sensitivity);
     }
 
-    /** 휠(이미 감도를 곱한 세로 값, 양수=위로). 로더 이벤트가 이 값을 줄 때. @return true 면 HUD 가 가져갔다. */
-    public static boolean scrolled(double amount) {
+    /** 휠(이미 감도를 곱한 세로 값, 양수=위로). @return true 면 HUD 가 가져갔다. */
+    private static boolean scrolled(double amount) {
         Minecraft mc = Minecraft.getInstance();
         if (key == null) return false;
         if (update(mc)) return true;
@@ -152,10 +156,12 @@ public final class HudInput {
         boolean want = wanted(mc);
         if (want == active) {
             if (active && mc.mouseHandler.isMouseGrabbed()) mc.mouseHandler.releaseMouse();   // 켜진 동안 누군가 다시 잡았다
+            else if (!active && regrabPending) regrab(mc);                                    // Alt+Tab 에서 돌아왔다
             return false;
         }
         active = want;
         if (want) {
+            regrabPending = false;
             mc.mouseHandler.releaseMouse();
             lastX = cursorX(mc);
             lastY = cursorY(mc);
@@ -165,9 +171,24 @@ public final class HudInput {
             for (UiDocument d : e.getValue()) d.mouseReleased(NOWHERE, NOWHERE, e.getKey());
         }
         PRESSED.clear();
-        // 화면이 열려서 꺼졌으면(HUD 스크립트가 연 화면 등) 잡지 않는다: grabMouse 는 화면을 닫는다
-        if (mc.gui.screen() == null && mc.isWindowActive()) mc.mouseHandler.grabMouse();
+        for (UiDocument d : HudManager.documents()) d.dismissTransient();       // 키 없이는 닫을 수도, 글자를 칠 수도 없다
+        regrabPending = true;
+        regrab(mc);
         return false;
+    }
+
+    /**
+     * 꺼진 뒤 마우스를 다시 잡는다. 화면이 열려 있으면(HUD 스크립트가 연 화면 등) 잡지 않고 빚도 버린다: grabMouse 는 화면을 닫고,
+     * 화면이 닫힐 때 게임이 잡는다. 창이 비활성이거나 오버레이가 있거나 플레이어가 없으면 다음 틱으로 미룬다.
+     */
+    private static void regrab(Minecraft mc) {
+        if (mc.gui.screen() != null) {
+            regrabPending = false;
+            return;
+        }
+        if (!mc.isWindowActive() || mc.gui.overlay() != null || mc.player == null) return;
+        regrabPending = false;
+        mc.mouseHandler.grabMouse();
     }
 
     private static boolean wanted(Minecraft mc) {

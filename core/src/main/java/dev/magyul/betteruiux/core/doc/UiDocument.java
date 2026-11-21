@@ -742,7 +742,7 @@ public final class UiDocument {
      * 이 문서가 {@value #USER_INPUT_MILLIS}ms 안에 실제 사용자 입력을 받았는지. 세는 것: 마우스 누르기, 이 문서에서 누른 버튼의 떼기,
      * 이 문서가 한 번 뗌을 본 키의 누르기. 다른 곳에서 누른 버튼의 떼기, 화면이 열리기 전부터 누르던 키의 자동 반복, 글자 입력
      * (앞선 키 누르기가 이미 셈), 마우스 이동·끌기·스크롤은 치지 않고, 스크립트가 만든 이벤트({@code el.click()} 등)는 이 진입점을 지나지 않는다.
-     * HUD 문서는 HUD 마우스 키를 누른 채 누를 때만 마우스 입력을 받고(키보드는 받지 않는다) 그때만 true 가 된다. 모듈이 사용자 동작에만 허락할 일(인벤토리 바꾸기 등)을 가를 때 쓴다. 아무 스레드에서나.
+     * HUD 문서는 HUD 마우스 키를 누른 채 누를 때만 마우스 입력을 받고(키보드는 받지 않는다) 그 누름을 받은 문서만 true 가 된다({@link #mousePressedLayered}). 모듈이 사용자 동작에만 허락할 일(인벤토리 바꾸기 등)을 가를 때 쓴다. 아무 스레드에서나.
      */
     public boolean hasRecentUserInput() {
         long at = userInputAt;
@@ -1867,6 +1867,59 @@ public final class UiDocument {
     }
 
     /**
+     * 문서 여럿이 위에서부터 차례로 받는 누르기(HUD: 위 문서가 소비하지 않으면 아래 문서로 간다). {@link #mousePressed} 와 같지만
+     * 이 문서가 누름을 <b>받을 때만</b> 실제 사용자 입력으로 친다: 소비하거나(버튼·위젯·열린 팝업·대화상자·오른쪽 클릭 메뉴),
+     * 누른 요소의 경로에 스크립트의 pointerdown/pointerup/click/dblclick/contextmenu 리스너가 있을 때. 표시만 하는 요소나 빈 곳을
+     * 지나간 누름은 이 문서의 스크립트에 사용자 활성화를 주지 않는다(그 버튼의 떼기도 세지 않는다). 치는 때는 스크립트에 이벤트를 보내기 전이다.
+     */
+    public boolean mousePressedLayered(int x, int y, int button) {
+        return input(() -> {
+            takeButton = button;
+            try {
+                return doMousePressed(x, y, button);
+            } finally {
+                takeButton = -1;
+            }
+        });
+    }
+
+    /** {@link #mousePressedLayered} 로 처리 중인 버튼(아니면 -1). 렌더 스레드 전용. */
+    private int takeButton = -1;
+
+    /** {@link #mousePressedLayered} 의 누름을 이 문서가 받았다: 지금 실제 입력으로 친다(한 번만). */
+    private void takePress() {
+        if (takeButton < 0) return;
+        markUserInput();
+        if (takeButton < 31) userButtonsDown |= 1 << takeButton;
+        takeButton = -1;
+    }
+
+    /** 누른 요소의 경로에 누르기/떼기/클릭을 듣는 스크립트 리스너가 있는가. */
+    private boolean scriptListensToPress(UiNode n) {
+        ScriptEvents se = scriptEvents;
+        if (se == null || n == null) return false;
+        for (String t : PRESS_EVENTS) if (se.wants(t, n)) return true;
+        return false;
+    }
+
+    private static final List<String> PRESS_EVENTS = List.of("pointerdown", "pointerup", "click", "dblclick", "contextmenu");
+
+    /**
+     * 사용자가 이 문서를 떠났다(HUD 마우스 키를 뗐다): 잠깐 열린 것을 닫는다. 열린 드롭다운(팝업)과 popover(오른쪽 클릭 메뉴 포함)를 닫고
+     * 포커스를 푼다(blur/focusout, popover 의 toggle 만 생기고 click·change 는 없다). 키보드를 받지 않는 문서에 글자 커서가 남지 않게 한다.
+     */
+    public void dismissTransient() {
+        input(() -> {                                              // 스크립트가 바쁘면 다른 입력처럼 줄을 선다
+            closePopupNow();
+            popupDrag = null;
+            for (UiNode p : UiPopovers.open(root)) closePopover(p);
+            focus(null);
+            applyDirty();
+            return false;
+        });
+    }
+
+    /**
      * 마우스 버튼 번호는 DOM 관례를 따른다: 0=좌, 1=가운데, 2=우. 백엔드가 게임의 번호를 이 체계로 변환해서 넘긴다.
      *
      * @return 입력을 소비했으면 true (버튼 위 좌클릭이거나 핸들러가 처리함).
@@ -1874,6 +1927,7 @@ public final class UiDocument {
     private boolean doMousePressed(int x, int y, int button) {
         if (layout == null) return false;
         if (popupNode != null) {                                   // 열린 드롭다운이 먼저 받는다(어디를 눌러도 닫힌다)
+            takePress();
             LayoutBox pb = boxes.get(popupNode);
             boolean inside = pb != null && pb.widget != null && pb.widget.popupPressed(element(popupNode), x, y);
             if (inside && pb.widget.popupStaysOpen()) {            // 끌어서 고르는 팝업(색 고르개): 열어 둔 채 끌기를 준다
@@ -1890,11 +1944,16 @@ public final class UiDocument {
         LayoutBox hit = hitTest(x, y);
         if (button == 2 && openContextMenu(hit, x, y)) return true;
         LayoutBox modal = modalDialog();
-        if (modal != null && (hit == null || !isInside(hit, modal))) return true;   // 대화상자 밖은 막는다
+        if (modal != null && (hit == null || !isInside(hit, modal))) {   // 대화상자 밖은 막는다
+            takePress();
+            return true;
+        }
         pressNode = hit == null ? null : hit.node;
         pressButton = button == 0 ? buttonNode(hit) : null;
+        if (pressButton != null || scriptListensToPress(pressNode)) takePress();
         buttonsDown |= 1 << Math.min(button, 4);
         boolean handled = pressNode != null && dispatch(UiEvent.Type.PRESS, pressNode, x, y, button);
+        if (handled) takePress();
         pressWidget = null;
         boolean[] pressed = {false};
         Runnable def = () -> {                                     // 기본 동작: 위젯 누름 + 포커스 이동(pointerdown 을 취소하면 둘 다 없다)
@@ -1906,6 +1965,7 @@ public final class UiDocument {
                 if (b.enabled() && b.widget.mousePressed(element(b.node), at[0], at[1], button)) {
                     pressWidget = b;
                     pressed[0] = true;
+                    takePress();                                    // 포커스 이벤트를 보내기 전에
                     break;
                 }
             }
@@ -2233,6 +2293,7 @@ public final class UiDocument {
                 menu = null;
             }
             if (menu == null || !UiPopovers.isPopover(menu.node())) return false;
+            takePress();                                            // toggle 을 보내기 전에
             openPopover(menu, x, y);
             return true;
         }
