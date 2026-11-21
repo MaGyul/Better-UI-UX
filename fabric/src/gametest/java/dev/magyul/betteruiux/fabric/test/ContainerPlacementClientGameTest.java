@@ -67,6 +67,8 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             slotsRestored(ctx);
             hoverUnderDomChurn(ctx, world);
             linkedEditBoxKeys(ctx, world);
+            linkedBoxKeepsFocus(ctx, world);
+            uiScreenFieldBeforeLinkedBox(ctx, world);
             focusAfterSlotClickAndRoundTrip(ctx, world);
             numberAndCheckboxKeys(ctx, world);
             popoverEscape(ctx, world);
@@ -1010,6 +1012,8 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
      * 모루처럼 init 에서 입력 칸에 포커스를 주고, 크기를 바꾸면 칸을 새로 만든다.
      */
     public static final class GtEditScreen extends net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<ChestMenu> {
+        /** true 면 모루처럼 입력 칸이 포커스를 잃지 않는다({@code setCanLoseFocus(false)}). */
+        static volatile boolean keepFocus;
         net.minecraft.client.gui.components.EditBox box;
 
         public GtEditScreen(ChestMenu menu, net.minecraft.world.entity.player.Inventory inventory, Component title) { super(menu, inventory, title); }
@@ -1019,6 +1023,22 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             super.init();
             box = new net.minecraft.client.gui.components.EditBox(this.font, leftPos + 60, topPos + 3, 100, 12, Component.literal("GT name"));
             box.setMaxLength(50);
+            box.setCanLoseFocus(!keepFocus);
+            addRenderableWidget(box);
+            setInitialFocus(box);
+        }
+    }
+
+    /** 연결 입력 칸이 있는 보통 화면(UiScreen 으로 대체된다). 채팅처럼 입력 칸이 포커스를 잃지 않는다. */
+    public static final class GtNameScreen extends net.minecraft.client.gui.screens.Screen {
+        net.minecraft.client.gui.components.EditBox box;
+
+        public GtNameScreen() { super(Component.literal("GT Name")); }
+
+        @Override
+        protected void init() {
+            box = new net.minecraft.client.gui.components.EditBox(this.font, this.width / 2 - 50, 40, 100, 12, Component.literal("GT name"));
+            box.setCanLoseFocus(false);
             addRenderableWidget(box);
             setInitialFocus(box);
         }
@@ -1041,9 +1061,11 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
     /** 메뉴 번호 54(핫바 첫 칸)에 흙 5, 55 에 돌 3. 상자 문서를 {@code chestUiml} 로 바꾼다. */
     private void keysSetup(ClientGameTestContext ctx, TestSingleplayerContext world, String chestUiml) {
         write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"keys.uiml\","
-                + " \"minecraft:inventory\": \"keys_inv.uiml\"}}");
+                + " \"minecraft:inventory\": \"keys_inv.uiml\", \"class:" + GtNameScreen.class.getName() + "\": \"keys_name.uiml\"}}");
         write(packs.resolve("gt_cont/keys.uiml"), chestUiml);
         write(packs.resolve("gt_cont/keys_inv.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"><textfield id=\"f\" style=\"position: fixed; left: 2px; top: 2px; width: 60px\"/></screen>");
+        write(packs.resolve("gt_cont/keys_name.uiml"), "<screen use=\"none\"><stack id=\"edit\" vanilla=\"kind:edit\"/>"
+                + "<textfield id=\"f\" style=\"position: fixed; left: 2px; top: 2px; width: 60px\"/></screen>");
         ctx.runOnClient(mc -> UiApi.reloadPacks());
         world.getServer().runCommand("clear @a");
         world.getServer().runCommand("give @a minecraft:dirt 5");
@@ -1089,9 +1111,13 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         ctx.getInput().resizeWindow(1920, 1080);
         ctx.waitTicks(5);
 
-        // 문서 입력 칸이 먼저: 원래 화면이 포커스를 준 연결 칸은 그대로다
+        // 문서 입력 칸이 먼저. 크기를 바꿔 원래 화면이 새로 만들고 스스로 포커스를 준 칸도 문서 칸을 누르면 포커스를 잃는다(바닐라에서 다른 칸을 누른 것과 같다):
+        // 전에는 낡은 누른 칸만 풀려고 해 새 칸이 포커스를 가진 채 남았다(doApply 가 낡은 참조를 버려야 새 칸을 푼다)
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> editBox(mc) != before && editBox(mc).isFocused()), "크기를 되돌리면 원래 화면이 새 칸을 만들고 포커스를 줘야 이 시험이 뜻이 있다");
         String boxValue = ctx.computeOnClient(mc -> editBox(mc).getValue());
         clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+        check(!ctx.computeOnClient(mc -> editBox(mc).isFocused()), "문서 칸을 누르면 원래 화면이 포커스를 준 새 칸도 포커스를 잃어야 한다");
         typeKey(ctx, InputConstants.KEY_A, 'a');
         typeKey(ctx, InputConstants.KEY_B, 'b');
         ctx.waitTicks(2);
@@ -1099,15 +1125,110 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         check(boxValue.equals(ctx.computeOnClient(mc -> editBox(mc).getValue())), "연결 입력 칸은 그대로여야 한다: " + ctx.computeOnClient(mc -> editBox(mc).getValue()));
         check(ctx.computeOnClient(mc -> textInputOwner(mc) == mc.gui.screen()), "문서 칸이 SDL 글 입력을 가져야 한다");
 
-        // 슬롯을 누르면(돌을 집고 놓기) 문서 포커스가 풀리고, 포커스를 가진 연결 칸이 글 입력을 다시 받는다
+        // 슬롯을 누르면(돌을 집고 놓기) 문서 포커스가 풀린다. 포커스를 가진 연결 칸이 없으니 글 입력은 꺼진다
         clickAt(ctx, slotCenter(ctx, HOTBAR0 + 1), MOUSE_BUTTON_LEFT);
         clickAt(ctx, slotCenter(ctx, HOTBAR0 + 1), MOUSE_BUTTON_LEFT);
         waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(HOTBAR0 + 1).getItem().getCount() == 3, "돌을 집고 제자리에 놓아야 한다: " + state(ctx));
         check(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null), "슬롯을 누르면 문서 포커스가 풀려야 한다: " + ctx.computeOnClient(mc -> String.valueOf(doc(mc).focusedElement())));
-        check(ctx.computeOnClient(mc -> textInputEnabled(mc) && textInputOwner(mc) == editBox(mc)),
-                "포커스를 가진 연결 칸에 SDL 글 입력이 돌아가야 한다: enabled=" + ctx.computeOnClient(ContainerPlacementClientGameTest::textInputEnabled));
+        check(!ctx.computeOnClient(ContainerPlacementClientGameTest::textInputEnabled), "포커스를 가진 칸이 없으면 SDL 글 입력이 꺼져야 한다");
+
+        // 4.3 (a): #f 에 포커스가 있을 때 연결 칸을 누르면 문서 포커스가 풀리고 글 입력과 키는 그 칸으로 간다
+        clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+        check("f".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "#f 를 누르면 포커스를 받아야 한다");
+        clickAt(ctx, center(ctx, "#edit"), MOUSE_BUTTON_LEFT);
+        check(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null), "연결 칸을 누르면 문서 포커스가 풀려야 한다: " + ctx.computeOnClient(mc -> String.valueOf(doc(mc).focusedElement())));
+        check(ctx.computeOnClient(mc -> editBox(mc).isFocused() && textInputEnabled(mc) && textInputOwner(mc) == editBox(mc)), "누른 연결 칸이 포커스와 SDL 글 입력을 가져야 한다");
+        typeKey(ctx, InputConstants.KEY_Y, 'y');
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> editBox(mc).getValue().equals(boxValue + "y")), "y 는 연결 칸에 가야 한다: '" + ctx.computeOnClient(mc -> editBox(mc).getValue()) + "'");
+        check("ab".equals(ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value"))), "#f 는 그대로여야 한다");
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /**
+     * 4.3 (b): 포커스를 잃지 않는 연결 칸(모루처럼 {@code setCanLoseFocus(false)}). 문서 칸이 스스로 포커스를 놓으면(Esc) SDL 글 입력이 그 칸에 돌아간다.
+     * 전에는 슬롯·연결 클릭의 blur 뒤에만 돌려줘, Esc 뒤에는 글 입력이 꺼진 채 연결 칸이 키(E 포함)를 삼켜 실제 게임에서 글자도 안 오고 E 로 닫히지도 않았다.
+     * ({@code typeChar} 는 SDL 을 거치지 않으므로 글 입력이 켜졌는지를 직접 본다.)
+     */
+    private void linkedBoxKeepsFocus(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        keysSetup(ctx, world, KEYS_CHEST);
+        GtEditScreen.keepFocus = true;
+        try {
+            openChest(ctx, world);
+            ctx.runOnClient(mc -> mc.gui.setScreen(new GtEditScreen((ChestMenu) mc.player.containerMenu, mc.player.getInventory(), Component.literal("GT Edit"))));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && c.shadow().original instanceof GtEditScreen && c.document().query("#edit").width() > 0,
+                    "연결 입력 칸이 있는 화면이 대체되고 #edit 이 칸 자리에 놓여야 한다");
+            ctx.waitTicks(2);
+            clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+            check("f".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "#f 를 누르면 포커스를 받아야 한다");
+            check(ctx.computeOnClient(mc -> editBox(mc).isFocused()), "포커스를 잃지 않는 칸은 #f 를 눌러도 포커스를 가져야 이 시험이 뜻이 있다");
+            typeKey(ctx, InputConstants.KEY_A, 'a');
+            ctx.waitTicks(2);
+            check("a".equals(ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value"))) && ctx.computeOnClient(mc -> editBox(mc).getValue().isEmpty()),
+                    "a 는 #f 에 가야 한다: #f='" + ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value")) + "' box='" + ctx.computeOnClient(mc -> editBox(mc).getValue()) + "'");
+            ctx.getInput().pressKey(KEY_ESCAPE);                                     // #f 의 포커스만 푼다
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen && doc(mc).focusedElement() == null), "Esc 는 #f 의 포커스만 풀어야 한다");
+            check(ctx.computeOnClient(mc -> textInputEnabled(mc) && textInputOwner(mc) == editBox(mc)),
+                    "#f 가 포커스를 놓으면 포커스를 가진 연결 칸에 SDL 글 입력이 돌아가야 한다: enabled=" + ctx.computeOnClient(ContainerPlacementClientGameTest::textInputEnabled));
+            typeKey(ctx, InputConstants.KEY_E, 'e');
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen), "연결 칸이 글을 받는 동안 E 는 화면을 닫지 않는다");
+            check("e".equals(ctx.computeOnClient(mc -> editBox(mc).getValue())), "e 는 연결 칸에 가야 한다: '" + ctx.computeOnClient(mc -> editBox(mc).getValue()) + "'");
+            // 슬롯 클릭으로 풀린 #f 도 같다(4.3 (a)·(b))
+            clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+            check(ctx.computeOnClient(mc -> doc(mc).focusedElement() != null && textInputOwner(mc) == mc.gui.screen()), "#f 를 다시 누르면 문서 칸이 글 입력을 가져야 한다");
+            clickAt(ctx, slotCenter(ctx, 0), MOUSE_BUTTON_LEFT);                     // 빈 상자 칸
+            check(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null && textInputEnabled(mc) && textInputOwner(mc) == editBox(mc)),
+                    "슬롯을 누르면 문서 포커스가 풀리고 연결 칸이 글 입력을 다시 가져야 한다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+        } finally {
+            GtEditScreen.keepFocus = false;
+        }
+    }
+
+    /**
+     * 4.2 의 UiScreen 쪽: 문서 입력 칸이 원래 화면이 포커스를 준 연결 칸보다 먼저 키와 글자를 받는다. 연결 칸은 누른 칸이 아니어도 원래 화면의 포커스면 받으므로,
+     * 전에는 포커스를 잃지 않는 칸(채팅 입력 같은)이 #f 에 친 글자와 Backspace 를 가져갔다. #f 가 포커스를 놓으면 글 입력이 그 칸에 돌아간다(4.3 (b)).
+     */
+    private void uiScreenFieldBeforeLinkedBox(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        keysSetup(ctx, world, KEYS_CHEST);
+        ctx.runOnClient(mc -> mc.gui.setScreen(new GtNameScreen()));
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiScreen u && u.shadow() != null && u.shadow().original instanceof GtNameScreen
+                && doc(mc).query("#f").width() > 0 && doc(mc).query("#edit").width() > 0 && !doc(mc).layoutPending(), "연결 입력 칸이 있는 보통 화면이 UiScreen 으로 대체돼야 한다");
+        ctx.waitTicks(2);
+        clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+        check("f".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "#f 를 누르면 포커스를 받아야 한다");
+        check(ctx.computeOnClient(mc -> nameBox(mc).isFocused()), "포커스를 잃지 않는 칸은 #f 를 눌러도 포커스를 가져야 이 시험이 뜻이 있다");
+        typeKey(ctx, InputConstants.KEY_A, 'a');
+        typeKey(ctx, InputConstants.KEY_B, 'b');
+        ctx.getInput().pressKey(InputConstants.KEY_BACKSPACE);
+        ctx.waitTicks(2);
+        check("a".equals(ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value"))) && ctx.computeOnClient(mc -> nameBox(mc).getValue().isEmpty()),
+                "a, b, Backspace 는 #f 에 가야 한다: #f='" + ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value")) + "' box='" + ctx.computeOnClient(mc -> nameBox(mc).getValue()) + "'");
+        ctx.getInput().pressKey(KEY_ESCAPE);                                         // #f 의 포커스만 푼다
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiScreen && doc(mc).focusedElement() == null), "Esc 는 #f 의 포커스만 풀어야 한다");
+        check(ctx.computeOnClient(mc -> textInputEnabled(mc) && textInputOwner(mc) == nameBox(mc)), "#f 가 포커스를 놓으면 연결 칸에 SDL 글 입력이 돌아가야 한다");
+        typeKey(ctx, InputConstants.KEY_X, 'x');
+        ctx.waitTicks(2);
+        check("x".equals(ctx.computeOnClient(mc -> nameBox(mc).getValue())), "x 는 연결 칸에 가야 한다: '" + ctx.computeOnClient(mc -> nameBox(mc).getValue()) + "'");
+        // 4.3 (a): #f 에 포커스가 있을 때 연결 칸을 누르면 문서 포커스가 풀린다(UiScreen 의 연결 클릭). 안 풀리면 위의 첫 단계가 키를 #f 에 보낸다
+        clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+        check("f".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "#f 를 다시 누르면 포커스를 받아야 한다");
+        clickAt(ctx, center(ctx, "#edit"), MOUSE_BUTTON_LEFT);
+        check(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null), "연결 칸을 누르면 문서 포커스가 풀려야 한다: " + ctx.computeOnClient(mc -> String.valueOf(doc(mc).focusedElement())));
+        typeKey(ctx, InputConstants.KEY_Y, 'y');
+        ctx.waitTicks(2);
+        check("xy".equals(ctx.computeOnClient(mc -> nameBox(mc).getValue())), "y 는 연결 칸에 가야 한다: '" + ctx.computeOnClient(mc -> nameBox(mc).getValue()) + "'");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    private static net.minecraft.client.gui.components.EditBox nameBox(Minecraft mc) {
+        return mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiScreen u && u.shadow() != null && u.shadow().original instanceof GtNameScreen g ? g.box : null;
     }
 
     /**
@@ -2204,7 +2325,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(3);
     }
 
-    private static UiDocument doc(Minecraft mc) { return mc.gui.screen() instanceof UiContainerScreen c ? c.document() : null; }
+    private static UiDocument doc(Minecraft mc) { return mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiHostScreen h ? h.document() : null; }
 
     private static void waitUntil(ClientGameTestContext ctx, java.util.function.Predicate<Minecraft> cond, String what) {
         for (int i = 0; i < 200; i++) {
