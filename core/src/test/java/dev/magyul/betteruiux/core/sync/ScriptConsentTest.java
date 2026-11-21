@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.magyul.betteruiux.core.sync.ScriptConsent.ClientSession;
 import dev.magyul.betteruiux.core.sync.ScriptConsent.ServerAnswers;
 import dev.magyul.betteruiux.core.sync.ScriptConsent.Setting;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +46,24 @@ class ScriptConsentTest {
         assertFalse(s.scriptsAllowed(Setting.NEVER, false), "\"항상 거절\" 은 허용한 답보다 앞선다");
         s.answered(false);
         assertFalse(s.scriptsAllowed(Setting.ASK, false));
+    }
+
+    @Test
+    void scriptsOffReasonNamesConsentNotTheScriptingSetting() {
+        // 5-script-consent-msg: 서버 화면은 [scripting] enabled 가 아니라 동의로 정해진다. 까닭마다 맞는 안내를 준다.
+        ClientSession s = new ClientSession();
+        assertEquals("better_uiux.script.host.server_not_asked", s.scriptsOffReason(Setting.ASK, false).key(), "요청을 받지 않은 접속");
+        assertEquals("better_uiux.script.host.server_setting_off", s.scriptsOffReason(Setting.NEVER, true).key(), "\"항상 거절\" 은 싱글플레이에서도");
+        assertEquals(List.of("config/better-uiux/config.toml", "[server] allowScripts = \"ask\""), s.scriptsOffReason(Setting.NEVER, false).args());
+        s.requested();
+        s.answered(false);
+        var declined = s.scriptsOffReason(Setting.ASK, false);
+        assertEquals("better_uiux.script.host.server_declined", declined.key(), "거절한 접속");
+        assertEquals(List.of("/uiux consent reset"), declined.args());
+        assertFalse(declined.text().contains("[scripting]"), "스크립트 설정을 켜라고 하지 않는다: " + declined.text());
+        s.answered(true);
+        assertNull(s.scriptsOffReason(Setting.ASK, false), "허용이면 까닭이 없다");
+        assertNull(s.scriptsOffReason(Setting.ASK, true));
     }
 
     @Test

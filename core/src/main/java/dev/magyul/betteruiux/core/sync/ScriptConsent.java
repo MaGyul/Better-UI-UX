@@ -143,6 +143,18 @@ public final class ScriptConsent {
             if (singleplayer) return true;
             return requested && (setting == Setting.ALWAYS || allowed);
         }
+
+        /**
+         * 서버 화면의 스크립트가 꺼진 까닭(문서 경고로 보인다). 허용이면 null. 서버 화면은 {@code [scripting] enabled} 가 아니라
+         * 이 동의로 정해지므로 그 설정을 켜라고 안내하지 않는다(code-issues {@code 5-script-consent-msg}).
+         */
+        public Msg scriptsOffReason(Setting setting, boolean singleplayer) {
+            if (scriptsAllowed(setting, singleplayer)) return null;
+            if (setting == Setting.NEVER)
+                return I18n.msg("better_uiux.script.host.server_setting_off", "config/better-uiux/config.toml", "[server] allowScripts = \"ask\"");
+            if (!requested) return I18n.msg("better_uiux.script.host.server_not_asked");
+            return I18n.msg("better_uiux.script.host.server_declined", "/uiux consent reset");
+        }
     }
 
     /**

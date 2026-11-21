@@ -99,6 +99,11 @@ public final class ScriptConsentClient {
         return SESSION.scriptsAllowed(setting(), Minecraft.getInstance().isLocalServer());
     }
 
+    /** 서버 화면의 스크립트가 꺼진 까닭(설정 "항상 거절", 서버가 묻지 않음, 허용하지 않음). 허용이면 null. */
+    public static dev.magyul.betteruiux.core.i18n.Msg scriptsOffReason() {
+        return SESSION.scriptsOffReason(setting(), Minecraft.getInstance().isLocalServer());
+    }
+
     /**
      * 새 접속이 시작됐다(로그인 단계): 지난 접속의 요청과 허용을 잊는다. 로더가 동의 요청보다 먼저 부른다.
      * 접속 중에 서버가 설정 단계로 되돌리는 경우(play → configuration → play)에는 지우지 않는다: 서버는 그때 다시 묻지 않으므로 지우면
@@ -171,7 +176,7 @@ public final class ScriptConsentClient {
         fill(doc, request, server == null ? null : server.name, server == null ? address : server.ip);
         UiApi.fireOpened(SCREEN_ID, doc);
         UiScreen screen = new UiScreen(Component.literal(I18n.tr("better_uiux.consent.screen_title")), SCREEN_ID, loc, baseDir, metrics, doc, null,
-                new UiScreen.Options(false, false, false, false, List.of()));
+                UiScreen.Options.fixed());
         screen.setCloseOverride(() -> answer(false));                      // Esc: 거절과 같다
         pending = new Pending(request, reply, mc.gui.screen(), key, doc);
         mc.gui.setScreen(screen);

@@ -81,6 +81,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             modButtonOverUimlButton(ctx, world);
             errorPanelBlocksHover(ctx, world);
             hotReloadSameHost(ctx, world);
+            f8Hint(ctx, world);
         } finally {
             sortOn = false;
             modOn = false;
@@ -1641,6 +1642,68 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         } finally {
             config(Map.of("errors.overlay", "\"auto\""));
         }
+    }
+
+    /**
+     * 6.4 1단계(code-issues 5-f8-container): 대체된 상자에서 F8 은 {@code /uiux edit <id>} 를 안내하고 화면·메뉴는 그대로다. 전에는 F8 이
+     * {@code AbstractContainerScreen.keyPressed} 로 가서 아무 안내도 없었다. 에디터를 끈 설정에서는 꺼짐 안내의 두 자리(파일, 켜는 줄)가 채워진다.
+     * 오류 패널이 떠 있어도 F8 이 먼저다(UiScreen 과 같다).
+     */
+    private void f8Hint(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        String before = UiConfig.load(base.resolve("config.toml")).get("editor.enabled");
+        try {
+            config(Map.of("editor.enabled", "true", "errors.overlay", "\"on\"", "hotReload.enabled", "true"));
+            reopenWith(ctx, world, "<screen vanilla-slots=\"true\" use=\"none\"><label id=\"v\" text=\"f8\"/></screen>");
+            Object host = ctx.computeOnClient(mc -> mc.gui.screen());
+            Object menu = ctx.computeOnClient(mc -> mc.player.containerMenu);
+            String id = ctx.computeOnClient(mc -> host(mc).uiId());
+            String want = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.host.editor.container", "/uiux edit " + id);
+            ctx.getInput().pressKey(InputConstants.KEY_F8);
+            ctx.waitTicks(2);
+            String said = lastChat(ctx);
+            check(said.contains(want) && said.contains("/uiux edit " + id), "F8 은 /uiux edit " + id + " 를 안내해야 한다: " + said);
+            check(ctx.computeOnClient(mc -> mc.gui.screen() == host && mc.player.containerMenu == menu), "F8 뒤에도 같은 상자 화면이 열려 있어야 한다: " + state(ctx));
+
+            // 오류 패널 아래에서도 F8 이 안내한다(패널이 키를 막기 전에)
+            ctx.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
+            write(packs.resolve("gt_cont/chest.uiml"), "<screen vanilla-slots=\"true\" use=\"none\">\n  <label id=\"v\" text=\"f8b\">\n</screen>\n");
+            waitUntil(ctx, mc -> panelOpen(mc) && host(mc).loadError() != null, "깨진 XML 을 저장하면 오류 화면이 열려야 한다");
+            ctx.getInput().pressKey(InputConstants.KEY_F8);
+            ctx.waitTicks(2);
+            check(lastChat(ctx).contains(want), "오류 패널이 떠 있어도 F8 이 안내해야 한다: " + lastChat(ctx));
+            check(ctx.computeOnClient(mc -> mc.gui.screen() == host && panelOpen(mc)), "F8 은 패널도 화면도 닫지 않는다");
+            write(packs.resolve("gt_cont/chest.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"><label id=\"v\" text=\"f8\"/></screen>");
+            waitUntil(ctx, mc -> !panelOpen(mc) && host(mc).loadError() == null, "고쳐 저장하면 오류 화면이 닫혀야 한다");
+            closeSynced(ctx, world);
+
+            config(Map.of("editor.enabled", "false"));
+            openChest(ctx, world);
+            ctx.getInput().pressKey(InputConstants.KEY_F8);
+            ctx.waitTicks(2);
+            said = lastChat(ctx);
+            check(said.contains(dev.magyul.betteruiux.mc26.UiOpener.editorDisabled()), "에디터가 꺼져 있으면 꺼짐 안내: " + said);
+            check(said.contains("config/better-uiux/config.toml") && said.contains("[editor] enabled = true") && !said.contains("%"),
+                    "꺼짐 안내의 두 자리가 채워져야 한다: " + said);
+            check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen), "꺼짐 안내 뒤에도 상자가 열려 있어야 한다");
+            closeSynced(ctx, world);
+        } finally {
+            config(Map.of("editor.enabled", before == null ? "false" : before, "errors.overlay", "\"auto\""));
+        }
+    }
+
+    /** 채팅의 가장 새 메시지(없으면 빈 글). */
+    @SuppressWarnings("unchecked")
+    private static String lastChat(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> {
+            try {
+                var f = net.minecraft.client.gui.components.ChatComponent.class.getDeclaredField("allMessages");
+                f.setAccessible(true);
+                var all = (java.util.List<net.minecraft.client.multiplayer.chat.GuiMessage>) f.get(mc.gui.hud.getChat());
+                return all.isEmpty() ? "" : all.get(0).content().getString();
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
     }
 
     /** Esc 로 닫고 서버도 상자를 닫을 때까지 기다린다: 닫기 패킷이 다음 openMenu 뒤에 처리되면 새 상자가 서버에서 닫힌다. */

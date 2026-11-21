@@ -146,7 +146,7 @@ public final class UiOpener {
             Path userDir = baseDir.resolve("ui");
             UiConfig config = UiConfig.load(baseDir.resolve("config.toml"));
             if (!config.bool("editor.enabled", false)) {
-                say(mc, I18n.tr("better_uiux.host.editor.disabled", "config/better-uiux/config.toml", "[editor] enabled = true"));
+                say(mc, editorDisabled());
                 return;
             }
             UiScreen.Options options = new UiScreen.Options(
@@ -155,6 +155,11 @@ public final class UiOpener {
             McTextMetrics metrics = new McTextMetrics(mc.font);
             mc.gui.setScreen(new UiScreen(Component.literal("editor"), UiScreen.BLANK_ID, userDir, metrics, null, null, options));
         });
+    }
+
+    /** "에디터가 꺼져 있다" 안내(두 자리: 설정 파일, 켜는 줄). F8·{@code /uiux editor} 가 함께 쓴다. */
+    public static String editorDisabled() {
+        return I18n.tr("better_uiux.host.editor.disabled", "config/better-uiux/config.toml", "[editor] enabled = true");
     }
 
     public static void say(Minecraft mc, String msg) {
