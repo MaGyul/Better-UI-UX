@@ -55,11 +55,23 @@ public final class UiScreen extends Screen implements UiHostScreen {
     /** -Dbetteruiux.debug=true : 입력 이벤트를 로그로 남긴다(개발용). */
     private static final boolean DEBUG = Boolean.getBoolean("betteruiux.debug");
 
-    /** @param startInEditor 화면이 열리자마자 에디터를 켠다({@code /uiux edit}) */
-    public record Options(boolean hotReload, boolean editorEnabled, boolean startInEditor, boolean scripting, java.util.List<String> scriptCommands, boolean serverUi) {
+    /**
+     * @param startInEditor 화면이 열리자마자 에디터를 켠다({@code /uiux edit})
+     * @param editable      에디터로 편집할 수 있는 화면인가. 서버 화면·설정 화면·동의 창은 false 라 F8 이 "편집할 수 없다" 고 안내한다
+     *                      (전에는 {@code editorEnabled=false} 만 보고 에디터를 켜 두었어도 "꺼져 있다" 고 했다. code-issues {@code 5-f8-not-editable})
+     */
+    public record Options(boolean hotReload, boolean editorEnabled, boolean startInEditor, boolean scripting, java.util.List<String> scriptCommands, boolean serverUi,
+                          boolean editable) {
+        public Options(boolean hotReload, boolean editorEnabled, boolean startInEditor, boolean scripting, java.util.List<String> scriptCommands, boolean serverUi) {
+            this(hotReload, editorEnabled, startInEditor, scripting, scriptCommands, serverUi, true);
+        }
+
         public Options(boolean hotReload, boolean editorEnabled, boolean startInEditor, boolean scripting, java.util.List<String> scriptCommands) {
             this(hotReload, editorEnabled, startInEditor, scripting, scriptCommands, false);
         }
+
+        /** 모드가 만든 고정 화면(설정 화면, 동의 창): 핫리로드·에디터·스크립트 없음, 편집할 수 없다. */
+        public static Options fixed() { return new Options(false, false, false, false, java.util.List.of(), false, false); }
     }
 
     private final String id;
@@ -338,8 +350,12 @@ public final class UiScreen extends Screen implements UiHostScreen {
             leaveEditor();
             return;
         }
+        if (!options.editable()) {                                // 서버 화면·설정 화면·동의 창: 에디터를 켜도 편집할 수 없다
+            UiOpener.say(this.minecraft, I18n.tr("better_uiux.host.editor.not_editable"));
+            return;
+        }
         if (!options.editorEnabled()) {
-            UiOpener.say(this.minecraft, I18n.tr("better_uiux.host.editor.disabled", "config/better-uiux/config.toml", "[editor] enabled = true"));
+            UiOpener.say(this.minecraft, UiOpener.editorDisabled());
             return;
         }
         try {

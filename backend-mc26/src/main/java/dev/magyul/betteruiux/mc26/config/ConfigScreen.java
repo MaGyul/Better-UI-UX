@@ -102,7 +102,7 @@ public final class ConfigScreen {
                 fill(doc, UiConfig.load(file()));
                 UiApi.fireOpened(SCREEN_ID, doc);
                 UiScreen screen = new UiScreen(Component.literal(I18n.tr("better_uiux.config.screen_title")), SCREEN_ID, loc, base, metrics, doc, null,
-                        new UiScreen.Options(false, false, false, false, List.of()));
+                        UiScreen.Options.fixed());
                 screen.setCloseOverride(ConfigScreen::back);             // Esc: 취소와 같다(저장하지 않는다)
                 open = new Open(screen, doc, parent);
                 return screen;

@@ -21,6 +21,7 @@ import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import dev.magyul.betteruiux.core.xml.UiParseException;
 import dev.magyul.betteruiux.mc26.UiApi;
+import dev.magyul.betteruiux.mc26.UiOpener;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.file.NoSuchFileException;
@@ -1106,6 +1107,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      */
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (event.key() == InputConstants.KEY_F8) {
+            // 컨테이너 화면에는 제자리 편집기가 없다: 안내만 하고 화면은 그대로 둔다(UiScreen 처럼 오류 패널보다 먼저. screen-replace-plan 6.4 1단계)
+            UiOpener.say(this.minecraft, options.editorEnabled() ? I18n.tr("better_uiux.host.editor.container", "/uiux edit " + id) : UiOpener.editorDisabled());
+            return true;
+        }
         if (devErrors && errorView.keyPressed(DevErrors.key(event))) return true;   // 오류 화면: Esc 닫기, ←/→ 넘기기, 나머지 키는 막는다
         if (KeybindsModule.capture(doc, InputConstants.getKey(event))) return true;
         var rb = book;

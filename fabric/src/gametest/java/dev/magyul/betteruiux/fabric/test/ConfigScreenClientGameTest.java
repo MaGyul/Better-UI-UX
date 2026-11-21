@@ -50,6 +50,7 @@ public class ConfigScreenClientGameTest implements FabricClientGameTest {
             System.clearProperty("betteruiux.media.remote");
             normalizedValuesAndCamelCaseLock(ctx, file);
             readersNormalizeChoices(file);
+            f8SaysNotEditable(ctx, file);
         } finally {
             System.clearProperty("betteruiux.media.remote");
             System.clearProperty("betteruiux.hotReload.enabled");
@@ -140,6 +141,40 @@ public class ConfigScreenClientGameTest implements FabricClientGameTest {
         check("on".equals(RemoteAccess.mode(cfg)), "media.remote \"ON\" 은 on");
         check("overlay".equals(ScreenReplacer.foreignPolicy("", cfg)), "모르는 foreignWidgets 는 overlay");
         check(!ServerSync.localFirst(cfg), "모르는 server.policy 는 server-first");
+    }
+
+    /**
+     * 5-f8-not-editable: 에디터를 켜 두었어도 설정 화면에서 F8 은 "편집할 수 없다" 고 안내한다. 전에는 {@code editorEnabled=false} 로 만든 화면이라
+     * "에디터가 꺼져 있다(... [editor] enabled = true)" 고 했다. 화면은 그대로 열려 있다.
+     */
+    private void f8SaysNotEditable(ClientGameTestContext ctx, Path file) {
+        write(file, "[editor]\nenabled = true\n");
+        openScreen(ctx);
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_F8);
+        ctx.waitTicks(2);
+        String said = lastChat(ctx);
+        String want = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.host.editor.not_editable");
+        check(said.contains(want), "F8 은 편집할 수 없다고 안내해야 한다: " + said);
+        check(!said.contains("[editor] enabled"), "에디터가 켜져 있으면 꺼져 있다고 하지 않는다: " + said);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals(ConfigScreen.SCREEN_ID) && s.editor() == null),
+                "설정 화면은 에디터 없이 그대로 열려 있어야 한다");
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+        ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
+    }
+
+    /** 채팅의 가장 새 메시지(없으면 빈 글). */
+    @SuppressWarnings("unchecked")
+    private static String lastChat(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> {
+            try {
+                var f = net.minecraft.client.gui.components.ChatComponent.class.getDeclaredField("allMessages");
+                f.setAccessible(true);
+                var all = (java.util.List<net.minecraft.client.multiplayer.chat.GuiMessage>) f.get(mc.gui.hud.getChat());
+                return all.isEmpty() ? "" : all.get(0).content().getString();
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
     }
 
     private void escapeDoesNotSave(ClientGameTestContext ctx, Path file) {

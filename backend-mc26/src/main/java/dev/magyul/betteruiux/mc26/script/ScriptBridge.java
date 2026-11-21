@@ -165,7 +165,9 @@ public final class ScriptBridge {
     public static Attached attach(UiDocument doc, UiLocation loc, UiScreen.Options options) {
         if (doc.queryAll("script").isEmpty()) return null;
         if (!options.scripting()) {
-            doc.warn(I18n.tr("better_uiux.script.host.disabled", "config.toml", "[scripting] enabled = true"));
+            // 서버 화면은 [scripting] enabled 가 아니라 서버 스크립트 동의로 정해진다: 그 까닭을 알린다(code-issues 5-script-consent-msg)
+            var consent = options.serverUi() ? ScriptConsentClient.scriptsOffReason() : null;
+            doc.warn(consent != null ? consent.text() : I18n.tr("better_uiux.script.host.disabled", "config.toml", "[scripting] enabled = true"));
             return null;
         }
         Attached handle = new Attached();

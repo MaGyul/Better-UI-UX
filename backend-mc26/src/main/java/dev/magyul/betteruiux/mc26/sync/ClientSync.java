@@ -313,7 +313,7 @@ public final class ClientSync {
             loc = dev.magyul.betteruiux.core.doc.source.UiLocation.legacy(dir, id + ".uiml");
         }
         // 스크립트: 이 서버의 스크립트를 허용했을 때만 돈다(접속할 때 확인 창으로 묻는다. 명령은 어떤 경우에도 못 쓴다).
-        UiScreen.Options options = new UiScreen.Options(true, false, false, ScriptConsentClient.scriptsAllowed(), java.util.List.of(), true);
+        UiScreen.Options options = new UiScreen.Options(true, false, false, ScriptConsentClient.scriptsAllowed(), java.util.List.of(), true, false);
         McTextMetrics metrics = new McTextMetrics(mc.font);
         try {
             UiDocument doc = UiDocumentLoader.load(loc, metrics);
