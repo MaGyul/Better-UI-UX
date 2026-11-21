@@ -84,12 +84,34 @@ class UiParserTest {
     @Test
     void expressionEscapingOnlyTouchesExpressionAttributeValues() {
         String plain = "<screen>\n  <style>.a { color: red; }</style>\n  <script>let key = 1;</script>\n  <label text=\"key\"/>\n</screen>";
-        assertEquals(plain, UiParser.escapeExpressionAttrs(plain), "고칠 것이 없으면 문서가 그대로");
+        assertEquals(plain, UiParser.escapeLenientXml(plain), "고칠 것이 없으면 문서가 그대로");
         assertEquals("<if test=\"a &lt; b &amp;&amp; c\"/><script><![CDATA[ key = \"<\" ]]></script><if key='&lt;'/>",
-                UiParser.escapeExpressionAttrs("<if test=\"a < b && c\"/><script><![CDATA[ key = \"<\" ]]></script><if key='<'/>"),
+                UiParser.escapeLenientXml("<if test=\"a < b && c\"/><script><![CDATA[ key = \"<\" ]]></script><if key='<'/>"),
                 "스크립트 뒤의 태그는 다시 고친다");
-        assertEquals("<script/><if test=\"a &lt; b\"/>", UiParser.escapeExpressionAttrs("<script/><if test=\"a < b\"/>"),
+        assertEquals("<script/><if test=\"a &lt; b\"/>", UiParser.escapeLenientXml("<script/><if test=\"a < b\"/>"),
                 "닫힌 빈 <script/> 뒤는 본문이 아니다");
+    }
+
+    /** 주석은 처음 {@code >} 가 아니라 {@code -->} 에서 끝나고, script 본문 속 주석의 {@code </script>} 는 본문의 끝이 아니다(code-issues 8.3-10). */
+    @Test
+    void commentsAreCopiedByteForByte() {
+        String comment = "<!-- a > b <if test=\"x<y\"> -->";
+        assertEquals("<s>" + comment + "<if test=\"a&lt;b\"/></s>", UiParser.escapeLenientXml("<s>" + comment + "<if test=\"a<b\"/></s>"));
+        String script = "<script><!-- </script><if test=\"x<y\"> --></script>";
+        assertEquals(script + "<if test=\"a&lt;b\"/>", UiParser.escapeLenientXml(script + "<if test=\"a<b\"/>"));
+    }
+
+    /** style 본문의 단독 {@code &} 고치기도 진짜 {@code <style>} 시작 태그 뒤에서만 한다. 스크립트 문자열이나 주석 속의 {@code <style>} 은 그대로(code-issues 8.3-10). */
+    @Test
+    void styleAmpersandEscapingOnlyTouchesRealStyleBodies() throws Exception {
+        String script = " el.innerHTML = \"<style>a & b</style>\"; ";
+        UiNode root = UiParser.parse("<s><script><![CDATA[" + script + "]]></script>"
+                + "<!-- <style>c & d</style> --><style>.a { color: red; &:hover { color: blue; } }</style></s>");
+        assertEquals(script, root.children().get(0).text(), "CDATA 스크립트 속 <style> 문자열은 그대로");
+        assertEquals(".a { color: red; &:hover { color: blue; } }", root.children().get(1).text(), "진짜 style 본문의 & 는 여전히 받아 준다");
+        String comment = "<s><!-- <style>c & d</style> --></s>";
+        assertEquals(comment, UiParser.escapeLenientXml(comment), "주석 속 <style> 도 그대로");
+        assertEquals("<style><![CDATA[a & b]]></style>", UiParser.escapeLenientXml("<style><![CDATA[a & b]]></style>"));
     }
 
     @Test
