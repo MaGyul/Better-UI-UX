@@ -1375,14 +1375,15 @@ public final class UiDocument {
         refreshBindings();
         anim.beginLayoutPass();
         this.layout = layoutEngine.layout(root, viewW, viewH);
-        layoutAnimating = animationsEnabled && anim.layoutActive();
         boxes.clear();
         index(layout);
         if (UiPopovers.position(this, popoverPoints, viewW, viewH)) {   // 열린 popover 의 자리(크기를 안 뒤에 정한다)
+            anim.beginLayoutPass();                        // 두 번째 패스가 기준이다(첫 패스의 ::before 상자 같은 노드는 남기지 않는다)
             this.layout = layoutEngine.layout(root, viewW, viewH);
             boxes.clear();
             index(layout);
         }
+        layoutAnimating = animationsEnabled && anim.layoutActive();
         if (animationsEnabled) anim.endLayoutPass();       // 이번 트리에 없는 노드(지운 요소 등)의 애니메이션 상태를 버린다
         dev.magyul.betteruiux.core.render.InkBounds.compute(layout, textMetrics, this::interpolate);
         this.background = ScreenBackground.parse(layout.style.get("use"));
@@ -1679,6 +1680,9 @@ public final class UiDocument {
             return false;
         }
     }
+
+    /** 전환·애니메이션 상태를 가진 노드 수(테스트용). */
+    int trackedAnimationNodes() { return anim.trackedNodes(); }
 
     // ---- 조회 ----
 
