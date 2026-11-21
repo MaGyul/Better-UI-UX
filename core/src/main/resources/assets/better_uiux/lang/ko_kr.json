@@ -1104,5 +1104,7 @@
   "better_uiux.script.module.advancements.unknown": "알 수 없는 발전과제 탭입니다: %s",
   "better_uiux.script.module.chat.not_connected": "월드나 서버에 접속해 있지 않습니다",
   "better_uiux.script.module.chat.too_long": "메시지가 너무 깁니다(최대 %s 자)",
-  "better_uiux.script.module.hud.bad_layer": "HUD 레이어 id 가 올바르지 않습니다: %s"
+  "better_uiux.script.module.hud.bad_layer": "HUD 레이어 id 가 올바르지 않습니다: %s",
+  "key.better_uiux.hud_mouse": "HUD 마우스 사용(누르고 있기)",
+  "key.category.better_uiux.main": "Better UI/UX"
 }

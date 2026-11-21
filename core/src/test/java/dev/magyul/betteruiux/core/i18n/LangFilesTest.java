@@ -54,7 +54,8 @@ class LangFilesTest {
     }
 
     @Test void keysFollowTheNamingRule() throws Exception {
-        for (String k : load("en_us").keySet()) assertTrue(k.matches("better_uiux\\.[a-z0-9_.]+"), k);
+        // key.(category.)better_uiux.* 는 게임이 정한 꼴이다(조작 설정의 키 이름과 분류: KeyMapping, KeyMapping.Category.label)
+        for (String k : load("en_us").keySet()) assertTrue(k.matches("(key\\.(category\\.)?)?better_uiux\\.[a-z0-9_.]+"), k);
     }
 
     @Test void englishHasNoKoreanLeftIn() throws Exception {
