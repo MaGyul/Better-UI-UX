@@ -136,10 +136,35 @@ public final class StyleResolver {
                 substituteVars(m, base);
                 finish(m, parent, base);
             }
-            dyn.add(new LayoutBox.DynRule(e.selector(), normal, important, e.selector().specificity(), e.ordinal()));
+            dyn.add(new LayoutBox.DynRule(e.selector(), normal, important, e.selector().specificity(), e.ordinal(),
+                    animatesLayout(normal, base) || animatesLayout(important, base)));
         }
         dyn.sort(Comparator.comparingInt(LayoutBox.DynRule::specificity).thenComparingInt(LayoutBox.DynRule::ordinal));
         box.dynRules = dyn;
+    }
+
+    /** {@code animation} 값마다 그 {@code @keyframes} 가 레이아웃 속성을 움직이는지(시트가 같으면 답도 같다). */
+    private final Map<String, Boolean> animatesLayoutCache = new HashMap<>();
+
+    /**
+     * 상태 규칙의 덧입힘 {@code m} 이 레이아웃 속성({@link dev.magyul.betteruiux.core.anim.Interpolator#LAYOUT})을 움직이는
+     * 애니메이션을 켜거나 바꾸거나 멈추는지. {@code animation-play-state} 만 있으면 기준 스타일의 {@code animation} 을 본다.
+     */
+    private boolean animatesLayout(StyleMap m, StyleMap base) {
+        String value = m.get("animation");
+        if (value == null && m.has("animation-play-state")) value = base.get("animation");
+        if (value == null) return false;
+        return animatesLayoutCache.computeIfAbsent(value, v -> {
+            for (String part : Selector.splitList(v)) {
+                dev.magyul.betteruiux.core.anim.AnimationSpec spec = dev.magyul.betteruiux.core.anim.AnimationSpec.parse(part);
+                Keyframes kf = spec == null ? null : keyframes.get(spec.name());
+                if (kf == null) continue;
+                for (Keyframes.Stop s : kf.stops()) {
+                    for (String k : s.props().keySet()) if (dev.magyul.betteruiux.core.anim.Interpolator.LAYOUT.contains(k)) return true;
+                }
+            }
+            return false;
+        });
     }
 
     // ---- 값 후처리: 숏핸드 마무리, inherit/initial/unset, currentColor, 단위/calc ----

@@ -264,15 +264,29 @@ public final class AnimationEngine {
         for (AnimationSpec spec : specs) {                                   // 뒤의 애니메이션이 같은 속성을 덮어쓴다
             Keyframes kf = keyframeLookup.apply(spec.name());
             if (kf == null) continue;
+            // 다음 프레임에도 다시 배치할지: 아직 끝나지 않은 동안만(forwards 로 끝 값을 유지하는 동안 매 프레임 배치하지 않는다).
+            // 지연 중이라 값이 없어도 레이아웃 속성을 움직일 애니메이션이면 시작할 때를 놓치지 않게 다시 배치한다.
+            boolean moving = layoutPass && !paused && !spec.isFinishedAt(at - run.start);
             double p = spec.progressAt(at - run.start);
-            if (p < 0) continue;
+            if (p < 0) {
+                if (moving && touches(kf, props)) layoutAnimating = true;
+                continue;
+            }
             Map<String, String> values = kf.evaluate(target, p, spec.easing(), props);
             if (values.isEmpty()) continue;
             if (out == target) out = target.copy();
             out.entries().putAll(values);
-            if (layoutPass && !paused) layoutAnimating = true;
+            if (moving) layoutAnimating = true;
         }
         return out;
+    }
+
+    /** {@code kf} 의 정지점 중 {@code props} 의 속성을 정한 것이 있는지. */
+    private static boolean touches(Keyframes kf, Set<String> props) {
+        for (Keyframes.Stop s : kf.stops()) {
+            for (String k : s.props().keySet()) if (props.contains(k)) return true;
+        }
+        return false;
     }
 
     // ---- ③ 명령형 ----
