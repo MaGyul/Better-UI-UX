@@ -62,6 +62,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             stalePlacement(ctx, world);
             boundSlots(ctx, world);
             hiddenCells(ctx, world);
+            slotDiagnostics(ctx, world);
             slotsRestored(ctx);
         } finally {
             config(Map.of("screens.packs", "\"\""));
@@ -499,6 +500,82 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         check(passThrough.isEmpty(), "pointer-events: none 덮개는 칸을 가리지 않아야 한다:" + passThrough);
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /**
+     * 5.16(code-issues 8.5-46): 효과가 없는 슬롯 태그를 요소마다 한 번 알린다. 메뉴 밖 번호(500), 두 번 잡힌 번호(먼저 것이 갖는다:
+     * 같은 태그는 문서 순서, item-slot 이 격자보다 먼저), 1대1 문서의 슬롯 태그. 전에는 조용히 버려지거나 나중 것이 슬롯을 가져갔다.
+     * 프레임마다 도는 배치가 경고를 되풀이하지 않는다(횟수 1). container-area 가 없으면 띠에는 나오지 않는 안내(작성 검사 경고)만 낸다.
+     */
+    private void slotDiagnostics(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        reopenWith(ctx, world, """
+                <screen>
+                  <column container-area="true" anchor="center">
+                    <row><item-slot id="far" slot="500"/><item-slot id="a" slot="0"/><item-slot id="b" slot="0"/><item-slot id="s" slot="30"/></row>
+                    <item-grid id="g" from="27" count="36"/>
+                  </column>
+                </screen>
+                """);
+        withDoc(ctx, UiDocument::requestRelayout);                                // 다시 배치해도 경고는 그대로 한 번
+        ctx.waitTicks(5);
+        String placed = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            UiDocument d = c.document();
+            int[] o = UiContainerScreen.origin(c);
+            var m = c.getMenu();
+            StringBuilder out = new StringBuilder();
+            var a = d.query("#a");
+            var s = d.query("#s");
+            if (o[0] + m.getSlot(0).x != a.x() + 1 || o[1] + m.getSlot(0).y != a.y() + 1) out.append(" 0 not on #a (").append(o[0] + m.getSlot(0).x).append(')');
+            if (o[0] + m.getSlot(30).x != s.x() + 1 || o[1] + m.getSlot(30).y != s.y() + 1) out.append(" 30 not on #s (").append(o[0] + m.getSlot(30).x).append(')');
+            int size = m.slots.size();
+            java.util.Set<String> want = java.util.Set.of(
+                    dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.doc.slot_not_in_menu", "item-slot", 500L, size),
+                    dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.doc.slot_duplicate", "item-slot", 0, "item-slot"),
+                    dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.doc.slot_duplicate", "item-grid", 30, "item-slot"));
+            var got = runtimeWarnings(d);
+            if (!got.keySet().equals(want)) out.append(" warnings ").append(got).append(" want ").append(want);
+            got.forEach((w, n) -> { if (n != 1) out.append(" repeated x").append(n).append(": ").append(w); });
+            return out.toString();
+        });
+        check(placed.isEmpty(), "효과 없는 슬롯 태그를 한 번씩 알리고 먼저 것이 슬롯을 가져야 한다:" + placed);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
+        // 1대1 문서의 item-slot: 자리를 쓰지 않으니 알린다
+        reopenWith(ctx, world, "<screen vanilla-slots=\"true\" use=\"none\"><item-slot slot=\"5\"/></screen>");
+        ctx.waitTicks(5);
+        String vanilla = ctx.computeOnClient(mc -> {
+            var got = runtimeWarnings(doc(mc));
+            String want = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.doc.slot_vanilla_slots", "item-slot");
+            return got.equals(Map.of(want, 1)) ? "" : " warnings " + got + " want " + want;
+        });
+        check(vanilla.isEmpty(), "vanilla-slots 문서의 item-slot 을 한 번 알려야 한다:" + vanilla);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
+        // container-area 없음: 작성 검사 안내만(위쪽 띠·실행 경고에는 없다)
+        reopenWith(ctx, world, "<screen><column anchor=\"center\"><item-grid from=\"0\" count=\"63\"/></column></screen>");
+        ctx.waitTicks(5);
+        String hint = ctx.computeOnClient(mc -> {
+            UiDocument d = doc(mc);
+            String want = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.doc.slot_no_container_area");
+            var lint = d.diagnostics().stream().filter(e -> e.diagnostic().lint() && e.diagnostic().message().equals(want)).toList();
+            StringBuilder out = new StringBuilder();
+            if (lint.size() != 1 || lint.get(0).count() != 1) out.append(" hint ").append(lint);
+            if (!runtimeWarnings(d).isEmpty()) out.append(" runtime ").append(runtimeWarnings(d));
+            return out.toString();
+        });
+        check(hint.isEmpty(), "container-area 가 없으면 작성 검사 안내를 한 번 내야 한다:" + hint);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /** 작성 검사 경고가 아닌 진단(위쪽 띠에 나오는 것) → 횟수. 작성 검사(아직 선언되지 않은 {@code container-area} 속성 등)는 뺀다. */
+    private static Map<String, Integer> runtimeWarnings(UiDocument d) {
+        Map<String, Integer> out = new java.util.LinkedHashMap<>();
+        for (var e : d.diagnostics()) if (!e.diagnostic().lint()) out.put(e.diagnostic().message(), e.count());
+        return out;
     }
 
     /** 지금 컨테이너 문서를 잠금 안에서 고친다(스크립트 스레드와 겹치지 않게). */
