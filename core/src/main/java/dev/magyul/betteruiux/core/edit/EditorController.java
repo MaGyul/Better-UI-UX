@@ -201,7 +201,25 @@ public final class EditorController {
         setStatus(warn != null ? I18n.tr("better_uiux.editor.status.sheet_saved_warning", href, warn) : I18n.tr("better_uiux.editor.status.sheet_saved", href), warn != null);
     }
 
-    private boolean writeExt(ExtEdit e, String text) {
+    /** 바깥에서 바뀐 것을 알고도 한 번 더 눌러 덮어쓰기로 한 외부 편집과 그때 본 디스크 글. */
+    private ExtEdit extArmed;
+    private String extArmedDisk;
+
+    /**
+     * 외부 스타일시트를 되돌리기/다시 실행으로 다시 쓴다. 파일 전체를 쓰므로, 디스크 글이 {@code expected}(그 편집이 남긴 글)와
+     * 다르면(VS Code 등에서 그 뒤에 고쳤다) 쓰지 않고 알린다. 같은 디스크 글에서 한 번 더 누르면 덮어쓴다(저장의 "밖에서 바뀜" 확인과 같다).
+     */
+    private boolean writeExt(ExtEdit e, String expected, String text) {
+        String disk = host.readFile(e.href());
+        if (!java.util.Objects.equals(disk, expected)
+                && !(e == extArmed && java.util.Objects.equals(disk, extArmedDisk))) {
+            extArmed = e;
+            extArmedDisk = disk;
+            setStatus(I18n.tr("better_uiux.editor.status.sheet_changed_on_disk", e.href()), true);
+            return false;
+        }
+        extArmed = null;
+        extArmedDisk = null;
         try {
             host.writeFile(e.href(), text);
             linkedSig = linkedSignature();
@@ -1780,7 +1798,7 @@ public final class EditorController {
         multi.clear();
         if (Boolean.TRUE.equals(hist.peek())) {                    // 가장 최근이 외부 스타일시트 편집이면 그 파일을 되돌린다
             ExtEdit e = extUndo.peek();
-            if (!writeExt(e, e.before())) return;
+            if (!writeExt(e, e.after(), e.before())) return;
             extUndo.pop();
             hist.pop();
             extRedo.push(e);
@@ -1805,7 +1823,7 @@ public final class EditorController {
         multi.clear();
         if (Boolean.TRUE.equals(redoHist.peek())) {
             ExtEdit e = extRedo.peek();
-            if (!writeExt(e, e.after())) return;
+            if (!writeExt(e, e.before(), e.after())) return;
             extRedo.pop();
             redoHist.pop();
             extUndo.push(e);
