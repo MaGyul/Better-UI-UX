@@ -171,6 +171,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
                 manager.startTextInput(this);
             } else {
                 manager.stopTextInput(this);
+                preedit = null;                                            // 입력 칸을 떠나면 남은 조합창도 지운다
             }
         });
     }
@@ -729,6 +730,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             graphics.nextStratum();                                         // 편집기 브리지가 고른 요소: 슬롯의 아이템 위에(screen-replace-plan 6.1)
             highlight.paint(new McGfx(graphics, this.font), doc);
         }
+        paintPreedit(graphics, mouseX, mouseY, a);
         if (devErrors) {
             errorView.update(ErrorView.items(doc.diagnostics(), null));
             graphics.nextStratum();                                         // 슬롯/아이템/툴팁 위에
@@ -895,6 +897,45 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (shadow != null && shadow.binding.charTyped(event)) return true;
         if (rb != null && rb.charTyped(event)) return true;
         return super.charTyped(event);
+    }
+
+    // ---- IME 조합창(screen-replace-plan 4.4, code-issues 8.5-23) ----
+
+    private net.minecraft.client.input.PreeditEvent preedit;
+
+    /**
+     * SDL 이 보내 주는 IME 조합 중인 글자(비어 있거나 null 이면 조합이 끝난 것). {@link #keyPressed} 와 같은 순서로 보낸다: 레시피 책 검색(잡은 동안),
+     * 문서 입력 칸(여기서 그린다), 연결한 바닐라 입력 칸, 바닐라(포커스 자식, 모드 {@code EditBox}). 전에는 재정의가 없어 바닐라가 포커스 자식
+     * (없거나 레시피 책)에만 보내, 인벤토리·상자의 문서 입력 칸과 연결 입력 칸에 한글·일본어 조합이 보이지 않았다.
+     */
+    @Override
+    public boolean preeditUpdated(net.minecraft.client.input.PreeditEvent event) {
+        if (blocked()) {                                                   // 오류 화면: 글자처럼(charTyped) 막는다
+            preedit = null;
+            return true;
+        }
+        var rb = book;
+        if (rb != null && rb.capturesInput() && rb.preeditUpdated(event)) return true;   // 책은 보이기만 하면 true 라 잡은 동안만 묻는다
+        if (doc.caretScreen() != null) {
+            preedit = event == null || event.fullText().isEmpty() ? null : event;
+            return true;
+        }
+        if (shadow != null && shadow.binding.preeditUpdated(event)) return true;
+        return super.preeditUpdated(event);
+    }
+
+    /** 문서 캐럿 자리에 바닐라 조합창을 그린다(UiScreen 과 같다). 슬롯의 아이템·툴팁 위에. 캐럿이 없어졌으면 조합도 버린다. */
+    private void paintPreedit(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+        if (preedit == null) return;
+        int[] caret = doc.caretScreen();
+        if (caret == null) {
+            preedit = null;
+            return;
+        }
+        graphics.nextStratum();
+        var overlay = new net.minecraft.client.gui.components.IMEPreeditOverlay(preedit, this.font, caret[2]);
+        overlay.updateInputPosition(caret[0], caret[1]);
+        overlay.extractRenderState(graphics, mouseX, mouseY, a);
     }
 
     @Override
