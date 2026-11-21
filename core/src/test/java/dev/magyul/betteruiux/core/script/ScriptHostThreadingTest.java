@@ -250,6 +250,9 @@ class ScriptHostThreadingTest {
             drainMain();                                              // 스크립트가 맡긴 강제 레이아웃을 렌더 스레드로서 처리한다
             d.paint(gfx, 5, 5);
             d.mouseScrolled(5, 5, 1);
+            // 프레임 사이: 게임의 렌더 스레드는 문서 락을 놓고 다음 프레임을 기다린다. 쉬지 않고 락을 다시 잡으면 공정하지 않은 락이
+            // 스크립트 스레드를 굶겨(Windows 스케줄러에 따라) 1500번의 강제 레이아웃 왕복이 20초를 넘는다.
+            java.util.concurrent.locks.LockSupport.parkNanos(200_000);
         }
         awaitScript();
         drainMain();
