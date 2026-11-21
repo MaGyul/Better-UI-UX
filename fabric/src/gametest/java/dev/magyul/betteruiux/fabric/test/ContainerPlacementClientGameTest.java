@@ -82,6 +82,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             documentListenerKeepsOutsideDrop(ctx, world);
             modButtonOverUimlButton(ctx, world);
             errorPanelBlocksHover(ctx, world);
+            errorPanelSwallowsPreedit(ctx, world);
             hotReloadSameHost(ctx, world);
             f8Hint(ctx, world);
             useVanillaBackground(ctx, world);
@@ -1350,37 +1351,57 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         // #edit 에 크기를 주고 바닐라가 그리게 한다: 연결 칸과 그 조합창이 스크린샷에 보인다
         keysSetup(ctx, world, KEYS_CHEST.replace("<stack id=\"edit\" vanilla=\"kind:edit\"/>",
                 "<stack id=\"edit\" vanilla=\"kind:edit\" vanilla-render=\"true\" style=\"position: fixed; left: 90px; top: 2px; width: 100px; height: 12px\"/>"));
-        openChest(ctx, world);
-        ctx.runOnClient(mc -> mc.gui.setScreen(new GtEditScreen((ChestMenu) mc.player.containerMenu, mc.player.getInventory(), Component.literal("GT Edit"))));
-        waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && c.shadow().original instanceof GtEditScreen && c.document().query("#edit").width() > 0,
-                "연결 입력 칸이 있는 화면이 대체되고 #edit 이 칸 자리에 놓여야 한다");
-        ctx.waitTicks(2);
-        var hangul = new net.minecraft.client.input.PreeditEvent("ㅎ", 1, java.util.List.of("ㅎ"), 0);
+        // 연결 칸은 모루처럼 포커스를 잃지 않는다: 문서 칸에 포커스가 있는 동안에도 살아 있어 순서(문서 칸 먼저)를 본다
+        GtEditScreen.keepFocus = true;
+        try {
+            openChest(ctx, world);
+            ctx.runOnClient(mc -> mc.gui.setScreen(new GtEditScreen((ChestMenu) mc.player.containerMenu, mc.player.getInventory(), Component.literal("GT Edit"))));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && c.shadow().original instanceof GtEditScreen && c.document().query("#edit").width() > 0,
+                    "연결 입력 칸이 있는 화면이 대체되고 #edit 이 칸 자리에 놓여야 한다");
+            ctx.waitTicks(2);
+            var hangul = new net.minecraft.client.input.PreeditEvent("ㅎ", 1, java.util.List.of("ㅎ"), 0);
 
-        // 문서 입력 칸: 호스트가 받아 캐럿 자리에 그린다
-        clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
-        check("f".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "#f 를 누르면 포커스를 받아야 한다");
-        ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
-        ctx.waitTicks(2);
-        check(ctx.computeOnClient(mc -> hostPreedit(mc) == hangul), "문서 입력 칸의 조합이 호스트에 남아야 한다: " + ctx.computeOnClient(ContainerPlacementClientGameTest::hostPreedit));
-        check(ctx.computeOnClient(mc -> editBox(mc).getValue().isEmpty() && editBoxPreedit(mc) == null), "문서 칸이 받는 조합은 연결 칸에 가지 않아야 한다");
-        ctx.takeScreenshot("container-preedit-doc");
-        ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), null));   // 조합이 끝났다
-        check(ctx.computeOnClient(mc -> hostPreedit(mc) == null), "조합이 끝나면 조합창을 지워야 한다");
-        ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
-        clickAt(ctx, slotCenter(ctx, 0), MOUSE_BUTTON_LEFT);                     // 빈 상자 칸: 문서 포커스가 풀리며 글 입력이 꺼지고 조합창도 지운다
-        check(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null), "슬롯을 누르면 문서 포커스가 풀려야 한다");
-        check(ctx.computeOnClient(mc -> hostPreedit(mc) == null), "글 입력을 끄면 조합창을 지워야 한다");
+            // 문서 입력 칸: 호스트가 받아 캐럿 자리에 그린다
+            clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+            check("f".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "#f 를 누르면 포커스를 받아야 한다");
+            check(ctx.computeOnClient(mc -> editBox(mc).isFocused()), "연결 칸이 #f 를 눌러도 포커스를 가져야 이 시험이 뜻이 있다");
+            ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> hostPreedit(mc) == hangul), "문서 입력 칸의 조합이 호스트에 남아야 한다: " + ctx.computeOnClient(ContainerPlacementClientGameTest::hostPreedit));
+            check(ctx.computeOnClient(mc -> editBox(mc).getValue().isEmpty() && editBoxPreedit(mc) == null), "문서 칸이 받는 조합은 연결 칸에 가지 않아야 한다");
+            ctx.takeScreenshot("container-preedit-doc");
+            ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), null));   // 조합이 끝났다
+            check(ctx.computeOnClient(mc -> hostPreedit(mc) == null), "조합이 끝나면 조합창을 지워야 한다");
+            ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> hostPreedit(mc) == hangul), "다시 조합하면 호스트에 남아야 이 시험이 뜻이 있다");
+            // 그리기 전에 본다: 그림(paintPreedit)도 캐럿이 없으면 지우므로, 프레임이 돌면 bind() 의 글 입력 끄기가 지운 것인지 알 수 없다
+            check(ctx.computeOnClient(mc -> {
+                doc(mc).blur();
+                return doc(mc).focusedElement() == null && hostPreedit(mc) == null;
+            }), "글 입력을 끄면 바로 조합창을 지워야 한다");
 
-        // 연결 입력 칸: 그 EditBox 가 받아 스스로 그린다
-        clickAt(ctx, center(ctx, "#edit"), MOUSE_BUTTON_LEFT);
-        ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
-        ctx.waitTicks(2);
-        check(ctx.computeOnClient(mc -> editBoxPreedit(mc) != null), "연결 입력 칸이 조합을 받아야 한다");
-        check(ctx.computeOnClient(mc -> hostPreedit(mc) == null), "연결 칸의 조합은 호스트가 그리지 않는다");
-        ctx.takeScreenshot("container-preedit-linked");
-        ctx.getInput().pressKey(KEY_ESCAPE);
-        ctx.waitFor(mc -> mc.gui.screen() == null);
+            // 캐럿이 없는 문서 입력 칸(<number>): 키와 글자처럼 그 칸의 것이다. 호스트는 그리지 않고 연결 칸에도 보내지 않는다
+            clickAt(ctx, center(ctx, "#n"), MOUSE_BUTTON_LEFT);
+            check("n".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())) && ctx.computeOnClient(mc -> editBox(mc).isFocused()),
+                    "#n 이 포커스를 받고 연결 칸도 포커스를 가져야 이 시험이 뜻이 있다");
+            check(ctx.computeOnClient(mc -> mc.gui.screen().preeditUpdated(hangul)), "#n 의 조합은 호스트가 받아야 한다");
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> editBoxPreedit(mc) == null && hostPreedit(mc) == null), "#n 의 조합이 연결 칸에 그려지면 안 된다");
+            ctx.runOnClient(mc -> doc(mc).blur());
+
+            // 연결 입력 칸: 그 EditBox 가 받아 스스로 그린다
+            clickAt(ctx, center(ctx, "#edit"), MOUSE_BUTTON_LEFT);
+            ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> editBoxPreedit(mc) != null), "연결 입력 칸이 조합을 받아야 한다");
+            check(ctx.computeOnClient(mc -> hostPreedit(mc) == null), "연결 칸의 조합은 호스트가 그리지 않는다");
+            ctx.takeScreenshot("container-preedit-linked");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+        } finally {
+            GtEditScreen.keepFocus = false;
+        }
     }
 
     private static Object hostPreedit(Minecraft mc) {
@@ -1393,11 +1414,14 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         }
     }
 
-    private static Object editBoxPreedit(Minecraft mc) {
+    private static Object editBoxPreedit(Minecraft mc) { return preeditOverlay(editBox(mc)); }
+
+    /** 바닐라 입력 칸이 스스로 그리는 조합창(없으면 null). */
+    private static Object preeditOverlay(net.minecraft.client.gui.components.EditBox box) {
         try {
             var f = net.minecraft.client.gui.components.EditBox.class.getDeclaredField("preeditOverlay");
             f.setAccessible(true);
-            return f.get(editBox(mc));
+            return f.get(box);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
@@ -1426,6 +1450,21 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             int[] search = ctx.computeOnClient(mc -> new int[] {searchBox(mc).getX() + searchBox(mc).getWidth() / 2, searchBox(mc).getY() + searchBox(mc).getHeight() / 2});
             clickAt(ctx, search, MOUSE_BUTTON_LEFT);
             check(ctx.computeOnClient(mc -> searchBox(mc).isFocused() && doc(mc).focusedElement() == null), "레시피 검색을 누르면 그것이 포커스를 받고 문서 포커스는 풀려야 한다");
+            // 4.4: 레시피 검색이 잡은 동안 IME 조합은 그 칸이 받아 스스로 그린다. 호스트는 그리지 않는다. 스크립트의 el.focus()(렌더 스레드의
+            // UiDocument.focus)로 문서 칸이 포커스를 받아도 검색이 잡은 동안은 키(keyPressed)처럼 검색이 먼저다
+            var hangul = new net.minecraft.client.input.PreeditEvent("ㅎ", 1, java.util.List.of("ㅎ"), 0);
+            ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> preeditOverlay(searchBox(mc)) != null && hostPreedit(mc) == null), "레시피 검색이 조합을 받아야 한다");
+            ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), null));
+            check(ctx.computeOnClient(mc -> preeditOverlay(searchBox(mc)) == null), "조합이 끝나면 레시피 검색의 조합창이 없어야 한다");
+            ctx.runOnClient(mc -> doc(mc).focus(doc(mc).query("#f")));
+            check(ctx.computeOnClient(mc -> doc(mc).textEntryFocused() && searchBox(mc).isFocused()), "#f 와 레시피 검색이 함께 포커스를 가져야 이 시험이 뜻이 있다");
+            ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> preeditOverlay(searchBox(mc)) != null && hostPreedit(mc) == null), "레시피 검색이 잡은 동안 조합은 문서 칸보다 검색이 먼저 받아야 한다");
+            ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), null));
+            ctx.runOnClient(mc -> doc(mc).blur());
             ctx.getInput().pressKey(KEY_ESCAPE);
             ctx.waitFor(mc -> mc.gui.screen() == null);
         } finally {
@@ -1821,6 +1860,41 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             closeSynced(ctx, world);
         } finally {
             dev.magyul.betteruiux.mc26.bridge.GameBridge.revealHook = null;
+            config(Map.of("errors.overlay", "\"auto\""));
+        }
+    }
+
+    /**
+     * 4.4: 개발 오류 화면이 입력을 막는 동안 IME 조합은 글자처럼 막는다. 포커스를 받으면 오류를 내는 입력 칸으로 패널을 열어, 캐럿이 있는 칸에
+     * 포커스가 남은 채 조합이 오게 한다: 호스트가 삼키고(true) 조합창을 두지 않아야 한다.
+     */
+    private void errorPanelSwallowsPreedit(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        config(Map.of("errors.overlay", "\"on\""));
+        try {
+            world.getServer().runCommand("clear @a");
+            reopenWith(ctx, world, gridChest("""
+                      <textfield id="t" style="position: fixed; left: 2px; top: 2px; width: 60px"/>
+                      <label id="ready" text="-" style="position: fixed; left: 2px; top: 30px"/>
+                      <script><![CDATA[
+                        document.getElementById('t').addEventListener('focus', () => { throw new Error('gt preedit boom'); });
+                        document.getElementById('ready').setAttribute('text', 'ready');
+                      ]]></script>
+                    """));
+            waitUntil(ctx, mc -> "ready".equals(doc(mc).query("#ready").attr("text")), "스크립트가 돌아야 한다");
+            check(!ctx.computeOnClient(ContainerPlacementClientGameTest::panelOpen), "오류가 나기 전에는 패널이 없다");
+            clickAt(ctx, center(ctx, "#t"), MOUSE_BUTTON_LEFT);
+            waitUntil(ctx, ContainerPlacementClientGameTest::panelOpen, "#t 의 focus 처리기 오류로 오류 화면이 열려야 한다");
+            check(ctx.computeOnClient(mc -> doc(mc).caretScreen() != null), "#t 에 포커스와 캐럿이 남아야 이 시험이 뜻이 있다");
+            var hangul = new net.minecraft.client.input.PreeditEvent("ㅎ", 1, java.util.List.of("ㅎ"), 0);
+            check(ctx.computeOnClient(mc -> mc.gui.screen().preeditUpdated(hangul)), "오류 화면이 막는 동안 조합은 호스트가 삼켜야 한다");
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> hostPreedit(mc) == null), "오류 화면 아래 입력 칸에 조합창을 두면 안 된다");
+
+            ctx.getInput().pressKey(KEY_ESCAPE);                                     // 첫 Esc 는 패널을 닫는다
+            waitUntil(ctx, mc -> !panelOpen(mc) && host(mc) != null, "Esc 로 패널을 닫고 상자는 남아야 한다");
+            ctx.runOnClient(mc -> doc(mc).blur());
+            closeSynced(ctx, world);
+        } finally {
             config(Map.of("errors.overlay", "\"auto\""));
         }
     }
