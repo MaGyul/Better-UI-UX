@@ -40,7 +40,8 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
     public void runTest(ClientGameTestContext ctx) {
         base = FabricLoader.getInstance().getConfigDir().resolve("better-uiux");
         packs = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks");
-        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
+                + " \"minecraft:container/generic_9x6\": \"chest6.uiml\"}}");
         // 가방·상자 칸은 가운데 container-area 안에, 핫바만 화면 왼쪽 위에 따로 둔다: 핫바는 GUI 영역 밖이다.
         write(packs.resolve("gt_cont/chest.uiml"), """
                 <screen>
@@ -58,6 +59,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             slotOutsideAreaNotThrown(ctx, world);
             gridLimits(ctx, world);
             guiArea(ctx, world);
+            stalePlacement(ctx, world);
             slotsRestored(ctx);
         } finally {
             config(Map.of("screens.packs", "\"\""));
@@ -234,6 +236,136 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty(), "1대1 에서도 바깥은 원래 화면 규칙대로 떨어뜨려야 한다: " + state(ctx));
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /**
+     * 5.3: 배치만 바뀌는 다시 배치(같은 레이아웃 객체에서 상자를 제자리에서 옮김) 뒤에도 슬롯이 따라간다. 전에는 {@code placedFor} 가 같은
+     * 레이아웃이면 다시 놓지 않아 스크롤·{@code {binding}} 글 뒤에 아이템과 클릭 상자가 옛 자리에 남았다. 휠은 4.0 순서다: 슬롯 위면 바닐라
+     * 먼저(번들), 그다음 문서. 전에는 슬롯 위 휠이 문서에 가지 않아 슬롯으로 꽉 찬 스크롤 격자가 칸 위에서 스크롤되지 않았다.
+     */
+    private void stalePlacement(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("kill @e[type=item]");                       // 앞 시험이 떨어뜨린 흙을 줍지 않게
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:bundle[minecraft:bundle_contents=[{id:\"minecraft:dirt\",count:1},{id:\"minecraft:stone\",count:1}]]");
+        java.util.function.Predicate<Minecraft> hasBundle = mc -> mc.player.getInventory().getNonEquipmentItems().stream().anyMatch(s -> s.is(Items.BUNDLE));
+        for (int i = 0; i < 200 && !ctx.computeOnClient(hasBundle::test); i++) ctx.waitTick();
+        check(ctx.computeOnClient(hasBundle::test), "번들을 받아야 한다: " + ctx.computeOnClient(mc -> mc.player.getInventory().getNonEquipmentItems().toString()));
+        write(packs.resolve("gt_cont/chest6.uiml"), """
+                <screen>
+                  <column container-area="true" anchor="center">
+                    <scroll id="sc" style="height: 54px"><item-grid id="g" from="0" count="54" columns="9"/></scroll>
+                    <item-grid from="54" count="36" columns="9"/>
+                  </column>
+                </screen>
+                """);
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        openChest6(ctx, world, true);                                             // 상자 0번 칸에 번들
+        check(ctx.computeOnClient(mc -> mc.player.containerMenu.getSlot(0).getItem().is(Items.BUNDLE)), "번들이 상자 0번 칸에 있어야 한다: " + state(ctx));
+
+        // 번들 위 휠: 번들이 고른 아이템을 바꾸고 스크롤하지 않는다
+        double gs = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        int[] s0 = slotCenter(ctx, 0);
+        ctx.getInput().setCursorPos(s0[0] * gs, s0[1] * gs);
+        ctx.waitTicks(2);
+        ctx.getInput().scroll(-1);
+        ctx.waitTicks(2);
+        String bundle = ctx.computeOnClient(mc -> {
+            int sel = net.minecraft.world.item.BundleItem.getSelectedItemIndex(mc.player.containerMenu.getSlot(0).getItem());
+            int sy = scroll(mc).scrollY();
+            return sel >= 0 && sy == 0 ? "" : "selected=" + sel + " scrollY=" + sy;
+        });
+        check(bundle.isEmpty(), "번들 위 휠은 번들을 돌리고 스크롤하지 않아야 한다: " + bundle);
+
+        // 번들이 아닌 칸(9번, 둘째 줄) 위 휠: 문서가 스크롤하고, 슬롯이 스크롤된 격자를 따라간다
+        int beforeY = ctx.computeOnClient(mc -> doc(mc).query("#g").y());
+        int[] s9 = slotCenter(ctx, 9);
+        ctx.getInput().setCursorPos(s9[0] * gs, s9[1] * gs);
+        ctx.waitTicks(2);
+        ctx.getInput().scroll(-1);
+        ctx.waitTicks(3);
+        String scrolled = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            var g = c.document().query("#g");
+            int[] o = UiContainerScreen.origin(c);
+            var s = c.getMenu().getSlot(9);
+            int sy = scroll(mc).scrollY();
+            if (sy <= 0 || g.y() >= beforeY) return "scrollY=" + sy + " g.y " + beforeY + "->" + g.y();
+            int wantX = g.x() + 1, wantY = g.y() + 18 + 1;
+            return o[0] + s.x == wantX && o[1] + s.y == wantY ? "" : "slot9 at " + (o[0] + s.x) + "," + (o[1] + s.y) + " want " + wantX + "," + wantY;
+        });
+        check(scrolled.isEmpty(), "칸 위 휠이 격자를 스크롤하고 슬롯이 따라가야 한다: " + scrolled);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
+        // {binding} 글: 격자 앞 글의 길이가 바뀌면(같은 레이아웃 객체에서 제자리 배치) 슬롯이 격자를 따라간다
+        write(packs.resolve("gt_cont/chest6.uiml"), """
+                <screen>
+                  <column container-area="true" anchor="center">
+                    <row><label text="{gt.w}"/><item-grid id="bg" from="0" count="9" columns="9"/></row>
+                    <item-grid from="9" count="81" columns="9"/>
+                  </column>
+                </screen>
+                """);
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        openChest6(ctx, world, false);
+        var text = new java.util.concurrent.atomic.AtomicReference<>("a");
+        ctx.runOnClient(mc -> {
+            UiDocument d = doc(mc);
+            var lock = d.lock();
+            lock.lock();
+            try {
+                d.bind("gt.w", text::get);
+            } finally {
+                lock.unlock();
+            }
+        });
+        ctx.waitTicks(3);
+        String first = ctx.computeOnClient(ContainerPlacementClientGameTest::onBindingGrid);
+        check(first.isEmpty(), "바인딩 뒤 슬롯이 #bg 칸에 있어야 한다:" + first);
+        int bx = ctx.computeOnClient(mc -> doc(mc).query("#bg").x());
+        text.set("WWWWWWWWWWWWWWWWWWWW");
+        ctx.waitTicks(3);
+        String longer = ctx.computeOnClient(ContainerPlacementClientGameTest::onBindingGrid);
+        int bx2 = ctx.computeOnClient(mc -> doc(mc).query("#bg").x());
+        check(bx2 != bx, "글이 길어지면 #bg 가 움직여야 이 시험이 뜻이 있다: " + bx + " -> " + bx2);
+        check(longer.isEmpty(), "바인딩 글이 바뀐 뒤 슬롯이 #bg 칸을 따라가야 한다:" + longer);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+    }
+
+    /** 상자 0번 칸이 {@code #bg} 의 첫 칸(x+1, y+1)에 있는가. 틀린 것을 적어 돌려준다. */
+    private static String onBindingGrid(Minecraft mc) {
+        if (!(mc.gui.screen() instanceof UiContainerScreen c)) return " screen=" + mc.gui.screen();
+        var bg = c.document().query("#bg");
+        int[] o = UiContainerScreen.origin(c);
+        var s = c.getMenu().getSlot(0);
+        return o[0] + s.x == bg.x() + 1 && o[1] + s.y == bg.y() + 1 ? ""
+                : " 0 at " + (o[0] + s.x) + "," + (o[1] + s.y) + " want " + (bg.x() + 1) + "," + (bg.y() + 1);
+    }
+
+    private static dev.magyul.betteruiux.core.doc.BuiltinWidgets.Scroll scroll(Minecraft mc) {
+        return (dev.magyul.betteruiux.core.doc.BuiltinWidgets.Scroll) doc(mc).findById("sc").widget;
+    }
+
+    /** 9x6 상자를 연다({@code minecraft:container/generic_9x6} → {@code chest6.uiml}). {@code bundle} 이면 플레이어의 번들을 상자 0번 칸에 옮긴다. */
+    private void openChest6(ClientGameTestContext ctx, TestSingleplayerContext world, boolean bundle) {
+        world.getServer().runOnServer(server -> {
+            var p = server.getPlayerList().getPlayers().get(0);
+            var box = new net.minecraft.world.SimpleContainer(54);
+            if (bundle) {
+                var inv = p.getInventory();
+                for (int i = 0; i < inv.getContainerSize(); i++) {
+                    if (inv.getItem(i).is(Items.BUNDLE)) {
+                        box.setItem(0, inv.removeItemNoUpdate(i));
+                        break;
+                    }
+                }
+            }
+            p.openMenu(new SimpleMenuProvider((id, inv, pl) -> ChestMenu.sixRows(id, inv, box), Component.literal("GT Chest 6")));
+        });
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && "minecraft:container/generic_9x6".equals(c.replacedScreenId()), "9x6 상자가 gt_cont 문서로 대체돼야 한다");
+        waitUntil(ctx, mc -> doc(mc) != null && !doc(mc).layoutPending() && !doc(mc).scriptBusy(), "배치가 반영돼야 한다");
+        ctx.waitTicks(2);
     }
 
     /**
