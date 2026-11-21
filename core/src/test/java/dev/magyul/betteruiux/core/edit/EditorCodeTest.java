@@ -22,8 +22,14 @@ class EditorCodeTest {
         final Map<String, String> files = new HashMap<>(Map.of("theme.uicss", "panel {\n  padding: 4;\n}\n"));
         String disk = XML, clip = "";
         boolean ingame;
+        /** 이 글이 든 문서는 {@link #passes} 번 만든 뒤부터 만들 수 없다(null 이면 모두 된다). */
+        String failOn;
+        int passes;
 
-        @Override public UiDocument load(String text) throws UiParseException { return UiDocument.parse(text, new FixedMetrics()); }
+        @Override public UiDocument load(String text) throws UiParseException {
+            if (failOn != null && text.contains(failOn) && passes-- <= 0) throw new UiParseException("boom", 1);
+            return UiDocument.parse(text, new FixedMetrics());
+        }
 
         @Override public void save(String text) { disk = text; }
 
@@ -116,6 +122,24 @@ class EditorCodeTest {
         assertFalse(e.isCodeOpen());
         e.undo();
         assertEquals(XML, e.text(), "비주얼 에디터에서 되돌릴 수 있다");
+    }
+
+    @Test
+    void documentSaveRolledBackOnReloadFailureIsNotRedone() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode(null, 3);
+        e.keyPressed(EditorKey.HOME, false, false);
+        e.keyPressed(EditorKey.END, false, true);                 // 3번 줄 고르기
+        type(e, "<label text=\"ZAP\"/>");
+        h.failOn = "ZAP";
+        h.passes = 1;                                             // 저장 전 검사는 지나고, 편집 뒤 다시 만들 때 실패한다
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(XML, e.text(), "문서를 만들지 못한 저장은 되돌려진다");
+        assertEquals(XML, h.disk, "파일에 쓰지 않는다");
+        h.failOn = null;
+        e.redo();
+        assertEquals(XML, e.text(), "되돌린 글은 다시 실행 목록에 남지 않는다");
     }
 
     @Test

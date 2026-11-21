@@ -770,8 +770,7 @@ public final class EditorController {
         if (!session.edit(patch)) return false;
         if (XmlSource.parse(session.text()).all().size() != countBefore) multi.clear();   // 요소가 늘거나 줄면 번호가 밀린다
         if (!reload()) {
-            session.undo();
-            reload();
+            rollbackFailedEdit();
             return false;
         }
         hist.push(false);
@@ -779,6 +778,19 @@ public final class EditorController {
         extRedo.clear();
         setStatus("", false);
         return true;
+    }
+
+    /**
+     * 방금 한 문서 편집이 문서를 만들지 못했다: 되돌리고 다시 실행 목록을 비운다. {@code session.undo()} 가 깨진 글을
+     * 다시 실행 목록에 넣으므로, 비우지 않으면 Ctrl+Y 가 그 글을 돌려놓고 저장하면 깨진 문서가 쓰인다. 편집이 이미
+     * 세션의 다시 실행 목록을 비웠으므로 외부 스타일시트 다시 실행도 함께 비운다(순서가 어긋나지 않게).
+     */
+    private void rollbackFailedEdit() {
+        session.undo();
+        session.clearRedo();
+        redoHist.clear();
+        extRedo.clear();
+        reload();
     }
 
     // ---- 박스 조회 (문서 좌표) ----
@@ -1778,9 +1790,13 @@ public final class EditorController {
             return;
         }
         if (session.undo()) {
+            if (!reload()) {                                        // 그 단계의 글로 문서를 만들 수 없다: 제자리로(reload 가 오류를 알린다)
+                session.redo();
+                reload();
+                return;
+            }
             if (!hist.isEmpty()) hist.pop();
             redoHist.push(false);
-            reload();
             setStatus(I18n.tr("better_uiux.editor.status.undo"), false);
         }
     }
@@ -1799,9 +1815,13 @@ public final class EditorController {
             return;
         }
         if (session.redo()) {
+            if (!reload()) {                                        // 다시 실행할 글로 문서를 만들 수 없다: 제자리로(reload 가 오류를 알린다)
+                session.undo();
+                reload();
+                return;
+            }
             if (!redoHist.isEmpty()) redoHist.pop();
             hist.push(false);
-            reload();
             setStatus(I18n.tr("better_uiux.editor.status.redo"), false);
         }
     }
@@ -1979,8 +1999,7 @@ public final class EditorController {
                     selected = -1;
                 }
                 if (!reload()) {
-                    session.undo();
-                    reload();
+                    rollbackFailedEdit();
                     return CodeEditorOverlay.SaveResult.fail(status, 0);
                 }
                 hist.push(false);
