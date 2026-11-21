@@ -109,5 +109,14 @@ public final class RoundPipelines {
     /** 지금 들고 있는 조합 수(GameTest 용). */
     public static int cachedCount() { return CACHE.size(); }
 
+    /** 이번 프레임 몫·상한 때문에 만들지 못하고 근사로 넘긴 횟수(GameTest 용). */
+    public static int deniedCount() { return CACHE.denied(); }
+
+    /** 지우며 게임 캐시에서 빼서 닫은 컴파일된 파이프라인 수(GameTest 용). */
+    public static int closedCount() { return CACHE.closed(); }
+
+    /** 게임 캐시에 지금 컴파일되어 있는 둥근 모양 파이프라인 수, 읽지 못하면 -1(GameTest 용). */
+    public static int compiledCount() { return PipelineLru.Compiled.count("round_"); }
+
     static void endFrame(long ended) { CACHE.endFrame(ended); }
 }
