@@ -135,6 +135,7 @@ F0 에서 code-issues 에 반영한다.
 | D27 | `2.6-reload` | 다시 읽기 명령 권한 | **`/uiux publish` 와 같은 권한** | F10 |
 | D28 | 계획 12 | 6.1 을 앞당기나 | **2.2 바로 뒤로 당긴다**(3절) | F4b |
 | D29 | 계획 4.7 Ctrl+B | 입력 중 Ctrl+B 가 내레이터를 바꿈 | **알려진 한계로 적는다**(믹스인보다 싸고 심각도 낮음) | F10 |
+| D30 | F4 리뷰 뒤(사용자, 2026-11-21) | HUD 가 입력을 받나 | **기본은 마우스·키보드 모두 받지 않는다. 키 바인드(조작 설정에서 바꿀 수 있음, 기본 왼쪽 Alt)를 누르고 있는 동안만 마우스(이동·누르기·끌기·휠)를 받는다. 키보드는 언제나 받지 않는다.** 누름을 실제로 받은 HUD 문서만 사용자 입력으로 친다 | F4 더함 |
 
 ## 5. 단계
 
@@ -330,3 +331,4 @@ code-issues 의 항목은 모두 5절 어딘가에 한 번 나온다. 계획 몫
 | 2026-11-20 | F3 확인 | — | `:core:test`·`:script-graal:test` 통과. 전체 GameTest(8분): `MediaClientGameTest` 하나만 캐시 파일 공유 위반으로 실패, 혼자 다시 돌려 통과(code-issues 8.10-10). 나머지 모두 통과 |
 | 2026-11-21 | F4 | 514781c..59e8e89, 마지막 고침 66b66db..a0cb13b | a~h 를 에이전트가 본 작업 폴더에서 차례로 만들고(묶음마다 리뷰 → 고치기 한 번 → 마지막 리뷰). 마지막 리뷰의 남은 것 중 e(HUD 가 연 화면에서 다른 곳에서 누른 버튼의 떼기·누르던 키의 자동 반복이 사용자 입력으로 셈, 연 화면이 다시 연 화면의 테스트), c(부모 있는 `resume` 테스트가 `ContainerGuard` 때문에 고치기 없이도 통과), f(`restoreSlots` 가 쓰기 전에 원래 자리를 지움)는 직접 고침. 계획 2.3 의 마법 부여대 시험은 2단계와 함께. 남은 것은 code-issues 8.11 |
 | 2026-11-21 | F4 확인 | — | `:core:test`·`:script-graal:test` 통과, 전체 GameTest(9분 19초) 모두 통과 |
+| 2026-11-21 | F4 더함(D30) | 6f662bd..4399500 | 사용자 결정 D30: HUD 마우스 키(`HudInput`, Fabric `MouseHandlerMixin`, NeoForge `RegisterKeyMappingsEvent`·`InputEvent.MouseButton.Pre`·`onScroll` 믹스인). 리뷰 8건 중 고친 것: Alt+Tab 뒤 다시 잡기, 키를 떼면 드롭다운·popover·포커스 정리, 지나간 누름이 아래 문서에 활성화를 주지 않음(`mousePressedLayered`), NeoForge 휠을 `onScroll` 처음에서. 마지막 리뷰의 남은 것(바쁜 위 HUD 가 누름을 삼킴, 줄 선 누름의 버튼 표시가 늦게 붙음)은 직접 고침(4399500). GT `HudInput` 통과. NeoForge 는 스모크만(R1) |

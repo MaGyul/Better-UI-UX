@@ -65,7 +65,7 @@ The setting is also in the config screen (**General → UI error screen**), and 
 
 ## HUD errors
 
-A [HUD](HUD) takes no input, so it never opens the panel. Instead a badge appears at the top right: `HUD: 1 error(s) — /uiux errors`.
+A [HUD](HUD) never takes keyboard input and takes the mouse only while the HUD mouse key is held ([Using the mouse on a HUD](HUD#using-the-mouse-on-a-hud)), so it never opens the panel. Instead a badge appears at the top right: `HUD: 1 error(s) — /uiux errors`.
 
 `/uiux errors` opens the recent UI errors in the error screen. It collects HUD load failures, errors and warnings from HUD documents, and screens that failed to open.
 With nothing recorded it says `No recent UI errors`.

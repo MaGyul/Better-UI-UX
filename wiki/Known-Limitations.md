@@ -53,7 +53,7 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 
 ### HUD
 
-- A HUD takes no input: buttons, text fields and hover styles have no effect ([Writing one](HUD#writing-one)).
+- A HUD takes mouse input only while the player holds the HUD mouse key (Left Alt by default), and never keyboard input: text fields on a HUD can't be typed into ([Using the mouse on a HUD](HUD#using-the-mouse-on-a-hud)).
 - The list `[hud] ids` is read once; after editing the file by hand run `/uiux packs reload` ([Turning a HUD on](HUD#turning-a-hud-on)).
 - A data source a mod registers late does not appear in documents that are already open (HUDs included) until they are loaded again ([Data sources](HUD#data-sources)).
 

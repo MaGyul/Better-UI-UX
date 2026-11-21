@@ -388,7 +388,7 @@ READ, with `click`/`quickMove`/`drop`/`close` WRITE. The container menu open rig
 
 Input means a mouse press on that document, the release of a button pressed on that document, or a key press of a key the document has already seen released. A key that was held before the screen opened (its auto-repeat) does not count. A release of a button pressed elsewhere does not count. Typed text does not count separately (the key press already counts). Moving the mouse, dragging, scrolling and clicks a script makes (`el.click()`) do not count.
 
-A screen that a script opened without player input (for example a HUD calling `uiux:game` `openScreen`) does not count as the open screen: its scripts need real player input before they may click, drop or close. A screen it opens in turn follows the same rule. HUD scripts never get input, so they can only read. A refused call throws `NotAllowedError`.
+A screen that a script opened without player input (for example a HUD calling `uiux:game` `openScreen`) does not count as the open screen: its scripts need real player input before they may click, drop or close. A screen it opens in turn follows the same rule. A HUD document counts as used only when the player, holding the HUD mouse key, presses something on it that takes the press (a button, a widget, an open dropdown or dialog, a context menu, or an element with a script press listener); a press that only passes through it to a HUD below does not count ([HUD](HUD#using-the-mouse-on-a-hud)). Until then its scripts can only read. A refused call throws `NotAllowedError`.
 
 | Function | Returns | Level | Notes |
 |---|---|---|---|
