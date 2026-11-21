@@ -54,12 +54,10 @@ public final class BetterUiuxNeoForgeClient {
             e.register(dev.magyul.betteruiux.mc26.hud.HudInput.keyMapping(category));
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.hud.HudInput.tick(Minecraft.getInstance()));
-        // 버튼은 바닐라 처리(마우스 잡기·화면·키 상태) 전에 오는 Pre 에서, 휠은 핫바를 돌리기 전에 오는 이벤트에서 가로챈다
+        // 버튼은 바닐라 처리(마우스 잡기·화면·키 상태) 전에 오는 Pre 에서 가로챈다. 휠은 믹스인(MouseHandlerMixin)이 onScroll 처음에서 받는다:
+        // MouseScrollingEvent 는 핫바 휠 값이 한 칸이 되었을 때만 불려서 한 칸보다 작은 휠을 놓친다
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.InputEvent.MouseButton.Pre e) -> {
             if (dev.magyul.betteruiux.mc26.hud.HudInput.onButton(e.getMouseButtonInfo(), e.getAction())) e.setCanceled(true);
-        });
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.InputEvent.MouseScrollingEvent e) -> {
-            if (dev.magyul.betteruiux.mc26.hud.HudInput.scrolled(e.getScrollDeltaY())) e.setCanceled(true);
         });
         // 바닐라 화면 대체: 다른 모드가 화면을 바꾼 뒤(LOW)에 보고 바닐라 클래스일 때만 바꾼다. init 직후(HIGHEST) 바닐라 위젯 목록을 찍는다.
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOW, (net.neoforged.neoforge.client.event.ScreenEvent.Opening e) -> {
