@@ -128,6 +128,43 @@ class EditorExternalStyleTest {
     }
 
     @Test
+    void sheetEditStaysUndoableAfterMoreDocumentEditsThanTheSessionKeeps() throws Exception {
+        Host host = new Host();
+        EditorController e = selected(host);
+        editPadding(e, "16");                                    // 파일 편집
+        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"));
+        for (int i = 0; i < 201; i++) e.alignSelected(i % 2 == 0 ? "center" : "bottom-right");   // 세션이 두는 200단계보다 하나 더
+        for (int i = 0; i < 200; i++) e.undo();                  // 남은 문서 편집을 모두 되돌린다
+        e.undo();                                                // 그다음은 파일 편집
+        assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"), "버려진 문서 단계가 순서 기록에 남지 않는다");
+    }
+
+    @Test
+    void dragDroppedBackInPlaceDoesNotHideTheSheetEdit() throws Exception {
+        Host host = new Host();
+        String xml = "<screen><link rel=\"style\" href=\"t.uicss\"/><panel id=\"a\" class=\"card\" x=\"200\" y=\"100\" width=\"80\" height=\"40\"/></screen>";
+        EditorController e = new EditorController(host, new FixedMetrics(), xml, W, H);
+        paint(e);
+        editPaddingOf(e, "16");
+        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"));
+        e.mousePressed(210, 110, 0);                            // 끌었다가 제자리에 놓는다
+        for (int i = 1; i <= 5; i++) e.mouseDragged(210 + i * 4, 110 + i * 4);
+        for (int i = 4; i >= 0; i--) e.mouseDragged(210 + i * 4, 110 + i * 4);
+        e.mouseReleased(210, 110, 0);
+        assertEquals(xml, e.text(), "제자리");
+        e.undo();
+        assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"), "바뀌지 않은 끌기는 되돌리기 단계가 아니다");
+    }
+
+    /** 캔버스에서 #a 를 눌러 고르고 padding 을 바꾼다. */
+    private static void editPaddingOf(EditorController e, String value) {
+        e.mouseMoved(210, 110);
+        e.mousePressed(210, 110, 0);
+        e.mouseReleased(210, 110, 0);
+        editPadding(e, value);
+    }
+
+    @Test
     void undoFollowsTheOrderOfMixedEdits() throws Exception {
         Host host = new Host();
         EditorController e = selected(host);

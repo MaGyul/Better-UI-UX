@@ -16,6 +16,7 @@ public final class EditSession {
     private final Deque<String> undo = new ArrayDeque<>();
     private final Deque<String> redo = new ArrayDeque<>();
     private String transientBase;
+    private Runnable onDrop;
 
     public EditSession(String initialText) {
         this.text = initialText;
@@ -33,6 +34,12 @@ public final class EditSession {
     public boolean canUndo() { return !undo.isEmpty(); }
 
     public boolean canRedo() { return !redo.isEmpty(); }
+
+    /**
+     * 되돌리기 목록이 200 단계를 넘어 가장 오래된 단계를 버릴 때마다 부른다(버린 단계마다 한 번).
+     * 이 세션의 단계와 다른 되돌리기 단위를 섞어 순서를 따로 기록하는 쪽(에디터)이 그 기록도 함께 자르게 한다.
+     */
+    public void onDrop(Runnable listener) { this.onDrop = listener; }
 
     /** 다시 실행 목록을 비운다(편집기 밖의 다른 되돌리기 단위가 끼어들 때). */
     public void clearRedo() { redo.clear(); }
@@ -107,14 +114,20 @@ public final class EditSession {
         }
     }
 
-    /** 임시 편집을 확정한다(바뀌었다면 Undo 한 단계로 기록). */
-    public void commitTransient() {
-        if (transientBase == null) return;
-        if (!text.equals(transientBase)) {
+    /**
+     * 임시 편집을 확정한다(바뀌었다면 Undo 한 단계로 기록).
+     *
+     * @return Undo 한 단계를 기록했으면 true(제자리로 끌어 놓았으면 false)
+     */
+    public boolean commitTransient() {
+        if (transientBase == null) return false;
+        boolean changed = !text.equals(transientBase);
+        if (changed) {
             push(transientBase);
             redo.clear();
         }
         transientBase = null;
+        return changed;
     }
 
     /** 임시 편집을 버리고 기준 텍스트로 되돌린다. */
@@ -126,6 +139,9 @@ public final class EditSession {
 
     private void push(String previous) {
         undo.push(previous);
-        while (undo.size() > MAX_UNDO) undo.removeLast();
+        while (undo.size() > MAX_UNDO) {
+            undo.removeLast();
+            if (onDrop != null) onDrop.run();
+        }
     }
 }
