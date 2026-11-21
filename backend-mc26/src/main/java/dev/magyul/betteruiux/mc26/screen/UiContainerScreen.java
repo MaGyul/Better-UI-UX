@@ -58,7 +58,6 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     private ShadowScreen shadow;
     private ScriptBridge.Attached scriptHost;
     private boolean docPressed, wasRemoved;
-    private Object placedFor;                                             // 이 레이아웃으로 슬롯을 놓았다(같으면 다시 놓지 않는다)
     /** 개발 모드 오류 화면({@code [errors] overlay}). 꺼져 있으면 예전처럼 위쪽 띠. */
     private final boolean devErrors = DevErrors.enabled();
     private final ErrorView errorView = new ErrorView();
@@ -154,13 +153,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      */
     private static final Map<Slot, int[]> HOME = new java.util.WeakHashMap<>();
 
-    /** 이 메뉴에서 옮긴 슬롯을 원래 자리로 되돌린다. 다음 배치가 다시 놓도록 {@code placedFor} 도 비운다. */
+    /** 이 메뉴에서 옮긴 슬롯을 원래 자리로 되돌린다. 다음 배치는 실제 {@code Slot.x/y} 와 비교하므로 다시 놓는다(screen-replace-plan 5.0). */
     private void restoreSlots() {
         if (HOME.isEmpty()) return;
         for (Slot s : menu.slots) {
             int[] home = HOME.get(s);
             if (home == null) continue;
-            placedFor = null;
             try {
                 slotX.setInt(s, home[0]);
                 slotY.setInt(s, home[1]);
@@ -278,7 +276,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         return g != null && x >= g[0] && y >= g[1] && x < g[0] + g[2] && y < g[1] + g[3];
     }
 
-    /** 레이아웃이 바뀌었으면 슬롯과 GUI 영역을 다시 놓는다. 렌더 스레드에서. */
+    /**
+     * 슬롯과 GUI 영역을 문서의 지금 상자 자리에 놓는다. 렌더 스레드에서, {@code init} 과 프레임마다({@code doc.paint} 뒤) 부른다.
+     * 레이아웃 객체가 같아도 상자는 제자리에서 옮겨질 수 있어(스크롤, {@code {binding}} 글, 언어, 늦은 그림 크기, 팝오버) 늘 계산하고,
+     * 실제 값과 다른 것만 쓴다(screen-replace-plan 5.0·5.3, code-issues 8.5-31).
+     */
     void placeSlots() {
         var lock = doc.lock();
         lock.lock();                                                       // 스크립트 스레드가 DOM 을 바꾸는 중일 수 있다
@@ -318,9 +320,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             guiArea = visibleAreas();                                      // 1대1 모드도 container-area 로 영역을 넓힐 수 있다(screen-replace-plan 4.1)
             return;
         }
-        Object layout = doc.layout();
-        if (layout == null || layout == placedFor || !reflect()) return;
-        placedFor = layout;
+        // 캐시(지난번 레이아웃)와 비교하지 않는다: restoreSlots·핫리로드·1대1 분기가 실제 Slot.x/y·leftPos 를 바꾼 뒤에도 다시 놓게(screen-replace-plan 5.0)
+        if (doc.layout() == null || !reflect()) return;
         List<UiElement> placers = new ArrayList<>();
         Map<Integer, int[]> pos = slotPositions(placers);
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
@@ -347,18 +348,20 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             maxY = height;
         }
         guiArea = new int[] {minX, minY, maxX - minX, maxY - minY};
-        try {
+        try {                                                              // 실제 값과 다를 때만 쓴다(프레임마다 불린다)
             leftPos = minX;
             topPos = minY;
-            imageW.setInt(this, maxX - minX);
-            imageH.setInt(this, maxY - minY);
+            if (imageWidth != maxX - minX) imageW.setInt(this, maxX - minX);
+            if (imageHeight != maxY - minY) imageH.setInt(this, maxY - minY);
             List<Slot> slots = menu.slots;
             for (int i = 0; i < slots.size(); i++) {
                 Slot s = slots.get(i);
                 int[] p = pos.get(i);
+                int nx = p == null ? OFFSCREEN : p[0] - leftPos, ny = p == null ? OFFSCREEN : p[1] - topPos;
+                if (s.x == nx && s.y == ny) continue;
                 if (!HOME.containsKey(s)) HOME.put(s, new int[] {s.x, s.y});   // 처음 옮기기 전 자리(닫을 때 되돌린다)
-                slotX.setInt(s, p == null ? OFFSCREEN : p[0] - leftPos);
-                slotY.setInt(s, p == null ? OFFSCREEN : p[1] - topPos);
+                slotX.setInt(s, nx);
+                slotY.setInt(s, ny);
             }
         } catch (IllegalAccessException | RuntimeException e) {
             reflectFailed = true;
@@ -382,7 +385,6 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     protected void init() {
         super.init();
         doc.layout(this.width, this.height);
-        placedFor = null;
         placeSlots();
     }
 
@@ -726,7 +728,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
         if (devErrors && errorView.mouseScrolled(scrollY)) return true;
-        if (!slotAt(x, y) && doc.mouseScrolled((int) x, (int) y, scrollY)) return true;
+        // 슬롯 위: 바닐라 먼저(번들 고르기만 true), 그다음 문서. 슬롯으로 꽉 찬 스크롤 격자도 칸 위에서 스크롤된다(screen-replace-plan 4.0·5.3)
+        if (slotAt(x, y)) return super.mouseScrolled(x, y, scrollX, scrollY) || doc.mouseScrolled((int) x, (int) y, scrollY);
+        if (doc.mouseScrolled((int) x, (int) y, scrollY)) return true;
         return super.mouseScrolled(x, y, scrollX, scrollY);
     }
 
