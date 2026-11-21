@@ -5,21 +5,18 @@ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import java.util.HashMap;
-import java.util.Map;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.resources.Identifier;
 
 /**
  * 색 필터용 렌더 파이프라인(셰이더 {@code better_uiux:core/filter}): 텍스처 색에 3x4 색 행렬을 적용한다. 행렬 값은 셰이더 정의(천분율 정수)라서
  * 서로 다른 필터마다 파이프라인이 하나 필요하고 처음 쓸 때 만든다. 값은 1/50 단위로 반올림해 조합 수를 줄인다(움직이는 필터가 파이프라인을 끝없이 만들지 않게).
- * 만들기에 실패하거나 조합이 너무 많으면 null(호출자는 필터 없이 그린다).
+ * 오래 안 쓴 것은 {@link PipelineLru} 가 프레임 끝에 지운다. 만들기에 실패하거나 이번 프레임 몫을 넘으면 null(호출자는 필터 없이 그린다).
  */
 public final class FilterPipelines {
     private FilterPipelines() {}
 
-    private static final int MAX = 48;
-    private static final Map<String, RenderPipeline> CACHE = new HashMap<>();
+    private static final PipelineLru CACHE = new PipelineLru(48, 8, 128);
     private static boolean broken;
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("better-uiux");
     private static final Identifier VERTEX = Identifier.parse("better_uiux:core/round");
@@ -35,7 +32,7 @@ public final class FilterPipelines {
         }
         RenderPipeline p = CACHE.get(key.toString());
         if (p != null) return p;
-        if (CACHE.size() >= MAX) return null;
+        if (!CACHE.canCreate()) return null;
         try {
             RenderPipeline.Builder b = RenderPipeline.builder()
                     .withLocation(Identifier.parse("better_uiux:filter_" + key))
@@ -55,7 +52,9 @@ public final class FilterPipelines {
             return null;
         }
         CACHE.put(key.toString(), p);
-        LOGGER.info("[better-uiux] 색 필터 파이프라인 생성: {}", key);
+        LOGGER.debug("[better-uiux] 색 필터 파이프라인 생성: {}", key);
         return p;
     }
+
+    static void endFrame(long ended) { CACHE.endFrame(ended); }
 }

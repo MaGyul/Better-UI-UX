@@ -222,10 +222,12 @@ public final class McGfx implements UiGfx {
     @Override
     public boolean fillRoundGradient(int x, int y, int w, int h, int tl, int tr, int br, int bl, dev.magyul.betteruiux.api.GradientSpec spec) {
         if (w <= 0 || h <= 0 || spec == null || spec.mode() < 0 || spec.mode() > 4) return false;
+        int alpha = Math.round(Math.max(0f, Math.min(1f, spec.opacity())) * 255f);
+        if (alpha == 0) return true;                                 // 다 투명하다: 그릴 것이 없다
         com.mojang.renderpearl.api.pipeline.RenderPipeline p = RoundPipelines.getGradient(tl, tr, br, bl, spec);
         Identifier lut = p == null ? null : GradientTextures.get(spec.colors(), spec.stops());
         if (lut == null) return false;
-        g.blit(p, lut, x, y, 0f, 0f, w, h, 1, 1, 1, 1, 0xFFFFFFFF);
+        g.blit(p, lut, x, y, 0f, 0f, w, h, 1, 1, 1, 1, alpha << 24 | 0xFFFFFF);   // 불투명도는 띠가 아니라 정점 색으로 곱한다(셰이더: 띠 색 × 정점 색)
         return true;
     }
 
