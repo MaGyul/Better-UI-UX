@@ -52,9 +52,9 @@ public final class EditorBackend {
         return out;
     }
 
-    /** 임시 저장 파일 이름: 팩 화면 id 의 {@code :} 와 {@code /} 는 파일 이름에 쓸 수 없어 {@code _} 로 바꾼다. */
+    /** 임시 저장 파일: 이름은 {@link EditorHost#autosaveName} 이 id 마다 다르게 만든다(팩 화면 id 의 {@code :}·{@code /} 도 되돌릴 수 있게 바꾼다). */
     private static Path autosaveFile(Path baseDir, String id) {
-        return baseDir.resolve("autosave").resolve(id.replaceAll("[^A-Za-z0-9_.\\-]", "_") + ".uiml");
+        return baseDir.resolve("autosave").resolve(EditorHost.autosaveName(id));
     }
 
     /**
@@ -249,7 +249,7 @@ public final class EditorBackend {
                 }
             }
 
-            /** 저장 전 편집 내용은 config/better-uiux/autosave/<id>.uiml 에 임시로 남긴다(저장하거나 정상 종료하면 지운다). */
+            /** 저장 전 편집 내용은 config/better-uiux/autosave/ 에 id 별 이름으로 임시로 남긴다(저장하거나 정상 종료하면 지운다). */
             private Path autosaveFile() { return EditorBackend.autosaveFile(baseDir, id); }
 
             @Override public void autosave(String text) {
