@@ -95,6 +95,39 @@ class EditorExternalStyleTest {
     }
 
     @Test
+    void undoDoesNotSilentlyOverwriteALaterOutsideEdit() throws Exception {
+        Host host = new Host();
+        EditorController e = selected(host);
+        editPadding(e, "16");
+        String outside = ".card { padding: 16; }\n.x { color: #FF0000; }\n";
+        host.files.put("t.uicss", outside);                      // 그 뒤 VS Code 에서 같은 파일을 고쳤다
+        e.undo();
+        assertEquals(outside, host.files.get("t.uicss"), "바깥 편집을 지우지 않는다");
+        assertTrue(e.status().contains("t.uicss"), e.status());
+        String again = outside + ".y { color: #00FF00; }\n";
+        host.files.put("t.uicss", again);                        // 묻는 사이 또 바뀌었다: 다시 묻는다
+        e.undo();
+        assertEquals(again, host.files.get("t.uicss"));
+        e.undo();                                                // 같은 글에서 한 번 더 누르면 덮어쓴다
+        assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"));
+    }
+
+    @Test
+    void redoDoesNotSilentlyOverwriteALaterOutsideEdit() throws Exception {
+        Host host = new Host();
+        EditorController e = selected(host);
+        editPadding(e, "16");
+        e.undo();
+        String outside = ".card { padding: 8; }\n.x { color: #FF0000; }\n";
+        host.files.put("t.uicss", outside);
+        e.redo();
+        assertEquals(outside, host.files.get("t.uicss"), "바깥 편집을 지우지 않는다");
+        assertTrue(e.status().contains("t.uicss"), e.status());
+        e.redo();
+        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"));
+    }
+
+    @Test
     void undoFollowsTheOrderOfMixedEdits() throws Exception {
         Host host = new Host();
         EditorController e = selected(host);

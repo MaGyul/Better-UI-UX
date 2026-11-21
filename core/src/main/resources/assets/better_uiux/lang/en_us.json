@@ -517,6 +517,7 @@
   "better_uiux.editor.status.saved": "Saved: %s",
   "better_uiux.editor.status.select_container": "Select a container that can be unwrapped",
   "better_uiux.editor.status.selected_count": "%s selected",
+  "better_uiux.editor.status.sheet_changed_on_disk": "%s changed outside the editor — press again to overwrite it",
   "better_uiux.editor.status.sheet_save_failed": "Couldn't save the stylesheet: %s",
   "better_uiux.editor.status.sheet_saved": "Saved directly to %s",
   "better_uiux.editor.status.sheet_saved_warning": "Saved to %s. Warning: %s",
