@@ -295,8 +295,7 @@ public final class UiExpander {
                 continue;
             }
             String file = src.endsWith(".uiml") ? src : src + ".uiml";
-            UiLocation base = PackAssets.refBase(imp, at);                    // include 한 팩 조각의 import 는 그 조각 파일 기준
-            UiLocation target = base == null ? null : base.resolve(file);
+            UiLocation target = PackAssets.resolveRef(imp, at, file);        // include 한 팩 조각의 import 는 그 조각의 팩에서도 찾는다
             String key = target == null ? file : target.key();
             if (components.containsKey(as)) {                               // 같은 파일인지는 푼 위치로 본다(팩 조각의 src 는 절대 참조로 바뀌어 있다)
                 if (!components.get(as).file().equals(key)) warn(imp, I18n.tr("better_uiux.doc.import_duplicate", as));

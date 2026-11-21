@@ -296,10 +296,24 @@ public final class ScriptHost {
     }
 
     /**
-     * {@link #loadScripts(Function)} 와 같되, loader 가 {@code <script>} 요소도 받는다: UI 팩 조각에서 온 요소는 그 조각 파일 기준으로 읽을 수 있다
-     * ({@link dev.magyul.betteruiux.core.doc.source.PackAssets#refBase}). @param loader (요소, 이름) → 소스(없으면 null)
+     * 위치 {@code at} 에서 읽은 문서의 스크립트를 불러온다. {@code <script src>} 는 그 위치의 소스 규칙으로 읽고, UI 팩 조각에서 온 요소의
+     * 절대 참조는 그 조각의 팩에서도 찾는다({@link dev.magyul.betteruiux.core.doc.source.PackAssets#readScript}).
+     *
+     * @param onError 읽다가 난 입출력 오류(이름, 오류): 그 스크립트는 없는 것으로 친다
      */
-    public void loadScripts(java.util.function.BiFunction<dev.magyul.betteruiux.core.xml.UiNode, String, String> loader) {
+    public void loadScripts(dev.magyul.betteruiux.core.doc.source.UiLocation at, java.util.function.BiConsumer<String, java.io.IOException> onError) {
+        loadScripts((node, name) -> {
+            try {
+                return dev.magyul.betteruiux.core.doc.source.PackAssets.readScript(node, at, name).orElse(null);
+            } catch (java.io.IOException e) {
+                onError.accept(name, e);
+                return null;
+            }
+        });
+    }
+
+    /** @param loader (요소, 이름) → 소스(없으면 null) */
+    private void loadScripts(java.util.function.BiFunction<dev.magyul.betteruiux.core.xml.UiNode, String, String> loader) {
         List<UiElement> scripts = doc.queryAll("script");
         int inlineCount = 0;
         for (UiElement el : scripts) {

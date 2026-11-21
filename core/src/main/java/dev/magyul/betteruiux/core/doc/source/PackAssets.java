@@ -78,15 +78,15 @@ public final class PackAssets {
      * include·component 로 불러온 조각: 끼워 넣으면 어느 파일에서 왔는지 알 수 없게 되므로, 그 전에 상대 참조를 모두 풀어 둔다.
      * 파일을 가리키는 참조({@code <link href>}, {@code <script src>}, {@code <import src>}, {@code <style>} 의 {@code @import})는
      * 이미지 주소가 아니라 절대 참조({@code ns:pack/path})로 바꾸고, 그 요소에 이 파일의 위치를 {@link UiNode#setRefBase 기준}으로 남긴다:
-     * 끼워 넣은 뒤에도 이 조각의 팩에서 푼다(본 문서의 팩이 이 조각의 팩이나 그 {@code dependencies} 를 선언하지 않았어도).
-     * 매개변수({@code ${..}})가 든 참조는 include 하는 쪽이 채우므로 바꾸지 않고 기준도 남기지 않는다(전처럼 본 문서 기준).
+     * 끼워 넣은 뒤에도 본 문서의 팩뿐 아니라 이 조각의 팩에서도 풀 수 있다({@link #resolveRef}).
+     * 매개변수({@code ${..}})가 든 참조와 {@code url(${..})} 는 include 하는 쪽이 채우므로 바꾸지 않는다(채운 값은 전처럼 본 문서 기준).
      */
     public static void absolutize(UiNode n, UiLocation at) {
         if (!at.source().rewritesAssets()) return;
         String tag = n.tag();
         if (tag.equals("style")) {
             n.setText(absoluteImports(rewriteCss(n.text(), at), at));
-            if (!importsParam(n.text())) n.setRefBase(at);
+            n.setRefBase(at);                                              // 절대 참조로 바꾼 @import 만 이 조각 기준으로도 푼다({@link #resolveRef})
         }
         boolean fileRef = tag.equals("link") || tag.equals("script") || tag.equals("import");
         boolean media = tag.equals("video") || tag.equals("audio");
@@ -96,7 +96,7 @@ public final class PackAssets {
             if (fileRef && (k.equals("href") || k.equals("src"))) {
                 String abs = at.source().absoluteRef(at.path(), v);
                 if (abs != null) e.setValue(abs);
-                n.setRefBase(at);                                          // 이미 절대인 참조(packs:dep/..)도 이 조각의 dependencies 로 푼다
+                n.setRefBase(at);                                          // 이미 절대인 참조(packs:dep/..)도 이 조각의 dependencies 로 풀 수 있게
             } else if (media && k.equals("poster")) {                      // poster 도 src 처럼 주소 그대로(그리기는 본 문서 기준으로 다시 풀므로 여기서 이 조각 기준으로)
                 e.setValue(rewriteAttr("src", v, at));
             } else if (!tag.equals("include")) {                           // 중첩 include 의 src 는 확장기가 그 파일 기준으로 푼다
@@ -124,23 +124,34 @@ public final class PackAssets {
         return sb == null ? css : m.appendTail(sb).toString();
     }
 
-    /** 시트 텍스트에 매개변수({@code ${..}})가 든 {@code @import} 주소가 있는가. */
-    private static boolean importsParam(String css) {
-        if (css == null || !containsIgnoreCase(css, "@import")) return false;
-        Matcher m = IMPORT.matcher(css);
-        while (m.find()) {
-            int g = m.group(1) != null ? 1 : m.group(2) != null ? 2 : m.group(3) != null ? 3 : m.group(4) != null ? 4 : 5;
-            if (m.group(g).contains("${")) return true;
-        }
-        return false;
+    /** {@link #absolutize} 가 요소에 남긴 그 조각 파일의 위치(팩 조각에서 온 요소가 아니면 null). */
+    public static UiLocation refBase(UiNode n) {
+        return n != null && n.refBase() instanceof UiLocation l ? l : null;
     }
 
     /**
-     * 요소에 적힌 파일 참조를 풀 위치: {@link #absolutize} 가 남긴 그 조각 파일의 위치, 없으면 {@code fallback}(본 문서).
-     * 조각의 참조는 절대 참조로 바뀌어 있으므로 경로는 같고, 어느 팩의 {@code dependencies} 로 허용하는지만 다르다.
+     * 요소 {@code n} 에 적힌 파일 참조({@code <import src>}, {@code <link href>}, {@code <style>} 의 {@code @import})가 가리키는 위치.
+     * 본 문서({@code main}) 기준으로 먼저 풀고, 안 되면 그 요소가 온 팩 조각({@link #refBase}) 기준으로 푼다. 단 조각 기준은 절대 참조
+     * ({@code ns:pack/path})에만 쓴다: 조각에 적힌 상대 참조는 {@link #absolutize} 가 이미 절대 참조로 바꿨으므로, 남은 상대 참조는
+     * include 하는 쪽이 매개변수({@code ${..}})로 준 값이고 전처럼 본 문서 기준이다. 절대 참조는 어느 쪽 기준이든 같은 파일을 가리키고
+     * 허용하는 팩만 다르다: 본 문서의 팩이 선언한 팩도, 조각의 팩이 선언한 팩(본 문서의 팩이 선언하지 않은 A → B → C 의 C)도 된다.
+     *
+     * @param main 본 문서의 위치(null 이면 조각 기준만)
+     * @return 허용되지 않으면 null
      */
-    public static UiLocation refBase(UiNode n, UiLocation fallback) {
-        return n != null && n.refBase() instanceof UiLocation l ? l : fallback;
+    public static UiLocation resolveRef(UiNode n, UiLocation main, String ref) {
+        UiLocation l = main == null ? null : main.resolve(ref);
+        if (l != null) return l;
+        UiLocation base = refBase(n);
+        return base == null || base == main || ref == null || ref.indexOf(':') < 0 ? null : base.resolve(ref);
+    }
+
+    /** {@code <script src>} 를 읽는다. {@link #resolveRef} 와 같은 규칙(본 문서 기준 먼저, 절대 참조는 조각 기준으로도). */
+    public static java.util.Optional<String> readScript(UiNode n, UiLocation main, String ref) throws java.io.IOException {
+        java.util.Optional<String> text = main.source().readScript(main.path(), ref);
+        if (text.isPresent()) return text;
+        UiLocation base = refBase(n);
+        return base == null || base == main || ref == null || ref.indexOf(':') < 0 ? text : base.source().readScript(base.path(), ref);
     }
 
     private static String unquote(String s) {

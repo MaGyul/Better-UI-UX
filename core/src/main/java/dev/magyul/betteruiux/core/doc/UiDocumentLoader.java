@@ -103,10 +103,19 @@ public final class UiDocumentLoader {
      */
     private static void addSheet(SheetText t, List<MediaQuery> media, UiLocation at, List<Stylesheet> sheets,
                                  List<UiDiagnostic> diags, int depth, Set<String> chain) throws IOException {
+        addSheet(t, media, at, null, sheets, diags, depth, chain);
+    }
+
+    /**
+     * @param from 이 시트를 적은 요소(팩 조각의 {@code <style>} 이면 그 {@code @import} 는 {@link PackAssets#resolveRef} 로 조각의 팩에서도 찾는다).
+     *             {@code url()} 은 언제나 {@code at} 기준: 조각에 적힌 것은 이미 바뀌었고 남은 것은 include 하는 쪽이 준 매개변수 값이다.
+     */
+    private static void addSheet(SheetText t, List<MediaQuery> media, UiLocation at, UiNode from, List<Stylesheet> sheets,
+                                 List<UiDiagnostic> diags, int depth, Set<String> chain) throws IOException {
         Stylesheet sheet = Stylesheet.parse(PackAssets.rewriteCss(t.css(), at), media);
         diags.addAll(sheet.diagnostics(t.file(), t.lineOffset(), t.frameSource()));
         for (Stylesheet.Import imp : sheet.imports()) {
-            UiLocation target = at.resolve(imp.href());
+            UiLocation target = PackAssets.resolveRef(from, at, imp.href());
             String key = target == null ? imp.href() : target.key();
             if (depth >= MAX_IMPORT_DEPTH || !chain.add(key)) {
                 diags.add(UiDiagnostic.warning(UiDiagnostic.Kind.CSS, I18n.tr("better_uiux.doc.import_cycle", imp.href())).at(SourcePos.of(t.file(), 0)));
@@ -124,17 +133,16 @@ public final class UiDocumentLoader {
     private record Collector(UiLocation loc, String xml, List<Stylesheet> sheets, List<UiDiagnostic> diags) {
         void collect(UiNode n) throws IOException {
             String file = n.sourceFile() != null ? n.sourceFile() : loc.path();
-            UiLocation base = PackAssets.refBase(n, loc);                            // 팩 조각에서 온 블록은 그 조각 파일 기준
             switch (n.tag()) {
                 case "style" -> {
                     boolean here = n.sourceFile() == null;                            // include 로 온 블록은 그 파일의 텍스트가 없다
-                    addSheet(new SheetText(n.text(), file, Math.max(0, n.sourceLine() - 1), here ? xml : null), List.of(), base, sheets, diags, 0, new HashSet<>());
+                    addSheet(new SheetText(n.text(), file, Math.max(0, n.sourceLine() - 1), here ? xml : null), List.of(), loc, n, sheets, diags, 0, new HashSet<>());
                 }
                 case "link" -> {
                     String rel = n.attr("rel");
                     String href = n.attr("href");
                     if ((rel == null || rel.equals("style") || rel.equals("stylesheet")) && href != null) {
-                        UiLocation target = base.resolve(href);
+                        UiLocation target = PackAssets.resolveRef(n, loc, href);         // 팩 조각의 <link> 는 그 조각의 팩에서도 찾는다
                         Optional<String> css = target == null ? Optional.empty() : target.readText();
                         if (css.isPresent()) addSheet(new SheetText(css.get(), target.path(), 0, css.get()), List.of(), target, sheets, diags, 0, new HashSet<>());
                         else {
