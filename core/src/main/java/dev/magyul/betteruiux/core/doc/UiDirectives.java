@@ -42,6 +42,8 @@ final class UiDirectives {
     private long seenVersion = Long.MIN_VALUE;
     private int aliasCounter;
     private int liveNodes;
+    /** 마지막 갱신에서 예산이 모자라 못 만든 틀 중 가장 작은 노드 수(없으면 -1). */
+    private int starvedNeed = -1;
     private final Set<String> warned = new HashSet<>();
     /** 문서를 만드는 중(파일 이름을 아직 모름)에 난 경고: 첫 갱신 때 보낸다. */
     private List<Object[]> pending = new ArrayList<>();
@@ -75,10 +77,19 @@ final class UiDirectives {
         if (version == seenVersion) {                             // 값은 그대로: 가상 목록만 스크롤에 맞춰 보이는 범위를 다시 본다
             windowed.removeIf(w -> w.disposed);
             for (ForDirective w : new ArrayList<>(windowed)) if (doc.rootNode().isAncestorOf(w.marker)) w.update();
-            return;
+            if (!roomForStarved()) return;                        // 스크롤로 자리가 났으면 예산에 걸렸던 것을 다시 해 본다
         }
         seenVersion = version;
-        for (Directive d : top) d.update();
+        for (int pass = 0; pass < 2; pass++) {                    // 예산에 걸린 지시자 뒤에서 자리가 나면(문서 순서) 한 번 더 돈다
+            starvedNeed = -1;
+            for (Directive d : top) d.update();
+            if (!roomForStarved()) break;
+        }
+    }
+
+    /** 이번 갱신에서 예산에 걸려 못 만든 것 중 가장 작은 것이 지금은 들어가는지. */
+    private boolean roomForStarved() {
+        return starvedNeed >= 0 && liveNodes + starvedNeed <= MAX_NODES;
     }
 
     // ---- 찾기: 표시만 남기고 틀을 떼어 둔다 ----
@@ -466,6 +477,7 @@ final class UiDirectives {
         int need = 0;
         for (UiNode t : template) need += size(t);
         if (liveNodes + need <= MAX_NODES) return true;
+        if (starvedNeed < 0 || need < starvedNeed) starvedNeed = need;
         warnOnce(marker, "nodes", I18n.tr("better_uiux.doc.directive_too_many_nodes", MAX_NODES));
         return false;
     }
