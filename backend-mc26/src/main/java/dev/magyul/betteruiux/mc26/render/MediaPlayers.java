@@ -148,7 +148,7 @@ public final class MediaPlayers {
             for (String tag : new String[] {"video", "audio"}) {
                 for (UiElement el : doc.queryAll(tag)) {
                     UiNode n = el.node();
-                    String src = n.attr("src");
+                    String src = doc.assetUrl(n.attr("src"));             // 팩 본 문서의 상대 경로: 그리기(스타일의 src)와 같은 주소로
                     if (src == null || src.isBlank()) {
                         if (players.containsKey(n.uid())) seen.add(n.uid());   // CSS 의 src 로 그려지는 <video>
                         continue;

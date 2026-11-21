@@ -130,6 +130,11 @@ public final class UiPainter {
         this.mediaState = f == null ? n -> null : f;
     }
 
+    /** 요소 속성에 적힌 자산 주소({@code <video poster>})를 문서 위치 기준으로 푸는 함수({@link dev.magyul.betteruiux.core.doc.UiDocument#assetUrl}). */
+    private java.util.function.UnaryOperator<String> assetUrl = s -> s;
+
+    public void setAssetUrl(java.util.function.UnaryOperator<String> f) { this.assetUrl = f == null ? s -> s : f; }
+
     /** 전부 그린다(보이는 영역을 모를 때). */
     public void paint(LayoutBox root, UiGfx g, PaintState state) {
         stats = new Stats();
@@ -572,7 +577,7 @@ public final class UiPainter {
             dev.magyul.betteruiux.core.doc.UiDocument.MediaState st = mediaTexture == null ? null : mediaState.apply(b.node);
             boolean started = st != null && st.started();
             if (poster != null && !poster.isBlank() && (!started || !st.hasFrame())) {
-                paintImageSrc(b, s, g, opacity, unquote(poster.trim()), false);
+                paintImageSrc(b, s, g, opacity, assetUrl.apply(unquote(poster.trim())), false);   // 속성을 바로 읽으므로 팩의 상대 경로를 여기서 푼다
                 if (!started) {
                     if (mediaTexture != null) mediaTexture.apply(b.node, src);   // 재생기는 살려 둔다(그리지는 않는다)
                     return;

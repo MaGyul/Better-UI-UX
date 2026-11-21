@@ -212,6 +212,7 @@ public final class UiDocument {
         this.diagnostics = diagnostics;
         this.painter = new UiPainter(text, this::interpolate);
         this.painter.setTextureSizer(src -> imageSizer.apply(src));
+        this.painter.setAssetUrl(this::assetUrl);                // <video poster> 의 상대 경로(UI 팩 본 문서)
         this.directives = UiDirectives.attach(this, root);     // <for>/<if>: 틀을 떼어 두고 첫 바인딩 갱신 때 펼친다
         UiPopovers.portal(root);                                // <popover> 는 문서 맨 끝으로(맨 위에 그려지고 잘리지 않는다)
         this.attrBindings = new UiBindings(this);
@@ -280,6 +281,17 @@ public final class UiDocument {
     public void setInlineAssets(java.util.function.BinaryOperator<String> rewriter) {
         this.inlineAssets = rewriter;
         resolver.setInlineAssets(rewriter);
+    }
+
+    /**
+     * 요소 속성에 적힌 자산 주소({@code <audio>}/{@code <video>} 의 {@code src}, {@code poster})를 이 문서 위치 기준으로 푼 값.
+     * UI 팩 본 문서의 상대 경로는 스타일 계산과 같은 {@link #setInlineAssets} 함수로 {@code uipack://...} 로 바꾸고, 그 밖({@code file:},
+     * 텍스처 id, https, 바인딩, 팩이 아닌 문서)은 그대로 돌려준다. 그리기({@code poster})와 백엔드 재생기(요소 찾기)가 늘 같은 주소를 보게 하는
+     * 한 곳이다(다르면 재생기를 계속 다시 만든다). include 조각의 속성은 불러올 때 이미 바뀌어 있다.
+     */
+    public String assetUrl(String value) {
+        java.util.function.BinaryOperator<String> f = inlineAssets;
+        return f == null || value == null || value.isBlank() ? value : f.apply("src", value);
     }
 
     private java.util.function.Function<String, int[]> imageSizer = src -> null;

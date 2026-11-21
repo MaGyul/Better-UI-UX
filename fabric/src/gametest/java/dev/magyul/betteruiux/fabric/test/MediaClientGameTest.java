@@ -36,6 +36,8 @@ public class MediaClientGameTest implements FabricClientGameTest {
         closingStopsSoundAtOnce(ctx);
         controlsAndPoster(ctx);
         scriptApi(ctx);
+        packRelativeMedia(ctx);
+        scriptMediaAddresses(ctx);
         webmWithFfmpeg(ctx);
         builtinDemo(ctx);
     }
@@ -81,6 +83,86 @@ public class MediaClientGameTest implements FabricClientGameTest {
         String muted = ctx.computeOnClient(mc -> doc(mc).query("#s").attr("muted"));
         check("true".equals(muted), "el.muted = true 가 속성으로: " + muted);
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    private static final String PACK = "packs:gt_media";
+
+    /**
+     * code-issues 8.7-1: UI 팩 본 문서의 상대 {@code <audio src>} 가 재생되고, {@code <video src poster>} 는 재생기를 한 번만 만들어(전에는 250ms 마다
+     * 다시 만들었다) 팩의 poster 를 그린다. 전에는 요소 찾기가 날것의 경로를 넘겨 소리는 "지원하지 않는 주소" 로 실패했다.
+     */
+    private void packRelativeMedia(ClientGameTestContext ctx) {
+        openPack(ctx, PACK + "/screens/index");
+        ctx.waitFor(mc -> byId(mc).size() == 2 && byId(mc).values().stream().noneMatch(d -> d.state().equals("LOADING")), 400);
+        ctx.waitTicks(20);                                             // 요소 찾기(250ms)가 네 번 돌아도 그대로인지
+        Map<String, MediaPlayers.Debug> m = ctx.computeOnClient(MediaClientGameTest::byId);
+        LOG.info("[gt-media] pack: {}", m.values());
+        check(m.get("pa").state().equals("READY") && m.get("pa").playing() && m.get("pa").soundActive(), "팩 상대 <audio src> 가 재생된다: " + m.get("pa"));
+        check(m.get("pv").state().equals("READY") && !m.get("pv").playing(), "팩 상대 <video src> 가 열린 채 멈춰 있다: " + m.get("pv"));
+        List<String> tex = ctx.computeOnClient(mc -> textures(mc));
+        check(tex.contains("uipack://packs/gt_media/media/poster.png"), "팩 상대 poster 를 팩 파일로 그린다: " + tex);
+        long before = ctx.computeOnClient(mc -> byId(mc).get("pa").positionMs());
+        ctx.waitTicks(10);
+        long after = ctx.computeOnClient(mc -> byId(mc).get("pa").positionMs());
+        check(after > before && ctx.computeOnClient(mc -> MediaPlayers.activeCount()) == 2, "재생기를 다시 만들지 않고 이어서 재생: " + before + " → " + after);
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0, "닫으면 소리 0");
+    }
+
+    /**
+     * code-issues 2.1(D3): 스크립트가 미디어 주소를 바꾼다. 팩 상대 경로는 재생되고, https 는 SecurityError, {@code file:} 은 내 화면에서는 되지만
+     * 서버가 연 화면에서는 SecurityError 다.
+     */
+    private void scriptMediaAddresses(ClientGameTestContext ctx) {
+        openPack(ctx, PACK + "/script");
+        String log = waitLog(ctx);
+        LOG.info("[gt-media] script addresses: {}", log);
+        check(log.equals("rel=ok,https=SecurityError,poster=ok,file=ok"), "내 화면의 스크립트: " + log);
+        ctx.waitFor(mc -> byId(mc).containsKey("s") && byId(mc).get("s").playing() && byId(mc).get("s").soundActive(), 400);
+        check(ctx.computeOnClient(mc -> doc(mc).query("#s").attr("src")).equals("media/gt_tone.ogg"), "거절한 https 는 src 를 바꾸지 않는다");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+
+        ctx.runOnClient(mc -> {                                       // 서버가 연 화면처럼(ClientSync.open 과 같은 방식)
+            String id = PACK + "/script";
+            dev.magyul.betteruiux.core.doc.source.UiLocation loc = dev.magyul.betteruiux.core.doc.source.UiPacks.locate(id);
+            var metrics = new dev.magyul.betteruiux.mc26.render.McTextMetrics(mc.font);
+            try {
+                var d = dev.magyul.betteruiux.core.doc.UiDocumentLoader.load(loc, metrics);
+                d.markServerUi();
+                mc.gui.setScreen(new UiScreen(net.minecraft.network.chat.Component.literal(id), id, loc, base, metrics, d, null,
+                        new UiScreen.Options(true, false, false, true, List.of(), true)));
+            } catch (IOException | dev.magyul.betteruiux.core.xml.UiParseException e) {
+                throw new AssertionError(e);
+            }
+        });
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.isServerUi());
+        log = waitLog(ctx);
+        LOG.info("[gt-media] server-UI script addresses: {}", log);
+        check(log.equals("rel=ok,https=SecurityError,poster=ok,file=SecurityError"), "서버 화면의 스크립트는 팩 상대만: " + log);
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    private static String waitLog(ClientGameTestContext ctx) {
+        try {
+            ctx.waitFor(mc -> !"-".equals(doc(mc).query("#log").attr("text")), 200);
+        } catch (AssertionError e) {
+            String warnings = ctx.computeOnClient(mc -> String.valueOf(doc(mc).warnings()));
+            LOG.error("[gt-media] script timeout: warnings={}", warnings);
+            throw e;
+        }
+        return ctx.computeOnClient(mc -> doc(mc).query("#log").attr("text"));
+    }
+
+    private void openPack(ClientGameTestContext ctx, String id) {
+        ctx.runOnClient(mc -> {
+            dev.magyul.betteruiux.mc26.UiApi.reloadPacks();
+            UiOpener.open(id, base, false);
+        });
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals(id));
         ctx.waitTicks(2);
     }
 
@@ -264,6 +346,43 @@ public class MediaClientGameTest implements FabricClientGameTest {
             Files.writeString(base.resolve("ui/gt_media_webm.uiml"), """
                     <screen>
                       <video id="webm" src="file:gt_vp9.webm" muted="false" anchor="center" width="160" height="90"/>
+                    </screen>
+                    """);
+            // UI 팩(8.7-1, 2.1): 본 문서가 하위 폴더에 있어 ../ 로 팩의 media/ 를 가리킨다
+            Path pack = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks/gt_media");
+            Files.createDirectories(pack.resolve("media"));
+            Files.createDirectories(pack.resolve("screens"));
+            Files.writeString(pack.resolve("manifest.json"), "{\"format\": 1}");
+            for (String f : List.of("gt_av.mp4", "gt_tone.ogg")) Files.copy(base.resolve("images").resolve(f), pack.resolve("media").resolve(f), StandardCopyOption.REPLACE_EXISTING);
+            java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(16, 9, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++) img.setRGB(x, y, 0xFF3366CC);
+            javax.imageio.ImageIO.write(img, "png", pack.resolve("media/poster.png").toFile());
+            Files.writeString(pack.resolve("screens/index.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <audio id="pa" src="../media/gt_tone.ogg" autoplay="" loop=""/>
+                        <video id="pv" src="../media/gt_av.mp4" poster="../media/poster.png" autoplay="false" muted="false" width="160" height="90"/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(pack.resolve("script.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <audio id="s" autoplay="" loop=""/>
+                        <video id="v" src="media/gt_av.mp4" autoplay="false" width="80" height="45"/>
+                        <audio id="f"/>
+                        <label id="log" text="-"/>
+                      </column>
+                      <script><![CDATA[
+                        const r = [];
+                        const t = (name, f) => { try { f(); r.push(name + '=ok'); } catch (e) { r.push(name + '=' + e.name); } };
+                        const s = document.getElementById('s');
+                        t('rel', () => { s.src = 'media/gt_tone.ogg'; });
+                        t('https', () => { s.src = 'https://example.com/gt.ogg'; });
+                        t('poster', () => { document.getElementById('v').poster = 'media/poster.png'; });
+                        t('file', () => { document.getElementById('f').src = 'file:gt_tone.ogg'; });
+                        document.getElementById('log').setAttribute('text', r.join(','));
+                      ]]></script>
                     </screen>
                     """);
         } catch (IOException e) {
