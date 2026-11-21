@@ -35,9 +35,11 @@ class EditorControllerTest {
     private static final class FakeHost implements EditorHost {
         final List<String> saved = new ArrayList<>();
         boolean failSave;
+        /** 이 글이 든 문서는 만들 수 없다(null 이면 모두 된다). */
+        String failOn = "BOOM";
 
         @Override public UiDocument load(String text) throws UiParseException {
-            if (text.contains("BOOM")) throw new UiParseException("boom", 1);
+            if (failOn != null && text.contains(failOn)) throw new UiParseException("boom", 1);
             return UiDocument.parse(text, new FixedMetrics());
         }
 
@@ -245,6 +247,43 @@ class EditorControllerTest {
         assertEquals(XML, ed.text(), "문서를 만들 수 없는 편집은 되돌려진다");
         assertTrue(ed.status().contains("XML 오류"));
         assertEquals(140, ed.document().query("#a").x(), "이전 문서가 살아 있다");
+    }
+
+    @Test
+    void rolledBackEditIsNotRedone() {
+        ed.select(A);
+        clickField(1);                          // id
+        type("BOOM");
+        ed.keyPressed(EditorKey.ENTER, false, false);
+        assertEquals(XML, ed.text());
+        host.failOn = null;                     // 이제는 만들 수 있어도
+        ed.redo();
+        assertEquals(XML, ed.text(), "되돌린 실패 편집은 다시 실행 목록에 남지 않는다");
+        assertFalse(ed.isDirty());
+    }
+
+    @Test
+    void undoAndRedoThatCannotBuildTheDocumentStayPut() {
+        ed.select(A);
+        clickField(1);                          // id
+        type("ZAP");
+        ed.keyPressed(EditorKey.ENTER, false, false);
+        String edited = ed.text();
+        assertTrue(edited.contains("ZAP") && !edited.contains("id=\"a\""), edited);
+        host.failOn = "id=\"a\"";               // 편집 전 글을 만들 수 없게
+        ed.undo();
+        assertEquals(edited, ed.text(), "되돌릴 글로 문서를 만들 수 없으면 그대로");
+        assertTrue(ed.status().contains("XML 오류"), ed.status());
+        host.failOn = null;
+        ed.undo();
+        assertEquals(XML, ed.text(), "되돌리기 기록은 그대로 남아 있다");
+        host.failOn = "ZAP";
+        ed.redo();
+        assertEquals(XML, ed.text(), "다시 실행할 글로 문서를 만들 수 없으면 그대로");
+        assertTrue(ed.status().contains("XML 오류"), ed.status());
+        host.failOn = null;
+        ed.redo();
+        assertEquals(edited, ed.text(), "다시 실행 기록도 그대로 남아 있다");
     }
 
     // ---- 추가 / 삭제 / 복제 ----
