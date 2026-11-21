@@ -176,12 +176,13 @@ public final class BuiltinWidgets {
             return true;
         }
 
+        /**
+         * Space 의 글자는 바꾸지 않고 삼키기만 한다: Space 는 두 백엔드 모두 {@link #keyPressed} 로 와서 이미 바꿨다. SDL 글 입력이 켜져 있으면
+         * (포커스를 가진 채 남은 연결 {@code EditBox} 등) 같은 누름의 {@code ' '} 가 뒤따라 와, 전에는 한 번 더 바뀌었다(screen-replace-plan 4.7, code-issues 8.5-27).
+         * 삼키는 것은 그 글자가 다른 입력 칸에 들어가지 않게.
+         */
         @Override
-        public boolean charTyped(UiElement e, char c) {
-            if (c != ' ') return false;
-            toggle();
-            return true;
-        }
+        public boolean charTyped(UiElement e, char c) { return c == ' '; }
 
         private void toggle() {
             if (!enabled()) return;

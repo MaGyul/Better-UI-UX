@@ -77,8 +77,11 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             modalDialogBlocksSlots(ctx, world);
             authorTooltipHidesVanilla(ctx, world);
             sortButtonOnce(ctx, world);
+            documentListenerKeepsOutsideDrop(ctx, world);
+            modButtonOverUimlButton(ctx, world);
         } finally {
             sortOn = false;
+            modOn = false;
             config(Map.of("screens.packs", "\"\""));
             ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
         }
@@ -1039,6 +1042,11 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
 
         clickAt(ctx, center(ctx, "#c"), MOUSE_BUTTON_LEFT);
         check("c".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "체크박스가 포커스를 받아야 이 시험이 뜻이 있다");
+        // 4.7: Space 누름과 뒤따르는 ' ' 글자(SDL 글 입력이 켜진 동안)는 한 번만 바꾼다. 클릭으로 켰으니 Space 로 꺼진다
+        check("true".equals(ctx.computeOnClient(mc -> doc(mc).query("#c").attr("checked"))), "체크박스를 누르면 체크돼야 한다");
+        typeKey(ctx, InputConstants.KEY_SPACE, ' ');
+        check(ctx.computeOnClient(mc -> doc(mc).query("#c").attr("checked")) == null, "Space 와 그 글자는 체크박스를 한 번만 바꿔야 한다: "
+                + ctx.computeOnClient(mc -> doc(mc).query("#c").attr("checked")));
         ctx.getInput().pressKey(InputConstants.KEY_E);
         waitUntil(ctx, mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu, "포커스된 체크박스에서 E 는 컨테이너를 닫아야 한다: " + state(ctx));
     }
@@ -1379,6 +1387,122 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             }
         } finally {
             sortOn = false;
+        }
+    }
+
+    /** 옮긴 배치의 상자 문서(상자 27칸 + 플레이어 36칸을 가운데 영역에). {@code extra} 는 뿌리에 더할 요소. */
+    private static String gridChest(String extra) {
+        return """
+                <screen>
+                  <column id="area" container-area="true" anchor="center">
+                    <item-grid from="0" count="27" columns="9"/>
+                    <item-grid from="27" count="36" columns="9"/>
+                  </column>
+                %s
+                </screen>
+                """.formatted(extra);
+    }
+
+    /**
+     * 4.5: document 수준 pointerdown 리스너가 있어도 GUI 영역 밖 빈 곳(뿌리)을 누르면 바닐라가 먼저 받아 든 아이템이 떨어지고,
+     * 문서도 그 누름의 이벤트를 받는다. 전에는 리스너 하나로 문서가 누름을 썼다고 해 바닐라가 받지 못했다.
+     * 4.7: 호스트 문서에 내레이터 처리기가 붙어 있다(전에는 없어 UIML 글·단추가 들리지 않았다).
+     */
+    private void documentListenerKeepsOutsideDrop(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("kill @e[type=item]");
+        reopenWith(ctx, world, gridChest("""
+                  <label id="downs" text="-" style="position: fixed; left: 2px; top: 2px"/>
+                  <script><![CDATA[
+                    let n = 0;
+                    const downs = document.getElementById('downs');
+                    downs.setAttribute('text', '0');
+                    document.addEventListener('pointerdown', () => downs.setAttribute('text', String(++n)));
+                  ]]></script>
+                """));
+        waitUntil(ctx, mc -> "0".equals(doc(mc).query("#downs").attr("text")), "스크립트가 돌아야 한다");
+        check(ctx.computeOnClient(mc -> narratorOf(doc(mc)) != null), "대체된 상자 문서에 내레이터 처리기가 있어야 한다(screen-replace-plan 4.7)");
+        diamondInChest0(ctx, world);
+        clickAt(ctx, slotCenter(ctx, 0), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().is(Items.DIAMOND), "상자 0번의 다이아몬드를 집어야 한다: " + state(ctx));
+        int[] far = ctx.computeOnClient(mc -> new int[] {6, mc.gui.screen().height - 6});
+        check(ctx.computeOnClient(mc -> !UiContainerScreen.class.cast(mc.gui.screen()).getChildAt(far[0], far[1]).isPresent()
+                && (doc(mc).hitTest(far[0], far[1]) == null || doc(mc).hitTest(far[0], far[1]) == doc(mc).layout())),"누를 자리가 문서의 빈 곳(뿌리)이어야 이 시험이 뜻이 있다");
+        clickAt(ctx, far, MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty(), "document 리스너가 있어도 바깥을 누르면 든 아이템이 떨어져야 한다: " + state(ctx));
+        boolean dropped = false;
+        for (int i = 0; i < 40 && !dropped; i++) {
+            dropped = world.getServer().computeOnServer(server -> {
+                var p = server.getPlayerList().getPlayers().get(0);
+                return !p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(4), e -> e.getItem().is(Items.DIAMOND)).isEmpty();
+            });
+            if (!dropped) ctx.waitTick();
+        }
+        check(dropped, "떨어뜨린 다이아몬드가 ItemEntity 로 있어야 한다");
+        waitUntil(ctx, mc -> "1".equals(doc(mc).query("#downs").attr("text")), "문서도 그 누름의 pointerdown 을 받아야 한다: " + ctx.computeOnClient(mc -> doc(mc).query("#downs").attr("text")));
+        closeSynced(ctx, world);
+        world.getServer().runCommand("kill @e[type=item]");
+    }
+
+    private static Object narratorOf(UiDocument d) {
+        try {
+            var f = UiDocument.class.getDeclaredField("narrator");
+            f.setAccessible(true);
+            return f.get(d);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** 호스트에 "GT Mod" 단추를 붙이는 모드 흉내(Fabric {@code AFTER_INIT}). 켠 동안만 붙인다. */
+    private static volatile boolean modOn;
+    private static boolean modRegistered;
+    private static final java.util.concurrent.atomic.AtomicInteger modPresses = new java.util.concurrent.atomic.AtomicInteger();
+    /** UIML 단추와 모드 단추가 함께 차지하는 자리 {x, y, w, h}. */
+    private static final int[] MOD_BOX = {2, 40, 40, 20};
+
+    /**
+     * 4.6: 호스트에 붙은 모드 위젯(문서 위에 그려진다)이 그 아래의 UIML 단추보다 먼저 클릭을 받는다(바닐라처럼 자식이 먼저).
+     * 전에는 문서가 먼저 물어 UIML 단추가 가져가고 모드 단추는 눌리지 않았다.
+     */
+    private void modButtonOverUimlButton(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        if (!modRegistered) {
+            modRegistered = true;
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+                if (!modOn || !(screen instanceof UiContainerScreen)) return;
+                net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(net.minecraft.client.gui.components.Button.builder(
+                        Component.literal("GT Mod"), b -> modPresses.incrementAndGet()).bounds(MOD_BOX[0], MOD_BOX[1], MOD_BOX[2], MOD_BOX[3]).build());
+            });
+        }
+        modOn = true;
+        try {
+            world.getServer().runCommand("clear @a");
+            reopenWith(ctx, world, gridChest("""
+                      <label id="uclicks" text="-" style="position: fixed; left: 2px; top: 2px"/>
+                      <button id="ub" text="U" style="position: fixed; left: %dpx; top: %dpx; width: %dpx; height: %dpx"/>
+                      <script><![CDATA[
+                        let n = 0;
+                        const out = document.getElementById('uclicks');
+                        out.setAttribute('text', '0');
+                        document.getElementById('ub').addEventListener('click', () => out.setAttribute('text', String(++n)));
+                      ]]></script>
+                    """.formatted(MOD_BOX[0], MOD_BOX[1], MOD_BOX[2], MOD_BOX[3])));
+            waitUntil(ctx, mc -> "0".equals(doc(mc).query("#uclicks").attr("text")), "스크립트가 돌아야 한다");
+            int[] at = {MOD_BOX[0] + MOD_BOX[2] / 2, MOD_BOX[1] + MOD_BOX[3] / 2};
+            check(ctx.computeOnClient(mc -> {
+                var ub = doc(mc).query("#ub");
+                return at[0] >= ub.x() && at[0] < ub.x() + ub.width() && at[1] >= ub.y() && at[1] < ub.y() + ub.height()
+                        && UiContainerScreen.class.cast(mc.gui.screen()).getChildAt(at[0], at[1]).isPresent();
+            }), "UIML 단추와 호스트의 모드 단추가 같은 자리에 있어야 이 시험이 뜻이 있다");
+            int before = modPresses.get();
+            clickAt(ctx, at, MOUSE_BUTTON_LEFT);
+            ctx.waitTicks(3);
+            check(modPresses.get() == before + 1, "위에 그려진 모드 단추가 클릭을 받아야 한다: " + (modPresses.get() - before));
+            check("0".equals(ctx.computeOnClient(mc -> doc(mc).query("#uclicks").attr("text"))), "그 아래의 UIML 단추는 돌지 않아야 한다: "
+                    + ctx.computeOnClient(mc -> doc(mc).query("#uclicks").attr("text")));
+            closeSynced(ctx, world);
+        } finally {
+            modOn = false;
         }
     }
 

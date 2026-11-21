@@ -63,6 +63,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     private ShadowScreen shadow;
     private ScriptBridge.Attached scriptHost;
     private boolean docPressed, wasRemoved;
+    /**
+     * 바닐라가 먼저 받고 문서는 이벤트만 받은 누름(뿌리·빈 곳, screen-replace-plan 4.0 의 9단계·4.5): 뗌·끌기도 바닐라 다음 문서로 보낸다.
+     * {@link #docPressed} 와 달리 바닐라의 뗌(빠른 제작 드래그, 바깥 버리기)을 먹지 않는다.
+     */
+    private boolean docSidePress;
     /** 개발 모드 오류 화면({@code [errors] overlay}). 꺼져 있으면 예전처럼 위쪽 띠. */
     private final boolean devErrors = DevErrors.enabled();
     private final ErrorView errorView = new ErrorView();
@@ -184,6 +189,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         doc.diagnosticStore().setStickyErrors(devErrors);
         if (scriptHost != null) scriptHost.close();
         scriptHost = ScriptBridge.attach(doc, loc, options);
+        // 내레이터(화면 낭독): UiScreen 과 같다. 전에는 없어 대체된 인벤토리·상자의 UIML 글·단추가 들리지 않았다(screen-replace-plan 4.7, code-issues 8.5-28)
+        doc.setNarrator(text -> {
+            var narrator = net.minecraft.client.Minecraft.getInstance().getNarrator();
+            if (narrator.isActive()) narrator.saySystemNow(text);
+        });
         doc.setClipboardHandler(() -> net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard(),
                 s -> net.minecraft.client.Minecraft.getInstance().keyboardHandler.setClipboard(s));
         doc.setTextInputHandler((on, x, y, w, h) -> {
@@ -494,6 +504,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     public void added() {
         super.added();
         docPressed = false;                                                // 누른 채 떠났다 돌아오면 첫 뗌을 문서가 삼키지 않게(screen-replace-plan 4.7)
+        docSidePress = false;
         ContainerGuard.disarm();                                           // 컨테이너가 다시 보인다(screen-replace-plan 3.2)
         if (!wasRemoved) return;
         wasRemoved = false;
@@ -515,6 +526,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (p != null && menu != p.inventoryMenu && p.containerMenu == menu) ContainerGuard.arm(menu);
         wasRemoved = true;
         docPressed = false;
+        docSidePress = false;
         // 바닐라 Gui.setScreen 이 떠나는 화면의 포커스를 푸는 것처럼(clearFocus): 돌아왔을 때(자식 화면, JEI, 옵션) 캐럿이 남은 채 키를 삼키지 않게.
         // 화면을 바꾸면 게임이 SDL 글 입력을 끄므로 문서 쪽도 맞춘다(screen-replace-plan 4.3 (c))
         doc.blur();
@@ -813,8 +825,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      *   <li>문서 덮개가 막는 점(열린 드롭다운·모달은 어디든, 열린 popover 는 그 안): 문서가 먼저 받는다. 전에는 슬롯 검사가 먼저라
      *       슬롯 위의 드롭다운 항목을 누르면 아이템을 집고 팝업은 열린 채였고, 모달이 슬롯을 막지 못했다(5.5, code-issues 8.5-33)</li>
      *   <li>원래 화면 쪽 외래 위젯(호스트에도 붙은 쌍둥이는 빠진다, 5.11), 5. 레시피 책, 6. 좁은 창의 책 가림, 7. 연결한 바닐라 위젯</li>
-     *   <li>(자리만: 호스트에 붙은 모드 위젯 {@code getChildAt}, 4.6)</li>
-     *   <li>슬롯 밖: 문서, 쓰지 않으면 바닐라(뿌리·빈 곳의 {@code docSidePress} 는 4.5 가 더한다)</li>
+     *   <li>호스트에 붙은 모드 위젯({@code getChildAt}, Fabric {@code AFTER_INIT}·NeoForge {@code Init.Post}): 바닐라처럼 자식이 먼저다.
+     *       문서 위에 그려지는데도 전에는 그 아래의 UIML 요소가 가져갔다(4.6, code-issues 8.5-25). 덮개(3)·레시피 책·연결 뒤라 열린 팝업은 이긴다</li>
+     *   <li>슬롯 밖: 뿌리 아래의 상호작용 요소({@link UiDocument#pressTargetAt}) 위면 문서, 쓰지 않으면 바닐라. 뿌리·빈 곳이면 바닐라 먼저
+     *       (바깥 버리기, 호스트 자식), 그다음 이벤트만 위해 문서({@link #docSidePress}): 전에는 document 수준 포인터 리스너 하나나 바쁜 스크립트가
+     *       슬롯 밖 클릭을 모두 먹어 든 아이템을 버릴 수 없었다(4.5, code-issues 8.5-24)</li>
      *   <li>슬롯 위: 바닐라</li>
      * </ol>
      * 문서가 아닌 것이 받으면 문서 포커스를 풀고(4.3) 그 점 바깥의 popover 를 닫는다(문서의 바깥 누름과 같은 가벼운 닫기, 5.5).
@@ -854,15 +869,29 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             blurDoc();
             return true;
         }
-        // 8. (screen-replace-plan 4.6: 호스트에 붙은 모드 위젯 getChildAt → blur, super 가 이 자리에 온다)
-        if (!slotAt(x, y)) {
-            // 9. 슬롯 밖: 문서가 먼저, 쓰지 않으면 바닐라(바깥 버리기, 호스트 자식)
-            doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);
-            if (doc.mousePressed((int) x, (int) y, uiButton(event))) {
-                docPressed = true;
-                return true;
-            }
+        // 8. 호스트에 붙은 모드 위젯: 바닐라 ContainerEventHandler 가 받는다(screen-replace-plan 4.6)
+        if (getChildAt(x, y).isPresent()) {
+            pressedOutsideDoc(x, y);
+            blurDoc();
             return super.mouseClicked(event, doubleClick);
+        }
+        if (!slotAt(x, y)) {
+            // 9. 슬롯 밖
+            doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);
+            if (doc.pressTargetAt((int) x, (int) y, uiButton(event))) {      // 상호작용 요소: 문서가 먼저, 쓰지 않으면 바닐라
+                if (doc.mousePressed((int) x, (int) y, uiButton(event))) {
+                    docPressed = true;
+                    return true;
+                }
+                return super.mouseClicked(event, doubleClick);
+            }
+            // 뿌리·빈 곳: 바닐라가 먼저(바깥 버리기), 문서는 이벤트(pointerdown, 포커스 풀기, popover 닫기)만. 바닐라가 화면을 바꿨으면 보내지 않는다
+            boolean used = super.mouseClicked(event, doubleClick);
+            if (!wasRemoved) {
+                used |= doc.mousePressed((int) x, (int) y, uiButton(event));
+                docSidePress = true;
+            }
+            return used;
         }
         // 10. 슬롯 위: 바닐라가 받는다
         pressedOutsideDoc(x, y);
@@ -886,18 +915,25 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (box != null && box.canConsumeInput()) this.minecraft.onTextInputFocusChange(box, true);
     }
 
-    /** 뗌(screen-replace-plan 4.0): 오류 화면, 문서가 가진 누름, (4.5 의 {@code docSidePress}: 바닐라 다음 문서), 외래·연결 위젯, 바닐라. */
+    /** 뗌(screen-replace-plan 4.0): 오류 화면, 문서가 가진 누름, 바닐라가 먼저 받은 누름({@link #docSidePress}: 바닐라 다음 문서, 4.5), 외래·연결 위젯, 바닐라. */
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         snapshot();
         if (inputBlocked) {
             docPressed = false;                                            // 누른 사이 오류 화면이 떴다: 다음 뗌이 문서로 가지 않게
+            docSidePress = false;
             return true;
         }
         if (docPressed) {
             docPressed = false;
             doc.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
             return true;
+        }
+        if (docSidePress) {                                                // 바닐라의 뗌(빠른 제작 끝, 바깥 버리기)을 먹지 않는다. 결과는 바닐라의 것
+            docSidePress = false;
+            boolean used = super.mouseReleased(event);
+            if (!wasRemoved) doc.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
+            return used;
         }
         if (shadow != null && (shadow.overlayReleased(event) | shadow.binding.mouseReleased(event))) return true;
         return super.mouseReleased(event);
@@ -909,6 +945,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         snapshot();
         if (inputBlocked) return true;
         if (docPressed) return doc.mouseDragged((int) event.x(), (int) event.y());
+        if (docSidePress) {                                                // 바닐라 다음 문서(screen-replace-plan 4.0)
+            boolean used = super.mouseDragged(event, dx, dy);
+            doc.mouseDragged((int) event.x(), (int) event.y());
+            return used;
+        }
         var rb = book;
         if (rb != null && rb.mouseDragged(event, dx, dy)) return true;
         if (shadow != null && (shadow.overlayDragged(event, dx, dy) || shadow.binding.mouseDragged(event, dx, dy))) return true;

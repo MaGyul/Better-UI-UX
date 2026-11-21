@@ -355,6 +355,17 @@ class BuiltinWidgetsTest {
     }
 
     @Test
+    void spaceKeyAndItsCharacterToggleACheckboxOnce() throws Exception {
+        // SDL 글 입력이 켜져 있으면 Space 누름 뒤에 ' ' 글자가 따라온다: 한 번만 바뀌고 글자는 삼킨다(screen-replace-plan 4.7, code-issues 8.5-27)
+        UiDocument d = doc("<checkbox id=\"c\" x=\"20\" y=\"20\" text=\"S\"/>");
+        d.focus(d.query("#c"));
+        assertTrue(d.keyPressed(UiKey.SPACE, false, false));
+        assertTrue(d.charTyped(' '), "같은 누름의 글자는 다른 칸으로 가지 않는다");
+        assertEquals("true", d.query("#c").attr("checked"));
+        assertFalse(d.charTyped('a'));
+    }
+
+    @Test
     void selectOpensWithEnterAndArrowsPickWithKeyboard() throws Exception {
         UiDocument d = doc("<select id=\"s\" x=\"20\" y=\"20\" width=\"80\" options=\"red,green,blue\" value=\"red\" onChange=\"changed\"/>");
         d.keyPressed(UiKey.TAB, false, false);
