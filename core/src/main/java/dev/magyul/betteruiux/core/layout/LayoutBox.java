@@ -115,6 +115,11 @@ public final class LayoutBox {
      * 마지막으로 그릴 때 이 상자(와 자손)에 걸린 변환(없으면 null). 화면에 보이는 그대로 마우스를 판정하려고 히트 테스트가 역변환에 쓴다.
      */
     public Affine paintMatrix;
+    /**
+     * 마지막으로 그릴 때 쓴 스타일(전환·애니메이션·{@code :hover} 같은 상태 규칙이 반영된 값). 아직 그리지 않았으면 null.
+     * 레이아웃 키가 아닌 {@code opacity}·{@code visibility} 는 {@link #style} 에 닿지 않으므로, 보임 검사가 화면에 그린 그대로 판정하려고 쓴다.
+     */
+    public StyleMap paintStyle;
 
     LayoutBox(UiNode node) { this.node = node; }
 

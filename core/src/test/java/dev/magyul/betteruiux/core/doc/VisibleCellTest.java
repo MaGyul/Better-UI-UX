@@ -106,4 +106,62 @@ class VisibleCellTest {
         assertNotNull(cell(p, "g", 0, 0), "pointer-events: none 장식은 가리지 않는다");
         assertEquals(List.of(), p.warnings());
     }
+
+    /**
+     * opacity·visibility 는 그린 값으로 본다: 레이아웃 키가 아니라 애니메이션·상태 규칙 값이 레이아웃 스타일에 닿지 않는다.
+     * 전에는 사라진 패널의 칸이 남고, {@code opacity:0} 에서 나타나는 패널의 칸은 끝내 쓰이지 않았다.
+     */
+    @Test
+    void animatedOpacityIsReadFromThePaintedStyle() throws Exception {
+        long[] now = {0};
+        UiDocument d = UiDocument.parse("<screen><style>@keyframes hide { to { opacity: 0 } } @keyframes show { to { opacity: 1 } } "
+                + "#c { animation: hide 300ms forwards } #s { opacity: 0; animation: show 300ms forwards }</style>"
+                + "<column id='c' x='10' y='10'><panel id='g' width='18' height='18'/></column>"
+                + "<column id='s' x='100' y='10'><panel id='h' width='18' height='18'/></column></screen>", new FixedMetrics());
+        d.setClock(() -> now[0]);
+        d.layout(300, 200);
+        d.paint(new DrawList(), -1, -1);
+        assertNotNull(cell(d, "g", 0, 0), "사라지기 전");
+        assertNull(cell(d, "h", 0, 0), "나타나기 전");
+        now[0] = 1000;
+        d.paint(new DrawList(), -1, -1);
+        assertNull(cell(d, "g", 0, 0), "opacity 0 으로 사라진 패널의 칸");
+        assertFalse(d.shown(d.query("#g")));
+        assertNotNull(cell(d, "h", 0, 0), "opacity 1 로 나타난 패널의 칸");
+    }
+
+    @Test
+    void stateRuleVisibilityIsReadFromThePaintedStyle() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><style>.wrap:hover .inv { visibility: hidden }</style>"
+                + "<panel class='wrap' x='0' y='0' width='100' height='50'><panel class='inv' id='g' width='18' height='18'/></panel></screen>",
+                new FixedMetrics());
+        d.setClock(() -> 0);
+        d.layout(300, 200);
+        d.paint(new DrawList(), -1, -1);
+        assertNotNull(cell(d, "g", 0, 0));
+        d.paint(new DrawList(), 60, 40);                                    // .wrap 위(칸 밖)
+        assertNull(cell(d, "g", 0, 0), ":hover 규칙으로 숨긴 칸");
+        d.paint(new DrawList(), -1, -1);
+        assertNotNull(cell(d, "g", 0, 0), "규칙이 풀리면 다시 쓴다");
+    }
+
+    /** 칠하지 않는 배치용 상자는 덮개가 아니다. 그 안의 버튼(칠한다)은 덮개다. 전에는 격자 위에 겹친 전체 크기 줄이 칸을 모두 가렸다. */
+    @Test
+    void transparentLayoutBoxesDoNotCoverButWhatTheyPaintDoes() throws Exception {
+        UiDocument d = doc("<panel id='g' x='10' y='10' width='90' height='18'/>"
+                + "<row x='10' y='10' width='90' height='18' style='justify-content: flex-end'><button text='X' style='width: 18px; height: 18px'/></row>");
+        for (int k = 0; k < 4; k++) assertNotNull(cell(d, "g", k * 18, 0), "투명한 줄 아래 칸 " + k);
+        assertNull(cell(d, "g", 72, 0), "버튼 아래 칸");
+        assertEquals(1, d.warnings().size(), d.warnings().toString());
+        assertTrue(d.warnings().get(0).contains("button"), d.warnings().toString());
+    }
+
+    /** 슬롯 요소 자신은 pointer-events 와 상관없이 닿는다: 전에는 hit 이 그것을 건너뛰어 그 아래에 그린 배경 상자를 덮개로 잡았다. */
+    @Test
+    void theSlotElementIsReachedEvenWithPointerEventsNone() throws Exception {
+        UiDocument d = doc("<panel id='bg' x='10' y='10' width='54' height='18' style='background: #333'/>"
+                + "<panel id='g' x='10' y='10' width='54' height='18' style='pointer-events: none'/>");
+        assertNotNull(cell(d, "g", 0, 0), "아래에 그린 배경은 덮개가 아니다");
+        assertEquals(List.of(), d.warnings());
+    }
 }

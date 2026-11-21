@@ -235,9 +235,16 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
 
-        // 숨긴 container-area 는 무시한다
+        // 숨긴 container-area 는 무시한다: 자신이 display:none, 조상이 opacity:0·visibility:hidden(공유 보임 검사가 조상을 본다), 비활성 탭, 닫힌 대화상자.
+        // 셋째·넷째는 전에 상자 자신의 visible() 만 보아 (0,0) 의 작은 영역이 원점을 끌었다
+        String atCorner = "style=\"position: fixed; left: 0px; top: 0px; width: 10px; height: 10px\"";
         reopenWith(ctx, world, "<screen><column id=\"a\" container-area=\"true\" anchor=\"center\"><item-grid from=\"0\" count=\"63\"/></column>"
-                + "<stack container-area=\"true\" style=\"display: none\"/></screen>");
+                + "<stack container-area=\"true\" style=\"display: none\"/>"
+                + "<column style=\"opacity: 0\"><stack container-area=\"true\" " + atCorner + "/></column>"
+                + "<column style=\"visibility: hidden\"><stack container-area=\"true\" " + atCorner + "/></column>"
+                + "<tabs style=\"position: fixed; left: 0px; top: 0px; width: 60px; height: 40px\"><tab title=\"A\"><label text=\"x\"/></tab>"
+                + "<tab title=\"B\"><stack container-area=\"true\" style=\"width: 10px; height: 10px\"/></tab></tabs>"
+                + "<dialog visible=\"false\"><stack container-area=\"true\" style=\"width: 10px; height: 10px\"/></dialog></screen>");
         String hidden = ctx.computeOnClient(mc -> {
             var c = (UiContainerScreen) mc.gui.screen();
             var e = c.document().query("#a");
@@ -461,21 +468,28 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         });
         check(clipped.isEmpty(), "스크롤 밖 칸의 슬롯은 화면 밖이어야 한다:" + clipped);
         int top = ctx.computeOnClient(mc -> doc(mc).query("#sc").y());
-        withDoc(ctx, d -> {
-            ((dev.magyul.betteruiux.core.doc.BuiltinWidgets.Scroll) d.findById("sc").widget).setScrollY(18);
-            d.requestRelayout();
-        });
-        ctx.waitTicks(3);
+        // 0번 칸 위 휠(실제 입력): 한 번에 12px 이라 세 번이면 셋째 줄(18번)이 보이는 줄에 딱 맞는다. 0·9번은 잘려 화면 밖이다
+        double gs = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        int[] s0 = slotCenter(ctx, 0);
+        ctx.getInput().setCursorPos(s0[0] * gs, s0[1] * gs);
+        ctx.waitTicks(2);
+        for (int i = 0; i < 3; i++) {
+            ctx.getInput().scroll(-1);
+            ctx.waitTicks(2);
+        }
+        ctx.waitTicks(2);
         String scrolled = ctx.computeOnClient(mc -> {
             var c = (UiContainerScreen) mc.gui.screen();
             int[] o = UiContainerScreen.origin(c);
-            var s9 = c.getMenu().getSlot(9);
+            var s18 = c.getMenu().getSlot(18);
             StringBuilder out = new StringBuilder();
+            if (scroll(mc).scrollY() != 36) out.append(" scrollY=").append(scroll(mc).scrollY());
             if (c.getMenu().getSlot(0).y != -10_000) out.append(" 0 not offscreen");
-            if (o[1] + s9.y != top + 1) out.append(" 9 at y ").append(o[1] + s9.y).append(" want ").append(top + 1);
+            if (c.getMenu().getSlot(9).y != -10_000) out.append(" 9 not offscreen");
+            if (o[1] + s18.y != top + 1) out.append(" 18 at y ").append(o[1] + s18.y).append(" want ").append(top + 1);
             return out.toString();
         });
-        check(scrolled.isEmpty(), "한 줄 스크롤하면 둘째 줄이 놓이고 첫 줄이 화면 밖이어야 한다:" + scrolled);
+        check(scrolled.isEmpty(), "0번 칸 위 휠로 스크롤하면 보이는 줄만 놓이고 첫 줄이 화면 밖이어야 한다:" + scrolled);
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
 
@@ -522,6 +536,47 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             return o[0] + s27.x == cg.x() + 1 && o[1] + s27.y == cg.y() + 1 ? "" : " 27 at " + (o[0] + s27.x) + "," + (o[1] + s27.y);
         });
         check(passThrough.isEmpty(), "pointer-events: none 덮개는 칸을 가리지 않아야 한다:" + passThrough);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
+        // 칠하지 않는 겹친 줄은 덮개가 아니고(그 안의 버튼은 덮개), opacity 는 그린 값(애니메이션)으로 본다
+        reopenWith(ctx, world, """
+                <screen>
+                  <style>
+                    @keyframes gthide { to { opacity: 0 } }
+                    @keyframes gtshow { to { opacity: 1 } }
+                    .gone { animation: gthide 100ms forwards }
+                    #appear { opacity: 0; animation: gtshow 100ms forwards }
+                  </style>
+                  <column container-area="true" anchor="center">
+                    <stack>
+                      <item-grid id="o" from="0" count="9"/>
+                      <row style="width: 162px; height: 18px; justify-content: flex-end"><button text="X" style="width: 18px; height: 18px"/></row>
+                    </stack>
+                    <column id="fade"><item-grid from="9" count="9"/></column>
+                    <column id="appear"><item-grid from="18" count="9"/></column>
+                    <item-grid from="54" count="9"/>
+                  </column>
+                </screen>
+                """);
+        withDoc(ctx, d -> d.query("#fade").addClass("gone"));
+        ctx.waitTicks(10);
+        String painted = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            UiDocument d = c.document();
+            var o = d.query("#o");
+            int[] or = UiContainerScreen.origin(c);
+            var m = c.getMenu();
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < 8; i++) {
+                if (or[0] + m.getSlot(i).x != o.x() + i * 18 + 1 || or[1] + m.getSlot(i).y != o.y() + 1) out.append(" overlay hid ").append(i);
+            }
+            if (m.getSlot(8).x != -10_000) out.append(" 8 under the button placed");
+            if (m.getSlot(9).x != -10_000) out.append(" faded 9 placed");
+            if (m.getSlot(18).x == -10_000) out.append(" appeared 18 offscreen");
+            return out.toString();
+        });
+        check(painted.isEmpty(), "투명한 겹친 줄 아래 칸은 남고, 사라진 패널의 칸은 빠지고 나타난 패널의 칸은 놓여야 한다:" + painted);
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
     }
