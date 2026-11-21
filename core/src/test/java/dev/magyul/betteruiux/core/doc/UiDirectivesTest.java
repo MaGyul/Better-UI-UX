@@ -234,6 +234,33 @@ class UiDirectivesTest {
     }
 
     @Test
+    void directivesBeforeTheOneThatFreesTheBudgetFillInTheSameUpdate() throws Exception {
+        UiDocument d = doc("<column><if test='on'>" + ROW11.replace("{item}", "보임") + "</if>"
+                + "<for each='xs'>" + ROW11 + "</for>" + HOG + "</column>");
+        data(d, "big", numbers(UiDirectives.MAX_ITEMS));
+        labels(d);
+        data(d, "on", "true");
+        data(d, "xs", "[\"a\",\"b\"]");
+        assertEquals(List.of(), labels(d), "예산이 다 차서 만들지 못한다");
+        data(d, "big", "[]");
+        assertEquals(List.of("보임", "a", "b"), labels(d), "뒤의 지시자가 자리를 비우면 같은 갱신에서 앞의 것도 채운다");
+        assertEquals(List.of("보임", "a", "b"), labels(d), "값이 그대로인 갱신에서도 그대로");
+    }
+
+    @Test
+    void replacedKeyedItemsFreeTheirNodesBeforeTheNewOnesAreBuilt() throws Exception {
+        String row5 = "<row><label text='{item}'/>" + "<spacer/>".repeat(3) + "</row>";   // 노드 5개
+        UiDocument d = doc("<column>" + HOG + "<for each='xs' key='item'>" + row5 + "</for></column>");
+        data(d, "big", numbers(UiDirectives.MAX_ITEMS - 1));                            // 9990개: 남는 자리는 10개
+        data(d, "xs", "[\"a\",\"b\"]");
+        assertEquals(List.of("a", "b"), labels(d), "예산을 꼭 맞게 채운다");
+        data(d, "xs", "[\"c\",\"d\"]");
+        assertEquals(List.of("c", "d"), labels(d), "없어진 항목의 자리를 새 항목이 쓴다");
+        assertTrue(d.warnings().stream().noneMatch(s -> s.contains(String.valueOf(UiDirectives.MAX_NODES))),
+                "새 블록을 만들기 전에 없어진 블록을 지워 예산에 걸리지 않는다: " + d.warnings());
+    }
+
+    @Test
     void mutationListenerSeesGeneratedNodes() throws Exception {
         UiDocument d = doc("<column><for each='xs'><label text='{item}'/></for></column>");
         List<String> seen = new ArrayList<>();
