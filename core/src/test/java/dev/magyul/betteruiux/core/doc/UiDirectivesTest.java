@@ -167,6 +167,23 @@ class UiDirectivesTest {
     }
 
     @Test
+    void filtersWithArgumentsUseTheLoopVariable() throws Exception {
+        UiDocument d = doc("<column><for each='qs' as='q'>"
+                + "<label text='{q.price | fixed:2}'/>"
+                + "<label text='{q.name | default:&apos;-&apos;}'/>"
+                + "<label text='{q.name | default:&apos;a:b&apos;}'/>"
+                + "<label text='{q.done ? &apos;y&apos; : &apos;n&apos;}'/>"
+                + "<label text='{t:hello} {t:q.name}'/>"
+                + "</for></column>");
+        d.setLangSource(lang -> java.util.Map.of("hello", "안녕", "q.name", "이름"));
+        data(d, "qs", "[{\"price\":1.5,\"name\":\"\",\"done\":true}]");
+        assertEquals(List.of("1.50", "-", "a:b", "y", "안녕 이름"), labels(d));
+        assertEquals("{t:hello} {t:q.name}", d.queryAll("label").get(4).attr("text"), "번역 본문은 바꾸지 않는다");
+        data(d, "qs", "[{\"price\":2,\"name\":\"돌\",\"done\":false}]");
+        assertEquals(List.of("2.00", "돌", "돌", "n", "안녕 이름"), labels(d));
+    }
+
+    @Test
     void mutationListenerSeesGeneratedNodes() throws Exception {
         UiDocument d = doc("<column><for each='xs'><label text='{item}'/></for></column>");
         List<String> seen = new ArrayList<>();

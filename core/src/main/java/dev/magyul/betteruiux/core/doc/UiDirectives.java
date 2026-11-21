@@ -545,7 +545,7 @@ final class UiDirectives {
             } else if (body.startsWith("=") && PATH.matcher(body.substring(1).trim()).matches()) {   // 양방향 {=q.name}
                 String m = mapPath(body.substring(1).trim(), vars);
                 if (m != null) r = "=" + m;
-            } else if (body.indexOf(':') < 0 || body.contains("?")) {
+            } else if (!body.startsWith("t:")) {   // 번역 {t:키} 만 빼고 식으로 본다({q.price | fixed:2}, {q.name | default:'-'})
                 BindExpr e = BindExpr.tryParse(body);
                 if (e != null) {
                     String w = e.rewrite(p -> mapPath(p, vars));
