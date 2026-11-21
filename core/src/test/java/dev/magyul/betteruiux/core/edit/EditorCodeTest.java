@@ -338,6 +338,22 @@ class EditorCodeTest {
     }
 
     @Test
+    void cleanDocumentCodeWindowFollowsTheFileBackFromBrokenXml() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode(null, 1);
+        h.disk = XML + "<";
+        e.externalChanged();                                        // 깨진 글이 코드 창에 들어온다(diskBase 는 그대로)
+        h.disk = XML;                                               // 밖에서 되돌렸다: 비주얼 세션 쪽에서는 바뀐 것이 없다
+        e.externalChanged();
+        assertEquals(XML, e.codeText(), "고치지 않은 코드 창은 되돌린 파일을 다시 보여 준다");
+        e.keyPressed(EditorKey.END, true, false);
+        e.keyPressed(EditorKey.ENTER, false, false);
+        e.keyPressed(EditorKey.S, true, false);
+        assertEquals(XML + "\n", h.disk, "코드 창의 바탕이 디스크 글이라 묻지 않고 쓴다");
+    }
+
+    @Test
     void visualSaveStillAsksAfterOutsideBrokenXml() throws Exception {
         Host h = new Host();
         EditorController e = editor(h);

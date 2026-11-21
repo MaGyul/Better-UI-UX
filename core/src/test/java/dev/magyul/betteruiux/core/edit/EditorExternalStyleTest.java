@@ -23,6 +23,10 @@ class EditorExternalStyleTest {
         final Map<String, String> files = new HashMap<>(Map.of("t.uicss", ".card { padding: 8; }\n"));
         /** 이 글이 든 문서는 만들 수 없다(null 이면 모두 된다). */
         String failOn;
+        /** 디스크의 문서 글(null 이면 알 수 없다). */
+        String disk;
+
+        @Override public String diskText() { return disk; }
 
         @Override public UiDocument load(String text) throws UiParseException {
             if (failOn != null && text.contains(failOn)) throw new UiParseException("boom", 1);
@@ -163,6 +167,23 @@ class EditorExternalStyleTest {
         assertEquals(XML, e.text(), "실패한 편집이 비운 문서 다시 실행은 돌아오지 않는다");
         e.redo();
         assertEquals(XML, e.text());
+    }
+
+    @Test
+    void outsideBrokenXmlKeepsTheSheetRedo() throws Exception {
+        Host host = new Host();
+        host.disk = XML;
+        EditorController e = selected(host);
+        e.alignSelected("bottom-right");                         // 문서 편집
+        editPadding(e, "16");                                    // 파일 편집
+        e.undo();
+        e.undo();                                                // 문서는 저장한 글 그대로(바뀐 것 없음)
+        assertEquals(XML, e.text());
+        host.disk = XML + "<";                                   // 밖에서 깨진 XML 을 저장했다: 받아들였다가 되돌린다
+        e.externalChanged();
+        assertEquals(XML, e.text());
+        e.redo();
+        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"), "되돌린 바깥 변경이 파일 다시 실행을 가리지 않는다");
     }
 
     @Test
