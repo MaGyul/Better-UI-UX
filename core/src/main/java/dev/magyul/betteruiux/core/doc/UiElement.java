@@ -2,7 +2,6 @@ package dev.magyul.betteruiux.core.doc;
 
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.style.Selector;
-import dev.magyul.betteruiux.core.style.StyleResolver;
 import dev.magyul.betteruiux.core.style.Stylesheet;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import dev.magyul.betteruiux.core.xml.UiParseException;
@@ -41,17 +40,13 @@ public final class UiElement {
 
     public String attr(String name) { return node.attr(name); }
 
-    /**
-     * @param value null 이면 속성을 제거한다. {@code style} 을 통째로 바꾸거나 지우면(스크립트의 {@code style.cssText},
-     *              {@code removeAttribute('style')} 등) 끝난 애니메이션이 확정한 끝 값({@link UiNode#animatedStyle()})도 지운다.
-     */
+    /** @param value null 이면 속성을 제거한다. */
     public UiElement setAttr(String name, String value) {
         doc.lock().lock();
         try {
             String old = node.attr(name);
             if (value == null) node.attributes().remove(name);
             else node.attributes().put(name, value);
-            if (name.equals("style")) node.clearAnimatedStyle();
             doc.markDirty();
             if (!java.util.Objects.equals(old, value)) {
                 doc.notifyAttribute(node, name, old);
@@ -122,27 +117,8 @@ public final class UiElement {
         Map<String, String> m = new LinkedHashMap<>();
         for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(node.attr("style"))) m.put(d.prop(), d.value());
         String key = Stylesheet.propName(prop);          // --변수 는 대소문자를 구분한다
-        // 직접 적은 값이 애니메이션이 확정한 끝 값을 대신한다(지워도 되살아나지 않는다). 별칭(background-color → background)과
-        // 이 속성이 통째로 덮는 롱핸드(padding → padding-left, border-width → border)의 끝 값도 함께 지운다
-        for (Map.Entry<String, String> e : List.copyOf(node.animatedStyle().entrySet())) {
-            if (StyleResolver.replaces(key, value != null ? value : e.getValue(), e.getKey(), e.getValue())) {
-                node.setAnimatedStyle(e.getKey(), null);
-            }
-        }
-        String canonical = StyleResolver.canonicalProp(key);
-        m.keySet().removeIf(k -> !k.equals(key) && StyleResolver.canonicalProp(k).equals(canonical));   // 같은 속성의 다른 이름
-        if (value == null) {
-            m.remove(key);
-        } else {
-            // 뒤에 있는 선언이 이 속성을 (일부라도) 덮으면 맨 뒤로 옮겨 새 값이 이기게 한다(padding-left: 4 뒤의 padding 등)
-            boolean after = false, covered = false;
-            for (Map.Entry<String, String> e : m.entrySet()) {
-                if (after && StyleResolver.overlaps(key, value, e.getKey(), e.getValue())) covered = true;
-                if (e.getKey().equals(key)) after = true;
-            }
-            if (covered) m.remove(key);
-            m.put(key, value);
-        }
+        if (value == null) m.remove(key);
+        else m.put(key, value);
         if (m.isEmpty()) {
             node.attributes().remove("style");
         } else {
@@ -152,19 +128,6 @@ public final class UiElement {
         }
         doc.markDirty();
         
-    }
-
-    /**
-     * 끝난 애니메이션의 끝 값을 요소의 애니메이션 층({@link UiNode#animatedStyle()})에 확정한다. 인라인 스타일과 달리 {@code :hover} 같은
-     * 상태 규칙을 막지 않는다. @param value null 이면 지운다
-     */
-    void setAnimatedStyle(String prop, String value) {
-        doc.lock().lock();
-        try {
-            if (node.setAnimatedStyle(Stylesheet.propName(prop), value)) doc.markDirty();
-        } finally {
-            doc.lock().unlock();
-        }
     }
 
     /** 인라인 스타일({@code style=""})에 적힌 값(없으면 null). */

@@ -146,33 +146,6 @@ public final class UiNode {
 
     private boolean generated;
 
-    /** 끝난 명령형 애니메이션이 확정한 값(속성 → 값, 없으면 null). 문서 소스가 아니라 실행 중의 층이라 복사본에는 이어지지 않는다. */
-    private Map<String, String> animatedStyle;
-
-    /**
-     * 끝난 명령형 애니메이션({@code el.animate()...play()})이 남긴 끝 값들. 캐스케이드에서 시트의 보통 규칙 위, 인라인 {@code style=""}
-     * ·시트의 {@code !important} 아래에 놓이고, {@code :hover} 같은 상태 규칙에는 원래 그 자리의 시트 값처럼 진다. 없으면 빈 맵.
-     */
-    public Map<String, String> animatedStyle() { return animatedStyle == null ? Map.of() : animatedStyle; }
-
-    /** {@link #animatedStyle} 의 한 속성을 정한다(null 이면 지운다). 바뀌었으면 true. */
-    public boolean setAnimatedStyle(String prop, String value) {
-        if (value == null) {
-            if (animatedStyle == null || animatedStyle.remove(prop) == null) return false;
-            if (animatedStyle.isEmpty()) animatedStyle = null;
-            return true;
-        }
-        if (animatedStyle == null) animatedStyle = new LinkedHashMap<>();
-        return !value.equals(animatedStyle.put(prop, value));
-    }
-
-    /** {@link #animatedStyle} 을 모두 지운다. 지운 것이 있었으면 true. */
-    public boolean clearAnimatedStyle() {
-        if (animatedStyle == null) return false;
-        animatedStyle = null;
-        return true;
-    }
-
     /** {@code <for>}/{@code <if>} 가 틀에서 펼친 복사본인지(에디터는 이런 요소를 고치면 틀의 원문을 고친다). 복사본({@link #copy})에는 이어지지 않는다. */
     public boolean generated() { return generated; }
 
