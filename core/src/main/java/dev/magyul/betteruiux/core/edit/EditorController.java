@@ -1901,6 +1901,7 @@ public final class EditorController {
                 if (!reload()) {                                    // 밖에서 깨진 XML 을 저장했다: 지금 화면을 유지하고 reload 가 오류를 알린다
                     session.undo();
                     session.clearRedo();
+                    redoHist.removeIf(Boolean.FALSE::equals);       // rollbackFailedEdit 과 같다: 지운 세션 다시 실행의 순서 표시만 뺀다
                     session.markSaved();
                     reload();
                     if (docCode) codeExternalChanged(disk);         // 코드 창에서는 깨진 글을 보고 고칠 수 있다
@@ -1916,6 +1917,10 @@ public final class EditorController {
             setStatus(I18n.tr("better_uiux.editor.status.external_reloaded", host.title()), false);
             if (docCode) codeExternalChanged(disk);             // 코드 창도 새 글로(저장하지 않은 변경이 있으면 알리기만)
             return;
+        }
+        if (docCode && disk != null && !disk.equals(codeBase) && !session.isDirty() && !session.inTransient() && editKey == null) {
+            // 비주얼 세션은 그대로인데 코드 창의 바탕만 다르다: 깨진 XML 을 코드 창에 불러온 뒤 파일이 diskBase 로 돌아온 경우 등
+            codeExternalChanged(disk);
         }
         String sig = linkedSignature();
         if (sig.equals(linkedSig)) return;                          // 에디터가 직접 쓴 파일이거나 상관없는 파일: 알릴 것이 없다

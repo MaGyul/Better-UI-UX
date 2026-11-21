@@ -41,6 +41,11 @@ final class CodeEditorOverlay {
     private CodeText text;
     private CodeLang lang = CodeLang.PLAIN;
     private String saved = "";
+    /**
+     * {@link #saved} 일 때의 {@link CodeText#text()}(LF 글). {@link #isDirty()} 는 매 프레임 불리므로 이것과 비교한다:
+     * 섞인 줄바꿈 파일의 {@link CodeText#fileText()} 는 줄 맞추기(LCS)를 하므로 저장할 때만 부른다.
+     */
+    private String savedText = "";
     private Function<String, SaveResult> saver;
 
     private int top;              // 맨 위에 보이는 줄
@@ -86,6 +91,7 @@ final class CodeEditorOverlay {
         this.lang = lang;
         this.text = new CodeText(fileText, lang);
         this.saved = text.fileText();
+        this.savedText = text.text();
         this.saver = saver;
         this.top = 0;
         this.hscroll = 0;
@@ -111,7 +117,7 @@ final class CodeEditorOverlay {
 
     String ref() { return ref; }
 
-    boolean isDirty() { return open && !text.fileText().equals(saved); }
+    boolean isDirty() { return open && !text.text().equals(savedText); }
 
     String text() { return open ? text.text() : ""; }
 
@@ -133,6 +139,7 @@ final class CodeEditorOverlay {
         if (disk.replace("\r\n", "\n").equals(text.text())) {   // 글은 같다(줄바꿈만 바뀌었을 수 있다): 파일의 줄바꿈을 따른다
             text.reloadFrom(disk);
             saved = disk;
+            savedText = text.text();
             return false;
         }
         if (isDirty()) {
@@ -141,6 +148,7 @@ final class CodeEditorOverlay {
         }
         text.reloadFrom(disk);
         saved = disk;
+        savedText = text.text();
         setMessage(I18n.tr("better_uiux.editor.code.external_reloaded"), false);
         return true;
     }
@@ -152,9 +160,11 @@ final class CodeEditorOverlay {
 
     /** 저장. 실패하면 알리고 오류 줄로 간다. */
     boolean save() {
-        SaveResult r = saver.apply(text.fileText());
+        String out = text.fileText();
+        SaveResult r = saver.apply(out);
         if (r.ok()) {
-            saved = text.fileText();
+            saved = out;
+            savedText = text.text();
             errorLine = -1;
             escArmed = false;
             setMessage(r.message(), false);
