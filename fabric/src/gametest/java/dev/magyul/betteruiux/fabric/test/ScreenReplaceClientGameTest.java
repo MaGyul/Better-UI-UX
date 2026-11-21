@@ -563,9 +563,14 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
                 .split("\u0001", -1));
         check(lines.stream().anyMatch(l -> l.startsWith(replacedLine[0]) && l.endsWith(replacedLine[1])),
                 "/uiux screens 의 지금 화면 줄은 상자를 대체된 화면으로 보여야 한다(" + String.join("…", replacedLine) + "): " + lines);
-        // 대체된 컨테이너 화면은 아직 다시 읽지 못한다(screen-replace-plan 6.2): 브리지는 다시 읽었다고 답하지 않는다
+        // 대체된 컨테이너 화면도 다시 읽는다(screen-replace-plan 6.2): 같은 호스트·같은 메뉴에서 문서만 바뀌고, 브리지는 상자 문서 id 로 답한다
+        Object hostBefore = ctx.computeOnClient(mc -> mc.gui.screen());
+        Object menuBefore = ctx.computeOnClient(mc -> mc.player.containerMenu);
+        UiDocument docBefore = ctx.computeOnClient(ScreenReplaceClientGameTest::doc);
         Map<String, Object> reload = offThread(ctx, () -> GameBridge.handle("reload", Map.of()));
-        check("".equals(reload.get("reloaded")), "다시 읽지 못하는 상자에 브리지 reload 는 빈 id 로 답해야 한다: " + reload);
+        check(chestId.equals(reload.get("reloaded")), "대체된 상자에 브리지 reload 는 상자 문서 id 로 답해야 한다: " + reload);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() == hostBefore && mc.player.containerMenu == menuBefore && doc(mc) != docBefore),
+                "브리지 reload 는 같은 호스트·같은 메뉴에서 문서를 새로 읽어야 한다");
         Map<String, Object> state = offThread(ctx, () -> GameBridge.handle("state", Map.of()));
         check(chestId.equals(state.get("screen")), "브리지 state 의 screen 은 상자 문서여야 한다: " + state);
         Map<String, Object> dom = offThread(ctx, () -> GameBridge.handle("dom", Map.of()));

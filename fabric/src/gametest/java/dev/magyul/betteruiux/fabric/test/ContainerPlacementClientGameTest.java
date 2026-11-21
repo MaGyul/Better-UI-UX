@@ -79,6 +79,8 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             sortButtonOnce(ctx, world);
             documentListenerKeepsOutsideDrop(ctx, world);
             modButtonOverUimlButton(ctx, world);
+            errorPanelBlocksHover(ctx, world);
+            hotReloadSameHost(ctx, world);
         } finally {
             sortOn = false;
             modOn = false;
@@ -1503,6 +1505,141 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             closeSynced(ctx, world);
         } finally {
             modOn = false;
+        }
+    }
+
+    // ---- 개발 도구(screen-replace-plan 6.2·6.3, 9.6) ----
+
+    private static UiContainerScreen host(Minecraft mc) { return mc.gui.screen() instanceof UiContainerScreen c ? c : null; }
+
+    private static boolean panelOpen(Minecraft mc) { return host(mc) != null && host(mc).errorPanelOpen(); }
+
+    /**
+     * 6.3: 개발 오류 화면이 열린 동안 패널 아래의 슬롯은 호버가 아니고(강조·바닐라 아이템 툴팁 없음) 문서의 {@code :hover} 도 바뀌지 않는다.
+     * 패널의 파일:줄을 누르면 {@code GameBridge.reveal} 에 닿는다. 전에는 실제 마우스가 패널 아래로 가 {@code hoveredSlot} 이 바뀌고
+     * 미룬 아이템 툴팁이 패널 위에 그려졌고, 링크는 이어져 있지 않아 아무것도 하지 않았다.
+     */
+    private void errorPanelBlocksHover(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        config(Map.of("errors.overlay", "\"on\""));
+        java.util.concurrent.atomic.AtomicReference<dev.magyul.betteruiux.core.diag.SourcePos> revealed = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<String> revealedId = new java.util.concurrent.atomic.AtomicReference<>();
+        dev.magyul.betteruiux.mc26.bridge.GameBridge.revealHook = (loc, pos) -> {
+            revealedId.set(loc == null ? null : loc.id());
+            revealed.set(pos);
+        };
+        try {
+            world.getServer().runCommand("clear @a");
+            reopenWith(ctx, world, gridChest("""
+                      <style>#h { width: 20px; } #h:hover { width: 40px; }</style>
+                      <panel id="h" style="position: fixed; left: 2px; top: 2px; height: 12px; background: #444"/>
+                      <button id="boom" text="B" style="position: fixed; left: 2px; top: 30px; width: 20px; height: 12px"/>
+                      <label id="ready" text="-" style="position: fixed; left: 2px; top: 50px"/>
+                      <script><![CDATA[
+                        document.getElementById('boom').addEventListener('click', () => { throw new Error('gt boom'); });
+                        document.getElementById('ready').setAttribute('text', 'ready');
+                      ]]></script>
+                    """));
+            waitUntil(ctx, mc -> "ready".equals(doc(mc).query("#ready").attr("text")), "스크립트가 돌아야 한다");
+            diamondInChest0(ctx, world);
+            int[] h = center(ctx, "#h");
+            hover(ctx, h);
+            waitUntil(ctx, mc -> doc(mc).query("#h").width() == 40, "패널이 없으면 #h 의 :hover 가 그려져야 이 시험이 뜻이 있다");
+            int[] slot0 = slotCenter(ctx, 0);
+            hover(ctx, slot0);
+            waitUntil(ctx, mc -> hoveredSlot(mc) == mc.player.containerMenu.getSlot(0), "패널이 없으면 0번 칸이 호버여야 이 시험이 뜻이 있다");
+            check(!ctx.computeOnClient(ContainerPlacementClientGameTest::panelOpen), "오류가 나기 전에는 패널이 없다");
+
+            clickAt(ctx, center(ctx, "#boom"), MOUSE_BUTTON_LEFT);
+            waitUntil(ctx, ContainerPlacementClientGameTest::panelOpen, "스크립트 오류로 오류 화면이 열려야 한다");
+            hover(ctx, slot0);
+            ctx.waitTicks(2);
+            int tipsBefore = ctx.computeOnClient(mc -> host(mc).vanillaTooltipCalls());
+            ctx.waitTicks(3);
+            check(ctx.computeOnClient(mc -> hoveredSlot(mc) == null), "오류 화면 아래의 슬롯은 호버가 아니어야 한다: " + ctx.computeOnClient(mc -> String.valueOf(hoveredSlot(mc))));
+            check(ctx.computeOnClient(mc -> host(mc).vanillaTooltipCalls()) == tipsBefore, "오류 화면 아래에서 바닐라 아이템 툴팁이 뜨면 안 된다");
+            ctx.takeScreenshot("container-error-panel-over-slots");
+            hover(ctx, h);
+            ctx.waitTicks(5);
+            check(ctx.computeOnClient(mc -> doc(mc).query("#h").width()) == 20, "오류 화면 아래 문서의 :hover 가 바뀌면 안 된다: width="
+                    + ctx.computeOnClient(mc -> doc(mc).query("#h").width()));
+
+            int[] link = ctx.computeOnClient(mc -> host(mc).errorPanelLinkArea());
+            check(link[2] > 0 && link[3] > 0, "오류 화면에 파일:줄 줄이 보여야 한다: " + java.util.Arrays.toString(link));
+            clickAt(ctx, new int[] {link[0] + Math.min(link[2] / 2, 8), link[1] + link[3] / 2}, MOUSE_BUTTON_LEFT);
+            ctx.waitTicks(2);
+            check(revealed.get() != null, "파일:줄을 누르면 GameBridge.reveal 에 닿아야 한다");
+            String uiId = ctx.computeOnClient(mc -> host(mc).uiId());
+            check(uiId.equals(revealedId.get()), "reveal 은 이 문서의 위치로 가야 한다: " + revealedId.get() + " want " + uiId);
+            check(ctx.computeOnClient(ContainerPlacementClientGameTest::panelOpen), "링크를 눌러도 패널은 열려 있다");
+
+            ctx.getInput().pressKey(KEY_ESCAPE);                                     // 첫 Esc 는 패널을 닫는다
+            waitUntil(ctx, mc -> !panelOpen(mc) && host(mc) != null, "Esc 로 패널을 닫고 상자는 남아야 한다");
+            hover(ctx, slot0);
+            waitUntil(ctx, mc -> hoveredSlot(mc) == mc.player.containerMenu.getSlot(0), "패널을 닫으면 슬롯 호버가 돌아와야 한다");
+            ctx.runOnClient(mc -> doc(mc).blur());                                   // 누른 #boom 의 포커스: 다음 Esc 가 화면을 닫게
+            closeSynced(ctx, world);
+        } finally {
+            dev.magyul.betteruiux.mc26.bridge.GameBridge.revealHook = null;
+            config(Map.of("errors.overlay", "\"auto\""));
+        }
+    }
+
+    /**
+     * 6.2: 폴더 팩의 상자 문서를 고쳐 저장하면 열린 상자가 같은 호스트·같은 메뉴·같은 containerId 에서 새 문서로 바뀐다(서버는 모른다).
+     * 깨진 XML 은 옛 문서를 두고 오류 화면을 열고, 고쳐 저장하면 패널이 닫힌다. 1대1 에서 옮긴 배치로 바뀌면 슬롯도 새 자리로 간다.
+     * 전에는 컨테이너 화면에 감시자가 없어 아무 일도 없었다.
+     */
+    private void hotReloadSameHost(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        config(Map.of("errors.overlay", "\"on\"", "hotReload.enabled", "true"));
+        try {
+            world.getServer().runCommand("clear @a");
+            Path file = packs.resolve("gt_cont/chest.uiml");
+            reopenWith(ctx, world, "<screen vanilla-slots=\"true\" use=\"none\"><label id=\"v\" text=\"v1\"/></screen>");
+            Object host = ctx.computeOnClient(mc -> mc.gui.screen());
+            Object menu = ctx.computeOnClient(mc -> mc.player.containerMenu);
+            int containerId = ctx.computeOnClient(mc -> mc.player.containerMenu.containerId);
+            java.util.function.Predicate<Minecraft> same = mc -> mc.gui.screen() == host && mc.player.containerMenu == menu && mc.player.containerMenu.containerId == containerId;
+
+            write(file, "<screen vanilla-slots=\"true\" use=\"none\"><label id=\"v\" text=\"v2\"/></screen>");
+            waitUntil(ctx, mc -> doc(mc) != null && doc(mc).query("#v") != null && "v2".equals(doc(mc).query("#v").attr("text")),
+                    "저장하면 열린 상자가 다시 읽혀야 한다");
+            check(ctx.computeOnClient(same::test), "다시 읽어도 같은 호스트·메뉴·containerId 여야 한다: " + state(ctx));
+            check(world.getServer().computeOnServer(server -> {
+                var p = server.getPlayerList().getPlayers().get(0);
+                return p.containerMenu != p.inventoryMenu && p.containerMenu.containerId == containerId;
+            }), "서버의 상자도 열린 채여야 한다");
+            check(!ctx.computeOnClient(ContainerPlacementClientGameTest::panelOpen), "성공한 다시 읽기는 오류 화면을 열지 않는다");
+
+            write(file, "<screen vanilla-slots=\"true\" use=\"none\">\n  <label id=\"v\" text=\"v3\">\n</screen>\n");
+            waitUntil(ctx, mc -> panelOpen(mc) && host(mc).loadError() != null, "깨진 XML 을 저장하면 오류 화면이 열려야 한다");
+            check("v2".equals(ctx.computeOnClient(mc -> doc(mc).query("#v").attr("text"))), "깨진 XML 이면 옛 문서를 그대로 보여야 한다");
+            check(ctx.computeOnClient(same::test), "실패한 다시 읽기도 같은 호스트·메뉴여야 한다");
+
+            // 고쳐 저장한다: 이번에는 옮긴 배치(0번 칸이 #g 의 첫 칸으로)
+            write(file, """
+                    <screen>
+                      <label id="v" text="v4" style="position: fixed; left: 2px; top: 2px"/>
+                      <column id="area" container-area="true" anchor="center">
+                        <item-grid id="g" from="0" count="27" columns="9"/>
+                        <item-grid from="27" count="36" columns="9"/>
+                      </column>
+                    </screen>
+                    """);
+            waitUntil(ctx, mc -> "v4".equals(doc(mc).query("#v").attr("text")) && !panelOpen(mc) && host(mc).loadError() == null,
+                    "고쳐 저장하면 새 문서가 보이고 오류 화면이 닫혀야 한다");
+            check(ctx.computeOnClient(same::test), "고친 뒤에도 같은 호스트·메뉴여야 한다");
+            ctx.waitTicks(2);
+            String placed = ctx.computeOnClient(mc -> {
+                var c = host(mc);
+                var g = c.document().query("#g");
+                int[] o = UiContainerScreen.origin(c);
+                var s0 = c.getMenu().getSlot(0);
+                return o[0] + s0.x == g.x() + 1 && o[1] + s0.y == g.y() + 1 ? "" : (o[0] + s0.x) + "," + (o[1] + s0.y) + " want " + (g.x() + 1) + "," + (g.y() + 1);
+            });
+            check(placed.isEmpty(), "다시 읽은 옮긴 배치가 0번 칸을 #g 의 첫 칸에 놓아야 한다: " + placed);
+            closeSynced(ctx, world);
+        } finally {
+            config(Map.of("errors.overlay", "\"auto\""));
         }
     }
 
