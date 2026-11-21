@@ -65,7 +65,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             hiddenCells(ctx, world);
             slotDiagnostics(ctx, world);
             slotsRestored(ctx);
-            hoverUnderDomChurn(ctx);
+            hoverUnderDomChurn(ctx, world);
             linkedEditBoxKeys(ctx, world);
             focusAfterSlotClickAndRoundTrip(ctx, world);
             numberAndCheckboxKeys(ctx, world);
@@ -805,8 +805,13 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
      * 5.0 의 프레임 스냅숏 + 5.12: 바닐라는 {@code isHovering} 을 슬롯마다, 매 프레임과 마우스 이벤트마다 부른다. 전에는 그 안의 레시피 책 검사가
      * 1대1 여부를 보려고 트리 전체를 잠금 없이 질의해, 다른 스레드가 잠금 안에서 DOM 을 바꾸는 중이면 {@code ConcurrentModificationException} 으로
      * 튕길 수 있었다. 다른 스레드가 노드 200개를 계속 더하고 지우는 1대1 인벤토리에서 슬롯 호버를 직접 묻고, 마우스를 슬롯 위에 둔 채 프레임을 돌린다.
+     * 마우스 처리기도 바닐라 처리 전에 잠금 안에서 스냅숏을 다시 찍는다: 같은 동안 슬롯 위 휠을 직접 계속 보내고, 실제 클릭·끌기(빠른 제작)·뗌으로
+     * 흙을 나눈 뒤 클라이언트와 서버 메뉴가 같은지 본다(레시피 책 위임 {@code rb.mouseClicked}·{@code slotClicked} 도 이 길을 탄다).
      */
-    private void hoverUnderDomChurn(ClientGameTestContext ctx) {
+    private void hoverUnderDomChurn(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:dirt 5");                // 인벤토리 메뉴 36번(핫바 첫 칸)에 들어간다
+        ctx.waitFor(mc -> mc.player.getInventory().countItem(Items.DIRT) == 5);
         write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
                 + " \"minecraft:inventory\": \"inv.uiml\"}}");
         write(packs.resolve("gt_cont/inv.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"><column id=\"churn\"/></screen>");
@@ -879,6 +884,52 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             // 실제 프레임: 커서가 슬롯 위인 채로 2초
             ctx.waitTicks(40);
             check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen), "DOM 이 바뀌는 동안 인벤토리가 열려 있어야 한다");
+            // 마우스 처리기의 스냅숏: 1초 동안 슬롯 36 위 휠을 직접 보낸다(흙은 번들이 아니라 아무것도 바뀌지 않는다)
+            String wheel = ctx.computeOnClient(mc -> {
+                var screen = mc.gui.screen();
+                long end = System.nanoTime() + 1_000_000_000L;
+                int rounds = 0;
+                try {
+                    while (System.nanoTime() < end) {
+                        screen.mouseScrolled(at[0], at[1], 0, rounds % 2 == 0 ? -1 : 1);
+                        rounds++;
+                    }
+                } catch (RuntimeException e) {
+                    return " " + e;
+                }
+                return rounds > 0 ? "" : " no rounds";
+            });
+            check(wheel.isEmpty(), "DOM 이 바뀌는 동안 슬롯 위 휠이 튕기면 안 된다:" + wheel);
+            // 실제 입력: 36번의 흙 5개를 집고, 37번에서 눌러 38번까지 끌어 떼면(빠른 제작) 2개씩 놓이고 1개가 남는다. 남은 것은 36번에 놓는다
+            int[] at37 = slotCenter(ctx, 37), at38 = slotCenter(ctx, 38);
+            clickAt(ctx, at, MOUSE_BUTTON_LEFT);
+            waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().getCount() == 5, "DOM 이 바뀌는 동안에도 클릭으로 흙 5개를 집어야 한다: " + churnState(ctx));
+            ctx.getInput().setCursorPos(at37[0] * gs, at37[1] * gs);
+            ctx.waitTicks(2);
+            ctx.getInput().holdMouse(MOUSE_BUTTON_LEFT);
+            ctx.waitTicks(2);
+            ctx.getInput().setCursorPos((at37[0] + 2) * gs, at37[1] * gs);        // 바닐라는 끌기 이벤트의 자리 칸만 빠른 제작에 넣는다: 37번 안에서 먼저 조금 움직인다
+            ctx.waitTicks(2);
+            ctx.getInput().setCursorPos(at38[0] * gs, at38[1] * gs);              // 누른 채 움직임: mouseDragged
+            ctx.waitTicks(2);
+            ctx.getInput().scroll(-1);                                            // 끄는 중 슬롯 위 휠(실제 입력)
+            ctx.waitTicks(2);
+            ctx.getInput().releaseMouse(MOUSE_BUTTON_LEFT);
+            waitUntil(ctx, mc -> {
+                var m = mc.player.containerMenu;
+                return m.getSlot(37).getItem().getCount() == 2 && m.getSlot(38).getItem().getCount() == 2 && m.getCarried().getCount() == 1;
+            }, "DOM 이 바뀌는 동안 끌기로 2개씩 나눠 놓아야 한다: " + churnState(ctx));
+            clickAt(ctx, at, MOUSE_BUTTON_LEFT);
+            waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(36).getItem().getCount() == 1,
+                    "남은 1개를 36번에 놓아야 한다: " + churnState(ctx));
+            ctx.waitTicks(3);
+            String server = world.getServer().computeOnServer(s -> {
+                var m = s.getPlayerList().getPlayers().get(0).inventoryMenu;
+                return m.getSlot(36).getItem().getCount() + "," + m.getSlot(37).getItem().getCount() + "," + m.getSlot(38).getItem().getCount()
+                        + " carried=" + m.getCarried().getCount();
+            });
+            check("1,2,2 carried=0".equals(server), "서버 메뉴도 같아야 한다: " + server + " / " + churnState(ctx));
+            check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen), "DOM 이 바뀌는 동안 클릭·끌기 뒤에도 인벤토리가 열려 있어야 한다");
         } finally {
             stop.set(true);
             try {
@@ -2122,6 +2173,15 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             var m = mc.player.containerMenu;
             ItemStack c = m.getCarried();
             return "carried=" + c + " slot54=" + (m.slots.size() > HOTBAR0 ? m.getSlot(HOTBAR0).getItem() : "-") + " slot0=" + m.getSlot(0).getItem() + " menu=" + m.getClass().getSimpleName()
+                    + " screen=" + (mc.gui.screen() == null ? "null" : mc.gui.screen().getClass().getSimpleName());
+        });
+    }
+
+    /** 인벤토리 메뉴의 36-38번(핫바 앞 세 칸)과 든 아이템. */
+    private static String churnState(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> {
+            var m = mc.player.containerMenu;
+            return "carried=" + m.getCarried() + " 36=" + m.getSlot(36).getItem() + " 37=" + m.getSlot(37).getItem() + " 38=" + m.getSlot(38).getItem()
                     + " screen=" + (mc.gui.screen() == null ? "null" : mc.gui.screen().getClass().getSimpleName());
         });
     }
