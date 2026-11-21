@@ -36,6 +36,8 @@ final class MediaPlayer {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     static final int QUEUE = 4, MAX_VIDEO_THREADS = 3, MAX_SOUNDS = 4;
     static final long IDLE_VIDEO_MS = 1000;
+    /** 소리 스트림을 다 읽은 뒤 엔진이 미리 채운 버퍼(1초 4개)를 다 들려주기까지(여유 포함). 이만큼 지나면 끝난 소리의 칸을 돌려준다. */
+    static final long FINISHED_TAIL_MS = 6000;
     private static final AtomicInteger VIDEO_THREADS = new AtomicInteger();
     private static final AtomicInteger SOUNDS = new AtomicInteger();
     private static final AtomicInteger IDS = new AtomicInteger();
@@ -79,6 +81,7 @@ final class MediaPlayer {
     private MediaSoundInstance sound;
     private boolean soundCounted;
     private long soundStartedMs;
+    private long soundFinishedMs;                       // 스트림을 다 읽은 것을 처음 본 시각(0 = 아직)
 
     MediaPlayer(boolean video, String src) {
         this.key = "media:" + IDS.incrementAndGet();
@@ -238,8 +241,12 @@ final class MediaPlayer {
             }
         }
         // 엔진이 더 이상 내지 않는 소리(끝까지 들려줌, 버림)는 전역 소리 칸을 돌려준다. 끝나자마자 stopSound() 하면 미리 채운 마지막 버퍼(최대 4초)가
-        // 잘리므로 엔진이 활성으로 보지 않을 때까지 기다린다. sound 는 남겨 둔다: 끝난 소리를 지금 위치에서 다시 시작하지 않게
-        if (soundCounted && now - soundStartedMs > 1000 && !Minecraft.getInstance().getSoundManager().isActive(sound)) {
+        // 잘리므로 엔진이 활성으로 보지 않을 때까지 기다린다. sound 는 남겨 둔다: 끝난 소리를 지금 위치에서 다시 시작하지 않게.
+        // 게임이 멈춘 동안 엔진은 MUSIC 말고는 끝난 채널을 치우지 않아(SoundEngine.tickMusicWhenPaused) 끝까지 난 UI 소리도 계속 활성이다:
+        // 스트림을 다 읽은 지 FINISHED_TAIL_MS 가 지나면 엔진이 뭐라 하든 돌려준다(멈춘 카테고리의 소리는 다시 이어질 때 칸 없이 남은 부분을 낸다)
+        if (soundCounted && soundFinishedMs == 0 && sound.finished()) soundFinishedMs = now;
+        if (soundCounted && now - soundStartedMs > 1000 && (!Minecraft.getInstance().getSoundManager().isActive(sound)
+                || soundFinishedMs > 0 && now - soundFinishedMs > FINISHED_TAIL_MS)) {
             SOUNDS.decrementAndGet();
             soundCounted = false;
         }
@@ -375,6 +382,7 @@ final class MediaPlayer {
         if (s == null) return;
         sound = s;
         soundStartedMs = System.currentTimeMillis();
+        soundFinishedMs = 0;
         SOUNDS.incrementAndGet();
         soundCounted = true;
         Minecraft.getInstance().getSoundManager().play(s);

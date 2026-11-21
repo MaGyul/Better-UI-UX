@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +47,7 @@ public class MediaClientGameTest implements FabricClientGameTest {
         remoteImageRetry(ctx);
         webmWithFfmpeg(ctx);
         builtinDemo(ctx);
+        finishedSoundsFreeSlotsWhilePaused(ctx);
     }
 
     /** 기본 제공 데모(/uiux open video): 예전 무음 영상, 소리 있는 mp4(poster), webm, {@code <audio controls>} ogg 가 모두 열린다. */
@@ -164,21 +166,51 @@ public class MediaClientGameTest implements FabricClientGameTest {
      * 전에는 끝난 소리가 칸을 계속 차지해 다섯째(그리고 다른 모든 문서의 소리)가 나지 않았다.
      */
     private void finishedSoundsFreeSlots(ClientGameTestContext ctx) {
+        oneShots(ctx, "gt_media_oneshots", false);
+    }
+
+    /**
+     * code-issues 8.7-2(F5i), 게임이 멈춘 동안: 멈춘 게임에서 엔진은 MUSIC 말고는 끝난 채널을 치우지 않아, 끝까지 난 UI 소리도 활성으로 남는다.
+     * 그래도 스트림을 다 읽고 미리 채운 버퍼만큼 지나면 칸을 돌려줘, 기다리던 다섯째가 소리를 낸다(전에는 일시정지를 풀 때까지 모든 문서가 조용했다).
+     * 시계가 끝난 바로 그때는 아직 칸을 쥐고 있다(끝나자마자 멈추면 마지막 버퍼가 잘린다).
+     */
+    private void finishedSoundsFreeSlotsWhilePaused(ClientGameTestContext ctx) {
+        try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+            world.getConnection().waitForChunksRender();
+            oneShots(ctx, "gt_media_oneshots_pause", true);
+        }
+    }
+
+    /**
+     * 한 번 재생하는 o1..o4 가 칸 4개를 쥔 동안 ▶ 로 시작한 o5(반복)는 재생 중이지만 소리가 없다. 넷이 끝나면 o5 가 다시 누르지 않아도 스스로 칸을 얻는다.
+     * {@code paused}: 문서가 게임을 멈추는 화면이다(멈췄는지 확인하고, 시계가 끝난 때 넷이 아직 칸을 쥐고 엔진에서 활성인지도 본다).
+     */
+    private void oneShots(ClientGameTestContext ctx, String id, boolean paused) {
         check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0, "시작 전 소리 0");
-        open(ctx, "gt_media_oneshots");
+        open(ctx, id);
+        if (paused) ctx.waitFor(mc -> mc.isPaused(), 100);
         ctx.waitFor(mc -> byId(mc).size() == 5 && byId(mc).values().stream().allMatch(d -> d.state().equals("READY")), 400);
         ctx.waitFor(mc -> MediaPlayers.soundCount() == 4, 100);
+        check(!ctx.computeOnClient(MediaClientGameTest::byId).get("o5").playing(), "다섯째는 멈춘 채 열린다");
+        clickPlay(ctx, "o5");                                         // ▶: 칸이 없으니 소리 없이 재생
+        ctx.waitFor(mc -> byId(mc).get("o5").playing(), 100);
+        ctx.waitTicks(5);
         Map<String, MediaPlayers.Debug> m = ctx.computeOnClient(MediaClientGameTest::byId);
-        check(!m.get("o5").playing() && !m.get("o5").soundActive(), "다섯째는 멈춘 채: " + m.get("o5"));
+        check(m.get("o5").playing() && !m.get("o5").soundActive() && ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 4,
+                "칸 4개가 찬 동안 다섯째는 소리 없이 재생: " + m.get("o5"));
         ctx.waitFor(mc -> byId(mc).entrySet().stream().filter(e -> !e.getKey().equals("o5")).noneMatch(e -> e.getValue().playing()), 200);   // 3초짜리 넷이 끝남
+        if (paused) {
+            Map<String, MediaPlayers.Debug> end = ctx.computeOnClient(MediaClientGameTest::byId);
+            int sounds = ctx.computeOnClient(mc -> MediaPlayers.soundCount());
+            check(sounds == 4 && end.entrySet().stream().filter(e -> !e.getKey().equals("o5")).allMatch(e -> e.getValue().soundActive())
+                    && !end.get("o5").soundActive(), "시계가 끝난 때는 아직 칸을 쥔다(마지막 버퍼를 자르지 않는다): sounds=" + sounds + " " + end.values());
+        }
         try {
-            ctx.waitFor(mc -> MediaPlayers.soundCount() == 0, 200);   // 엔진이 마지막 버퍼까지 들려준 뒤
+            ctx.waitFor(mc -> byId(mc).get("o5").soundActive(), 300);   // 엔진이 마지막 버퍼까지 들려준 뒤, 다섯째가 스스로
         } catch (AssertionError e) {
             LOG.error("[gt-media] one-shots: sounds={} players={}", ctx.computeOnClient(mc -> MediaPlayers.soundCount()), ctx.computeOnClient(MediaClientGameTest::byId).values());
             throw e;
         }
-        clickPlay(ctx, "o5");                                         // ▶
-        ctx.waitFor(mc -> byId(mc).get("o5").playing() && byId(mc).get("o5").soundActive(), 100);
         check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 1, "다섯째만 소리 칸을 쓴다");
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
@@ -515,7 +547,18 @@ public class MediaClientGameTest implements FabricClientGameTest {
                         <audio id="o2" src="file:gt_tone.ogg" autoplay=""/>
                         <audio id="o3" src="file:gt_tone.ogg" autoplay=""/>
                         <audio id="o4" src="file:gt_tone.ogg" autoplay=""/>
-                        <audio id="o5" src="file:gt_tone.ogg" controls="" width="220"/>
+                        <audio id="o5" src="file:gt_tone.ogg" controls="" loop="" width="220"/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_oneshots_pause.uiml"), """
+                    <screen pause="true">
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <audio id="o1" src="file:gt_tone.ogg" autoplay=""/>
+                        <audio id="o2" src="file:gt_tone.ogg" autoplay=""/>
+                        <audio id="o3" src="file:gt_tone.ogg" autoplay=""/>
+                        <audio id="o4" src="file:gt_tone.ogg" autoplay=""/>
+                        <audio id="o5" src="file:gt_tone.ogg" controls="" loop="" width="220"/>
                       </column>
                     </screen>
                     """);
