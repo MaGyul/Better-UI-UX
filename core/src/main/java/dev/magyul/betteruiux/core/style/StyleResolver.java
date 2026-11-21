@@ -20,7 +20,8 @@ import java.util.Set;
  *   <li>스타일시트 규칙 — {@code !important} 여부, 특이도, 선언 순서 순</li>
  *   <li>인라인 {@code style="..."}</li>
  * </ol>
- * 마지막에 {@code var(--x, 기본값)} 을 치환한다. :hover/:active 규칙은 {@link LayoutBox#overlays} 로 분리한다.
+ * 마지막에 {@code var(--x, 기본값)} 을 치환한다. :hover/:active 규칙은 {@link LayoutBox#dynRules} 로 분리하고, 그릴 때 같은 순서
+ * (important, 특이도, 선언 순서, inline 은 그 뒤)로 기준 스타일과 섞는다({@link LayoutBox#origins}).
  */
 public final class StyleResolver {
     private record Entry(Selector selector, List<Stylesheet.Declaration> declarations, int ordinal,
@@ -110,17 +111,22 @@ public final class StyleResolver {
         Set<String> sheetImportant = apply(base, staticRules);
 
         // inline 은 시트 규칙을 이기지만, 시트의 !important 는 inline(일반)을 이긴다. inline !important 가 최종 승자.
+        List<Stylesheet.Declaration> inlineApplied = new ArrayList<>();
         String inline = box.node.attr("style");
         if (inline != null) {
             if (inlineAssets != null) inline = inlineAssets.apply("style", inline);
             for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(inline)) {
                 String key = ALIASES.getOrDefault(d.prop(), d.prop());
-                if (d.important() || !sheetImportant.contains(key)) put(base, d.prop(), d.value());
+                if (d.important() || !sheetImportant.contains(key)) {
+                    put(base, d.prop(), d.value());
+                    inlineApplied.add(d);
+                }
             }
         }
         substituteVars(base);
         finish(base, parent, null);
         box.style = base;
+        box.origins = dynamicEntries.isEmpty() ? Map.of() : origins(base, staticRules, inlineApplied);
 
         List<LayoutBox.DynRule> dyn = new ArrayList<>();
         for (Entry e : dynamicEntries) {
@@ -389,6 +395,39 @@ public final class StyleResolver {
     private static void put(StyleMap m, String key, String value) {
         key = ALIASES.getOrDefault(key, key);
         if (!Shorthands.put(m, key, value)) m.put(key, value);
+    }
+
+    /**
+     * 기준 스타일의 속성마다 그 값을 정한 선언의 자리(층·구체성·순서). 상태 규칙({@code :hover} 등)이 이 자리보다 높을 때만 그 값을 덮는다.
+     * 상속·태그 기본값·XML 속성에서 온 값은 자리가 없다(어떤 규칙에도 진다). {@code statics} 는 {@link #apply} 가 정렬해 둔 순서다.
+     */
+    private static Map<String, LayoutBox.Origin> origins(StyleMap base, List<Applied> statics, List<Stylesheet.Declaration> inline) {
+        Map<String, LayoutBox.Origin> r = new HashMap<>();
+        for (Applied a : statics) {
+            mark(r, a.decl(), new LayoutBox.Origin(a.decl().important() ? LayoutBox.Origin.SHEET_IMPORTANT : LayoutBox.Origin.SHEET,
+                    a.specificity(), a.ordinal()));
+        }
+        for (Stylesheet.Declaration d : inline) {
+            mark(r, d, new LayoutBox.Origin(d.important() ? LayoutBox.Origin.INLINE_IMPORTANT : LayoutBox.Origin.INLINE, 0, 0));
+        }
+        // 숏핸드를 마무리하며 생긴 속성(border → border-color 등)은 그 숏핸드의 자리를 따른다
+        for (String key : base.entries().keySet()) {
+            if (r.containsKey(key)) continue;
+            LayoutBox.Origin best = null;
+            for (Map.Entry<String, LayoutBox.Origin> e : r.entrySet()) {
+                if (affects(e.getKey(), key) && (best == null || e.getValue().compareTo(best) > 0)) best = e.getValue();
+            }
+            if (best != null) r.put(key, best);
+        }
+        return r;
+    }
+
+    /** 선언 하나가 쓰는 속성들(숏핸드를 펼친 것 포함)에 자리를 적는다. 낮은 자리부터 부르므로 나중 것이 덮는다. */
+    private static void mark(Map<String, LayoutBox.Origin> r, Stylesheet.Declaration d, LayoutBox.Origin o) {
+        StyleMap probe = new StyleMap();
+        put(probe, d.prop(), d.value());
+        r.put(ALIASES.getOrDefault(d.prop(), d.prop()), o);
+        for (String k : probe.entries().keySet()) r.put(k, o);
     }
 
     // ---- var() 치환 ----

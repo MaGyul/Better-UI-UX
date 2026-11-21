@@ -146,17 +146,8 @@ public final class LayoutEngine {
         if (!b.layoutDyn || dynState == null) return;
         b.layoutDynMask = b.layoutHitMask(dynState);
         if (b.layoutDynMask == 0) return;
-        StyleMap m = b.style.copy();
-        for (int pass = 0; pass < 2; pass++) {                           // 보통 선언 → !important 순
-            for (int i = 0; i < b.dynRules.size() && i < 62; i++) {
-                if ((b.layoutDynMask >> i & 1) == 0) continue;
-                LayoutBox.DynRule r = b.dynRules.get(i);
-                for (var e : (pass == 0 ? r.normal() : r.important()).entries().entrySet()) {
-                    if (LayoutBox.isLayoutKey(e.getKey())) m.put(e.getKey(), e.getValue());
-                }
-            }
-        }
-        b.style = m;
+        long mask = b.layoutDynMask;                                     // 그리기와 같은 캐스케이드 순서(더 높은 기준 선언은 남는다)
+        b.style = b.overlayDyn(b.style, i -> i < 62 && (mask >> i & 1) != 0, LayoutBox::isLayoutKey);
     }
 
     private void resolveStyles(LayoutBox b) {
