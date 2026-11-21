@@ -291,6 +291,9 @@ public final class ErrorPanel {
     /** 마지막으로 누른 위치({@link Action#OPEN}). */
     public SourcePos clickedPos() { return clickedPos; }
 
+    /** 마지막으로 그린 위치 줄(파일:줄)의 자리 {x, y, w, h}. 보이지 않았으면 너비가 0 이다(GameTest 용). */
+    public int[] linkArea() { return linkRow.clone(); }
+
     public void mouseScrolled(double amount) {
         scroll -= (int) Math.round(amount * lineH * 3);
         clampScroll();

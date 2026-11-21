@@ -13,11 +13,17 @@ import dev.magyul.betteruiux.core.diag.ErrorView;
 import dev.magyul.betteruiux.core.diag.UiDiagnostic;
 import dev.magyul.betteruiux.core.doc.ErrorOverlay;
 import dev.magyul.betteruiux.core.doc.UiDocument;
+import dev.magyul.betteruiux.core.doc.UiDocumentLoader;
 import dev.magyul.betteruiux.core.doc.UiElement;
+import dev.magyul.betteruiux.core.doc.UiFileWatcher;
 import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.xml.UiNode;
+import dev.magyul.betteruiux.core.xml.UiParseException;
+import dev.magyul.betteruiux.mc26.UiApi;
+import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -59,7 +65,13 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     private final UiLocation loc;
     private final TextMetrics metrics;
     private final UiScreen.Options options;
-    private final UiDocument doc;
+    /** 보여 주는 문서. 핫리로드가 같은 호스트(같은 메뉴)에서 바꾼다(screen-replace-plan 6.2). 렌더 스레드 전용. */
+    private UiDocument doc;
+    /** 폴더 팩·설정 폴더 문서의 핫리로드 감시({@code [hotReload] enabled}). 화면이 보이는 동안만 돈다. */
+    private UiFileWatcher watcher;
+    /** 다시 읽기에 실패해 옛 문서를 보여 주는 중이면 그 오류(오류 화면·띠에 보인다), 아니면 null. */
+    private UiDiagnostic error;
+    private static final long RELOAD_QUIET_MS = 120;
     private ShadowScreen shadow;
     private ScriptBridge.Attached scriptHost;
     private boolean docPressed, wasRemoved;
@@ -74,6 +86,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     /** 입력을 오류 화면이 막고 있는지. */
     private boolean blocked() { return devErrors && errorView.blocksInput(); }
+
+    /** 개발 모드 오류 화면이 열려 있는지(GameTest 용). */
+    public boolean errorPanelOpen() { return devErrors && errorView.isOpen(); }
+
+    /** 오류 화면이 마지막으로 그린 위치 줄(파일:줄)의 자리 {x, y, w, h}(GameTest 용). */
+    public int[] errorPanelLinkArea() { return errorView.panel().linkArea(); }
 
     // ---- 프레임 스냅숏(screen-replace-plan 5.0·5.12, code-issues 8.5-38) ----
     // 프레임마다 한 번(extractBackground 의 doc.paint 바로 뒤, 문서 잠금 안)과 마우스 처리기마다 바닐라 처리 전에 찍는다.
@@ -136,6 +154,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         this.metrics = metrics;
         this.options = options;
         this.doc = doc;
+        // 오류 위치(파일:줄)를 누르면 편집기로(연결된 VS Code, 없으면 바깥 편집기). 전에는 UiScreen 에만 이어져 눌러도 아무것도 하지 않았다(screen-replace-plan 6.3)
+        errorView.setOnOpen(pos -> dev.magyul.betteruiux.mc26.bridge.GameBridge.reveal(loc, pos));
         bind();
         UserActivation.created(this);                                     // 사용자 동작 없이 스크립트가 여는 중이면 적는다(code-issues 8.1-14)
     }
@@ -174,6 +194,15 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override public ShadowScreen shadow() { return shadow; }
 
     @Override public UiLocation location() { return loc; }
+
+    @Override public UiDiagnostic loadError() { return error; }
+
+    /** 편집기 브리지가 요청한 다시 불러오기(렌더 스레드). 컨테이너 화면에는 편집기가 없어 늘 다시 읽는다. */
+    @Override
+    public boolean reloadNow() {
+        reload();
+        return true;
+    }
 
     /** 편집기 브리지의 eval: 이 화면의 스크립트 샌드박스에서 돌린다(결과는 console 로). 스크립트가 없으면 false. */
     @Override public boolean evalScript(String code) { return scriptHost != null && scriptHost.eval(code); }
@@ -486,6 +515,69 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         super.init();
         doc.layout(this.width, this.height);
         placeSlots(Integer.MIN_VALUE, Integer.MIN_VALUE);
+        // 핫리로드 감시. 자식 화면에서 돌아오면 바닐라가 init 을 다시 부르므로(repositionElements → rebuildWidgets) 여기서 다시 시작한다(code-issues 8.5-5 의 함정)
+        startWatcher();
+    }
+
+    /** 핫리로드 감시를 시작한다(이미 돌고 있으면 그대로). zip/jar 안의 팩은 감시할 수 없다. */
+    private void startWatcher() {
+        Path watchRoot = options.hotReload() && watcher == null ? loc.source().watchRoot().orElse(null) : null;
+        if (watchRoot == null) return;
+        try {
+            watcher = UiFileWatcher.start(watchRoot, loc.source().watchRecursive());
+        } catch (IOException e) {
+            LOG.warn("[better-uiux] hot reload disabled: {}", e.toString());
+        }
+    }
+
+    /**
+     * 문서를 다시 읽어 같은 호스트(같은 메뉴·{@code Slot}·containerId, 서버는 모른다)에서 바꾼다(screen-replace-plan 6.2, code-issues 8.5-7).
+     * 전에는 컨테이너 화면이 핫리로드되지 않고, 오류도 고친 뒤에 저절로 닫히지 않았다.
+     * 레이아웃까지 성공한 뒤에만 스크립트·그림자 화면을 새 문서에 잇는다: 실패하면 옛 문서와 그 스크립트가 그대로 남고 오류 화면이 열린다(code-issues 8.5-9).
+     */
+    private void reload() {
+        errorView.reset();                                                  // 다시 읽을 때마다 닫았던 오류도 다시 보인다(UiScreen 과 같다)
+        UiDocument next = null;
+        try {
+            next = UiDocumentLoader.load(loc, metrics);
+            if (!next.queryAll("script").isEmpty() && !ScriptBridge.runtimeAvailable()) {
+                // 처음 대체할 때(ScreenReplacer)처럼 스크립트로 동작하는 문서를 죽은 채로 띄우지 않는다: 옛 문서를 둔다
+                error = UiDiagnostic.error(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.script.host.no_runtime", "script-graal"));
+            } else {
+                UiApi.fireOpened(id, next);                                 // 모드의 초기화 훅을 새 문서에도(처음 대체할 때와 같다)
+                next.layout(this.width, this.height);
+                swap(next);
+                error = null;
+                LOG.info("[better-uiux] reloaded '{}'", id);
+            }
+        } catch (NoSuchFileException e) {
+            error = UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.ui.file_missing", loc.path()));
+        } catch (UiParseException e) {
+            error = devErrors ? e.diagnostic() : UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.ui.xml_error", e.line(), e.getMessage()));
+        } catch (IOException e) {
+            error = UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.ui.read_failed", e.getMessage()));
+        } catch (RuntimeException e) {                                      // 틱에서 불리므로 던지면 게임이 튕긴다: 오류 화면으로 돌린다
+            if (next != null && next != doc) dev.magyul.betteruiux.mc26.render.MediaPlayers.release(next);
+            error = UiDiagnostic.error(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.ui.reload_crashed", e)).withStack(UiDiagnostic.javaStack(e, 16));
+        }
+        if (error != null) LOG.warn("[better-uiux] reload failed (keeping '{}'): {}", id, error.describe());
+    }
+
+    /** 레이아웃을 마친 새 문서로 바꾼다. 메뉴와 슬롯은 그대로고, 슬롯은 새 문서의 자리로 다시 놓는다(1대1 이면 바닐라 자리로 되돌린다). */
+    private void swap(UiDocument next) {
+        UiDocument old = doc;
+        old.blur();                                                         // 옛 문서의 입력 칸이 켠 SDL 글 입력을 끈다
+        preedit = null;
+        dev.magyul.betteruiux.mc26.render.MediaPlayers.release(old);        // 옛 문서의 <video>/<audio> 소리를 바로 멈춘다
+        if (shadow != null) {                                               // <mod-widgets> 와 ScreenModule 이 새 문서를 찾는다
+            shadow.unbind(old);
+            shadow.bind(next);
+        }
+        doc = next;
+        bind();                                                             // 옛 스크립트를 닫고 새 문서에 스크립트·처리기를 잇는다
+        docPressed = false;
+        docSidePress = false;
+        placeSlots(Integer.MIN_VALUE, Integer.MIN_VALUE);                   // 실제 Slot.x/y 와 비교하므로 되돌릴 배치 상태가 없다(screen-replace-plan 5.0)
     }
 
     @Override
@@ -539,6 +631,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             scriptHost.close();
             scriptHost = null;
         }
+        if (watcher != null) {                                             // 돌아오면 init 이 다시 시작한다
+            watcher.close();
+            watcher = null;
+        }
     }
 
     /**
@@ -583,11 +679,17 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     protected void containerTick() {
         super.containerTick();
         if (shadow != null) shadow.tick();
+        if (watcher != null && watcher.pollChanged(RELOAD_QUIET_MS)) reload();   // 핫리로드(screen-replace-plan 6.2)
     }
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         frameDelta = a;
+        // 프레임의 처음(Screen.extractRenderStateWithTooltipAndSubtitles 가 extractRenderState 보다 먼저 부른다): 오류 화면의 항목을 먼저 정해
+        // 이 프레임의 막기(-1 마우스, 호버 없음, screen-replace-plan 6.3)가 문서·슬롯을 그리기 전에 맞게 한다
+        if (devErrors) errorView.update(ErrorView.items(doc.diagnostics(), error));
+        mouseX = underPanel(mouseX);                                       // 오류 화면 아래의 문서·연결 위젯은 호버를 받지 않는다(UiScreen 과 같다)
+        mouseY = underPanel(mouseY);
         super.extractBackground(graphics, mouseX, mouseY, a);              // 게임 위의 흐림/어둡게
         var rb = book;
         // 좁은 창에서 레시피 책이 열리면 바닐라는 세계를 한 번 더 어둡게 하고 책만 그린다. 그 어둡게를 문서 앞에 그린다
@@ -607,6 +709,18 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     /** 이 프레임의 부분 틱(extractCarriedItem 은 받지 않는다). */
     private float frameDelta;
 
+    /** 오류 화면이 막는 동안 패널 아래에 넘길 마우스 좌표: 막으면 -1(UiScreen 과 같다, screen-replace-plan 6.3). */
+    private int underPanel(int v) { return blocked() ? -1 : v; }
+
+    /**
+     * 호스트 위젯과 슬롯(슬롯 호버·강조). 오류 화면이 막는 동안은 {@link #extractBackground}(문서)처럼 -1,-1 을 넘긴다: 전에는 실제 마우스가 가서
+     * 패널 아래의 문서 {@code :hover}·위젯 호버·슬롯 강조가 바뀌었다(screen-replace-plan 6.3). 든 아이템({@link #extractCarriedItem})은 바닐라처럼 실제 마우스를 따른다.
+     */
+    @Override
+    public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+        super.extractContents(graphics, underPanel(mouseX), underPanel(mouseY), a);
+    }
+
     /**
      * 든 아이템 바로 앞: 원래 화면 쪽 외래 위젯(정책 overlay)과 문서의 덮개(뿌리의 모달 대화상자, 열린 popover, 팝업·작성자 툴팁, 토스트)를 슬롯·아이템 위에 그린다
      * (screen-replace-plan 5.5·5.11, code-issues 8.5-33·8.5-37). 전에는 문서 전체가 extractBackground 에서 그려져 드롭다운·툴팁이 아이템 아래에
@@ -615,7 +729,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      */
     @Override
     public void extractCarriedItem(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        if (shadow != null) shadow.paintOverlay(graphics, mouseX, mouseY, frameDelta);
+        if (shadow != null) shadow.paintOverlay(graphics, underPanel(mouseX), underPanel(mouseY), frameDelta);
         graphics.nextStratum();
         doc.paintOverlays(new McGfx(graphics, this.font));
         super.extractCarriedItem(graphics, mouseX, mouseY);
@@ -760,11 +874,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     /**
      * 슬롯마다, 매 프레임과 마우스 이벤트마다 불린다: 스냅숏만 읽는다(잠금·질의·할당 없음, screen-replace-plan 5.0·5.12).
      * 문서 덮개(열린 드롭다운, 모달, popover)가 막는 점은 호버가 아니다: 바닐라의 호버 강조·클릭·드래그·뗌·툴팁이 모두 이것을 거친다(5.5).
+     * 개발 오류 화면이 열린 동안도 호버가 없다(6.3): 전에는 패널 아래 슬롯이 강조되고 아이템 툴팁(미룬 툴팁이라 패널 위)이 떴다.
      */
     @Override
     protected boolean isHovering(int left, int top, int w, int h, double xm, double ym) {
         var rb = book;
-        return (rb == null || !bookNarrow || !rb.isVisible()) && !pointerBlocked(xm, ym) && super.isHovering(left, top, w, h, xm, ym);
+        return !inputBlocked && (rb == null || !bookNarrow || !rb.isVisible()) && !pointerBlocked(xm, ym) && super.isHovering(left, top, w, h, xm, ym);
     }
 
     @Override
@@ -782,34 +897,34 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-        paintEffects(graphics, mouseX, mouseY);
+        int mx = underPanel(mouseX), my = underPanel(mouseY);              // 패널 아래(효과 목록, 레시피 책, 외래 위젯)는 호버·툴팁이 없다
+        paintEffects(graphics, mx, my);
         var rb = book;
         if (rb == null) {
-            super.extractRenderState(graphics, mouseX, mouseY, a);
+            super.extractRenderState(graphics, mouseX, mouseY, a);         // 문서·슬롯은 extractContents 가 막고, 든 아이템은 실제 마우스
         } else {                                                           // AbstractRecipeBookScreen 과 같은 순서
             if (rb.isVisible() && bookNarrow) this.hoveredSlot = null;   // 책이 화면을 가린다: 슬롯·아이템을 그리지 않는다(바닐라와 같다)
             else this.extractContents(graphics, mouseX, mouseY, a);
             graphics.nextStratum();
-            rb.extractRenderState(graphics, mouseX, mouseY, a);
+            rb.extractRenderState(graphics, mx, my, a);
             graphics.nextStratum();
             this.extractCarriedItem(graphics, mouseX, mouseY);
             this.extractTooltip(graphics, mouseX, mouseY);
-            rb.extractTooltip(graphics, mouseX, mouseY, this.hoveredSlot);
+            rb.extractTooltip(graphics, mx, my, this.hoveredSlot);
         }
-        if (shadow != null) shadow.afterExtract(graphics, mouseX, mouseY, a);   // 외래 위젯은 extractCarriedItem 이 든 아이템 앞에 그렸다(5.11)
+        if (shadow != null) shadow.afterExtract(graphics, mx, my, a);   // 외래 위젯은 extractCarriedItem 이 든 아이템 앞에 그렸다(5.11)
         if (highlight.active()) {
             graphics.nextStratum();                                         // 편집기 브리지가 고른 요소: 슬롯의 아이템 위에(screen-replace-plan 6.1)
             highlight.paint(new McGfx(graphics, this.font), doc);
         }
         paintPreedit(graphics, mouseX, mouseY, a);
         if (devErrors) {
-            errorView.update(ErrorView.items(doc.diagnostics(), null));
             graphics.nextStratum();                                         // 슬롯/아이템/툴팁 위에
             McGfx gfx = new McGfx(graphics, this.font);
-            errorView.paint(gfx, metrics, this.width, this.height, mouseX, mouseY);
+            errorView.paint(gfx, metrics, this.width, this.height, mouseX, mouseY);   // 패널 자신은 실제 마우스
             if (errorView.isOpen()) gfx.requestCursor(dev.magyul.betteruiux.api.Cursor.DEFAULT);
         } else {
-            List<ErrorOverlay.Message> messages = ErrorOverlay.messages(null, doc.diagnostics());
+            List<ErrorOverlay.Message> messages = ErrorOverlay.messages(error, doc.diagnostics());
             if (!messages.isEmpty()) ErrorOverlay.paint(new McGfx(graphics, this.font), metrics, this.width, messages);
         }
     }

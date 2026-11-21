@@ -421,10 +421,18 @@ public final class GameBridge {
 
     // ---- 오류 위치 열기 ----
 
+    /** 테스트 훅(GameTest 용): null 이 아니면 {@link #reveal} 이 편집기 대신 이것을 부른다. */
+    public static volatile java.util.function.BiConsumer<UiLocation, dev.magyul.betteruiux.core.diag.SourcePos> revealHook;
+
     /**
      * 오류 화면의 위치(파일:줄)를 눌렀을 때: 브리지에 연결된 편집기가 있으면 그쪽에 {@code reveal} 을 보내고, 없으면 바깥 편집기({@code [editor] externalEditor})로 연다.
      */
     public static void reveal(UiLocation loc, dev.magyul.betteruiux.core.diag.SourcePos pos) {
+        var hook = revealHook;
+        if (hook != null) {                                                // GameTest: 편집기를 열지 않고 누른 위치만 받는다
+            hook.accept(loc, pos);
+            return;
+        }
         if (loc == null || pos == null || pos.file().isEmpty()) return;
         Path file = loc.source().file(pos.file()).map(p -> p.toAbsolutePath().normalize()).orElse(null);
         if (file == null) return;
