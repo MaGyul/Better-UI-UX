@@ -308,8 +308,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
                 for (int k = 0; k < cells.count(); k++) {
                     int i = cells.target(k, size);
                     if (i < 0) {
-                        // 메뉴 밖 번호: 칸은 틀만 남는다(screen-replace-plan 5.16). 번호가 없는 item-slot(slot 없음, 아직 풀리지 않은 바인딩)은 알리지 않는다
-                        if (!slot || cells.from() != -1) warnOnce(warnedOutside, e, "better_uiux.doc.slot_not_in_menu", tag, (long) cells.from() + k, size);
+                        // 메뉴 밖 번호: 칸은 틀만 남는다(screen-replace-plan 5.16). 번호가 없는 item-slot(slot 없음, 아직 풀리지 않은 바인딩)은 알리지 않는다.
+                        // 격자는 메뉴 끝을 넘는 번호만 알린다: 음수 from 은 칸을 미는 문서화된 쓰임이다(from="-2" 면 슬롯 0 이 셋째 칸, 5.7)
+                        if (slot ? cells.from() != -1 : (long) cells.from() + k >= size) warnOnce(warnedOutside, e, "better_uiux.doc.slot_not_in_menu", tag, (long) cells.from() + k, size);
                         continue;
                     }
                     // 칸 틀(18x18)의 왼쪽 위. item-slot 은 위젯이 틀을 그리는 자리와 같은 도우미로 상자 가운데에 둔다(17px 상자도 맞는다, screen-replace-plan 5.15)
