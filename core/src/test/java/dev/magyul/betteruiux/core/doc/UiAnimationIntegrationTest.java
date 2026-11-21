@@ -201,6 +201,24 @@ class UiAnimationIntegrationTest {
     }
 
     @Test
+    void animationEndingOnTheCurrentValueLeavesStateRulesWorking() throws Exception {
+        UiDocument d = doc("<screen><style>#b:hover { scale: 2 } #c { background: #000000FF } #c:hover { background: #808080FF }</style>"
+                + "<panel id='b' x='0' y='0' width='20' height='20'/><panel id='c' x='0' y='30' width='20' height='20'/></screen>");
+        var b = d.query("#b");
+        var c = d.query("#c");
+        paint(d, 0, -1, -1);
+        b.animate().from("scale", 1.25).to("scale", 1).duration(100).play();     // 데모의 hello 버튼과 같은 모양
+        c.animate().from("background", "#FFFFFFFF").to("background", "#000000FF").duration(100).play();
+        paint(d, 200, -1, -1);
+        assertEquals(null, b.attr("style"), "끝 값이 이미 그 요소의 값이면 인라인에 적지 않는다");
+        assertEquals(null, c.attr("style"));
+        paint(d, 300, 5, 5);
+        assertEquals("2", d.findById("b").effective(true, false).get("scale"), ":hover 규칙이 계속 듣는다");
+        var cb = d.findById("c");
+        assertTrue(paint(d, 400, 5, 35).contains(new DrawCommand.FillRect(cb.x, cb.y, cb.w, cb.h, 0xFF808080)));
+    }
+
+    @Test
     void animateValidatesProperties() throws Exception {
         UiDocument d = doc("<screen><label id='l' text='x'/></screen>");
         var l = d.query("#l");

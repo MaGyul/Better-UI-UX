@@ -1649,7 +1649,35 @@ public final class UiDocument {
         frameNow = Math.max(frameNow, now);
         dirty = true;                                  // 레이아웃 속성이 들어 있을 수 있으니 다음 프레임에 레이아웃 패스가 보게 한다
         return anim.start(el.node(), from, to, duration, delay, easing, now,
-                el::style, onFinish, (prop, value) -> el.setStyle(prop, value));
+                el::style, onFinish, (prop, value) -> commitAnimated(el, prop, value));
+    }
+
+    /**
+     * 끝난 명령형 애니메이션의 끝 값을 인라인 스타일에 확정한다. 다만 인라인에 그 속성이 없고 요소가 이미 그 값이면
+     * (예: {@code from("scale", 1.25).to("scale", 1)}) 적지 않는다. 인라인 값은 {@code :hover}/{@code :active} 규칙(보통)을 이기므로,
+     * 적으면 그 속성의 상태 규칙이 더는 듣지 않는다. 레이아웃 속성은 {@link LayoutBox#style} 에 움직이는 값과 상태 규칙의 값이
+     * 섞여 있어 비교하지 않고 늘 적는다.
+     */
+    private static void commitAnimated(UiElement el, String prop, String value) {
+        if (!LayoutBox.isLayoutKey(prop) && el.inlineStyle(prop) == null) {
+            String current = el.style(prop);
+            if (current == null) current = dev.magyul.betteruiux.core.anim.Interpolator.DEFAULTS.get(prop);
+            if (sameStyleValue(current, value)) return;
+        }
+        el.setStyle(prop, value);
+    }
+
+    /** 글자가 같거나(대소문자 무시) 둘 다 같은 수({@code 1} 과 {@code 1.0})인지. */
+    private static boolean sameStyleValue(String a, String b) {
+        if (a == null || b == null) return false;
+        a = a.trim();
+        b = b.trim();
+        if (a.equalsIgnoreCase(b)) return true;
+        try {
+            return Double.parseDouble(a) == Double.parseDouble(b);
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     // ---- 조회 ----
