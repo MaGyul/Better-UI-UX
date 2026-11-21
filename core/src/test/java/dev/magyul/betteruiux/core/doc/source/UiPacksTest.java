@@ -147,6 +147,53 @@ class UiPacksTest {
         assertThrows(IOException.class, () -> UiPacks.readAsset("uipack://packs/test/assets/css/main.uicss", 3));   // 크기 상한
     }
 
+    /**
+     * code-issues 8.7-1: 팩 본 문서의 {@code <audio>}/{@code <video>} 상대 {@code src}·{@code poster}. 재생기(백엔드의 요소 찾기)는 속성을 읽고
+     * 그리기는 계산된 스타일의 src 를 넘기는데, 둘 다 {@link UiDocument#assetUrl} 로 같은 {@code uipack://} 주소를 본다(전에는 찾기가 날것의 경로를 넘겨
+     * {@code <audio>} 는 재생되지 않고 {@code <video>} 는 250ms 마다 재생기를 다시 만들었다). poster 는 속성을 바로 읽어 아예 바뀌지 않았다.
+     */
+    @Test
+    void mainDocumentMediaAddressesResolveOnceForPaintingAndPlayers() throws Exception {
+        Path packs = dir.resolve("uiuxpacks");
+        writeExample(packs.resolve("test"));
+        write(packs.resolve("test"), "screens/media.uiml", """
+            <screen>
+              <video id='v' src='../media/clip.mp4' poster='../media/poster.png' width='32' height='18' autoplay='false'/>
+              <audio id='a' src='/media/bgm.ogg'/>
+              <video id='f' src='file:x.mp4' poster='minecraft:textures/block/dirt.png' width='32' height='18' autoplay='false'/>
+            </screen>""");
+        UiPacks.rescan(packs, List.of());
+        UiDocument d = open("packs:test/screens/media");
+        java.util.Map<String, String> painted = new java.util.HashMap<>();
+        d.setMediaHost(new UiDocument.MediaHost() {
+            @Override public void frame(UiDocument doc) { }
+
+            @Override public String texture(dev.magyul.betteruiux.core.xml.UiNode node, String src) {
+                painted.put(node.attr("id"), src);
+                return src;
+            }
+        });
+        dev.magyul.betteruiux.api.DrawList l = new dev.magyul.betteruiux.api.DrawList();
+        d.paint(l, 0, 0);
+        List<String> textures = l.commands().stream().filter(c -> c instanceof dev.magyul.betteruiux.api.DrawCommand.DrawTexture)
+                .map(c -> ((dev.magyul.betteruiux.api.DrawCommand.DrawTexture) c).texture()).toList();
+
+        assertEquals("uipack://packs/test/media/clip.mp4", d.assetUrl(d.query("#v").attr("src")), "문서 위치(screens/) 기준");
+        assertEquals("uipack://packs/test/media/bgm.ogg", d.assetUrl(d.query("#a").attr("src")), "/ 는 팩 루트");
+        assertEquals(d.assetUrl(d.query("#v").attr("src")), painted.get("v"), "그리기가 넘긴 src 와 재생기가 찾는 src 가 같다");
+        assertTrue(textures.contains("uipack://packs/test/media/poster.png"), "상대 poster 도 팩 파일로: " + textures);
+        assertEquals("file:x.mp4", d.assetUrl("file:x.mp4"));
+        assertEquals("file:x.mp4", painted.get("f"));
+        assertTrue(textures.contains("minecraft:textures/block/dirt.png"), textures.toString());
+        assertEquals("../media/clip.mp4", d.query("#v").attr("src"), "속성은 원문 그대로(에디터용)");
+        assertEquals("https://example.com/a.mp4", d.assetUrl("https://example.com/a.mp4"));
+        assertEquals("{x}", d.assetUrl("{x}"));
+        assertNull(d.assetUrl(null));
+
+        UiDocument plain = UiDocument.parse("<screen><video src='clip.mp4'/></screen>", new FixedMetrics());
+        assertEquals("clip.mp4", plain.assetUrl("clip.mp4"), "팩이 아닌 문서는 그대로");
+    }
+
     @Test
     void zipPackBehavesLikeFolderButIsReadOnly() throws Exception {
         Path src = dir.resolve("src");

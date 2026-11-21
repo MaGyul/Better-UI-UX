@@ -418,6 +418,32 @@ public final class ScriptDom {
         return !UNSAFE_NAMESPACES.contains(rest.substring(0, rest.indexOf(':')));
     }
 
+    /** 팩 상대 경로로 받는 글자: 콜론(다른 팩·원격·{@code file:}), 바인딩·매개변수({@code { } $}), 역슬래시, 제어 문자는 안 된다. */
+    private static final Pattern PACK_RELATIVE = Pattern.compile("[^:{}$\\\\\\p{Cntrl}]{1,512}");
+    /** {@code file:} 뒤의 이름(백엔드 MediaSources·ExternalImages 의 safe 와 같은 규칙: 폴더 밖으로 나가지 않는다). */
+    private static final Pattern FILE_NAME = Pattern.compile("[A-Za-z0-9_./ -]{1,160}");
+
+    /**
+     * 스크립트가 {@code <audio>}/{@code <video>} 의 {@code src}·{@code poster} 로 넣어도 되는 값인가(code-issues 2.1, D3).
+     * 텍스처 id·스프라이트({@link #safeImageSource}), 문서 기준 팩 상대 경로({@code clip.mp4}, {@code /media/a.ogg}), {@code file:이름}.
+     * http(s) 같은 원격 주소와 다른 팩 주소는 막는다(핀 해시 검사는 요청이 나간 뒤라, 스크립트가 만든 주소가 자료를 밖으로 내보내는 통로가 된다).
+     * 서버가 연 화면은 {@code file:} 도 막는다(플레이어 컴퓨터의 파일). 팩 상대 경로는 {@link UiDocument#assetUrl} 이 그 팩 안으로만 푼다.
+     */
+    static boolean safeMediaSource(String value, boolean serverUi) {
+        if (value == null || safeImageSource(value)) return true;
+        String v = unquote(value);
+        if (v.isEmpty()) return true;                                     // 빈 값 = 주소 없음(재생기·poster 를 걷는다)
+        if (v.startsWith("file:")) {
+            String name = v.substring(5).trim();
+            return !serverUi && FILE_NAME.matcher(name).matches() && !name.contains("..") && !name.startsWith("/");
+        }
+        return PACK_RELATIVE.matcher(v).matches() && !v.startsWith("//");
+    }
+
+    private static boolean isMediaAddress(String tag, String lower) {
+        return (lower.equals("src") || lower.equals("poster")) && isMediaTag(tag.toLowerCase(Locale.ROOT));
+    }
+
     /**
      * 인라인 style 값 안의 src 선언이 모두 안전한가. 엔진과 같은 {@link Stylesheet#parseDeclarations} 로 나눠 본다
      * (정규식으로 찾으면 앞에 U+0001 같은 제어 문자를 붙인 {@code src:} 처럼 엔진은 다듬어 읽는 이름을 놓친다).
@@ -517,8 +543,12 @@ public final class ScriptDom {
         return safeStyleValue(value) ? null : I18n.tr("better_uiux.script.style_image", name);
     }
 
-    /** 스크립트가 쓰려는 속성 값의 보안 검사(통과하면 null, 아니면 이유). innerHTML 의 {@link #check} 와 같은 규칙이다. */
-    private static String attrViolation(String tag, String name, String value) {
+    /**
+     * 스크립트가 쓰려는 속성 값의 보안 검사(통과하면 null, 아니면 이유). innerHTML 의 {@link #check} 와 같은 규칙이다.
+     *
+     * @param serverUi 서버가 연 화면의 문서인가(미디어 주소에 {@code file:} 을 막는다)
+     */
+    private static String attrViolation(String tag, String name, String value, boolean serverUi) {
         if (value == null) return null;
         String lower = name.toLowerCase(Locale.ROOT);
         // 속성 바인딩(UiBindings.scan 과 같은 순서): 문서에 들어가면 값이 document.data 에서 와서 아래 검사를 거치지 않는다
@@ -528,7 +558,11 @@ public final class ScriptDom {
         TagSpec.Type type = attrType(tag, lower);
         // 동작 속성(onClick, onPress ...)은 script: 만(server:·모드 동작은 문서에만 쓸 수 있다)
         if (type == TagSpec.Type.ACTION) return value.startsWith("script:") ? null : I18n.tr("better_uiux.script.event_attr_value");
-        // 주소 속성(src, poster, href ...)은 게임 텍스처와 스프라이트만(파일·네트워크·팩 주소는 문서에만 쓸 수 있다)
+        // 미디어 요소의 src·poster 는 팩 상대·file:·텍스처 id(원격은 막는다, 서버 화면은 file: 도), 그 밖의 주소 속성(src, href ...)은
+        // 게임 텍스처와 스프라이트만(파일·네트워크·팩 주소는 문서에만 쓸 수 있다)
+        if (type == TagSpec.Type.SRC && isMediaAddress(tag, lower)) {
+            return safeMediaSource(value, serverUi) ? null : I18n.tr("better_uiux.script.attr_protected", name);
+        }
         if (type == TagSpec.Type.SRC) return safeImageSource(value) ? null : I18n.tr("better_uiux.script.attr_protected", name);
         // 바인딩 해석(UiBindings)과 같이 trim() 한 값을 본다(U+0000-U+001F 도 지운다)
         if (!classBind && TWO_WAY_VALUE.matcher(value.trim()).find() && !bindableAttr(tag, lower)) return I18n.tr("better_uiux.script.bind_attr", name);
@@ -541,10 +575,10 @@ public final class ScriptDom {
         return null;
     }
 
-    private static void checkAttr(String tag, String name, String value) {
+    private void checkAttr(String tag, String name, String value) {
         if (name == null || !ATTR_NAME.matcher(name).matches()) throw err("InvalidCharacterError", I18n.tr("better_uiux.script.bad_attr_name"));
         if (name.equalsIgnoreCase("template")) throw err("SecurityError", I18n.tr("better_uiux.script.attr_protected", name));
-        String why = attrViolation(tag, name, value);
+        String why = attrViolation(tag, name, value, doc.isServerUi());
         if (why != null) throw err("SecurityError", why);
         checkString(value, MAX_STRING);
     }
@@ -887,7 +921,7 @@ public final class ScriptDom {
             if (e.tooDeep()) throw err("QuotaExceededError", e.getMessage());
             throw err("SyntaxError", I18n.tr("better_uiux.script.xml_error", e.getMessage()) + " " + I18n.tr("better_uiux.script.dom.uiml_hint"));
         }
-        String why = check(wrap, true);
+        String why = check(wrap, true, doc.isServerUi());
         if (why != null) throw err("SecurityError", why);
         if (size(wrap, MAX_SUBTREE + 2) > MAX_SUBTREE + 1) throw err("QuotaExceededError", I18n.tr("better_uiux.script.dom.too_many_nodes", MAX_SUBTREE));
         for (UiNode k : wrap.children()) checkDepth(parent, k);           // 감싼 <fragment> 대신 parent 아래에 들어간다
@@ -896,15 +930,15 @@ public final class ScriptDom {
         return kids;
     }
 
-    /** 위험한 요소/이벤트 속성이 없는지(없으면 null, 있으면 이유). */
-    static String check(UiNode root, boolean skipRoot) {
+    /** 위험한 요소/이벤트 속성이 없는지(없으면 null, 있으면 이유). @param serverUi 서버가 연 화면의 문서인가({@link #attrViolation}) */
+    static String check(UiNode root, boolean skipRoot, boolean serverUi) {
         List<UiNode> stack = new ArrayList<>(List.of(root));
         while (!stack.isEmpty()) {
             UiNode n = stack.remove(stack.size() - 1);
             if (!(skipRoot && n == root)) {
                 if (BAD_TAGS.contains(n.tag().toLowerCase(Locale.ROOT))) return I18n.tr("better_uiux.script.bad_element", n.tag());
                 for (Map.Entry<String, String> a : n.attributes().entrySet()) {
-                    String why = attrViolation(n.tag(), a.getKey(), a.getValue());
+                    String why = attrViolation(n.tag(), a.getKey(), a.getValue(), serverUi);
                     if (why != null) return why;
                 }
             }
