@@ -368,15 +368,15 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ### 8.6 에디터·브리지·VS Code 확장
 
-1. **문서(연결 파일 아님)를 코드 편집기로 연 동안 바깥에서 바뀌면 갱신되지 않고, 저장하면 조용히 덮어쓴다** — 확인. `core/…/edit/EditorController.java:1842-1849` `externalChanged()` 는 `code.ref() != null` 일 때만 코드 창을 갱신한다. 비주얼 세션은 디스크 글을 받아 `diskBase = disk` 가 되고, 코드 창의 Ctrl+S 가 낡은 글을 `saveDocFromCode` → `save()` 로 보내면 디스크와 `diskBase` 가 같아 검사를 통과한다. VS Code 에서 고친 것이 경고 없이 사라진다.
+1. **문서(연결 파일 아님)를 코드 편집기로 연 동안 바깥에서 바뀌면 갱신되지 않고, 저장하면 조용히 덮어쓴다** — 고침(F6, 2026-11-22). — 확인. `core/…/edit/EditorController.java:1842-1849` `externalChanged()` 는 `code.ref() != null` 일 때만 코드 창을 갱신한다. 비주얼 세션은 디스크 글을 받아 `diskBase = disk` 가 되고, 코드 창의 Ctrl+S 가 낡은 글을 `saveDocFromCode` → `save()` 로 보내면 디스크와 `diskBase` 가 같아 검사를 통과한다. VS Code 에서 고친 것이 경고 없이 사라진다.
    고칠 방향: 문서도 `code.externalChanged(disk)` 를 부르거나, 코드 창을 연 때의 디스크 글과 비교한다.
-2. **실패한 편집을 다시 실행(redo)하면 깨진 XML 이 돌아오고 저장된다** — 확인. `EditorController.java:771-774` `applyEdit` 가 `reload()` 실패 시 `session.undo()` 로 깨진 글을 redo 스택에 넣는다. Ctrl+Y 가 그 글을 세션 글로 만들고, `reload()` 실패는 무시된 채 상태는 "다시 실행" 이다. 저장하면 잘못된 문서가 쓰인다.
+2. **실패한 편집을 다시 실행(redo)하면 깨진 XML 이 돌아오고 저장된다** — 고침(F6, 2026-11-22). — 확인. `EditorController.java:771-774` `applyEdit` 가 `reload()` 실패 시 `session.undo()` 로 깨진 글을 redo 스택에 넣는다. Ctrl+Y 가 그 글을 세션 글로 만들고, `reload()` 실패는 무시된 채 상태는 "다시 실행" 이다. 저장하면 잘못된 문서가 쓰인다.
    고칠 방향: 되돌린 뒤 `session.clearRedo()`, `redo()`/`undo()` 에서 `reload()` 결과를 본다. 더함(2026-11-20): `saveDocFromCode`(1962-1965)에도 같은 패턴이 있다.
 3. **브리지 방송이 게임을 멈출 수 있다** — 고침(F3, 2026-11-20). — 확인. `core/…/bridge/BridgeServer.java` `broadcast()`(81-85)와 `Client.send`(215-221)가 클라이언트 틱(렌더) 스레드와 스크립트 스레드(`console`)에서 소켓마다 동기로 쓴다(시간 제한 없음). VS Code 가 읽기를 멈추면(확장 호스트가 중단점에 걸림 등) 스크립트가 로그를 많이 남길 때 송신 버퍼가 차서 렌더 스레드가 막힌다.
    고칠 방향: 클라이언트별 상한 있는 송신 큐와 쓰기 스레드, 넘치면 연결을 끊는다.
-4. **바깥 스타일시트 편집의 되돌리기/다시 실행이 그 뒤의 바깥 편집을 덮어쓴다** — 확인. `EditorController.java:1767-1771, 1793-1796`(`writeExt` 204-206). 게임에서 연결된 `.uicss` 속성을 바꾸고 VS Code 에서 같은 파일을 고친 뒤 게임에서 Ctrl+Z 하면 옛 `before` 로 파일 전체를 다시 쓴다.
+4. **바깥 스타일시트 편집의 되돌리기/다시 실행이 그 뒤의 바깥 편집을 덮어쓴다** — 고침(F6, 2026-11-22). — 확인. `EditorController.java:1767-1771, 1793-1796`(`writeExt` 204-206). 게임에서 연결된 `.uicss` 속성을 바꾸고 VS Code 에서 같은 파일을 고친 뒤 게임에서 Ctrl+Z 하면 옛 `before` 로 파일 전체를 다시 쓴다.
    고칠 방향: 쓰기 전에 디스크 글을 `e.after()`(undo) / `e.before()`(redo) 와 비교해 다르면 거절하거나 묻는다.
-5. **화면마다 임시 저장 파일 이름이 겹친다** — 확인. `mc26/…/editor/EditorBackend.java:56-58` 이 `[A-Za-z0-9_.-]` 밖의 글자를 모두 `_` 로 바꿔 `packs:p/a b` 와 `packs:p/a_b`, `packs:p/sub/x` 와 `packs:p/sub_x` 가 한 파일을 쓴다. 두 번째 화면을 열면 첫 화면 글을 복구하라고 묻고, 받으면 문서가 바뀐다.
+5. **화면마다 임시 저장 파일 이름이 겹친다** — 고침(F6, 2026-11-22). — 확인. `mc26/…/editor/EditorBackend.java:56-58` 이 `[A-Za-z0-9_.-]` 밖의 글자를 모두 `_` 로 바꿔 `packs:p/a b` 와 `packs:p/a_b`, `packs:p/sub/x` 와 `packs:p/sub_x` 가 한 파일을 쓴다. 두 번째 화면을 열면 첫 화면 글을 복구하라고 묻고, 받으면 문서가 바뀐다.
    고칠 방향: id 해시나 되돌릴 수 있는 이스케이프(`_xx` 16진)를 쓴다.
 6. **대기 중인 `link` 요청이 그 연결의 다른 요청을 모두 막는다** — 고침(F3, 2026-11-20). — 확인. `BridgeServer.java:135-151` 은 요청을 하나씩 처리하고 `GameBridge.java:318` 은 최대 120초 기다리는데, 확장은 기본 15초(`vscode/bridgeClient.js:177`)에 시간 초과한다. 확인 창이 떠 있는 동안 `dom`, `state`, `highlight`, `open` 이 실패하고 트리 보기가 빈다.
    고칠 방향: `link` 를 비동기로 처리해 답이 오면 응답하거나, 요청마다 스레드를 쓴다.
@@ -392,11 +392,11 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
     고칠 방향: `PosixFilePermissions` 속성을 주어 만든 뒤 쓴다. 바로잡음(2026-11-20): 임시 파일을 쓰기 전에 폴더를 700 으로 바꾸므로, 남이 읽을 수 있는 것은 폴더 권한 설정이 실패했을 때뿐이다.
 12. **게임 상태를 렌더 스레드 밖에서 읽는다** — 고침(F4, 2026-11-21). — 확인(실제 영향은 추정). hello 응답의 `GameBridge.state()`(`mc.gui.screen()`, `uiId()`)와 `types`(`TypesWriter.generate` 가 `UiPacks.all()`·ResourceManager 순회)가 연결 스레드에서 돌아 `applyLinked`·리소스 다시 읽기와 경쟁한다.
     고칠 방향: 둘 다 `onMain` 으로 감싼다.
-13. **코드 편집기가 파일을 연 때의 줄바꿈 방식을 계속 쓴다** — 확인. `core/…/edit/CodeText.java:38, 50, 320-321` `crlf` 가 final 이라, LF 로 연 파일이 바깥에서 CRLF 로 바뀌어 다시 읽혀도 저장하면 모두 LF 가 된다(반대도). 섞인 파일은 저장 때 모두 CRLF 가 된다.
+13. **코드 편집기가 파일을 연 때의 줄바꿈 방식을 계속 쓴다** — 고침(F6, 2026-11-22). — 확인. `core/…/edit/CodeText.java:38, 50, 320-321` `crlf` 가 final 이라, LF 로 연 파일이 바깥에서 CRLF 로 바뀌어 다시 읽혀도 저장하면 모두 LF 가 된다(반대도). 섞인 파일은 저장 때 모두 CRLF 가 된다.
     고칠 방향: `reloadFrom` 에서 다시 판단하고, 손대지 않은 줄은 원래 줄바꿈을 유지한다.
 14. **팩 쓰기가 읽기의 심볼릭 링크 검사를 건너뛴다** — 고침(F3, 2026-11-20). — 확인(낮음). `core/…/doc/source/PackSource.java:168-172` `write()` 는 경로를 바로 풀고, 읽기(`target()` 64-77)는 실제 위치가 팩 밖이면 거절한다. 팩 안 하위 폴더가 다른 곳을 가리키는 링크·정션이면 에디터의 `writeFile` 이 그곳에 쓴다.
     고칠 방향: `write()` 에서도 부모 폴더에 실제 경로 검사를 한다.
-15. **문서 편집이 200번을 넘으면 되돌리기 기록이 어긋난다** — 확인. `EditSession.java:12, 129` 는 200단계만 두고 `EditorController.java:161` `hist` 는 상한이 없다. 바깥 스타일시트 편집 뒤 문서 편집을 200번 넘게 하면 `hist.peek()` 이 `false` 인 채 세션 단계가 떨어져, 스타일시트 편집을 되돌릴 수 없고 `canUndoAny()` 가 거짓이다.
+15. **문서 편집이 200번을 넘으면 되돌리기 기록이 어긋난다** — 고침(F6, 2026-11-22). — 확인. `EditSession.java:12, 129` 는 200단계만 두고 `EditorController.java:161` `hist` 는 상한이 없다. 바깥 스타일시트 편집 뒤 문서 편집을 200번 넘게 하면 `hist.peek()` 이 `false` 인 채 세션 단계가 떨어져, 스타일시트 편집을 되돌릴 수 없고 `canUndoAny()` 가 거짓이다.
     고칠 방향: 세션과 함께 `hist` 를 자르거나 `EditSession` 에 버릴 때 알림을 둔다.
 16. **대체된 컨테이너 화면이 `UiApi.current()`, VS Code 브리지, `/uiux screens` 에 보이지 않는다** — 고침(F4, 2026-11-21). — 확인(2026-11-20). [계획](screen-replace-plan.md) 6.1.
 17. **컨테이너 화면의 개발 오류 패널: 아이템·효과 툴팁이 위에 그려지고, 호버가 남고, 파일:줄 링크가 동작하지 않는다** — 확인(2026-11-20). [계획](screen-replace-plan.md) 6.3.
@@ -496,3 +496,14 @@ F5(UIML 문서 처리·스타일·애니메이션·셰이더·미디어)를 고�
 13. **손으로 확인할 것(R1 관문)** — (a) FFmpeg 준비 전환: 게임을 끈 채 `config/better-uiux/natives` 를 지우고 켜서, FFmpeg 를 내려받는 동안 `background-image: url(file:x.webm)` 이나 `<image src="file:x.webm">` 을 띄운다. 순수 Java 해독기로 실패했다가 로그에 "FFmpeg … 준비됨" 이 뜨면 화면을 다시 열지 않아도 바로 재생돼야 한다(GameTest 실행 폴더에는 FFmpeg 가 이미 있어 시험하지 못함). (b) 서버 스크립트를 허용한 실제 서버가 보낸 팩 화면: 스크립트의 미디어 `src` 쓰기(`file:` 거절 포함). GameTest 는 서버 UI 를 로컬에서 흉내만 낸다(ClientSync 경로 없음). (c) NeoForge 실행: `RenderFrameEvent.Post` 가 매 프레임 불려 `RenderFrames.endFrame` 이 도는지(캐시가 한도에 머무는지), `border-radius` 애니메이션 뒤 둥근 모양·그라디언트가 맞게 그려지는지, 파이프라인 재활용과 modifier transform 캐시 경로(복사본 찾기, 못 읽으면 처음부터 재활용 끄기), 소리 칸. 모두 컴파일만 했다. (d) Vulkan 렌더러: 쫓겨난 파이프라인은 `VulkanRenderPipeline.close` 로 지움 대기열에 들어간다(바이트코드로 확인). `border-radius` 애니메이션을 눈으로 본다.
 14. **상태 규칙 애니메이션의 남은 틈** — 확인·정함(구현). `transition`/`animation` longhand 를 shorthand 에 합친 값의 순위는 shorthand 선언만 따라서, longhand 만 쓴 더 구체적인 규칙이 상태 규칙에 진다(드묾). `transition*` 만 쓴 상태 규칙은 레이아웃 상태 규칙으로 보지 않는다(정함: `:hover { transition: all … }` 이 호버마다 전체 레이아웃이 되므로).
 15. **작은 것**: `docs/uiml-plan.md:79` 가 아직 옛 이름 `UiParser.escapeExpressionAttrs` 를 쓴다(지금은 `escapeLenientXml`). CDATA 가 아닌 `<style>` 의 홀로 있는 `<` 는 전에는 우연히 이스케이프돼 읽혔지만 이제 보통의 파싱 오류다. `MediaClientGameTest.remoteRetryTimers` 는 첫 30초 재시도만 보고 두 배 늘리기·10분 상한은 보지 않는다(작은 정적 함수로 빼 JUnit 으로). `PipelineTransformsTest.chainedCopiesAreFollowedByIdentityAndDropped` 는 이름으로도 맞아 identity 추적을 실제로 시험하지 않는다. `UiDocumentLoaderTest.serverPackParametersCannotBorrowALocalFragmentPacksPermissions` 는 `@import` 경우만 옛 코드에서 실패한다. Media GameTest 를 고침을 되돌린 채 실패하는지는 시작 멈춤 때문에 보지 못했다. 이번에 손댄 render 파일의 남은 한국어 로그는 F10 에서. 8.10-10(미디어 캐시 파일 공유 위반)은 a47fadc 가 같은 파일을 동시에 풀 때 옮기기 실패만 고쳤다. F5j 실행에서 본 캐시 파일 열기 실패가 그것인지는 확인하지 않았다.
+
+### 8.13 F6 리뷰에서 남은 것 (2026-11-22)
+
+F6(에디터 데이터 손실: 8.6-1·2·4·5·13·15)을 고치며 리뷰와 구현이 찾았지만 이번에 고치지 않은 것.
+
+1. **비주얼 에디터의 저장 확인(`overwriteArmed`)은 확인 뒤의 두 번째 바깥 변경을 모른다** — 확인(F6a 고치기). 비주얼 세션에 저장하지 않은 변경이 있는 동안 바깥 변경이 와서 저장이 한 번 거절되면(덮어쓰기 대기), 다음 Ctrl+S 전에 또 바깥 변경이 와도 묻지 않고 덮어쓴다. 코드 창은 확인할 때의 디스크 글을 기억해(`codeArmedDisk`) 다시 묻게 고쳤다. 고칠 방향: 같은 방식으로 `save()` 의 대기에 디스크 글을 묶는다.
+2. **바깥 스타일시트 되돌리기 기록(`extUndo`, `hist` 의 바깥 항목)에는 상한이 없다** — 확인(F6b 구현). 문서 기록은 세션의 200단계와 맞췄지만(8.6-15), `.uicss` 속성 편집은 단계마다 파일 전체의 앞뒤 글을 둔다. 긴 세션에서 메모리가 는다.
+3. **200단계가 찬 상태에서 실패한 편집·만들 수 없는 다시 실행은 가장 오래된 되돌리기 한 단계를 잃는다** — 확인(F6b 리뷰). `EditSession.push` 가 맨 아래 단계를 버린 뒤 되돌리므로 돌아오지 않는다. `hist` 와 세션은 맞게 남아 어긋나지는 않는다. Ctrl+Y 를 누르고 있으면(키 반복) 만들 수 없는 다시 실행마다 한 단계씩 준다. 고칠 방향: 글을 만들 수 있는지 먼저 보고 세션을 바꾼다.
+4. **예전 이름의 임시 저장 파일은 읽지도 지우지도 않는다** — 정함(F6c). 새 이름은 늘 `~` 로 시작해(`EditorHost.autosaveName`) 대소문자를 가리지 않는 파일 시스템에서 다른 id 의 예전 파일을 읽지 않는다. 그래서 업데이트 전에 남은 `config/better-uiux/autosave/*.uiml`(`~` 없음)은 복구하라고 묻지 않고 그대로 남는다. 지우면 업데이트 전의 저장하지 않은 글을 버리므로 두었다.
+5. **섞인 줄바꿈 파일의 줄 맞추기 한도** — 정함(F6a 고치기). `CodeText.matchBase` 는 바뀐 가운데 덩어리가 100만 칸(약 1000×1000줄)을 넘으면 LCS 를 건너뛰고 같은 글·자리로만 맞춘다. 저장할 때만 돈다(`isDirty` 는 LF 글로 비교, 1170bb3).
+6. **작은 것**: Editor GameTest 가 GameTest 실행 폴더에 `uiuxpacks/gt_autoname` 팩을 남긴다(브리지 팩 목록에 보이지만 지금 테스트에는 상관없다). 게임 안 코드 편집기의 바깥 변경 처리는 JUnit(컨트롤러 수준)으로만 시험한다. NeoForge 는 컴파일만 했다(R1).
