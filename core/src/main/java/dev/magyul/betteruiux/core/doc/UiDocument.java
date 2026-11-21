@@ -1655,18 +1655,24 @@ public final class UiDocument {
     }
 
     /**
-     * 끝난 명령형 애니메이션의 끝 값을 인라인 스타일에 확정한다. 다만 인라인에 그 속성이 없고 요소가 이미 그 값이면
-     * (예: {@code from("scale", 1.25).to("scale", 1)}) 적지 않는다. 인라인 값은 {@code :hover}/{@code :active} 규칙(보통)을 이기므로,
-     * 적으면 그 속성의 상태 규칙이 더는 듣지 않는다. 레이아웃 속성은 {@link LayoutBox#style} 에 움직이는 값과 상태 규칙의 값이
-     * 섞여 있어 비교하지 않고 늘 적는다.
+     * 끝난 명령형 애니메이션의 끝 값을 확정한다. 인라인 {@code style=""} 이 아니라 요소의 애니메이션 층
+     * ({@link UiNode#animatedStyle()}: 시트의 보통 규칙 위, 상태 규칙·인라인·{@code !important} 아래)에 적는다. 인라인에 적으면
+     * 인라인이 {@code :hover}/{@code :active} 규칙(보통)을 이겨, 입장 애니메이션 하나로 그 속성의 상태 규칙이 더는 듣지 않는다.
+     * 인라인에 이미 그 속성이 있으면 그 값을 바꾼다(애니메이션 층은 인라인에 지므로 끝 값이 되돌아가지 않게).
+     * 레이아웃 속성이 아니고 요소가 이미 그 값이면(예: {@code from("scale", 1.25).to("scale", 1)}) 적지 않는다. 레이아웃 속성은
+     * {@link LayoutBox#style} 에 움직이는 값과 상태 규칙의 값이 섞여 있어 비교하지 않고 늘 적는다.
      */
     private static void commitAnimated(UiElement el, String prop, String value) {
-        if (!LayoutBox.isLayoutKey(prop) && el.inlineStyle(prop) == null) {
+        if (el.inlineStyle(prop) != null) {
+            el.setStyle(prop, value);
+            return;
+        }
+        if (!LayoutBox.isLayoutKey(prop)) {
             String current = el.style(prop);
             if (current == null) current = dev.magyul.betteruiux.core.anim.Interpolator.DEFAULTS.get(prop);
             if (sameStyleValue(current, value)) return;
         }
-        el.setStyle(prop, value);
+        el.setAnimatedStyle(prop, value);
     }
 
     /** 글자가 같거나(대소문자 무시) 둘 다 같은 수({@code 1} 과 {@code 1.0})인지. */

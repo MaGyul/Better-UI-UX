@@ -17,7 +17,8 @@ import java.util.Set;
  * <ol>
  *   <li>부모에게서 상속(color, shadow, text-align, {@code --변수})</li>
  *   <li>XML 속성 (HTML 의 presentational attribute 와 같은 위치)</li>
- *   <li>스타일시트 규칙 — {@code !important} 여부, 특이도, 선언 순서 순</li>
+ *   <li>스타일시트 규칙 — {@code !important} 여부, 특이도, 선언 순서 순(끝난 명령형 애니메이션의 끝 값
+ *       {@link dev.magyul.betteruiux.core.xml.UiNode#animatedStyle()} 은 보통 규칙과 {@code !important} 사이)</li>
  *   <li>인라인 {@code style="..."}</li>
  * </ol>
  * 마지막에 {@code var(--x, 기본값)} 을 치환한다. :hover/:active 규칙은 {@link LayoutBox#dynRules} 로 분리하고, 그릴 때 같은 순서
@@ -109,6 +110,12 @@ public final class StyleResolver {
             }
         }
         Set<String> sheetImportant = apply(base, staticRules);
+
+        // 끝난 명령형 애니메이션의 끝 값: 시트의 보통 규칙 위, 시트 !important·inline 아래. origins 에는 넣지 않으므로 상태 규칙에는
+        // 그 자리의 시트 선언처럼 진다(입장 애니메이션 뒤에도 #p:hover { height: 60 } 이 듣는다).
+        for (Map.Entry<String, String> e : box.node.animatedStyle().entrySet()) {
+            if (!sheetImportant.contains(ALIASES.getOrDefault(e.getKey(), e.getKey()))) put(base, e.getKey(), e.getValue());
+        }
 
         // inline 은 시트 규칙을 이기지만, 시트의 !important 는 inline(일반)을 이긴다. inline !important 가 최종 승자.
         List<Stylesheet.Declaration> inlineApplied = new ArrayList<>();
