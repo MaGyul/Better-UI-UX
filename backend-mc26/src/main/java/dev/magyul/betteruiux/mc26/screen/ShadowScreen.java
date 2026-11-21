@@ -170,11 +170,58 @@ public final class ShadowScreen {
         return mod == null ? "" : mod;
     }
 
-    public List<Foreign> foreign() { return foreign; }
+    /** 외래 위젯 목록. 호스트에 쌍둥이가 있는 것은 빠진다({@link #twin}). */
+    public List<Foreign> foreign() {
+        if (host == null || foreign.isEmpty()) return foreign;
+        List<Foreign> out = null;
+        for (int i = 0; i < foreign.size(); i++) {
+            Foreign f = foreign.get(i);
+            if (!twin(f.widget())) {
+                if (out != null) out.add(f);
+            } else if (out == null) {
+                out = new ArrayList<>(foreign.subList(0, i));
+            }
+        }
+        return out == null ? foreign : List.copyOf(out);
+    }
 
     Foreign find(int id) {
-        for (Foreign f : foreign) if (f.id() == id) return f;
+        for (Foreign f : foreign()) if (f.id() == id) return f;
         return null;
+    }
+
+    // ---- 호스트의 쌍둥이(screen-replace-plan 5.11, code-issues 8.5-37) ----
+
+    /**
+     * 대체 화면(컨테이너 호스트, 아니면 null). 그림자와 호스트가 둘 다 {@code Screen.init} 을 돌려 Fabric {@code AFTER_INIT}·NeoForge {@code Init.Post} 가
+     * 두 번 오므로, 모든 컨테이너 화면을 꾸미는 모드(정렬 단추)는 위젯을 둘 다에 붙인다. 전에는 그림자 쪽도 외래 위젯으로 그려 단추가 둘이었다.
+     * 호스트 쪽을 남긴다: 모드가 추적하는 살아 있는 화면에 붙어 있다. 자식은 그리기·클릭 때 읽어 init 뒤의 훅이 붙인 위젯도 센다.
+     */
+    private Screen host;
+
+    void setHost(Screen host) { this.host = host; }
+
+    private static final Set<String> TWIN_LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("better_uiux");
+
+    /**
+     * 호스트 자식에 이 외래 위젯과 같은 클래스(그래서 같은 모드)이고 같은 글(번역 키, 없으면 보이는 글)인 위젯이 있는가. 어림이라 클래스마다 한 번 로그를 남긴다.
+     * 두 번 오는 tick·그리기·닫기 이벤트는 막지 않는다: 원래 화면 클래스만 노리는 모드가 깨진다.
+     */
+    private boolean twin(AbstractWidget w) {
+        String key = keyOf(w);
+        for (GuiEventListener c : host.children()) {
+            if (c == w || !(c instanceof AbstractWidget h) || h.getClass() != w.getClass()) continue;
+            String hk = keyOf(h);
+            if (key.isEmpty() && hk.isEmpty() ? h.getMessage().getString().equals(w.getMessage().getString()) : key.equals(hk)) {
+                if (TWIN_LOGGED.add(w.getClass().getName())) {
+                    LOG.info("[better-uiux] {}: {} '{}' is attached to both the original and the replacing screen; keeping only the replacing screen's",
+                            screenId, w.getClass().getName(), w.getMessage().getString());
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---- 프레임 ----
@@ -189,7 +236,7 @@ public final class ShadowScreen {
     /** {@code <mod-widgets>} 가 놓지 않은 외래 위젯을 원래 자리에 그린다(정책 overlay). */
     void paintOverlay(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
         if (!overlayEnabled()) return;
-        for (Foreign f : foreign) {
+        for (Foreign f : foreign()) {
             AbstractWidget w = f.widget();
             if (claimed.contains(w) || binding.isBound(w)) continue;
             int[] at = home.get(w);
@@ -231,7 +278,7 @@ public final class ShadowScreen {
     private List<AbstractWidget> overlayTargets() {
         List<AbstractWidget> out = new ArrayList<>();
         if (!overlayEnabled()) return out;
-        for (Foreign f : foreign) if (!claimed.contains(f.widget()) && !binding.isBound(f.widget()) && f.widget().visible) out.add(f.widget());
+        for (Foreign f : foreign()) if (!claimed.contains(f.widget()) && !binding.isBound(f.widget()) && f.widget().visible) out.add(f.widget());
         return out;
     }
 

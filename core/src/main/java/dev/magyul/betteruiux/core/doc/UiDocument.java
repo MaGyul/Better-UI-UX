@@ -1533,14 +1533,144 @@ public final class UiDocument {
                 for (LayoutBox b = boxes.get(n); b != null && animatedBoxes.add(b); b = b.parent) { }
             });
         }
+        deferredBoxes.clear();
+        if (deferredOverlays) {
+            for (LayoutBox c : layout.children) if (deferrable(c)) deferredBoxes.add(c);
+        }
+        painter.setDeferred(deferredBoxes);
         if (culling) painter.paint(layout, gfx, state, visX, visY, visW, visH);
         else painter.paint(layout, gfx, state);
         if (animationsEnabled) anim.finishDue(frameNow);     // 건너뛴 가지의 애니메이션도 제때 끝낸다
-        paintPopupAndTooltip(gfx);
-        paintToasts(gfx);
+        if (!deferredOverlays) {                             // 미뤘으면 호스트가 paintOverlays 로 그린다
+            paintPopupAndTooltip(gfx);
+            paintToasts(gfx);
+        }
         gfx.requestCursor(cursorAtHover());
         Runnable f = frameListener;
         if (f != null) f.run();
+    }
+
+    // ---- 덮개 층(screen-replace-plan 5.5, code-issues 8.5-33) ----
+    // 컨테이너 화면은 문서를 바닐라 슬롯·아이템 아래(extractBackground)에 그린다. 그러면 팝업·툴팁·토스트·popover·모달이 아이템 아래에 깔리므로
+    // 호스트가 그것들을 미루고(setDeferredOverlays) 아이템 다음, 든 아이템 앞에 paintOverlays 로 따로 그린다.
+
+    /** 덮개(팝업·작성자 툴팁·토스트·열린 popover·뿌리의 모달 대화상자)를 {@link #paint} 에서 빼고 {@link #paintOverlays} 로 미루는가. */
+    private boolean deferredOverlays;
+    /** 이번 프레임에 본 패스가 건너뛴 상자({@link #deferrable}). 렌더 스레드에서 잠금 안에서만 쓴다. */
+    private final java.util.Set<LayoutBox> deferredBoxes = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    /**
+     * 덮개 층으로 미루는 뿌리의 자식: popover(문서를 만들 때 늘 뿌리의 자식으로 옮겨진다)와 모달 대화상자. 모달은 그 밖의 입력을 막으므로
+     * 아이템 위에 그려야 보이는 것과 받는 것이 맞는다(배경 어둡게도 아이템을 덮는다). 다른 요소 안의 대화상자는 조상의 변환·잘라내기를 잃지 않게 트리에 둔다.
+     */
+    private static boolean deferrable(LayoutBox c) {
+        return c.tag().equals("popover") || c.tag().equals("dialog") && !"false".equalsIgnoreCase(c.node.attr("modal"));
+    }
+
+    /** 켜면 {@link #paint} 가 덮개를 그리지 않는다. 호스트는 같은 프레임의 더 위 층에서 {@link #paintOverlays} 를 부른다. */
+    public void setDeferredOverlays(boolean on) {
+        lock.lock();
+        try {
+            deferredOverlays = on;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * 미룬 덮개를 그린다: 뿌리의 모달 대화상자와 열린 popover(그리기 순서대로), 팝업(드롭다운)이나 작성자 툴팁, 토스트 순(미루지 않을 때 {@link #paint} 의 순서와 같다).
+     * 마우스 자리와 시각은 이 프레임의 {@link #paint} 가 받은 값이다. {@link #setDeferredOverlays} 가 꺼져 있으면 아무것도 하지 않는다.
+     */
+    public void paintOverlays(UiGfx gfx) {
+        lock.lock();
+        try {
+            if (!deferredOverlays || layout == null) return;
+            PAINTING.set(this);
+            for (LayoutBox c : layout.paintOrder()) if (deferredBoxes.contains(c)) painter.paintLayer(c, gfx, state);
+            paintPopupAndTooltip(gfx);
+            paintToasts(gfx);
+        } catch (RuntimeException e) {
+            reportCrash("paint", e);
+        } finally {
+            PAINTING.remove();
+            lock.unlock();
+        }
+    }
+
+    /**
+     * 덮개가 포인터를 모두 잡는가: 열린 팝업(드롭다운, 어디를 눌러도 팝업이 먼저 받고 닫힌다)이나 입력을 막는 모달 대화상자.
+     * 그러면 컨테이너 화면은 슬롯 위의 누름·휠·호버도 문서에 먼저 주고, 모달이면 컨테이너 키도 막는다(screen-replace-plan 5.5·4.2 의 7단계).
+     */
+    public boolean capturesPointer() {
+        lock.lock();
+        try {
+            return layout != null && (popupNode != null || modalDialog() != null);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 이 점의 포인터 입력을 문서가 먼저 받아야 하는가: {@link #capturesPointer} 이거나 점이 열린 popover 상자 안. */
+    public boolean pointerBlocked(int x, int y) {
+        lock.lock();
+        try {
+            if (capturesPointer()) return true;
+            for (int[] r : popoverAreas()) if (x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]) return true;
+            return false;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 보이는 열린 popover 상자들 {x, y, w, h}(뒤의 것이 위). 호스트가 프레임 스냅숏에 적어 둔다(슬롯 호버 판정에서 잠그지 않게). */
+    public int[][] popoverAreas() {
+        lock.lock();
+        try {
+            if (layout == null || root == null) return new int[0][];
+            List<int[]> out = new ArrayList<>();
+            for (UiNode p : UiPopovers.open(root)) {
+                LayoutBox b = boxes.get(p);
+                if (b != null && b.visible()) out.add(new int[] {b.x, b.y, b.w, b.h});
+            }
+            return out.toArray(new int[0][]);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * 이 점 아래의 요소나 그 조상이 {@code tooltip} 속성을 가졌는가(빈 값도 친다). 컨테이너 화면은 그러면 바닐라 아이템 툴팁을 띄우지 않는다:
+     * 작성자 툴팁이 이기고 {@code tooltip=""} 는 바닐라 툴팁을 끈다(screen-replace-plan 5.10).
+     */
+    public boolean authorTooltipAt(int x, int y) {
+        lock.lock();
+        try {
+            LayoutBox hit = hitTest(x, y);
+            for (UiNode n = hit == null ? null : hit.node; n != null; n = n.parent()) if (n.attr("tooltip") != null) return true;
+            return false;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * 문서가 아닌 것(슬롯, 레시피 책, 바닐라 위젯)이 받은 누름: 그 점 바깥의 열린 popover 를 닫는다(붙은 요소 위면 둔다). 문서가 받은 누름과 같은
+     * 가벼운 닫기이고, 누름은 그대로 바닐라로 간다(screen-replace-plan 5.5). 스크립트가 바쁘면 다른 입력처럼 줄을 선다.
+     */
+    public void dismissPopovers(int x, int y) {
+        input(() -> {
+            closePopoversOutside(x, y);
+            applyDirty();
+            return false;
+        });
+    }
+
+    /** 열린 popover 중 이 점이 그 상자에도 붙은 요소에도 없는 것을 닫는다. */
+    private void closePopoversOutside(int x, int y) {
+        for (UiNode p : UiPopovers.open(root)) {
+            if (UiPopovers.contains(boxes.get(p), x, y) || UiPopovers.contains(UiPopovers.anchor(this, p), x, y)) continue;
+            closePopover(p);
+        }
     }
 
     /** 상태 규칙(:hover/:active/:focus)의 판정에 쓰이는 값들이 지난 프레임과 달라졌으면 번호를 올린다(상자가 매칭 결과를 다시 쓰는 기준). */
@@ -2182,10 +2312,7 @@ public final class UiDocument {
             closePopupNow();
             return true;
         }
-        for (UiNode p : UiPopovers.open(root)) {                   // 열린 popover 바깥(붙은 요소 빼고)을 누르면 닫는다. 누름은 그대로 아래로 간다
-            if (UiPopovers.contains(boxes.get(p), x, y) || UiPopovers.contains(UiPopovers.anchor(this, p), x, y)) continue;
-            closePopover(p);
-        }
+        closePopoversOutside(x, y);                                // 열린 popover 바깥(붙은 요소 빼고)을 누르면 닫는다. 누름은 그대로 아래로 간다
         LayoutBox hit = hitTest(x, y);
         if (button == 2 && openContextMenu(hit, x, y)) return true;
         LayoutBox modal = modalDialog();

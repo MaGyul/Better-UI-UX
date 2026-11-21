@@ -135,6 +135,18 @@ public final class UiPainter {
 
     public void setAssetUrl(java.util.function.UnaryOperator<String> f) { this.assetUrl = f == null ? s -> s : f; }
 
+    /** 본 패스({@link #paint})가 건너뛰는 상자들(동일성 집합). 호스트가 다른 층에 {@link #paintLayer} 로 따로 그린다. */
+    private java.util.Set<LayoutBox> deferred = java.util.Set.of();
+
+    /**
+     * 본 패스에서 건너뛸 상자들을 정한다(그 자손도 함께). 컨테이너 화면은 열린 popover 를 바닐라 아이템 위의 층에 그린다
+     * (screen-replace-plan 5.5). 가리개 찾기에서도 빠진다: 그 상자는 이 패스에 그려지지 않는다.
+     */
+    public void setDeferred(java.util.Set<LayoutBox> boxes) { this.deferred = boxes == null ? java.util.Set.of() : boxes; }
+
+    /** 상자 하나(와 자손)를 잘라내기·가림 판정 없이 그린다. {@link #setDeferred} 로 본 패스에서 뺀 상자를 나중 층에 그릴 때 쓴다. */
+    public void paintLayer(LayoutBox b, UiGfx g, PaintState state) { paintBox(b, g, state, 1f, null, false); }
+
     /** 전부 그린다(보이는 영역을 모를 때). */
     public void paint(LayoutBox root, UiGfx g, PaintState state) {
         stats = new Stats();
@@ -207,7 +219,10 @@ public final class UiPainter {
             if (canOcclude && (!b.dynRules.isEmpty() || b.style.has("transition") || b.style.has("animation")
                     || !BoxPainter.radii(b.style, b.w, b.h).none())) canOcclude = false;
         }
-        for (LayoutBox c : b.paintOrder()) scan(c, state, cx0, cy0, cx1, cy1, canOcclude);
+        for (LayoutBox c : b.paintOrder()) {
+            if (!deferred.isEmpty() && deferred.contains(c)) continue;                // 이 패스에 그려지지 않는다(가리개도 아니다)
+            scan(c, state, cx0, cy0, cx1, cy1, canOcclude);
+        }
         b.paintEndSeq = seqCounter - 1;
     }
 
@@ -497,7 +512,10 @@ public final class UiPainter {
     }
 
     private void paintChildren(LayoutBox b, UiGfx g, PaintState state, float opacity, UiWidget.Frame frame, Cull cull, boolean over, boolean occl) {
-        for (LayoutBox c : b.paintOrder()) paintBox(c, g, state, opacity, cull, occl);
+        for (LayoutBox c : b.paintOrder()) {
+            if (!deferred.isEmpty() && deferred.contains(c)) continue;                // 나중 층에 따로 그린다(paintLayer)
+            paintBox(c, g, state, opacity, cull, occl);
+        }
         if (over && b.widget != null) b.widget.paintOver(g, b.x, b.y, b.w, b.h, frame);
     }
 
