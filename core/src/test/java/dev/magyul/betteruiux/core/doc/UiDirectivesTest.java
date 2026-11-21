@@ -247,6 +247,37 @@ class UiDirectivesTest {
         assertEquals(List.of("보임", "a", "b"), labels(d), "값이 그대로인 갱신에서도 그대로");
     }
 
+    /** 배치 → 그리기를 몇 번: 가상 목록의 스크롤 위치·보이는 범위가 정해진다. */
+    private static void frames(UiDocument d) {
+        for (int i = 0; i < 3; i++) {
+            d.layout(300, 200);
+            d.paint(new dev.magyul.betteruiux.api.DrawList(), -1, -1);
+        }
+    }
+
+    @Test
+    void listScrollThatFreesRowsFillsAnEarlierStarvedForWithoutADataChange() throws Exception {
+        String row20 = "<row class='lr'>" + "<spacer/>".repeat(19) + "</row>";          // 줄마다 노드 20개
+        UiDocument d = UiDocument.parse("<screen><column><for each='xs'>" + ROW11 + "</for>" + HOG + "</column>"
+                + "<list id='l' each='rows' item-height='10' x='0' y='0' width='100' height='100'>" + row20 + "</list></screen>",
+                new FixedMetrics());
+        d.setScriptData("rows", Json.parse(numbers(1000)));
+        frames(d);
+        BuiltinWidgets.Scroll scroll = (BuiltinWidgets.Scroll) d.findById("l").widget;
+        scroll.setScrollY(5000);                                                         // 가운데: 위아래 여유 줄까지 만든다
+        frames(d);
+        int middleRows = d.queryAll(".lr").size();
+        data(d, "big", numbers(UiDirectives.MAX_ITEMS));                                 // 남는 자리가 10개 미만이 될 때까지 채운다
+        frames(d);
+        data(d, "xs", "[\"a\",\"b\"]");
+        frames(d);
+        assertEquals(List.of(), labels(d), "예산이 다 차서 만들지 못한다");
+        scroll.setScrollY(0);                                                            // 맨 위: 위쪽 여유 줄이 없어 줄이 준다
+        frames(d);
+        assertTrue(d.queryAll(".lr").size() < middleRows, "스크롤로 목록의 줄이 줄었다: " + d.queryAll(".lr").size() + " / " + middleRows);
+        assertEquals(List.of("a", "b"), labels(d), "데이터가 그대로여도 스크롤로 자리가 나면 앞의 <for> 를 채운다");
+    }
+
     @Test
     void replacedKeyedItemsFreeTheirNodesBeforeTheNewOnesAreBuilt() throws Exception {
         String row5 = "<row><label text='{item}'/>" + "<spacer/>".repeat(3) + "</row>";   // 노드 5개
