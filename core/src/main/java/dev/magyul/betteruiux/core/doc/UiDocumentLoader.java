@@ -124,16 +124,17 @@ public final class UiDocumentLoader {
     private record Collector(UiLocation loc, String xml, List<Stylesheet> sheets, List<UiDiagnostic> diags) {
         void collect(UiNode n) throws IOException {
             String file = n.sourceFile() != null ? n.sourceFile() : loc.path();
+            UiLocation base = PackAssets.refBase(n, loc);                            // 팩 조각에서 온 블록은 그 조각 파일 기준
             switch (n.tag()) {
                 case "style" -> {
                     boolean here = n.sourceFile() == null;                            // include 로 온 블록은 그 파일의 텍스트가 없다
-                    addSheet(new SheetText(n.text(), file, Math.max(0, n.sourceLine() - 1), here ? xml : null), List.of(), loc, sheets, diags, 0, new HashSet<>());
+                    addSheet(new SheetText(n.text(), file, Math.max(0, n.sourceLine() - 1), here ? xml : null), List.of(), base, sheets, diags, 0, new HashSet<>());
                 }
                 case "link" -> {
                     String rel = n.attr("rel");
                     String href = n.attr("href");
                     if ((rel == null || rel.equals("style") || rel.equals("stylesheet")) && href != null) {
-                        UiLocation target = loc.resolve(href);
+                        UiLocation target = base.resolve(href);
                         Optional<String> css = target == null ? Optional.empty() : target.readText();
                         if (css.isPresent()) addSheet(new SheetText(css.get(), target.path(), 0, css.get()), List.of(), target, sheets, diags, 0, new HashSet<>());
                         else {

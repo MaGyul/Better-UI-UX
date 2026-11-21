@@ -77,12 +77,17 @@ public final class PackAssets {
     /**
      * include·component 로 불러온 조각: 끼워 넣으면 어느 파일에서 왔는지 알 수 없게 되므로, 그 전에 상대 참조를 모두 풀어 둔다.
      * 파일을 가리키는 참조({@code <link href>}, {@code <script src>}, {@code <import src>}, {@code <style>} 의 {@code @import})는
-     * 이미지 주소가 아니라 절대 참조({@code ns:pack/path})로 바꾼다.
+     * 이미지 주소가 아니라 절대 참조({@code ns:pack/path})로 바꾸고, 그 요소에 이 파일의 위치를 {@link UiNode#setRefBase 기준}으로 남긴다:
+     * 끼워 넣은 뒤에도 이 조각의 팩에서 푼다(본 문서의 팩이 이 조각의 팩이나 그 {@code dependencies} 를 선언하지 않았어도).
+     * 매개변수({@code ${..}})가 든 참조는 include 하는 쪽이 채우므로 바꾸지 않고 기준도 남기지 않는다(전처럼 본 문서 기준).
      */
     public static void absolutize(UiNode n, UiLocation at) {
         if (!at.source().rewritesAssets()) return;
         String tag = n.tag();
-        if (tag.equals("style")) n.setText(absoluteImports(rewriteCss(n.text(), at), at));
+        if (tag.equals("style")) {
+            n.setText(absoluteImports(rewriteCss(n.text(), at), at));
+            if (!importsParam(n.text())) n.setRefBase(at);
+        }
         boolean fileRef = tag.equals("link") || tag.equals("script") || tag.equals("import");
         for (Map.Entry<String, String> e : n.attributes().entrySet()) {
             String k = e.getKey(), v = e.getValue();
@@ -90,6 +95,7 @@ public final class PackAssets {
             if (fileRef && (k.equals("href") || k.equals("src"))) {
                 String abs = at.source().absoluteRef(at.path(), v);
                 if (abs != null) e.setValue(abs);
+                n.setRefBase(at);                                          // 이미 절대인 참조(packs:dep/..)도 이 조각의 dependencies 로 푼다
             } else if (!tag.equals("include")) {                           // 중첩 include 의 src 는 확장기가 그 파일 기준으로 푼다
                 e.setValue(rewriteAttr(k, v, at));
             }
@@ -113,6 +119,25 @@ public final class PackAssets {
             m.appendReplacement(sb, Matcher.quoteReplacement(m.group(0).substring(0, m.start(g) - m.start()) + abs + m.group(0).substring(m.end(g) - m.start())));
         }
         return sb == null ? css : m.appendTail(sb).toString();
+    }
+
+    /** 시트 텍스트에 매개변수({@code ${..}})가 든 {@code @import} 주소가 있는가. */
+    private static boolean importsParam(String css) {
+        if (css == null || !containsIgnoreCase(css, "@import")) return false;
+        Matcher m = IMPORT.matcher(css);
+        while (m.find()) {
+            int g = m.group(1) != null ? 1 : m.group(2) != null ? 2 : m.group(3) != null ? 3 : m.group(4) != null ? 4 : 5;
+            if (m.group(g).contains("${")) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 요소에 적힌 파일 참조를 풀 위치: {@link #absolutize} 가 남긴 그 조각 파일의 위치, 없으면 {@code fallback}(본 문서).
+     * 조각의 참조는 절대 참조로 바뀌어 있으므로 경로는 같고, 어느 팩의 {@code dependencies} 로 허용하는지만 다르다.
+     */
+    public static UiLocation refBase(UiNode n, UiLocation fallback) {
+        return n != null && n.refBase() instanceof UiLocation l ? l : fallback;
     }
 
     private static String unquote(String s) {

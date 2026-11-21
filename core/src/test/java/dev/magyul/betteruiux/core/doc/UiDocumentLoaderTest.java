@@ -255,6 +255,69 @@ class UiDocumentLoaderTest {
         }
     }
 
+    /**
+     * 의존 팩의 조각: app → lib → base(lib 만 base 를 dependencies 에 적었다). base 조각의 {@code <style>} {@code @import},
+     * {@code <link href>}, {@code <script src>} 는 본 문서(app)가 아니라 그 조각 파일(base) 기준으로 푼다.
+     */
+    @Test
+    void dependencyPackIncludesResolveSheetsAndScriptsFromTheirOwnPack() throws Exception {
+        Path packs = dir.resolve("uiuxpacks");
+        write(packs, "app/manifest.json", "{\"format\": 1, \"name\": \"App\", \"dependencies\": [\"packs:lib\"]}");
+        write(packs, "lib/manifest.json", "{\"format\": 1, \"name\": \"Lib\", \"dependencies\": [\"packs:base\"]}");
+        write(packs, "base/manifest.json", "{\"format\": 1, \"name\": \"Base\"}");
+        write(packs, "base/sub/card.uiml", """
+            <fragment>
+              <style>@import "card.uicss";</style>
+              <link href="wide.uicss"/>
+              <script src="card.uijs"/>
+              <label id='c' class='card' text='card'/>
+            </fragment>""");
+        write(packs, "base/sub/card.uicss", ".card { color: #00FF00; }");
+        write(packs, "base/sub/wide.uicss", ".card { width: 77; }");
+        write(packs, "base/sub/card.uijs", "var card = 1;");
+        write(packs, "lib/frag.uiml", "<fragment><link href='packs:base/sub/tall.uicss'/><include src='packs:base/sub/card'/></fragment>");
+        write(packs, "base/sub/tall.uicss", ".card { height: 9; }");      // lib 이 적은 절대 참조: lib 의 dependencies 로 허용
+        write(packs, "app/index.uiml", "<screen><include src='packs:lib/frag'/></screen>");
+        try {
+            List<String> problems = UiPacks.rescan(packs, List.of());
+            assertTrue(problems.isEmpty(), problems.toString());
+            dev.magyul.betteruiux.core.doc.source.UiLocation loc = UiPacks.locate("packs:app");
+            UiDocument d = UiDocumentLoader.load(loc, new FixedMetrics());
+            d.layout(200, 100);
+            assertTrue(d.warnings().isEmpty(), d.warnings().toString());
+            assertEquals("#00FF00", d.findById("c").style.get("color"), "<style> 의 @import");
+            assertEquals("77", d.findById("c").style.get("width"), "<link href>");
+            assertEquals("9", d.findById("c").style.get("height"), "다른 팩 조각이 적은 packs: 참조");
+            UiNode script = d.query("script").node();
+            var base = dev.magyul.betteruiux.core.doc.source.PackAssets.refBase(script, loc);
+            assertEquals("var card = 1;", base.source().readScript(base.path(), script.attr("src")).orElse(null), "<script src>");
+        } finally {
+            UiPacks.rescan(null, List.of());
+        }
+    }
+
+    /** 조각의 {@code @import} 주소에 매개변수가 있으면 바꾸지 않는다: include 하는 쪽이 채운 값은 전처럼 본 문서 기준으로 찾는다. */
+    @Test
+    void parameterStyleImportsInPackIncludesAreLeftForTheIncluder() throws Exception {
+        Path packs = dir.resolve("uiuxpacks");
+        Path pack = packs.resolve("test");
+        write(pack, "manifest.json", "{\"format\": 1, \"name\": \"Test\"}");
+        write(pack, "sub/card.uiml", "<fragment><style>@import \"${sheet}\";</style><label id='c' class='card' text='card'/></fragment>");
+        write(pack, "sub/theme.uicss", ".card { color: #FF0000; }");            // 조각 옆(이것을 읽으면 틀림)
+        write(pack, "theme.uicss", ".card { color: #00FF00; }");
+        write(pack, "index.uiml", "<screen><include src='sub/card' sheet='theme.uicss'/></screen>");
+        try {
+            List<String> problems = UiPacks.rescan(packs, List.of());
+            assertTrue(problems.isEmpty(), problems.toString());
+            UiDocument d = UiDocumentLoader.load(UiPacks.locate("packs:test"), new FixedMetrics());
+            d.layout(200, 100);
+            assertTrue(d.warnings().isEmpty(), d.warnings().toString());
+            assertEquals("#00FF00", d.findById("c").style.get("color"));
+        } finally {
+            UiPacks.rescan(null, List.of());
+        }
+    }
+
     /** 옛 {@code ui/} 폴더(평면)에서도 include·component 의 import·{@code @import} 는 그대로 된다. */
     @Test
     void legacyFolderIncludesStillImport() throws Exception {

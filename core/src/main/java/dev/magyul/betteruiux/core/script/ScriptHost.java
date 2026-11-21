@@ -292,6 +292,14 @@ public final class ScriptHost {
 
     /** 문서의 {@code <script src="..."/>} 와 본문 스크립트를 모두 불러온다. @param loader 이름 → 소스(없으면 null) */
     public void loadScripts(Function<String, String> loader) {
+        loadScripts((node, name) -> loader.apply(name));
+    }
+
+    /**
+     * {@link #loadScripts(Function)} 와 같되, loader 가 {@code <script>} 요소도 받는다: UI 팩 조각에서 온 요소는 그 조각 파일 기준으로 읽을 수 있다
+     * ({@link dev.magyul.betteruiux.core.doc.source.PackAssets#refBase}). @param loader (요소, 이름) → 소스(없으면 null)
+     */
+    public void loadScripts(java.util.function.BiFunction<dev.magyul.betteruiux.core.xml.UiNode, String, String> loader) {
         List<UiElement> scripts = doc.queryAll("script");
         int inlineCount = 0;
         for (UiElement el : scripts) {
@@ -300,7 +308,7 @@ public final class ScriptHost {
             String name;
             if (src != null && !src.isBlank()) {
                 name = src.trim();
-                text = loader.apply(name);
+                text = loader.apply(el.node(), name);
                 if (text == null) {
                     doc.report(UiDiagnostic.error(UiDiagnostic.Kind.SCRIPT, I18n.tr("better_uiux.script.not_found", name))
                             .at(SourcePos.of(el.node().sourceFile() != null ? el.node().sourceFile() : doc.sourcePath(), el.node().sourceLine()))

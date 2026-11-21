@@ -132,6 +132,17 @@ public final class UiNode {
 
     public void setSourceFile(String file) { this.sourceFile = file; }
 
+    /**
+     * 이 요소에 적힌 파일 참조({@code <link href>}, {@code <script src>}, {@code <import src>}, {@code <style>} 의 {@code @import})를
+     * 풀 기준 위치. UI 팩의 include·component 조각에서 온 요소만 그 조각 파일의 위치({@code UiLocation})를 갖고, 나머지는 null(문서 기준).
+     * xml 패키지가 문서 소스에 기대지 않도록 {@code Object} 로 둔다. 복사본에도 이어진다.
+     */
+    public Object refBase() { return refBase; }
+
+    public void setRefBase(Object base) { this.refBase = base; }
+
+    private Object refBase;
+
     private boolean generated;
 
     /** {@code <for>}/{@code <if>} 가 틀에서 펼친 복사본인지(에디터는 이런 요소를 고치면 틀의 원문을 고친다). 복사본({@link #copy})에는 이어지지 않는다. */
@@ -226,6 +237,7 @@ public final class UiNode {
         c.attributes.putAll(attributes);
         c.sourceLine = sourceLine;
         c.sourceFile = sourceFile;
+        c.refBase = refBase;
         for (UiNode child : nodes) c.append(child.copy());
         return c;
     }
