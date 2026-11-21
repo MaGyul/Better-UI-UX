@@ -975,8 +975,12 @@ public final class VanillaBinding {
             AbstractWidget w = route(b.target());
             if (w != null && w.visible && b.element().width() > 0 && w.isMouseOver(e.x(), e.y())) hit = w;
         }
-        if (focused != null && focused != hit) {
-            focused.setFocused(false);
+        // 다른 곳을 누르면 입력 칸의 포커스를 푼다. 누른 칸이 없어도 원래 화면이 스스로 포커스를 준 칸(크기 바꾸기·돌아오기로 새로 만든 칸)도 푼다:
+        // 전에는 그 칸이 포커스를 가진 채 남아 문서 칸을 누른 뒤에도 키를 받았다. setCanLoseFocus(false) 인 칸(모루, 채팅)은 바닐라처럼 그대로다
+        EditBox self = focused == null ? textTarget() : null;
+        AbstractWidget current = focused != null ? focused : self == null ? null : route(self);
+        if (current != null && current != hit) {
+            current.setFocused(false);
             focused = null;
         }
         if (hit == null || !hit.mouseClicked(e, doubleClick)) return false;
@@ -1044,6 +1048,16 @@ public final class VanillaBinding {
     boolean consumesInput() {
         EditBox box = textTarget();
         return box != null && box.canConsumeInput();
+    }
+
+    /**
+     * 연결 입력 칸이 글자를 받는 중이면 SDL 글 입력을 그 칸에 준다(screen-replace-plan 4.3 (b)). 호스트가 문서 칸이 글 입력을 끈 뒤(Esc, 문서 안의 다른 곳 클릭,
+     * 슬롯·연결 위젯 클릭으로 풀린 포커스)에 부른다. 문서는 호스트를 owner 로 글 입력을 끄므로, 그대로 두면 포커스를 가진 칸(모루처럼
+     * {@code setCanLoseFocus(false)}, 원래 화면이 스스로 포커스를 준 칸)이 키는 받는데 글자는 오지 않는다.
+     */
+    void syncTextInput() {
+        EditBox box = textTarget();
+        if (box != null && box.canConsumeInput()) Minecraft.getInstance().onTextInputFocusChange(box, true);
     }
 
     /** 키 설정 화면은 키를 뗄 때도 처리한다(NeoForge 의 조합키). */

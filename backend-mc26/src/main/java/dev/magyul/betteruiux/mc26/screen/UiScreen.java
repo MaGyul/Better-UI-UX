@@ -204,6 +204,8 @@ public final class UiScreen extends Screen implements UiHostScreen {
             } else {
                 manager.stopTextInput(this);
                 preedit = null;
+                // 문서 칸이 포커스를 놓으면 아직 포커스를 가진 연결 칸(채팅처럼 setCanLoseFocus(false))에 글 입력을 돌려준다(UiContainerScreen 과 같다, screen-replace-plan 4.3 (b))
+                if (!wasRemoved && editor == null && shadow != null) shadow.binding.syncTextInput();
             }
         });
     }
@@ -540,6 +542,9 @@ public final class UiScreen extends Screen implements UiHostScreen {
             return true;   // 편집 중에는 게임 단축키(Esc 로 닫기 등)를 막는다. 나가려면 F8.
         }
         if (KeybindsModule.capture(doc, InputConstants.getKey(event))) return true;   // 스크립트가 다음 키를 기다린다(uiux:keybinds.capture)
+        // 문서 입력 칸이 먼저(UiContainerScreen 의 5단계와 같다, screen-replace-plan 4.2): 연결 칸은 누른 칸이 아니어도 원래 화면이 포커스를 준 칸이면
+        // 키를 받으므로(textTarget), 풀리지 않는 칸(채팅 입력, 크기를 바꾼 뒤 새로 만든 칸)이 문서 칸의 키와 글자를 가져갔다
+        if (doc.textEntryFocused()) return doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event)) || super.keyPressed(event);
         if (vanillaInput() && shadow.original.keyPressed(event)) return true;   // <screen vanilla-input>: 원래 화면이 먼저(채팅, 발전과제)
         if (shadow != null && shadow.binding.wantsKey(event) && shadow.binding.keyPressed(event)) return true;   // 묶인 입력 칸, 키 설정의 키 기다리기
         if (doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
@@ -572,6 +577,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
             if (DEBUG) LOG.info("[better-uiux] editor char U+{} used={} editing={}", Integer.toHexString(event.codepoint()), used, editor.isEditingField());
             return true;
         }
+        if (doc.textEntryFocused()) return event.codepoint() <= 0xFFFF && doc.charTyped((char) event.codepoint()) || super.charTyped(event);   // 문서 입력 칸이 먼저(keyPressed 와 같다)
         if (vanillaInput() && shadow.original.charTyped(event)) return true;
         if (shadow != null && shadow.binding.charTyped(event)) return true;
         if (event.codepoint() <= 0xFFFF && doc.charTyped((char) event.codepoint())) return true;

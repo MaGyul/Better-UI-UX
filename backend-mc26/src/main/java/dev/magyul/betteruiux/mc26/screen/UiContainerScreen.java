@@ -234,8 +234,22 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             } else {
                 manager.stopTextInput(this);
                 preedit = null;                                            // 입력 칸을 떠나면 남은 조합창도 지운다
+                // 문서 칸이 스스로 포커스를 놓아도(Esc, 문서 안의 다른 곳 클릭) 포커스를 가진 연결 칸에 글 입력을 돌려준다(screen-replace-plan 4.3 (b)).
+                // 전에는 슬롯·연결 클릭의 blur 뒤에만 돌려줘, 그 밖에는 연결 칸이 키(E 포함)를 삼키는데 글자는 오지 않았다
+                syncTextInput();
             }
         });
+    }
+
+    /**
+     * SDL 글 입력을 아직 포커스를 가진 연결 바닐라 입력 칸에 돌려준다({@link VanillaBinding#syncTextInput}). 레시피 책 검색이 잡았거나(그 칸이 글 입력을 가졌다)
+     * 화면을 떠나는 중이면({@code Gui.setScreen} 이 글 입력을 끈 뒤 {@link #removed} 의 blur) 돌려주지 않는다.
+     */
+    private void syncTextInput() {
+        if (wasRemoved || shadow == null) return;
+        var rb = book;
+        if (rb != null && rb.capturesInput()) return;
+        shadow.binding.syncTextInput();
     }
 
     // ---- 슬롯 배치 ----
@@ -1071,12 +1085,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     /**
      * 문서 포커스를 풀고, 연결한 바닐라 입력 칸이 아직 포커스를 가졌으면 SDL 글 입력을 그 칸에 돌려준다(screen-replace-plan 4.3 (b)).
      * 문서 칸이 글 입력을 끄면 원래 화면이 스스로 포커스를 준 칸(모루처럼 {@code setInitialFocus})에 글자가 오지 않는다.
+     * 문서 포커스가 없어도 맞춘다: 글 입력은 문서 포커스와 따로 꺼질 수 있다.
      */
     private void blurDoc() {
-        if (doc.focusedElement() == null) return;
         doc.blur();
-        net.minecraft.client.gui.components.EditBox box = shadow == null ? null : shadow.binding.textTarget();
-        if (box != null && box.canConsumeInput()) this.minecraft.onTextInputFocusChange(box, true);
+        syncTextInput();
     }
 
     /** 뗌(screen-replace-plan 4.0): 오류 화면, 문서가 가진 누름, 바닐라가 먼저 받은 누름({@link #docSidePress}: 바닐라 다음 문서, 4.5), 외래·연결 위젯, 바닐라. */
