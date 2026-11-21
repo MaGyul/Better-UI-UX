@@ -183,7 +183,16 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             if (huge.height() > 4 * 18 || huge.width() > 64 * 18) out.append(" huge ").append(huge.width()).append('x').append(huge.height());
             var last = c.getMenu().getSlot(c.getMenu().slots.size() - 1);
             if (last.x < -1000) out.append(" last slot offscreen");
-            if (d.warnings().stream().noneMatch(w -> w.contains("item-grid"))) out.append(" no clamp warning: ").append(d.warnings());
+            // 경고는 정확한 문장으로 본다: 격자 태그 이름만 보면 다른 경고(메뉴 밖 번호)로도 통과한다
+            int size = c.getMenu().slots.size();
+            String clamp = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.widget.grid_clamped", 2000000000, 2000000000,
+                    dev.magyul.betteruiux.mc26.widget.ContainerWidgets.GridCells.MAX_COUNT, dev.magyul.betteruiux.mc26.widget.ContainerWidgets.GridCells.MAX_COLUMNS);
+            if (!d.warnings().contains(clamp)) out.append(" no clamp warning: ").append(d.warnings());
+            // 음수 from 은 칸을 미는 쓰임이라 알리지 않고(5.7), 메뉴 끝을 넘는 #huge 의 번호만 알린다(5.16)
+            var got = runtimeWarnings(d).keySet();
+            var outside = got.stream().filter(w -> !w.equals(clamp)).toList();
+            String over = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.doc.slot_not_in_menu", "item-grid", (long) size, size);
+            if (!outside.equals(java.util.List.of(over))) out.append(" outside warnings ").append(outside).append(" want ").append(over);
             return out.toString();
         });
         check(bad.isEmpty(), "item-grid 칸 자르기가 맞아야 한다:" + bad);
