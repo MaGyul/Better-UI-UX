@@ -465,14 +465,11 @@ public final class Stylesheet {
         List<Declaration> out = new ArrayList<>();
         if (body == null) return out;
         int depth = 0;
-        char quote = 0;
         int start = 0;
         for (int i = 0; i <= body.length(); i++) {
             char c = i < body.length() ? body.charAt(i) : ';';
-            if (quote != 0) {
-                if (c == quote) quote = 0;
-            } else if (c == '"' || c == '\'') {
-                quote = c;
+            if (c == '"' || c == '\'') {
+                i = stringEnd(body, i) - 1;
             } else if (c == '(') {
                 depth++;
             } else if (c == ')') {
@@ -505,11 +502,33 @@ public final class Stylesheet {
         out.add(new Declaration(prop, value, important));
     }
 
+    /**
+     * {@code i} 의 따옴표({@code "} 또는 {@code '})로 시작한 문자열이 끝난 다음 위치. 역슬래시 뒤 글자는 문자열의 일부로 건너뛴다.
+     * 닫히지 않은 문자열은 CSS 처럼 이스케이프되지 않은 줄바꿈(그 위치를 돌려준다) 또는 글 끝에서 끝난다.
+     */
+    static int stringEnd(CharSequence s, int i) {
+        char quote = s.charAt(i);
+        int n = s.length();
+        for (int k = i + 1; k < n; k++) {
+            char c = s.charAt(k);
+            if (c == '\\') k++;
+            else if (c == quote) return k + 1;
+            else if (c == '\n') return k;
+        }
+        return n;
+    }
+
+    /** 주석을 지운다. 따옴표 문자열 안의 {@code /*} 는 주석이 아니므로 그대로 둔다({@code content: "/*"}). */
     private static String stripComments(String css) {
         StringBuilder sb = new StringBuilder(css.length());
         int i = 0;
         while (i < css.length()) {
-            if (css.startsWith("/*", i)) {
+            char c = css.charAt(i);
+            if (c == '"' || c == '\'') {
+                int end = stringEnd(css, i);
+                sb.append(css, i, end);
+                i = end;
+            } else if (css.startsWith("/*", i)) {
                 int end = css.indexOf("*/", i + 2);
                 if (end < 0) break;
                 for (int k = i; k < end; k++) if (css.charAt(k) == '\n') sb.append('\n');   // 줄 번호가 어긋나지 않게 줄바꿈은 남긴다
@@ -521,11 +540,14 @@ public final class Stylesheet {
         return sb.toString();
     }
 
+    /** {@code open} 의 '{' 를 닫는 '}' 위치. 따옴표 문자열 안의 중괄호는 세지 않는다({@code content: "}"}). */
     private static int matchingBrace(String s, int open) {
         int depth = 0;
         for (int i = open; i < s.length(); i++) {
-            if (s.charAt(i) == '{') depth++;
-            else if (s.charAt(i) == '}' && --depth == 0) return i;
+            char c = s.charAt(i);
+            if (c == '"' || c == '\'') i = stringEnd(s, i) - 1;
+            else if (c == '{') depth++;
+            else if (c == '}' && --depth == 0) return i;
         }
         return -1;
     }

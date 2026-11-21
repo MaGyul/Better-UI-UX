@@ -24,6 +24,34 @@ class StylesheetTest {
     }
 
     @Test
+    void bracesAndCommentMarksInsideStringsAreText() {
+        // 따옴표 안의 '}' 가 규칙을 일찍 닫거나, '/*' 가 다음 '*/' 까지 지우면 안 된다(code-issues 8.4-12)
+        Stylesheet s = Stylesheet.parse("""
+            .a::before { content: "}"; color: red }
+            .b::after { content: '/*'; color: blue }
+            .c { width: 10px } /* 진짜 주석 */
+            .d::before { content: "a\\"}b"; margin: 2 }
+            """);
+        assertEquals(List.of(".a::before", ".b::after", ".c", ".d::before"),
+                s.rules().stream().map(r -> r.selector().toString()).toList());
+        assertEquals("\"}\"", s.rules().get(0).declarations().get(0).value());
+        assertEquals("red", s.rules().get(0).declarations().get(1).value());
+        assertEquals("'/*'", s.rules().get(1).declarations().get(0).value());
+        assertEquals("blue", s.rules().get(1).declarations().get(1).value());
+        assertEquals("\"a\\\"}b\"", s.rules().get(3).declarations().get(0).value());
+        assertEquals("2", s.rules().get(3).declarations().get(1).value());
+        assertTrue(s.warnings().isEmpty(), () -> s.warnings().toString());
+    }
+
+    @Test
+    void escapedQuoteDoesNotEndTheString() {
+        var d = Stylesheet.parseDeclarations("content: \"x\\\";y\"; color: red");
+        assertEquals(2, d.size());
+        assertEquals("\"x\\\";y\"", d.get(0).value());
+        assertEquals("red", d.get(1).value());
+    }
+
+    @Test
     void importantAndVariablesAreKept() {
         var d = Stylesheet.parseDeclarations("--accent: #ff0; color: var(--accent, red) !important");
         assertEquals("--accent", d.get(0).prop());
