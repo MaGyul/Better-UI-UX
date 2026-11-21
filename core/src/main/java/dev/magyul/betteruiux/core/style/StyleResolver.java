@@ -450,6 +450,37 @@ public final class StyleResolver {
         return important;
     }
 
+    /** 별칭을 푼 속성 이름({@code background-color} → {@code background}). 이름은 {@link Stylesheet#propName} 으로 다듬은 것. */
+    public static String canonicalProp(String prop) { return ALIASES.getOrDefault(prop, prop); }
+
+    /**
+     * 선언 {@code prop: value} 하나가 계산된 스타일에 적는 키들(별칭·숏핸드/롱핸드를 푼 것, {@code var()} 치환 전).
+     * 예: {@code padding-left} → {@code padding}, {@code border-width: 2} → {@code border}, {@code border: 1 red} → {@code border, border-color}.
+     */
+    public static Set<String> writtenKeys(String prop, String value) {
+        StyleMap probe = new StyleMap();
+        put(probe, prop, value == null ? "" : value);
+        return Set.copyOf(probe.entries().keySet());
+    }
+
+    /** 두 선언이 계산된 스타일의 같은 키를 하나라도 적는지(뒤에 적용된 쪽이 앞쪽 값의 적어도 일부를 바꾼다). */
+    public static boolean overlaps(String propA, String valueA, String propB, String valueB) {
+        Set<String> a = writtenKeys(propA, valueA);
+        for (String k : writtenKeys(propB, valueB)) if (a.contains(k)) return true;
+        return false;
+    }
+
+    /**
+     * 선언 {@code writer: writerValue} 가 {@code target: targetValue} 의 값을 통째로 대신하는지(별칭이 같거나, target 이 적는 키를
+     * writer 가 모두 적는다). {@code margin-left}/{@code padding-left} 같은 한 변 롱핸드는 4값 중 한 변만 바꾸므로 같은 속성만 대신한다.
+     */
+    public static boolean replaces(String writer, String writerValue, String target, String targetValue) {
+        String w = canonicalProp(writer), t = canonicalProp(target);
+        if (w.equals(t)) return true;
+        if (w.matches("(margin|padding)-(top|right|bottom|left)")) return false;
+        return writtenKeys(w, writerValue).containsAll(writtenKeys(t, targetValue));
+    }
+
     private static void put(StyleMap m, String key, String value) {
         key = ALIASES.getOrDefault(key, key);
         if (!Shorthands.put(m, key, value)) m.put(key, value);
