@@ -48,6 +48,25 @@ class CodeTextTest {
     }
 
     @Test
+    void movedLinesInAMixedFileKeepTheirOwnLineEndings() {
+        CodeText t = new CodeText("a\r\nb\nc\r\nd\n", CodeLang.PLAIN);
+        t.setCaret(0, false);
+        String cut = t.cut();                                     // 고른 글 없이 Ctrl+X: 1번 줄을 잘라낸다
+        assertEquals("a\n", cut);
+        assertEquals("b\nc\nd\n", t.text());
+        t.setCaret(t.text().indexOf('d'), false);
+        t.paste(cut);                                             // "d" 앞에 붙인다: 줄 수는 그대로
+        assertEquals("b\nc\na\nd\n", t.text());
+        assertEquals("b\nc\r\na\r\nd\n", t.fileText(), "옮긴 줄도, 손대지 않은 줄도 자기 줄바꿈 그대로");
+
+        CodeText u = new CodeText("a\r\nb\nc\r\nd\n", CodeLang.PLAIN);
+        u.setCaret(u.text().indexOf('b'), false);
+        u.delete(false);
+        u.type("B");                                              // 제자리에서 고친 줄
+        assertEquals("a\r\nB\nc\r\nd\n", u.fileText(), "고친 줄은 그 자리 원래 줄바꿈");
+    }
+
+    @Test
     void reloadDecidesLineEndingsAgain() {
         CodeText t = new CodeText("a\nb\n", CodeLang.PLAIN);
         t.reloadFrom("a\r\nb\r\nc\r\n");

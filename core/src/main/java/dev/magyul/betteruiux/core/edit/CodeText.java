@@ -55,30 +55,105 @@ final class CodeText {
     String text() { return text; }
 
     /**
-     * 저장할 글(파일의 줄바꿈으로). 섞인 파일이면 줄 수가 그대로일 때 줄마다 원래 줄바꿈을, 줄이 늘거나 줄었으면
-     * 앞뒤로 그대로인 줄은 원래 줄바꿈을, 그 사이 바뀐 줄은 파일에 많은 쪽을 쓴다.
+     * 저장할 글(파일의 줄바꿈으로). 섞인 파일이면 줄마다 {@link #matchBase} 로 찾은 원래 줄의 줄바꿈을 쓰고(옮긴 줄 포함),
+     * 원래 줄을 찾지 못한 새 줄은 파일에 많은 쪽을 쓴다.
      */
     String fileText() {
         if (eolMode == 0) return text;
         if (eolMode == 1) return text.replace("\n", "\r\n");
         if (fileCacheVersion == version) return fileCache;
         String[] cur = text.split("\n", -1);
-        int n = cur.length, m = baseLines.length, pre = 0, suf = 0;
-        while (pre < n && pre < m && cur[pre].equals(baseLines[pre])) pre++;
-        while (suf < n - pre && suf < m - pre && cur[n - 1 - suf].equals(baseLines[m - 1 - suf])) suf++;
+        int[] match = matchBase(cur);
+        int m = baseLines.length;
         StringBuilder sb = new StringBuilder(text.length() + m);
-        for (int i = 0; i < n; i++) {
+        for (int i = 0; i < cur.length; i++) {
             sb.append(cur[i]);
-            if (i == n - 1) break;
-            boolean crlf = n == m ? baseCrlf[i]                         // 줄 수가 같다: 바뀐 줄도 자리대로 원래 줄바꿈
-                    : i < pre && i < m - 1 ? baseCrlf[i]                // 앞쪽 그대로인 줄
-                    : i >= n - suf ? baseCrlf[m - (n - i)]              // 뒤쪽 그대로인 줄(마지막 줄이 아니니 원래도 뒤에 줄바꿈이 있다)
-                    : preferCrlf;
+            if (i == cur.length - 1) break;
+            int j = match[i];
+            boolean crlf = j >= 0 && j < m - 1 ? baseCrlf[j] : preferCrlf;   // 원래 마지막 줄은 뒤에 줄바꿈이 없었다
             sb.append(crlf ? "\r\n" : "\n");
         }
         fileCache = sb.toString();
         fileCacheVersion = version;
         return fileCache;
+    }
+
+    /** 줄 짝 찾기(LCS) 표의 최대 칸 수. 넘으면 짝 찾기 없이 같은 글·자리로만 맞춘다. */
+    private static final long MAX_DIFF_CELLS = 1L << 20;
+
+    /**
+     * 지금 줄마다 같은 줄로 보이는 파일 줄 번호(없으면 -1). 앞뒤로 그대로인 줄을 먼저 맞추고, 가운데는 가장 긴 공통 줄(LCS)로,
+     * 남은 줄은 같은 글인 남은 원래 줄(옮긴 줄)로, 그래도 남으면 공통 줄 사이 틈의 남은 줄 수가 같을 때 차례로(고친 줄) 맞춘다.
+     */
+    private int[] matchBase(String[] cur) {
+        String[] base = baseLines;
+        int n = cur.length, m = base.length, pre = 0, suf = 0;
+        int[] match = new int[n];
+        java.util.Arrays.fill(match, -1);
+        while (pre < n && pre < m && cur[pre].equals(base[pre])) {
+            match[pre] = pre;
+            pre++;
+        }
+        while (suf < n - pre && suf < m - pre && cur[n - 1 - suf].equals(base[m - 1 - suf])) {
+            match[n - 1 - suf] = m - 1 - suf;
+            suf++;
+        }
+        int cn = n - pre - suf, bn = m - pre - suf;
+        if (cn == 0 || bn == 0) return match;
+        boolean[] used = new boolean[bn], anchor = new boolean[cn];
+        if ((long) (cn + 1) * (bn + 1) <= MAX_DIFF_CELLS) {
+            int w = bn + 1;
+            int[] len = new int[(cn + 1) * w];                         // len[i*w+j]: cur[pre+i..] 와 base[pre+j..] 의 LCS 길이
+            for (int i = cn - 1; i >= 0; i--) {
+                for (int j = bn - 1; j >= 0; j--) {
+                    len[i * w + j] = cur[pre + i].equals(base[pre + j]) ? len[(i + 1) * w + j + 1] + 1
+                            : Math.max(len[(i + 1) * w + j], len[i * w + j + 1]);
+                }
+            }
+            for (int i = 0, j = 0; i < cn && j < bn; ) {
+                if (cur[pre + i].equals(base[pre + j])) {
+                    match[pre + i] = pre + j;
+                    used[j] = true;
+                    anchor[i] = true;
+                    i++;
+                    j++;
+                } else if (len[(i + 1) * w + j] >= len[i * w + j + 1]) {
+                    i++;
+                } else {
+                    j++;
+                }
+            }
+        }
+        java.util.Map<String, Deque<Integer>> free = new java.util.HashMap<>();   // 옮긴 줄: 짝 없는 원래 줄 가운데 같은 글
+        for (int j = 0; j < bn; j++) if (!used[j]) free.computeIfAbsent(base[pre + j], k -> new ArrayDeque<>()).add(j);
+        for (int i = 0; i < cn; i++) {
+            if (match[pre + i] >= 0) continue;
+            Deque<Integer> q = free.get(cur[pre + i]);
+            if (q == null || q.isEmpty()) continue;
+            int j = q.poll();
+            match[pre + i] = pre + j;
+            used[j] = true;
+        }
+        int ci = 0, bj = 0;                                             // 고친 줄: 공통 줄 사이 틈마다 남은 수가 같으면 차례로
+        while (ci <= cn) {
+            int ce = ci;
+            while (ce < cn && !anchor[ce]) ce++;
+            int be = ce < cn ? match[pre + ce] - pre : bn;
+            int left = 0, right = 0;
+            for (int i = ci; i < ce; i++) if (match[pre + i] < 0) left++;
+            for (int j = bj; j < be; j++) if (!used[j]) right++;
+            if (left == right && left > 0) {
+                for (int i = ci, j = bj; i < ce; i++) {
+                    if (match[pre + i] >= 0) continue;
+                    while (used[j]) j++;
+                    match[pre + i] = pre + j;
+                    used[j++] = true;
+                }
+            }
+            ci = ce + 1;
+            bj = be + 1;
+        }
+        return match;
     }
 
     int caret() { return caret; }
