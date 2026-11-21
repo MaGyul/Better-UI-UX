@@ -95,6 +95,45 @@ class LayeredInputTest {
     }
 
     @Test
+    void busyDocumentDoesNotSwallowPassingPress() throws Exception {
+        UiDocument d = doc();
+        d.setScriptBusy(true);                                         // 위 HUD 의 스크립트가 rAF 등으로 바쁜 순간
+        assertFalse(d.mousePressedLayered(290, 190, 0), "빈 곳의 누름은 줄을 서도 아래 문서로 간다");
+        d.mouseReleased(290, 190, 0);
+        assertFalse(d.mouseScrolledLayered(290, 190, 1), "빈 곳의 휠도 아래 문서로 간다");
+        assertFalse(d.hasRecentUserInput(), "지나간 누름은 사용자 입력이 아니다");
+        int[] b = mid(d, "#b");
+        assertTrue(d.mousePressedLayered(b[0], b[1], 0), "버튼 위면 바빠도 받는다");
+        assertTrue(d.hasRecentUserInput(), "받은 누름은 줄을 서도 바로 사용자 입력이다");
+        int[] f = mid(d, "#f");
+        assertTrue(d.mouseScrolledLayered(f[0], f[1], 1), "위젯 위 휠은 받는다고 가늠한다(위젯이 실제로 쓰는지는 줄 선 뒤에)");
+        d.setScriptBusy(false);
+        d.paint(new DrawList(), -1, -1);                               // 줄 선 입력을 처리한다
+    }
+
+    @Test
+    void queuedPressLeavesNoStaleButtonMark() throws Exception {
+        UiDocument d = doc();
+        int[] b = mid(d, "#b");
+        d.setScriptBusy(true);
+        assertTrue(d.mousePressedLayered(b[0], b[1], 0));              // 받은 누름: 표시는 지금 붙는다
+        d.mouseReleased(b[0], b[1], 0);                               // 같은 줄에서 바로 뗀다: 표시를 지운다
+        d.setScriptBusy(false);
+        d.paint(new DrawList(), -1, -1);                               // 줄 선 누름·떼기가 이제 돈다(누름이 표시를 다시 붙이면 안 된다)
+        clearUserInput(d);
+        assertFalse(d.mousePressedLayered(290, 190, 0), "빈 곳");
+        d.mouseReleased(290, 190, 0);
+        assertFalse(d.hasRecentUserInput(), "앞의 누름이 남긴 표시로 빈 곳의 떼기가 사용자 입력이 되면 안 된다");
+    }
+
+    /** 사용자 입력 시각을 지운다(5초를 기다리지 않으려고). */
+    private static void clearUserInput(UiDocument d) throws Exception {
+        java.lang.reflect.Field f = UiDocument.class.getDeclaredField("userInputAt");
+        f.setAccessible(true);
+        f.setLong(d, 0L);
+    }
+
+    @Test
     void normalPressStillAlwaysCounts() throws Exception {
         UiDocument d = doc();
         d.mousePressed(290, 190, 0);                                   // 화면 문서: 어디를 눌러도 그 화면의 입력이다
