@@ -122,8 +122,13 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         UiNode root = doc.root();
         oneToOne = shadow != null && shadow.original instanceof AbstractContainerScreen<?> && root != null
                 && "true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-slots")).trim());
+        var before = book;
         book = oneToOne ? resolveBook() : null;
         bookNarrow = book != null && Boolean.TRUE.equals(get(NARROW, shadow.original));
+        // 1대1 이 아니게 됐다(핫리로드로 옮긴 배치, 스크립트가 vanilla-slots 를 지움): 책을 눌러 준 포커스를 푼다. 책은 그리지도 보내지도 않는데
+        // 원래 화면 안에서는 여전히 보이므로, 남겨 두면 super.keyPressed 가 포커스 자식인 책에 키를 보내 T 가 숨은 검색 칸을 잡고
+        // 그 뒤로 Esc 밖의 키(E, Q, 1-9, F)와 글자를 모두 삼켰다(F7d1)
+        if (before != null && before != book && getFocused() == before) setFocused(null);
     }
 
     /** 마우스 처리기 들머리: 바닐라 처리 전에 스냅숏을 다시 찍는다(프레임 사이에 스크립트가 문서를 바꿨을 수 있다). */
