@@ -26,7 +26,7 @@ import java.util.TreeSet;
  * <ul>
  *   <li>{@code server-ui/**}: 평면 서버 화면과, {@code manifest.json} 이 있는 폴더(= UI 팩, 클라이언트에서 {@code server:<폴더>}).
  *       최상위의 {@code <이름>.zip} 은 풀어서 {@code <이름>/…} 로 싣는다(같은 이름의 폴더가 올바른 팩이면 폴더가 이기고 zip 은 경고와 함께 뺀다.
- *       팩이 아닌 폴더나 manifest 가 깨진 폴더면 로컬 팩처럼 zip 이 이기고 그 폴더의 파일을 뺀다).
+ *       팩이 아닌 폴더나 manifest 가 깨진 폴더면 로컬 팩처럼 zip 이 이기고 그 폴더의 파일을 뺀다. 단 zip 이 팩으로 실릴 때만: 아니면 폴더를 그대로 둔다).
  *       형식·크기·상한·대소문자 중복에 걸리는 파일은 읽기 전에 그 파일만 경고와 함께 뺀다.</li>
  *   <li>서버의 {@code uiuxpacks/} 와 모드의 {@code uiux/} 팩: {@code _packs/<ns>/<팩>/…} 아래에 싣는다. 클라이언트는 자기에게 없는 팩만 받는다.</li>
  * </ul>
@@ -114,10 +114,10 @@ public final class ServerBundleBuilder {
             }
         }
 
-        /** {@code <name>/…}(대소문자 무시)의 파일을 모두 뺀다. @return 뺀 파일 수 */
-        int removePack(String name) {
+        /** {@code <name>/…}(대소문자 무시)의 파일을 모두 뺀다. @return 뺀 파일들({@link #restore} 로 되돌릴 수 있다) */
+        Map<String, byte[]> removePack(String name) {
             String low = name.toLowerCase(java.util.Locale.ROOT) + "/";
-            int n = 0;
+            Map<String, byte[]> removed = new LinkedHashMap<>();
             for (var it = files.entrySet().iterator(); it.hasNext(); ) {
                 var e = it.next();
                 String k = e.getKey().toLowerCase(java.util.Locale.ROOT);
@@ -125,10 +125,19 @@ public final class ServerBundleBuilder {
                 it.remove();
                 lower.remove(k);
                 total -= e.getValue().length;
-                n++;
+                removed.put(e.getKey(), e.getValue());
             }
             deadPacks.removeIf(d -> d.equalsIgnoreCase(name));
-            return n;
+            return removed;
+        }
+
+        /** {@link #removePack} 로 뺀 파일을 되돌린다(그 사이 같은 자리에 아무것도 싣지 않았을 때만 쓴다). */
+        void restore(Map<String, byte[]> removed) {
+            for (var e : removed.entrySet()) {
+                files.put(e.getKey(), e.getValue());
+                lower.add(e.getKey().toLowerCase(java.util.Locale.ROOT));
+                total += e.getValue().length;
+            }
         }
 
         /** @return 실린 {@code <name>/manifest.json}(대소문자 무시)이 있는 팩 폴더 이름(없으면 null). 실린 manifest 는 이미 형식 검사를 통과했다 */
@@ -199,11 +208,16 @@ public final class ServerBundleBuilder {
                 acc.warnings.add("server-ui/" + fn + " 은(는) 배포하지 않습니다: 같은 이름의 팩 폴더 server-ui/" + folder + "/ 를 씁니다");
                 continue;
             }
-            int removed = acc.removePack(name);
-            if (removed > 0) {
-                acc.warnings.add("server-ui/" + name + "/ 의 파일 " + removed + "개는 배포하지 않습니다: 올바른 팩이 아니어서 같은 이름의 server-ui/" + fn + " 을 씁니다");
-            }
+            // 폴더의 파일은 잠시 빼고 zip 을 읽는다. zip 이 팩으로 실리지 않으면(manifest 없음, 이름 틀림, 깨진 zip, manifest 가 상한·형식에 걸림)
+            // 폴더를 되돌린다: 평면 화면이 쓰는 그림 폴더 옆의 그냥 압축 파일 때문에 폴더가 사라지면 안 된다.
+            // zip 의 manifest.json 이 맨 먼저 실리므로, 그게 안 실렸으면 zip 의 다른 파일도 실리지 않았다
+            Map<String, byte[]> removed = acc.removePack(name);
             readZip(p, name, acc);
+            if (!acc.files.containsKey(name + "/" + PackManifest.FILE)) {
+                acc.restore(removed);
+            } else if (!removed.isEmpty()) {
+                acc.warnings.add("server-ui/" + name + "/ 의 파일 " + removed.size() + "개는 배포하지 않습니다: 올바른 팩이 아니어서 같은 이름의 server-ui/" + fn + " 을 씁니다");
+            }
         }
     }
 
@@ -390,20 +404,26 @@ public final class ServerBundleBuilder {
     }
 
     /**
-     * 발행할 파일이 {@code server-ui/<이름>.zip} 과 같은 이름(대소문자 무시)의 폴더에 들어가는지 본다. 그러면 지금 번들에는 zip 의 파일과 섞여 배포되지만,
-     * 재시작하면 폴더나 zip 한쪽만 남아 발행한 사람이 모르게 파일이 사라진다. 그래서 받지 않는다(zip 을 지우거나 이름을 바꾸게).
+     * 발행할 파일이 {@code server-ui/<이름>.zip} 과 같은 이름(대소문자 무시)의 폴더에 들어가는데, 지금 그 이름을 zip 이 차지하고 있는지 본다.
+     * 그러면 지금 번들에는 zip 의 파일과 섞여 배포되지만, 재시작하면 폴더나 zip 한쪽만 남아 발행한 사람이 모르게 파일이 사라진다.
+     * 그래서 받지 않는다(zip 을 지우거나 이름을 바꾸게). 폴더가 이미 올바른 팩으로 이기고 있으면(zip 은 시작할 때 빠졌다) 받는다:
+     * 지금 번들도 재시작한 뒤의 번들도 폴더의 파일이다(manifest 를 깨뜨리는 발행은 {@link #checkPublishedPacks} 가 거절한다).
      *
      * @param serverUi {@code config/better-uiux/server-ui}
+     * @param current  지금 번들의 파일들
      * @return 거절 사유(받아도 되면 null)
      */
-    public static Msg checkPublishZips(Path serverUi, java.util.Collection<String> paths) {
+    public static Msg checkPublishZips(Path serverUi, Map<String, byte[]> current, java.util.Collection<String> paths) {
         if (serverUi == null || !Files.isDirectory(serverUi)) return null;
         java.util.Set<String> zips = new java.util.HashSet<>();
+        Map<String, Path> folders = new java.util.HashMap<>();
         try (var s = Files.list(serverUi)) {
             for (Path p : s.toList()) {
                 String fn = p.getFileName().toString();
                 if (fn.toLowerCase(java.util.Locale.ROOT).endsWith(".zip") && Files.isRegularFile(p)) {
                     zips.add(fn.substring(0, fn.length() - 4).toLowerCase(java.util.Locale.ROOT));
+                } else if (Files.isDirectory(p)) {
+                    folders.put(fn.toLowerCase(java.util.Locale.ROOT), p);
                 }
             }
         } catch (IOException e) {
@@ -411,10 +431,25 @@ public final class ServerBundleBuilder {
         }
         for (String p : paths) {
             int slash = p.indexOf('/');
-            if (slash > 0 && zips.contains(p.substring(0, slash).toLowerCase(java.util.Locale.ROOT))) {
-                return I18n.msg("better_uiux.sync.publish.zip_exists", p.substring(0, slash), p.substring(0, slash) + ".zip");
-            }
+            if (slash <= 0) continue;
+            String low = p.substring(0, slash).toLowerCase(java.util.Locale.ROOT);
+            if (!zips.contains(low) || folderWins(folders.get(low), current)) continue;
+            return I18n.msg("better_uiux.sync.publish.zip_exists", p.substring(0, slash), p.substring(0, slash) + ".zip");
         }
         return null;
+    }
+
+    /** 폴더의 {@code manifest.json} 이 올바르고 지금 번들의 그 팩 manifest 가 바로 그 파일이면 폴더가 zip 을 이기고 있다. */
+    private static boolean folderWins(Path folder, Map<String, byte[]> current) {
+        if (folder == null) return false;
+        Path mf = folder.resolve(PackManifest.FILE);
+        try {
+            if (!Files.isRegularFile(mf) || Files.size(mf) > SyncLimits.MAX_FILE_BYTES) return false;
+            String name = folder.getFileName().toString();
+            byte[] disk = Files.readAllBytes(mf);                              // 크기를 위에서 확인했다
+            return brokenPack(name, disk) == null && java.util.Arrays.equals(disk, current.get(name + "/" + PackManifest.FILE));
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
     }
 }
