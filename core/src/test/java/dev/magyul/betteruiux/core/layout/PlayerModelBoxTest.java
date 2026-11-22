@@ -57,6 +57,21 @@ class PlayerModelBoxTest {
     }
 
     @Test
+    void boxLargerThanTheScreenIsNotDrawn() {
+        // style="scale: 100" 은 같은 비율 확대라 place 를 지나지만, 바닐라 PiP 는 상자 x GUI 배율 크기의 텍스처를 만든다(5000x7000 x 3).
+        // 화면(427x240)보다 큰 상자는 그리지 않는다. 화면 크기까지는 그린다
+        Affine huge = Affine.translate(35, 55).mul(Affine.scale(100, 100)).mul(Affine.translate(-35, -55));
+        PlayerModelBox.Placed p = PlayerModelBox.place(huge, 10, 20, 50, 70, 30);
+        assertNotNull(p);
+        assertFalse(PlayerModelBox.fits(p, 427, 240));
+        assertFalse(PlayerModelBox.fits(PlayerModelBox.place(null, 0, 0, 50, 20000, 30), 427, 240), "아주 큰 height 도 같다");
+        assertFalse(PlayerModelBox.fits(PlayerModelBox.place(null, 0, 0, 428, 70, 30), 427, 240));
+        assertTrue(PlayerModelBox.fits(PlayerModelBox.place(null, 10, 20, 50, 70, 30), 427, 240));
+        assertTrue(PlayerModelBox.fits(PlayerModelBox.place(null, 0, 0, 427, 240, 30), 427, 240));
+        assertTrue(PlayerModelBox.fits(PlayerModelBox.place(Affine.scale(2, 2), 0, 0, 50, 70, 30), 427, 240));
+    }
+
+    @Test
     void rotationSkewFlipAndUnevenScaleAreNotDrawn() {
         assertNull(PlayerModelBox.place(Affine.rotate(15), 0, 0, 50, 70, 30));
         assertNull(PlayerModelBox.place(Affine.skew(10, 0), 0, 0, 50, 70, 30));

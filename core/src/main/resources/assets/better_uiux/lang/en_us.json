@@ -193,6 +193,7 @@
   "better_uiux.widget.grid_clamped": "<item-grid>: count %s / columns %s is too large; using at most %s cells (the slots of its numbering) and %s columns",
   "better_uiux.widget.player_model_scale": "<player-model>: scale %s is out of range; using %s..%s",
   "better_uiux.widget.player_model_transform": "<player-model> follows only moves and even scaling (translate, scale); it is not drawn while rotated, skewed or scaled unevenly",
+  "better_uiux.widget.player_model_too_large": "<player-model> is larger than the screen (a large CSS scale or size); it is not drawn",
   "better_uiux.doc.binding_error": "Binding '%s' failed: %s",
   "better_uiux.doc.component_required": "<%s> needs the parameter '%s'",
   "better_uiux.doc.component_unknown_param": "<%s> has no parameter '%s' (declare it on <component> to use it)",

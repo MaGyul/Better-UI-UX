@@ -96,6 +96,7 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                     <player-model id="moved" style="translate: 10px 4px"/>
                     <player-model id="turned" style="rotate: 20deg"/>
                     <player-model id="big" scale="500"/>
+                    <player-model id="huge" style="scale: 100"/>
                   </row>
                 </screen>
                 """);
@@ -299,7 +300,7 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
     /**
      * screen-replace-plan 5.15(code-issues 8.5-44): 팩 화면의 {@code <player-model>} 은 실제 마우스를 보고, 조상·자기 이동을 따르고(바닐라 그리기는
      * 그림 속 그림이라 pose 를 따르지 않으므로 상자를 직접 옮긴다), 회전은 그리지 않고 한 번 경고하고, {@code scale} 을 200 으로 자르고 경고한다.
-     * 전에는 이동한 모델도 원래 자리에 그렸고 scale 에 상한이 없었다.
+     * 화면보다 커진 상자({@code style="scale: 100"})는 그리지 않고 경고한다(바닐라 PiP 가 그만한 텍스처를 만들다 멈춘다). 전에는 이동한 모델도 원래 자리에 그렸고 scale 에 상한이 없었다.
      */
     private void models(ClientGameTestContext ctx) {
         ctx.runOnClient(mc -> UiApi.open("packs:gt_inv/models"));
@@ -321,9 +322,12 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
             if (ContainerWidgets.paintedModel(d.query("#turned")) != null) out.append(" turned drawn");
             var big = ContainerWidgets.paintedModel(d.query("#big"));
             if (big == null || big.box().scale() != 200) out.append(" big ").append(big);
-            Set<String> want = Set.of(I18n.tr("better_uiux.widget.player_model_transform"), I18n.tr("better_uiux.widget.player_model_scale", 500, 1, 200));
+            // 화면보다 큰 상자는 그리지 않는다: 바닐라 PiP 가 상자 x GUI 배율 크기의 텍스처(여기선 수만 화소)를 만들다 멈춘다
+            if (ContainerWidgets.paintedModel(d.query("#huge")) != null) out.append(" huge drawn");
+            Set<String> want = Set.of(I18n.tr("better_uiux.widget.player_model_transform"), I18n.tr("better_uiux.widget.player_model_scale", 500, 1, 200),
+                    I18n.tr("better_uiux.widget.player_model_too_large"));
             if (!Set.copyOf(d.warnings()).equals(want) || d.warnings().size() != want.size()) out.append(" warnings ").append(d.warnings());
-            if (out.length() > 0) for (String id : List.of("#plain", "#moved", "#turned", "#big")) out.append(' ').append(id).append(' ').append(d.query(id).box());
+            if (out.length() > 0) for (String id : List.of("#plain", "#moved", "#turned", "#big", "#huge")) out.append(' ').append(id).append(' ').append(d.query(id).box());
             return out.toString();
         });
         check(bad.isEmpty(), "팩 화면의 player-model:" + bad);
