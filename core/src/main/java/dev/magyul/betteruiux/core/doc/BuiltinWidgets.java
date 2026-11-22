@@ -65,6 +65,9 @@ public final class BuiltinWidgets {
         /** 내장 위젯은 상자 안(+포커스 테두리 2px)에만 그린다. */
         @Override public int paintOutset() { return 4; }
 
+        /** 내장 입력 위젯은 켜져 있을 때 상자 어디든 왼쪽 누름만 받는다. 아닌 위젯(scroll, tabs, progress, 미디어)은 따로 답한다. */
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return button == 0 && enabled(); }
+
         Base(UiElement el, UiDocument doc, TextMetrics tm) {
             this.el = el;
             this.doc = doc;
@@ -303,6 +306,8 @@ public final class BuiltinWidgets {
 
     public static final class Progress extends Base {
         Progress(UiElement el, UiDocument doc, TextMetrics tm) { super(el, doc, tm); }
+
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return false; }   // 표시만 한다
 
         @Override public int intrinsicWidth() { return 100; }
 
@@ -626,12 +631,19 @@ public final class BuiltinWidgets {
             return scrollY != before || true;
         }
 
+        /** 스크롤 막대 위의 왼쪽 누름만 받는다: 몸통의 누름은 안의 요소(또는 그 바깥)의 것이다. */
         @Override
-        public boolean mousePressed(UiElement e, int x, int y, int button) {
+        public boolean takesPress(UiElement e, int x, int y, int button) {
             LayoutBox b = box();
             if (button != 0 || b == null || !scrollable() || barW() <= 0) return false;
+            return horizontal() ? y >= b.y + b.h - barW() - 1 : x >= b.x + b.w - barW() - 1;
+        }
+
+        @Override
+        public boolean mousePressed(UiElement e, int x, int y, int button) {
+            if (!takesPress(e, x, y, button)) return false;
+            LayoutBox b = box();
             boolean hz = horizontal();
-            if (hz ? y < b.y + b.h - barW() - 1 : x < b.x + b.w - barW() - 1) return false;
             int length = hz ? b.w : b.h, start = hz ? b.x : b.y, p = hz ? x : y;
             int th = thumbH(), range = Math.max(1, length - th), maxScroll = Math.max(1, contentH - viewH);
             int tStart = start + range * scrollY / maxScroll;
@@ -723,23 +735,25 @@ public final class BuiltinWidgets {
             }
         }
 
+        /** 왼쪽 누름 아래의 머리글 탭 번호, 없으면 -1(머리글 밖, 탭 사이 빈 곳, 본문). */
+        private int tabUnder(int x, int y, int button) {
+            LayoutBox b = box();
+            if (button != 0 || b == null || y >= b.y + headerHeight()) return -1;
+            return tabAt(x - b.x);
+        }
+
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return tabUnder(x, y, button) >= 0; }
+
         @Override
         public boolean mousePressed(UiElement e, int x, int y, int button) {
-            LayoutBox b = box();
-            if (button != 0 || b == null || y >= b.y + headerHeight()) return false;
-            List<UiElement> tabs = tabs();
-            for (int i = 0; i < tabs.size(); i++) {
-                int[] s = slot(i);
-                if (x >= b.x + s[0] && x < b.x + s[0] + s[1]) {
-                    if (i != active()) {
-                        active = i;
-                        doc.markDirty();
-                        changed();
-                    }
-                    return true;
-                }
+            int i = tabUnder(x, y, button);
+            if (i < 0) return false;
+            if (i != active()) {
+                active = i;
+                doc.markDirty();
+                changed();
             }
-            return false;
+            return true;
         }
 
         @Override public Cursor cursor() { return null; }
@@ -1041,13 +1055,23 @@ public final class BuiltinWidgets {
             return b == null ? null : bar(b.x, b.y, b.w, b.h);
         }
 
+        /** 조작 막대 위, 영상이면 화면 어디든(누르면 재생/멈춤) 왼쪽 누름을 받는다. */
+        @Override
+        public boolean takesPress(UiElement e, int x, int y, int button) {
+            if (button != 0 || !controls() || !enabled()) return false;
+            int[] r = barOfBox();
+            return r != null && (video() || inBar(r, x, y));
+        }
+
+        private static boolean inBar(int[] r, int x, int y) { return y >= r[1] && y < r[1] + r[3] && x >= r[0] && x < r[0] + r[2]; }
+
         @Override
         public boolean mousePressed(UiElement e, int x, int y, int button) {
             if (button != 0 || !controls() || !enabled()) return false;
             UiDocument.MediaState st = state();
             int[] r = barOfBox();
             if (r == null) return false;
-            boolean inBar = y >= r[1] && y < r[1] + r[3] && x >= r[0] && x < r[0] + r[2];
+            boolean inBar = inBar(r, x, y);
             if (!inBar) {                                                  // 영상 위를 누르면 재생/멈춤(브라우저와 같다)
                 if (video()) {
                     toggle(st);

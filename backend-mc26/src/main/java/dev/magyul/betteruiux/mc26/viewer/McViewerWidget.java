@@ -259,6 +259,8 @@ public final class McViewerWidget implements UiWidget {
 
     // ---- 입력: 드래그로 돌리고 휠로 확대, 제자리에서 뗴면 클릭 ----
 
+    @Override public boolean takesPress(UiElement element, int x, int y, int button) { return world() != null; }   // 월드가 있으면 어느 단추든 받는다
+
     @Override
     public boolean mousePressed(UiElement element, int x, int y, int button) {
         McvWorld w = world();

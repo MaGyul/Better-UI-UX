@@ -29,6 +29,8 @@ public final class RichTextWidget implements UiWidget {
 
     public RichTextWidget(UiElement el) { this.el = el; }
 
+    @Override public boolean takesPress(UiElement e, int x, int y, int button) { return false; }   // 표시만 한다
+
     private Component component() {
         String json = el.attr("json"), text = el.attr("text");
         String key = (json == null ? "t" : "j") + (json != null ? json : text == null ? "" : text);

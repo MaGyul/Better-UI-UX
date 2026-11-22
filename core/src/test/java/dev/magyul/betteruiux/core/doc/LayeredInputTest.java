@@ -213,4 +213,51 @@ class LayeredInputTest {
         d.on("screen", UiEvent.Type.CLICK, e -> { });
         assertFalse(d.pressTargetAt(290, 190, 0), "뿌리의 처리기는 세지 않는다");
     }
+
+    /**
+     * 뿌리의 {@code context-menu} 는 빈 곳의 오른쪽 누름도 연다({@code openContextMenu} 는 뿌리까지 본다): 누름 대상이어야 대체된 컨테이너 화면이
+     * 바닐라를 먼저 불러 든 아이템으로 오른쪽 빠른 제작을 시작하고 뗄 때 하나를 버리지 않는다.
+     */
+    @Test
+    void theRootContextMenuMakesEmptySpaceARightButtonPressTarget() throws Exception {
+        UiDocument d = UiDocument.parse("<screen context-menu='#m'><popover id='m' width='50' height='20'><button text='Delete'/></popover></screen>",
+                new FixedMetrics());
+        d.layout(300, 200);
+        d.paint(new DrawList(), -1, -1);
+        assertTrue(d.pressTargetAt(290, 190, 2), "뿌리의 오른쪽 클릭 메뉴");
+        assertFalse(d.pressTargetAt(290, 190, 0), "왼쪽 누름은 여전히 빈 곳");
+        assertTrue(d.mousePressed(290, 190, 2), "문서가 메뉴를 연다");
+        d.mouseReleased(290, 190, 2);
+        assertTrue(UiPopovers.isOpen(d.query("#m").node()), "메뉴가 열렸다");
+        UiDocument bad = UiDocument.parse("<screen context-menu='#none'><label id='m'/></screen>", new FixedMetrics());
+        bad.layout(300, 200);
+        assertFalse(bad.pressTargetAt(290, 190, 2), "popover 를 가리키지 않는 메뉴는 열리지 않는다");
+    }
+
+    /**
+     * 위젯은 그 점·단추의 누름을 받을 때만 누름 대상이다({@link UiWidget#takesPress}): 화면을 덮는 scroll 의 몸통, progress, tabs 의 본문,
+     * 체크박스의 오른쪽 누름은 아니다. 전에는 켜진 위젯 상자면 어디든 대상이라, 화면을 감싼 scroll 과 document 리스너 하나로 슬롯 밖 클릭을 모두 먹었다
+     * (screen-replace-plan 4.1·4.5, code-issues 8.5-24).
+     */
+    @Test
+    void widgetsArePressTargetsOnlyWhereTheyTakeThePress() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><scroll id='s' x='0' y='0' width='200' height='100'>"
+                + "<label text='A' height='80'/><label text='B' height='80'/></scroll>"
+                + "<progress id='p' x='210' y='10' width='60'/>"
+                + "<tabs id='t' x='210' y='40' width='80' height='60'><tab title='One'><label text='a'/></tab></tabs>"
+                + "<checkbox id='c' x='210' y='120' text='S'/></screen>", new FixedMetrics());
+        d.layout(300, 200);
+        d.paint(new DrawList(), -1, -1);
+        UiElement s = d.query("#s"), t = d.query("#t");
+        assertFalse(d.pressTargetAt(s.x() + 50, s.y() + 50, 0), "scroll 의 몸통");
+        assertTrue(d.pressTargetAt(s.x() + s.width() - 2, s.y() + 5, 0), "스크롤 막대");
+        assertFalse(d.pressTargetAt(s.x() + s.width() - 2, s.y() + 5, 2), "스크롤 막대의 오른쪽 누름");
+        int[] p = mid(d, "#p"), c = mid(d, "#c");
+        assertFalse(d.pressTargetAt(p[0], p[1], 0), "progress");
+        assertTrue(d.pressTargetAt(t.x() + 3, t.y() + 3, 0), "탭 머리글");
+        assertFalse(d.pressTargetAt(t.x() + 75, t.y() + 3, 0), "탭이 없는 머리글");
+        assertFalse(d.pressTargetAt(t.x() + 40, t.y() + 40, 0), "탭 본문");
+        assertTrue(d.pressTargetAt(c[0], c[1], 0), "체크박스");
+        assertFalse(d.pressTargetAt(c[0], c[1], 2), "체크박스의 오른쪽 누름");
+    }
 }

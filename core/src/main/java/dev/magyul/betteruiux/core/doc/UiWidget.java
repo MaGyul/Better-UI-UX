@@ -39,6 +39,13 @@ public interface UiWidget {
     /** @return 이 위젯이 눌림을 처리했으면 true(이후 드래그/뗌이 이 위젯으로 온다). */
     default boolean mousePressed(UiElement el, int x, int y, int button) { return false; }
 
+    /**
+     * 이 점·단추의 누름을 {@link #mousePressed} 가 받겠는가: 상태를 바꾸지 않고 어림한다(좌표는 {@link #mousePressed} 와 같다).
+     * 대체된 컨테이너 화면이 슬롯 밖 누름을 바닐라(바깥 버리기)보다 문서에 먼저 줄지 정한다({@code UiDocument.pressTargetAt}).
+     * 화면을 덮는 scroll 의 몸통, 표시만 하는 위젯처럼 받지 않는 곳은 false 로 답한다. 모르는 위젯은 받는다고 본다.
+     */
+    default boolean takesPress(UiElement el, int x, int y, int button) { return true; }
+
     default void mouseDragged(UiElement el, int x, int y) { }
 
     default void mouseReleased(UiElement el, int x, int y, int button) { }

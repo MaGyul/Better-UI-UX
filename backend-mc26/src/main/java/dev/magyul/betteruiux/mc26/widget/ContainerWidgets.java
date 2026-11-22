@@ -79,6 +79,8 @@ public final class ContainerWidgets {
 
         SlotWidget(UiElement el) { this.el = el; }
 
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return false; }   // 틀만 그린다(누름은 놓인 슬롯·바닐라의 것)
+
         @Override public int intrinsicWidth() { return 18; }
 
         @Override public int intrinsicHeight() { return 18; }
@@ -132,6 +134,8 @@ public final class ContainerWidgets {
 
         GridWidget(UiElement el) { this.el = el; }
 
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return false; }   // 칸 사이·둘레의 누름은 바닐라의 것
+
         @Override public int intrinsicWidth() { return GridCells.of(el).width(); }
 
         @Override public int intrinsicHeight() { return GridCells.of(el).height(); }
@@ -147,6 +151,8 @@ public final class ContainerWidgets {
         private final UiElement el;
 
         PlayerModelWidget(UiElement el) { this.el = el; }
+
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return false; }   // 표시만 한다
 
         @Override public int intrinsicWidth() { return 50; }
 

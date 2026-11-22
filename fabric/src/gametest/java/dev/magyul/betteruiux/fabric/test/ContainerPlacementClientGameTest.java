@@ -83,6 +83,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             sortButtonOnce(ctx, world);
             twinsPairOneByOneAndStayInModWidgets(ctx, world);
             documentListenerKeepsOutsideDrop(ctx, world);
+            screenWrapperKeepsOutsideDrop(ctx, world);
             modButtonOverUimlButton(ctx, world);
             errorPanelBlocksHover(ctx, world);
             errorPanelSwallowsPreedit(ctx, world);
@@ -1997,6 +1998,14 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
                 && (doc(mc).hitTest(far[0], far[1]) == null || doc(mc).hitTest(far[0], far[1]) == doc(mc).layout())),"누를 자리가 문서의 빈 곳(뿌리)이어야 이 시험이 뜻이 있다");
         clickAt(ctx, far, MOUSE_BUTTON_LEFT);
         waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty(), "document 리스너가 있어도 바깥을 누르면 든 아이템이 떨어져야 한다: " + state(ctx));
+        checkDiamondDropped(ctx, world);
+        waitUntil(ctx, mc -> "1".equals(doc(mc).query("#downs").attr("text")), "문서도 그 누름의 pointerdown 을 받아야 한다: " + ctx.computeOnClient(mc -> doc(mc).query("#downs").attr("text")));
+        closeSynced(ctx, world);
+        world.getServer().runCommand("kill @e[type=item]");
+    }
+
+    /** 떨어뜨린 다이아몬드가 플레이어 곁에 ItemEntity 로 생겼는지 본다(몇 틱 기다린다). */
+    private static void checkDiamondDropped(ClientGameTestContext ctx, TestSingleplayerContext world) {
         boolean dropped = false;
         for (int i = 0; i < 40 && !dropped; i++) {
             dropped = world.getServer().computeOnServer(server -> {
@@ -2006,7 +2015,56 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             if (!dropped) ctx.waitTick();
         }
         check(dropped, "떨어뜨린 다이아몬드가 ItemEntity 로 있어야 한다");
-        waitUntil(ctx, mc -> "1".equals(doc(mc).query("#downs").attr("text")), "문서도 그 누름의 pointerdown 을 받아야 한다: " + ctx.computeOnClient(mc -> doc(mc).query("#downs").attr("text")));
+    }
+
+    /**
+     * 4.5: 화면을 덮는 {@code <scroll>} 이 상자 영역을 감싸고 document 리스너가 있어도, GUI 영역 밖의 scroll 몸통을 누르면 바닐라가 먼저 받아
+     * 든 아이템이 떨어진다. 전에는 켜진 위젯 상자면 어디든 누름 대상이라 문서가 누름을 먹었다. 뿌리의 {@code context-menu} 는 그 자리의 오른쪽
+     * 누름에 메뉴를 열고, 바닐라가 오른쪽 빠른 제작을 시작해 뗄 때 하나를 버리지 않는다(문서가 먼저 받는다).
+     */
+    private void screenWrapperKeepsOutsideDrop(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("kill @e[type=item]");
+        reopenWith(ctx, world, """
+                <screen context-menu="#m">
+                  <scroll id="wrap" style="width: 100%; height: 100%">
+                    <column id="area" container-area="true">
+                      <item-grid from="0" count="27" columns="9"/>
+                      <item-grid from="27" count="36" columns="9"/>
+                    </column>
+                  </scroll>
+                  <label id="downs" text="-" style="position: fixed; right: 2px; top: 2px"/>
+                  <popover id="m" style="width: 40px; height: 12px"><label text="menu"/></popover>
+                  <script><![CDATA[
+                    let n = 0;
+                    const downs = document.getElementById('downs');
+                    downs.setAttribute('text', '0');
+                    document.addEventListener('pointerdown', () => downs.setAttribute('text', String(++n)));
+                  ]]></script>
+                </screen>
+                """);
+        waitUntil(ctx, mc -> "0".equals(doc(mc).query("#downs").attr("text")), "스크립트가 돌아야 한다");
+        diamondInChest0(ctx, world);
+        clickAt(ctx, slotCenter(ctx, 0), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().is(Items.DIAMOND), "상자 0번의 다이아몬드를 집어야 한다: " + state(ctx));
+        int[] left = ctx.computeOnClient(mc -> new int[] {6, mc.gui.screen().height - 6});
+        // 아래 가운데: 오른쪽 아래 모서리는 개발 오류 배지 자리라 피한다(누르면 오류 화면이 열려 입력을 막는다)
+        int[] middle = ctx.computeOnClient(mc -> new int[] {mc.gui.screen().width / 2, mc.gui.screen().height - 6});
+        for (int[] at : new int[][] {left, middle}) {
+            check(ctx.computeOnClient(mc -> !UiContainerScreen.class.cast(mc.gui.screen()).getChildAt(at[0], at[1]).isPresent()
+                    && doc(mc).hitTest(at[0], at[1]) != null && "wrap".equals(doc(mc).hitTest(at[0], at[1]).id())),
+                    "누를 자리가 scroll 의 몸통이어야 이 시험이 뜻이 있다: " + at[0] + "," + at[1]);
+        }
+        clickAt(ctx, left, MOUSE_BUTTON_RIGHT);
+        waitUntil(ctx, mc -> dev.magyul.betteruiux.core.doc.UiPopovers.isOpenAttr(doc(mc).query("#m").attr("open")), "뿌리의 오른쪽 클릭 메뉴가 열려야 한다");
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.player.containerMenu.getCarried().is(Items.DIAMOND)), "메뉴를 여는 오른쪽 누름은 든 아이템을 버리지 않아야 한다: " + state(ctx));
+        clickAt(ctx, middle, MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty(), "화면을 덮는 scroll 이 있어도 바깥을 누르면 든 아이템이 떨어져야 한다: " + state(ctx));
+        checkDiamondDropped(ctx, world);
+        // 메뉴를 연 오른쪽 누름은 pointerdown 을 보내지 않는다(문서의 오른쪽 클릭 메뉴가 그 앞에서 끝낸다): 바닐라가 먼저 받은 왼쪽 누름 하나다
+        waitUntil(ctx, mc -> "1".equals(doc(mc).query("#downs").attr("text")), "문서도 바닐라가 먼저 받은 누름의 pointerdown 을 받아야 한다: " + ctx.computeOnClient(mc -> doc(mc).query("#downs").attr("text")));
+        check(ctx.computeOnClient(mc -> !dev.magyul.betteruiux.core.doc.UiPopovers.isOpenAttr(doc(mc).query("#m").attr("open"))), "바깥 누름이 메뉴를 닫아야 한다");
         closeSynced(ctx, world);
         world.getServer().runCommand("kill @e[type=item]");
     }
