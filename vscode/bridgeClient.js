@@ -14,7 +14,60 @@ const path = require('path');
 const { EventEmitter } = require('events');
 
 const FORMAT = 1;
-const MAX_LINE = 4_000_000;
+/** 한 줄 상한(글자 = UTF-16 단위, 게임의 줄 길이와 같은 단위). 큰 모드팩의 `lang` 답(지금 언어 + en_us 표)도 들어가게 넉넉히. */
+const MAX_LINE = 32_000_000;
+/** 넘친 줄에서 남겨 두는 끝 부분: 답의 `"id":n}` 이 맨 끝에 온다(BridgeServer.reply). */
+const TAIL = 64;
+
+/**
+ * 받은 글을 줄로 나눈다. 상한은 아직 끝나지 않은 줄 하나에만 건다(쌓인 버퍼 전체가 아니라).
+ * 상한을 넘은 줄은 연결을 끊지 않고 버리고(끊으면 다시 붙어 같은 것을 또 묻는다), 그 줄의 끝 {@link TAIL} 글자만 `dropped` 로 알려 준다.
+ */
+class LineSplitter {
+  /** @param {number} [max] */
+  constructor(max = MAX_LINE) {
+    this.max = max;
+    this.buf = '';
+    /** 넘친 줄을 버리는 중(다음 줄바꿈까지). */
+    this.skipping = false;
+    this.tail = '';
+  }
+
+  /** @param {string} chunk @returns {{ lines: string[], dropped: string[] }} */
+  push(chunk) {
+    /** @type {string[]} */
+    const lines = [];
+    /** @type {string[]} */
+    const dropped = [];
+    let from = 0, nl;
+    while ((nl = chunk.indexOf('\n', from)) >= 0) {
+      const part = chunk.slice(from, nl);
+      from = nl + 1;
+      if (this.skipping) {
+        dropped.push((this.tail + part).slice(-TAIL));
+        this.skipping = false;
+        this.tail = '';
+      } else if (this.buf.length + part.length > this.max) {
+        dropped.push((this.buf + part).slice(-TAIL));
+        this.buf = '';
+      } else {
+        lines.push(this.buf + part);
+        this.buf = '';
+      }
+    }
+    const rest = chunk.slice(from);
+    if (this.skipping) {
+      this.tail = (this.tail + rest).slice(-TAIL);
+    } else if (this.buf.length + rest.length > this.max) {
+      this.skipping = true;
+      this.tail = (this.buf + rest).slice(-TAIL);
+      this.buf = '';
+    } else {
+      this.buf += rest;
+    }
+    return { lines, dropped };
+  }
+}
 
 /** 찾기 폴더. */
 function bridgeDir() {
@@ -107,7 +160,7 @@ class BridgeClient extends EventEmitter {
     this.nextId = 1;
     /** @type {Map<number, { resolve: (v: any) => void, reject: (e: Error) => void, timer: NodeJS.Timeout }>} */
     this.pending = new Map();
-    this.buffer = '';
+    this.lines = new LineSplitter();
   }
 
   /** 연결하고 welcome 을 받는다. @param {number} [timeoutMs] @returns {Promise<any>} */
@@ -122,15 +175,18 @@ class BridgeClient extends EventEmitter {
       }, timeoutMs);
       s.on('connect', () => s.write(JSON.stringify({ t: 'hello', token: this.info.token, format: FORMAT, client: 'vscode' }) + '\n'));
       s.on('data', (chunk) => {
-        this.buffer += chunk;
-        if (this.buffer.length > MAX_LINE) {
-          s.destroy(new Error('bridge: line too long'));
-          return;
+        const { lines, dropped } = this.lines.push(String(chunk));
+        for (const t of dropped) {
+          // 너무 긴 줄은 버린다. 답이면 그 요청만 실패시킨다(기다리다 시간 초과하지 않게) — 연결은 그대로라 다시 묻는 고리가 없다
+          const m = /"id":(\d+)\}\s*$/.exec(t);
+          const p = m ? this.pending.get(Number(m[1])) : undefined;
+          if (m && p) {
+            this.pending.delete(Number(m[1]));
+            clearTimeout(p.timer);
+            p.reject(new Error(`bridge: reply too long (over ${this.lines.max} chars)`));
+          }
         }
-        let nl;
-        while ((nl = this.buffer.indexOf('\n')) >= 0) {
-          const line = this.buffer.slice(0, nl);
-          this.buffer = this.buffer.slice(nl + 1);
+        for (const line of lines) {
           let msg;
           try {
             msg = JSON.parse(line);
@@ -158,7 +214,8 @@ class BridgeClient extends EventEmitter {
       s.on('error', (e) => {
         clearTimeout(timer);
         if (!this.welcome) reject(e);
-        this.emit('error', e);
+        // 듣는 쪽 없는 'error' 는 EventEmitter 가 던진다(확장 호스트의 잡히지 않는 예외). 끊김은 'close' 가 알린다
+        if (this.listenerCount('error') > 0) this.emit('error', e);
       });
       s.on('close', () => {
         clearTimeout(timer);
@@ -197,4 +254,4 @@ class BridgeClient extends EventEmitter {
   }
 }
 
-module.exports = { FORMAT, bridgeDir, alive, discover, matchGames, inside, screenIdFor, BridgeClient };
+module.exports = { FORMAT, MAX_LINE, LineSplitter, bridgeDir, alive, discover, matchGames, inside, screenIdFor, BridgeClient };
