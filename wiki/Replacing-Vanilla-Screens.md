@@ -300,7 +300,7 @@ with `<item-slot>`, `<item-grid>` and `<player-model>` ([Built-in Tags → Inven
   a slot is placed at the transformed cell centre, with one warning. Rows scrolled out of the viewport (even partly), hidden cells and cells covered by another element
   are moved off-screen, so they can't be seen or clicked over other UI. Elements drawn over slots must use `pointer-events: none`, or the covered slots are not usable
   (one warning per element) ([details](Built-in-Tags#on-a-replaced-container-screen)).
-- Visible elements with `container-area="true"` make up the GUI area (hidden ones are ignored: a hidden ancestor, an inactive tab, a closed dialog, `visibility: hidden`, `opacity: 0`).
+- Visible elements with `container-area` on (`container-area`, `=""` or `="true"`, read as in HTML: only `"false"` is off) make up the GUI area (hidden ones are ignored: a hidden ancestor, an inactive tab, a closed dialog, `visibility: hidden`, `opacity: 0`).
   Without any, it is the nearest element that contains all the slots
   (usually your panel), or else the rectangle around the slots. A slot always counts as inside. Clicking outside the area drops the carried item as in vanilla.
   The area is also the screen's `leftPos`/`topPos`/`imageWidth`/`imageHeight`, which recipe viewers (JEI, REI, EMI, ...) use to place their panels beside the GUI.

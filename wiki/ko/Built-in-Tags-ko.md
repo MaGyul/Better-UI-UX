@@ -15,25 +15,29 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 
 | 태그 | 속성 | 동작 |
 |---|---|---|
-| `checkbox` | `text` `checked` `onChange` | 클릭, Enter, Space 로 `checked` 를 바꾼다 |
-| `toggle` | `text` `checked` `onChange` | 켜고 끄는 스위치. 값은 체크박스와 같다. 클릭, Enter, Space, ←(끄기) →(켜기) |
-| `radio` | `text` `checked` `group` `onChange` | 같은 `group` 안에서 하나만 켜진다 |
-| `slider` | `min`(0) `max`(100) `step`(1) `value` `text` `show-value` `onChange` | 끌어서 조절. 포커스가 있으면 ←/→(Shift ×10), Home/End, 휠. `text: 값` 을 보여 주고, `show-value="false"` 면 `text` 만 보인다(글에 값을 직접 넣을 때) |
-| `number` | `value` `min` `max` `step`(1) `onChange` `onSubmit` | 수 입력. +/− 단추, 휠, ↑/↓(Shift ×10), Home/End(최소·최대). 친 숫자는 Enter 나 포커스를 잃을 때 범위와 간격에 맞춰 확정하고 Esc 는 취소한다. 간격에 맞지 않는 값에서 한 칸 움직이면 그 방향의 다음 맞는 값으로 간다 |
+| `checkbox` | `text` `checked` `required` `onChange` | 클릭, Enter, Space 로 `checked` 를 바꾼다 |
+| `toggle` | `text` `checked` `required` `onChange` | 켜고 끄는 스위치. 값은 체크박스와 같다. 클릭, Enter, Space, ←(끄기) →(켜기) |
+| `radio` | `text` `checked` `group` `required` `onChange` | 같은 `group` 안에서 하나만 켜진다 |
+| `slider` | `min`(0) `max`(100) `step`(1) `value` `text` `show-value` `required` `onChange` | 끌어서 조절. 포커스가 있으면 ←/→(Shift ×10), Home/End, 휠. `text: 값` 을 보여 주고, `show-value="false"` 면 `text` 만 보인다(글에 값을 직접 넣을 때) |
+| `number` | `value` `min` `max` `step`(1) `required` `onChange` `onSubmit` | 수 입력. +/− 단추, 휠, ↑/↓(Shift ×10), Home/End(최소·최대). 친 숫자는 Enter 나 포커스를 잃을 때 범위와 간격에 맞춰 확정하고 Esc 는 취소한다. 간격에 맞지 않는 값에서 한 칸 움직이면 그 방향의 다음 맞는 값으로 간다 |
 | `textfield` | `value` `placeholder` `maxlength`(256) `readonly` `required` `onChange` `onSubmit` | 한 줄 입력. 선택·복사·붙여넣기·IME 는 채팅창과 같다. Enter 는 `onSubmit` |
 | `textarea` | `value` `placeholder` `rows`(4) `maxlength`(2048) `readonly` `required` `onChange` `onSubmit` | 여러 줄 입력. 긴 줄은 낱말 단위로 접고 상자는 세로로 스크롤한다(휠). Enter 는 줄바꿈, **Ctrl+Enter 는 `onSubmit`**. ↑/↓ 는 보이는 줄 단위, Home/End 는 줄의 처음·끝(Ctrl 을 누르면 글 전체) |
-| `select` | `options` `values` `value` `placeholder` `onChange` | 드롭다운. `options` 는 쉼표로 나눈 목록이다. `values` 를 주면 `options` 는 보여 줄 문구이고 `value` 에는 `values` 의 같은 자리 값이 들어간다. 그래서 문구를 `{t:키}` 로 번역해도 값은 그대로다. ↑/↓ 로 바로 바꾼다 |
-| `color-input` | `value` `alpha` `onChange` | 색 칸과 글. `#RRGGBB`(투명도가 있으면 `#RRGGBBAA`). 클릭, Enter, Space 로 고르개를 연다: 채도·명도 판, 색상 막대, `alpha="true"` 면 투명도 막대. 바깥 클릭, Esc, Enter 로 닫는다 |
-| `keybind` | `value` `placeholder` `onChange` | 키 하나를 받는다. 클릭, Enter, Space 로 기다리기 시작하면 다음 키(수정키 포함)가 값이 된다(`ctrl+k`, `shift+f1` — `<shortcut key>` 와 같은 형식). 기다리는 중 Esc 는 취소, Backspace/Delete 는 지우기 |
+| `select` | `options` `values` `value` `placeholder` `required` `onChange` | 드롭다운. `options` 는 쉼표로 나눈 목록이다. `values` 를 주면 `options` 는 보여 줄 문구이고 `value` 에는 `values` 의 같은 자리 값이 들어간다. 그래서 문구를 `{t:키}` 로 번역해도 값은 그대로다. ↑/↓ 로 바로 바꾼다 |
+| `color-input` | `value` `alpha` `required` `onChange` | 색 칸과 글. `#RRGGBB`(투명도가 있으면 `#RRGGBBAA`). 클릭, Enter, Space 로 고르개를 연다: 채도·명도 판, 색상 막대, `alpha="true"` 면 투명도 막대. 바깥 클릭, Esc, Enter 로 닫는다 |
+| `keybind` | `value` `placeholder` `required` `onChange` | 키 하나를 받는다. 클릭, Enter, Space 로 기다리기 시작하면 다음 키(수정키 포함)가 값이 된다(`ctrl+k`, `shift+f1` — `<shortcut key>` 와 같은 형식). 기다리는 중 Esc 는 취소, Backspace/Delete 는 지우기 |
 
 괄호 안 수는 기본값이다.
 
-`checked` 와 `readonly` 는 HTML 처럼 읽는다. 속성이 있고 `"false"` 가 아니면 켜진 것이다. `checked`, `checked=""`, `checked="true"`, `checked="checked"` 는 모두 켜짐이다.
+`checked`, `readonly`, `required`(그리고 `container-area`)는 HTML 처럼 읽는다. 속성이 있고 `"false"`(대소문자 무관)가 아니면 켜진 것이다. `checked`, `checked=""`, `checked="true"`, `checked="checked"` 는 모두 켜짐이다.
 끄려면 속성을 빼거나 `"false"` 를 쓴다. 그 밖의 값(`checked="no"`)도 켜짐으로 읽고, [작성 검사](UIML-Reference-ko#작성-검사)가 그렇게 알린다.
+한쪽 바인딩(`checked="{opt.on}"`, `readonly="{locked}"`, `required="{need}"`)은 먼저 값을 풀어 읽으므로 위젯, 폼 값, 내레이터, `el.checked` 가 데이터를 따른다.
+아직 값이 없는 바인딩은 꺼짐이다. 선택자(`:checked`, `:read-only`, `:required`)는 실제 속성만 보므로 한쪽 바인딩은 꺼짐으로 본다.
+스타일도 데이터를 따라야 하면 실제 속성을 쓰는 양방향 바인딩(`checked="{=opt.on}"`)을 쓴다.
 
 `<textfield>`·`<textarea>` 의 `readonly` 는 캐럿, 선택, 복사(Ctrl+A, Ctrl+C), 보내기(`onSubmit`: Enter, textarea 는 Ctrl+Enter)를 그대로 둔다.
-글 입력, 붙여넣기, 잘라내기, 지우기, 줄바꿈, IME 입력은 값을 바꾸지 않는다. `:read-only` 에 맞고(다른 입력 칸은 `:read-write`),
-`required` 검사에서 빠진다. 스크립트는 `value` 를 바꿀 수 있다.
+글 입력, 붙여넣기, 잘라내기, 지우기, 줄바꿈, IME 입력은 값을 바꾸지 않는다. 글자 키는 고칠 수 없는 바닐라 입력 칸처럼 게임으로 간다(컨테이너 화면에서 E 는 그대로 화면을 닫는다).
+`:read-only` 에 맞고(다른 입력 칸은 `:read-write`), `required` 검사에서 빠진다. 스크립트는 `value` 를 바꿀 수 있다.
+포커스가 있는 칸에 `readonly` 를 붙이거나 떼면 다음 프레임부터 적용된다. 다시 누르지 않아도 글자 입력과 IME 가 켜지거나 꺼진다.
 
 **키보드**: Tab / Shift+Tab 으로 포커스를 옮긴다(단추도 된다. Enter 나 Space 로 누른다). Esc 는 포커스를 푼다.
 
@@ -100,7 +104,7 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 |---|---|---|
 | `mod-widgets` | `direction`(`column`, `row`) `fill` `mod` `exclude` | 대체한 화면에 다른 모드가 붙인 단추를 놓는 자리. `row` 는 넘치면 다음 줄로 간다. `fill="true"` 면 column 에서 위젯 너비를 자리 너비에 맞춘다. `mod`/`exclude` 는 모드 id 나 번역 키(쉼표로 구분)로 고르거나 뺀다. `gap` 기본 4 |
 
-`container-area="true"`(어느 요소에나)는 대체된 컨테이너 화면의 GUI 영역을 정한다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
+`container-area`(`container-area=""` 또는 `"true"`, 어느 요소에나)는 대체된 컨테이너 화면의 GUI 영역을 정한다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
 
 ### 문서 태그
 
@@ -222,6 +226,7 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 
 모델은 마우스를 본다. 마우스가 없는 곳(인게임 에디터, 오류 패널 아래, HUD 마우스 키를 누르지 않은 HUD)에서는 정면을 본다. 조상의 이동과 같은 비율 확대(`translate`, `scale`)는 따른다.
 조상이 돌거나 기울거나 뒤집히거나 한쪽만 커지면 그리지 않고 경고를 하나 낸다. 플레이어가 없으면(타이틀 화면) 그리지 않는다.
+이동·확대한 상자가 화면보다 크면(큰 CSS `scale`·`width`·`height`) 그것도 그리지 않고 경고를 하나 낸다. 바닐라가 그만한 그림을 만들기 때문이다.
 
 ### 한계
 
@@ -324,9 +329,10 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 
 **보내기**: `<button type="submit">`, 또는 폼 안 칸에서 Enter(그 칸에 자기 `onSubmit` 이 없을 때).
 
-1. `required="true"` 이고 켜져 있는 입력이 비어 있으면(체크박스는 꺼짐, 라디오는 그 이름 중 켜진 것이 없음) 보내지 않는다. 그 입력에
+1. `required`(`required=""`, `"true"`, `"required"`)이고 켜져 있는 입력이 비어 있으면(체크박스는 꺼짐, 라디오는 그 이름 중 켜진 것이 없음) 보내지 않는다. 그 입력에
    `aria-invalid="true"`(선택자 `:invalid`)를 달고 첫 번째에 포커스를 준다. 고치는 즉시 표시가 풀린다.
-   `required` 는 위에 적은 모든 입력에서 동작한다. `readonly` 인 글 칸은 HTML 처럼 검사에서 빠진다.
+   `required` 는 위에 적은 모든 입력에서 동작하고, 작성 검사와 XSD 도 모두에서 받는다. `readonly` 인 글 칸은 HTML 처럼 검사에서 빠진다.
+   `:required`, `:optional` 도 같은 규칙을 따른다.
 2. 다 맞으면 스크립트에 `submit` 이벤트가 간다. `event.detail` 이 값이고, `event.preventDefault()` 로 막을 수 있다.
 3. 그 뒤 폼의 `onSubmit` 액션이 실행된다.
 

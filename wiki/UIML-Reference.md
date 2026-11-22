@@ -68,7 +68,7 @@ Every element that is drawn accepts these:
 | `context-menu` | `#id` of a `<popover>` opened at the mouse on right-click ([Built-in Tags](Built-in-Tags)) |
 | `name` | Field name inside a `<form>` |
 | `type` | `button`, `submit` or `reset` — what a button does inside a `<form>` |
-| `container-area` | `true` makes the element part of the GUI area of a replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)); elsewhere it does nothing |
+| `container-area` | On (`container-area`, `container-area=""`, `"true"`; read as in HTML) makes the element part of the GUI area of a replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)); elsewhere it does nothing |
 
 **Every CSS property is also an attribute.** `<row gap="4" background="#000">` is the same as setting those properties in a stylesheet.
 From weakest to strongest: the tag's default style < XML attributes < stylesheet rules < `style=""`.
@@ -341,9 +341,11 @@ When a document loads, the game reports likely mistakes as warnings. Nothing cha
 - Unknown tags and attributes, with a suggestion: `Unknown tag <lable> (did you mean <label>?)`, `Unknown attribute 'colour' on <label> (did you mean 'color'?)`.
 - Wrong values: booleans (`frame="yes"`), numbers (`<slider value="abc">`), whole numbers (`columns="three"`), fixed choices (`light="flatt"`,
   `justify="middle"`), `anchor` words, `<shortcut key>` format, and CSS values given as attributes (`opacity="red"`).
-  `checked` and `readonly` are read as in HTML, so `checked="no"` gets a note that it is read as on ([Built-in Tags](Built-in-Tags#input)).
+  `checked`, `readonly`, `required` and `container-area` are read as in HTML, so `checked="no"` gets a note that it is read as on ([Built-in Tags](Built-in-Tags#input)).
+  Only these take their own name as a value (`checked="checked"`); `frame="frame"` is a wrong boolean. Case and surrounding spaces don't matter (`True`), in the lint and in the XSD alike.
 - Attribute names in the wrong case: names are matched without case, but widgets read one spelling, so `maxLength` or `readOnly` would be ignored.
-  Write the spelling in the docs or all lower case (`onClick` and `onclick` both work).
+  Write the spelling in the docs or, for built-in tags and common attributes, all lower case (`onClick` and `onclick` both work).
+  Attributes of mod widgets must use the declared spelling exactly.
 - `class:name` and `style:prop`: a note to use the dot form (`class.name`), which XML tools accept.
 - Unknown filters, undeclared or missing component parameters, and problems with include, template and import.
 - Accepted on every tag: that tag's attributes, the [common attributes](#common-attributes) and every CSS property name.

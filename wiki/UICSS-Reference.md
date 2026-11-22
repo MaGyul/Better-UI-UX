@@ -73,7 +73,7 @@ The viewport is the screen size in GUI pixels, so it changes with the GUI scale.
 | Combinators | descendant (space), `>`, `+`, `~` |
 | Structure | `:root :empty :first-child :last-child :only-child :first-of-type :last-of-type :only-of-type`, `:nth-child() :nth-last-child() :nth-of-type() :nth-last-of-type()` with `odd`, `even`, `an+b`, and `:nth-child(an+b of selector)` |
 | Logic | `:not() :is() :where()` (`:matches()` = `:is()`), `:has()` with relative selectors: `:has(.x)`, `:has(> .x)`, `:has(+ .x)`, `:has(~ .x)`, `:has(a, b)` |
-| Element state | `:disabled :enabled :checked :placeholder-shown :read-only :read-write :required :optional :valid :invalid` (`:invalid` is set by `<form>` validation) |
+| Element state | `:disabled :enabled :checked :placeholder-shown :read-only :read-write :required :optional :valid :invalid` (`:invalid` is set by `<form>` validation). `:read-write` matches an enabled `<textfield>` or `<textarea>` without `readonly` (`readonly=""` and `readonly="readonly"` count as read-only); everything else is `:read-only`. `:checked` and `:required` use the HTML rule (present and not `"false"`). Selectors read the real attribute, so a one-way bound flag (`checked="{x}"`) counts as off ([Built-in Tags → Input](Built-in-Tags#input)) |
 | Interaction | `:hover :active :focus :focus-visible :focus-within` |
 | Pseudo-elements | `::before`, `::after` (old `:before`/`:after` accepted) |
 
