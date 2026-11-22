@@ -738,6 +738,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (devErrors) errorView.update(ErrorView.items(doc.diagnostics(), error));
         mouseX = underPanel(mouseX);                                       // 오류 화면 아래의 문서·연결 위젯은 호버를 받지 않는다(UiScreen 과 같다)
         mouseY = underPanel(mouseY);
+        // 원래 인벤토리 배경의 모델이 볼 마우스: use="vanilla" 도, vanilla-paint="extractBackground"(위·아래층)도 그 배경을 그린다(code-issues 8.14-8)
+        if (shadow != null) followMouse(mouseX, mouseY);
         // 순서(screen-replace-plan 5.0): 호스트의 어둡게(use=vanilla 가 아닐 때만) → 좁은 창의 덧 어둡게 → 문서 배경(use=vanilla 면 원래 화면의 배경) → 연결 → 아래층 → 문서
         boolean useVanilla = useVanillaBackground();
         if (!useVanilla) super.extractBackground(graphics, mouseX, mouseY, a);   // 게임 위의 흐림/어둡게. use=vanilla 면 원래 화면의 배경이 한다(두 번 어둡게 하지 않는다)
@@ -750,7 +752,6 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             // use="vanilla": 그 자리에 원래 화면의 배경(어둡게, GUI 텍스처, 양조기 거품·진행, 대장장이 미리보기 …)과 미룬 자막을 꼭 한 번(UiScreen 과 같다).
             // 전에는 인자 하나짜리 paintBackground 라 바닐라 층이 빠져 GUI 자리에 아무것도 없었다(screen-replace-plan 5.6, code-issues 8.5-34)
             int mx = mouseX, my = mouseY;
-            followMouse(mx, my);
             doc.paintBackground(gfx, () -> {
                 try {
                     shadow.original.extractBackground(graphics, mx, my, a);
@@ -877,7 +878,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             INV_MOUSE_Y = declared(net.minecraft.client.gui.screens.inventory.InventoryScreen.class, "yMouse");
 
     /**
-     * {@code use="vanilla"} 로 원래 인벤토리의 배경을 그리기 전에 그 화면이 기억하는 마우스를 맞춘다: 원래 {@code InventoryScreen} 은 자기
+     * {@code use="vanilla"} 나 {@code vanilla-paint="extractBackground"} 로 원래 인벤토리의 배경을 그리기 전에 그 화면이 기억하는 마우스를 맞춘다: 원래 {@code InventoryScreen} 은 자기
      * {@code extractRenderState} 에서 {@code xMouse/yMouse} 를 적고 {@code extractBackground} 의 플레이어 모델이 그것을 본다. 그림자 화면은
      * {@code extractRenderState} 가 돌지 않아 값이 0 으로 남아 모델이 왼쪽 위만 봤다(code-issues 8.14-8). 바닐라처럼 이 프레임의 마우스를 적는다.
      * 오류 패널 아래(-1)에서는 적지 않는다(마지막 시선을 둔다).

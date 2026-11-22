@@ -2870,35 +2870,42 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
     /**
      * code-issues 8.14-8: 1대1 인벤토리의 {@code use="vanilla"} 는 원래 화면의 배경(GUI 텍스처와 플레이어 모델)을 그리는데, 그 모델은 원래 화면이
      * 자기 {@code extractRenderState} 에서 적는 {@code xMouse/yMouse} 를 본다. 그림자 화면은 그것이 돌지 않아 값이 0 으로 남아 모델이 왼쪽 위만 봤다.
-     * 이제 그리기 전에 이 프레임의 마우스를 적는다.
+     * 이제 그리기 전에 이 프레임의 마우스를 적는다. {@code vanilla-paint="extractBackground"} 로 그 배경을 그려도 같다.
      */
     private void useVanillaInventoryModelFollowsMouse(ClientGameTestContext ctx) {
-        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
-                + " \"minecraft:inventory\": \"inv_vanilla.uiml\"}}");
-        write(packs.resolve("gt_cont/inv_vanilla.uiml"), "<screen vanilla-slots=\"true\" use=\"vanilla\"/>");
-        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        // vanilla-paint="extractBackground" 도 같은 원래 배경을 그린다: 전에는 use=vanilla 일 때만 마우스를 적어 이 길의 모델은 왼쪽 위를 봤다
+        String[][] docs = {
+                {"<screen vanilla-slots=\"true\" use=\"vanilla\"/>", "container-use-vanilla-inventory-model"},
+                {"<screen vanilla-slots=\"true\" use=\"none\"><stack vanilla=\"screen\" vanilla-paint=\"extractBackground\" vanilla-paint-layer=\"below\"/></screen>",
+                        "container-paint-inventory-model"}};
         try {
-            openInventory(ctx);
-            int[] at = ctx.computeOnClient(mc -> new int[] {mc.gui.screen().width - 20, 15});   // 모델의 오른쪽 위
-            hover(ctx, at);
-            ctx.waitTicks(3);
-            float[] seen = ctx.computeOnClient(mc -> {
-                var original = ((UiContainerScreen) mc.gui.screen()).shadow().original;
-                try {
-                    var fx = net.minecraft.client.gui.screens.inventory.InventoryScreen.class.getDeclaredField("xMouse");
-                    var fy = net.minecraft.client.gui.screens.inventory.InventoryScreen.class.getDeclaredField("yMouse");
-                    fx.setAccessible(true);
-                    fy.setAccessible(true);
-                    return new float[] {fx.getFloat(original), fy.getFloat(original)};
-                } catch (ReflectiveOperationException e) {
-                    throw new AssertionError(e);
-                }
-            });
-            check(seen[0] == at[0] && seen[1] == at[1], "use=vanilla 인벤토리의 모델이 마우스(" + at[0] + "," + at[1] + ")를 봐야 한다: " + seen[0] + "," + seen[1]);
-            check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), "use=vanilla 1대1 인벤토리에 경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
-            ctx.takeScreenshot("container-use-vanilla-inventory-model");
-            ctx.getInput().pressKey(KEY_ESCAPE);
-            ctx.waitFor(mc -> mc.gui.screen() == null);
+            for (String[] one : docs) {
+                write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
+                        + " \"minecraft:inventory\": \"inv_vanilla.uiml\"}}");
+                write(packs.resolve("gt_cont/inv_vanilla.uiml"), one[0]);
+                ctx.runOnClient(mc -> UiApi.reloadPacks());
+                openInventory(ctx);
+                int[] at = ctx.computeOnClient(mc -> new int[] {mc.gui.screen().width - 20, 15});   // 모델의 오른쪽 위
+                hover(ctx, at);
+                ctx.waitTicks(3);
+                float[] seen = ctx.computeOnClient(mc -> {
+                    var original = ((UiContainerScreen) mc.gui.screen()).shadow().original;
+                    try {
+                        var fx = net.minecraft.client.gui.screens.inventory.InventoryScreen.class.getDeclaredField("xMouse");
+                        var fy = net.minecraft.client.gui.screens.inventory.InventoryScreen.class.getDeclaredField("yMouse");
+                        fx.setAccessible(true);
+                        fy.setAccessible(true);
+                        return new float[] {fx.getFloat(original), fy.getFloat(original)};
+                    } catch (ReflectiveOperationException e) {
+                        throw new AssertionError(e);
+                    }
+                });
+                check(seen[0] == at[0] && seen[1] == at[1], one[0] + " 인벤토리의 모델이 마우스(" + at[0] + "," + at[1] + ")를 봐야 한다: " + seen[0] + "," + seen[1]);
+                check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), one[0] + " 1대1 인벤토리에 경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
+                ctx.takeScreenshot(one[1]);
+                ctx.getInput().pressKey(KEY_ESCAPE);
+                ctx.waitFor(mc -> mc.gui.screen() == null);
+            }
         } finally {
             write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
             ctx.runOnClient(mc -> UiApi.reloadPacks());
