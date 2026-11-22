@@ -209,6 +209,39 @@ class ScriptHostThreadingTest {
     }
 
     @Test
+    void documentChangesAfterCloseDoNotReachTheClosedScriptThread() throws Exception {
+        // 8.1-11: 닫힌 뒤 위젯·서버 동기화가 문서를 바꾸면 닫힌 실행기에 execute 해서 RejectedExecutionException 을 던졌다
+        UiDocument d = doc();
+        AtomicReference<java.util.function.Consumer<Boolean>> observe = new AtomicReference<>();
+        List<String> calls = new ArrayList<>();
+        Fake rt = new Fake() {
+            @Override public void setMutations(java.util.function.Supplier<List<Object[]>> source, java.util.function.Consumer<Boolean> onOff) {
+                observe.set(onOff);
+            }
+
+            @Override public Object invoke(String entry, Object... args) {
+                synchronized (calls) { calls.add(entry); }
+                return -1.0;
+            }
+        };
+        ScriptHost host = new ScriptHost(d, rt, CommandPolicy.denyAll(), null);
+        host.setThreading(scriptThread, mainQueue::add);
+        observe.get().accept(true);                                   // 스크립트가 MutationObserver 를 켰다
+        d.query("#t").setAttr("text", "before");
+        awaitScript();
+        synchronized (calls) {
+            assertEquals(List.of("mutations"), calls, "열려 있을 때의 바깥 변경은 스크립트로 간다");
+        }
+        host.close();
+        scriptThread.shutdown();                                      // ScriptBridge.Attached.close 와 같은 순서
+        d.query("#t").setAttr("text", "after");                       // 예전에는 여기서 RejectedExecutionException
+        assertEquals("after", d.query("#t").attr("text"));
+        synchronized (calls) {
+            assertEquals(List.of("mutations"), calls);
+        }
+    }
+
+    @Test
     void renderThreadPaintsWhileTheScriptWritesWithoutErrors() throws Exception {
         UiDocument d = UiDocument.parse("<screen><panel id=\"p\"/></screen>", new FixedMetrics());
         d.layout(400, 300);
