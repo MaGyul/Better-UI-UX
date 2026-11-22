@@ -315,6 +315,15 @@ public final class ShadowScreen {
         if (host != null && !movedHostWidgets.containsKey(w) && host.children().contains(w)) movedHostWidgets.put(w, new int[] {w.getX(), w.getY(), w.getWidth()});
     }
 
+    /**
+     * {@code <mod-widgets>} 가 놓은 호스트 쌍둥이가 누름을 받았다: 호스트의 포커스를 준다. 바닐라 {@code ContainerEventHandler.mouseClicked} 가
+     * 하는 일이다(getChildAt → mouseClicked → shouldTakeFocusAfterInteraction → setFocused). 쌍둥이 누름은 문서로 오므로 이것이 없으면
+     * 모드의 검색 칸에 캐럿만 놓이고 키는 아무 데도 가지 않았다(E 는 화면을 닫았다).
+     */
+    public void focusTwin(AbstractWidget w) {
+        if (host != null && host.children().contains(w) && w.shouldTakeFocusAfterInteraction()) host.setFocused(w);
+    }
+
     boolean overlayEnabled() { return policy.equals("overlay"); }
 
     /**
@@ -366,7 +375,8 @@ public final class ShadowScreen {
         List<AbstractWidget> out = new ArrayList<>();
         if (!overlayEnabled()) return out;
         for (Foreign f : foreign()) {                                   // 호스트 쌍둥이는 호스트의 자식(getChildAt)이나 <mod-widgets> 가 받는다
-            if (!f.onHost() && !claimed.contains(f.widget()) && !binding.isBound(f.widget()) && f.widget().visible) out.add(f.widget());
+            // 지난 프레임에만 놓인 것도 뺀다: 그 프레임의 paintOverlay 는 그리지도 집으로 옮기지도 않아 옛 자리에 보이지 않는 위젯이 눌렸다
+            if (!f.onHost() && !placed(f.widget()) && !binding.isBound(f.widget()) && f.widget().visible) out.add(f.widget());
         }
         return out;
     }

@@ -262,9 +262,9 @@ public final class UiPainter {
      */
     public static boolean paintsContent(LayoutBox b, StyleMap s) {
         if (hidden(s)) return false;
-        if (b.synthetic) {                                                         // ::before/::after: 빈 content 는 배경이 있을 때만 칠한다
+        if (b.synthetic) {                                                         // ::before/::after: 빈(공백뿐인) content 는 배경이 있을 때만 칠한다
             String text = b.node.attributes().get("text");
-            return paintsBackground(s, false) || (text != null && !text.isEmpty());
+            return paintsBackground(s, false) || (text != null && !text.isBlank());
         }
         switch (b.tag()) {
             case "button", "label", "image", "video", "icon", "item", "dialog" -> { return true; }

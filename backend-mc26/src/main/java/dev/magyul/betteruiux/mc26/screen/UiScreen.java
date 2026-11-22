@@ -595,7 +595,10 @@ public final class UiScreen extends Screen implements UiHostScreen {
             return used;
         }
         if (KeybindsModule.capture(doc, InputConstants.Type.MOUSE.getOrCreate(event.button()))) return true;
-        if (shadow != null && shadow.overlayPressed(event, doubleClick)) return true;   // 맨 위에 그린 다른 모드의 위젯이 먼저
+        if (shadow != null && shadow.overlayPressed(event, doubleClick)) {   // 맨 위에 그린 다른 모드의 위젯이 먼저
+            doc.blur();                                                    // 바닐라처럼 바깥 누름은 문서 입력 칸의 포커스를 푼다(컨테이너와 같다, code-issues 8.5-22)
+            return true;
+        }
         if (vanillaInput() && shadow.original.mouseClicked(event, doubleClick)) {
             vanillaPressed = true;
             // 원래 화면이 누름을 받았다(채팅 입력 줄, 채팅의 링크): 문서 입력 칸의 포커스를 푼다. 안 풀면 위의 "문서 입력 칸이 먼저" 단계가
