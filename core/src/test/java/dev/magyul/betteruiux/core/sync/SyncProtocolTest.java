@@ -117,6 +117,18 @@ class SyncProtocolTest {
         }
     }
 
+    @Test
+    void windowsDeviceNamesAreRejectedInAnySegment() {
+        for (String bad : new String[] {"con.uiml", "CON.png", "nul.png", "Nul.UIML", "aux.png", "prn.uiml", "com1.png", "COM9.uiml", "lpt1.png", "Lpt9.ogg",
+                "con.tar.png", "nul .png", "nul..png", "con/a.uiml", "a/NUL/b.png", "shop/aux.uicss", "com3/x.uiml"}) {
+            assertNotNull(Bundle.checkPath(bad), bad);
+            assertEquals("better_uiux.sync.path.reserved_name", Bundle.checkPathMsg(bad).key(), bad);
+        }
+        for (String ok : new String[] {"console.uiml", "nul_x.png", "a.con.png", "com0.png", "com10.png", "lpt.png", "connect/a.uiml", "aux1.png", "nu.png", "comx.png"}) {
+            assertNull(Bundle.checkPath(ok), ok);
+        }
+    }
+
     // ---- 번들 ----
 
     private static Map<String, byte[]> sampleFiles() {

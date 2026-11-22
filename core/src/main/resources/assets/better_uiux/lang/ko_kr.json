@@ -1041,6 +1041,7 @@
   "better_uiux.sync.path.bad_char": "허용되지 않는 경로 문자: %s",
   "better_uiux.sync.path.bad_type": "허용되지 않는 파일 형식: %s",
   "better_uiux.sync.path.empty": "경로가 비어 있습니다",
+  "better_uiux.sync.path.reserved_name": "Windows 가 예약한 이름(CON, NUL, COM1 …)을 쓴 경로: %s",
   "better_uiux.sync.path.too_long": "경로가 너무 깁니다",
   "better_uiux.sync.publish.bad_file_count": "발행 파일 수가 올바르지 않습니다",
   "better_uiux.sync.publish.bad_path": "경로가 올바르지 않습니다: %s",

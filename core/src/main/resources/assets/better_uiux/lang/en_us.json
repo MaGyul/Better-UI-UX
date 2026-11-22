@@ -1041,6 +1041,7 @@
   "better_uiux.sync.path.bad_char": "Path contains characters that are not allowed: %s",
   "better_uiux.sync.path.bad_type": "File type not allowed: %s",
   "better_uiux.sync.path.empty": "The path is empty",
+  "better_uiux.sync.path.reserved_name": "Path uses a name reserved by Windows (CON, NUL, COM1...): %s",
   "better_uiux.sync.path.too_long": "The path is too long",
   "better_uiux.sync.publish.bad_file_count": "Invalid number of files to publish",
   "better_uiux.sync.publish.bad_path": "Invalid path: %s",

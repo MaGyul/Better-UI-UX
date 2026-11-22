@@ -70,12 +70,31 @@ public final class Bundle {
             if (s.isEmpty() || s.equals(".") || s.equals("..")) return I18n.msg("better_uiux.sync.path.bad", path);
             if (!s.matches("[A-Za-z0-9_.\\- ]+")) return I18n.msg("better_uiux.sync.path.bad_char", path);
             if (s.endsWith(".") || s.endsWith(" ")) return I18n.msg("better_uiux.sync.path.bad", path);
+            if (windowsDevice(s)) return I18n.msg("better_uiux.sync.path.reserved_name", path);
         }
         String last = segments[segments.length - 1];
         int dot = last.lastIndexOf('.');
         String ext = dot < 0 ? "" : last.substring(dot + 1).toLowerCase(Locale.ROOT);
         if (!ALLOWED_EXTENSIONS.contains(ext) && !last.equals(PACK_MANIFEST) && !isLangFile(segments)) return I18n.msg("better_uiux.sync.path.bad_type", path);
         return null;
+    }
+
+    /**
+     * Windows 의 예약 장치 이름인가({@code CON}, {@code PRN}, {@code AUX}, {@code NUL}, {@code COM1}~{@code COM9}, {@code LPT1}~{@code LPT9}).
+     * 대소문자를 가리지 않고, 확장자가 붙어도({@code nul.png}, {@code con.tar.gz}) 이름 끝의 공백·점을 떼고 본다: Windows 는 그런 이름을 장치로 열어
+     * 클라이언트 캐시에 저장하지 못한다(그러면 {@code bundle.hash} 를 못 써서 접속할 때마다 번들을 다시 받는다).
+     */
+    static boolean windowsDevice(String segment) {
+        int dot = segment.indexOf('.');
+        String base = dot < 0 ? segment : segment.substring(0, dot);
+        int end = base.length();
+        while (end > 0 && (base.charAt(end - 1) == ' ' || base.charAt(end - 1) == '.')) end--;
+        base = base.substring(0, end).toUpperCase(Locale.ROOT);
+        return switch (base.length()) {
+            case 3 -> base.equals("CON") || base.equals("PRN") || base.equals("AUX") || base.equals("NUL");
+            case 4 -> (base.startsWith("COM") || base.startsWith("LPT")) && base.charAt(3) >= '1' && base.charAt(3) <= '9';
+            default -> false;
+        };
     }
 
     /** 언어 파일인가: {@code lang} 폴더 바로 아래의 {@code <언어>.json}({@code lang/ko_kr.json}, {@code <팩>/lang/en_us.json} ...). */
