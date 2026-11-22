@@ -142,6 +142,7 @@ Foreign widgets are placed where the document has a `<mod-widgets>` element ([at
 - On replaced container screens, a mod that decorates every container screen (for example a sort button) attaches its widgets both to the original screen and to the replacing screen.
   Better UI/UX pairs each such widget with its copy on the replacing screen, one to one: same class, same text, nearest position and size. It keeps the replacing screen's copy.
   That copy stays in the foreign widget list with the same id, so `<mod-widgets>` can still place it, `foreignWidgets()` lists it and `press(id)` presses it. Only the original screen's duplicate is not drawn.
+  When a `<mod-widgets>` element places that copy, the document draws it there and passes it the clicks, like any other foreign widget. Ancestor clipping (`overflow: hidden`, `<scroll>`), transforms and opacity apply to it, and inside a modal `<dialog>` or an open `<popover>` it is drawn above the overlay and can be clicked. Clicking a text box placed this way focuses it, as at its home spot.
   A widget the mod adds only to the original screen stays a normal foreign widget. When a `<mod-widgets>` element stops placing such a button (hidden or removed), the button returns to the position the mod gave it.
   The original screen's tick, draw and close events still fire, so such a mod's hooks run for both screens.
 - From a script, `require('uiux:screen').foreignWidgets()` lists them and `press(id)` presses one (local packs only), so you can redraw mod buttons in your own style
@@ -255,7 +256,7 @@ following vanilla across game versions. This is the built-in chat screen:
 </screen>
 ```
 
-- `<screen vanilla-input="true">`: keys, typed characters and mouse (press, release, drag, scroll) go to the original screen first; only what it does not use reaches the document.
+- `<screen vanilla-input="true">`: keys, typed characters and mouse (press, release, drag, scroll) go to the original screen first; only what it does not use reaches the document. The exception is a focused document text field (`<textfield>`, `<number>`, `<textarea>`): while it has focus it gets keys and typed characters first, like a vanilla edit box, so a chat input line that never loses focus cannot take what you type into it. A press the original screen takes (the chat input line, a chat link) takes focus away from the document field, so later keys (Enter, Up for history) go to the original screen again.
 - `vanilla="screen"` binds to the original screen itself. `vanilla-paint="method"` on it draws just that part with the original screen's method (first argument the
   draw context, then mouse x, y and frame time); `path.method` works too. `vanilla-paint-layer="below"` draws under the document, otherwise it draws in document order.
 - `vanilla-paint="chat"` is the chat screen's input bar background and chat history. With chat replaced, the history still shows in its "chat open" form (all lines, scrolling).
