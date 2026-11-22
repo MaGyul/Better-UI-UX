@@ -181,6 +181,39 @@ class BridgeServerTest {
     }
 
     @Test
+    void oneLineLongerThanTheQueueCapDoesNotDropTheConnectionWhenOthersFollow() throws Exception {
+        try (BridgeServer srv = server(); Conn c = new Conn(srv.port())) {
+            hello(c, srv);
+            waitUntil(() -> srv.clients() == 1);
+            c.s.setSoTimeout(20_000);
+            // 8.6-8: 큰 lang 답(MAX_QUEUED 보다 긴 줄)을 쓰는 동안 온 알림이 연결을 끊으면 확장이 다시 붙어 또 묻는다
+            String huge = "x".repeat(BridgeServer.MAX_QUEUED + 1000);
+            srv.broadcast("console", Map.of("line", huge));
+            for (int i = 0; i < 5; i++) srv.broadcast("console", Map.of("line", "after " + i));
+            assertEquals(1, srv.clients(), "큰 줄 뒤의 알림 때문에 끊겼다");
+            String raw = c.in.readLine();                           // Json.parse 의 길이 상한보다 길어 날 줄로 본다
+            assertTrue(raw != null && raw.startsWith("{\"t\":\"console\"") && raw.contains(huge), "큰 줄이 온전히 오지 않았다");
+            for (int i = 0; i < 5; i++) assertEquals("after " + i, c.read().get("line"));
+            assertEquals(1, srv.clients());
+        }
+    }
+
+    @Test
+    void anEditorThatStopsReadingIsStillDroppedWhenBigLinesPileUp() throws Exception {
+        try (BridgeServer srv = server(); Conn c = new Conn(srv.port())) {
+            hello(c, srv);
+            waitUntil(() -> srv.clients() == 1);
+            String huge = "x".repeat(BridgeServer.MAX_QUEUED + 1000);
+            // 큰 줄은 한 번에 하나까지: 읽지 않는 편집기에 큰 줄이 끝없이 쌓이지 않는다
+            assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
+                for (int i = 0; i < 40 && srv.clients() > 0; i++) srv.broadcast("console", Map.of("line", huge));
+            });
+            waitUntil(() -> srv.clients() == 0);
+            assertEquals(0, srv.clients(), "큰 줄이 쌓인 연결은 끊는다");
+        }
+    }
+
+    @Test
     void aSlowRequestDoesNotHoldUpTheOthersOnTheSameConnection() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         BridgeServer.Handler h = (type, req) -> switch (type) {
