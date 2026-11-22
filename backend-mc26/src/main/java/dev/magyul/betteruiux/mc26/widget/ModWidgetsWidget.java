@@ -150,6 +150,8 @@ public final class ModWidgetsWidget implements UiWidget {
             if (x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]) {
                 AbstractWidget wd = placedWidgets.get(i);
                 if (wd.mouseClicked(event(x, y, button), false)) {
+                    ShadowScreen sh = ShadowScreen.of(el.document());
+                    if (sh != null) sh.focusTwin(wd);                       // 호스트 쌍둥이: 바닐라처럼 호스트 포커스(검색 칸에 키가 간다)
                     pressed = wd;
                     lastX = x;
                     lastY = y;

@@ -85,6 +85,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             sortButtonOnce(ctx, world);
             twinsPairOneByOneAndStayInModWidgets(ctx, world);
             placedTwinFollowsDocument(ctx, world);
+            placedTwinEditTakesText(ctx, world);
             documentListenerKeepsOutsideDrop(ctx, world);
             screenWrapperKeepsOutsideDrop(ctx, world);
             screenWideModWidgetsKeepsOutsideDrop(ctx, world);
@@ -2051,6 +2052,51 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         } finally {
             sortOn = false;
             iconsOn = false;
+        }
+    }
+
+    /** 모든 컨테이너 화면에 검색 칸을 붙이는 모드 흉내: 원래 화면과 호스트 둘 다에 붙어 호스트 쪽이 쌍둥이가 된다. 켠 동안만 붙인다. */
+    private static volatile boolean twinEditOn;
+    private static boolean twinEditRegistered;
+    private static volatile net.minecraft.client.gui.components.EditBox twinEdit;
+
+    /**
+     * 5.11: {@code <mod-widgets>} 가 놓은 쌍둥이 입력 칸을 누르면 호스트 포커스가 그 칸으로 가 글자가 들어간다. 쌍둥이 누름은 문서로 가서
+     * (getChildAt 은 놓인 쌍둥이를 뺀다) 전에는 캐럿만 놓이고 호스트의 getFocused() 는 비어 글자가 아무 데도 가지 않았다.
+     */
+    private void placedTwinEditTakesText(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        if (!twinEditRegistered) {
+            twinEditRegistered = true;
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+                if (!twinEditOn || !(screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs)) return;
+                int[] o = UiContainerScreen.origin(acs);
+                var box = new net.minecraft.client.gui.components.EditBox(client.font, o[0], Math.max(0, o[1] - 16), 80, 12, Component.literal("GT twin edit"));
+                if (screen instanceof UiContainerScreen) twinEdit = box;
+                net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(box);
+            });
+        }
+        twinEditOn = true;
+        try {
+            world.getServer().runCommand("clear @a");
+            reopenWith(ctx, world, gridChest("  <column style=\"position: fixed; left: 4px; top: 30px; width: 90px\"><mod-widgets id=\"mw\"/></column>"));
+            hover(ctx, new int[] {1, 1});
+            ctx.waitTicks(2);
+            String state = ctx.computeOnClient(mc -> {
+                var c = (UiContainerScreen) mc.gui.screen();
+                var b = twinEdit;
+                boolean twin = b != null && c.shadow().foreign().stream().anyMatch(f -> f.widget() == b && f.onHost());
+                return twin && b.getX() == 4 && b.getY() == 30 ? "" : "twin=" + twin + " at=" + (b == null ? "null" : b.getX() + "," + b.getY());
+            });
+            check(state.isEmpty(), "<mod-widgets> 가 쌍둥이 입력 칸을 그 자리에 놓아야 이 시험이 뜻이 있다: " + state);
+            clickAt(ctx, new int[] {4 + 20, 30 + 6}, MOUSE_BUTTON_LEFT);
+            check(ctx.computeOnClient(mc -> mc.gui.screen().getFocused() == twinEdit), "놓인 쌍둥이 입력 칸을 누르면 호스트 포커스가 그 칸으로 가야 한다");
+            typeKey(ctx, InputConstants.KEY_A, 'a');
+            String v = ctx.computeOnClient(mc -> twinEdit.getValue());
+            check("a".equals(v), "놓인 쌍둥이 입력 칸이 글자를 받아야 한다: '" + v + "'");
+            closeSynced(ctx, world);
+        } finally {
+            twinEditOn = false;
+            twinEdit = null;
         }
     }
 
