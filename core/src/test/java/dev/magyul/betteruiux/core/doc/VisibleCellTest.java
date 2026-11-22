@@ -156,6 +156,34 @@ class VisibleCellTest {
         assertTrue(d.warnings().get(0).contains("button"), d.warnings().toString());
     }
 
+    /**
+     * 배경 없는 주인의 {@code ::after} 가 칠하는 덮개도 덮개다: 가상 요소 상자는 마우스 대상이 아니지만(주인이 받는다) 그 자리를 칠하면 주인이 덮는다.
+     * 전에는 주인만 보고 투명하다며 덮개로 치지 않아 어둡게 덮은 칸의 아이템이 덮개 위에 그려지고 눌렸다.
+     */
+    @Test
+    void aCoverPaintingOnlyThroughAPseudoBoxStillCovers() throws Exception {
+        String grid = "<panel id='g' x='10' y='10' width='54' height='18'/>";
+        String lock = "<panel class='lock' x='10' y='10' style='width: 36px; height: 18px'/>";
+        UiDocument d = doc("<style>.lock::after { content: \"\"; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6) }</style>"
+                + grid + lock);
+        assertNull(cell(d, "g", 0, 0), "::after 로 어둡게 덮은 칸");
+        assertNull(cell(d, "g", 18, 0));
+        assertNotNull(cell(d, "g", 36, 0), "덮개 밖의 칸은 남는다");
+        assertEquals(1, d.warnings().size(), d.warnings().toString());
+        UiDocument e = doc("<style>.lock::after { content: \"\"; position: absolute; left: 0; top: 0; right: 0; bottom: 0 }</style>" + grid + lock);
+        assertNotNull(cell(e, "g", 0, 0), "배경 없는 빈 ::after 는 칠하지 않는다");
+        UiDocument p = doc("<style>.lock { pointer-events: none } .lock::after { content: \"\"; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #000 }</style>"
+                + grid + lock);
+        assertNotNull(cell(p, "g", 0, 0), "pointer-events: none 주인의 장식은 가리지 않는다");
+        UiDocument a = doc("<style>.wrap::after { content: \"\"; position: absolute; left: 0; top: 0; width: 18px; height: 18px; background: #000 }</style>"
+                + "<panel class='wrap' x='10' y='10' width='54' height='18'><panel id='g' width='54' height='18'/></panel>");
+        assertNull(cell(a, "g", 0, 0), "조상의 ::after 는 칸 위에 그려진다");
+        assertNotNull(cell(a, "g", 18, 0));
+        UiDocument b = doc("<style>.wrap::before { content: \"\"; position: absolute; left: 0; top: 0; width: 18px; height: 18px; background: #000 }</style>"
+                + "<panel class='wrap' x='10' y='10' width='54' height='18'><panel id='g' width='54' height='18'/></panel>");
+        assertNotNull(cell(b, "g", 0, 0), "조상의 ::before 는 칸 아래에 그려진다");
+    }
+
     /** 슬롯 요소 자신은 pointer-events 와 상관없이 닿는다: 전에는 hit 이 그것을 건너뛰어 그 아래에 그린 배경 상자를 덮개로 잡았다. */
     @Test
     void theSlotElementIsReachedEvenWithPointerEventsNone() throws Exception {
