@@ -143,9 +143,9 @@ HUD 는 키보드 입력을 받지 않고 평소에는 누를 수도 없어 화�
 
 - 레이어 id 는 쉼표나 공백으로 나눈다. 로더의 HUD 레이어 이름이다: `minecraft:hotbar`, `minecraft:health_bar`, `minecraft:food_bar`,
   `minecraft:armor_bar`, `minecraft:experience_level`, `minecraft:crosshair`, `minecraft:chat`, `minecraft:boss_bar`, `minecraft:scoreboard` 등.
-  `uiux:hud` 모듈의 `layers()` 가 지금까지 그려진 레이어를 모두 알려 준다.
-- 맞는 레이어가 없는 id 는 그냥 무시한다. Fabric 에서 다른 모드의 레이어는 이 HUD 를 불러오기 전에 그 모드가 레이어를 등록해 두었을 때만 숨길 수 있다.
-- 스크립트는 `require('uiux:hud')` 의 `hide()`/`show()` 로 그때그때 레이어를 숨기고 보이며, 보스 바·사이드바·탭 목록·타이틀·액션 바도 읽는다 —
+  `uiux:hud` 모듈의 `layers()` 가 지금까지 그려진 레이어를 알려 준다. Fabric 에서는 바닐라 레이어와 숨기려고 이미 감싼 레이어뿐이라, 다른 모드의 레이어는 한 번 보인 뒤(한 번 숨긴 뒤)에야 나온다.
+- 맞는 레이어가 없는 id 는 그냥 무시한다. Fabric 에서 다른 모드의 레이어는 그 모드가 레이어를 등록한 뒤에만 숨길 수 있다. `<hud hide>` 는 HUD 를 불러올 때 해 보고, 스크립트의 `hide()` 는 부를 때마다 다시 해 본다.
+- 스크립트는 `require('uiux:hud')` 의 `hide()`/`show()` 로 그때그때 레이어를 숨기고 보이며(`hide()` 는 그려진 적도 없고 로더도 모르는 레이어면 `false`), 보스 바·사이드바·탭 목록·타이틀·액션 바도 읽는다 —
   [스크립트 모듈 → uiux:hud](Script-Modules-ko#uiuxhud).
 
 ## HUD 스크립트

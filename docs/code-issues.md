@@ -46,16 +46,16 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - 고칠 방향(바로잡음, D3): 미디어 요소의 `src`/`poster` 는 팩 상대 경로·`file:`·텍스처 id 만 받고 **http(s) 는 막는다**. 핀 해시 검사는 요청이 나간 뒤라 스크립트가 만든 https 주소가 자료를 밖으로 보내는 통로가 된다([계획](screen-replace-plan.md) 7-6). 서버 화면 스크립트는 팩 상대만 받는다(`file:` 도 막음). 상대 경로는 8.7-1 의 주소 변환이 먼저 들어가야 풀린다. 8.1-3 과 같은 함수로 고친다.
 - 위키: [Scripting](../wiki/Scripting.md) "Video and audio"(지금은 "파일마다 요소 하나를 쓰라" 고 안내).
 
-### 2.2 한동안 안 그려진 문서의 미디어가 추적에서 빠진다 — 추정
+### 2.2 한동안 안 그려진 문서의 미디어가 추적에서 빠진다 — 추정 — 고침(F9, 2026-11-22).
 - `MediaPlayers.tick()` 이 1.5초 넘게 안 그려진 문서의 Host 를 `DOCS` 에서 지우지만 `doc.mediaHost` 는 그 Host 를 계속 가리킨다. 다시 그려지면(HUD 에서 F1 끄기 등) `Host.frame()` → `scan()` 이 추적되지 않는 Host 에 플레이어를 다시 만든다.
 - 결과: 처음부터 다시 재생, 나중의 `MediaPlayers.release(doc)` 가 못 찾아 소리가 안 멈춤, 스크립트 미디어 API(`playerOf()` null)가 멈춤.
 - 고칠 방향: 지울 때 `doc.mediaHost = null` 로 끊거나, 다시 그릴 때 `DOCS` 에 다시 등록한다.
 - 정함(D4): 고친 뒤에도 정리가 플레이어를 모두 버리므로 다시 그리면 처음부터 재생된다. 위키 "이어서 재생" 문장을 "처음부터 다시 재생" 으로 고친다.
 - 위키: [Images, Video and Audio](../wiki/Images-Video-Audio.md) 의 "안 그려진 영상은 이어서 재생" 문장.
 
-### 2.3 Fabric: 다른 모드의 HUD 레이어 숨기기가 한 번 실패하면 다시 시도하지 않는다 — 추정
-- `2.3-retry`: `FabricHudLayers.wrap` 이 `HudElementRegistry.replaceElement` 보다 먼저 `WRAPPED.add(id)` 를 한다. replace 가 던지면(아직 등록 전 등) id 가 감싼 것으로 남는다.
-- `2.3-layers`: `HudLayers.SEEN` 은 감싼 레이어만 채워서, Fabric 에서 `uiux:hud` 의 `layers()` 는 바닐라와 이미 감싼 레이어만 보인다. 정함(D5): 믹스인 없이 알려진 한계로 위키에 적는다.
+### 2.3 Fabric: 다른 모드의 HUD 레이어 숨기기가 한 번 실패하면 다시 시도하지 않는다 — 추정 — 고침(F9, 2026-11-22).
+- `2.3-retry`: `FabricHudLayers.wrap` 이 `HudElementRegistry.replaceElement` 보다 먼저 `WRAPPED.add(id)` 를 한다. replace 가 던지면(아직 등록 전 등) id 가 감싼 것으로 남는다. — 고침(F9, 2026-11-22).
+- `2.3-layers`: `HudLayers.SEEN` 은 감싼 레이어만 채워서, Fabric 에서 `uiux:hud` 의 `layers()` 는 바닐라와 이미 감싼 레이어만 보인다. — 고침(F9, 2026-11-22). 정함(D5): 믹스인 없이 알려진 한계로 위키에 적는다.
 - 위키: [HUD](../wiki/HUD.md) "Hiding the vanilla HUD".
 
 ### 2.4 크리에이티브에서 E 를 누르면 게임이 튕기고, 크리에이티브 인벤토리가 대체된다 — 확인(2026-11-20 재점검, 높음) — 고침(F2a-a2, 2026-11-20)
@@ -69,8 +69,8 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - 위키: [HUD](../wiki/HUD.md) "Data sources".
 
 ### 2.6 서버 발행·번들
-- `2.6-publish-broken`: `Publisher.publish` 가 `dropBrokenPacks` 검사를 다시 하지 않아, 깨진 `manifest.json` 의 팩이 다음 재시작까지 저장·배포된다. — 확인(보고 기준)
-- `2.6-zip-folder`: `server-ui/<이름>/` 과 `server-ui/<이름>.zip` 이 함께 있으면 둘 다 같은 `<이름>/…` 경로로 들어가 걷는 순서에 따라 이긴다(로컬은 폴더가 늘 이긴다). — 추정
+- `2.6-publish-broken`: `Publisher.publish` 가 `dropBrokenPacks` 검사를 다시 하지 않아, 깨진 `manifest.json` 의 팩이 다음 재시작까지 저장·배포된다. — 고침(F9, 2026-11-22). — 확인(보고 기준)
+- `2.6-zip-folder`: `server-ui/<이름>/` 과 `server-ui/<이름>.zip` 이 함께 있으면 둘 다 같은 `<이름>/…` 경로로 들어가 걷는 순서에 따라 이긴다(로컬은 폴더가 늘 이긴다). — 고침(F9, 2026-11-22). — 추정
 - `2.6-collect-refs`: 낱개 화면 발행의 `collect()` 가 평범한 로컬 이름이 아닌 `<include src>`/`<link href>`(예: `packs:` 참조)를 건너뛰지 않고 "bad file name" 으로 거절한다. — 확인(보고 기준)
 - `2.6-reload`: 서버는 `server-ui/` 와 `[server]` 설정을 서버 시작 때 한 번만 읽는다(`ServerSync.loadBundle`, 다시 읽는 명령 없음). 손으로 고치면 재시작해야 한다. — 확인(보고 기준). 정함(D27): 다시 읽기 명령은 `/uiux publish` 와 같은 권한.
 - 위키: [Server Sync](../wiki/Server-Sync.md).
@@ -116,7 +116,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 ## 5. 안내·메시지
 
 - `5-script-consent-msg`: 동의를 거절한 서버 화면에서도 `ScriptBridge.attach` 가 "[scripting] enabled = true 로 켜라" 고 안내한다(서버 화면은 그 설정이 아니라 동의로 정해진다). — 고침(F7, 2026-11-22).
-- `5-serverui-feedback`: `/serverui close`·`/serverui state` 는 결과를 알려 주지 않고, 모드 없는 플레이어에게는 `ServerSync.set` 이 조용히 아무것도 안 한다. 정함(D19): 바이너리 호환이 깨지므로 첫 릴리스 전에 `ServerSync.set` 이 boolean 을 돌려주게 바꾼다.
+- `5-serverui-feedback`: `/serverui close`·`/serverui state` 는 결과를 알려 주지 않고, 모드 없는 플레이어에게는 `ServerSync.set` 이 조용히 아무것도 안 한다. — 고침(F9, 2026-11-22). 정함(D19): 바이너리 호환이 깨지므로 첫 릴리스 전에 `ServerSync.set` 이 boolean 을 돌려주게 바꾼다.
 - `5-ffmpeg-log`: FFmpeg 대체 로그(`MediaNatives`, "— 순수 Java 해독기를 씁니다")가 한국어로 고정돼 있다. 더함: 한국어로 고정된 로그가 mc26·core 에 약 50줄 있다. 정함(D20): 로그는 모두 영어로, 사용자에게 보이는 글은 lang 키.
 - `5-vscode-l10n`: VS Code 확장의 알림·진단·출력 채널("Better UI/UX: 게임 콘솔")·상태 표시줄 글이 한국어뿐이다(명령 제목은 영어). 기본 언어가 영어이므로 `package.nls` / `vscode.l10n` 으로 옮긴다.
 - `5-unlink`: 확장 `betterUiux.unlinkFolder` 를 인자 없이 부르면 `workspacePacks()[0]`(작업 폴더의 가장 깊은 팩)을 끊는데, 연결된 팩이 아닐 수 있다. 더함: 게임이 보내는 팩 목록(`GameBridge.packs()`)에 연결 표시가 없어 게임 쪽도 고쳐야 한다.
@@ -200,12 +200,12 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 9. **시간 한도를 넘으면 스크립트 상태를 초기화한다는 문서와 다르다** — 고침(F2b, 2026-11-20). — 확인. `GraalScriptRuntime.java:439` `isCancelled() && !isInterrupted()` 라 감시 타이머의 `interrupt` 는 다시 만들기를 부르지 않아 반쯤 끝난 상태가 남는다. 문장 수 한도만 초기화한다. 위키 `Scripting.md` "Limits and security".
    고칠 방향(정함 D2): interrupt 뒤에도 다시 만든다(위키와 맞춘다). 8.1-8 과 같은 `runInLoader` 수정이다.
    **D2 를 바꿈(2026-11-20, F2b 리뷰)**: interrupt 뒤에 다시 만들면 `onInit` 에서 단 리스너가 사라지고, `onInit` 을 다시 돌리면 이미 만든 DOM 위에 UI 를 한 번 더 만든다. 둘 다 지금보다 나빠서 시간 한도는 상태를 그대로 두고(예전 동작) 위키를 고쳤다. 문장 수 한도는 예전처럼 소스만 다시 실행하되 소스마다 시간 한도를 준다.
-10. **스크립트가 TimeoutError 를 받은 뒤에도 모듈 작업이 실행되고, 끝나지 않는 Promise 가 있다** — 확인. `core/…/script/api/ModuleSessions.java:183-195` `f.cancel` 이 대기 중인 작업을 멈추지 않아 채팅 보내기·월드 작업 등이 시간 초과를 알린 뒤에도 일어난다. `OptionsModule.java:397-431` `setResourcePacks` 는 모르는 팩 `IllegalArgumentException` 을 `ctx.async()` 뒤 `onRender` 안에서 던져 돌려준 Promise 가 끝나지 않는다.
+10. **스크립트가 TimeoutError 를 받은 뒤에도 모듈 작업이 실행되고, 끝나지 않는 Promise 가 있다** — 고침(F9, 2026-11-22). — 확인. `core/…/script/api/ModuleSessions.java:183-195` `f.cancel` 이 대기 중인 작업을 멈추지 않아 채팅 보내기·월드 작업 등이 시간 초과를 알린 뒤에도 일어난다. `OptionsModule.java:397-431` `setResourcePacks` 는 모르는 팩 `IllegalArgumentException` 을 `ctx.async()` 뒤 `onRender` 안에서 던져 돌려준 Promise 가 끝나지 않는다.
     고칠 방향: 작업이 실행 전에 취소 표시를 보고, 실패하면 Async 를 reject 한다.
     바로잡음(2026-11-20): `setResourcePacks` 의 "Promise 가 끝나지 않는다" 는 대체로 틀렸다. `onRender` 의 예외는 `ExecutionException` 으로 다시 던져져 스크립트가 동기 예외를 받는다. 끝나지 않는 것은 렌더 대기 시간 초과 때뿐이다. 앞부분(시간 초과 뒤에도 작업 실행)은 맞다.
-11. **닫힌 뒤의 문서 변경이 그 변경을 한 스레드에서 RejectedExecutionException 을 던진다** — 추정. `ScriptHost.java:87-97` `record()` 에 `broken` 검사가 없고, `ScriptHost.close`·`ScriptBridge.Attached.close`(76-82)가 변경 리스너를 지우지 않은 채 실행기를 닫는다. 스크립트가 닫힌 뒤 위젯·서버 동기화가 문서를 바꾸면 `scriptThread.execute` 가 던진다.
+11. **닫힌 뒤의 문서 변경이 그 변경을 한 스레드에서 RejectedExecutionException 을 던진다** — 고침(F9, 2026-11-22). — 추정. `ScriptHost.java:87-97` `record()` 에 `broken` 검사가 없고, `ScriptHost.close`·`ScriptBridge.Attached.close`(76-82)가 변경 리스너를 지우지 않은 채 실행기를 닫는다. 스크립트가 닫힌 뒤 위젯·서버 동기화가 문서를 바꾸면 `scriptThread.execute` 가 던진다.
     고칠 방향: `record()` 에서 `broken` 을 보고 `close()` 에서 리스너를 지운다.
-12. **`uiux:hud` 숨기기·보이기가 스크립트 스레드에서 Fabric HUD 등록부를 건드리고, 숨긴 레이어 키가 끝없이 는다** — 추정. `HudModule.java:131-138`(`onRender` 없음) → `HudLayers.java:32-35` → `FabricHudLayers.wrap`. 새 레이어 id 마다 `HIDDEN` 키가 늘고 `release` 가 지우지 않는다.
+12. **`uiux:hud` 숨기기·보이기가 스크립트 스레드에서 Fabric HUD 등록부를 건드리고, 숨긴 레이어 키가 끝없이 는다** — 고침(F9, 2026-11-22). — 추정. `HudModule.java:131-138`(`onRender` 없음) → `HudLayers.java:32-35` → `FabricHudLayers.wrap`. 새 레이어 id 마다 `HIDDEN` 키가 늘고 `release` 가 지우지 않는다.
     고칠 방향: `ctx.onRender` 로 옮기고, 본 적 있거나 알려진 레이어만 받고, 빈 키를 지운다.
 13. **문서가 먼저 닫히면 ChatModule 세션이 새어 남는다** — 고침(F3, 2026-11-20). — 추정. `ChatModule.java:102-110` `SESSIONS.add` 가 나중에 렌더 스레드에서 돌아, 그 전에 `close()` 가 지나갔으면 세션이 영원히 남고 틱마다 메시지 설명을 만든다.
     고칠 방향: 동기로 추가하거나, 문맥이 닫혔으면 추가하지 않는다.
@@ -224,16 +224,16 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향(바로잡음 2026-11-20): configuration 시작과 끊김에서 지운다. `ClientSync.onJoin` 에서 지우면 안 된다. 동의 요청은 configuration 단계(onJoin 전)에 오므로 방금 받은 허용이 사라진다. 1.2·8.2-7 과 같은 커밋이다.
 3. **서버 동작이 그 동작을 보낸 화면에 묶이지 않는다** — 고침(F3, 2026-11-20). — 확인. `ServerSyncCore.java:260-286` `action()` 은 "어떤 UI 든 열려 있음" 과 "등록된 동작" 만 본다. `shop` 을 연 클라이언트가 `uiId="shop"` 을 붙여 다른 모드의 동작까지 부를 수 있고, 처리기는 `uiId` 를 받지 못해 스스로 막을 수 없다. 수정 클라이언트는 `UiClosed` 를 안 보내 화면을 영원히 "열림" 으로 둘 수도 있다(위키의 "닫힌 화면의 동작은 무시" 가 성립하지 않음). 5.5 의 "플레이어 조회 방법 없음" 과 별개.
    고칠 방향(정함 D8): 처리기를 `(ServerPlayer, uiId, args)` 로 바꾸고(5.5 플레이어 조회와 함께), `registerAction` 에 허용 UI id(선택)를 받는다.
-4. **파일이 없는 낱개 서버 화면이 대기열에 남고, 서버의 닫기도 지우지 못한다** — 확인. `mc26/…/sync/ClientSync.java` 의 낱개 id 경로는 내려받는 중이 아니어도 파일이 없으면 `pendOpen` 하고(팩 경로는 `closedUi`), `onCloseUi` 는 `PENDING_OPENS` 에서 빼지 않는다. 서버는 화면을 연 것으로 두고 동작을 계속 받으며, 나중에 `onBundleReady`(발행 후 재동기화 등) 때 이미 닫힌 화면이 튀어나온다.
+4. **파일이 없는 낱개 서버 화면이 대기열에 남고, 서버의 닫기도 지우지 못한다** — 고침(F9, 2026-11-22). — 확인. `mc26/…/sync/ClientSync.java` 의 낱개 id 경로는 내려받는 중이 아니어도 파일이 없으면 `pendOpen` 하고(팩 경로는 `closedUi`), `onCloseUi` 는 `PENDING_OPENS` 에서 빼지 않는다. 서버는 화면을 연 것으로 두고 동작을 계속 받으며, 나중에 `onBundleReady`(발행 후 재동기화 등) 때 이미 닫힌 화면이 튀어나온다.
    고칠 방향: `receivingBundle()` 일 때만 대기, 아니면 `closedUi`. `CloseUi` 때 대기열에서도 뺀다.
 5. **번들이 비거나 거절되면 클라이언트가 지난 캐시 화면을 연다** — 고침(F3, 2026-11-20). — 확인. 빈 번들이면 서버가 매니페스트를 보내지 않아(`ServerSyncCore` hello) 클라이언트 캐시가 정리되지 않고, 낱개 id 는 `cacheFiles/<id>.uiml` 의 옛 화면을 연다.
    고칠 방향: 매니페스트를 늘 보내거나, 빈 번들 해시면 캐시를 비운다.
-6. **`server-ui/` 의 파일 하나가 너무 크면 번들 전체가 꺼진다** — 확인. `core/…/sync/ServerBundleBuilder.java` 는 크기·개수를 보지 않고 `readAllBytes` 하고, 한도는 `validate` 가 예외로만 검사한다. `ServerSync.loadBundle` 이 이를 잡아 빈 번들을 보낸다. 8MB 넘는 파일 하나, 256개 초과, (Linux 에서) 대소문자만 다른 두 경로 하나로 서버 UI 전체가 사라진다. 2GB 파일도 먼저 통째로 읽는다.
+6. **`server-ui/` 의 파일 하나가 너무 크면 번들 전체가 꺼진다** — 고침(F9, 2026-11-22). — 확인. `core/…/sync/ServerBundleBuilder.java` 는 크기·개수를 보지 않고 `readAllBytes` 하고, 한도는 `validate` 가 예외로만 검사한다. `ServerSync.loadBundle` 이 이를 잡아 빈 번들을 보낸다. 8MB 넘는 파일 하나, 256개 초과, (Linux 에서) 대소문자만 다른 두 경로 하나로 서버 UI 전체가 사라진다. 2GB 파일도 먼저 통째로 읽는다.
    고칠 방향: 읽기 전에 크기·형식을 보고, 문제 파일·팩만 경고와 함께 뺀다.
    더함(2026-11-20): 2GB 넘는 파일은 `readAllBytes` 가 `OutOfMemoryError` 를 던지고 `catch(IOException|RuntimeException)` 이 잡지 않아 서버 시작(`loadBundle`)이 실패할 수 있다. `readZip` 은 `checkPath` 에 걸린 파일을 경고 없이 버린다(`ServerBundleBuilder.java:100`).
 7. **요청하지 않은 동의 응답이 서버 예외·로그 폭주를 부르고 `ANSWERS` 가 쌓인다** — 고침(F3, 2026-11-20). — 추정. `fabric/…/BetterUiuxFabric.java`, `neoforge/…/BetterUiuxNeoForge.java` 가 동의 작업이 없을 때(모드 `off`, 이미 끝남)도 응답을 받아 `completeTask`/`finishCurrentTask` 를 부른다. `ServerConsent.ANSWERS` 는 play 끊김에서만 지운다.
    고칠 방향: 그 플레이어의 동의 작업이 대기 중일 때만 받고, configuration 끊김에서도 지운다.
-8. **Windows 장치 이름이 번들 경로 검사를 통과한다** — 추정. `core/…/sync/Bundle.java` `checkPath` 가 `CON`, `NUL`, `COM1`, `nul.png` 등을 받는다. Windows 클라이언트에서 저장이 실패해 `bundle.hash` 를 못 쓰고 접속할 때마다 번들 전체를 다시 받는다(캐시 폴더를 벗어나지는 않음).
+8. **Windows 장치 이름이 번들 경로 검사를 통과한다** — 고침(F9, 2026-11-22). — 추정. `core/…/sync/Bundle.java` `checkPath` 가 `CON`, `NUL`, `COM1`, `nul.png` 등을 받는다. Windows 클라이언트에서 저장이 실패해 `bundle.hash` 를 못 쓰고 접속할 때마다 번들 전체를 다시 받는다(캐시 폴더를 벗어나지는 않음).
    고칠 방향: `checkPathMsg` 에서 예약 장치 이름(확장자 포함)을 거절한다.
 
 괜찮았던 것: `..`·`:`·`\`·선행 `/` 경로 탈출과 `DiskCache.store` 의 `startsWith` 재검사, 코덱 길이·개수 상한, 조각 재조립 상한, 파일별 SHA-256, 두 로더 모두 메인 스레드에서 패킷 처리, 서버 팩의 바닐라 화면 대체·HUD 금지, zip 을 디스크에 풀지 않음.
@@ -307,7 +307,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: [계획](screen-replace-plan.md) 3.1 의 `ScreenClose.toGame` 을 세 호출 지점(`ScreenModule.java:155`, `GameModule.java:140`, `InventoryModule.java:223-224`)에 쓴다. 대체된 컨테이너는 Esc 와 같은 `onClose()`, 그 밖에 컨테이너가 열려 있으면 `player.closeContainer()`, 아니면 커서를 돌려놓고 `setScreen(null)` 이다. 우리 API 가 컨테이너 위에 연 바닐라 화면(일시정지 등)이 게임으로 닫히면 3.2 의 `ContainerGuard` 가 다음 틱 시작에 닫는다.
 3. **옮긴 슬롯 위치가 공유 `player.inventoryMenu` 에 남는다** — 고침(F4, 2026-11-21). — 확인. `mc26/…/screen/UiContainerScreen.java:255` 가 `Slot.x/y` 를 바꾸고(자리 없는 슬롯은 -10000) `removed()` 에서 되돌리지 않는다. 나중에 바닐라 `InventoryScreen` 이 열리면(openVanilla, 불러오기 실패로 바닐라 유지, 대체 끄기, 팩 다시 읽기) 슬롯이 화면 밖이거나 엉뚱한 곳에 있다.
    고칠 방향: [계획](screen-replace-plan.md) 5.2. 처음 옮길 때 원래 값을 정적 `WeakHashMap` 에 적고 `removed()`·`vanilla-slots` 분기·예외 처리에서 되돌린다.
-4. **처음 불러오기에 실패한 HUD 를 매 프레임 다시 불러온다** — 확인. `mc26/…/hud/HudManager.java:155` `DOCS.isEmpty()` 가 늘 참이라 `[hud] ids` 오타·파싱 오류·서버 팩 id 면 초당 약 60번 파일을 읽고 파싱하고 WARN 을 남기고 DiagnosticsHub 를 비웠다 다시 채운다.
+4. **처음 불러오기에 실패한 HUD 를 매 프레임 다시 불러온다** — 고침(F9, 2026-11-22). — 확인. `mc26/…/hud/HudManager.java:155` `DOCS.isEmpty()` 가 늘 참이라 `[hud] ids` 오타·파싱 오류·서버 팩 id 면 초당 약 60번 파일을 읽고 파싱하고 WARN 을 남기고 DiagnosticsHub 를 비웠다 다시 채운다.
    고칠 방향: "시도함" 표시를 두고 감시자가 알릴 때나 초기화 때만 다시 시도한다.
 5. **다른 화면에 갔다 돌아온 `UiScreen` 은 핫리로드가 멈춘다** — 확인. 고침(F2b-b7, 2026-11-20). `UiScreen.java:262-264` `removed()` 가 감시자를 닫는데 감시자는 `init()`(처음 한 번만 불림)에서만 만든다. `uiux:screen.open` 자식이나 `UiErrorScreen` 에서 돌아오면 `watcher == null` 로 남는다.
    고칠 방향: `added()` 에서 다시 연 경우 감시자를 다시 시작한다. 바로잡음(2026-11-20): 원인은 `UiScreen.repositionElements`(215-219)가 `init()` 을 부르지 않게 재정의된 것이다. `UiContainerScreen` 은 `super.repositionElements` 를 불러 `init()` 이 다시 돌므로 [계획](screen-replace-plan.md) 6.2 의 "`init()` 에서 시작" 은 컨테이너 쪽에서만 맞다.
@@ -319,7 +319,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: 건너뛸 인스턴스를 약한 집합에 버려질 때까지 두고 가로챌 때 지우지 않는다.
 9. **핫리로드 중 RuntimeException 이 게임을 튕긴다** — 추정(던지는 입력은 못 찾음). 고침(F2b-b7, 2026-11-20: 잡아서 오류로, 레이아웃 뒤 bind. 던지는 입력은 여전히 못 찾아 GameTest 는 8.5-5 만 본다). `UiScreen.java:306-324` `reload()` 는 IOException·UiParseException 만 잡고 `tick()` 에서 불린다. HudManager·ScreenReplacer 는 같은 경로에서 RuntimeException 도 잡는다. `bind(next)` 가 `layout` 전에 돌아, 던지면 스크립트·그림자 화면이 보이지 않을 문서에 붙은 채 남는다.
    고칠 방향: RuntimeException 도 `error` 로 받고, 레이아웃이 성공한 뒤에 bind 한다. 컨테이너 화면의 다시 불러오기([계획](screen-replace-plan.md) 6.2)도 같은 순서다(그 절을 2026-11-20 에 고쳤다).
-10. **FFmpeg 내려받기가 멈추면 이번 실행에서는 다시 시도하지 않는다** — 추정. `core/…/media/NativeFfmpeg.java:422` `HttpRequest.timeout(30s)` 는 응답 헤더까지만 덮어, `ofInputStream` 본문 읽기가 멈추면 영원히 막힌다. `running` 이 참·상태가 DOWNLOADING 으로 남아 위키의 1→30분 재시도가 없다.
+10. **FFmpeg 내려받기가 멈추면 이번 실행에서는 다시 시도하지 않는다** — 고침(F9, 2026-11-22). — 추정. `core/…/media/NativeFfmpeg.java:422` `HttpRequest.timeout(30s)` 는 응답 헤더까지만 덮어, `ofInputStream` 본문 읽기가 멈추면 영원히 막힌다. `running` 이 참·상태가 DOWNLOADING 으로 남아 위키의 1→30분 재시도가 없다.
     고칠 방향: 본문 복사에 읽기 기한이나 감시를 두거나, 전체 시간 제한과 함께 `BodyHandlers.ofFile` 을 쓴다.
 11. **컨테이너 화면에서 자식 화면을 열면 부모가 이미 정리된 채 남는다** — 고침(F4, 2026-11-21). — 추정. 대체된 컨테이너의 `screen.open` 말고도 HUD 스크립트의 `game.openScreen`/`openVanilla`(`GameModule.java:125-133`)는 바닐라 컨테이너가 열린 동안 그것을 부모로 둔다. 8.5-2 와 같이 고친다(낮음). `ScreenModule.java:162-166` → `UiOpener.openChild` 가 `UiContainerScreen` 을 부모로 두면, 자식을 열 때 `removed()`(`menu.removed`, 제작 칸 비우기 등)가 돌고, 자식을 닫으면 메뉴가 정리된 컨테이너를 다시 보인다.
     고칠 방향: [계획](screen-replace-plan.md) 2.2(돌아올 때 다시 대체하지 않음), 3.4(그사이 닫힌 컨테이너 부모로 돌아가지 않음), 3.2(우리 API 가 컨테이너 위에 연 화면이 게임으로 닫히면 컨테이너도 닫음). `open` 을 거절하는 안은 쓰지 않는다.
@@ -380,9 +380,9 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: id 해시나 되돌릴 수 있는 이스케이프(`_xx` 16진)를 쓴다.
 6. **대기 중인 `link` 요청이 그 연결의 다른 요청을 모두 막는다** — 고침(F3, 2026-11-20). — 확인. `BridgeServer.java:135-151` 은 요청을 하나씩 처리하고 `GameBridge.java:318` 은 최대 120초 기다리는데, 확장은 기본 15초(`vscode/bridgeClient.js:177`)에 시간 초과한다. 확인 창이 떠 있는 동안 `dom`, `state`, `highlight`, `open` 이 실패하고 트리 보기가 빈다.
    고칠 방향: `link` 를 비동기로 처리해 답이 오면 응답하거나, 요청마다 스레드를 쓴다.
-7. **확장: 소켓 오류가 듣는 쪽 없는 `'error'` 이벤트로 나가 예외가 된다** — 확인. `vscode/bridgeClient.js:158-162`, `vscode/live.js:84-116`(`c.on('error')` 없음). Windows 에서 게임을 강제로 끄면 ECONNRESET, 낡은 포트면 ECONNREFUSED 로 확장 호스트에 잡히지 않는 예외가 난다.
+7. **확장: 소켓 오류가 듣는 쪽 없는 `'error'` 이벤트로 나가 예외가 된다** — 고침(F9, 2026-11-22). — 확인. `vscode/bridgeClient.js:158-162`, `vscode/live.js:84-116`(`c.on('error')` 없음). Windows 에서 게임을 강제로 끄면 ECONNRESET, 낡은 포트면 ECONNREFUSED 로 확장 호스트에 잡히지 않는 예외가 난다.
    고칠 방향: `connect()` 에서 `'error'` 를 듣거나 `listenerCount('error') > 0` 일 때만 낸다.
-8. **큰 `lang` 응답이 확장의 줄 길이 상한을 넘어 재연결을 반복한다** — 추정. `bridgeClient.js:126` `MAX_LINE` 4,000,000, `GameBridge.java:224-233` 은 지금 언어 표와 en_us 표 전체를 한 줄로 보낸다. 큰 모드팩·영어 아닌 언어면 넘을 수 있고, 끊고 2초 뒤 다시 붙어 또 `lang` 을 묻는다.
+8. **큰 `lang` 응답이 확장의 줄 길이 상한을 넘어 재연결을 반복한다** — 고침(F9, 2026-11-22). — 추정. `bridgeClient.js:126` `MAX_LINE` 4,000,000, `GameBridge.java:224-233` 은 지금 언어 표와 en_us 표 전체를 한 줄로 보낸다. 큰 모드팩·영어 아닌 언어면 넘을 수 있고, 끊고 2초 뒤 다시 붙어 또 `lang` 을 묻는다.
    고칠 방향: 응답 상한을 올리거나 없애고, `lang` 을 나눠 보내거나 파일 경로로 넘긴다. 더함(2026-11-20): 확장은 줄 하나가 아니라 쌓인 버퍼 전체 길이를 `MAX_LINE` 과 비교한다. 이것도 고친다.
 9. **인증 전 연결 수에 상한이 없고 끝없이 붙잡아 둘 수 있다** — 고침(F3, 2026-11-20). — 확인. `BridgeServer.java:110-116, 123, 165-171` `MAX_CLIENTS` 는 인증된 것만 세고, 인증 전 소켓마다 스레드를 만든다. `SO_TIMEOUT` 은 읽기마다라 5초 안에 한 바이트씩 보내면 1M 글자까지 버틴다. 로컬 프로세스가 스레드를 고갈시킬 수 있다.
    고칠 방향: 대기 소켓도 세고, hello 전체 기한과 hello 줄 상한(몇 KB)을 둔다.
@@ -411,7 +411,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향(바로잡음 2026-11-20): 그리는 쪽과 `MediaPlayers.scan` 이 함께 쓰는 문서 자산 주소 변환 함수를 `UiDocument` 에 둔다. `rewriteAttr` 에 `poster` 를 더하는 것으로는 부족하다. `UiPainter.java:571` 이 계산된 스타일이 아니라 `node.attr("poster")` 를 바로 읽기 때문이다. include 조각은 `PackAssets.absolutize` 가 이미 트리를 바꿔 괜찮고, 본 문서만 해당한다.
 2. **끝난 소리가 전역 소리 칸 4개 중 하나를 계속 차지한다** — 고침(F5, 2026-11-21). — 확인. `render/MediaPlayer.java:229-238, 365, 372, 382` `SOUNDS` 는 `stopSound()` 에서만 준다. 반복 없는 소리가 저절로 끝나도 센 채로 남아, 한 번 재생하고 끝나는 `<audio>` 4개가 끝까지 돌면(HUD 문서는 닫히지 않음) 모든 문서의 다른 요소가 365행에서 돌아가 소리가 나지 않는다.
    고칠 방향(바로잡음 2026-11-20): 엔진이 그 소리를 더 이상 활성으로 보지 않을 때 칸을 푼다. 끝나자마자 `stopSound()` 하면 엔진이 미리 채운 마지막 버퍼(최대 4초)가 잘린다.
-3. **뒤로 탐색하면 건너뛴 길이만큼 그림이 멈춘다** — 확인. `MediaPlayer.java:301, 348, 265` 해독 스레드는 큐가 차서 대개 `frames.offer(t, 50ms)` 에서 기다리는데, `requestVideoSeek` 의 `frames.clear()` 가 그 offer 를 깨워 탐색 전 프레임이 비운 뒤에 들어간다. `texture()` 는 맨 앞 프레임 시간이 재생 위치 이하일 때만 꺼내므로, Home·← 뒤 그 옛 프레임이 큐를 막아 시계가 옛 위치에 닿을 때까지 그림이 멈추고 소리는 새 위치에서 난다. 일시 정지 중에도 같다.
+3. **뒤로 탐색하면 건너뛴 길이만큼 그림이 멈춘다** — 고침(F9, 2026-11-22). — 확인. `MediaPlayer.java:301, 348, 265` 해독 스레드는 큐가 차서 대개 `frames.offer(t, 50ms)` 에서 기다리는데, `requestVideoSeek` 의 `frames.clear()` 가 그 offer 를 깨워 탐색 전 프레임이 비운 뒤에 들어간다. `texture()` 는 맨 앞 프레임 시간이 재생 위치 이하일 때만 꺼내므로, Home·← 뒤 그 옛 프레임이 큐를 막아 시계가 옛 위치에 닿을 때까지 그림이 멈추고 소리는 새 위치에서 난다. 일시 정지 중에도 같다.
    고칠 방향: `Timed` 에 탐색 세대를 붙여 `texture()` 에서 낡은 것을 버린다.
 4. **`ExternalVideos` 가 다시 연 영상에도 처음 `Info` 를 쓴다** — 고침(F5, 2026-11-21). — 확인. `render/ExternalVideos.java:183, 107, 115` 2.5초 쉬었다 다시 열 때 지금 고른 해독기로 열지만 `e.info` 는 그대로다. 두 해독기의 출력 크기가 달라(1280×720 이 순수 Java 는 640×360, FFmpeg 는 960×540) 그 사이 FFmpeg 내려받기가 끝나면 큰 프레임이 640×360 텍스처에 쓰여 그림이 비틀린다. 프레임이 더 작으면(파일 교체) `upload()` 가 프레임마다 ArrayIndexOutOfBounds 를 던져 문서 그리기가 중단된다.
    고칠 방향: `Timed` 에 프레임 크기를 실어 바뀌면 텍스처를 다시 만든다.
@@ -419,7 +419,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: `open()` 에서 그 순간의 시계 위치로 탐색한다.
 6. **소리 다시 시작이 해독기를 끝없이 열고, 취소된 열기도 계속 돈다** — 확인(누수는 추정). `MediaSoundInstance.java:36-40, 133-138`, `core/…/media/JavaDecoders.java:45, 133` 탐색·음소거 전환·재개마다 상한 없는 캐시 스레드 풀에서 새 스트림을 열고, `cancelled` 는 `open()` 첫머리에서만 본다. ←/→ 를 누르고 있으면 수십 개가 동시에 열리고, 순수 Java 는 각각 파일 전체(최대 128MB)를 읽어 처음부터 해독해 메모리가 치솟는다. 스트림이 붙기 전에 엔진이 멈춘 채널을 놓으면 `close()` 가 안 불려 FFmpeg grabber·파일 핸들이 샐 수 있다.
    고칠 방향: 상한 있는 열기 실행기를 쓰고, 연 뒤 `cancelled` 를 다시 봐서 그때 스트림을 닫는다.
-7. **영상 해독이 실패하면 프레임마다 새 스레드를 띄운다** — 확인(계기는 추정). `MediaPlayer.java:247, 262, 305-316, 351` `videoLoop` 가 실패해도 상태는 READY 이고 실패를 기록하지 않아, `frame()`·`texture()` 가 프레임마다(초당 약 60번) 새 스레드로 해독기를 열고(순수 Java 는 파일 전체 읽기) WARN 을 남긴다. 계기: 중간의 JCodec 예외(재시작이 같은 곳으로 탐색), 파일 교체·삭제(`MediaSources.trim` 이 쓰는 중인 캐시 파일을 지우는 경우 포함).
+7. **영상 해독이 실패하면 프레임마다 새 스레드를 띄운다** — 고침(F9, 2026-11-22). — 확인(계기는 추정). `MediaPlayer.java:247, 262, 305-316, 351` `videoLoop` 가 실패해도 상태는 READY 이고 실패를 기록하지 않아, `frame()`·`texture()` 가 프레임마다(초당 약 60번) 새 스레드로 해독기를 열고(순수 Java 는 파일 전체 읽기) WARN 을 남긴다. 계기: 중간의 JCodec 예외(재시작이 같은 곳으로 탐색), 파일 교체·삭제(`MediaSources.trim` 이 쓰는 중인 캐시 파일을 지우는 경우 포함).
    고칠 방향: 간격을 늘려 다시 시도하고, 연달아 N 번 실패하면 FAILED 로 둔다.
 8. **게임 일시 정지 때 HUD 미디어가 어긋나고 볼륨 변경이 무시된다** — 확인. 바닐라 `Minecraft.runTick` 의 `pauseAllExcept(MUSIC, UI)` 는 다른 범주(`category="ambient"` 등)의 소리를 멈추지만 `MediaClock` 은 벽시계 시간이라 시계와 영상은 계속 간다. 재개하면 소리는 멈춘 곳부터 이어져 영원히 뒤처지고 `ended` 가 일찍 온다. 일시 정지 중(바닐라 일시 정지·옵션 화면을 대체한 경우 포함)에는 `MediaSoundInstance.java:83-86` `tick()` 이 불리지 않아 스크롤·`volume` 변경이 적용되지 않는다(0 으로 내려도 들린다).
    고칠 방향: 엔진이 그 범주를 멈추면 시계도 멈추거나, 재개 때 소리를 다시 시작한다.

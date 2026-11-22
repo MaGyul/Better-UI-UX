@@ -145,9 +145,9 @@ A hotbar of your own: hide the vanilla one and show the player's hotbar slots (i
 
 - Layer ids are separated by commas or spaces. They are the loader's HUD layer names: `minecraft:hotbar`, `minecraft:health_bar`, `minecraft:food_bar`,
   `minecraft:armor_bar`, `minecraft:experience_level`, `minecraft:crosshair`, `minecraft:chat`, `minecraft:boss_bar`, `minecraft:scoreboard`, and so on.
-  The `uiux:hud` module's `layers()` lists every layer drawn so far.
-- An id that matches no layer is simply ignored. On Fabric, another mod's layer can be hidden only if that mod registered it before the HUD is loaded.
-- Scripts can hide and show layers on the fly with `require('uiux:hud')` `hide()`/`show()`, and also read boss bars, the sidebar, the tab list,
+  The `uiux:hud` module's `layers()` lists the layers drawn so far. On Fabric that is the vanilla layers and layers already wrapped for hiding: another mod's layer appears there only once it has been seen (hidden at least once).
+- An id that matches no layer is simply ignored. On Fabric, another mod's layer can be hidden only once that mod has registered it: `<hud hide>` tries when the HUD is loaded, and a script's `hide()` tries again on every call.
+- Scripts can hide and show layers on the fly with `require('uiux:hud')` `hide()`/`show()` (`hide()` returns `false` for a layer that was never drawn and the loader does not know), and also read boss bars, the sidebar, the tab list,
   titles and the action bar — see [Script Modules → uiux:hud](Script-Modules#uiuxhud).
 
 ## HUD scripts

@@ -30,12 +30,13 @@ VS Code 확장에는 모든 모듈의 TypeScript 선언이 들어 있어 편집�
 | `SecurityError` | `[scripting] modules` 로 막힌 모듈이거나, 서버가 연 화면에서 WRITE 모듈·함수를 썼다 |
 | `TypeError` | 함수에 잘못된 인자를 넘겼다(없는 id, 범위를 벗어난 숫자, 너무 긴 글자) |
 | `InvalidStateError` | 지금은 할 수 없는 호출이다(접속해 있지 않음, 열린 메뉴 없음, 이미 닫힌 화면) |
+| `TimeoutError` | 게임 스레드가 250 ms 안에 답하지 않았다. 호출은 아무 일도 하지 않았다(나중에 실행되지도 않는다) |
 | `OperationError` | 모듈 안에서 실패했다. 자세한 내용은 로그에만 남는다 |
 
 ## Promise 와 이벤트
 
 언어 바꾸기, 리소스 팩 적용, 키 입력 기다리기, 월드 목록 읽기처럼 시간이 걸리는 함수는 `Promise` 를 돌려준다.
-실패하면 `DOMException`(또는 `TypeError`)으로 거부된다.
+실패하면 `DOMException`(또는 `TypeError`)으로 거부된다. 작업 중에 알게 된 잘못된 인자(없는 팩·언어)와 `TimeoutError` 도 동기 예외가 아니라 거부로 온다.
 
 ```js
 const options = require('uiux:options');
@@ -415,9 +416,9 @@ READ, 단 `hide`/`show` 는 WRITE.
 
 | 함수 | 반환 | 등급 | 설명 |
 |---|---|---|---|
-| `layers()` | string[] | READ | 지금까지 그려진 HUD 레이어 id(`minecraft:hotbar` ...) |
+| `layers()` | string[] | READ | 지금까지 그려진 HUD 레이어 id(`minecraft:hotbar` ...). Fabric 에서 다른 모드의 레이어는 한 번 보인 뒤(`hide` 뒤)에야 나온다 |
 | `hidden()` | string[] | READ | 지금 숨겨진 레이어 |
-| `hide(layer: string)` | — | **WRITE** | 바닐라나 모드의 HUD 레이어를 숨긴다. 이 화면이 닫히면 저절로 다시 보인다. 잘못된 id 는 `TypeError` |
+| `hide(layer: string)` | boolean | **WRITE** | 바닐라나 모드의 HUD 레이어를 숨긴다. 이 화면이 닫히면 저절로 다시 보인다. 그려진 적도 없고 로더도 모르는 레이어(설치되지 않은 모드 등)면 숨기지 않고 `false`. 잘못된 id 는 `TypeError` |
 | `show(layer: string)` | — | **WRITE** | `hide` 로 숨긴 레이어를 다시 보인다 |
 | `bossbars()` | BossBar[] | READ | `{name, nameSpans, progress, color, overlay}`. `progress` 0~1, `color` 는 `pink`/`blue`/`red`/`green`/`yellow`/`purple`/`white`, `overlay` 는 `progress`/`notched_6`/`notched_10`/`notched_12`/`notched_20` |
 | `sidebar()` | Sidebar \| null | READ | `{title, titleSpans, entries: [{name, nameSpans, score}]}`. 점수가 높은 것부터 15줄까지. 없거나 월드 밖이면 `null` |

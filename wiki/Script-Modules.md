@@ -30,12 +30,13 @@ The VS Code extension ships TypeScript declarations for all modules, so editors 
 | `SecurityError` | The module is blocked by `[scripting] modules`, or it is a WRITE module/function on a screen a server opened |
 | `TypeError` | A function got a bad argument (unknown id, out-of-range number, text too long) |
 | `InvalidStateError` | The call makes no sense right now (not connected, no open menu, screen already closed) |
+| `TimeoutError` | The game thread did not answer within 250 ms. The call did nothing (it is not run later) |
 | `OperationError` | Something failed inside the module; details go to the log only |
 
 ## Promises and events
 
 Functions that take time — changing the language, applying resource packs, waiting for a key press, reading the world list — return a `Promise`.
-It rejects with a `DOMException` (or `TypeError`) on failure.
+It rejects with a `DOMException` (or `TypeError`) on failure, including a bad argument found while the work runs (an unknown pack or language) and `TimeoutError`; these calls do not throw synchronously for that.
 
 ```js
 const options = require('uiux:options');
@@ -415,9 +416,9 @@ READ, with `hide`/`show` WRITE.
 
 | Function | Returns | Level | Notes |
 |---|---|---|---|
-| `layers()` | string[] | READ | HUD layer ids drawn so far (`minecraft:hotbar`, …) |
+| `layers()` | string[] | READ | HUD layer ids drawn so far (`minecraft:hotbar`, …). On Fabric, other mods' layers appear only once seen (after a `hide`) |
 | `hidden()` | string[] | READ | Layers hidden right now |
-| `hide(layer: string)` | — | **WRITE** | Hides a vanilla or mod HUD layer. It comes back by itself when this screen closes. Bad id: `TypeError` |
+| `hide(layer: string)` | boolean | **WRITE** | Hides a vanilla or mod HUD layer. It comes back by itself when this screen closes. Returns `false` and hides nothing if the layer was never drawn and the loader does not know it (for example a mod that is not installed). Bad id: `TypeError` |
 | `show(layer: string)` | — | **WRITE** | Shows a layer hidden with `hide` |
 | `bossbars()` | BossBar[] | READ | `{name, nameSpans, progress, color, overlay}`; `progress` 0–1; `color` `pink`/`blue`/`red`/`green`/`yellow`/`purple`/`white`; `overlay` `progress`/`notched_6`/`notched_10`/`notched_12`/`notched_20` |
 | `sidebar()` | Sidebar \| null | READ | `{title, titleSpans, entries: [{name, nameSpans, score}]}`, up to 15 lines, highest score first. `null` if none or outside a world |

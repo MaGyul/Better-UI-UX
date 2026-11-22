@@ -309,7 +309,7 @@ shop.on('change', (e) => console.log(e.coins));
 - **Values**: only `null`, `Boolean`, `Number`, `String` and `Map`/`List` of those cross to JavaScript. Hand out long-lived objects as integer ids with
   `ctx.handle(obj)` / `ctx.resolve(id)` / `ctx.release(id)`; they are released when the document closes.
 - **Threads**: `open` and `call` run on the script thread. Touch game objects only through `ctx.onRender(job)` (waits for the result, at most 250 ms,
-  then the script gets a `TimeoutError`) or `ctx.onRenderLater(job)`. `ctx.emit(event, payload)` may be called from any thread. `close()` may come from another thread.
+  then the script gets a `TimeoutError` and a job that has not started by then never runs) or `ctx.onRenderLater(job)`. `ctx.emit(event, payload)` may be called from any thread. `close()` may come from another thread.
 - **Errors**: throw `IllegalArgumentException` for a bad argument (the script sees a `TypeError`) or `ScriptDom.DomError(name, message)` for a named
   `DOMException` (`InvalidStateError`, `NotFoundError`, …). `ModuleArgs` has helpers: `str`, `optStr`, `num`, `integer`, `opts`, `optNum`.
 - **Promises**: a call returns its value directly. To finish later, return `ctx.async().marker()` and call `resolve(value)` or `reject(name, message)` from any thread.
@@ -360,7 +360,7 @@ ServerSync.close(player, "mymod:shop");
 |---|---|
 | `ServerSync.open(player, id, params)` | Opens a screen: a file in the server's `server-ui/`, a pack the server sent, or a pack the client has. Returns `false` if the player has no server features. `params` are not used by the client yet — pass `Map.of()` |
 | `ServerSync.close(player, id)` | Closes that screen if it is open |
-| `ServerSync.set(player, key, value)` | A per-player value, read as `{server.key}`. `String`, `Boolean` or a `Number`; use JSON text for lists and objects. At most 256 keys, values about 4 KB |
+| `ServerSync.set(player, key, value)` | A per-player value, read as `{server.key}`. `String`, `Boolean` or a `Number`; use JSON text for lists and objects. At most 256 keys, values about 4 KB. Returns `true` if the value was sent and `false` if the player has no server features (no mod, or server features off) |
 | `ServerSync.session(player).clear(key)` | Removes a value (`session` is `null` before the player joined) |
 | `ServerSync.registerAction(id, schema, handler)` | Receives `onClick="server:<id>"` from any screen this server opened for the player |
 | `ServerSync.registerAction(id, schema, uiIds, handler)` | The same, but only from the listed screen ids; the action sent from any other open screen is refused |

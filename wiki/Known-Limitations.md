@@ -14,7 +14,7 @@ For fixes to things that should work, see [Troubleshooting](Troubleshooting).
 | NeoForge | Builds and runs the same code, but has had less hands-on testing. Report anything that behaves differently from Fabric |
 | Renderers | The mod draws only through Minecraft's own rendering layer, so the OpenGL and Vulkan renderers should behave the same; this has been checked less than the features themselves |
 | IME text input (Korean, Japanese, Chinese …) | Text fields use the same input path as the chat box, but it has been checked less than plain typing. A `<number>` field has no text cursor, so it shows no composition window while you compose; the committed characters still go to it. |
-| Loader differences | NeoForge has no per-screen tick event, so other mods' tick hooks on a replaced screen are not forwarded there, and a foreign widget's mod id is only known on Fabric ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)). On Fabric, another mod's HUD layer can be hidden only if that mod registered it before the HUD is loaded ([Hiding the vanilla HUD](HUD#hiding-the-vanilla-hud)) |
+| Loader differences | NeoForge has no per-screen tick event, so other mods' tick hooks on a replaced screen are not forwarded there, and a foreign widget's mod id is only known on Fabric ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)). On Fabric, another mod's HUD layer can be hidden only after that mod registered it, and `uiux:hud`'s `layers()` lists it only once it has been hidden ([Hiding the vanilla HUD](HUD#hiding-the-vanilla-hud)) |
 | Distribution | GitHub Releases only for now; Modrinth later. The VS Code extension is not on the Marketplace yet ([Install](VS-Code-Extension#install)) |
 
 ## Per feature
@@ -105,7 +105,6 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - Publishing a flat screen that refers to other packs (`packs:…` in `<include src>` or `<link href>`) is refused with "bad file name"; publish it as a pack instead.
 - Media files in the bundle work only inside UI packs; flat server screens must use https ([Images, video and audio](Server-Sync#images-video-and-audio)).
 - A client that has a pack with the same id never downloads the server's copy, so a different version may look different from what the server intended.
-- `/serverui close` and `/serverui state` don't report a result, and for a player without the mod they silently do nothing.
 - The server trusts the client's consent answer; it can't check whether scripts actually run.
 
 ### Configuration

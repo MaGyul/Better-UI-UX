@@ -26,7 +26,7 @@ Find the symptom, check the causes in order. For questions that are not about so
 | No `manifest.json` at the top of the folder (log: `no manifest.json; not loaded as a pack`) | Add one. In a zip it may also sit inside a single top-level folder |
 | `format` missing or not `1` (log: `Unsupported format`), or the file is not valid JSON | `"format": 1` is required ([manifest.json](UI-Packs#manifestjson)) |
 | Bad name (log: `pack names may only contain letters, digits, _, - and .`) | Rename the folder or zip: letters, digits, `_`, `-`, `.` only — no spaces |
-| A folder and a zip with the same name | The folder wins, the zip is skipped |
+| A folder and a zip with the same name | The folder wins if it is a valid pack and the zip is skipped. If the folder has no valid manifest.json, the zip is used (server-ui/ on a server: the folder's files are then left out) |
 | A mod pack from a mod whose id is `packs` or `server` (log: `this id cannot be a pack namespace`) | Those namespaces are reserved. Use another mod id |
 
 The pack loads but some manifest keys are ignored: a value of the wrong type falls back to its default with a warning in the log and in `/uiux packs reload`.
