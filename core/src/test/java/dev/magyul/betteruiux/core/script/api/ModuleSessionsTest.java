@@ -19,7 +19,8 @@ class ModuleSessionsTest {
     private static final class Mod implements ScriptModule {
         final String name;
         final Access access;
-        final AtomicInteger opened = new AtomicInteger(), closed = new AtomicInteger();
+        final AtomicInteger opened = new AtomicInteger(), closed = new AtomicInteger(), rendered = new AtomicInteger();
+        volatile long renderSleep;                                          // 렌더 작업이 걸리는 시간(ms)
         ModuleContext ctx;
 
         Mod(String name, Access access) {
@@ -33,14 +34,22 @@ class ModuleSessionsTest {
 
         @Override public Access access(String fn) { return fn.equals("write") ? Access.WRITE : access; }
 
-        @Override public List<String> functions() { return List.of("read", "write", "slow"); }
+        @Override public List<String> functions() { return List.of("read", "write", "slow", "promise"); }
 
         @Override public Session open(ModuleContext c) {
             opened.incrementAndGet();
             ctx = c;
             return new Session() {
                 @Override public Object call(String fn, List<Object> args) {
-                    if (fn.equals("slow")) return c.onRender(() -> "rendered");
+                    if (fn.equals("slow")) return c.onRender(() -> {
+                        if (renderSleep > 0) Thread.sleep(renderSleep);
+                        rendered.incrementAndGet();
+                        return "rendered";
+                    });
+                    if (fn.equals("promise")) return c.onRenderAsync(a -> {      // 인자가 "bad" 면 던진다(모르는 팩처럼)
+                        if ("bad".equals(args.get(0))) throw new IllegalArgumentException("unknown pack bad");
+                        a.resolve(args.get(0));
+                    });
                     return fn;
                 }
 
@@ -205,5 +214,55 @@ class ModuleSessionsTest {
         assertEquals("rendered", s.call("t:a", "slow", List.of()));
         hooks.render = r -> { };                                   // 렌더 스레드가 처리하지 않는다
         assertEquals("TimeoutError", assertThrows(DomError.class, () -> s.call("t:a", "slow", List.of())).domName());
+    }
+
+    @Test
+    void aTimedOutRenderJobNeverRunsLater() {
+        // 8.1-10: TimeoutError 를 받은 작업(채팅 보내기, 월드 열기…)이 렌더 스레드가 늦게 처리할 때 실행되면 안 된다
+        ScriptModules reg = new ScriptModules();
+        Mod m = new Mod("t:a", ScriptModule.Access.READ);
+        reg.register(m);
+        Hooks hooks = new Hooks();
+        List<Runnable> queued = new ArrayList<>();
+        hooks.render = queued::add;                                // 렌더 스레드가 밀려 있다
+        ModuleSessions s = new ModuleSessions(reg, null, null, hooks);
+        s.require("t:a");
+        assertEquals("TimeoutError", assertThrows(DomError.class, () -> s.call("t:a", "slow", List.of())).domName());
+        assertEquals(1, queued.size());
+        queued.get(0).run();                                       // 이제야 렌더 스레드가 처리한다
+        assertEquals(0, m.rendered.get(), "스크립트가 시간 초과를 받은 뒤에는 실행하지 않는다");
+    }
+
+    @Test
+    void aRenderJobAlreadyRunningAtTheDeadlineReturnsItsResult() {
+        ScriptModules reg = new ScriptModules();
+        Mod m = new Mod("t:a", ScriptModule.Access.READ);
+        reg.register(m);
+        Hooks hooks = new Hooks();
+        hooks.render = r -> new Thread(r).start();
+        ModuleSessions s = new ModuleSessions(reg, null, null, hooks);
+        s.require("t:a");
+        m.renderSleep = ModuleSessions.RENDER_WAIT_MILLIS + 100;    // 시작은 했지만 기한을 조금 넘긴다
+        assertEquals("rendered", s.call("t:a", "slow", List.of()), "이미 실행된 작업은 결과를 준다(실행했는데 TimeoutError 를 주지 않는다)");
+        assertEquals(1, m.rendered.get());
+    }
+
+    @Test
+    void aThrowingAsyncRenderJobRejectsThePromise() {
+        // 8.1-10: setResourcePacks 의 모르는 팩처럼 렌더 작업이 던지면 Promise 표시를 돌려주고 reject 한다(동기 예외도, 끝나지 않는 Promise 도 아니다)
+        ScriptModules reg = new ScriptModules();
+        Mod m = new Mod("t:a", ScriptModule.Access.READ);
+        reg.register(m);
+        Hooks hooks = new Hooks();
+        hooks.render = r -> new Thread(r).start();
+        ModuleSessions s = new ModuleSessions(reg, null, null, hooks);
+        s.require("t:a");
+        assertEquals(java.util.Map.of("$async", 1), s.call("t:a", "promise", List.of("bad")));
+        assertEquals(List.of("t:a/$async={id=1, ok=false, name=TypeError, message=unknown pack bad}"), hooks.events);
+        assertEquals(java.util.Map.of("$async", 2), s.call("t:a", "promise", List.of("ok")));
+        assertEquals("t:a/$async={id=2, ok=true, value=ok}", hooks.events.get(1));
+        hooks.render = r -> { };                                   // 렌더 스레드가 답하지 않으면 TimeoutError 로 reject
+        assertEquals(java.util.Map.of("$async", 3), s.call("t:a", "promise", List.of("ok")));
+        assertTrue(hooks.events.get(2).startsWith("t:a/$async={id=3, ok=false, name=TimeoutError"), hooks.events.get(2));
     }
 }

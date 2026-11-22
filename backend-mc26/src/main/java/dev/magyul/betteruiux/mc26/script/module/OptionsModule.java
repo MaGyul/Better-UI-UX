@@ -356,14 +356,13 @@ public final class OptionsModule implements ScriptModule {
             });
             case "setLanguage" -> {
                 String code = ModuleArgs.str(args, 0, "code");
-                ModuleContext.Async a = ctx.async();
-                ctx.onRender(() -> {
+                yield ctx.onRenderAsync(a -> {
                     if (mc.getLanguageManager().getLanguage(code) == null) {
                         throw new IllegalArgumentException(I18n.tr("better_uiux.script.module.options.unknown_language", code));
                     }
                     if (code.equals(mc.getLanguageManager().getSelected())) {
                         a.resolve(true);
-                        return null;
+                        return;
                     }
                     mc.getLanguageManager().setSelected(code);       // 바닐라 언어 화면과 같은 순서
                     mc.options.languageCode = code;
@@ -372,9 +371,7 @@ public final class OptionsModule implements ScriptModule {
                         else a.resolve(true);
                     });
                     mc.options.save();
-                    return null;
                 });
-                yield a.marker();
             }
             case "resourcePacks" -> ctx.onRender(() -> {
                 PackRepository repo = mc.getResourcePackRepository();
@@ -398,8 +395,7 @@ public final class OptionsModule implements ScriptModule {
                 if (!(ModuleArgs.at(args, 0) instanceof List<?> l)) throw new IllegalArgumentException("ids must be an array");
                 List<String> ids = new ArrayList<>();
                 for (Object x : l) ids.add(String.valueOf(x));
-                ModuleContext.Async a = ctx.async();
-                ctx.onRender(() -> {
+                yield ctx.onRenderAsync(a -> {                        // 모르는 팩(던짐)도 Promise 의 reject 로 간다
                     PackRepository repo = mc.getResourcePackRepository();
                     List<String> wanted = new ArrayList<>();
                     for (Pack p : repo.getAvailablePacks()) if (p.isRequired()) wanted.add(p.getId());   // 필수 팩은 끌 수 없다
@@ -409,7 +405,7 @@ public final class OptionsModule implements ScriptModule {
                     }
                     if (new ArrayList<>(repo.getSelectedIds()).equals(wanted)) {
                         a.resolve(false);
-                        return null;
+                        return;
                     }
                     repo.setSelected(wanted);
                     // Options.updateResourcePacks 와 같은 일을 하되, 다시 읽기가 끝나는 시점을 알기 위해 직접 한다
@@ -425,9 +421,7 @@ public final class OptionsModule implements ScriptModule {
                         if (err != null) a.reject("OperationError", String.valueOf(err.getMessage()));
                         else a.resolve(true);
                     });
-                    return null;
                 });
-                yield a.marker();
             }
             case "modelParts" -> ctx.onRender(() -> {
                 List<Object> out = new ArrayList<>();
