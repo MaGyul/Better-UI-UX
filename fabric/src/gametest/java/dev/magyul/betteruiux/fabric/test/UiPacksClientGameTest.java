@@ -51,6 +51,7 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
             hotReload(ctx);
             editorSavesFolderPackButNotZip(ctx);
             commands(ctx);
+            brokenHudRetriesOnlyOnChange(ctx);
             serverOpensPackScreens(ctx);
             consentWindow(ctx);
             ctx.runOnClient(mc -> mc.gui.setScreen(null));
@@ -165,6 +166,69 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> mc.player.connection.sendCommand("uiux packs"));
         ctx.waitTicks(5);
         ctx.takeScreenshot("packs-8-command-list");
+    }
+
+    /**
+     * code-issues 8.5-4: 불러오지 못한 HUD({@code [hud] ids} 의 없는 id, 파싱 오류)는 매 프레임 다시 읽지 않는다. 전에는 문서가 하나도 없으면
+     * 프레임마다 다시 읽어 읽기 오류(DiagnosticsHub)를 지웠다 다시 적었다(그때마다 시각이 바뀐다). 이제는 감시자가 파일 바뀜을 알릴 때만
+     * 다시 읽고, 고친 파일은 그때 바로 불린다.
+     */
+    private void brokenHudRetriesOnlyOnChange(ClientGameTestContext ctx) {
+        String id = "gt_hudretry", source = "HUD '" + id + "'";
+        Path file = base.resolve("ui/" + id + ".uiml");
+        try {
+            Files.createDirectories(file.getParent());                    // 감시할 폴더(없는 파일을 나중에 만든다)
+            Files.deleteIfExists(file);
+            dev.magyul.betteruiux.core.doc.UiConfig.update(base.resolve("config.toml"), Map.of("hud.ids", "\"" + id + "\""));
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        try {
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+            ctx.waitFor(mc -> lastHudError(source) != null);
+            long missing = lastHudError(source).last();
+            ctx.waitTicks(30);
+            var still = lastHudError(source);
+            check(still != null && still.last() == missing && still.count() == 1, "없는 HUD 를 매 프레임 다시 읽지 않는다: " + missing + " → " + still);
+
+            write(file, "<hud><label text=\"broken\"</hud>\n");                // 감시자가 알린다: 한 번 다시 읽고 파싱 오류
+            ctx.waitFor(mc -> lastHudError(source) != null && lastHudError(source).last() != missing);
+            ctx.waitTicks(5);
+            long broken = lastHudError(source).last();
+            ctx.waitTicks(30);
+            check(lastHudError(source).last() == broken, "파싱 오류인 HUD 도 매 프레임 다시 읽지 않는다: " + lastHudError(source));
+
+            write(file, "<hud>\n  <label id=\"ok\" anchor=\"top-left\" text=\"ok\"/>\n</hud>\n");   // 고친 파일은 감시자가 알릴 때 불린다
+            ctx.waitFor(mc -> hudLoaded(id));
+            check(lastHudError(source) == null, "다시 읽었으니 읽기 오류는 지운다: " + lastHudError(source));
+        } finally {
+            try {
+                dev.magyul.betteruiux.core.doc.UiConfig.update(base.resolve("config.toml"), Map.of("hud.ids", "\"\""));
+                Files.deleteIfExists(file);
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+            ctx.waitTicks(2);
+        }
+    }
+
+    /** 그 HUD 의 읽기 오류(없으면 null). */
+    private static dev.magyul.betteruiux.core.diag.DiagnosticsHub.Item lastHudError(String source) {
+        var items = dev.magyul.betteruiux.core.diag.DiagnosticsHub.items(source);
+        return items.isEmpty() ? null : items.get(0);
+    }
+
+    /** HudManager 가 그 HUD 문서를 불러왔는가. */
+    @SuppressWarnings("unchecked")
+    private static boolean hudLoaded(String id) {
+        try {
+            var f = dev.magyul.betteruiux.mc26.hud.HudManager.class.getDeclaredField("DOCS");
+            f.setAccessible(true);
+            return ((Map<String, ?>) f.get(null)).containsKey(id);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /**
