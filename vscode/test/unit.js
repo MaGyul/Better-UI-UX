@@ -196,4 +196,77 @@ test('bridgeClient: matchGames, screenIdFor, discover', () => {
   assert.deepStrictEqual(bc.discover(tmp).map((g) => g.pid), [process.pid], '살아 있는 프로세스의, 형식이 맞는 파일만');
 });
 
-console.log(`단위 시험 ${n}개 통과`);
+test('LineSplitter: 상한은 끝나지 않은 줄 하나에만, 넘친 줄은 버리고 끝만 알린다', () => {
+  const s = new bc.LineSplitter(16);
+  let r = s.push('0123456789\nabcdefghij\nxy');
+  assert.deepStrictEqual(r.lines, ['0123456789', 'abcdefghij'], '줄 여럿이 한 덩이로 와도 버퍼 전체가 아니라 줄마다 잰다');
+  assert.deepStrictEqual(r.dropped, []);
+  r = s.push('z\n');
+  assert.deepStrictEqual(r.lines, ['xyz']);
+  r = s.push('{"t":"reply","values":"' + 'x'.repeat(30));
+  assert.deepStrictEqual(r, { lines: [], dropped: [] });
+  r = s.push('x'.repeat(100) + '","ok":true,"id":7}\n{"t":"state"}\n');
+  assert.deepStrictEqual(r.lines, ['{"t":"state"}'], '넘친 줄 다음 줄은 그대로 읽는다');
+  assert.strictEqual(r.dropped.length, 1);
+  assert.ok(r.dropped[0].endsWith('"id":7}'));
+  r = s.push('0123456789abcdefg\nok\n');
+  assert.deepStrictEqual(r.lines, ['ok'], '한 덩이 안에서 넘친 줄');
+  assert.strictEqual(r.dropped.length, 1);
+  assert.ok(bc.MAX_LINE >= 32_000_000);
+});
+
+/** 가짜 게임 브리지: hello 에 welcome, lang 에 큰 답(id 가 맨 끝), state 에 작은 답. @returns {Promise<import('net').Server>} */
+function fakeBridge(onSocket) {
+  const net = require('net');
+  return new Promise((resolve) => {
+    const srv = net.createServer((sock) => {
+      let buf = '';
+      sock.setEncoding('utf8');
+      sock.on('error', () => { });
+      sock.on('data', (d) => {
+        buf += d;
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const m = JSON.parse(buf.slice(0, nl));
+          buf = buf.slice(nl + 1);
+          if (m.t === 'hello') sock.write('{"t":"welcome","state":"title"}\n');
+          else if (m.t === 'lang') sock.write('{"t":"reply","values":{"k":"' + 'x'.repeat(500) + '"},"ok":true,"id":' + m.id + '}\n');
+          else sock.write('{"t":"reply","ok":true,"id":' + m.id + '}\n');
+        }
+      });
+      if (onSocket) onSocket(sock);
+    });
+    srv.listen(0, '127.0.0.1', () => resolve(srv));
+  });
+}
+
+async function asyncTests() {
+  // 8.6-7: 듣는 쪽 없이 소켓 오류가 나도 던지지 않는다(연결 거절 = ECONNREFUSED)
+  const closed = await fakeBridge();
+  const port = /** @type {any} */ (closed.address()).port;
+  await new Promise((r) => closed.close(r));
+  const refused = new bc.BridgeClient({ file: '', pid: 1, port, token: 't', gameDir: '', packs: [] });
+  await assert.rejects(refused.connect(2000));
+  // 연결 뒤 끊김(ECONNRESET 등): 'error' 를 바로 소켓에서 내도 던지지 않고 'close' 가 온다
+  const srv = await fakeBridge();
+  const c = new bc.BridgeClient({ file: '', pid: 1, port: /** @type {any} */ (srv.address()).port, token: 't', gameDir: '', packs: [] });
+  c.lines = new bc.LineSplitter(200);
+  await c.connect(2000);
+  n++;
+  // 8.6-8: 상한을 넘은 답은 그 요청만 바로 실패, 연결은 그대로
+  await assert.rejects(c.request('lang', {}, 2000), /too long/);
+  assert.ok(c.connected, '넘친 줄 때문에 끊지 않는다(끊으면 다시 붙어 또 묻는다)');
+  assert.strictEqual((await c.request('state', {}, 2000)).ok, true);
+  n++;
+  const gone = new Promise((r) => c.once('close', r));
+  /** @type {any} */ (c.socket).emit('error', Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }));
+  /** @type {any} */ (c.socket).destroy();
+  await gone;
+  n++;
+  await new Promise((r) => srv.close(r));
+}
+
+asyncTests().then(() => console.log(`단위 시험 ${n}개 통과`), (e) => {
+  console.error('실패:', e && e.stack);
+  process.exit(1);
+});

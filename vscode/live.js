@@ -82,6 +82,10 @@ function register(context, workspacePacks, onLang) {
     if (connecting) return;
     connecting = true;
     const c = new BridgeClient(g);
+    // 소켓 오류(게임을 강제로 끄면 ECONNRESET 등)는 출력 창에만: 끊김은 'close' 가 정리하고 poll 이 다시 붙는다. 연결 전 오류는 아래 "연결 실패" 가 적는다
+    c.on('error', (e) => {
+      if (c.welcome) out.appendLine(`[브리지] 소켓 오류(pid ${g.pid}): ${e && e.message}`);
+    });
     try {
       const w = await c.connect();
       client = c;
