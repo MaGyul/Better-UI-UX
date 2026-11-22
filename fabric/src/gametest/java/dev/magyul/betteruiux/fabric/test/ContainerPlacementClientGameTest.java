@@ -94,6 +94,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             activeEffectsShownOnce(ctx, world);
             slotBox17px(ctx, world);
             recipeBookButtonInFreeLayout(ctx, world);
+            recipeBookForegroundHook(ctx, world);
         } finally {
             sortOn = false;
             iconsOn = false;
@@ -2542,15 +2543,31 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
     }
 
     /**
+     * 두 스크린샷의 HUD 첫 이로운 효과 아이콘 자리(오른쪽 위, {@code Hud.extractEffects}: x = 화면 폭 - 25, y = 1, 24x24)의 점들 중
+     * 가장 큰 채널 차이. 아이콘이 한쪽에만 있으면 크다.
+     */
+    private static int hudEffectDiff(ClientGameTestContext ctx, java.awt.image.BufferedImage a, java.awt.image.BufferedImage b) {
+        int x0 = ctx.computeOnClient(mc -> mc.getWindow().getGuiScaledWidth()) - 25, y0 = 1, max = 0;
+        int[][] points = {{1, 1}, {4, 4}, {8, 8}, {12, 12}, {15, 15}, {19, 19}, {12, 6}, {6, 12}, {18, 12}, {12, 18}};
+        for (int[] p : points) {
+            int pa = px(ctx, a, x0 + p[0], y0 + p[1]), pb = px(ctx, b, x0 + p[0], y0 + p[1]);
+            int d = Math.max(Math.abs((pa >> 16 & 0xFF) - (pb >> 16 & 0xFF)), Math.max(Math.abs((pa >> 8 & 0xFF) - (pb >> 8 & 0xFF)), Math.abs((pa & 0xFF) - (pb & 0xFF))));
+            max = Math.max(max, d);
+        }
+        return max;
+    }
+
+    /**
      * 5.15(code-issues 8.5-41): 대체된 1대1 인벤토리는 원래 화면이 효과 목록을 그리므로 {@code showsActiveEffects()} 가 바닐라 인벤토리와 같다.
-     * 전에는 늘 false 라 HUD 의 효과 아이콘이 함께 남아 효과가 두 번 보였다(스크린샷 {@code container-effects-inventory} 에 HUD 아이콘이 없다).
+     * 전에는 늘 false 라 HUD 의 효과 아이콘이 함께 남아 효과가 두 번 보였다. 화소로도 본다: 효과가 있을 때와 없앤 뒤의 HUD 아이콘 자리가 같다.
+     * 대조로 바닐라 상자(효과를 보이지 않는 화면)에서는 그 자리가 달라야 한다(HUD 가 아이콘을 그린다). 효과는 시야(FOV)·밝기를 바꾸지 않는 화염 저항이다.
      */
     private void activeEffectsShownOnce(ClientGameTestContext ctx, TestSingleplayerContext world) {
         write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
                 + " \"minecraft:inventory\": \"eff_inv.uiml\"}}");
         write(packs.resolve("gt_cont/eff_inv.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"/>");
         ctx.runOnClient(mc -> UiApi.reloadPacks());
-        world.getServer().runCommand("effect give @a minecraft:speed 60");
+        world.getServer().runCommand("effect give @a minecraft:fire_resistance 60");
         try {
             ctx.waitFor(mc -> !mc.player.getActiveEffects().isEmpty());
             ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
@@ -2563,10 +2580,24 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             openInventory(ctx);
             hover(ctx, new int[] {1, 1});
             boolean ours = ctx.computeOnClient(mc -> mc.gui.screen().showsActiveEffects());
-            ctx.takeScreenshot("container-effects-inventory");
+            var withEffect = shot(ctx, "container-effects-inventory");
+            world.getServer().runCommand("effect clear @a");
+            ctx.waitFor(mc -> mc.player.getActiveEffects().isEmpty());
+            var without = shot(ctx, "container-effects-inventory-none");
             check(ours == vanilla, "대체된 인벤토리의 showsActiveEffects 가 바닐라와 같아야 한다(HUD 효과 아이콘을 숨긴다): " + ours);
             ctx.getInput().pressKey(KEY_ESCAPE);
             ctx.waitFor(mc -> mc.gui.screen() == null);
+            serverClosed(ctx, world);
+
+            world.getServer().runCommand("effect give @a minecraft:fire_resistance 60");
+            ctx.waitFor(mc -> !mc.player.getActiveEffects().isEmpty());
+            var chestWith = vanillaShot(ctx, world, (id, inv, p) -> ChestMenu.threeRows(id, inv), "container-effects-vanilla-chest", new int[4]);
+            world.getServer().runCommand("effect clear @a");
+            ctx.waitFor(mc -> mc.player.getActiveEffects().isEmpty());
+            var chestWithout = vanillaShot(ctx, world, (id, inv, p) -> ChestMenu.threeRows(id, inv), "container-effects-vanilla-chest-none", new int[4]);
+            int control = hudEffectDiff(ctx, chestWith, chestWithout), got = hudEffectDiff(ctx, withEffect, without);
+            check(control > 40, "대조: 바닐라 상자에서는 HUD 가 효과 아이콘을 그려야 이 시험이 뜻이 있다(차이 " + control + ")");
+            check(got <= 12, "대체된 인벤토리 위에 HUD 효과 아이콘이 없어야 한다(효과가 두 번 보인다, 차이 " + got + ", 대조 " + control + ")");
         } finally {
             world.getServer().runCommand("effect clear @a");
             write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
@@ -2597,7 +2628,8 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             return new int[] {e.x(), e.y(), e.width(), e.height(), o[0] + s0.x, o[1] + s0.y};
         });
         check(at[2] == 17 && at[3] == 17, "#s 상자가 17x17 이어야 이 시험이 뜻이 있다: " + at[2] + "x" + at[3]);
-        check(at[4] == at[0] + Math.floorDiv(17 - 18, 2) + 1 && at[5] == at[1] + Math.floorDiv(17 - 18, 2) + 1,
+        // 아이템 자리는 고치기 전과 같다(17px 에서 둘 다 상자 시작): 틀이 1px 옮겨졌는지는 아래 화소 검사가 본다(셈은 코어 SlotBoxTest)
+        check(at[4] == dev.magyul.betteruiux.core.layout.SlotBox.itemStart(at[0], 17) && at[5] == dev.magyul.betteruiux.core.layout.SlotBox.itemStart(at[1], 17),
                 "17px 상자의 아이템 자리: " + at[4] + "," + at[5] + " 상자 " + at[0] + "," + at[1]);
         var img = shot(ctx, "container-slot-17px");
         int corner = px(ctx, img, at[4] - 1, at[5] - 1), inner = px(ctx, img, at[4], at[5]);
@@ -2647,6 +2679,66 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             ctx.waitFor(mc -> mc.gui.screen() == null);
         } finally {
             ctx.runOnClient(mc -> mc.player.getRecipeBook().setOpen(crafting, false));
+            write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+        }
+    }
+
+    /**
+     * 5.15(code-issues 8.5-42): 레시피 책이 보이는 1대1 인벤토리에서도 호스트가 프레임마다 한 번 {@code ScreenHooks.foreground} 를 부른다
+     * (NeoForge 는 여기서 {@code ScreenEvent.Render.Foreground} 를 게시한다, Fabric 구현은 아무것도 안 한다). 전에는 레시피 책 분기가 바닐라 순서를
+     * 다시 짜면서 빠뜨려 슬롯 덮개를 그리는 모드가 아무것도 못 그렸다. 시험은 지금 구현을 감싸 센다(이벤트 게시 자체는 NeoForge 실행 확인 몫).
+     */
+    private void recipeBookForegroundHook(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
+                + " \"minecraft:inventory\": \"fg_inv.uiml\"}}");
+        write(packs.resolve("gt_cont/fg_inv.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"/>");
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        ctx.runOnClient(mc -> mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, true));
+        dev.magyul.betteruiux.mc26.screen.ScreenHooks.Impl old;
+        try {
+            var f = dev.magyul.betteruiux.mc26.screen.ScreenHooks.class.getDeclaredField("impl");
+            f.setAccessible(true);
+            old = (dev.magyul.betteruiux.mc26.screen.ScreenHooks.Impl) f.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+        int[] counts = new int[2];                                          // {호스트의 foreground, 원래 화면의 afterExtract}: 렌더 스레드에서만 쓰고 읽는다
+        dev.magyul.betteruiux.mc26.screen.ScreenHooks.install(new dev.magyul.betteruiux.mc26.screen.ScreenHooks.Impl() {
+            @Override public void afterExtract(net.minecraft.client.gui.screens.Screen s, net.minecraft.client.gui.GuiGraphicsExtractor g, int mx, int my, float d) {
+                if (Minecraft.getInstance().gui.screen() instanceof UiContainerScreen c && c.shadow() != null && s == c.shadow().original) counts[1]++;
+                old.afterExtract(s, g, mx, my, d);
+            }
+
+            @Override public void foreground(net.minecraft.client.gui.screens.Screen s, net.minecraft.client.gui.GuiGraphicsExtractor g, int mx, int my, float d) {
+                if (s instanceof UiContainerScreen && s == Minecraft.getInstance().gui.screen()) counts[0]++;
+                old.foreground(s, g, mx, my, d);
+            }
+
+            @Override public void beforeTick(net.minecraft.client.gui.screens.Screen s) { old.beforeTick(s); }
+
+            @Override public void afterTick(net.minecraft.client.gui.screens.Screen s) { old.afterTick(s); }
+
+            @Override public void removed(net.minecraft.client.gui.screens.Screen s) { old.removed(s); }
+
+            @Override public String modOf(Class<?> type) { return old.modOf(type); }
+        });
+        try {
+            openInventory(ctx);
+            waitUntil(ctx, mc -> searchBox(mc) != null, "레시피 책이 열려 있어야 이 시험이 뜻이 있다");
+            ctx.runOnClient(mc -> { counts[0] = 0; counts[1] = 0; });
+            ctx.waitTicks(10);
+            int[] got = ctx.computeOnClient(mc -> counts.clone());
+            check(got[1] > 0, "원래 화면의 afterExtract 가 불려야 이 시험이 뜻이 있다: " + got[1]);
+            check(got[0] == got[1], "레시피 책 분기도 프레임마다 한 번 foreground 를 불러야 한다(NeoForge Render.Foreground): foreground " + got[0] + ", 프레임 " + got[1]);
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+        } finally {
+            dev.magyul.betteruiux.mc26.screen.ScreenHooks.install(old);
+            ctx.runOnClient(mc -> {
+                mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, false);
+                if (mc.gui.screen() != null) mc.player.closeContainer();
+            });
             write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
             ctx.runOnClient(mc -> UiApi.reloadPacks());
         }
