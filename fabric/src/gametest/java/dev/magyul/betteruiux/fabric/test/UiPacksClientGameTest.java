@@ -205,6 +205,60 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
         check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.sync.ClientSync.active()), "서버 기능이 유지된다");
+
+        serverScriptsOffAndF8(ctx);
+    }
+
+    /**
+     * 5-script-consent-msg: 서버 화면의 스크립트가 꺼졌으면 그 까닭(여기서는 {@code [server] allowScripts = false})을 알리고,
+     * 서버 화면에는 맞지 않는 {@code [scripting] enabled = true} 를 켜라고 하지 않는다. 5-f8-not-editable: 서버 화면에서 F8 은
+     * "편집할 수 없다" 고 안내하고(전에는 "에디터가 꺼져 있다") 화면은 그대로다.
+     */
+    private void serverScriptsOffAndF8(ClientGameTestContext ctx) {
+        Path config = base.resolve("config.toml");
+        String before = Files.exists(config) ? read(config) : null;
+        try {
+            dev.magyul.betteruiux.core.doc.UiConfig.update(config, Map.of("server.allowScripts", "false", "editor.enabled", "true"));
+            serverOpen(ctx, "server:gt_srvpack/opener");
+            java.util.List<String> warned = warnings(ctx);
+            String want = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.script.host.server_setting_off",
+                    "config/better-uiux/config.toml", "[server] allowScripts = \"ask\"");
+            check(warned.stream().anyMatch(w -> w.contains(want)), "서버 화면 스크립트가 꺼진 까닭(동의 설정)을 알려야 한다: " + warned);
+            check(warned.stream().noneMatch(w -> w.contains("[scripting]")), "서버 화면에서 [scripting] 을 켜라고 하지 않는다: " + warned);
+            check("-".equals(ctx.computeOnClient(mc -> text(mc, "#r"))), "꺼진 스크립트는 돌지 않는다");
+
+            Object host = ctx.computeOnClient(mc -> mc.gui.screen());
+            ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_F8);
+            ctx.waitTicks(2);
+            String said = lastChat(ctx);
+            check(said.contains(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.host.editor.not_editable")), "서버 화면의 F8 은 편집할 수 없다고 안내해야 한다: " + said);
+            check(!said.contains("[editor] enabled"), "에디터가 켜져 있으면 꺼져 있다고 하지 않는다: " + said);
+            check(ctx.computeOnClient(mc -> mc.gui.screen() == host && ((UiScreen) host).editor() == null), "서버 화면은 에디터 없이 그대로 열려 있어야 한다");
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        } finally {
+            if (before != null) write(config, before);
+            else {
+                try { Files.deleteIfExists(config); } catch (IOException e) { throw new AssertionError(e); }
+            }
+            ctx.runOnClient(mc -> mc.gui.setScreen(null));
+            ctx.waitTicks(2);
+        }
+    }
+
+    /** 채팅의 가장 새 메시지(없으면 빈 글). */
+    @SuppressWarnings("unchecked")
+    private static String lastChat(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> {
+            try {
+                var f = net.minecraft.client.gui.components.ChatComponent.class.getDeclaredField("allMessages");
+                f.setAccessible(true);
+                var all = (java.util.List<net.minecraft.client.multiplayer.chat.GuiMessage>) f.get(mc.gui.hud.getChat());
+                return all.isEmpty() ? "" : all.get(0).content().getString();
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
     }
 
     /**
@@ -265,6 +319,13 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         check(ctx.computeOnClient(mc -> text(mc, "#message")).contains("상점 화면에 필요합니다"), "서버의 안내 문구가 보여야 한다");
         check("#FF5555FF".equals(style(ctx, "mode", "color")), "필수 안내는 눈에 띄는 색: " + style(ctx, "mode", "color"));
         ctx.takeScreenshot("packs-10-consent-required");
+        // 5-f8-not-editable: 동의 창의 F8 은 "편집할 수 없다" 고 안내하고 창은 답을 기다린 채 그대로다
+        Object consent = ctx.computeOnClient(mc -> mc.gui.screen());
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_F8);
+        ctx.waitTicks(2);
+        String said = lastChat(ctx);
+        check(said.contains(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.host.editor.not_editable")), "동의 창의 F8 은 편집할 수 없다고 안내해야 한다: " + said);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() == consent) && replies.isEmpty(), "F8 뒤에도 동의 창이 답 없이 그대로다: " + replies);
         clickElement(ctx, "allow");
         ctx.waitFor(mc -> replies.size() == 1);
         check(replies.get(0) == dev.magyul.betteruiux.core.sync.ScriptConsent.ACCEPTED, "허용을 누르면 허용으로 답한다: " + replies);

@@ -899,6 +899,7 @@
   "better_uiux.script.host.preparing": "Scripts are still starting up… try again in a moment",
   "better_uiux.script.host.server_declined": "Scripts in this server's screens are off because they weren't allowed for this server. To be asked again, run %s and join again",
   "better_uiux.script.host.server_not_asked": "Scripts in this server's screens are off because the server didn't ask to run scripts",
+  "better_uiux.script.host.server_request_unreadable": "Scripts in this server's screens are off because the server's script consent request couldn't be read (the server may use a newer version of the mod)",
   "better_uiux.script.host.server_setting_off": "Scripts in server screens are turned off (%2$s in %1$s)",
   "better_uiux.script.host.start_failed": "Couldn't start the script runtime: %s",
   "better_uiux.script.inline_load_failed": "Inline script: %s",

@@ -899,6 +899,7 @@
   "better_uiux.script.host.preparing": "스크립트를 준비하는 중입니다… 잠시 뒤에 다시 눌러 주세요",
   "better_uiux.script.host.server_declined": "이 서버에서 스크립트를 허용하지 않아 서버 화면의 스크립트가 꺼져 있습니다. 다시 묻게 하려면 %s 명령을 실행하고 다시 접속하세요",
   "better_uiux.script.host.server_not_asked": "서버가 스크립트 사용을 묻지 않아 이 서버 화면의 스크립트가 꺼져 있습니다",
+  "better_uiux.script.host.server_request_unreadable": "서버의 스크립트 동의 요청을 읽을 수 없어 이 서버 화면의 스크립트가 꺼져 있습니다(서버가 더 새 버전의 모드를 쓰는 것일 수 있습니다)",
   "better_uiux.script.host.server_setting_off": "서버 화면의 스크립트가 꺼져 있습니다 (%s 의 %s)",
   "better_uiux.script.host.start_failed": "스크립트 런타임을 시작하지 못했습니다: %s",
   "better_uiux.script.inline_load_failed": "스크립트 '(인라인)': %s",

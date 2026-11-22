@@ -109,17 +109,20 @@ public final class ScriptConsent {
      * (월드에 들어가기 전)에 오므로 play 단계에 들어갈 때 지우면 방금 받은 허용이 사라진다. 여러 스레드에서 불려도 된다.
      */
     public static final class ClientSession {
-        private volatile boolean requested, allowed;
+        /** {@code unreadable}: 이번 접속의 마지막 요청을 읽지 못해 거절했다({@link #scriptsOffReason} 가 "서버가 묻지 않았다" 와 구분한다). */
+        private volatile boolean requested, allowed, unreadable;
 
         /** 새 접속(configuration 시작) 또는 끊김: 이번 접속의 요청과 허용을 잊는다. */
         public void reset() {
             requested = false;
             allowed = false;
+            unreadable = false;
         }
 
         /** 서버의 동의 요청이 왔다. 답은 {@link #answered} 로 따로 알린다. */
         public void requested() {
             allowed = false;
+            unreadable = false;
             requested = true;
         }
 
@@ -127,7 +130,10 @@ public final class ScriptConsent {
          * 서버의 동의 요청을 읽지 못해 거절로 답했다. 요청으로 치지 않는다: 서버에 거절했으니 "항상 허용" 이어도 이 접속에서
          * 서버 화면 스크립트를 돌리지 않는다(같은 접속에서 앞서 받은 허용도 잊는다).
          */
-        public void unreadableRequest() { reset(); }
+        public void unreadableRequest() {
+            reset();
+            unreadable = true;
+        }
 
         /** 이번 요청에 답했다. 요청이 없던 접속(이미 {@link #reset} 됨)이면 무시한다. */
         public void answered(boolean allow) {
@@ -147,11 +153,18 @@ public final class ScriptConsent {
         /**
          * 서버 화면의 스크립트가 꺼진 까닭(문서 경고로 보인다). 허용이면 null. 서버 화면은 {@code [scripting] enabled} 가 아니라
          * 이 동의로 정해지므로 그 설정을 켜라고 안내하지 않는다(code-issues {@code 5-script-consent-msg}).
+         *
+         * <p>까닭은 {@link #decide} 와 같은 차례로 고른다: 런타임이 없으면 묻지 않고 거절했으므로 동의를 다시 받아도 소용없다(설치하라고 한다).
+         * 요청을 읽지 못해 거절한 접속은 "서버가 묻지 않았다" 가 아니다.
+         *
+         * @param runtime 스크립트 런타임(script-graal)이 설치되어 있는가
          */
-        public Msg scriptsOffReason(Setting setting, boolean singleplayer) {
+        public Msg scriptsOffReason(Setting setting, boolean singleplayer, boolean runtime) {
             if (scriptsAllowed(setting, singleplayer)) return null;
+            if (!runtime) return I18n.msg("better_uiux.script.host.no_runtime", "script-graal");
             if (setting == Setting.NEVER)
                 return I18n.msg("better_uiux.script.host.server_setting_off", "config/better-uiux/config.toml", "[server] allowScripts = \"ask\"");
+            if (unreadable) return I18n.msg("better_uiux.script.host.server_request_unreadable");
             if (!requested) return I18n.msg("better_uiux.script.host.server_not_asked");
             return I18n.msg("better_uiux.script.host.server_declined", "/uiux consent reset");
         }

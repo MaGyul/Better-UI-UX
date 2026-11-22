@@ -99,9 +99,9 @@ public final class ScriptConsentClient {
         return SESSION.scriptsAllowed(setting(), Minecraft.getInstance().isLocalServer());
     }
 
-    /** 서버 화면의 스크립트가 꺼진 까닭(설정 "항상 거절", 서버가 묻지 않음, 허용하지 않음). 허용이면 null. */
+    /** 서버 화면의 스크립트가 꺼진 까닭(런타임 없음, 설정 "항상 거절", 요청을 읽지 못함, 서버가 묻지 않음, 허용하지 않음). 허용이면 null. */
     public static dev.magyul.betteruiux.core.i18n.Msg scriptsOffReason() {
-        return SESSION.scriptsOffReason(setting(), Minecraft.getInstance().isLocalServer());
+        return SESSION.scriptsOffReason(setting(), Minecraft.getInstance().isLocalServer(), ScriptBridge.runtimeAvailable());
     }
 
     /**
