@@ -46,7 +46,7 @@ The setting is also in the config screen (**General → UI error screen**), and 
 - Clicking the badge opens a panel with all errors and warnings.
 - An error that repeats is shown once with `(happened n times)`.
 - Clicking a location (`file:line`) opens the file at that line: in VS Code when the [VS Code extension](VS-Code-Extension) is connected, otherwise with `[editor] externalEditor` ([In-Game Editor](In-Game-Editor#external-editor)).
-- While the in-game editor (F8) is on, errors go to the editor's status bar instead and the panel does not open. F8 still works while the panel is up.
+- While the in-game editor (F8) is on, errors go to the editor's status bar instead and the panel does not open. F8 still works while the panel is up (on a replaced container screen it shows the `/uiux edit <id>` hint instead of opening the editor).
 
 ## Source locations
 

@@ -13,7 +13,7 @@ For fixes to things that should work, see [Troubleshooting](Troubleshooting).
 | Fabric | The tested platform. Features are checked here first, including automated in-game tests |
 | NeoForge | Builds and runs the same code, but has had less hands-on testing. Report anything that behaves differently from Fabric |
 | Renderers | The mod draws only through Minecraft's own rendering layer, so the OpenGL and Vulkan renderers should behave the same; this has been checked less than the features themselves |
-| IME text input (Korean, Japanese, Chinese …) | Text fields use the same input path as the chat box, but it has been checked less than plain typing |
+| IME text input (Korean, Japanese, Chinese …) | Text fields use the same input path as the chat box, but it has been checked less than plain typing. A `<number>` field has no text cursor, so it shows no composition window while you compose; the committed characters still go to it. |
 | Loader differences | NeoForge has no per-screen tick event, so other mods' tick hooks on a replaced screen are not forwarded there, and a foreign widget's mod id is only known on Fabric ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)). On Fabric, another mod's HUD layer can be hidden only if that mod registered it before the HUD is loaded ([Hiding the vanilla HUD](HUD#hiding-the-vanilla-hud)) |
 | Distribution | GitHub Releases only for now; Modrinth later. The VS Code extension is not on the Marketplace yet ([Install](VS-Code-Extension#install)) |
 
@@ -50,6 +50,9 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - Because the replacement draws over the original screen, some things other mods draw may not show ([Turning it on](Replacing-Vanilla-Screens#turning-it-on)).
 - Packs a server sends can never replace screens.
 - On NeoForge, if another mod pushes a pack screen as a screen layer over an open container, closing that screen with no parent (Esc) closes the container below as well, because the container is closed on the server like Esc does. Better UI/UX itself never pushes layers.
+- On replaced container screens, vanilla slots cannot be scaled or rotated: under a CSS scale/rotate the slot is placed at the transformed cell center (approximate, with a warning). Translations are exact ([item-slot / item-grid](Built-in-Tags#replaced-and-container-screens)).
+- Twin detection for mods that decorate every container screen is a guess (same widget class, same text, nearest position and size). Under `foreignWidgets = "vanilla"`, such a mod still keeps the container screen vanilla ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)).
+- A mod button placed with `<mod-widgets>` on a replaced container screen, when the mod also attached it to the replacing screen, is drawn by the screen itself above the document. It is not clipped by a `<scroll>` or `overflow: hidden` ancestor of the `<mod-widgets>` element.
 
 ### HUD
 
@@ -80,7 +83,7 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - The code editor has no syntax checks for `.uijs`/`.uicss`, no completion and no autosave ([Code editor](In-Game-Editor#code-editor)).
 - Elements inside an `<include>` or `<use>` expansion can't be selected on their own; clicking selects the nearest element that is in the file ([Good to know](In-Game-Editor#good-to-know)).
 - Zip and jar packs open, but saving is refused. Files inside them can't be opened in an external editor ([External editor](In-Game-Editor#external-editor)).
-- Replaced container screens (inventory, chests, furnaces) and screens a server opened can't be edited with F8.
+- Replaced container screens (inventory, chests, furnaces) have no in-place editor: F8 there only shows a hint to open the document with `/uiux edit <id>`. Screens a server opened, the config screen and the consent prompt can't be edited (F8 says so).
 
 ### MC Viewer
 

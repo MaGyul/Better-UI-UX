@@ -56,7 +56,7 @@ so the pack only decides how things look. That makes the pack a good starting po
 3. List your pack first and the built-in one after it, so screens you removed still get the built-in version:
    `packs = "packs:myvanilla, better_uiux:vanilla"`.
 
-A folder pack hot-reloads, so you can edit the copy while the screen is open ([UI Packs](UI-Packs#editing-and-hot-reload)).
+A folder pack hot-reloads, so you can edit the copy while the screen is open ([UI Packs](UI-Packs#editing-and-hot-reload)). This includes container screens (inventory, chests, furnaces): the open container is not closed, and if the new file is broken the old screen stays until you fix it.
 
 ## Choosing screens in manifest.json
 
@@ -139,6 +139,11 @@ Foreign widgets are placed where the document has a `<mod-widgets>` element ([at
   - `vanilla`: if there is at least one foreign widget, the screen is not replaced and the vanilla screen opens;
   - `hide`: not drawn (a warning is logged).
 - What other mods draw on top of the original screen (Fabric `ScreenEvents.afterExtract`, NeoForge `ScreenEvent.Render.Post`), tick and close events are still fired on the original screen.
+- On replaced container screens, a mod that decorates every container screen (for example a sort button) attaches its widgets both to the original screen and to the replacing screen.
+  Better UI/UX pairs each such widget with its copy on the replacing screen, one to one: same class, same text, nearest position and size. It keeps the replacing screen's copy.
+  That copy stays in the foreign widget list with the same id, so `<mod-widgets>` can still place it, `foreignWidgets()` lists it and `press(id)` presses it. Only the original screen's duplicate is not drawn.
+  A widget the mod adds only to the original screen stays a normal foreign widget. When a `<mod-widgets>` element stops placing such a button (hidden or removed), the button returns to the position the mod gave it.
+  The original screen's tick, draw and close events still fire, so such a mod's hooks run for both screens.
 - From a script, `require('uiux:screen').foreignWidgets()` lists them and `press(id)` presses one (local packs only), so you can redraw mod buttons in your own style
   ([uiux:screen](Script-Modules#uiuxscreen)).
 
@@ -227,6 +232,9 @@ A mod can open members of its own screen with `UiApi.allowVanillaPath(Class, mem
 - Put row elements inside an `overflow: hidden` element bound to the list to clip them to the list's rectangle. Input to widgets inside a list goes through the list, as in vanilla.
   Widgets of rows that are scrolled out of view are moved off-screen.
 - A text field the original screen focused first (world search) is focused in the replacement too. While key binds wait for a key, the original screen gets keys and mouse.
+- A focused UIML text field (`<textfield>`, `<textarea>`, `<number>`) gets keys and typed characters before a linked vanilla text field (`vanilla="kind:edit"`).
+  Clicking somewhere else unfocuses a linked text field, as clicking another widget does in vanilla. Fields that never lose focus in vanilla (chat input, anvil-style name fields) are the exception.
+  When the UIML field lets go of focus (Esc, a click elsewhere, a click on a slot or a vanilla control), typing goes back to such a field.
 
 ### Backgrounds
 
@@ -251,7 +259,7 @@ following vanilla across game versions. This is the built-in chat screen:
 - `vanilla="screen"` binds to the original screen itself. `vanilla-paint="method"` on it draws just that part with the original screen's method (first argument the
   draw context, then mouse x, y and frame time); `path.method` works too. `vanilla-paint-layer="below"` draws under the document, otherwise it draws in document order.
 - `vanilla-paint="chat"` is the chat screen's input bar background and chat history. With chat replaced, the history still shows in its "chat open" form (all lines, scrolling).
-- `vanilla-paint` calls only `extractInside` and `extractTooltips` (advancements), `commandSuggestions.extractRenderState` and `chat`. Other names are ignored with a warning.
+- `vanilla-paint` calls only `extractInside` and `extractTooltips` (advancements), `commandSuggestions.extractRenderState`, `chat`, and `extractBackground` on vanilla container screens ([1:1 with vanilla](#11-with-vanilla-vanilla-slots)). Other names are ignored with a warning.
 
 ## Screen behaviour
 
@@ -277,16 +285,49 @@ with `<item-slot>`, `<item-grid>` and `<player-model>` ([Built-in Tags](Built-in
 ```
 
 - `<item-slot>` and `<item-grid>` draw vanilla-style slot frames (`frame="false"` to hide them). Slots with no place in the document are moved off-screen.
-- Visible elements with `container-area="true"` make up the GUI area (hidden ones are ignored). Without any, it is the nearest element that contains all the slots
+- Each menu slot goes to one cell. If two visible cells name the same slot, the first one keeps it (`<item-slot>` before `<item-grid>`, then document order) and the other cell stays empty.
+  Cells whose number is not in the menu (for example `slot="500"` on a chest) also stay empty. Both cases give one document warning per element.
+- Slots with no visible cell are only moved off-screen; they are still part of the menu. Shift-click quick-move (vanilla's `quickMoveStack`) can still move items into them,
+  so place every slot the menu's quick-move can target, or accept that items may land in a slot the document does not show.
+- Slots follow their elements every frame, so a grid inside a `<scroll>` moves with the scroll, and slots stay in place when `{binding}` text, the language,
+  a late image size or a popover moves the layout. Moving (translating) an ancestor moves the slots too, also during transitions and `animate()`; under scale or rotate
+  a slot is placed at the transformed cell centre, with one warning. Rows scrolled out of the viewport (even partly), hidden cells and cells covered by another element
+  are moved off-screen, so they can't be seen or clicked over other UI. Elements drawn over slots must use `pointer-events: none`, or the covered slots are not usable
+  (one warning per element) ([details](Built-in-Tags#replaced-and-container-screens)).
+- Visible elements with `container-area="true"` make up the GUI area (hidden ones are ignored: a hidden ancestor, an inactive tab, a closed dialog, `visibility: hidden`, `opacity: 0`).
+  Without any, it is the nearest element that contains all the slots
   (usually your panel), or else the rectangle around the slots. A slot always counts as inside. Clicking outside the area drops the carried item as in vanilla,
   and other mods (JEI, REI, EMI, ...) attach beside it. With `vanilla-slots`, the original screen decides what is outside, and `container-area` elements add to it.
-- Input over a slot goes to vanilla, elsewhere to the document first. When no text field has focus, E, Q, number keys and Esc do the vanilla container actions.
+  A document with no `container-area` at all gets a hint about this fallback, in the log and the dev error badge only.
+- Mouse input over a slot goes to vanilla. Elsewhere the document goes first only over something that takes the press: a button or `onClick`, an input widget
+  (a `<scroll>` only on its scrollbar, `<tabs>` only on a tab header), an element with its own pointer/click listener, or a `context-menu` (the root's too, for the right button).
+  On empty space, a screen-filling `<scroll>` body or a display-only widget, vanilla goes first (dropping the carried item outside the GUI area) and the document still gets the pointerdown.
+  A document- or window-level listener alone does not take clicks away from vanilla ([Scripting](Scripting#events)).
+- The mouse wheel over a slot first goes to vanilla (a bundle picks its item), and otherwise to the document, so a scroll full of slots scrolls over its slots.
+- While a dropdown (`<select>`, color picker, ...) or a modal `<dialog>` is open, all mouse input goes to the document first, and so does input inside an open `<popover>`:
+  the slots under them are not hovered, clicked or given a tooltip. A press on a slot outside an open popover closes the popover and still reaches the slot.
+- Clicking a slot, the recipe book or a bound vanilla widget, or leaving the screen (a sub-screen, Options, JEI), takes focus away from the document's text fields.
+  A linked vanilla field that keeps its focus then gets the typing back.
+- Keys go first to the field being typed in: the document's `<textfield>`, `<textarea>` or `<number>`, or a linked vanilla text field (`vanilla="kind:edit"`).
+  It gets every key, including E, Q and number keys, before the recipe book shortcuts (T, ...) and the container keys. Otherwise a focused document widget
+  (checkbox, slider, select) gets the key first, and anything it does not use goes on. When no text field has focus, the vanilla container keys (E, Q, 1-9, F, pick block)
+  go to vanilla. Other keys go to the document even when nothing is focused, so `<shortcut>`, keydown listeners and Tab work. Esc first closes an open popover or dropdown;
+  the next Esc closes the screen.
+- While a modal dialog or a dropdown is open, keys go to the document first and every key except Esc is blocked: the container keys and recipe book shortcuts do nothing,
+  and keys, typed characters and IME composition do not reach the recipe book or other mods' widgets under it. Esc still closes the screen (after closing a dropdown).
+- Dropdown lists, tooltips, toasts, popovers and modal dialogs are drawn above the slots and items, but below the item on the cursor. This holds wherever they are
+  in the document, including inside `<for>`/`<if>` bodies, ones a script creates and dialogs nested in other elements. They keep their ancestors' opacity, transform and clipping.
 - The original screen keeps ticking, opening and closing behind the replacement, on both loaders: beacon power and confirm buttons, the smithing table's cycling icons, the switch to the creative inventory when the game mode changes, and a mod screen's own container tick and clean-up all work. Elements bound with `vanilla="..."` follow that state (a beacon's confirm button becomes active once a payment is in the slot). If a mod screen overrides `onClose`, Esc runs it. `screen.close()`, `game.resume()` and `inventory.close()` always go back to the game, as they do for the screen when it is not replaced.
 
 ### 1:1 with vanilla: vanilla-slots
 
 `<screen vanilla-slots="true">` leaves the slots where vanilla puts them, and the GUI area (`leftPos`/`topPos`/`imageWidth`/`imageHeight`) follows the
-original screen every frame. The document only draws. This is the built-in furnace screen, shortened:
+original screen every frame. The document only draws.
+
+`<item-slot>`/`<item-grid>` positions are not used here: vanilla keeps every slot in its own place, so these tags only draw an empty frame, and each one gives a document warning.
+Use `vanilla="screen"` and the screen's own background for the slot look.
+
+This is the built-in furnace screen, shortened:
 
 ```xml
 <screen vanilla-slots="true" use="none">
@@ -306,7 +347,12 @@ original screen every frame. The document only draws. This is the built-in furna
   Put a sprite in an `overflow: hidden` box to show only part of it (furnace flame, arrow).
 - `vanilla-left` / `vanilla-top` use a number field (`titleLabelX`, ...) as the position.
 - If the original screen has a recipe book (inventory, furnace, crafting table), its recipe book handles drawing, input, ghost recipes and recipe updates from
-  the server, and the inventory's status-effect list is drawn by the original screen too. The built-in inventory, chest and furnace screens work this way.
+  the server, and the inventory's status-effect list is drawn by the original screen too (the HUD effect icons hide, as in vanilla). The built-in inventory, chest and furnace screens work this way.
+  The recipe book only works with `vanilla-slots`: in a document that moves the slots, an element bound to the recipe book button (`vanilla="type:ImageButton"`) is hidden with a warning.
+- `<screen vanilla-slots="true" use="vanilla">` draws the original screen's whole background as the `vanilla` layer: the GUI texture plus what vanilla draws only there
+  (brewing bubbles and fuel, the smithing table preview, the cartography table map, the grindstone error icon). The world is dimmed once, as in vanilla.
+  Without `vanilla-slots` the layer is skipped with a warning, because the original screen draws its background at its own place. On the inventory the player model drawn this way does not follow the mouse.
+- `vanilla-paint="extractBackground" vanilla-paint-layer="below"` on the `vanilla="screen"` element also draws the original background under the document, but it dims the world a second time; prefer `use="vanilla"`.
 
 ## Vanilla GUI sprites
 

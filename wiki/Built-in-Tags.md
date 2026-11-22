@@ -92,8 +92,21 @@ These only do something on a screen that replaces a vanilla screen ([Replacing V
 |---|---|---|
 | `mod-widgets` | `direction` (`column`, `row`) `fill` `mod` `exclude` | Place for buttons other mods added to the replaced screen. `row` wraps to the next line when full; `fill="true"` stretches widgets to the width in a column; `mod`/`exclude` pick or drop widgets by mod id or translation key (comma-separated). `gap` defaults to 4 |
 | `item-slot` | `slot` `frame` | One slot of the container menu, by number. `frame="false"` hides the vanilla slot frame |
-| `item-grid` | `from` `count` `columns` (9) `frame` | A run of consecutive slots in 18×18 cells. `count` is at most 256 and `columns` at most 64 (larger values are cut, with a warning). Cells whose slot number falls outside the menu stay empty: `from="-2"` puts slot 0 in the third cell |
+| `item-grid` | `from` `count` `columns` (9) `frame` | A run of consecutive slots in 18×18 cells. `count` is at most 256 and `columns` at most 64 (larger values are cut, with a warning). Cells whose slot number falls outside the menu stay empty: `from="-2"` puts slot 0 in the third cell (this is not warned about; only cell numbers past the end of the menu get a warning) |
 | `player-model` | `scale` (30) | The player model, looking at the mouse |
+
+`slot`, `from`, `count` and `columns` accept `{bindings}`, expressions and `<for>` variables (for example `count="{rows * 9}"`,
+`<for each="{list}" index="i"><item-slot slot="{i}"/></for>`); write spaces in expressions (`{start + 9}`).
+
+On a replaced container screen the vanilla slot follows the cell where the document draws it. Slot cells follow ancestor translations; scale and rotation are
+approximated at the transformed cell centre (with one warning). A cell cannot be used (its slot goes off-screen) when it is hidden (`display: none`, `visible="false"`,
+an inactive tab or closed dialog, `visibility: hidden`, or `opacity: 0` on it or an ancestor, including values set by animations, transitions and `:hover`/`:focus` rules),
+when it is clipped by a `<scroll>`, `<list>` or `overflow: hidden` ancestor (a half-visible cell counts as clipped), or when a box drawn above it at the cell centre
+takes the pointer and paints something there (a background, a button, text, an image or a widget). A covered cell adds one warning per element.
+Layout boxes without a background, such as an overlay row that only positions a button, do not hide the cells under them. To put a decoration over slots, give it `pointer-events: none`.
+
+Tooltips over item slots: if the slot element or one of its ancestors has a `tooltip` attribute, that tooltip is shown and the vanilla item tooltip is not.
+`tooltip=""` only hides the vanilla tooltip. Without the attribute the vanilla item tooltip shows as usual. No vanilla tooltip shows under an open dropdown, modal dialog or popover.
 
 ### Document tags
 
@@ -229,7 +242,7 @@ A button without `type` (or `type="button"`) does neither: it only runs its `onC
 |---|---|
 | `key` | Modifiers and one key joined with `+` |
 | `onPress` | Action, as for `onClick` (`script:name`, `close`, `server:name`, a mod action) |
-| `enabled` | `false` turns it off |
+| `enabled` | `false` turns it off. Bindings work (`enabled="{dirty}"`). A binding with no value yet counts as off |
 
 - Modifiers: `ctrl` (`control`), `shift`, `alt` (`option`), `meta` (`cmd`, `command`, `super`).
 - Keys, case-insensitive: letters and digits (`s`, `1`), `F1`–`F12`, key names such as `Enter`, `Tab`, `ArrowUp`, `Delete`, or key codes such as `KeyS`, `Digit1`.
