@@ -213,6 +213,9 @@ public final class ServerSync {
             if (base == null) throw new SyncException(I18n.msg("better_uiux.sync.publish.no_folder"));
             Path dir = base.toAbsolutePath().normalize().resolve("server-ui");   // 상대 경로면 startsWith 비교가 어긋나므로 절대 경로로
             Map<String, byte[]> all = new LinkedHashMap<>(CORE.bundle().files());
+            // 깨진 manifest.json 의 팩은 시작할 때처럼 빼야 한다: 저장하지 않고 거절한다(저장하면 다음 재시작까지 배포된다)
+            var broken = dev.magyul.betteruiux.core.sync.ServerBundleBuilder.checkPublishedPacks(all, files);
+            if (broken != null) throw new SyncException(broken);
             try {
                 Files.createDirectories(dir);
                 for (var e : files.entrySet()) {
