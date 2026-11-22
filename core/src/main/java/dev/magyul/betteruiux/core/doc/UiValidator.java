@@ -22,6 +22,7 @@ import java.util.TreeSet;
  *   <li>{@code data-* aria-* vanilla*} 와 스키마 연결 속성은 검사하지 않는다.</li>
  *   <li>설명 없이 등록한 모드 위젯, 매개변수를 받는 태그({@code use include template fragment})는 속성을 검사하지 않는다.</li>
  *   <li>바인딩/매개변수가 든 값({@code {..}}, {@code ${..}})은 값 검사를 건너뛴다.</li>
+ *   <li>속성 이름은 소문자로 찾되, 실행이 읽지 않는 철자({@code maxLength})와 XML 도구가 거절하는 {@code class:}·{@code style:} 는 알린다.</li>
  * </ul>
  */
 public final class UiValidator {
@@ -62,13 +63,18 @@ public final class UiValidator {
         String low = name.toLowerCase(Locale.ROOT);
         checkFilters(n, low, value);
         if (TagSpecs.alwaysAllowed(low)) return;
-        if (spec.visual() && (low.startsWith("class:") || low.startsWith("class.")) && low.length() > 6) return;   // class:이름="식"
-        if (spec.visual() && (low.startsWith("style:") || low.startsWith("style.")) && low.length() > 6) {         // style:속성="글자"
+        if (spec.visual() && (low.startsWith("class:") || low.startsWith("class.")) && low.length() > 6) {         // class.이름="식"
+            colonPrefix(n, name);
+            return;
+        }
+        if (spec.visual() && (low.startsWith("style:") || low.startsWith("style.")) && low.length() > 6) {         // style.속성="글자"
             String prop = low.substring(6);
             if (!prop.startsWith("--") && !Stylesheet.KNOWN_PROPS.contains(prop)) {
                 String hint = Stylesheet.closest(prop, Stylesheet.KNOWN_PROPS);
                 warn(n, hint == null ? I18n.tr("better_uiux.xml.unknown_attr", n.tag(), name)
-                        : I18n.tr("better_uiux.xml.unknown_attr_hint", n.tag(), name, name.substring(0, 6) + hint));
+                        : I18n.tr("better_uiux.xml.unknown_attr_hint", n.tag(), name, name.substring(0, 5) + "." + hint));   // 권하는 점 표기로
+            } else {
+                colonPrefix(n, name);
             }
             return;
         }
@@ -80,6 +86,12 @@ public final class UiValidator {
             if (hint == null) hint = Stylesheet.closest(low, candidates(spec));
             warn(n, hint == null ? I18n.tr("better_uiux.xml.unknown_attr", n.tag(), name)
                     : I18n.tr("better_uiux.xml.unknown_attr_hint", n.tag(), name, hint));
+            return;
+        }
+        // 이름은 소문자로 찾았지만 위젯은 정해진 철자만 읽는다(maxLength, readOnly 는 무시된다, 결정 D10). 선언한 철자와 그 소문자
+        // (onClick·onclick 은 둘 다 읽는다)만 받는다. 선언하지 않은 CSS 속성 이름(Color)은 스타일로 들어가며 소문자로 바뀌어 그대로 동작한다.
+        if (a != null && !name.equals(a.name()) && !name.equals(a.name().toLowerCase(Locale.ROOT))) {
+            warn(n, I18n.tr("better_uiux.xml.attr_case", n.tag(), name, a.name()));
             return;
         }
         if (value == null || value.contains("{")) return;          // {바인딩}, ${매개변수}: 그릴 때/조립할 때 정해진다
@@ -116,6 +128,15 @@ public final class UiValidator {
         }
     }
 
+    /**
+     * {@code class:이름}·{@code style:속성}: 게임은 받지만 XML 도구(XSD, IDE)는 {@code class:} 를 선언하지 않은 네임스페이스 접두어로 보고
+     * 오류를 낸다. 뜻이 같은 점 표기({@code class.이름})가 표준이다(결정 D25). 점 표기는 그대로 지나간다.
+     */
+    private void colonPrefix(UiNode n, String name) {
+        if (name.charAt(5) != ':') return;
+        warn(n, I18n.tr("better_uiux.xml.colon_prefix", n.tag(), name, name.substring(0, 5) + "." + name.substring(6)));
+    }
+
     private static Set<String> own(TagSpec spec) {
         Set<String> c = new TreeSet<>();
         for (AttrSpec a : spec.attrs().values()) c.add(a.name());
@@ -134,16 +155,14 @@ public final class UiValidator {
     }
 
     /**
-     * HTML 식으로 읽는 불리언 속성({@link UiNode#flagValue}): 엔진은 {@code "false"} 가 아닌 값을 모두 참으로 읽으므로, 흔한 꼴
-     * ({@code ""}, true, false, 속성 이름)이 아닌 값({@code checked="no"}, {@code "0"})은 "참으로 읽힌다" 고 알린다(결정 D9).
+     * HTML 식으로 읽는 불리언 속성({@link TagSpecs#HTML_FLAGS}, {@link UiNode#flagValue}): 엔진은 {@code "false"} 가 아닌 값을 모두 참으로 읽으므로,
+     * 흔한 꼴({@code ""}, true, false, 속성 이름)이 아닌 값({@code checked="no"}, {@code "0"})은 "참으로 읽힌다" 고 알린다(결정 D9).
      */
-    private static final Set<String> FLAG_ATTRS = Set.of("checked", "readonly");
-
     static String problem(AttrSpec a, String value) {
         String v = value.trim();
         return switch (a.type()) {
             case BOOL -> v.isEmpty() || v.equalsIgnoreCase("true") || v.equalsIgnoreCase("false") || v.equalsIgnoreCase(a.name()) ? null
-                    : FLAG_ATTRS.contains(a.name()) && UiNode.flagValue(v) ? I18n.tr("better_uiux.xml.value.flag_true") : I18n.tr("better_uiux.xml.value.bool");
+                    : TagSpecs.HTML_FLAGS.contains(a.name()) && UiNode.flagValue(v) ? I18n.tr("better_uiux.xml.value.flag_true") : I18n.tr("better_uiux.xml.value.bool");
             case NUMBER -> number(v) ? null : I18n.tr("better_uiux.xml.value.number");
             case INT -> v.matches("[+-]?\\d+") ? null : I18n.tr("better_uiux.xml.value.int");
             case ENUM -> oneOf(v, a.values());

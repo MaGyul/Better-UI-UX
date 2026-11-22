@@ -25,7 +25,14 @@ public final class TagSpecs {
             AttrSpec.of("name", Type.STRING), AttrSpec.oneOf("type", "button", "submit", "reset"),
             AttrSpec.of("id", Type.STRING), AttrSpec.of("class", Type.STRING), AttrSpec.of("style", Type.STRING),
             AttrSpec.of("tooltip", Type.STRING), AttrSpec.of("context-menu", Type.STRING), AttrSpec.of("enabled", Type.BOOL), AttrSpec.of("visible", Type.BOOL),
-            AttrSpec.of("onClick", Type.ACTION));
+            AttrSpec.of("onClick", Type.ACTION),
+            AttrSpec.of("container-area", Type.BOOL));   // 컨테이너 대체 화면의 GUI 영역(screen-replace-plan 5.16): 어떤 요소든 영역이 될 수 있다
+
+    /**
+     * HTML 식으로 읽는 불리언 속성({@link dev.magyul.betteruiux.core.xml.UiNode#flagValue}, 결정 D9): {@code "false"} 가 아니면 참.
+     * 작성 검사와 XSD 가 {@code checked="checked"} 처럼 속성 이름을 값으로 쓴 꼴도 받는다.
+     */
+    public static final Set<String> HTML_FLAGS = Set.of("checked", "readonly");
 
     /** 예전 레이아웃 속성의 값(CSS 검사표에 없는 것). anchor 는 {@link #anchorOk} 로 따로 검사한다. */
     public static final Map<String, List<String>> LAYOUT_VALUES = Map.of(
@@ -64,6 +71,9 @@ public final class TagSpecs {
         AttrSpec checked = AttrSpec.of("checked", Type.BOOL);
         AttrSpec onChange = AttrSpec.of("onChange", Type.ACTION);
         AttrSpec placeholder = AttrSpec.of("placeholder", Type.STRING);
+        AttrSpec required = AttrSpec.of("required", Type.BOOL);     // <form> 이 검사하는 모든 입력(UiForms.INPUTS)
+        AttrSpec readonly = AttrSpec.of("readonly", Type.BOOL);     // 글자 칸만 입력을 막는다
+        AttrSpec numbering = AttrSpec.oneOf("numbering", "menu", "inventory");   // 칸 번호 체계(screen-replace-plan 8.2, 기본 menu)
 
         // 루트와 컨테이너
         builtin(TagSpec.of("screen", Kind.CONTAINER, AttrSpec.of("pause", Type.BOOL), AttrSpec.of("use", Type.STRING), AttrSpec.of("title", Type.STRING)));
@@ -91,20 +101,20 @@ public final class TagSpecs {
         builtin(TagSpec.of("progress", Kind.LEAF, AttrSpec.of("value", Type.NUMBER), AttrSpec.of("min", Type.NUMBER), AttrSpec.of("max", Type.NUMBER), text));
 
         // 입력
-        builtin(TagSpec.of("checkbox", Kind.LEAF, text, checked, onChange));
-        builtin(TagSpec.of("toggle", Kind.LEAF, text, checked, onChange));
+        builtin(TagSpec.of("checkbox", Kind.LEAF, text, checked, required, onChange));
+        builtin(TagSpec.of("toggle", Kind.LEAF, text, checked, required, onChange));
         builtin(TagSpec.of("number", Kind.LEAF, AttrSpec.of("value", Type.NUMBER), AttrSpec.of("min", Type.NUMBER), AttrSpec.of("max", Type.NUMBER),
-                AttrSpec.of("step", Type.NUMBER), onChange, AttrSpec.of("onSubmit", Type.ACTION)));
-        builtin(TagSpec.of("radio", Kind.LEAF, text, checked, AttrSpec.of("group", Type.STRING), onChange));
+                AttrSpec.of("step", Type.NUMBER), required, onChange, AttrSpec.of("onSubmit", Type.ACTION)));
+        builtin(TagSpec.of("radio", Kind.LEAF, text, checked, AttrSpec.of("group", Type.STRING), required, onChange));
         builtin(TagSpec.of("slider", Kind.LEAF, AttrSpec.of("min", Type.NUMBER), AttrSpec.of("max", Type.NUMBER), AttrSpec.of("step", Type.NUMBER),
-                AttrSpec.of("value", Type.NUMBER), text, AttrSpec.of("show-value", Type.BOOL), onChange));
-        builtin(TagSpec.of("textfield", Kind.LEAF, value, placeholder, AttrSpec.of("maxlength", Type.INT), AttrSpec.of("readonly", Type.BOOL),
-                AttrSpec.of("required", Type.BOOL), onChange, AttrSpec.of("onSubmit", Type.ACTION)));
-        builtin(TagSpec.of("textarea", Kind.LEAF, value, placeholder, AttrSpec.of("rows", Type.INT), AttrSpec.of("maxlength", Type.INT),
-                AttrSpec.of("required", Type.BOOL), onChange, AttrSpec.of("onSubmit", Type.ACTION)));
-        builtin(TagSpec.of("color-input", Kind.LEAF, value, AttrSpec.of("alpha", Type.BOOL), onChange));
-        builtin(TagSpec.of("keybind", Kind.LEAF, value, placeholder, onChange));
-        builtin(TagSpec.of("select", Kind.LEAF, AttrSpec.of("options", Type.STRING), AttrSpec.of("values", Type.STRING), value, placeholder, onChange));
+                AttrSpec.of("value", Type.NUMBER), text, AttrSpec.of("show-value", Type.BOOL), required, onChange));
+        builtin(TagSpec.of("textfield", Kind.LEAF, value, placeholder, AttrSpec.of("maxlength", Type.INT), readonly,
+                required, onChange, AttrSpec.of("onSubmit", Type.ACTION)));
+        builtin(TagSpec.of("textarea", Kind.LEAF, value, placeholder, AttrSpec.of("rows", Type.INT), AttrSpec.of("maxlength", Type.INT), readonly,
+                required, onChange, AttrSpec.of("onSubmit", Type.ACTION)));
+        builtin(TagSpec.of("color-input", Kind.LEAF, value, AttrSpec.of("alpha", Type.BOOL), required, onChange));
+        builtin(TagSpec.of("keybind", Kind.LEAF, value, placeholder, required, onChange));
+        builtin(TagSpec.of("select", Kind.LEAF, AttrSpec.of("options", Type.STRING), AttrSpec.of("values", Type.STRING), value, placeholder, required, onChange));
 
         // 영상·소리
         for (String t : List.of("video", "audio")) {
@@ -117,9 +127,9 @@ public final class TagSpecs {
         builtin(TagSpec.of("mc-viewer", Kind.LEAF, AttrSpec.oneOf("light", "3d", "flat", "entity")));
         builtin(TagSpec.of("mod-widgets", Kind.LEAF, AttrSpec.of("mod", Type.STRING), AttrSpec.of("exclude", Type.STRING),
                 AttrSpec.oneOf("direction", "column", "row"), AttrSpec.of("fill", Type.BOOL)));
-        builtin(TagSpec.of("item-slot", Kind.LEAF, AttrSpec.of("slot", Type.INT), AttrSpec.of("frame", Type.BOOL)));
+        builtin(TagSpec.of("item-slot", Kind.LEAF, AttrSpec.of("slot", Type.INT), numbering, AttrSpec.of("frame", Type.BOOL)));
         builtin(TagSpec.of("item-grid", Kind.LEAF, AttrSpec.of("from", Type.INT), AttrSpec.of("count", Type.INT), AttrSpec.of("columns", Type.INT),
-                AttrSpec.of("frame", Type.BOOL)));
+                numbering, AttrSpec.of("frame", Type.BOOL)));
         builtin(TagSpec.of("player-model", Kind.LEAF, AttrSpec.of("scale", Type.INT)));
 
         // 문서 조립
