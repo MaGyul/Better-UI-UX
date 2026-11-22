@@ -397,7 +397,25 @@ public final class UiDocument {
 
     void setClipboard(String s) { clipboardSet.accept(s); }
 
-    void textInput(boolean active, int x, int y, int w, int h) { textInputHandler.textInput(active, x, y, w, h); }
+    /** 마지막으로 호스트에 알린 글 입력(IME) 상태. {@link #syncTextInput} 이 포커스 뒤의 readonly 변화를 맞출 때 견준다. */
+    private boolean textInputOn;
+
+    void textInput(boolean active, int x, int y, int w, int h) {
+        textInputOn = active;
+        textInputHandler.textInput(active, x, y, w, h);
+    }
+
+    /**
+     * 포커스를 가진 글자 칸(textfield, textarea)이 글을 받는지({@link UiWidget#acceptsText}: {@code readonly} 가 아닌지)가 포커스 뒤에 바뀌었으면
+     * (스크립트의 {@code removeAttribute('readonly')}, 바인딩 {@code readonly="{locked}"}) 호스트의 글 입력(SDL, IME)을 다시 맞춘다. 그릴 때마다 부른다.
+     * 전에는 포커스가 바뀔 때만 정해, readonly 를 뗀 칸에는 글자(charTyped·IME)가 오지 않았고 readonly 를 붙인 칸에는 조합창이 남았다.
+     */
+    private void syncTextInput() {
+        LayoutBox b = focusNode == null ? null : boxes.get(focusNode);
+        if (b == null || !(b.widget instanceof BuiltinWidgets.TextField || b.widget instanceof MoreWidgets.TextArea)) return;
+        boolean want = b.widget.acceptsText();
+        if (want != textInputOn) textInput(want, b.x, b.y, b.w, b.h);
+    }
 
     int viewHeight() { return viewH; }
 
@@ -1533,6 +1551,7 @@ public final class UiDocument {
         refreshStateVersion();
         if (layoutDynChanged(layout)) dirty = true;        // 상태(hover/active/focus)가 바뀌어 레이아웃 상태 규칙이 달라졌으면 다시 배치
         applyDirty();
+        syncTextInput();
         animatedBoxes.clear();
         if (animationsEnabled && anim.hasActiveImperative()) {
             anim.forEachImperativeNode(n -> {

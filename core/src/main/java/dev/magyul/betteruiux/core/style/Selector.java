@@ -468,7 +468,10 @@ public final class Selector {
         return v.equalsIgnoreCase("true") || v.equals("1");
     }
 
-    /** {@code :checked}: 위젯·폼·내레이터와 같은 HTML 식 읽기({@link UiNode#flagValue}, 결정 D9). 전에는 {@code "yes"} 같은 값을 안 체크로 봤다. */
+    /**
+     * {@code :checked}: 위젯·폼·내레이터와 같은 HTML 식 읽기({@link UiNode#flagValue(String)}, 결정 D9). 전에는 {@code "yes"} 같은 값을 안 체크로 봤다.
+     * 바인딩이 바뀌어도 스타일 해석은 다시 하지 않으므로 선택자는 날것의 속성을 읽고, 한쪽 바인딩({@code checked="{x}"})은 꺼짐이다(양방향 {@code {=x}} 는 실제 속성을 쓴다).
+     */
     private static boolean checkedAttr(UiNode n) { return UiNode.flagValue(n.attributes().get("checked")); }
 
     private static List<String> classList(String cls) {
@@ -587,7 +590,8 @@ public final class Selector {
 
     /**
      * 사용자가 글자를 고칠 수 있는 요소인가: 켜져 있고 {@code readonly} 가 아닌 글자 입력 칸(textfield, textarea). {@code readonly} 는 위젯이
-     * 고치기를 막는 것과 같은 HTML 식으로 읽는다({@code readonly=""}, {@code readonly="readonly"} 도 참).
+     * 고치기를 막는 것과 같은 HTML 식으로 읽는다({@code readonly=""}, {@code readonly="readonly"} 도 참). 선택자는 실제 속성만 보므로 한쪽 바인딩
+     * ({@code readonly="{locked}"})은 풀리지 않은 값이라 거짓(고칠 수 있음)이다: 스타일이 값을 따라야 하면 양방향 {@code {=locked}} 로 실제 속성을 쓴다.
      */
     private static boolean readWrite(UiNode n) {
         return (n.tag().equals("textfield") || n.tag().equals("textarea")) && enabledAttr(n) && !UiNode.flagValue(n.attr("readonly"));

@@ -133,6 +133,19 @@ class DomApiTest {
         assertEquals("true,true,false,false,false", h.call("t"));
     }
 
+    /** 한쪽 바인딩 {@code checked="{opt.on}"} 은 위젯처럼 값을 푼 뒤 읽는다: opt.on=false 면 거짓, 값이 없으면 거짓(D11). 전에는 날것의 글자라 참이었다. */
+    @Test
+    void checkedPropertyReadsTheBoundValue() throws Exception {
+        h.load("function t(v) { var cb = document.getElementById('cb'); cb.setAttribute('checked', v); return String(cb.checked); }");
+        assertEquals("false", h.call("t", "{opt.on}"), "값이 없는 바인딩");
+        h.doc.set("opt", java.util.Map.of("on", false));
+        h.doc.paint(new dev.magyul.betteruiux.api.DrawList(), -1, -1);
+        assertEquals("false", h.call("t", "{opt.on}"));
+        h.doc.set("opt", java.util.Map.of("on", true));
+        h.doc.paint(new dev.magyul.betteruiux.api.DrawList(), -1, -1);
+        assertEquals("true", h.call("t", "{opt.on}"));
+    }
+
     @Test
     void liveCollectionsFollowTheDocument() throws Exception {
         h.load("var items; function t() { items = document.getElementsByClassName('item'); var n = items.length;"
