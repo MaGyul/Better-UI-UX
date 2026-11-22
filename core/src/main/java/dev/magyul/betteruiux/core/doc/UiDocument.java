@@ -1983,7 +1983,8 @@ public final class UiDocument {
      * 점 (x, y)(화면 좌표, {@link #hit} 처럼 픽셀 가운데)에서 {@code target} 보다 위에 그려져 칸을 덮는 상자. 그리기 순서를 위에서부터 따라가다
      * target 에 먼저 닿으면 target 을, 덮개도 target 도 없으면 null 을 돌려준다. 덮개는 마우스를 받고({@code pointer-events:none}·
      * {@code visibility:hidden} 이 아님) 그 자리를 칠하는({@link UiPainter#paintsContent}, 투명도 0 이 아님) 상자다: 배경 없는 배치용 상자
-     * (격자 위에 겹친 전체 크기 줄 등)는 덮지 않는다. target 은 pointer-events 와 상관없이 닿는다: 상속된 {@code none} 때문에 아래에 그린
+     * (격자 위에 겹친 전체 크기 줄 등)는 덮지 않는다. 주인 대신 그 {@code ::before}/{@code ::after} 상자가 그 자리를 칠해도 주인이 덮개다
+     * (가상 요소의 마우스는 주인이 받는다). target 은 pointer-events 와 상관없이 닿는다: 상속된 {@code none} 때문에 아래에 그린
      * 상자가 덮개로 잡히지 않게. target 의 조상은 target 아래에 그려지므로 덮개가 아니다. 판정은 마지막으로 그린 스타일로 한다.
      */
     private static LayoutBox cover(LayoutBox b, double x, double y, LayoutBox target) {
@@ -2000,14 +2001,36 @@ public final class UiDocument {
         }
         if (!b.contains((int) Math.floor(x), (int) Math.floor(y))) return null;
         java.util.List<LayoutBox> order = b.paintOrder();
+        boolean takes = !"none".equalsIgnoreCase(s.get("pointer-events"));
         for (int i = order.size() - 1; i >= 0; i--) {
-            if (order.get(i).synthetic) continue;                           // hit 과 같다
-            LayoutBox r = cover(order.get(i), x, y, target);
+            LayoutBox c = order.get(i);
+            if (c.synthetic) {
+                // ::before/::after 는 hit 처럼 주인이 마우스를 받는다: 그 자리를 칠하면 주인이 덮개다(배경 없는 주인의 ::after 어둡게 덮기 등).
+                // 그리기 순서 그대로 보므로 조상의 ::after 는 target 위에, ::before 는 아래에 있다
+                if (takes && pseudoPaintsAt(c, x, y)) return b;
+                continue;
+            }
+            LayoutBox r = cover(c, x, y, target);
             if (r != null) return r;
         }
-        if ("none".equalsIgnoreCase(s.get("pointer-events")) || !UiPainter.paintsContent(b, s)) return null;
+        if (!takes || !UiPainter.paintsContent(b, s)) return null;
         for (LayoutBox p = target.parent; p != null; p = p.parent) if (p == b) return null;
         return b;
+    }
+
+    /** 가상 요소 상자 {@code pb} 가 점 (x, y)(주인의 좌표)를 칠하는가: 보이고, 자기 사각형 안이고, 마우스를 받고, 무언가를 칠한다. */
+    private static boolean pseudoPaintsAt(LayoutBox pb, double x, double y) {
+        if (!pb.visible()) return false;
+        StyleMap s = drawn(pb);
+        if (UiPainter.opacity(s) <= 0f || "none".equalsIgnoreCase(s.get("pointer-events"))) return false;
+        if (pb.paintMatrix != null) {
+            dev.magyul.betteruiux.core.layout.Affine inv = pb.paintMatrix.inverse();
+            if (inv == null) return false;
+            double nx = inv.x(x, y), ny = inv.y(x, y);
+            x = nx;
+            y = ny;
+        }
+        return pb.contains((int) Math.floor(x), (int) Math.floor(y)) && UiPainter.paintsContent(pb, s);
     }
 
     private UiNode buttonNode(LayoutBox from) {
