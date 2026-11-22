@@ -124,6 +124,15 @@ class DomApiTest {
         assertEquals("Alex", h.doc.query("#name").attr("value"));
     }
 
+    /** {@code el.checked} 는 위젯·선택자와 같은 HTML 식(결정 D9): 빈 값·이름은 참, 대소문자·공백이 달라도 "false" 는 거짓. */
+    @Test
+    void checkedPropertyUsesTheSharedHtmlRule() throws Exception {
+        h.load("function t() { var cb = document.getElementById('cb'), out = [];"
+                + " ['', 'checked', ' False ', 'FALSE', 'false'].forEach(function (v) { cb.setAttribute('checked', v); out.push(cb.checked); });"
+                + " return out.join(','); }");
+        assertEquals("true,true,false,false,false", h.call("t"));
+    }
+
     @Test
     void liveCollectionsFollowTheDocument() throws Exception {
         h.load("var items; function t() { items = document.getElementsByClassName('item'); var n = items.length;"

@@ -1069,6 +1069,7 @@
   "better_uiux.xml.value.anchor": "top, bottom, left, right, center 를 '-' 로 이은 값이어야 합니다(예: top-left, center)",
   "better_uiux.xml.value.bool": "true 또는 false 여야 합니다",
   "better_uiux.xml.value.enum_hint": "혹시 '%s'? (가능한 값: %s)",
+  "better_uiux.xml.value.flag_true": "켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다",
   "better_uiux.xml.value.int": "정수여야 합니다",
   "better_uiux.xml.value.number": "숫자여야 합니다",
   "better_uiux.xml.value.shortcut": "수정키와 키 하나를 '+' 로 이은 값이어야 합니다(예: ctrl+s, shift+F1, escape)",

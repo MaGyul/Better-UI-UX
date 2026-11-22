@@ -68,6 +68,20 @@ class MoreWidgetsTest {
         assertEquals("true", t.attr("checked"));
     }
 
+    /** {@code checked="checked"} 도 켜진 스위치다(HTML 식, 결정 D9): 전에는 꺼진 것으로 그려 ← 를 "이미 꺼짐" 으로 무시했다. */
+    @Test
+    void toggleReadsCheckedHtmlStyle() throws Exception {
+        UiDocument d = doc("<toggle id='t' x='20' y='20' text='Sound' checked='checked'/>");
+        UiElement t = d.query("#t");
+        DrawList l = new DrawList();
+        d.paint(l, -1, -1);
+        assertTrue(l.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRoundRect r && r.argb() == BuiltinWidgets.C_ACCENT
+                || c instanceof DrawCommand.FillRect r2 && r2.argb() == BuiltinWidgets.C_ACCENT), "켜진 색으로 그린다");
+        d.focus(t);
+        d.keyPressed(UiKey.LEFT, false, false);
+        assertNull(t.attr("checked"), "← 는 켜진 스위치를 끈다");
+    }
+
     // ---- number ----
 
     @Test

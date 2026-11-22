@@ -29,7 +29,7 @@ public final class BackendBuiltins {
         // 입력 위젯(checkbox/slider/textfield/select...)의 onChange 데모: 바뀐 값을 채팅에 알려 준다.
         actions.put("report", ctx -> {
             var el = ctx.source();
-            String value = el.attr("value") != null ? el.attr("value") : el.attr("checked") != null ? "checked" : "unchecked";
+            String value = el.attr("value") != null ? el.attr("value") : dev.magyul.betteruiux.core.xml.UiNode.flagValue(el.attr("checked")) ? "checked" : "unchecked";
             UiOpener.say(net.minecraft.client.Minecraft.getInstance(), "[" + (el.id() == null ? el.tag() : el.id()) + "] " + value);
         });
 

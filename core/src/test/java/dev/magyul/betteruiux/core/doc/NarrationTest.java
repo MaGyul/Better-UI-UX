@@ -36,6 +36,17 @@ class NarrationTest {
         assertNull(d.narration(d.query("#hidden")));
     }
 
+    /** 켜짐·꺼짐은 위젯·선택자·폼과 같은 HTML 식으로 읽는다(결정 D9): 빈 값·이름은 켜짐, 앞뒤 공백이 있어도 "false" 는 꺼짐. */
+    @Test
+    void checkedStateUsesTheSharedHtmlRule() throws Exception {
+        UiDocument d = doc("<checkbox id='a' text='A' checked=''/><toggle id='b' text='B' checked='checked'/>"
+                + "<checkbox id='c' text='C' checked=' False '/><radio id='e' text='E'/>");
+        assertEquals("A, 체크 상자, 켜짐", d.narration(d.query("#a")));
+        assertEquals("B, 체크 상자, 켜짐", d.narration(d.query("#b")));
+        assertEquals("C, 체크 상자, 꺼짐", d.narration(d.query("#c")), "위젯은 꺼진 것으로 그리므로 내레이터도 꺼짐");
+        assertEquals("E, 라디오 버튼, 꺼짐", d.narration(d.query("#e")));
+    }
+
     @Test
     void speaksOnHoverChangeAndFocus() throws Exception {
         UiDocument d = doc("<column><button id='a' text='A' width='40' height='12'/><label id='l' text='just text' height='12'/>"

@@ -223,7 +223,7 @@ public final class ScriptConsentClient {
         Minecraft mc = Minecraft.getInstance();
         boolean required = p.request().mode() == ScriptConsent.Mode.REQUIRED;
         UiElement remember = p.doc().query("#remember");
-        boolean keep = remember != null && remember.attr("checked") != null && !"false".equals(remember.attr("checked"));
+        boolean keep = remember != null && dev.magyul.betteruiux.core.xml.UiNode.flagValue(remember.attr("checked"));   // 위젯과 같은 HTML 식(결정 D9)
         // 필수 서버의 거절은 기억하지 않는다(기억하면 창도 없이 계속 접속이 끊긴다)
         boolean remembered = false;
         if (keep && p.serverKey() != null && (allow || !required)) {

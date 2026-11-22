@@ -564,7 +564,8 @@
     // 폼 / 위젯
     get value() { const v = this.getAttribute('value'); return v == null ? '' : v; }
     set value(v) { this.setAttribute('value', v == null ? '' : String(v)); }
-    get checked() { const v = this.getAttribute('checked'); return v != null && v !== 'false'; }
+    // 위젯·선택자·폼과 같은 HTML 식(Java UiNode.flagValue, 결정 D9): 있고 "false"(대소문자·앞뒤 공백 무시)가 아니면 참
+    get checked() { const v = this.getAttribute('checked'); return v != null && String(v).trim().toLowerCase() !== 'false'; }
     set checked(v) { this.setAttribute('checked', v ? 'true' : 'false'); }
     get disabled() { return this.getAttribute('enabled') === 'false' || this.hasAttribute('disabled'); }
     set disabled(v) {

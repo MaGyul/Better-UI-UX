@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.core.doc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.magyul.betteruiux.api.DrawCommand;
@@ -45,6 +46,34 @@ class TextAreaTest {
         d.keyPressed(UiKey.ENTER, true, false);
         assertEquals(List.of("hello\nworld"), submitted);
         assertEquals(4 * 9 + 8, d.query("#t").height(), "기본 4줄 높이");
+    }
+
+    /** {@code readonly}: textfield 처럼 고치기(글자, Enter 줄바꿈, 지우기, 붙여넣기, 잘라내기, IME)만 막고 이동·선택·복사·Ctrl+Enter 는 된다(code-issues {@code 3.1-readonly}). */
+    @Test
+    void readonlyBlocksEditingButKeepsSelectionCopyAndSubmit() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><textarea id='t' x='10' y='10' readonly='' value='ab' onSubmit='gt.send'/></screen>", new FixedMetrics());
+        if (!UiActions.isRegistered("gt.send")) UiActions.register("gt.send", onSend);
+        d.layout(300, 200);
+        d.paint(new DrawList(), -1, -1);
+        String[] clip = {"zz"};
+        d.setClipboardHandler(() -> clip[0], s -> clip[0] = s);
+        List<Boolean> typing = new ArrayList<>();
+        d.setTextInputHandler((on, x, y, w, h) -> typing.add(on));
+        d.focus(d.query("#t"));
+        assertEquals(List.of(false), typing, "IME 는 켜지 않는다");
+        assertFalse(d.textEntryFocused());
+        type(d, "x\ny");
+        d.keyPressed(UiKey.BACKSPACE, false, false);
+        d.keyPressed(UiKey.V, true, false);
+        d.keyPressed(UiKey.A, true, false);
+        d.keyPressed(UiKey.X, true, false);
+        assertEquals("ab", d.query("#t").attr("value"), "글이 바뀌지 않는다");
+        assertEquals("zz", clip[0], "잘라내기는 복사도 하지 않는다");
+        d.keyPressed(UiKey.C, true, false);
+        assertEquals("ab", clip[0], "선택과 복사는 된다");
+        d.keyPressed(UiKey.ENTER, true, false);
+        assertEquals(List.of("ab"), submitted, "Ctrl+Enter 는 보낸다");
+        assertTrue(d.query("textarea:read-only") != null && d.query("textarea:read-write") == null, "textarea 도 :read-only");
     }
 
     @Test

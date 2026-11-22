@@ -63,7 +63,8 @@ public interface UiWidget {
 
     /**
      * 포커스가 있으면 글자 입력을 받는 칸인가(textfield, textarea, number). 그러면 글자 키(E, Q, 숫자 ...)가 게임·컨테이너 단축키가 아니라
-     * 이 칸으로 간다({@link UiDocument#textEntryFocused}, screen-replace-plan 4.2). 슬라이더·체크박스 같은 다른 포커스 위젯은 false.
+     * 이 칸으로 간다({@link UiDocument#textEntryFocused}, screen-replace-plan 4.2). 슬라이더·체크박스 같은 다른 포커스 위젯과
+     * {@code readonly} 글자 칸은 false(바닐라 {@code EditBox} 가 고칠 수 없으면 입력을 받지 않는 것과 같다).
      */
     default boolean acceptsText() { return false; }
 

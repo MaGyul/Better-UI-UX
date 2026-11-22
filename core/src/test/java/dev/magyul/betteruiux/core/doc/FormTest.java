@@ -76,6 +76,22 @@ class FormTest {
         assertEquals("Al", sent.get(0).get("name"));
     }
 
+    /** HTML 처럼 {@code readonly} 칸은 {@code required} 검사에서 빠진다: 사용자가 채울 수 없는 칸이 보내기를 영영 막으면 안 된다(code-issues {@code 3.1-readonly}). */
+    @Test
+    void readonlyFieldIsSkippedByRequired() throws Exception {
+        if (!UiActions.isRegistered("gt.save")) UiActions.register("gt.save", onSave);
+        UiDocument d = UiDocument.parse("<screen><form id='f' onSubmit='gt.save'><textfield name='code' required='true' readonly='readonly' value=''/>"
+                + "<textarea name='note' required='true' readonly='' value=''/><checkbox name='ok' checked='checked'/>"
+                + "<button id='ok' type='submit' text='OK'/></form></screen>", new FixedMetrics());
+        d.layout(300, 200);
+        d.paint(new DrawList(), -1, -1);
+        click(d, d.query("#ok"));
+        assertNull(d.query(":invalid"));
+        assertEquals(1, sent.size(), "readonly 칸이 비어 있어도 보낸다");
+        assertEquals(true, sent.get(0).get("ok"), "checked=\"checked\" 는 켜짐");
+        assertEquals("", sent.get(0).get("code"), "readonly 칸의 값도 보낸다(HTML 과 같다)");
+    }
+
     @Test
     void resetRestoresInitialValues() throws Exception {
         UiDocument d = doc();
