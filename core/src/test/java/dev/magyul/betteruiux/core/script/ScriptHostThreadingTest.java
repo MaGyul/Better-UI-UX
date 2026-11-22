@@ -239,6 +239,34 @@ class ScriptHostThreadingTest {
         synchronized (calls) {
             assertEquals(List.of("mutations"), calls);
         }
+        java.lang.reflect.Field f = UiDocument.class.getDeclaredField("mutationListener");
+        f.setAccessible(true);
+        org.junit.jupiter.api.Assertions.assertNull(f.get(d), "닫으면 문서의 변경 리스너를 떼어 낸다(닫힌 호스트가 문서에 남지 않는다)");
+    }
+
+    @Test
+    void aChangeRacingTheExecutorShutdownIsDropped() throws Exception {
+        // 8.1-11: 닫힘 검사와 실행기 종료 사이(다른 스레드가 막 닫음)에 온 변경도 바꾼 스레드에서 던지지 않는다
+        UiDocument d = doc();
+        AtomicReference<java.util.function.Consumer<Boolean>> observe = new AtomicReference<>();
+        Fake rt = new Fake() {
+            @Override public void setMutations(java.util.function.Supplier<List<Object[]>> source, java.util.function.Consumer<Boolean> onOff) {
+                observe.set(onOff);
+            }
+
+            @Override public Object invoke(String entry, Object... args) { return -1.0; }
+        };
+        ScriptHost host = new ScriptHost(d, rt, CommandPolicy.denyAll(), null);
+        java.util.concurrent.atomic.AtomicInteger rejected = new java.util.concurrent.atomic.AtomicInteger();
+        host.setThreading(r -> {                                      // 호스트는 아직 열려 있지만 실행기는 이미 닫혔다
+            rejected.incrementAndGet();
+            throw new java.util.concurrent.RejectedExecutionException("shut down");
+        }, mainQueue::add);
+        observe.get().accept(true);
+        d.query("#t").setAttr("text", "racing");
+        assertEquals("racing", d.query("#t").attr("text"));
+        assertEquals(1, rejected.get(), "깨우기를 시도했고 거절은 삼켰다");
+        host.close();
     }
 
     @Test
