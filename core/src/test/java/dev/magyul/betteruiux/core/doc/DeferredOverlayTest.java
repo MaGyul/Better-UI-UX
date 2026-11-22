@@ -121,17 +121,70 @@ class DeferredOverlayTest {
     }
 
     @Test
-    void aTopLevelModalDialogMovesToTheOverlayLayerButANestedOneStays() throws Exception {
+    void modalDialogsMoveToTheOverlayLayerAtAnyDepthButANonModalOneStays() throws Exception {
         UiDocument d = doc("<dialog id='dlg' width='80' height='30'><label text='modal text'/></dialog>"
                 + "<column x='0' y='150' width='200' height='40'><dialog id='inner' modal='false' width='60' height='20'><label text='inner text'/></dialog></column>");
         d.setDeferredOverlays(true);
         DrawList main = paint(d, -1, -1);
         assertFalse(hasText(main, "modal text"), "뿌리의 모달 대화상자는 본 패스에서 빠진다");
-        assertTrue(hasText(main, "inner text"), "다른 요소 안의 대화상자는 트리에 남는다");
+        assertTrue(hasText(main, "inner text"), "modal=false 대화상자는 입력을 막지 않으므로 트리에 남는다");
         DrawList top = overlays(d);
         assertTrue(hasText(top, "modal text"), "덮개 층이 모달을 그린다");
+        assertFalse(hasText(top, "inner text"), "덮개 층은 미룬 상자 밖의 가지를 다시 그리지 않는다");
         assertTrue(top.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.w() == 300 && f.h() == 200 && f.argb() == 0x90000000),
                 "모달의 배경 어둡게도 덮개 층에 있다(아이템을 덮는다)");
+
+        // 다른 요소 안의 모달: 입력을 막으므로(capturesPointer) 아이템 위에 그려야 한다. 전에는 뿌리의 자식만 미뤄 아이템 아래에 깔렸다
+        UiDocument n = doc("<column x='0' y='0' width='300' height='200'><panel width='50' height='20'/>"
+                + "<dialog id='dlg' width='80' height='30'><label text='nested modal'/></dialog></column>");
+        n.setDeferredOverlays(true);
+        assertTrue(n.capturesPointer(), "안쪽 모달도 입력을 막는다");
+        assertFalse(hasText(paint(n, -1, -1), "nested modal"), "안쪽 모달도 본 패스에서 빠진다");
+        DrawList nested = overlays(n);
+        assertTrue(hasText(nested, "nested modal"), "덮개 층이 안쪽 모달을 그린다");
+        assertTrue(nested.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.w() == 300 && f.h() == 200 && f.argb() == 0x90000000),
+                "안쪽 모달의 배경 어둡게도 덮개 층에 있다");
+    }
+
+    @Test
+    void aPopoverFromAForBodyIsDeferredToo() throws Exception {
+        UiDocument d = UiDocument.parse("<screen><column x='0' y='0' width='200' height='100'><for each='rows' as='r'>"
+                + "<panel class='row' width='50' height='10' context-menu='#m'/><popover id='m' width='60' height='20'><label text='row menu'/></popover>"
+                + "</for></column></screen>", new FixedMetrics());
+        d.setClock(() -> now);
+        d.setScriptData("rows", dev.magyul.betteruiux.core.script.Json.parse("[1]"));
+        d.layout(300, 200);
+        paint(d, -1, -1);
+        UiElement m = d.query("#m");
+        assertTrue(m != null && m.node().parent() != d.root(), "<for> 가 펼친 popover 는 뿌리로 옮겨지지 않는다(이 시험이 뜻이 있다)");
+        d.openPopover(m, null, null);
+        d.setDeferredOverlays(true);
+        DrawList main = paint(d, -1, -1);
+        assertFalse(hasText(main, "row menu"), "안쪽 popover 도 본 패스에서 빠진다(아이템 아래에 깔리지 않는다)");
+        assertTrue(hasText(overlays(d), "row menu"), "덮개 층이 안쪽 popover 를 그린다");
+        assertTrue(d.pointerBlocked(m.x() + 5, m.y() + 5), "그려지는 곳과 막는 곳이 같다");
+    }
+
+    @Test
+    void theOverlayLayerKeepsTheAncestorsOpacityAndTransform() throws Exception {
+        UiDocument d = UiDocument.parse("<screen style='opacity: 0.5; translate-x: 10px'>"
+                + "<dialog id='dlg' width='80' height='30'><label text='modal text'/></dialog></screen>", new FixedMetrics());
+        d.setClock(() -> now);
+        d.layout(300, 200);
+        paint(d, -1, -1);
+        DrawList plain = paint(d, -1, -1);
+        d.setDeferredOverlays(true);
+        paint(d, -1, -1);
+        DrawList top = overlays(d);
+        int backdrop = 0x90000000;
+        int half = Math.round((backdrop >>> 24) * 0.5f) << 24;
+        assertTrue(plain.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.w() == 300 && f.argb() == half), "미루지 않으면 뿌리의 불투명도가 배경 어둡게에 걸린다");
+        assertTrue(top.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.w() == 300 && f.argb() == half),
+                "덮개 층도 뿌리의 불투명도를 건다: " + top.commands());
+        assertFalse(top.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.w() == 300 && f.argb() == backdrop), "흐려지지 않은 배경 어둡게는 없다");
+        assertTrue(top.commands().stream().anyMatch(c -> c instanceof DrawCommand.PushMatrix p && p.e() == 10f), "덮개 층도 뿌리의 변환을 건다(클릭 판정과 같은 자리)");
+        assertEquals(top.commands().stream().filter(c -> c instanceof DrawCommand.PushMatrix).count(),
+                top.commands().stream().filter(c -> c instanceof DrawCommand.PopTransform).count(), "건 변환은 모두 되돌린다");
     }
 
     @Test

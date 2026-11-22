@@ -1540,9 +1540,7 @@ public final class UiDocument {
             });
         }
         deferredBoxes.clear();
-        if (deferredOverlays) {
-            for (LayoutBox c : layout.children) if (deferrable(c)) deferredBoxes.add(c);
-        }
+        if (deferredOverlays) collectDeferred(layout);
         painter.setDeferred(deferredBoxes);
         if (culling) painter.paint(layout, gfx, state, visX, visY, visW, visH);
         else painter.paint(layout, gfx, state);
@@ -1560,17 +1558,28 @@ public final class UiDocument {
     // 컨테이너 화면은 문서를 바닐라 슬롯·아이템 아래(extractBackground)에 그린다. 그러면 팝업·툴팁·토스트·popover·모달이 아이템 아래에 깔리므로
     // 호스트가 그것들을 미루고(setDeferredOverlays) 아이템 다음, 든 아이템 앞에 paintOverlays 로 따로 그린다.
 
-    /** 덮개(팝업·작성자 툴팁·토스트·열린 popover·뿌리의 모달 대화상자)를 {@link #paint} 에서 빼고 {@link #paintOverlays} 로 미루는가. */
+    /** 덮개(팝업·작성자 툴팁·토스트·열린 popover·모달 대화상자)를 {@link #paint} 에서 빼고 {@link #paintOverlays} 로 미루는가. */
     private boolean deferredOverlays;
     /** 이번 프레임에 본 패스가 건너뛴 상자({@link #deferrable}). 렌더 스레드에서 잠금 안에서만 쓴다. */
     private final java.util.Set<LayoutBox> deferredBoxes = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     /**
-     * 덮개 층으로 미루는 뿌리의 자식: popover(문서를 만들 때 늘 뿌리의 자식으로 옮겨진다)와 모달 대화상자. 모달은 그 밖의 입력을 막으므로
-     * 아이템 위에 그려야 보이는 것과 받는 것이 맞는다(배경 어둡게도 아이템을 덮는다). 다른 요소 안의 대화상자는 조상의 변환·잘라내기를 잃지 않게 트리에 둔다.
+     * 덮개 층으로 미루는 상자: popover 와 모달 대화상자. 깊이와 상관없다: {@code <for>}·{@code <if>} 가 펼친 popover 나 스크립트가 패널 안에 붙인 popover 는
+     * 문서를 만들 때의 뿌리 옮기기({@code UiPopovers.portal})를 거치지 않았고, 모달은 어디에 있든 그 밖의 입력을 막는다({@link #pointerBlocked}·{@link #popoverAreas} 도
+     * 깊이를 보지 않는다). 그래서 아이템 위에 그려야 보이는 것과 받는 것이 맞는다(모달의 배경 어둡게도 아이템을 덮는다). 조상의 변환·불투명도·잘라내기는
+     * 덮개 층도 그대로 건다({@link UiPainter#paintLayer}).
      */
     private static boolean deferrable(LayoutBox c) {
         return c.tag().equals("popover") || c.tag().equals("dialog") && !"false".equalsIgnoreCase(c.node.attr("modal"));
+    }
+
+    /** 보이는 가지에서 미룰 상자를 모은다. 미룬 상자 안은 더 보지 않는다(덮개 층이 통째로 그린다). */
+    private void collectDeferred(LayoutBox b) {
+        for (LayoutBox c : b.children) {
+            if (!c.visible()) continue;
+            if (deferrable(c)) deferredBoxes.add(c);
+            else collectDeferred(c);
+        }
     }
 
     /** 켜면 {@link #paint} 가 덮개를 그리지 않는다. 호스트는 같은 프레임의 더 위 층에서 {@link #paintOverlays} 를 부른다. */
@@ -1584,7 +1593,8 @@ public final class UiDocument {
     }
 
     /**
-     * 미룬 덮개를 그린다: 뿌리의 모달 대화상자와 열린 popover(그리기 순서대로), 팝업(드롭다운)이나 작성자 툴팁, 토스트 순(미루지 않을 때 {@link #paint} 의 순서와 같다).
+     * 미룬 덮개를 그린다: 모달 대화상자와 열린 popover(그리기 순서대로, 조상의 변환·불투명도·잘라내기를 건 채), 팝업(드롭다운)이나 작성자 툴팁, 토스트 순
+     * (미루지 않을 때 {@link #paint} 의 순서와 같다).
      * 마우스 자리와 시각은 이 프레임의 {@link #paint} 가 받은 값이다. {@link #setDeferredOverlays} 가 꺼져 있으면 아무것도 하지 않는다.
      */
     public void paintOverlays(UiGfx gfx) {
@@ -1592,7 +1602,7 @@ public final class UiDocument {
         try {
             if (!deferredOverlays || layout == null) return;
             PAINTING.set(this);
-            for (LayoutBox c : layout.paintOrder()) if (deferredBoxes.contains(c)) painter.paintLayer(c, gfx, state);
+            painter.paintLayer(layout, gfx, state);
             paintPopupAndTooltip(gfx);
             paintToasts(gfx);
         } catch (RuntimeException e) {
