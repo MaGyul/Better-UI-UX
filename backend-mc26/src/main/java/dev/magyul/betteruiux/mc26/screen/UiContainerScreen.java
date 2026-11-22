@@ -774,7 +774,33 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      */
     @Override
     public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-        super.extractContents(graphics, underPanel(mouseX), underPanel(mouseY), a);
+        // <mod-widgets> 에 놓인 호스트 쌍둥이는 문서가 그 자리에서 그린다(5.11): 호스트의 자식 그리기에서만 잠시 숨긴다(AbstractWidget.extractRenderState 는 final 이고 visible 을 본다)
+        List<net.minecraft.client.gui.components.AbstractWidget> hidden = null;
+        if (shadow != null) {
+            for (var c : children()) {
+                if (c instanceof net.minecraft.client.gui.components.AbstractWidget w && w.visible && shadow.hostTwinPlaced(w)) {
+                    if (hidden == null) hidden = new ArrayList<>();
+                    hidden.add(w);
+                    w.visible = false;
+                }
+            }
+        }
+        try {
+            super.extractContents(graphics, underPanel(mouseX), underPanel(mouseY), a);
+        } finally {
+            if (hidden != null) for (var w : hidden) w.visible = true;
+        }
+    }
+
+    /** 호스트 자식 중 마우스 아래의 것. {@code <mod-widgets>} 에 놓인 쌍둥이는 뺀다: 그 누름은 문서가 그 요소로 받는다(잘라내기·덮개 순서를 따른다, 5.11). */
+    @Override
+    public java.util.Optional<net.minecraft.client.gui.components.events.GuiEventListener> getChildAt(double x, double y) {
+        if (shadow == null) return super.getChildAt(x, y);
+        for (var c : children()) {
+            if (c instanceof net.minecraft.client.gui.components.AbstractWidget w && shadow.hostTwinPlaced(w)) continue;
+            if (c.isMouseOver(x, y)) return java.util.Optional.of(c);
+        }
+        return java.util.Optional.empty();
     }
 
     /**
@@ -788,6 +814,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (shadow != null) shadow.paintOverlay(graphics, underPanel(mouseX), underPanel(mouseY), frameDelta);
         graphics.nextStratum();
         doc.paintOverlays(new McGfx(graphics, this.font));
+        if (shadow != null) shadow.endFrame();                             // 덮개 층까지 놓은 뒤에 놓이지 않은 쌍둥이를 되돌린다
         super.extractCarriedItem(graphics, mouseX, mouseY);
     }
 
@@ -1008,7 +1035,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      *   <li>오류 화면, 2. 키 바꾸기 입력({@code KeybindsModule.capture})</li>
      *   <li>문서 덮개가 막는 점(열린 드롭다운·모달은 어디든, 열린 popover 는 그 안): 문서가 먼저 받는다. 전에는 슬롯 검사가 먼저라
      *       슬롯 위의 드롭다운 항목을 누르면 아이템을 집고 팝업은 열린 채였고, 모달이 슬롯을 막지 못했다(5.5, code-issues 8.5-33)</li>
-     *   <li>원래 화면 쪽 외래 위젯(호스트에도 붙은 쌍둥이는 호스트 자식으로 8단계가 받는다, 5.11), 5. 레시피 책, 6. 좁은 창의 책 가림, 7. 연결한 바닐라 위젯</li>
+     *   <li>원래 화면 쪽 외래 위젯(호스트에도 붙은 쌍둥이는 호스트 자식으로 8단계가 받는다. {@code <mod-widgets>} 에 놓였으면 문서가 3·9단계에서 받는다, 5.11), 5. 레시피 책, 6. 좁은 창의 책 가림, 7. 연결한 바닐라 위젯</li>
      *   <li>호스트에 붙은 모드 위젯({@code getChildAt}, Fabric {@code AFTER_INIT}·NeoForge {@code Init.Post}): 바닐라처럼 자식이 먼저다.
      *       문서 위에 그려지는데도 전에는 그 아래의 UIML 요소가 가져갔다(4.6, code-issues 8.5-25). 덮개(3)·레시피 책·연결 뒤라 열린 팝업은 이긴다</li>
      *   <li>슬롯 밖: 뿌리 아래의 상호작용 요소({@link UiDocument#pressTargetAt}) 위면 문서, 쓰지 않으면 바닐라. 뿌리·빈 곳이면 바닐라 먼저
