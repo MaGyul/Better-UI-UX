@@ -36,7 +36,9 @@ If styles should follow the data, use a two-way binding (`checked="{=opt.on}"`),
 
 `readonly` on `<textfield>` and `<textarea>` keeps the caret, selection, copying (Ctrl+A, Ctrl+C) and submitting (`onSubmit`: Enter, Ctrl+Enter in a textarea),
 but typing, pasting, cutting, deleting, new lines and IME input don't change the value. Letter keys go on to the game, as with a vanilla text box that can't be edited
-(E still closes a container screen). It matches `:read-only` (other text fields match `:read-write`), and `required` skips it. Scripts can still set `value`.
+(E still closes a container screen). It matches `:read-only`, and `required` skips it. Scripts can still set `value`.
+`:read-write` matches only an enabled `<textfield>` or `<textarea>` without `readonly`. Everything else matches `:read-only`, including `<textfield enabled="false">` and every `<number>`.
+Selectors read a one-way bound `readonly="{locked}"` as off (see above), so that field matches `:read-write`. Write `readonly="{=locked}"` if styles should follow.
 Adding or removing `readonly` while the field has focus takes effect from the next frame: typing and IME switch on or off without refocusing.
 
 **Keyboard**: Tab / Shift+Tab move focus (buttons too — Enter or Space presses them), Esc releases focus.
@@ -159,7 +161,8 @@ Outside a replaced container screen the tags only show items: a click on them go
 ### Slot numbers
 
 By default (`numbering="menu"`) a number is a **menu slot**. On a replaced container screen that is the screen's menu. Everywhere else it is always the player's
-own inventory menu, even while a chest is open below the screen. These are the numbers `uiux:inventory` uses for the open menu.
+own inventory menu, even while a chest is open below the screen. `uiux:inventory` always numbers the open menu, so its numbers are the same only on a replaced
+container screen or while no other container is open.
 
 | Menu | Slots |
 |---|---|
@@ -199,7 +202,7 @@ The tag finds the menu slot that holds that inventory slot, so one "player inven
   `{menu.rows}` (chest rows, 0 for other menus). One document then fits chests of 1 to 6 rows: `<item-grid count="{menu.containerSlots}"/>`.
   Other documents don't have these values, so such a `count` is 0 there.
 - `count` is cut to the size of its numbering: the menu's slots on a replaced container screen, 46 elsewhere, 41 with `numbering="inventory"`. `columns` is cut to 1–64.
-  A cut value gives one warning.
+  A `count` above that size or `columns` above 64 gives one warning. A negative `count` (cut to 0) and `columns` below 1 (cut to 1) are cut without a warning.
 - `from` is not cut. A cell whose number is outside the numbering stays empty and keeps its place: `from="-2"` puts slot 0 in the third cell (no warning;
   only numbers past the end get a warning). An `<item-slot>` whose `slot` is missing, not a number or outside the numbering draws an empty frame, with one warning.
 - `scale` on `<player-model>` is cut to 1–200, with a warning. On this tag it is the model size, not the CSS `scale` transform.
