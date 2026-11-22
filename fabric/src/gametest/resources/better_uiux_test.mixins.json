@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "dev.magyul.betteruiux.fabric.test.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "GameTestThreadingMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
