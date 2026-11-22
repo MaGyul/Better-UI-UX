@@ -309,6 +309,9 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
      * 먼저(번들), 그다음 문서. 전에는 슬롯 위 휠이 문서에 가지 않아 슬롯으로 꽉 찬 스크롤 격자가 칸 위에서 스크롤되지 않았다.
      */
     private void stalePlacement(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        // 앞 시험은 클라이언트 화면이 닫히는 것만 기다렸다. 서버가 상자를 아직 닫지 않았으면 준 번들은 상자 메뉴 id 로 와서 클라이언트가 버리고,
+        // 서버는 닫을 때(transferState) 그 칸을 이미 보낸 것으로 여겨 다시 보내지 않는다(8.14-15 의 "번들을 받아야 한다")
+        serverClosed(ctx, world);
         world.getServer().runCommand("kill @e[type=item]");                       // 앞 시험이 떨어뜨린 흙을 줍지 않게
         world.getServer().runCommand("clear @a");
         world.getServer().runCommand("give @a minecraft:bundle[minecraft:bundle_contents=[{id:\"minecraft:dirt\",count:1},{id:\"minecraft:stone\",count:1}]]");
@@ -1087,6 +1090,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         write(packs.resolve("gt_cont/keys_name.uiml"), "<screen use=\"none\"><stack id=\"edit\" vanilla=\"kind:edit\"/>"
                 + "<textfield id=\"f\" style=\"position: fixed; left: 2px; top: 2px; width: 60px\"/></screen>");
         ctx.runOnClient(mc -> UiApi.reloadPacks());
+        serverClosed(ctx, world);                                          // 서버가 상자를 닫은 뒤에 준다(stalePlacement 와 같은 까닭)
         world.getServer().runCommand("clear @a");
         world.getServer().runCommand("give @a minecraft:dirt 5");
         world.getServer().runCommand("give @a minecraft:stone 3");
