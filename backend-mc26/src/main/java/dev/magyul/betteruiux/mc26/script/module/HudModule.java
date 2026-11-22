@@ -42,8 +42,8 @@ public final class HudModule implements ScriptModule {
                   layers() { return host.call('layers'); },
                   /** 지금 숨겨진 레이어. */
                   hidden() { return host.call('hidden'); },
-                  /** 바닐라(또는 모드) HUD 레이어를 숨긴다/다시 보인다(로컬 팩만). 이 화면이 닫히면 저절로 다시 보인다. */
-                  hide(layer) { host.call('hide', String(layer)); },
+                  /** 바닐라(또는 모드) HUD 레이어를 숨긴다/다시 보인다(로컬 팩만). 이 화면이 닫히면 저절로 다시 보인다. 모르는 레이어면 false. */
+                  hide(layer) { return host.call('hide', String(layer)); },
                   show(layer) { host.call('show', String(layer)); },
                   /** [{name, nameSpans, progress, color, overlay}] */
                   bossbars() { return host.call('bossbars'); },
@@ -118,6 +118,8 @@ public final class HudModule implements ScriptModule {
         final ModuleContext ctx;
         Map<String, Object> lastTitle;
         List<Object> lastActionbar;
+        /** {@link #close} 뒤(렌더 스레드에 줄 선 숨기기가 늦게 와도 숨기지 않는다). {@code this} 로 잠근다. */
+        private boolean closed;
 
         Session(ModuleContext ctx) { this.ctx = ctx; }
 
@@ -133,9 +135,14 @@ public final class HudModule implements ScriptModule {
                     if (net.minecraft.resources.Identifier.tryParse(layer) == null) {
                         throw new IllegalArgumentException(I18n.tr("better_uiux.script.module.hud.bad_layer", layer));
                     }
-                    if (fn.equals("hide")) HudLayers.hide(this, layer);
-                    else HudLayers.show(this, layer);
-                    yield null;
+                    if (fn.equals("show")) {
+                        HudLayers.show(this, layer);
+                        yield null;
+                    }
+                    // 그려진 레이어는 등록부를 건드리지 않으니 바로 숨긴다. 아니면 Fabric 이 HUD 등록부를 고치므로(감싸기) 렌더 스레드에서
+                    // 한다(code-issues 8.1-12). 모르는 레이어는 받지 않는다(false)
+                    if (HudLayers.wasSeen(layer)) yield hideOwned(layer);
+                    yield ctx.onRender(() -> hideOwned(layer));
                 }
                 case "bossbars" -> ctx.onRender(() -> {
                     List<Object> out = new ArrayList<>();
@@ -208,9 +215,17 @@ public final class HudModule implements ScriptModule {
             };
         }
 
+        /** 닫힌 뒤에 온 숨기기(렌더 스레드에 늦게 온 작업)는 숨기지 않는다: 다시 보일 주인이 없다. */
+        private synchronized boolean hideOwned(String layer) {
+            return !closed && HudLayers.hideKnown(this, layer);
+        }
+
         @Override
         public void close() {
             SESSIONS.remove(this);
+            synchronized (this) {
+                closed = true;
+            }
             HudLayers.release(this);
         }
     }

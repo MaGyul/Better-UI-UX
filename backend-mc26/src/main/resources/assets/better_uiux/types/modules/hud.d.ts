@@ -56,8 +56,11 @@ export function layers(): string[];
 /** 지금 숨겨진 레이어 id. */
 export function hidden(): string[];
 
-/** HUD 레이어(바닐라 또는 모드)를 숨긴다. 이 화면이 닫히면 저절로 다시 보인다. 잘못된 id 는 TypeError. WRITE: 로컬 팩만. */
-export function hide(layer: string): void;
+/**
+ * HUD 레이어(바닐라 또는 모드)를 숨긴다. 이 화면이 닫히면 저절로 다시 보인다. 잘못된 id 는 TypeError. WRITE: 로컬 팩만.
+ * @returns 숨겼으면 true. 그려진 적도 없고 로더도 모르는 레이어(없는 모드의 레이어 등)는 숨기지 않고 false.
+ */
+export function hide(layer: string): boolean;
 
 /** `hide` 로 숨긴 레이어를 다시 보인다. WRITE: 로컬 팩만. */
 export function show(layer: string): void;
