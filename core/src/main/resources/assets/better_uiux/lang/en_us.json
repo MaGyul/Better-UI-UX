@@ -787,6 +787,7 @@
   "better_uiux.net.pin_required": "With this setting only addresses with a #sha256= pin can be used",
   "better_uiux.net.port_443_only": "Only port 443 can be used",
   "better_uiux.net.sha256_not_hex": "The sha256 value is not hexadecimal",
+  "better_uiux.net.stalled": "The download stopped (no data arrived for a while)",
   "better_uiux.net.status": "Server responded %s",
   "better_uiux.net.too_large": "The file is too large",
   "better_uiux.net.too_many_redirects": "Too many redirects",

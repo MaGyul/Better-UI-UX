@@ -787,6 +787,7 @@
   "better_uiux.net.pin_required": "이 설정에서는 #sha256= 핀이 있는 주소만 쓸 수 있습니다",
   "better_uiux.net.port_443_only": "포트는 443 만 쓸 수 있습니다",
   "better_uiux.net.sha256_not_hex": "sha256 값이 16진수가 아닙니다",
+  "better_uiux.net.stalled": "내려받기가 멈췄습니다(한동안 데이터가 오지 않았습니다)",
   "better_uiux.net.status": "서버 응답 %s",
   "better_uiux.net.too_large": "파일이 너무 큽니다",
   "better_uiux.net.too_many_redirects": "리다이렉트가 너무 많습니다",

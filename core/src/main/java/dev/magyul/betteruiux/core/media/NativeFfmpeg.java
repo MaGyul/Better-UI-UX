@@ -409,16 +409,30 @@ public final class NativeFfmpeg {
 
     // ---- 기본 다운로더 ----
 
-    /** JDK HttpClient: 리다이렉트 안 따라감, 연결 15초, 응답을 상한까지만 파일로. */
+    /**
+     * JDK HttpClient: 리다이렉트 안 따라감, 연결 15초, 응답을 상한까지만 파일로.
+     * 요청 시간 제한은 응답 헤더까지만 덮으므로, 본문은 {@code idleTimeout} 동안 한 바이트도 안 오면 끊는다(멈춘 내려받기가 작업을 영원히 막지 않게).
+     */
     public static final class JdkDownloader implements Downloader {
         private final HttpClient client = HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .connectTimeout(Duration.ofSeconds(15))
                 .build();
+        private final long idleTimeoutMs;
+
+        public JdkDownloader() { this(Duration.ofSeconds(30)); }
+
+        /** 테스트용: 본문이 멈췄다고 볼 시간. */
+        JdkDownloader(Duration idleTimeout) { this.idleTimeoutMs = Math.max(1, idleTimeout.toMillis()); }
 
         @Override
         public void download(URI uri, Path target, long maxBytes, LongConsumer progress) throws IOException {
             checkedUri(uri.toString());
+            fetch(uri, target, maxBytes, progress);
+        }
+
+        /** 주소 검사 없이 받는다(테스트가 로컬 서버를 쓴다). */
+        void fetch(URI uri, Path target, long maxBytes, LongConsumer progress) throws IOException {
             HttpRequest req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30)).header("User-Agent", "better-uiux").GET().build();
             HttpResponse<InputStream> r;
             try {
@@ -431,20 +445,73 @@ public final class NativeFfmpeg {
                 if (r.statusCode() != 200) throw new IOException(I18n.tr("better_uiux.net.status", r.statusCode()));
                 if (r.headers().firstValueAsLong("Content-Length").orElse(-1) > maxBytes) throw new IOException(I18n.tr("better_uiux.net.too_large"));
                 try (OutputStream out = Files.newOutputStream(target)) {
-                    byte[] buf = new byte[64 * 1024];
-                    long total = 0, lastReport = 0;
-                    for (int n; (n = in.read(buf)) > 0; ) {
-                        total += n;
-                        if (total > maxBytes) throw new IOException(I18n.tr("better_uiux.net.too_large"));
-                        out.write(buf, 0, n);
-                        if (total - lastReport >= 256 * 1024) {
-                            lastReport = total;
-                            progress.accept(total);
-                        }
+                    copyWithIdleTimeout(in, out, maxBytes, progress, idleTimeoutMs);
+                }
+            }
+        }
+    }
+
+    /**
+     * {@code in} 을 {@code out} 으로 옮긴다. {@code idleMs} 동안 한 바이트도 안 오면 감시 스레드가 읽는 스레드를 깨우고
+     * 스트림을 닫아, 멈춘 읽기 대신 IOException(멈춤)을 던진다.
+     */
+    static long copyWithIdleTimeout(InputStream in, OutputStream out, long maxBytes, LongConsumer progress, long idleMs) throws IOException {
+        java.util.concurrent.atomic.AtomicLong lastByte = new java.util.concurrent.atomic.AtomicLong(System.nanoTime());
+        java.util.concurrent.atomic.AtomicBoolean stalled = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread reader = Thread.currentThread();
+        long idleNanos = idleMs * 1_000_000L;
+        Thread watchdog = new Thread(() -> {
+            long step = Math.max(1, Math.min(1000, idleMs / 4));
+            try {
+                while (!done.get()) {
+                    Thread.sleep(step);
+                    if (done.get()) return;
+                    if (System.nanoTime() - lastByte.get() > idleNanos) {
+                        stalled.set(true);
+                        reader.interrupt();
+                        try { in.close(); } catch (IOException ignored) {}
+                        return;
                     }
+                }
+            } catch (InterruptedException ignored) {}
+        }, "better-uiux-ffmpeg-download-watchdog");
+        watchdog.setDaemon(true);
+        watchdog.start();
+        long total = 0;
+        try {
+            byte[] buf = new byte[64 * 1024];
+            long lastReport = 0;
+            for (int n; (n = in.read(buf)) > 0; ) {
+                lastByte.set(System.nanoTime());
+                total += n;
+                if (total > maxBytes) throw new IOException(I18n.tr("better_uiux.net.too_large"));
+                out.write(buf, 0, n);
+                if (total - lastReport >= 256 * 1024) {
+                    lastReport = total;
                     progress.accept(total);
                 }
             }
+            if (stalled.get()) throw new IOException(I18n.tr("better_uiux.net.stalled"));    // 닫혀서 끝난 것처럼 보인 경우
+            progress.accept(total);
+            return total;
+        } catch (IOException | RuntimeException e) {
+            if (stalled.get()) {
+                IOException s = new IOException(I18n.tr("better_uiux.net.stalled"));
+                if (!s.getMessage().equals(e.getMessage())) s.initCause(e);
+                throw s;
+            }
+            throw e;
+        } finally {
+            done.set(true);
+            watchdog.interrupt();
+            boolean interrupted = false;
+            while (watchdog.isAlive()) {
+                try { watchdog.join(); } catch (InterruptedException e) { interrupted = true; }
+            }
+            // 감시 스레드가 건 interrupt 는 지우고, 원래 있던 것만 되살린다
+            if (stalled.get()) Thread.interrupted();
+            else if (interrupted) reader.interrupt();
         }
     }
 }

@@ -182,6 +182,56 @@ class NativeFfmpegTest {
         assertFalse(n.runNow());
     }
 
+    /** 헤더와 앞부분만 보내고 본문을 멈추는 로컬 서버. */
+    static com.sun.net.httpserver.HttpServer stallingServer(java.util.concurrent.CountDownLatch release) throws IOException {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", ex -> {
+            ex.sendResponseHeaders(200, 0);                             // chunked: 길이 상한에 걸리지 않게
+            ex.getResponseBody().write(new byte[100]);
+            ex.getResponseBody().flush();
+            try { release.await(); } catch (InterruptedException ignored) {}
+            ex.close();
+        });
+        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool(r -> {
+            Thread t = new Thread(r, "stalling-server");
+            t.setDaemon(true);
+            return t;
+        }));
+        server.start();
+        return server;
+    }
+
+    @Test void stalledBodyFailsWithinIdleTimeoutAndIsRetried() throws Exception {
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var server = stallingServer(release);
+        try {
+            java.net.URI local = java.net.URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/x.jar");
+            var jdk = new NativeFfmpeg.JdkDownloader(java.time.Duration.ofMillis(300));
+            AtomicInteger calls = new AtomicInteger();
+            NativeFfmpeg.Downloader dl = (uri, target, max, progress) -> {
+                calls.incrementAndGet();
+                jdk.fetch(local, target, max, progress);
+            };
+            Served s = served("ffmpeg");
+            NativeFfmpeg n = new NativeFfmpeg(root, PLATFORM, "ffmpeg-1-" + PLATFORM, List.of(s.artifact()), true, dl, recording(), now::get);
+            assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> {
+                assertTrue(n.runNow());
+                assertFalse(Thread.currentThread().isInterrupted(), "감시 스레드의 interrupt 가 남지 않는다");
+            }, "멈춘 본문이 작업을 막지 않는다");
+            assertEquals(NativeFfmpeg.State.FAILED, n.status().state(), "DOWNLOADING 에 남지 않는다");
+            assertEquals(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.media.ffmpeg.install_failed",
+                    dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.net.stalled")), n.status().reason());
+            assertFalse(n.runNow(), "바로는 다시 시도하지 않는다");
+            now.addAndGet(NativeFfmpeg.FIRST_RETRY_MS);
+            assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> assertTrue(n.runNow(), "1분 뒤 다시 시도"));
+            assertEquals(2, calls.get());
+            assertEquals(NativeFfmpeg.State.FAILED, n.status().state());
+        } finally {
+            release.countDown();
+            server.stop(0);
+        }
+    }
+
     @Test void disabledAndUnsupportedNeverStart() {
         FakeDownloader dl = new FakeDownloader();
         NativeFfmpeg off = new NativeFfmpeg(root, PLATFORM, false, dl, recording(), now::get);
