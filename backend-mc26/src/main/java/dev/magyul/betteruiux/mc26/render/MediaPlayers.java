@@ -20,7 +20,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <ul>
  *   <li>요소 찾기: 250ms 마다 문서에서 {@code video, audio} 를 찾아 재생기를 만들고(그려지지 않는 {@code <audio>} 도 재생되게),
  *       문서에서 빠진 요소의 재생기는 정리한다.</li>
- *   <li>안전망: 1.5초 넘게 그려지지 않은 문서(닫는 경로에서 {@link #release} 를 못 부른 경우)는 {@link #tick} 이 정리한다.</li>
+ *   <li>안전망: 1.5초 넘게 그려지지 않은 문서(닫는 경로에서 {@link #release} 를 못 부른 경우)는 {@link #tick} 이 정리한다.
+ *       그 문서가 다시 그려지면(HUD 를 F1 로 숨겼다 켬 등) Host 가 다시 등록되고 재생기를 새로 만든다(처음부터 재생).</li>
  *   <li>속성: {@code autoplay loop muted volume category}. {@code <video>} 는 예전과 같게 속성이 없으면 자동·반복 재생 + 음소거,
  *       {@code <audio>} 는 HTML 처럼 속성을 써야 켜진다. 값 {@code "false"}/{@code "0"} 은 끔, 그 밖(빈 값 포함)은 켬.</li>
  * </ul>
@@ -49,8 +50,10 @@ public final class MediaPlayers {
     }
 
     /** 클라이언트 틱마다(렌더 스레드): 한동안 그려지지 않은 문서를 정리한다. */
-    public static void tick() {
-        long now = System.currentTimeMillis();
+    public static void tick() { tick(System.currentTimeMillis()); }
+
+    /** {@link #tick()} 을 주어진 시각으로(테스트: 오래 안 그려진 것처럼). */
+    public static void tick(long now) {
         List<UiDocument> stale = new ArrayList<>();
         synchronized (DOCS) {
             for (Map.Entry<UiDocument, Host> e : DOCS.entrySet()) {
@@ -129,6 +132,11 @@ public final class MediaPlayers {
         public void frame(UiDocument doc) {
             long now = System.currentTimeMillis();
             lastFrameMs = now;
+            // 오래 안 그려져 tick 이 정리한 뒤 다시 그려지면 다시 등록한다(안 그러면 추적 밖에서 재생기를 만들어 release 가 못 멈춘다)
+            if (doc.mediaHost() == this && DOCS.get(doc) != this) {
+                Host old = DOCS.put(doc, this);
+                if (old != null) old.releaseAll();
+            }
             if (now - lastScanMs >= SCAN_MS) {
                 lastScanMs = now;
                 scan(doc);
