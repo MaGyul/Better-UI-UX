@@ -306,7 +306,8 @@ public final class BridgeServer implements AutoCloseable {
         private final OutputStream out;
         private final LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>();
         private final Thread writer;
-        private long queued;                                        // 큐와 쓰는 중인 줄의 글자 수(this 로 잠근다)
+        private long queued;                                        // 큐와 쓰는 중인 보통 줄의 글자 수(this 로 잠근다)
+        private boolean big;                                        // MAX_QUEUED 보다 긴 줄이 큐에 있거나 쓰는 중(this 로 잠근다)
         private volatile boolean closed;
 
         Client(Socket socket) throws IOException {
@@ -317,11 +318,21 @@ public final class BridgeServer implements AutoCloseable {
             writer.start();
         }
 
-        /** 큐에 넣는다(막히지 않는다). 쌓인 글이 {@link #MAX_QUEUED} 를 넘으면 연결을 끊는다(큐가 비었으면 큰 줄도 하나는 받는다). */
+        /**
+         * 큐에 넣는다(막히지 않는다). 쌓인 보통 줄이 {@link #MAX_QUEUED} 를 넘으면 연결을 끊는다.
+         * {@link #MAX_QUEUED} 보다 긴 줄(큰 {@code lang} 답 등)은 따로 세어 한 번에 하나까지 받는다: 그것을 쓰는 동안 오는 알림·답이
+         * 연결을 끊지 않게(끊으면 확장이 다시 붙어 같은 것을 또 묻는다, code-issues 8.6-8). 쌓이는 글은 많아야 {@link #MAX_QUEUED} + 큰 줄 하나.
+         */
         void send(String line) {
             if (closed) return;
             synchronized (this) {
-                if (queued == 0 || queued + line.length() <= MAX_QUEUED) {
+                if (line.length() > MAX_QUEUED) {
+                    if (!big) {
+                        big = true;
+                        queue.add(line);
+                        return;
+                    }
+                } else if (queued + line.length() <= MAX_QUEUED) {
                     queued += line.length();
                     queue.add(line);
                     return;
@@ -337,7 +348,8 @@ public final class BridgeServer implements AutoCloseable {
                     out.write(line.getBytes(StandardCharsets.UTF_8));
                     out.flush();
                     synchronized (this) {
-                        queued -= line.length();
+                        if (line.length() > MAX_QUEUED) big = false;
+                        else queued -= line.length();
                     }
                 }
             } catch (IOException | InterruptedException e) {
