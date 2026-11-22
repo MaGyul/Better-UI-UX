@@ -40,6 +40,7 @@ public class MediaClientGameTest implements FabricClientGameTest {
         controlsAndPoster(ctx);
         seekBackShowsNewFrames(ctx);
         failingDecodeBacksOff(ctx);
+        undrawnDocIsTrackedAgain(ctx);
         scriptApi(ctx);
         packRelativeMedia(ctx);
         scriptMediaAddresses(ctx);
@@ -587,6 +588,28 @@ public class MediaClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(2);
     }
 
+    /**
+     * code-issues 2.2: 1.5초 넘게 안 그려져 정리된 문서가 다시 그려지면 재생기를 다시 추적한다(D4: 처음부터 다시 재생).
+     * 전에는 추적 밖의 Host 가 재생기를 만들어 {@code playerOf()} 가 null 이고, 화면을 닫아도 소리가 멈추지 않았다.
+     */
+    private void undrawnDocIsTrackedAgain(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_redraw");
+        ctx.waitFor(mc -> byId(mc).containsKey("ra") && byId(mc).get("ra").soundActive(), 400);
+        String key = ctx.computeOnClient(mc -> keys(mc).get("ra"));
+        ctx.runOnClient(mc -> MediaPlayers.tick(System.currentTimeMillis() + 2000));   // 오래 안 그려진 것처럼 정리
+        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0 && ctx.computeOnClient(MediaClientGameTest::byId).isEmpty(), "정리됨");
+        try {
+            ctx.waitFor(mc -> byId(mc).containsKey("ra") && byId(mc).get("ra").soundActive(), 400);
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] redraw: players={} sounds={}", ctx.computeOnClient(MediaClientGameTest::byId), ctx.computeOnClient(mc -> MediaPlayers.soundCount()));
+            throw e;
+        }
+        check(!key.equals(ctx.computeOnClient(mc -> keys(mc).get("ra"))), "새 재생기(처음부터 재생)");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0 && ctx.computeOnClient(mc -> MediaPlayers.activeCount()) == 0, "닫으면 다시 만든 재생기도 멈춘다");
+    }
+
     /** 파일을 쓴다. 방금까지 해독기가 열었던 파일이면(Windows 공유 위반) 잠깐 기다렸다 다시 한다. */
     private static void writeWithRetry(ClientGameTestContext ctx, Path to, byte[] data) {
         for (int i = 0; ; i++) {
@@ -730,6 +753,13 @@ public class MediaClientGameTest implements FabricClientGameTest {
                     <screen>
                       <column gap="4" anchor="top-left" x="10" y="10">
                         <video id="bv" src="file:gt_break.mp4" width="160" height="90"/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_redraw.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <audio id="ra" src="file:gt_tone.ogg" autoplay="" loop=""/>
                       </column>
                     </screen>
                     """);
