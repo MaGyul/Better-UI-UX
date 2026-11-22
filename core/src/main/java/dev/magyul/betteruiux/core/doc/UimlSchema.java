@@ -41,9 +41,19 @@ public final class UimlSchema {
         x.append("  <!-- 바인딩·매개변수가 든 값: {이름}, {식}, ${매개변수} -->\n");
         x.append("  <xs:simpleType name=\"binding\"><xs:restriction base=\"xs:string\"><xs:pattern value=\".*\\{.*\\}.*\"/></xs:restriction></xs:simpleType>\n");
         x.append("  <xs:simpleType name=\"bool\"><xs:union memberTypes=\"binding\"><xs:simpleType><xs:restriction base=\"xs:string\">")
-                .append("<xs:enumeration value=\"true\"/><xs:enumeration value=\"false\"/><xs:enumeration value=\"\"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>\n");
+                .append("<xs:enumeration value=\"true\"/><xs:enumeration value=\"false\"/><xs:enumeration value=\"\"/></xs:restriction></xs:simpleType>")
+                // 실행과 작성 검사처럼 대소문자·앞뒤 공백을 가리지 않는다(True, " false "). 위의 정해진 값은 IDE 자동 완성용이다.
+                .append("<xs:simpleType><xs:restriction base=\"xs:string\"><xs:pattern value=\"\\s*(").append(anyCase("true")).append('|')
+                .append(anyCase("false")).append(")?\\s*\"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>\n");
         x.append("  <xs:simpleType name=\"number\"><xs:union memberTypes=\"xs:double binding\"/></xs:simpleType>\n");
-        x.append("  <xs:simpleType name=\"int\"><xs:union memberTypes=\"xs:integer binding\"/></xs:simpleType>\n\n");
+        x.append("  <xs:simpleType name=\"int\"><xs:union memberTypes=\"xs:integer binding\"/></xs:simpleType>\n");
+        // HTML 식 불리언(결정 D9): 작성 검사처럼 속성 이름 값(checked="checked", 대소문자 무시)도 받는다
+        for (String f : new TreeSet<>(TagSpecs.HTML_FLAGS)) {
+            x.append("  <xs:simpleType name=\"flag-").append(f).append("\"><xs:union memberTypes=\"bool\"><xs:simpleType><xs:restriction base=\"xs:string\">")
+                    .append("<xs:enumeration value=\"").append(f).append("\"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base=\"xs:string\">")
+                    .append("<xs:pattern value=\"\\s*").append(anyCase(f)).append("\\s*\"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>\n");
+        }
+        x.append('\n');
 
         // 태그의 속성으로 따로 적은 이름은 CSS 묶음에서 뺀다(같은 요소에 두 번 선언하지 않게).
         Set<String> declared = new TreeSet<>();
@@ -76,17 +86,21 @@ public final class UimlSchema {
         x.append("  </xs:element>\n");
     }
 
+    /** 대소문자를 가리지 않는 XSD 정규식 조각: {@code true} → {@code [tT][rR][uU][eE]}. 글자가 아닌 것({@code -})은 그대로 둔다. */
+    private static String anyCase(String word) {
+        StringBuilder b = new StringBuilder();
+        for (char c : word.toCharArray()) {
+            if (Character.isLetter(c)) b.append('[').append(Character.toLowerCase(c)).append(Character.toUpperCase(c)).append(']');
+            else b.append(c);
+        }
+        return b.toString();
+    }
+
     private static void attribute(StringBuilder x, AttrSpec a) {
         x.append("      <xs:attribute name=\"").append(a.name()).append('"');
         switch (a.type()) {
             case BOOL -> {
-                if (!TagSpecs.HTML_FLAGS.contains(a.name())) {
-                    x.append(" type=\"bool\"/>\n");
-                } else {                                                    // HTML 식 불리언(결정 D9): 작성 검사처럼 속성 이름 값(checked="checked")도 받는다
-                    x.append(">\n        <xs:simpleType><xs:union memberTypes=\"bool\"><xs:simpleType><xs:restriction base=\"xs:string\">")
-                            .append("<xs:enumeration value=\"").append(a.name()).append("\"/>")
-                            .append("</xs:restriction></xs:simpleType></xs:union></xs:simpleType>\n      </xs:attribute>\n");
-                }
+                x.append(" type=\"").append(TagSpecs.HTML_FLAGS.contains(a.name()) ? "flag-" + a.name() : "bool").append("\"/>\n");
             }
             case NUMBER -> x.append(" type=\"number\"/>\n");
             case INT -> x.append(" type=\"int\"/>\n");

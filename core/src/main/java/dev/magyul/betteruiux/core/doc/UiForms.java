@@ -82,16 +82,14 @@ final class UiForms {
         return v == null || doc.interpolate(v).isBlank();
     }
 
-    static boolean required(UiNode n) {
-        String r = n.attr("required");
-        return r != null && !r.equalsIgnoreCase("false");
-    }
+    /** {@code required}: {@code checked}·{@code readonly} 처럼 바인딩을 푼 값을 HTML 식으로 읽는다({@link TagSpecs#HTML_FLAGS}, 선택자 {@code :required} 와 같다). */
+    static boolean required(UiDocument doc, UiNode n) { return UiNode.flagValue(n.attr("required"), doc::interpolate); }
 
     /** {@code required} 를 검사해 {@code aria-invalid} 를 달고 뗀다({@code :invalid}). @return 틀린 입력(문서 순서), 없으면 빈 목록 */
     static List<UiNode> validate(UiDocument doc, UiNode form) {
         List<UiNode> bad = new ArrayList<>();
         for (UiNode n : inputs(form)) {
-            boolean invalid = required(n) && enabled(n) && !readOnly(doc, n) && empty(doc, form, n);
+            boolean invalid = required(doc, n) && enabled(n) && !readOnly(doc, n) && empty(doc, form, n);
             mark(doc, n, invalid);
             if (invalid) bad.add(n);
         }
@@ -102,7 +100,7 @@ final class UiForms {
     static void revalidate(UiDocument doc, UiNode n) {
         if (!"true".equals(n.attr("aria-invalid"))) return;
         UiNode form = closestForm(n);
-        if (form != null) mark(doc, n, required(n) && !readOnly(doc, n) && empty(doc, form, n));
+        if (form != null) mark(doc, n, required(doc, n) && !readOnly(doc, n) && empty(doc, form, n));
     }
 
     private static void mark(UiDocument doc, UiNode n, boolean invalid) {

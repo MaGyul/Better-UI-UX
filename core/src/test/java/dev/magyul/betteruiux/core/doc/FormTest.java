@@ -122,6 +122,25 @@ class FormTest {
         }
     }
 
+    /**
+     * {@code required} 도 {@code checked}·{@code readonly} 처럼 바인딩을 푼 값을 HTML 식으로 읽는다(결정 D9, {@link TagSpecs#HTML_FLAGS}).
+     * 전에는 날것의 {@code "{need}"} 를 필수로 읽어 need=false 여도 빈 칸이 보내기를 막았다.
+     */
+    @Test
+    void boundRequiredFollowsTheData() throws Exception {
+        if (!UiActions.isRegistered("gt.save")) UiActions.register("gt.save", onSave);
+        for (boolean need : new boolean[] {false, true}) {
+            sent.clear();
+            UiDocument d = UiDocument.parse("<screen><form id='f' onSubmit='gt.save'><select name='s' required='{need}' value=''/>"
+                    + "<button id='ok' type='submit' text='OK'/></form></screen>", new FixedMetrics());
+            d.set("need", need);
+            d.layout(300, 200);
+            d.paint(new DrawList(), -1, -1);
+            click(d, d.query("#ok"));
+            assertEquals(need ? 0 : 1, sent.size(), "need=" + need);
+        }
+    }
+
     @Test
     void resetRestoresInitialValues() throws Exception {
         UiDocument d = doc();

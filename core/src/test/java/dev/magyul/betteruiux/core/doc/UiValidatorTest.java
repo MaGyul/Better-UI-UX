@@ -106,6 +106,11 @@ class UiValidatorTest {
                 "<textfield readonly=\"0\"> - 켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다",
                 "<checkbox enabled=\"yes\"> - true 또는 false 여야 합니다"),
                 messages("<screen><toggle checked='no'/><textfield readonly='0'/><checkbox enabled='yes'/></screen>"));
+        // required 도 폼·:required 가 HTML 식으로 읽는다. 속성 이름 값은 HTML 식 불리언만(XSD 와 같게): frame="frame" 은 true/false 가 아니다
+        assertEquals(List.of(), messages("<screen><form><select name='a' required=''/><checkbox name='b' required='Required'/></form></screen>"));
+        assertEquals(List.of("<select required=\"yes\"> - 켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다",
+                "<button enabled=\"enabled\"> - true 또는 false 여야 합니다", "<item-slot frame=\"frame\"> - true 또는 false 여야 합니다"),
+                messages("<screen><select required='yes'/><button enabled='enabled'/><item-slot frame='frame'/></screen>"));
     }
 
     /**
@@ -124,8 +129,10 @@ class UiValidatorTest {
               <row container-area="false"><item-slot slot="40" numbering="inventory"/><item-grid from="0" count="9" numbering="menu"/></row>
             </screen>"""));
         assertEquals(List.of("<item-grid numbering=\"inventroy\"> - 혹시 'inventory'? (가능한 값: menu, inventory)",
-                "<panel container-area=\"yes\"> - true 또는 false 여야 합니다"),
+                "<panel container-area=\"yes\"> - 켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다"),
                 messages("<screen><item-grid numbering='inventroy'/><panel container-area='yes'/></screen>"));
+        // 컨테이너 화면처럼 HTML 식으로 읽으므로(UiDocument.containerAreas) 빈 값·속성 이름·대소문자 다른 true 도 경고가 없다
+        assertEquals(List.of(), messages("<screen><column container-area=''/><row container-area='True'/><stack container-area='container-area'/></screen>"));
     }
 
     /** code-issues {@code 3.1-required}·{@code 3.1-readonly}: 폼이 검사하는 모든 입력에 required, 입력을 막는 두 글자 칸에 readonly 가 있다. */
@@ -197,6 +204,23 @@ class UiValidatorTest {
             UiWidgets.unregister("test-meter", meter);
         }
         assertEquals(List.of("알 수 없는 태그 <test-meter>"), messages("<screen><test-meter/></screen>"));
+    }
+
+    /**
+     * 결정 D10: 소문자 꼴({@code onclick})을 받는 것은 두 철자를 다 읽는 내장 태그와 공통 속성뿐이다. 모드 위젯은 {@link UiElement#attr} 로
+     * 선언한 철자만 읽으므로 {@code maxvalue} 는 무시된다: 알린다. 공통 속성의 소문자({@code onclick})는 모드 위젯에서도 받는다.
+     */
+    @Test
+    void modWidgetCamelCaseAttributeNeedsTheDeclaredSpelling() throws Exception {
+        java.util.function.Function<UiElement, UiWidget> gauge = el -> null;
+        UiWidgets.register("test-gauge2", gauge, TagSpec.of("test-gauge2", TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("maxValue", TagSpec.Type.NUMBER)));
+        try {
+            assertEquals(List.of(), messages("<screen><test-gauge2 maxValue='3' onclick='script:a'/></screen>"));
+            assertEquals(List.of("<test-gauge2> 의 속성 'maxvalue' 는 'maxValue' 와 철자가 다릅니다: 속성 이름은 대소문자를 구분하니 'maxValue' 로 쓰세요"),
+                    messages("<screen><test-gauge2 maxvalue='3'/></screen>"));
+        } finally {
+            UiWidgets.unregister("test-gauge2", gauge);
+        }
     }
 
     @Test

@@ -79,4 +79,32 @@ class UimlSchemaTest {
             }
         }
     }
+
+    /**
+     * 결정 D9: 참/거짓 속성은 작성 검사가 경고 없이 받는 값과 XSD 가 받는 값이 같다. 속성 이름 값은 HTML 식 불리언({@link TagSpecs#HTML_FLAGS})만,
+     * 대소문자·앞뒤 공백은 둘 다(실행처럼) 가리지 않는다. 전에는 {@code frame="frame"}·{@code checked="TRUE"} 를 작성 검사만 받았다.
+     */
+    @Test
+    void boolValuesAgreeWithLint() throws Exception {
+        Validator v = schema().newValidator();
+        List<String> mismatch = new ArrayList<>();
+        String[][] attrs = {{"checkbox", "checked"}, {"textarea", "readonly"}, {"select", "required"}, {"panel", "container-area"},
+                {"button", "enabled"}, {"item-slot", "frame"}, {"slider", "show-value"}};
+        for (String[] ta : attrs) {
+            TagSpec.AttrSpec a = TagSpecs.get(ta[0]).attr(ta[1]);
+            if (a == null) a = TagSpecs.COMMON.get(ta[1]);
+            for (String value : List.of("", "true", "false", "True", "FALSE", " true ", "yes", "0", "on", ta[1], ta[1].toUpperCase(), "frame")) {
+                boolean lint = UiValidator.problem(a, value) == null;
+                boolean xsd;
+                try {
+                    v.validate(new StreamSource(new StringReader("<screen><" + ta[0] + " " + ta[1] + "='" + value + "'/></screen>")));
+                    xsd = true;
+                } catch (SAXParseException e) {
+                    xsd = false;
+                }
+                if (lint != xsd) mismatch.add("<" + ta[0] + " " + ta[1] + "='" + value + "'> lint=" + lint + " xsd=" + xsd);
+            }
+        }
+        assertEquals(List.of(), mismatch);
+    }
 }

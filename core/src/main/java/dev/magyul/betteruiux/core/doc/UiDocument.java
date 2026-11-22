@@ -1967,6 +1967,17 @@ public final class UiDocument {
         }
     }
 
+    /**
+     * {@code container-area} 가 켜진 요소들(문서 순서, 보임은 보지 않는다). {@code checked} 처럼 바인딩을 푼 값을 HTML 식으로 읽는다
+     * ({@link TagSpecs#HTML_FLAGS}, 결정 D9): {@code container-area=""}·{@code "True"}·{@code "container-area"} 도 켜짐이고 {@code "false"} 만 꺼짐이다.
+     * 작성 검사와 XSD 가 받는 값과 같다. 전에는 컨테이너 화면이 {@code "true"} 만 영역으로 봤다(code-issues 8.3-14, screen-replace-plan 5.16).
+     */
+    public List<UiElement> containerAreas() {
+        List<UiElement> out = new ArrayList<>();
+        for (UiElement e : queryAll("[container-area]")) if (UiNode.flagValue(e.attr("container-area"), this::interpolate)) out.add(e);
+        return out;
+    }
+
     private LayoutBox shownBox(UiElement e) {
         LayoutBox box = e == null || e.document() != this ? null : boxOf(e.node());
         // opacity·visibility 는 그린 스타일로 본다: 애니메이션·전환·상태 규칙 값은 레이아웃 스타일에 닿지 않는다(그리기 전이면 레이아웃 스타일)

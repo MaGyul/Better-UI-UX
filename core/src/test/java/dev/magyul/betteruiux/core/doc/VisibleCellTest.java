@@ -38,6 +38,21 @@ class VisibleCellTest {
         assertEquals(List.of(), d.warnings());
     }
 
+    /**
+     * 컨테이너 화면의 GUI 영역 {@code container-area} 는 작성 검사·XSD 가 받는 값과 같게 HTML 식으로 읽는다(code-issues 8.3-14, 결정 D9).
+     * 전에는 {@code [container-area=true]} 로 골라 {@code ""}·{@code "True"}·{@code "container-area"} 가 경고 없이 영역이 아니었다.
+     */
+    @Test
+    void containerAreaReadsLikeTheLint() throws Exception {
+        UiDocument d = doc("<panel id='a' container-area=''/><panel id='b' container-area='True'/><panel id='c' container-area='container-area'/>"
+                + "<panel id='d' container-area='true'/><panel id='e' container-area=' false '/><panel id='f' container-area='{on}'/><panel id='g'/>");
+        assertEquals(List.of("a", "b", "c", "d"), d.containerAreas().stream().map(UiElement::id).toList());
+        d.set("on", true);
+        d.layout(300, 200);
+        d.paint(new DrawList(), -1, -1);
+        assertEquals(List.of("a", "b", "c", "d", "f"), d.containerAreas().stream().map(UiElement::id).toList(), "바인딩은 푼 값으로 읽는다");
+    }
+
     @Test
     void scrollClipsCellsOutsideItsViewport() throws Exception {
         UiDocument d = doc("<scroll id='s' x='10' y='10' width='40' height='18'><panel id='a' width='18' height='18'/><panel id='b' width='18' height='18'/></scroll>");
