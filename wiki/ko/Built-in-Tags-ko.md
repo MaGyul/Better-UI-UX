@@ -36,7 +36,9 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 
 `<textfield>`·`<textarea>` 의 `readonly` 는 캐럿, 선택, 복사(Ctrl+A, Ctrl+C), 보내기(`onSubmit`: Enter, textarea 는 Ctrl+Enter)를 그대로 둔다.
 글 입력, 붙여넣기, 잘라내기, 지우기, 줄바꿈, IME 입력은 값을 바꾸지 않는다. 글자 키는 고칠 수 없는 바닐라 입력 칸처럼 게임으로 간다(컨테이너 화면에서 E 는 그대로 화면을 닫는다).
-`:read-only` 에 맞고(다른 입력 칸은 `:read-write`), `required` 검사에서 빠진다. 스크립트는 `value` 를 바꿀 수 있다.
+`:read-only` 에 맞고, `required` 검사에서 빠진다. 스크립트는 `value` 를 바꿀 수 있다.
+`:read-write` 는 켜져 있고 `readonly` 가 없는 `<textfield>`·`<textarea>` 에만 맞는다. 그 밖은 모두 `:read-only` 다. `<textfield enabled="false">` 와 모든 `<number>` 도 그렇다.
+선택자는 한쪽 바인딩 `readonly="{locked}"` 를 꺼짐으로 본다(위 참고). 그래서 그 칸은 `:read-write` 에 맞는다. 스타일도 따라야 하면 `readonly="{=locked}"` 로 쓴다.
 포커스가 있는 칸에 `readonly` 를 붙이거나 떼면 다음 프레임부터 적용된다. 다시 누르지 않아도 글자 입력과 IME 가 켜지거나 꺼진다.
 
 **키보드**: Tab / Shift+Tab 으로 포커스를 옮긴다(단추도 된다. Enter 나 Space 로 누른다). Esc 는 포커스를 푼다.
@@ -159,7 +161,8 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 ### 칸 번호
 
 기본(`numbering="menu"`)은 **메뉴 칸 번호**다. 대체된 컨테이너 화면에서는 그 화면의 메뉴다. 그 밖에서는 늘 플레이어 자신의 인벤토리 메뉴다.
-화면 아래에 상자가 열려 있어도 그렇다. `uiux:inventory` 가 열린 메뉴에 쓰는 번호와 같다.
+화면 아래에 상자가 열려 있어도 그렇다. `uiux:inventory` 는 늘 열린 메뉴에 번호를 붙인다.
+그래서 두 번호가 같은 것은 대체된 컨테이너 화면이거나 다른 컨테이너가 열려 있지 않을 때뿐이다.
 
 | 메뉴 | 칸 |
 |---|---|
@@ -198,7 +201,7 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 - 대체된 컨테이너 화면의 문서에는 `{menu.size}`(모든 칸), `{menu.containerSlots}`(플레이어 인벤토리가 아닌 칸), `{menu.rows}`(상자 줄 수, 다른 메뉴는 0)도 있다.
   그래서 문서 하나가 1-6줄 상자에 모두 맞는다: `<item-grid count="{menu.containerSlots}"/>`. 다른 문서에는 이 값이 없어 그런 `count` 는 0 이 된다.
 - `count` 는 번호 체계의 칸 수로 자른다. 대체된 컨테이너 화면은 그 메뉴의 칸 수, 그 밖은 46, `numbering="inventory"` 는 41 이다. `columns` 는 1-64 로 자른다.
-  자르면 경고를 하나 낸다.
+  `count` 가 그 칸 수를 넘거나 `columns` 가 64 를 넘으면 경고를 하나 낸다. 음수 `count`(0 으로 자른다)와 1 보다 작은 `columns`(1 로 자른다)는 경고 없이 자른다.
 - `from` 은 자르지 않는다. 번호가 체계 밖인 칸은 비어 있고 자리는 지킨다. `from="-2"` 면 슬롯 0 이 세 번째 칸에 놓인다(경고 없음.
   끝을 넘는 번호만 경고한다). `slot` 이 없거나 숫자가 아니거나 체계 밖인 `<item-slot>` 은 빈 틀을 그리고 경고를 하나 낸다.
 - `<player-model>` 의 `scale` 은 1-200 으로 자르고 경고한다. 이 태그에서는 모델 크기다. CSS `scale` 변환이 아니다.
