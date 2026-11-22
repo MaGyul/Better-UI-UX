@@ -107,4 +107,26 @@ class UimlSchemaTest {
         }
         assertEquals(List.of(), mismatch);
     }
+
+    /**
+     * 작성 검사(와 같은 XSD)가 받는 {@code enabled}·{@code visible} 값은 실행도 같은 뜻으로 읽는다: {@code "false"}(공백·대소문자 무시)만 거짓.
+     * 전에는 레이아웃과 {@code :disabled} 가 공백을 다듬지 않고 빈 값을 거짓으로 읽어 {@code <button enabled=" true "/>} 가 경고 없이 꺼졌다.
+     */
+    @Test
+    void acceptedBoolValuesReadTheSameAtRuntime() throws Exception {
+        List<String> mismatch = new ArrayList<>();
+        for (String value : List.of("", "  ", "true", "True", " true ", "false", "FALSE", " false ")) {
+            for (String attr : List.of("enabled", "visible")) {
+                assertTrue(UiValidator.problem(TagSpecs.COMMON.get(attr), value) == null, attr + "='" + value + "' 는 검사를 통과한다");
+            }
+            boolean expect = !value.trim().equalsIgnoreCase("false");
+            UiDocument d = UiDocument.parse("<screen><button id='b' enabled='" + value + "'/><panel id='p' visible='" + value + "'/></screen>",
+                    new dev.magyul.betteruiux.core.layout.FixedMetrics());
+            d.layout(200, 100);
+            if (d.query("#b").box().enabled() != expect) mismatch.add("enabled='" + value + "' box");
+            if ((d.query("button:disabled") == null) != expect) mismatch.add("enabled='" + value + "' :disabled");
+            if (d.query("#p").box().visible() != expect) mismatch.add("visible='" + value + "' box");
+        }
+        assertEquals(List.of(), mismatch);
+    }
 }
