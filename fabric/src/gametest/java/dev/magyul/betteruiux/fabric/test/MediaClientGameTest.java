@@ -559,27 +559,41 @@ public class MediaClientGameTest implements FabricClientGameTest {
         copyWithRetry(ctx, "/gt-media/gt_av.mp4", f);
         open(ctx, "gt_media_break");
         ctx.waitFor(mc -> byId(mc).containsKey("bv") && byId(mc).get("bv").textureReady(), 400);
-        ctx.runOnClient(mc -> doc(mc).query("#bv").setVisible(false));     // 1초 넘게 안 그리면 해독 스레드가 끝난다
-        ctx.waitTicks(40);
         byte[] junk = new byte[50_000];
         java.util.Arrays.fill(junk, (byte) 0x5A);
-        writeWithRetry(ctx, f, junk);
-        ctx.runOnClient(mc -> doc(mc).query("#bv").setVisible(true));      // 다시 그리면 해독기를 다시 연다: 실패
+        breakWhileHidden(ctx, f, junk);
+        ctx.waitFor(mc -> byId(mc).get("bv").videoFailures() >= 1, 400);
+        ctx.waitTicks(20);                                                 // 첫 실패 뒤 2초는 쉰다: 1초 뒤에도 한 번뿐
+        MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("bv");
+        check(d.videoFailures() == 1 && d.state().equals("READY"), "실패한 뒤 바로 다시 열지 않는다: " + d);
+        copyWithRetry(ctx, "/gt-media/gt_av.mp4", f);                      // 쉬는 동안 고치면 다음 시도가 해독하고 실패 횟수가 0 으로 돌아간다
+        try {
+            ctx.waitFor(mc -> byId(mc).get("bv").videoFailures() == 0, 400);
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] recovered video: {}", ctx.computeOnClient(MediaClientGameTest::byId).get("bv"));
+            throw e;
+        }
+        check(ctx.computeOnClient(MediaClientGameTest::byId).get("bv").state().equals("READY"), "다시 해독한다");
+        breakWhileHidden(ctx, f, junk);                                    // 다시 망가뜨리면 처음부터 센다: 2초, 4초 쉬고 세 번째에 멈춘다
+        ctx.waitFor(mc -> byId(mc).get("bv").videoFailures() >= 1, 400);
+        long firstFailMs = System.currentTimeMillis();
         try {
             ctx.waitFor(mc -> byId(mc).get("bv").state().equals("FAILED"), 400);
         } catch (AssertionError e) {
             LOG.error("[gt-media] broken video: {}", ctx.computeOnClient(MediaClientGameTest::byId).get("bv"));
             throw e;
         }
-        MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("bv");
+        long backoffMs = System.currentTimeMillis() - firstFailMs;
+        d = ctx.computeOnClient(MediaClientGameTest::byId).get("bv");
         check(d.videoFailures() == 3 && d.error() != null, "세 번 실패하고 멈춘다: " + d);
+        check(backoffMs >= 5000, "다시 열기 전에 2초 × 횟수만큼 쉰다(첫 실패부터 " + backoffMs + "ms)");
         ctx.waitTicks(60);
         d = ctx.computeOnClient(MediaClientGameTest::byId).get("bv");
         check(d.state().equals("FAILED") && d.videoFailures() == 3, "파일이 그대로면 다시 열지 않는다: " + d);
         copyWithRetry(ctx, "/gt-media/gt_av.mp4", f);
         try {
             ctx.waitFor(mc -> byId(mc).get("bv").state().equals("READY") && byId(mc).get("bv").videoFailures() == 0
-                    && byId(mc).get("bv").framePtsMs() >= 0, 400);
+                    && byId(mc).get("bv").framePtsMs() >= 0 && byId(mc).get("bv").textureReady(), 400);   // 다시 열면 비우므로 새로 해독한 프레임이다
         } catch (AssertionError e) {
             LOG.error("[gt-media] repaired video: {}", ctx.computeOnClient(MediaClientGameTest::byId).get("bv"));
             throw e;
@@ -608,6 +622,14 @@ public class MediaClientGameTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
         check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0 && ctx.computeOnClient(mc -> MediaPlayers.activeCount()) == 0, "닫으면 다시 만든 재생기도 멈춘다");
+    }
+
+    /** #bv 를 1초 넘게 숨겨 해독 스레드를 끝내고, 파일을 망가뜨린 뒤 다시 보인다(다시 그리면 해독기를 다시 연다: 실패). */
+    private static void breakWhileHidden(ClientGameTestContext ctx, Path f, byte[] junk) {
+        ctx.runOnClient(mc -> doc(mc).query("#bv").setVisible(false));
+        ctx.waitTicks(40);
+        writeWithRetry(ctx, f, junk);
+        ctx.runOnClient(mc -> doc(mc).query("#bv").setVisible(true));
     }
 
     /** 파일을 쓴다. 방금까지 해독기가 열었던 파일이면(Windows 공유 위반) 잠깐 기다렸다 다시 한다. */
