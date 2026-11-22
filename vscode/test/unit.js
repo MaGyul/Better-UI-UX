@@ -215,8 +215,12 @@ test('LineSplitter: 상한은 끝나지 않은 줄 하나에만, 넘친 줄은 �
   assert.ok(bc.MAX_LINE >= 32_000_000);
 });
 
-/** 가짜 게임 브리지: hello 에 welcome, lang 에 큰 답(id 가 맨 끝), state 에 작은 답. @returns {Promise<import('net').Server>} */
-function fakeBridge(onSocket) {
+/**
+ * 가짜 게임 브리지: hello 에 welcome, lang 에 큰 답(id 가 맨 끝), state 에 작은 답.
+ * opts.chunk 가 있으면 lang 답을 그 글자씩 잘라 사이를 두고 보낸다(받는 쪽에 'data' 여럿으로 오게). opts.seen 에 받은 요청 수를 센다.
+ * @param {any} [onSocket] @param {{ chunk?: number, seen?: Record<string, number> }} [opts] @returns {Promise<import('net').Server>}
+ */
+function fakeBridge(onSocket, opts = {}) {
   const net = require('net');
   return new Promise((resolve) => {
     const srv = net.createServer((sock) => {
@@ -229,9 +233,22 @@ function fakeBridge(onSocket) {
         while ((nl = buf.indexOf('\n')) >= 0) {
           const m = JSON.parse(buf.slice(0, nl));
           buf = buf.slice(nl + 1);
+          if (opts.seen) opts.seen[m.t] = (opts.seen[m.t] || 0) + 1;
           if (m.t === 'hello') sock.write('{"t":"welcome","state":"title"}\n');
-          else if (m.t === 'lang') sock.write('{"t":"reply","values":{"k":"' + 'x'.repeat(500) + '"},"ok":true,"id":' + m.id + '}\n');
-          else sock.write('{"t":"reply","ok":true,"id":' + m.id + '}\n');
+          else if (m.t === 'lang') {
+            const reply = '{"t":"reply","values":{"k":"' + 'x'.repeat(500) + '"},"ok":true,"id":' + m.id + '}\n';
+            if (!opts.chunk) sock.write(reply);
+            else {
+              const parts = [];
+              for (let i = 0; i < reply.length; i += opts.chunk) parts.push(reply.slice(i, i + opts.chunk));
+              const next = () => {
+                if (!parts.length || sock.destroyed) return;
+                sock.write(/** @type {string} */ (parts.shift()));
+                setTimeout(next, 15);
+              };
+              next();
+            }
+          } else sock.write('{"t":"reply","ok":true,"id":' + m.id + '}\n');
         }
       });
       if (onSocket) onSocket(sock);
@@ -263,6 +280,32 @@ async function asyncTests() {
   /** @type {any} */ (c.socket).destroy();
   await gone;
   n++;
+  await new Promise((r) => srv.close(r));
+  await chunkedOversizedReply();
+}
+
+/** 8.6-8: 넘친 답이 실제 소켓으로 여러 덩이('data' 여럿)에 나뉘어 와도 그 답만 버리고, 다시 붙거나 lang 을 다시 묻지 않는다. */
+async function chunkedOversizedReply() {
+  /** @type {Record<string, number>} */
+  const seen = {};
+  let sockets = 0;
+  const srv = await fakeBridge(() => sockets++, { chunk: 60, seen });
+  const c = new bc.BridgeClient({ file: '', pid: 1, port: /** @type {any} */ (srv.address()).port, token: 't', gameDir: '', packs: [] });
+  c.lines = new bc.LineSplitter(200);
+  await c.connect(2000);
+  let chunks = 0;
+  /** @type {any} */ (c.socket).on('data', () => chunks++);
+  await assert.rejects(c.request('lang', {}, 3000), /too long/);
+  assert.ok(chunks >= 3, `답이 여러 덩이로 와야 한다(${chunks})`);
+  assert.ok(!c.lines.skipping && c.lines.buf === '', '넘친 줄이 끝나면 버리기 상태가 풀린다');
+  assert.ok(c.connected, '넘친 줄 때문에 끊지 않는다');
+  assert.strictEqual((await c.request('state', {}, 2000)).ok, true, '넘친 줄 다음 답은 그대로 읽는다');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.strictEqual(seen.lang, 1, 'lang 은 한 번만 묻는다(다시 묻는 고리가 없다)');
+  assert.strictEqual(seen.hello, 1, '다시 붙지 않는다');
+  assert.strictEqual(sockets, 1);
+  n++;
+  c.close();
   await new Promise((r) => srv.close(r));
 }
 
