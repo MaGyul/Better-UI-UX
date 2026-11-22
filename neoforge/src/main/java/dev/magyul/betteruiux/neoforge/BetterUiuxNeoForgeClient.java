@@ -120,8 +120,14 @@ public final class BetterUiuxNeoForgeClient {
                 // 읽을 수 없으면 그려진 뒤에 알게 된다
             }
         }
+        // 필드 모양이 바뀌어 하나도 못 읽었으면 조용히 비지 않게 알리고, minecraft: 레이어는 그려지기 전에도 숨길 수 있게 둔다
+        boolean noVanillaLayers = vanillaLayers.isEmpty();
+        if (noVanillaLayers) org.slf4j.LoggerFactory.getLogger("better_uiux").warn(
+                "[better-uiux] could not read NeoForge VanillaGuiLayers ids; treating every minecraft: layer as a vanilla HUD layer");
         dev.magyul.betteruiux.mc26.hud.HudLayers.HudHooks.install(new dev.magyul.betteruiux.mc26.hud.HudLayers.HudHooks.Impl() {
-            @Override public boolean ensureWrapped(String layer) { return vanillaLayers.contains(layer); }
+            @Override public boolean ensureWrapped(String layer) {
+                return vanillaLayers.contains(layer) || (noVanillaLayers && layer.startsWith("minecraft:"));
+            }
         });
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) ->
                 e.getDispatcher().register(Commands.literal("uiux")
