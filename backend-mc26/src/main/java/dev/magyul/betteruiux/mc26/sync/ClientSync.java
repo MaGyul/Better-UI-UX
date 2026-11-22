@@ -103,6 +103,7 @@ public final class ClientSync {
             }
             public void onOpenUi(String id, Map<String, Object> params) { openServerUi(id); }
             public void onCloseUi(String id) {
+                PENDING_OPENS.remove(id);                                            // 받는 중이라 미뤄 둔 열기도 닫는다
                 if (Minecraft.getInstance().gui.screen() instanceof UiScreen s && s.isServerUi() && s.uiId().equals(id)) Minecraft.getInstance().gui.setScreen(null);
             }
             public void onPublishResult(int stage, boolean ok, dev.magyul.betteruiux.core.i18n.Msg message) {
@@ -292,17 +293,12 @@ public final class ClientSync {
         if (packId) {
             loc = packLocation(id, serverWins);
             if (loc == null) {
-                if (c0.receivingBundle()) {
-                    pendOpen(id);
-                } else {
-                    UiOpener.say(mc, I18n.tr("better_uiux.client.server_screen_missing", id));
-                    c0.closedUi(id);                                              // 서버가 이 화면의 동작을 기다리지 않게
-                }
+                missing(mc, c0, id);
                 return;
             }
         } else {
             if (!Files.isRegularFile(dir.resolve(id + ".uiml"))) {
-                pendOpen(id);
+                missing(mc, c0, id);
                 return;
             }
             Path localUi = baseDir.resolve("ui");
@@ -325,6 +321,19 @@ public final class ClientSync {
             String msg = I18n.tr("better_uiux.client.server_screen_failed", id, e.getMessage());
             dev.magyul.betteruiux.mc26.screen.DevErrors.openFailed(mc, "server UI " + id,
                     e instanceof UiParseException pe ? pe.diagnostic() : dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, msg), msg);
+            c0.closedUi(id);
+        }
+    }
+
+    /**
+     * 열 화면 파일이 없다. 번들을 받는 중이면 끝난 뒤에 열고({@link #pendOpen}), 아니면 받을 것이 없으므로 알리고
+     * 서버에 닫혔다고 알린다: 서버가 이 화면을 열린 것으로 두고 동작을 계속 받거나, 나중의 재동기화 때 튀어나오지 않게.
+     */
+    private static void missing(Minecraft mc, ClientSyncCore c0, String id) {
+        if (c0.receivingBundle()) {
+            pendOpen(id);
+        } else {
+            UiOpener.say(mc, I18n.tr("better_uiux.client.server_screen_missing", id));
             c0.closedUi(id);
         }
     }
