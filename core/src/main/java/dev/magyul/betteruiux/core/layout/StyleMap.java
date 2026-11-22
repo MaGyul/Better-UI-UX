@@ -55,8 +55,16 @@ public final class StyleMap {
 
     private int side(String key, int u) { return has(key) ? Math.max(0, integer(key, u)) : u; }
 
-    public boolean bool(String key, boolean def) {
-        String v = values.get(key);
-        return v == null ? def : v.equalsIgnoreCase("true") || v.equals("1");
+    public boolean bool(String key, boolean def) { return boolValue(values.get(key), def); }
+
+    /**
+     * {@code enabled}·{@code visible}·{@code shadow} 같은 불리언 값 읽기(code-issues 8.3-5, 결정 D9): 작성 검사·XSD 가 받는 꼴과 같게 앞뒤 공백과
+     * 대소문자를 가리지 않고({@code " True "}), 빈 값({@code enabled=""})은 HTML·위젯·폼처럼 참이다. 전에는 둘 다 거짓으로 읽어 검사를 통과한
+     * {@code <button enabled=" true "/>} 가 꺼졌다. {@code "1"} 도 참, 그 밖의 값은 거짓, 없으면 {@code def}.
+     */
+    public static boolean boolValue(String v, boolean def) {
+        if (v == null) return def;
+        String t = v.trim();
+        return t.isEmpty() || t.equalsIgnoreCase("true") || t.equals("1");
     }
 }

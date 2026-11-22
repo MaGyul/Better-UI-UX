@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.core.style;
 
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
+import dev.magyul.betteruiux.core.layout.StyleMap;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import java.util.ArrayList;
 import java.util.List;
@@ -463,9 +464,9 @@ public final class Selector {
         return null;
     }
 
+    /** {@code :enabled}/{@code :disabled}: 레이아웃({@link LayoutBox#enabled()})과 같은 읽기. */
     private static boolean enabledAttr(UiNode n) {
-        String v = n.attributes().getOrDefault("enabled", "true");
-        return v.equalsIgnoreCase("true") || v.equals("1");
+        return StyleMap.boolValue(n.attributes().get("enabled"), true);
     }
 
     /**
