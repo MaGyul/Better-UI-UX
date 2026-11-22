@@ -165,7 +165,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         this.shadow = s;
         if (s != null) {
             s.bind(doc);
-            s.setHost(this);                                               // 이 화면에도 붙은 모드 위젯의 쌍둥이를 거른다(screen-replace-plan 5.11)
+            s.setHost(this);                                               // 이 화면에도 붙은 모드 위젯의 쌍둥이를 호스트 쪽으로 돌린다(screen-replace-plan 5.11)
         }
     }
 
@@ -531,6 +531,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         super.init();
         doc.layout(this.width, this.height);
         placeSlots(Integer.MIN_VALUE, Integer.MIN_VALUE);
+        if (shadow != null) shadow.hostInitialized();                       // 이 원점에서 모드의 init 후 훅이 위젯을 놓는다(쌍둥이 짝짓기, 5.11)
         // 핫리로드 감시. 자식 화면에서 돌아오면 바닐라가 init 을 다시 부르므로(repositionElements → rebuildWidgets) 여기서 다시 시작한다(code-issues 8.5-5 의 함정)
         startWatcher();
     }
@@ -772,7 +773,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     }
 
     /**
-     * 든 아이템 바로 앞: 원래 화면 쪽 외래 위젯(정책 overlay)과 문서의 덮개(뿌리의 모달 대화상자, 열린 popover, 팝업·작성자 툴팁, 토스트)를 슬롯·아이템 위에 그린다
+     * 든 아이템 바로 앞: 원래 화면 쪽 외래 위젯(정책 overlay)과 문서의 덮개(모달 대화상자, 열린 popover, 팝업·작성자 툴팁, 토스트)를 슬롯·아이템 위에 그린다
      * (screen-replace-plan 5.5·5.11, code-issues 8.5-33·8.5-37). 전에는 문서 전체가 extractBackground 에서 그려져 드롭다운·툴팁이 아이템 아래에
      * 깔렸고(모달 밖의 아이템도 어둡게 되지 않았다), 외래 위젯은 든 아이템을 덮었다. 바닐라 {@code extractRenderState} 와 레시피 책 분기가 모두 {@code extractContents} 바로 뒤에 부르므로
      * 순서는 문서, 슬롯·아이템, 호스트 위젯, 외래 위젯, 덮개, 든 아이템, 바닐라 툴팁(화면을 다 그린 뒤)이 된다.
@@ -1002,7 +1003,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      *   <li>오류 화면, 2. 키 바꾸기 입력({@code KeybindsModule.capture})</li>
      *   <li>문서 덮개가 막는 점(열린 드롭다운·모달은 어디든, 열린 popover 는 그 안): 문서가 먼저 받는다. 전에는 슬롯 검사가 먼저라
      *       슬롯 위의 드롭다운 항목을 누르면 아이템을 집고 팝업은 열린 채였고, 모달이 슬롯을 막지 못했다(5.5, code-issues 8.5-33)</li>
-     *   <li>원래 화면 쪽 외래 위젯(호스트에도 붙은 쌍둥이는 빠진다, 5.11), 5. 레시피 책, 6. 좁은 창의 책 가림, 7. 연결한 바닐라 위젯</li>
+     *   <li>원래 화면 쪽 외래 위젯(호스트에도 붙은 쌍둥이는 호스트 자식으로 8단계가 받는다, 5.11), 5. 레시피 책, 6. 좁은 창의 책 가림, 7. 연결한 바닐라 위젯</li>
      *   <li>호스트에 붙은 모드 위젯({@code getChildAt}, Fabric {@code AFTER_INIT}·NeoForge {@code Init.Post}): 바닐라처럼 자식이 먼저다.
      *       문서 위에 그려지는데도 전에는 그 아래의 UIML 요소가 가져갔다(4.6, code-issues 8.5-25). 덮개(3)·레시피 책·연결 뒤라 열린 팝업은 이긴다</li>
      *   <li>슬롯 밖: 뿌리 아래의 상호작용 요소({@link UiDocument#pressTargetAt}) 위면 문서, 쓰지 않으면 바닐라. 뿌리·빈 곳이면 바닐라 먼저
@@ -1218,7 +1219,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         return doc.keyReleased(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event)) || used;
     }
 
-    /** 글자: 레시피 책 검색(잡은 동안), 포커스된 문서 위젯, 연결한 바닐라 입력 칸, 레시피 책, 바닐라 순. 포커스가 없으면 문서에 보내지 않는다(screen-replace-plan 4.2). */
+    /**
+     * 글자: 레시피 책 검색(잡은 동안), 포커스된 문서 위젯, 연결한 바닐라 입력 칸, 레시피 책, 바닐라 순. 포커스가 없으면 문서에 보내지 않는다(screen-replace-plan 4.2).
+     * 덮개가 포인터를 잡았으면(열린 드롭다운, 모달) 연결 칸 뒤의 레시피 책·호스트 자식(모드 {@code EditBox})에는 보내지 않는다: {@link #keyPressed} 의 7단계와 같다.
+     * 전에는 모달 아래의 모드 입력 칸에 Backspace·화살표는 막히고 글자만 들어갔다.
+     */
     @Override
     public boolean charTyped(CharacterEvent event) {
         if (blocked()) return true;
@@ -1226,6 +1231,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (rb != null && rb.capturesInput() && rb.charTyped(event)) return true;
         if (doc.focusedElement() != null && event.codepoint() <= 0xFFFF && doc.charTyped((char) event.codepoint())) return true;
         if (shadow != null && shadow.binding.charTyped(event)) return true;
+        if (doc.capturesPointer()) return true;                            // 모달·드롭다운 아래로는 보내지 않는다(4.2 의 7단계)
         if (rb != null && rb.charTyped(event)) return true;
         return super.charTyped(event);
     }
@@ -1254,6 +1260,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             return true;
         }
         if (shadow != null && shadow.binding.preeditUpdated(event)) return true;
+        // 글자(charTyped)처럼 모달·드롭다운 아래의 모드 입력 칸에는 조합을 보내지 않는다. 조합 끝(빈 값)은 보낸다: 모달 전에 시작한 조합창이 남지 않게
+        if (doc.capturesPointer() && event != null && !event.fullText().isEmpty()) return true;
         return super.preeditUpdated(event);
     }
 

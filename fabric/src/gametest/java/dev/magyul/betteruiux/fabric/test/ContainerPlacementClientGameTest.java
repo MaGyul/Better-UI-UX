@@ -76,9 +76,12 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             imePreedit(ctx, world);
             recipeBookAfterDocumentField(ctx, world);
             selectOverSlots(ctx, world);
+            overlaysOverSlotsTakeHoverAndWheel(ctx, world);
             modalDialogBlocksSlots(ctx, world);
+            modalSwallowsKeysAndText(ctx, world);
             authorTooltipHidesVanilla(ctx, world);
             sortButtonOnce(ctx, world);
+            twinsPairOneByOneAndStayInModWidgets(ctx, world);
             documentListenerKeepsOutsideDrop(ctx, world);
             modButtonOverUimlButton(ctx, world);
             errorPanelBlocksHover(ctx, world);
@@ -91,7 +94,9 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             recipeBookButtonInFreeLayout(ctx, world);
         } finally {
             sortOn = false;
+            iconsOn = false;
             modOn = false;
+            modEditOn = false;
             config(Map.of("screens.packs", "\"\""));
             ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
         }
@@ -1588,6 +1593,181 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         serverClosed(ctx, world);
     }
 
+    /** 플레이어의 번들을 메뉴 칸 {@code index} 로 옮기고 클라이언트가 볼 때까지 기다린다. */
+    private static void bundleInto(ClientGameTestContext ctx, TestSingleplayerContext world, int index) {
+        world.getServer().runOnServer(server -> {
+            var p = server.getPlayerList().getPlayers().get(0);
+            var inv = p.getInventory();
+            for (int i = 0; i < inv.getContainerSize(); i++) {
+                if (inv.getItem(i).is(Items.BUNDLE)) {
+                    ItemStack b = inv.removeItemNoUpdate(i);
+                    p.containerMenu.getSlot(index).set(b);
+                    break;
+                }
+            }
+            p.containerMenu.broadcastChanges();
+        });
+        waitUntil(ctx, mc -> mc.player.containerMenu.getSlot(index).getItem().is(Items.BUNDLE), "번들이 " + index + "번 칸에 보여야 한다: " + state(ctx));
+    }
+
+    /**
+     * 요소 상자와 겹치는 놓인 메뉴 칸(0-62)과 겹친 곳의 가운데 {칸, x, y}, 없으면 null. 가운데가 덮인 칸은 놓이지 않으므로(5.4, 화면 밖) 가장자리가 걸친 칸이다:
+     * 그 점은 바닐라에게는 칸 위고 문서에게는 popover 안이다.
+     */
+    private static int[] slotEdgeUnder(Minecraft mc, String selector) {
+        var p = doc(mc).query(selector);
+        var screen = (UiContainerScreen) mc.gui.screen();
+        int[] o = UiContainerScreen.origin(screen);
+        for (int i = 0; i < 63; i++) {
+            var s = screen.getMenu().getSlot(i);
+            if (s.x < -1000) continue;                                                // 놓이지 않은 칸(OFFSCREEN)
+            int x0 = Math.max(o[0] + s.x, p.x() + 1), y0 = Math.max(o[1] + s.y, p.y() + 1);
+            int x1 = Math.min(o[0] + s.x + 16, p.x() + p.width() - 1), y1 = Math.min(o[1] + s.y + 16, p.y() + p.height() - 1);
+            if (x1 - x0 >= 3 && y1 - y0 >= 3) return new int[] {i, (x0 + x1) / 2, (y0 + y1) / 2};
+        }
+        return null;
+    }
+
+    private static int bundleSelection(Minecraft mc, int index) {
+        return net.minecraft.world.item.BundleItem.getSelectedItemIndex(mc.player.containerMenu.getSlot(index).getItem());
+    }
+
+    /**
+     * 5.5: 열린 popover 상자 안의 점은 그 상자에 걸친 슬롯이어도 호버·클릭·휠을 받지 않고(호스트 스냅숏의 popover 사각형. 가운데가 덮인 칸은
+     * 5.4 가 아예 놓지 않는다), 열린 드롭다운은 어디서든 휠을 막는다.
+     * 그 아래 번들이 돌지 않는다. 덮개가 닫히면 같은 칸이 다시 바닐라다(시험이 뜻이 있는지 본다).
+     */
+    private void overlaysOverSlotsTakeHoverAndWheel(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("kill @e[type=item]");
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:bundle[minecraft:bundle_contents=[{id:\"minecraft:dirt\",count:1},{id:\"minecraft:stone\",count:1}]]");
+        ctx.waitFor(mc -> mc.player.getInventory().countItem(Items.BUNDLE) == 1);
+        reopenWith(ctx, world, """
+                <screen>
+                  <column id="area" container-area="true" anchor="center">
+                    <select id="sel" options="a,b,c" value="c" style="width: 60px"/>
+                    <item-grid from="0" count="27" columns="9"/>
+                    <item-grid from="27" count="36" columns="9"/>
+                  </column>
+                  <popover id="mid" style="width: 30px; height: 30px"><label text="mid"/></popover>
+                </screen>
+                """);
+        withDoc(ctx, d -> d.query("#mid").setAttr("open", "true"));        // 붙을 곳이 없어 화면 가운데(격자 위)에 뜬다
+        waitUntil(ctx, mc -> slotEdgeUnder(mc, "#mid") != null, "열린 popover 가 칸 하나에 걸쳐야 이 시험이 뜻이 있다");   // 자리는 배치 뒤에 정해진다
+        int[] edge = ctx.computeOnClient(mc -> slotEdgeUnder(mc, "#mid"));
+        int idx = edge[0];
+        int[] at = {edge[1], edge[2]};
+        bundleInto(ctx, world, idx);
+        hover(ctx, at);
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> hoveredSlot(mc) == null), "열린 popover 아래의 칸은 호버(강조)가 아니어야 한다: " + ctx.computeOnClient(mc -> String.valueOf(hoveredSlot(mc))));
+        int sel0 = ctx.computeOnClient(mc -> bundleSelection(mc, idx));
+        ctx.getInput().scroll(-1);
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> bundleSelection(mc, idx)) == sel0, "popover 위 휠이 그 아래 번들을 돌리면 안 된다");
+        clickAt(ctx, at, MOUSE_BUTTON_LEFT);
+        check(ctx.computeOnClient(mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(idx).getItem().is(Items.BUNDLE)),
+                "popover 안의 누름은 그 아래 칸으로 가면 안 된다: " + state(ctx));
+        check("true".equals(ctx.computeOnClient(mc -> doc(mc).query("#mid").attr("open"))), "popover 안의 누름은 popover 를 닫지 않는다");
+
+        // 대조: popover 를 닫으면 같은 칸이 호버되고 휠이 번들을 돌린다
+        withDoc(ctx, d -> d.query("#mid").setAttr("open", "false"));
+        hover(ctx, at);
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> hoveredSlot(mc) == mc.player.containerMenu.getSlot(idx)), "덮개가 없으면 칸이 호버돼야 한다");
+        ctx.getInput().scroll(-1);
+        ctx.waitTicks(2);
+        int sel1 = ctx.computeOnClient(mc -> bundleSelection(mc, idx));
+        check(sel1 != sel0, "덮개가 없으면 휠이 번들을 돌려야 이 시험이 뜻이 있다: " + sel0 + " -> " + sel1);
+
+        // 열린 드롭다운은 그 목록 밖의 칸도 막는다: 휠이 번들을 돌리지 않는다
+        clickAt(ctx, center(ctx, "#sel"), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> doc(mc).capturesPointer(), "select 를 누르면 목록이 열려야 한다");
+        hover(ctx, at);
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> hoveredSlot(mc) == null), "열린 드롭다운 아래의 칸은 호버가 아니어야 한다");
+        int sel2 = ctx.computeOnClient(mc -> bundleSelection(mc, idx));     // 번들에서 마우스가 떠나면 바닐라가 고른 것을 푼다(onStopHovering)
+        ctx.getInput().scroll(-1);
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> bundleSelection(mc, idx)) == sel2, "열린 드롭다운 아래에서 휠이 번들을 돌리면 안 된다: " + sel2 + " -> "
+                + ctx.computeOnClient(mc -> bundleSelection(mc, idx)));
+        ctx.getInput().pressKey(KEY_ESCAPE);                                   // 목록만 닫는다
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> !doc(mc).capturesPointer()), "Esc 가 목록을 닫아야 한다");
+        ctx.runOnClient(mc -> doc(mc).blur());                                 // select 의 포커스가 남으면 다음 Esc 는 포커스만 푼다
+        closeSynced(ctx, world);
+    }
+
+    /** 대체된 상자 화면(호스트)에 모드가 붙이는 입력 칸(Fabric {@code AFTER_INIT}). 켠 동안만 붙인다. */
+    private static volatile boolean modEditOn;
+    private static boolean modEditRegistered;
+    private static volatile net.minecraft.client.gui.components.EditBox modEdit;
+
+    /**
+     * 4.2 의 7단계: 모달이 열리면 그 아래로 키·글자·조합이 가지 않는다. 호스트에 붙은 모드 입력 칸을 눌러 포커스를 준 뒤 스크립트처럼 대화상자를 보이면
+     * 글자가 그 칸에 들어가지 않는다(전에는 charTyped 에 그 검사가 없어 Backspace·화살표는 막히고 글자만 들어갔다). 1대1 인벤토리에서는 T 가
+     * 레시피 검색에 포커스를 주지 않는다(1·Q 는 모달 아래 호버가 없어 원래 돌지 않으므로 E 와 이것이 7단계를 본다).
+     */
+    private void modalSwallowsKeysAndText(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        if (!modEditRegistered) {
+            modEditRegistered = true;
+            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+                if (!modEditOn || !(screen instanceof UiContainerScreen)) return;
+                var box = new net.minecraft.client.gui.components.EditBox(client.font, 2, 60, 80, 12, Component.literal("GT mod edit"));
+                modEdit = box;
+                net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(box);
+            });
+        }
+        modEditOn = true;
+        try {
+            world.getServer().runCommand("clear @a");
+            reopenWith(ctx, world, gridChest("  <dialog id=\"dlg\" style=\"visible: false; width: 60px; height: 30px\"><label text=\"modal\"/></dialog>"));
+            check(ctx.computeOnClient(mc -> modEdit != null && mc.gui.screen().children().contains(modEdit) && !doc(mc).capturesPointer()),
+                    "호스트에 모드 입력 칸이 붙고 대화상자는 숨어 있어야 한다");
+            clickAt(ctx, new int[] {2 + 40, 60 + 6}, MOUSE_BUTTON_LEFT);
+            typeKey(ctx, InputConstants.KEY_A, 'a');
+            check("a".equals(ctx.computeOnClient(mc -> modEdit.getValue())), "모드 입력 칸이 글자를 받아야 이 시험이 뜻이 있다: '" + ctx.computeOnClient(mc -> modEdit.getValue()) + "'");
+            withDoc(ctx, d -> d.query("#dlg").setVisible(true));
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> doc(mc).capturesPointer()), "대화상자를 보이면 모달이어야 한다");
+            typeKey(ctx, InputConstants.KEY_B, 'b');
+            ctx.getInput().pressKey(InputConstants.KEY_BACKSPACE);
+            ctx.waitTick();
+            check("a".equals(ctx.computeOnClient(mc -> modEdit.getValue())), "모달 아래의 모드 입력 칸에 키·글자가 가면 안 된다: '" + ctx.computeOnClient(mc -> modEdit.getValue()) + "'");
+            var hangul = new net.minecraft.client.input.PreeditEvent("ㅎ", 1, java.util.List.of("ㅎ"), 0);
+            ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), hangul));
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> preeditOverlay(modEdit) == null), "모달 아래의 모드 입력 칸에 조합이 가면 안 된다");
+            ctx.runOnClient(mc -> net.minecraft.client.KeyboardHandler.submitPreeditEvent(mc.gui.screen(), null));
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            waitUntil(ctx, mc -> mc.gui.screen() == null, "Esc 는 화면을 닫아야 한다");
+            serverClosed(ctx, world);
+        } finally {
+            modEditOn = false;
+            modEdit = null;
+        }
+
+        // 1대1 인벤토리의 레시피 책: 모달 아래에서 T 가 검색에 포커스를 주지 않는다
+        keysSetup(ctx, world, KEYS_CHEST);
+        write(packs.resolve("gt_cont/keys_inv.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"><dialog id=\"dlg\" style=\"width: 60px; height: 30px\"><label text=\"modal\"/></dialog></screen>");
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        ctx.runOnClient(mc -> mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, true));
+        try {
+            ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiContainerScreen c && "minecraft:inventory".equals(c.replacedScreenId()), "인벤토리가 keys_inv 문서로 대체돼야 한다");
+            waitUntil(ctx, mc -> searchBox(mc) != null && doc(mc).capturesPointer(), "레시피 책이 열려 있고 모달이 있어야 이 시험이 뜻이 있다");
+            typeKey(ctx, InputConstants.KEY_T, 't');
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> !searchBox(mc).isFocused() && searchBox(mc).getValue().isEmpty()),
+                    "모달 아래에서 T 가 레시피 검색에 포커스를 주면 안 된다: '" + ctx.computeOnClient(mc -> searchBox(mc).getValue()) + "'");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+        } finally {
+            ctx.runOnClient(mc -> mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, false));
+            keysTeardown(ctx);
+        }
+    }
+
     /**
      * 5.10: 칸이나 그 조상에 작성자 {@code tooltip} 이 있으면 바닐라 아이템 툴팁을 띄우지 않고, {@code tooltip=""} 는 바닐라 툴팁만 끈다.
      * 전에는 둘이 함께 떴다. 바닐라 툴팁은 호스트의 테스트 계수기로 센다.
@@ -1633,16 +1813,38 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
      * 5.11: 모든 컨테이너 화면을 꾸미는 모드는 원래(그림자) 화면과 호스트 둘 다에 위젯을 붙인다(init 이 두 번 돈다). 호스트 쪽만 남아
      * 단추가 하나이고 한 번 누르면 한 번 돈다. 전에는 그림자 쪽도 외래 위젯으로 그려져 둘이었다(자유 배치는 두 자리, 1대1 은 겹침).
      */
-    private void sortButtonOnce(ClientGameTestContext ctx, TestSingleplayerContext world) {
-        if (!sortRegistered) {
-            sortRegistered = true;
-            net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
-                if (!sortOn || !(screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs)) return;
-                int[] o = UiContainerScreen.origin(acs);
-                net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(net.minecraft.client.gui.components.Button.builder(
+    /** 글 없는 아이콘 단추 둘: "정렬"은 모든 컨테이너 화면에, "잠금"은 원래 상자 화면({@code ContainerScreen})에만 붙는다(잠금이 먼저). */
+    private static volatile boolean iconsOn;
+    /** 호스트에 붙인 GT Sort 의 자리(모드가 정한 자리). */
+    private static volatile int[] hostSortHome;
+    private static final java.util.concurrent.atomic.AtomicInteger iconSortPresses = new java.util.concurrent.atomic.AtomicInteger(),
+            iconLockPresses = new java.util.concurrent.atomic.AtomicInteger();
+
+    private static void registerSortMod() {
+        if (sortRegistered) return;
+        sortRegistered = true;
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            if (!(screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs)) return;
+            int[] o = UiContainerScreen.origin(acs);
+            var widgets = net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen);
+            if (sortOn) {
+                widgets.add(net.minecraft.client.gui.components.Button.builder(
                         Component.literal("GT Sort"), b -> sortPresses.incrementAndGet()).bounds(o[0], Math.max(0, o[1] - 22), 40, 20).build());
-            });
-        }
+                if (screen instanceof UiContainerScreen) hostSortHome = new int[] {o[0], Math.max(0, o[1] - 22)};
+            }
+            if (iconsOn) {
+                if (screen instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen) {
+                    widgets.add(net.minecraft.client.gui.components.Button.builder(Component.empty(), b -> iconLockPresses.incrementAndGet())
+                            .bounds(o[0] + 70, Math.max(0, o[1] - 22), 20, 20).build());
+                }
+                widgets.add(net.minecraft.client.gui.components.Button.builder(Component.empty(), b -> iconSortPresses.incrementAndGet())
+                        .bounds(o[0] + 46, Math.max(0, o[1] - 22), 20, 20).build());
+            }
+        });
+    }
+
+    private void sortButtonOnce(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        registerSortMod();
         sortOn = true;
         try {
             String[] docs = {SELECT_CHEST, "<screen vanilla-slots=\"true\" use=\"none\"><label text=\"x\" style=\"position: fixed; left: 2px; top: 2px\"/></screen>"};
@@ -1652,11 +1854,13 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
                 int[] counts = ctx.computeOnClient(mc -> {
                     var c = (UiContainerScreen) mc.gui.screen();
                     int host = (int) c.children().stream().filter(ContainerPlacementClientGameTest::isSort).count();
-                    int shadowSide = (int) c.shadow().foreign().stream().filter(f -> isSort(f.widget())).count();
-                    return new int[] {host, shadowSide};
+                    int shadowSide = (int) c.shadow().foreign().stream().filter(f -> isSort(f.widget()) && !f.onHost()).count();
+                    int onHost = (int) c.shadow().foreign().stream().filter(f -> isSort(f.widget()) && f.onHost() && c.children().contains(f.widget())).count();
+                    return new int[] {host, shadowSide, onHost};
                 });
                 check(counts[0] == 1, how + ": 호스트에 GT Sort 가 하나 붙어야 이 시험이 뜻이 있다: " + counts[0]);
-                check(counts[1] == 0, how + ": 그림자 쪽 쌍둥이 GT Sort 는 외래 위젯에서 빠져야 한다: " + counts[1]);
+                check(counts[1] == 0, how + ": 그림자 쪽 쌍둥이 GT Sort 는 외래 위젯으로 그려지지 않아야 한다: " + counts[1]);
+                check(counts[2] == 1, how + ": 외래 위젯 목록의 GT Sort 는 호스트 쪽 단추를 가리켜야 한다: " + counts[2]);
                 if (chest == SELECT_CHEST) ctx.takeScreenshot("container-sort-once");
                 int[] at = ctx.computeOnClient(mc -> {
                     var b = (net.minecraft.client.gui.components.AbstractWidget) mc.gui.screen().children().stream().filter(ContainerPlacementClientGameTest::isSort).findFirst().orElseThrow();
@@ -1669,6 +1873,87 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             }
         } finally {
             sortOn = false;
+        }
+    }
+
+    /**
+     * 5.11: 쌍둥이는 하나씩 짝짓는다. 글 없는 아이콘 단추 "정렬"(모든 컨테이너 화면)과 "잠금"(원래 상자 화면에만) 중 잠금은 호스트에 짝이 없어
+     * 외래 위젯으로 남는다. 전에는 같은 클래스·같은 글이면 모두 쌍둥이로 쳐서 잠금도 빠져 대체 화면에서 사라졌다.
+     * 쌍둥이도 외래 위젯 목록에 남아(호스트 쪽 단추를 가리킨다) {@code <mod-widgets>} 가 놓고 {@code press(id)} 가 누른다. 전에는 목록에서 빠져
+     * {@code <mod-widgets>} 가 비고 press 가 false 였다. 놓던 자리가 없어지면 모드가 정한 자리로 돌아간다.
+     */
+    private void twinsPairOneByOneAndStayInModWidgets(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        registerSortMod();
+        sortOn = true;
+        iconsOn = true;
+        try {
+            world.getServer().runCommand("clear @a");
+            reopenWith(ctx, world, gridChest("  <mod-widgets id=\"mw\" direction=\"row\" gap=\"2\" style=\"position: fixed; left: 2px; top: 30px\"/>"));
+            ctx.waitTicks(3);
+            // 글 없는 단추: 호스트 쌍둥이 하나(정렬), 그림자 쪽 하나(잠금). 누르면 누가 누구인지 안다
+            int[] icons = ctx.computeOnClient(mc -> {
+                var c = (UiContainerScreen) mc.gui.screen();
+                int hosted = -1, shadowSide = -1, n = 0;
+                for (var f : c.shadow().foreign()) {
+                    if (!f.text().isEmpty()) continue;
+                    n++;
+                    if (f.onHost() && c.children().contains(f.widget())) hosted = f.id();
+                    else if (!f.onHost()) shadowSide = f.id();
+                }
+                return new int[] {n, hosted, shadowSide};
+            });
+            check(icons[0] == 2 && icons[1] > 0 && icons[2] > 0, "글 없는 단추 둘이 외래 위젯 목록에 있어야 한다(정렬은 호스트 쌍둥이, 잠금은 그림자 쪽): n=" + icons[0]
+                    + " hosted=" + icons[1] + " shadow=" + icons[2]);
+            int sortBefore = iconSortPresses.get(), lockBefore = iconLockPresses.get();
+            check(ctx.computeOnClient(mc -> ((UiContainerScreen) mc.gui.screen()).shadow().press(icons[1])), "호스트 쌍둥이를 press(id) 로 누를 수 있어야 한다");
+            check(iconSortPresses.get() == sortBefore + 1 && iconLockPresses.get() == lockBefore, "호스트 쌍둥이는 정렬 단추여야 한다(자리가 가까운 짝): sort "
+                    + (iconSortPresses.get() - sortBefore) + " lock " + (iconLockPresses.get() - lockBefore));
+            check(ctx.computeOnClient(mc -> ((UiContainerScreen) mc.gui.screen()).shadow().press(icons[2])), "잠금 단추를 press(id) 로 누를 수 있어야 한다");
+            check(iconLockPresses.get() == lockBefore + 1, "그림자 쪽 단추는 잠금이어야 한다: " + (iconLockPresses.get() - lockBefore) + " " + ctx.computeOnClient(mc -> {
+                var c = (UiContainerScreen) mc.gui.screen();
+                StringBuilder sb = new StringBuilder("host origin=" + java.util.Arrays.toString(UiContainerScreen.origin(c)) + " shadow origin="
+                        + java.util.Arrays.toString(UiContainerScreen.origin((net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) c.shadow().original)));
+                for (var ch : c.children()) if (ch instanceof net.minecraft.client.gui.components.AbstractWidget w && w.getMessage().getString().isEmpty()) sb.append(" host@").append(w.getX()).append(",").append(w.getY());
+                for (var ch : c.shadow().original.children()) if (ch instanceof net.minecraft.client.gui.components.AbstractWidget w && w.getMessage().getString().isEmpty()) sb.append(" shadow@").append(w.getX()).append(",").append(w.getY());
+                return sb.toString();
+            }));
+
+            // <mod-widgets> 가 호스트의 GT Sort 를 제자리에 놓고, 그 단추는 호스트가 받는다(한 번 눌러 한 번)
+            String placed = ctx.computeOnClient(mc -> {
+                var c = (UiContainerScreen) mc.gui.screen();
+                var mw = c.document().query("#mw");
+                var b = (net.minecraft.client.gui.components.AbstractWidget) c.children().stream().filter(ContainerPlacementClientGameTest::isSort).findFirst().orElseThrow();
+                return mw.width() > 0 && b.getX() >= mw.x() && b.getX() < mw.x() + mw.width() && b.getY() == mw.y() ? ""
+                        : "mw=" + mw.x() + "," + mw.y() + " " + mw.width() + "x" + mw.height() + " sort=" + b.getX() + "," + b.getY();
+            });
+            check(placed.isEmpty(), "<mod-widgets> 가 호스트의 GT Sort 를 그 자리에 놓아야 한다: " + placed);
+            ctx.takeScreenshot("container-mod-widgets-twin");
+            int[] at = ctx.computeOnClient(mc -> {
+                var b = (net.minecraft.client.gui.components.AbstractWidget) mc.gui.screen().children().stream().filter(ContainerPlacementClientGameTest::isSort).findFirst().orElseThrow();
+                return new int[] {b.getX() + b.getWidth() / 2, b.getY() + b.getHeight() / 2};
+            });
+            int before = sortPresses.get();
+            clickAt(ctx, at, MOUSE_BUTTON_LEFT);
+            check(sortPresses.get() == before + 1, "<mod-widgets> 에 놓인 GT Sort 를 한 번 누르면 한 번 돌아야 한다: " + (sortPresses.get() - before));
+            int sortId = ctx.computeOnClient(mc -> ((UiContainerScreen) mc.gui.screen()).shadow().foreign().stream()
+                    .filter(f -> isSort(f.widget())).findFirst().orElseThrow().id());
+            check(ctx.computeOnClient(mc -> ((UiContainerScreen) mc.gui.screen()).shadow().press(sortId)) && sortPresses.get() == before + 2,
+                    "GT Sort 의 press(id) 도 한 번 돌아야 한다: " + (sortPresses.get() - before));
+
+            // 놓던 자리가 없어지면 모드가 정한 자리(GUI 원점 위)로 돌아간다
+            withDoc(ctx, d -> d.query("#mw").setVisible(false));
+            ctx.waitTicks(3);
+            String home = ctx.computeOnClient(mc -> {
+                var c = (UiContainerScreen) mc.gui.screen();
+                int[] h = hostSortHome;
+                var b = (net.minecraft.client.gui.components.AbstractWidget) c.children().stream().filter(ContainerPlacementClientGameTest::isSort).findFirst().orElseThrow();
+                return b.getX() == h[0] && b.getY() == h[1] ? "" : "sort=" + b.getX() + "," + b.getY() + " home=" + h[0] + "," + h[1];
+            });
+            check(home.isEmpty(), "<mod-widgets> 를 숨기면 GT Sort 가 원래 자리로 돌아가야 한다: " + home);
+            closeSynced(ctx, world);
+        } finally {
+            sortOn = false;
+            iconsOn = false;
         }
     }
 
