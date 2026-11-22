@@ -433,10 +433,18 @@ public final class ServerBundleBuilder {
             int slash = p.indexOf('/');
             if (slash <= 0) continue;
             String low = p.substring(0, slash).toLowerCase(java.util.Locale.ROOT);
-            if (!zips.contains(low) || folderWins(folders.get(low), current)) continue;
+            // zip 이 팩으로 실리지 않았으면(manifest 없음·이름 틀림·깨진 zip) 그 이름은 폴더 것이다: 지금도 재시작한 뒤에도 폴더의 파일만 간다
+            if (!zips.contains(low) || !packLoaded(low, current) || folderWins(folders.get(low), current)) continue;
             return I18n.msg("better_uiux.sync.publish.zip_exists", p.substring(0, slash), p.substring(0, slash) + ".zip");
         }
         return null;
+    }
+
+    /** 지금 번들에 {@code <low>/manifest.json}(대소문자 무시)이 있는지: 그 이름으로 팩(폴더나 zip)이 실렸다. */
+    private static boolean packLoaded(String low, Map<String, byte[]> current) {
+        String key = low + "/" + PackManifest.FILE;
+        for (String k : current.keySet()) if (k.toLowerCase(java.util.Locale.ROOT).equals(key)) return true;
+        return false;
     }
 
     /** 폴더의 {@code manifest.json} 이 올바르고 지금 번들의 그 팩 manifest 가 바로 그 파일이면 폴더가 zip 을 이기고 있다. */
