@@ -186,11 +186,14 @@ class SyncIntegrationTest {
     void lateStateSnapshotOnReconnect() throws Exception {
         ServerSyncCore s = new ServerSyncCore(0);
         Link l = new Link(s);
-        l.ss.set("k", "v");                  // 아직 인사 전: 보내지 않고 저장만
+        assertFalse(l.ss.set("k", "v"));     // 아직 인사 전: 보내지 않고 저장만(보내지 않았음을 돌려준다)
         assertTrue(l.toClient.isEmpty());
         l.client.connected();
         l.pump();
         assertEquals("v", l.rec.state.get("k"));
+        assertTrue(l.ss.set("k", "w"));      // 인사 뒤: 보냈다
+        l.pump();
+        assertEquals("w", l.rec.state.get("k"));
     }
 
     @Test
@@ -198,7 +201,7 @@ class SyncIntegrationTest {
         ServerSyncCore s = new ServerSyncCore(0);
         Link l = new Link(s);                // 클라이언트가 인사를 안 함 = 모드 없음
         assertFalse(l.ss.open("shop", Map.of()));
-        l.ss.set("k", 1L);
+        assertFalse(l.ss.set("k", 1L));
         assertTrue(l.toClient.isEmpty());
     }
 
