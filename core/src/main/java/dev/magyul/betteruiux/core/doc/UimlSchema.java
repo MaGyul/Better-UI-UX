@@ -79,7 +79,15 @@ public final class UimlSchema {
     private static void attribute(StringBuilder x, AttrSpec a) {
         x.append("      <xs:attribute name=\"").append(a.name()).append('"');
         switch (a.type()) {
-            case BOOL -> x.append(" type=\"bool\"/>\n");
+            case BOOL -> {
+                if (!TagSpecs.HTML_FLAGS.contains(a.name())) {
+                    x.append(" type=\"bool\"/>\n");
+                } else {                                                    // HTML 식 불리언(결정 D9): 작성 검사처럼 속성 이름 값(checked="checked")도 받는다
+                    x.append(">\n        <xs:simpleType><xs:union memberTypes=\"bool\"><xs:simpleType><xs:restriction base=\"xs:string\">")
+                            .append("<xs:enumeration value=\"").append(a.name()).append("\"/>")
+                            .append("</xs:restriction></xs:simpleType></xs:union></xs:simpleType>\n      </xs:attribute>\n");
+                }
+            }
             case NUMBER -> x.append(" type=\"number\"/>\n");
             case INT -> x.append(" type=\"int\"/>\n");
             case ENUM -> {

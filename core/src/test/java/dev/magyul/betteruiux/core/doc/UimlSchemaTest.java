@@ -63,8 +63,14 @@ class UimlSchemaTest {
         Validator v = schema().newValidator();
         v.validate(new StreamSource(new StringReader("<screen><checkbox checked='{=on}'/><slider value='0.5' max='{m}'/>"
                 + "<mc-viewer light='flat'/><ui-card title='x'/><label class.low='hp &lt; 6' style.width='{w}' data-x='1'/></screen>")));
+        // 작성 검사와 같게: HTML 식 불리언은 속성 이름 값도(결정 D9), container-area·numbering(screen-replace-plan 5.16·8.2), 모든 입력의 required
+        v.validate(new StreamSource(new StringReader("<screen><checkbox checked='checked' required='true'/><radio checked=''/>"
+                + "<textarea readonly='readonly'/><textfield readonly='true'/><select required=''/>"
+                + "<column container-area='true'><item-slot slot='40' numbering='inventory'/><item-grid numbering='menu'/></column></screen>")));
         for (String bad : List.of("<screen><checkbox checked='yes'/></screen>", "<screen><grid columns='three'/></screen>",
-                "<screen><mc-viewer light='flatt'/></screen>", "<screen><script src='a' width='3'/></screen>")) {
+                "<screen><mc-viewer light='flatt'/></screen>", "<screen><script src='a' width='3'/></screen>",
+                "<screen><toggle checked='on'/></screen>", "<screen><item-slot numbering='player'/></screen>",
+                "<screen><panel container-area='yes'/></screen>")) {
             try {
                 v.validate(new StreamSource(new StringReader(bad)));
                 throw new AssertionError("통과하면 안 된다: " + bad);

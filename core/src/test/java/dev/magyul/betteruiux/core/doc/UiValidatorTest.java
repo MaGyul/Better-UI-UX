@@ -108,6 +108,61 @@ class UiValidatorTest {
                 messages("<screen><toggle checked='no'/><textfield readonly='0'/><checkbox enabled='yes'/></screen>"));
     }
 
+    /**
+     * screen-replace-plan 5.16·8.2: 위키 컨테이너 예제({@code container-area} 는 어떤 요소에든)와 {@code numbering} 에 경고가 없다.
+     * 전에는 {@code container-area} 가 "모르는 속성" 이었다(code-issues 8.3-14).
+     */
+    @Test
+    void containerAreaAndNumberingAreDeclared() throws Exception {
+        assertEquals(List.of(), messages("""
+            <screen>
+              <column class="panel" container-area="true">
+                <item-slot slot="0" />
+                <item-grid from="9" count="27" columns="9" />
+                <player-model scale="30" />
+              </column>
+              <row container-area="false"><item-slot slot="40" numbering="inventory"/><item-grid from="0" count="9" numbering="menu"/></row>
+            </screen>"""));
+        assertEquals(List.of("<item-grid numbering=\"inventroy\"> - 혹시 'inventory'? (가능한 값: menu, inventory)",
+                "<panel container-area=\"yes\"> - true 또는 false 여야 합니다"),
+                messages("<screen><item-grid numbering='inventroy'/><panel container-area='yes'/></screen>"));
+    }
+
+    /** code-issues {@code 3.1-required}·{@code 3.1-readonly}: 폼이 검사하는 모든 입력에 required, 입력을 막는 두 글자 칸에 readonly 가 있다. */
+    @Test
+    void requiredOnEveryFormInputAndReadonlyOnTextInputs() throws Exception {
+        StringBuilder xml = new StringBuilder("<screen><form>");
+        for (String tag : UiForms.INPUTS) xml.append('<').append(tag).append(" name='x' required='true'/>");
+        xml.append("<textarea readonly='readonly'/></form></screen>");
+        assertEquals(List.of(), messages(xml.toString()));
+        List<String> m = messages("<screen><select readonly='true'/></screen>");         // select 는 readonly 를 읽지 않는다
+        assertEquals(1, m.size(), m.toString());
+        assertTrue(m.get(0).startsWith("<select> 의 알 수 없는 속성 'readonly'"), m.get(0));
+    }
+
+    /**
+     * code-issues 8.3-6(결정 D10): 실행은 정해진 철자만 읽으므로 선언한 철자나 그 소문자(onClick·onclick)가 아닌 이름을 알린다.
+     * CSS 속성 이름은 소문자로 바뀌어 동작하므로 알리지 않는다.
+     */
+    @Test
+    void attributeNameCaseMismatchIsReported() throws Exception {
+        assertEquals(List.of(), messages("<screen><button onclick='script:a' onClick='script:b'/><number onchange='script:c' onsubmit='script:d'/>"
+                + "<label Color='red' FONT-SIZE='8'/></screen>"));
+        assertEquals(List.of("<textfield> 의 속성 'maxLength' 는 'maxlength' 와 철자가 다릅니다: 속성 이름은 대소문자를 구분하니 'maxlength' 로 쓰세요",
+                "<textfield> 의 속성 'readOnly' 는 'readonly' 와 철자가 다릅니다: 속성 이름은 대소문자를 구분하니 'readonly' 로 쓰세요",
+                "<button> 의 속성 'OnClick' 는 'onClick' 와 철자가 다릅니다: 속성 이름은 대소문자를 구분하니 'onClick' 로 쓰세요"),
+                messages("<screen><textfield maxLength='5' readOnly='true'/><button OnClick='script:a'/></screen>"));
+    }
+
+    /** code-issues {@code 6-xsd-class-prefix}(결정 D25): 점 표기가 표준이고, 게임이 받는 콜론 표기에는 XML 도구가 거절한다고 알린다. */
+    @Test
+    void colonPrefixGetsDotFormHint() throws Exception {
+        assertEquals(List.of(), messages("<screen><label class.low='hp &lt; 6' style.width='{w}' text='x'/></screen>"));
+        assertEquals(List.of("<label> 의 속성 'class:low': XML 도구(XSD, IDE)는 이 ':' 를 선언하지 않은 네임스페이스 접두어로 보고 거절합니다. 뜻이 같은 'class.low' 로 쓰세요",
+                "<label> 의 속성 'style:width': XML 도구(XSD, IDE)는 이 ':' 를 선언하지 않은 네임스페이스 접두어로 보고 거절합니다. 뜻이 같은 'style.width' 로 쓰세요"),
+                messages("<screen><label class:low='hp &lt; 6' style:width='{w}' text='x'/></screen>"));
+    }
+
     @Test
     void bindingsAndParametersSkipValueChecks() throws Exception {
         assertEquals(List.of(), messages("""
