@@ -296,7 +296,7 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
   조상을 이동(translate)하면 전이·`animate()` 중에도 슬롯이 따라가고, 크기·회전 아래에서는 변환된 칸 가운데에 놓는다(경고 하나).
   보이는 영역 밖으로 (반쯤이라도) 나간 줄, 숨은 칸, 다른 요소에 가려진 칸은 화면 밖으로 보내 다른 UI 위에서 보이거나 눌리지 않는다.
   슬롯 위에 그리는 요소에는 `pointer-events: none` 을 써야 한다. 아니면 가려진 슬롯을 쓸 수 없다(요소마다 경고 하나)([자세히](Built-in-Tags-ko#대체된-컨테이너-화면에서)).
-- 보이는 `container-area="true"` 요소들이 GUI 영역이다(숨긴 것은 무시한다: 숨긴 조상, 비활성 탭, 닫힌 대화상자, `visibility: hidden`, `opacity: 0`).
+- `container-area` 가 켜진(`container-area`, `=""`, `="true"`, HTML 처럼 읽어 `"false"` 만 꺼짐) 보이는 요소들이 GUI 영역이다(숨긴 것은 무시한다: 숨긴 조상, 비활성 탭, 닫힌 대화상자, `visibility: hidden`, `opacity: 0`).
   없으면 슬롯을 모두 담은 가장 가까운 요소(보통 패널), 그것도 없으면 슬롯들을 감싼 사각형이다.
   슬롯 위는 늘 안쪽이다. 이 영역 밖을 누르면 바닐라처럼 손에 든 아이템을 버린다.
   이 영역은 화면의 `leftPos`/`topPos`/`imageWidth`/`imageHeight` 이기도 하다. 레시피 뷰어(JEI, REI, EMI 등)는 이것을 보고 GUI 옆에 창을 놓는다.

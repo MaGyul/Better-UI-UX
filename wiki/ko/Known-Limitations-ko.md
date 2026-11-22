@@ -25,11 +25,11 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 - 팩 화면, 서버 화면, 대체된 메뉴 화면의 `<item-slot>`·`<item-grid>` 는 플레이어 자신의 인벤토리만 보인다. 열린 상자는 보이지 않고, 아직 누를 수 없다.
   HUD 에서는 아이템만 보이고 툴팁이 없다. 아이템과 `<player-model>` 은 `opacity`·`filter` 를 따르지 않고, 주울 때 핫바의 "통통" 애니메이션이 없다.
   다른 모드(레시피 뷰어, 정렬 모드)는 이 칸을 모른다([인벤토리 칸](Built-in-Tags-ko#인벤토리-칸)).
-- `<player-model>` 은 조상의 이동과 같은 비율 확대만 따른다. 돌리거나 기울이거나 한쪽만 키우면 그리지 않는다([player-model](Built-in-Tags-ko#player-model)).
+- `<player-model>` 은 조상의 이동과 같은 비율 확대만 따른다. 돌리거나 기울이거나 한쪽만 키우거나, 상자가 화면보다 커지면 그리지 않는다([player-model](Built-in-Tags-ko#player-model)).
 - `<item-grid>` 이벤트 처리기의 `offsetX`/`offsetY` 는 CSS 변환을 따르지 않는다. 그래서 변환 아래에서 그것으로 셈한 칸이 틀린다.
 - `<screen>` 의 `title` 은 받기만 하고 효과가 없고, `<hud>` 루트의 `use` 는 배경을 그리지 않는다([루트 속성](UIML-Reference-ko#루트-속성)).
 - `<dialog modal="false">` 도 뒤를 어둡게 한다. `modal` 은 바깥 클릭을 막을지만 정한다([컨테이너](Built-in-Tags-ko#컨테이너)).
-- XML 도구(XSD, IDE)는 `class:이름`, `style:속성` 을 선언되지 않은 네임스페이스 접두어로 보고 거절한다. 게임은 받고, 작성 검사가 점 형태 `class.이름` 을 권한다([속성 바인딩](UIML-Reference-ko#속성-바인딩)).
+- XML 도구(XSD, IDE)는 `class:이름`, `style:속성` 을 선언되지 않은 네임스페이스 접두어로 보고 거절한다. 게임은 받고, 작성 검사가 점 표기를 안내한다. `class.이름`·`style.속성` 을 쓴다([속성 바인딩](UIML-Reference-ko#속성-바인딩)).
 - UIML 입력 칸에 글을 치는 동안에도 Ctrl+B 가 내레이터를 켜고 끈다. 내레이터 단축키 설정이 켜져 있을 때다(바닐라가 화면보다 먼저 그 키를 본다).
 - `tooltip` 의 줄바꿈은 실제 줄바꿈 문자(`&#10;`, 또는 번역 문자열 안의 `\n`)여야 한다. XML 에 글자로 친 `\n` 은 그대로 보인다([공통 속성](UIML-Reference-ko#공통-속성)).
 

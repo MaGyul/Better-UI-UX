@@ -25,11 +25,11 @@ For fixes to things that should work, see [Troubleshooting](Troubleshooting).
 - `<item-slot>` and `<item-grid>` on pack screens, server screens and replaced menu screens show only the player's own inventory, not the open chest, and can't be clicked yet.
   On a HUD they only show items, with no tooltip. Items and `<player-model>` ignore `opacity` and `filter`, and there is no hotbar "pop" animation on pickup.
   Other mods (recipe viewers, sorting mods) don't know these slots ([Inventory slots](Built-in-Tags#inventory-slots)).
-- `<player-model>` follows only moves and even scaling of its ancestors; while rotated, skewed or scaled unevenly it is not drawn ([player-model](Built-in-Tags#player-model)).
+- `<player-model>` follows only moves and even scaling of its ancestors; while rotated, skewed or scaled unevenly, or when its box grows larger than the screen, it is not drawn ([player-model](Built-in-Tags#player-model)).
 - In an `<item-grid>` event handler, `offsetX`/`offsetY` don't account for CSS transforms, so the cell computed from them is wrong under a transform.
 - `title` on `<screen>` is accepted but has no effect, and `use` on a `<hud>` root draws no background ([Root attributes](UIML-Reference#root-attributes)).
 - `<dialog modal="false">` still darkens the screen behind it; `modal` only decides whether clicks outside are blocked ([Containers](Built-in-Tags#containers)).
-- XML tools (the XSD, IDEs) reject `class:name` and `style:prop` attributes as undeclared namespace prefixes; the game accepts them, and the lint suggests the dot form `class.name` ([Attribute bindings](UIML-Reference#attribute-bindings)).
+- XML tools (the XSD, IDEs) reject `class:name` and `style:prop` attributes as undeclared namespace prefixes; the game accepts them, and the lint suggests the dot form. Use `class.name` / `style.prop` ([Attribute bindings](UIML-Reference#attribute-bindings)).
 - While you type in a UIML text field, Ctrl+B still turns the narrator on or off when the narrator hotkey option is on (vanilla checks that key before the screen gets it).
 - A line break in a `tooltip` needs a real newline (`&#10;`, or `\n` inside a translated string); a typed `\n` in the XML stays as text ([Common attributes](UIML-Reference#common-attributes)).
 

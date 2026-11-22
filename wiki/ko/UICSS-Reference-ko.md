@@ -73,7 +73,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | 결합자 | 후손(공백), `>`, `+`, `~` |
 | 구조 | `:root :empty :first-child :last-child :only-child :first-of-type :last-of-type :only-of-type`, `:nth-child() :nth-last-child() :nth-of-type() :nth-last-of-type()`(`odd`, `even`, `an+b`), `:nth-child(an+b of 선택자)` |
 | 논리 | `:not() :is() :where()`(`:matches()` = `:is()`), 상대 선택자를 받는 `:has()`: `:has(.x)`, `:has(> .x)`, `:has(+ .x)`, `:has(~ .x)`, `:has(a, b)` |
-| 요소 상태 | `:disabled :enabled :checked :placeholder-shown :read-only :read-write :required :optional :valid :invalid`(`:invalid` 는 `<form>` 검사가 단다) |
+| 요소 상태 | `:disabled :enabled :checked :placeholder-shown :read-only :read-write :required :optional :valid :invalid`(`:invalid` 는 `<form>` 검사가 단다). `:read-write` 는 켜져 있고 `readonly` 가 없는 `<textfield>`·`<textarea>` 에 맞는다(`readonly=""`, `readonly="readonly"` 도 읽기 전용). 나머지는 모두 `:read-only` 다. `:checked`, `:required` 는 HTML 규칙(있고 `"false"` 가 아니면 참)을 따른다. 선택자는 실제 속성을 보므로 한쪽 바인딩(`checked="{x}"`)은 꺼짐이다([내장 태그 → 입력](Built-in-Tags-ko#입력)) |
 | 상호작용 | `:hover :active :focus :focus-visible :focus-within` |
 | 가상 요소 | `::before`, `::after`(옛 `:before`/`:after` 도 허용) |
 

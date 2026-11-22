@@ -139,7 +139,7 @@ HUD 는 키보드 입력을 받지 않고 평소에는 누를 수도 없어 화�
 </hud>
 ```
 
-`player.slot` 은 1-9 라서 고른 인벤토리 칸은 `{player.slot - 1}` 이다(빈칸을 넣는다).
+`player.slot` 은 1-9 라서 고른 인벤토리 칸은 `{player.slot - 1}` 이다. 식에는 빈칸을 넣는다. `{player.slot-1}` 은 데이터 경로로 읽힌다.
 
 - 레이어 id 는 쉼표나 공백으로 나눈다. 로더의 HUD 레이어 이름이다: `minecraft:hotbar`, `minecraft:health_bar`, `minecraft:food_bar`,
   `minecraft:armor_bar`, `minecraft:experience_level`, `minecraft:crosshair`, `minecraft:chat`, `minecraft:boss_bar`, `minecraft:scoreboard` 등.

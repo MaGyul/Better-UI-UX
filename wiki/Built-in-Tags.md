@@ -15,25 +15,29 @@ When the user changes it, `onChange` runs. All of them accept `enabled="false"`.
 
 | Tag | Attributes | Behaviour |
 |---|---|---|
-| `checkbox` | `text` `checked` `onChange` | Click, Enter or Space toggles `checked` |
-| `toggle` | `text` `checked` `onChange` | On/off switch with the same value as a checkbox. Click, Enter, Space; ← turns off, → turns on |
-| `radio` | `text` `checked` `group` `onChange` | Only one radio of the same `group` is on |
-| `slider` | `min` (0) `max` (100) `step` (1) `value` `text` `show-value` `onChange` | Drag, or when focused ←/→ (Shift ×10), Home/End, mouse wheel. Shows `text: value`; with `show-value="false"` only `text` (when your text already contains the value) |
-| `number` | `value` `min` `max` `step` (1) `onChange` `onSubmit` | Number field with +/− buttons, wheel, ↑/↓ (Shift ×10), Home/End (min/max). Typed numbers are snapped to range and step on Enter or when focus leaves; Esc cancels. From a value off the step grid, one step goes to the next valid value in that direction |
+| `checkbox` | `text` `checked` `required` `onChange` | Click, Enter or Space toggles `checked` |
+| `toggle` | `text` `checked` `required` `onChange` | On/off switch with the same value as a checkbox. Click, Enter, Space; ← turns off, → turns on |
+| `radio` | `text` `checked` `group` `required` `onChange` | Only one radio of the same `group` is on |
+| `slider` | `min` (0) `max` (100) `step` (1) `value` `text` `show-value` `required` `onChange` | Drag, or when focused ←/→ (Shift ×10), Home/End, mouse wheel. Shows `text: value`; with `show-value="false"` only `text` (when your text already contains the value) |
+| `number` | `value` `min` `max` `step` (1) `required` `onChange` `onSubmit` | Number field with +/− buttons, wheel, ↑/↓ (Shift ×10), Home/End (min/max). Typed numbers are snapped to range and step on Enter or when focus leaves; Esc cancels. From a value off the step grid, one step goes to the next valid value in that direction |
 | `textfield` | `value` `placeholder` `maxlength` (256) `readonly` `required` `onChange` `onSubmit` | One-line text. Selection, copy/paste and IME work as in the chat box. Enter runs `onSubmit` |
 | `textarea` | `value` `placeholder` `rows` (4) `maxlength` (2048) `readonly` `required` `onChange` `onSubmit` | Multi-line text. Long lines wrap at words and the box scrolls (wheel). Enter adds a line, **Ctrl+Enter runs `onSubmit`**. ↑/↓ move by visible line, Home/End to the line's start/end (with Ctrl: the whole text) |
-| `select` | `options` `values` `value` `placeholder` `onChange` | Drop-down. `options` is a comma-separated list. With `values`, `options` are the labels shown and `value` gets the matching entry of `values` — so labels can be translated with `{t:key}` while the value stays the same. ↑/↓ change the value directly |
-| `color-input` | `value` `alpha` `onChange` | Colour swatch and text, `#RRGGBB` (`#RRGGBBAA` with transparency). Click, Enter or Space opens a picker: saturation/brightness square, hue bar and, with `alpha="true"`, an alpha bar. Outside click, Esc or Enter closes it |
-| `keybind` | `value` `placeholder` `onChange` | Captures one key. Click, Enter or Space starts listening; the next key, with modifiers, becomes the value (`ctrl+k`, `shift+f1` — the same format as `<shortcut key>`). While listening, Esc cancels and Backspace/Delete clears |
+| `select` | `options` `values` `value` `placeholder` `required` `onChange` | Drop-down. `options` is a comma-separated list. With `values`, `options` are the labels shown and `value` gets the matching entry of `values` — so labels can be translated with `{t:key}` while the value stays the same. ↑/↓ change the value directly |
+| `color-input` | `value` `alpha` `required` `onChange` | Colour swatch and text, `#RRGGBB` (`#RRGGBBAA` with transparency). Click, Enter or Space opens a picker: saturation/brightness square, hue bar and, with `alpha="true"`, an alpha bar. Outside click, Esc or Enter closes it |
+| `keybind` | `value` `placeholder` `required` `onChange` | Captures one key. Click, Enter or Space starts listening; the next key, with modifiers, becomes the value (`ctrl+k`, `shift+f1` — the same format as `<shortcut key>`). While listening, Esc cancels and Backspace/Delete clears |
 
 Numbers in brackets are defaults.
 
-`checked` and `readonly` are read as in HTML: the attribute is on when it is there and not `"false"`. `checked`, `checked=""`, `checked="true"` and `checked="checked"` are all on;
+`checked`, `readonly` and `required` (and `container-area`) are read as in HTML: the attribute is on when it is there and not `"false"` (any case). `checked`, `checked=""`, `checked="true"` and `checked="checked"` are all on;
 leave it out or write `"false"` for off. Any other value (`checked="no"`) also counts as on, and the [lint](UIML-Reference#lint) says so.
+A one-way binding (`checked="{opt.on}"`, `readonly="{locked}"`, `required="{need}"`) is resolved first, so the widget, form values, the narrator and `el.checked` follow the data.
+A binding with no value yet counts as off. Selectors (`:checked`, `:read-only`, `:required`) see only the real attribute, so they treat a one-way bound flag as off.
+If styles should follow the data, use a two-way binding (`checked="{=opt.on}"`), which writes the real attribute.
 
 `readonly` on `<textfield>` and `<textarea>` keeps the caret, selection, copying (Ctrl+A, Ctrl+C) and submitting (`onSubmit`: Enter, Ctrl+Enter in a textarea),
-but typing, pasting, cutting, deleting, new lines and IME input don't change the value. It matches `:read-only` (other text fields match `:read-write`),
-and `required` skips it. Scripts can still set `value`.
+but typing, pasting, cutting, deleting, new lines and IME input don't change the value. Letter keys go on to the game, as with a vanilla text box that can't be edited
+(E still closes a container screen). It matches `:read-only` (other text fields match `:read-write`), and `required` skips it. Scripts can still set `value`.
+Adding or removing `readonly` while the field has focus takes effect from the next frame: typing and IME switch on or off without refocusing.
 
 **Keyboard**: Tab / Shift+Tab move focus (buttons too — Enter or Space presses them), Esc releases focus.
 
@@ -100,7 +104,7 @@ The slot tags `item-slot`, `item-grid` and `player-model` work on every screen a
 |---|---|---|
 | `mod-widgets` | `direction` (`column`, `row`) `fill` `mod` `exclude` | Place for buttons other mods added to the replaced screen. `row` wraps to the next line when full; `fill="true"` stretches widgets to the width in a column; `mod`/`exclude` pick or drop widgets by mod id or translation key (comma-separated). `gap` defaults to 4 |
 
-`container-area="true"` (any element) marks the GUI area of a replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)).
+`container-area` (`container-area=""` or `"true"`, any element) marks the GUI area of a replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)).
 
 ### Document tags
 
@@ -224,6 +228,8 @@ Outside a replaced container screen the tag shows the item tooltip only while th
 
 The model looks at the mouse. Where there is no mouse (the in-game editor, under the error panel, a HUD while the HUD mouse key is up) it faces forward. It follows ancestor translations and
 even scaling (`translate`, `scale`); while an ancestor is rotated, skewed, flipped or scaled unevenly it is not drawn, with one warning. Without a player (title screen) nothing is drawn.
+A model whose box, after those moves and scaling, is larger than the screen (a large CSS `scale`, `width` or `height`) is not drawn either, with one warning:
+vanilla would build a picture of that size.
 
 ### Limits
 
@@ -326,9 +332,10 @@ A `form` stacks its children like a `column` and collects the values of the inpu
 
 **Sending**: `<button type="submit">`, or Enter in a field of the form (when the field has no `onSubmit` of its own).
 
-1. Inputs with `required="true"` that are empty (unchecked, for checkboxes; no radio of the name checked) and enabled stop the send. They get
+1. Inputs with `required` (`required=""`, `"true"` or `"required"`) that are empty (unchecked, for checkboxes; no radio of the name checked) and enabled stop the send. They get
    `aria-invalid="true"` (selector `:invalid`) and the first one is focused. The mark goes away as soon as the input is fixed.
-   `required` works on every input listed above. A `readonly` text field is skipped, as in HTML.
+   `required` works on every input listed above, and the lint and the XSD accept it on all of them. A `readonly` text field is skipped, as in HTML.
+   `:required` and `:optional` follow the same rule.
 2. Otherwise a `submit` event goes to scripts with `event.detail` = the values; `event.preventDefault()` stops it.
 3. Then the form's `onSubmit` action runs.
 

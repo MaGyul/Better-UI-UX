@@ -141,7 +141,7 @@ A hotbar of your own: hide the vanilla one and show the player's hotbar slots (i
 </hud>
 ```
 
-`player.slot` is 1–9, so the selected inventory slot is `{player.slot - 1}` (write the spaces).
+`player.slot` is 1–9, so the selected inventory slot is `{player.slot - 1}`. Write the spaces: `{player.slot-1}` is read as a data path.
 
 - Layer ids are separated by commas or spaces. They are the loader's HUD layer names: `minecraft:hotbar`, `minecraft:health_bar`, `minecraft:food_bar`,
   `minecraft:armor_bar`, `minecraft:experience_level`, `minecraft:crosshair`, `minecraft:chat`, `minecraft:boss_bar`, `minecraft:scoreboard`, and so on.

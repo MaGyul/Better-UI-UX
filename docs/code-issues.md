@@ -84,8 +84,8 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 ### 3.1 UIML
 - `3.1-screen-title`: `<screen title>`: `TagSpecs` 에 선언만 있고 읽는 곳이 없다. — 확인
 - `3.1-hud-use`: `<hud use>`: 선언돼 있지만 `HudManager` 는 배경을 그리지 않는다(`UiScreen` 만 그린다).
-- `3.1-readonly`: `textfield readonly`: `:read-only` 선택자만 바뀌고 입력은 그대로 된다.
-- `3.1-required`: `required`: textfield/textarea 에만 선언돼, 다른 입력(select, checkbox …)에서는 동작하지만 lint 가 "모르는 속성" 이라고 경고한다.
+- `3.1-readonly`: `textfield readonly`: `:read-only` 선택자만 바뀌고 입력은 그대로 된다. — 고침(F8, 2026-11-22).
+- `3.1-required`: `required`: textfield/textarea 에만 선언돼, 다른 입력(select, checkbox …)에서는 동작하지만 lint 가 "모르는 속성" 이라고 경고한다. — 고침(F8, 2026-11-22).
 - `3.1-dialog-modal`: `<dialog modal="false">` 도 뒤를 어둡게 한다(`modal` 은 바깥 클릭을 막을지만 정한다). 정함(D16): HTML 비모달 dialog 처럼 어둡게 하지 않고, 그리기 예외(`InkBounds.dynamic`, `UiPainter` dialog 분기)도 modal 일 때만.
 - 위키: [UIML Reference](../wiki/UIML-Reference.md), [Built-in Tags](../wiki/Built-in-Tags.md).
 
@@ -143,7 +143,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - `6-quickmove` (고침 F4, 2026-11-21): `uiux:inventory` 의 `quickMove` 는 `FUNCTIONS` 에 있지만 Java 쪽 분기가 없고 JS 래퍼가 `click(index, 0, 'quick_move')` 로 바꿔 동작한다. 정리 대상. 정함(D22): `FUNCTIONS`(`host.call` 허용 목록)에서 뺀다. `.d.ts`·위키에는 영향이 없다.
 - `6-editor-scripts`: "에디터 안에서는 스크립트가 돌지 않는다" 는 문서 문장: `UiScreen.bind` 는 에디터와 상관없이 스크립트를 붙인다. 에디터 캔버스가 문서 사본을 쓰는지 확인. 확인함(2026-11-20): 캔버스는 사본이라 스크립트가 없지만 원래 화면의 스크립트는 에디터가 열린 동안에도 돈다. 정함(D23): 위키를 "편집 캔버스에서는 돌지 않고, 원래 화면 스크립트는 계속 돈다" 로 고친다.
 - `6-tooltip-newline`: 툴팁의 `\n` 은 실제 줄바꿈 문자(`&#10;`, 번역 문자열의 `\n`)만 줄을 바꾼다. XML 에 친 글자 `\n` 도 받을지 결정. 정함(D24): 받지 않는다(`&#10;` 만). 위키에 적는다.
-- `6-xsd-class-prefix`: XSD/IDE 에서는 `class:이름` 이 정의되지 않은 XML 네임스페이스 접두어로 오류가 난다(게임은 받음). 위키는 `class.이름` 을 권한다. 스키마에 맞출지 결정. 정함(D25): `class.이름` 을 표준으로 굳힌다. XSD 는 그대로 두고 lint 가 `class:` 에 안내한다.
+- `6-xsd-class-prefix`: XSD/IDE 에서는 `class:이름` 이 정의되지 않은 XML 네임스페이스 접두어로 오류가 난다(게임은 받음). 위키는 `class.이름` 을 권한다. — 고침(F8, 2026-11-22). 스키마에 맞출지 결정. 정함(D25): `class.이름` 을 표준으로 굳힌다. XSD 는 그대로 두고 lint 가 `class:` 에 안내한다.
 
 ## 7. 낡은 코드 주석
 
@@ -152,7 +152,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - `7-media-players-javadoc`: `MediaPlayers` Javadoc: 끄는 값이 `"false"`, `"0"` 뿐이라고 하지만 `BuiltinWidgets.MediaAttrs.flag` 는 `off`, `no` 도 받는다.
 - `7-remote-media-javadoc`: `RemoteMedia` Javadoc: 허용 응답 형식에 `application/ogg` 가 빠졌다.
 - `7-wrapper-comments`: 스크립트 래퍼 주석: `game.info`(`versionText`), `screen.info`(`open`), `options.languages`(`label`) 필드가 빠졌다(코드와 `.d.ts` 는 맞다).
-- `7-container-comments`: 컨테이너 대체·태그 쪽 주석과 데모: `player.uijs:36-48`(열린 메뉴의 핫바를 36-44 로 박아 둠), `InventoryModule.java:62`, `ContainerWidgets.java:10-17`, `VanillaScreens.java:15-16`, `UiContainerScreen.java:38`, `ScreenReplaceClientGameTest.java:425`. [계획](screen-replace-plan.md) 10.3.
+- `7-container-comments`: 컨테이너 대체·태그 쪽 주석과 데모: `player.uijs:36-48`(열린 메뉴의 핫바를 36-44 로 박아 둠), `InventoryModule.java:62`, `ContainerWidgets.java:10-17`, `VanillaScreens.java:15-16`, `UiContainerScreen.java:38`, `ScreenReplaceClientGameTest.java:425`. — 고침(F8, 2026-11-22). [계획](screen-replace-plan.md) 10.3.
 
 ## 8. 2차 전체 점검 (2026-11-19)
 
@@ -248,9 +248,9 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향(바로잡음 2026-11-20): `substitute` 에서 `script` 글만 건너뛴다. `style` 까지 건너뛰면 include 의 `<style>` 에서 `${색}` 매개변수를 쓰는 경우가 깨진다.
 4. **`<for>` 안에서 인자가 있는 필터가 안 된다** — 고침(F5, 2026-11-21). — 확인. `core/…/doc/UiDirectives.java:548` 은 본문에 `:` 가 없을 때(또는 `?` 가 있을 때)만 반복 변수 이름을 바꾼다. `{q.price | fixed:2}`, `{q.name | default:'-'}` 는 `q.price` 를 못 찾아 글이 그대로 보인다. `{q.price | round}` 는 된다.
    고칠 방향: `t:` 로 시작하지 않는 본문은 모두 `BindExpr.tryParse` 를 시도한다.
-5. **`checked=""`·`checked="checked"`·`checked="1"` 이 안 체크된 것으로 그려지지만 체크로 센다** — 확인. `BuiltinWidgets.java:87` `flag` 는 `"true"` 만 받는데 `Selector`(`:checked`), `UiForms`, `UiNarration`, `UiValidator` 는 다르게 본다. 폼은 true 를 보내고 내레이터는 "체크됨" 이라 하며, 첫 클릭이 "해제" 로 null 을 만든다. XSD 의 bool 형식은 `checked="checked"` 를 받지 않아 lint 와도 다르다.
+5. **`checked=""`·`checked="checked"`·`checked="1"` 이 안 체크된 것으로 그려지지만 체크로 센다** — 고침(F8, 2026-11-22). — 확인. `BuiltinWidgets.java:87` `flag` 는 `"true"` 만 받는데 `Selector`(`:checked`), `UiForms`, `UiNarration`, `UiValidator` 는 다르게 본다. 폼은 true 를 보내고 내레이터는 "체크됨" 이라 하며, 첫 클릭이 "해제" 로 null 을 만든다. XSD 의 bool 형식은 `checked="checked"` 를 받지 않아 lint 와도 다르다.
    고칠 방향(정함 D9): `checked` 참·거짓 판단을 한 곳으로 모은다. HTML 식으로 속성이 있고 `"false"` 가 아니면 참. 위젯·선택자·폼·내레이터·lint·XSD 가 그 함수를 쓴다.
-6. **lint 는 속성 이름 대소문자를 무시하는데 실행은 구분한다** — 확인. `UiValidator.java:62, 74` 는 소문자로 비교(점검 때 적은 295 는 없는 줄), 실행은 `maxlength`, `onChange`/`onchange` 등 정해진 철자만 읽는다. `maxLength="5"`, `OnClick`, `readOnly` 는 경고 없이 무시된다(스타일 계열 속성은 소문자로 바꿔 동작).
+6. **lint 는 속성 이름 대소문자를 무시하는데 실행은 구분한다** — 고침(F8, 2026-11-22). — 확인. `UiValidator.java:62, 74` 는 소문자로 비교(점검 때 적은 295 는 없는 줄), 실행은 `maxlength`, `onChange`/`onchange` 등 정해진 철자만 읽는다. `maxLength="5"`, `OnClick`, `readOnly` 는 경고 없이 무시된다(스타일 계열 속성은 소문자로 바꿔 동작).
    고칠 방향(정함 D10): 파싱은 그대로 두고 lint 가 철자 차이를 경고한다.
 7. **`<shortcut enabled="{바인딩}">` 을 평가하지 않는다** — 고침(F7, 2026-11-22). — 확인. `Shortcuts.java:64` 가 날것의 값을 읽어 `enabled="{dirty}"` 가 늘 켜짐이다(위젯 `enabled` 는 바인딩을 푼다).
    고칠 방향(정함 D11): `doc.interpolate` 를 거치고 같은 거짓 규칙을 쓴다. 풀리지 않은 바인딩은 꺼짐으로 본다.
@@ -266,7 +266,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
     고칠 방향: 실제로 만든 블록의 키만 저장한다. 더함(2026-11-20): `<if>` 에도 같은 문제가 있고(`UiDirectives.java:240`, 예산 실패 전에 `active` 저장), `<for>` 가 중간에 멈추면 그 뒤의 기존 블록도 버려진다.
 13. **`<item-slot>`·`<item-grid>` 의 `slot`·`from`·`count`·`columns` 에서 `{binding}` 과 `<for>` 별칭이 무시된다** — 고침(F7, 2026-11-22). — 확인(2026-11-20).
     고칠 방향: [계획](screen-replace-plan.md) 5.8.
-14. **`container-area` 가 선언된 속성이 아니라 위키 예제가 lint 경고를 받는다** — 확인(2026-11-20).
+14. **`container-area` 가 선언된 속성이 아니라 위키 예제가 lint 경고를 받는다** — 고침(F8, 2026-11-22). — 확인(2026-11-20).
     고칠 방향: [계획](screen-replace-plan.md) 5.16. `TagSpecs.COMMON` 에 BOOL 로 넣고 XSD 를 다시 만든다.
 
 ### 8.4 스타일·레이아웃·그리기
@@ -333,7 +333,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 14. **대체된 컨테이너 화면으로 돌아오면 다시 대체된다(겹친 호스트, 레시피 책·효과·스크립트 상태를 잃음)** — 고침(F4, 2026-11-21). — 확인. [계획](screen-replace-plan.md) 2.2.
 15. **하위 클래스가 자기 입력·슬롯 처리를 가진 컨테이너 화면(마법 부여대, 석재 절단기, 베틀, 상인, 제작기, 모루)이 대체되면 조용히 고장 난다** — 확인. 고침(F2a-a5, 2026-11-20. 바닐라로 둠). [계획](screen-replace-plan.md) 2.3.
 16. **슬롯 없는 `MenuAccess` 화면(독서대)이 살아 있는 메뉴 위의 일반 `UiScreen` 으로 대체된다** — 확인. 고침(F2a-a5, 2026-11-20. 바닐라로 둠). [계획](screen-replace-plan.md) 2.4.
-17. **바닐라 메뉴용 모드 직속 화면이 팩의 상자·인벤토리 문서로 바뀐다** — 추정. [계획](screen-replace-plan.md) 2.5. 문서에 적힌 지금 동작이라 그대로 두고, 우리 `UiHostScreen` 빼기(2.2, 8.5-14)와 `VanillaScreens.java:15-16` javadoc 만 고친다(1-10 A).
+17. **바닐라 메뉴용 모드 직속 화면이 팩의 상자·인벤토리 문서로 바뀐다** — 고침(F8, 2026-11-22). — 추정. [계획](screen-replace-plan.md) 2.5. 문서에 적힌 지금 동작이라 그대로 두고, 우리 `UiHostScreen` 빼기(2.2, 8.5-14)와 `VanillaScreens.java:15-16` javadoc 만 고친다(1-10 A).
 18. **컨테이너 그림자 화면이 원래 화면의 `tick`·`added`·`removed`·`onClose` 를 돌리지 않는다(신호기, 대장장이 작업대, 크리에이티브 전환)** — 고침(F4, 2026-11-21). — 확인. [계획](screen-replace-plan.md) 3.3.
 19. **`UiOpener` 의 파싱 오류·새 문서 분기가 부모를 빠뜨린다** — 고침(F4, 2026-11-21). — 확인. [계획](screen-replace-plan.md) 3.5.
 20. **화면이 바뀐 뒤에도 `repositionElements` 가 돈다** — 고침(F4, 2026-11-21). — 추정. [계획](screen-replace-plan.md) 3.6.
@@ -360,7 +360,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 41. **대체된 인벤토리가 상태 효과를 두 번 그린다(HUD 효과 아이콘이 남음)** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.15.
 42. **NeoForge: 레시피 책 화면(내장 인벤토리·화로)에 `ScreenEvent.Render.Foreground` 가 게시되지 않는다** — 고침(F7, 2026-11-22). — 확인(모드 영향은 추정). [계획](screen-replace-plan.md) 5.15.
 43. **`item-slot` 상자가 정확히 17px 이면 아이템과 틀이 1px 어긋난다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.15.
-44. **`<player-model>` 이 HUD 에서 왼쪽 위를 보고, `scale` 에 상한이 없고, 변환을 따르지 않는다** — 확인. [계획](screen-replace-plan.md) 5.15.
+44. **`<player-model>` 이 HUD 에서 왼쪽 위를 보고, `scale` 에 상한이 없고, 변환을 따르지 않는다** — 고침(F8, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.15.
 45. **자유 배치 문서가 레시피 책 단추를 이으면 보이지 않는 책을 토글하고 "열림" 을 저장한다** — 고침(F7, 2026-11-22). — 추정. [계획](screen-replace-plan.md) 5.15.
 46. **효과가 없는 `item-slot`/`item-grid`(1대1 문서, 메뉴 밖·중복 번호)에 진단이 없다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.16.
 
@@ -518,8 +518,8 @@ F7(컨테이너 배치·입력·그리기·개발 도구, 12묶음 a~e)을 고�
 4. **HUD `mousePressedLayered` 가 누름을 너무 받는다** — 확인. 컨테이너의 `pressTargetAt` 기준을 HUD 에도 쓸 수 있다.
 5. **보간기는 `%` 불투명도와 섞인 각도 단위를 전환하지 않는다** — 확인(F7a). `opacity: 50%` → `100%`, `deg` ↔ `turn` 은 끝값으로 뛴다.
 6. **push/pop 에 try/finally 가 없는 곳** — 확인(F7a). `<textarea>` 위젯 밖에도 에디터 덮개 그리기에 남았다.
-7. **`container-area` lint 오탐과 XSD·TagSpecs** — F8a 로. 번호 매기기와 `count` 자르기는 F8b.
-8. **`use="vanilla"` 의 `<player-model>` 은 마우스를 따르지 않는다** — 확인(F7e).
+7. **`container-area` lint 오탐과 XSD·TagSpecs** — 고침(F8, 2026-11-22). — F8a 로. 번호 매기기와 `count` 자르기는 F8b.
+8. **`use="vanilla"` 의 `<player-model>` 은 마우스를 따르지 않는다** — 고침(F8, 2026-11-22). — 확인(F7e).
 9. **쌍둥이 짝짓기는 어림이다** — 정함(F7c4). 같은 종류·GUI 원점에서 가장 가까운 자리로 하나씩 짝짓는다. 같은 자리에 같은 종류를 둘 붙이는 모드는 틀릴 수 있다.
 10. **덮개·툴팁 순서의 남은 틈** — 확인(F7c4). popover 의 포인터 막기 사각형은 조상의 변환을 보지 않는다. 레시피 책 단추·효과·모드 위젯의 툴팁은 아직 모달 위에 그려진다. `<mod-widgets>` 를 대화상자·popover 에서 처음 놓거나 뺄 때 한 프레임은 원래 자리에도 보이거나 사라진다(덮개 층이 호스트 그리기 뒤에 놓는다). `<scroll>` 밖으로 다 밀린 `<mod-widgets>` 는 잘려 놓기가 풀리고 위젯이 모드의 원래 자리로 돌아간다(쌍둥이·외래 같음, 그리기가 아니라 배치 때 놓아야 고쳐진다).
 11. **진단과 검사의 비용·수명** — 확인(F7b). 실행 중 진단은 6초 뒤 사라진다. `vanilla-slots` 경고 검사가 매 프레임 돈다. 둥근 모서리·`clip-path` 잘라내기는 슬롯 잘림 검사에 들어가지 않는다.

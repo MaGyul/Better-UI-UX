@@ -67,7 +67,7 @@ UIML(`.uiml`)은 화면과 HUD 를 짜는 마크업 언어다. 이 문서는 언
 | `context-menu` | 오른쪽 클릭하면 마우스 자리에 열 `<popover>` 의 `#id`([내장 태그](Built-in-Tags-ko)) |
 | `name` | `<form>` 안에서 칸의 이름 |
 | `type` | `button`, `submit`, `reset` — `<form>` 안에서 단추가 하는 일 |
-| `container-area` | `true` 면 대체된 컨테이너 화면의 GUI 영역에 든다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)). 다른 곳에서는 하는 일이 없다 |
+| `container-area` | 켜면(`container-area`, `container-area=""`, `"true"`, HTML 처럼 읽는다) 대체된 컨테이너 화면의 GUI 영역에 든다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)). 다른 곳에서는 하는 일이 없다 |
 
 **모든 CSS 속성은 XML 속성으로도 쓸 수 있다.** `<row gap="4" background="#000">` 은 스타일시트에서 그 속성을 준 것과 같다.
 약한 것부터: 태그 기본 모양 < XML 속성 < 스타일시트 규칙 < `style=""`.
@@ -338,9 +338,10 @@ template 의 속성(`id` 빼고)이 매개변수 기본값이다. template 은 �
 - 모르는 태그와 속성, 비슷한 이름 제안: `Unknown tag <lable> (did you mean <label>?)`, `Unknown attribute 'colour' on <label> (did you mean 'color'?)`.
 - 잘못된 값: 참/거짓(`frame="yes"`), 수(`<slider value="abc">`), 정수(`columns="three"`), 정해진 값(`light="flatt"`, `justify="middle"`),
   `anchor` 낱말, `<shortcut key>` 형식, 속성으로 준 CSS 값(`opacity="red"`).
-  `checked` 와 `readonly` 는 HTML 처럼 읽으므로 `checked="no"` 에는 켜짐으로 읽는다는 안내가 붙는다([내장 태그](Built-in-Tags-ko#입력)).
+  `checked`, `readonly`, `required`, `container-area` 는 HTML 처럼 읽으므로 `checked="no"` 에는 켜짐으로 읽는다는 안내가 붙는다([내장 태그](Built-in-Tags-ko#입력)).
+  속성 이름을 값으로 쓰는 꼴(`checked="checked"`)은 이것들만 받고, `frame="frame"` 은 잘못된 참/거짓이다. 대소문자와 앞뒤 공백(`True`)은 작성 검사와 XSD 모두 가리지 않는다.
 - 대소문자가 다른 속성 이름: 이름은 대소문자 없이 찾지만 위젯은 한 가지 철자만 읽는다. 그래서 `maxLength`, `readOnly` 는 무시될 수 있다.
-  문서에 적힌 철자나 모두 소문자로 쓴다(`onClick`, `onclick` 은 둘 다 된다).
+  문서에 적힌 철자로 쓰거나, 내장 태그와 공통 속성은 모두 소문자로 써도 된다(`onClick`, `onclick` 은 둘 다 된다). 모드 위젯의 속성은 선언한 철자 그대로 써야 한다.
 - `class:이름`, `style:속성`: XML 도구가 받는 점 표기(`class.이름`)를 쓰라는 안내.
 - 모르는 필터, 선언하지 않았거나 빠진 컴포넌트 매개변수, include·template·import 의 문제.
 - 받는 속성: 그 태그의 속성, [공통 속성](#공통-속성), 모든 CSS 속성 이름.
