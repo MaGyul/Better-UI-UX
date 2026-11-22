@@ -25,7 +25,7 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 - 팩 화면, 서버 화면, 대체된 메뉴 화면의 `<item-slot>`·`<item-grid>` 는 플레이어 자신의 인벤토리만 보인다. 열린 상자는 보이지 않고, 아직 누를 수 없다.
   HUD 에서는 아이템만 보이고 툴팁이 없다. 아이템과 `<player-model>` 은 `opacity`·`filter` 를 따르지 않고, 주울 때 핫바의 "통통" 애니메이션이 없다.
   다른 모드(레시피 뷰어, 정렬 모드)는 이 칸을 모른다([인벤토리 칸](Built-in-Tags-ko#인벤토리-칸)).
-- `<player-model>` 은 조상의 이동과 같은 비율 확대만 따른다. 돌리거나 기울이거나 한쪽만 키우거나, 상자가 화면보다 커지면 그리지 않는다([player-model](Built-in-Tags-ko#player-model)).
+- `<player-model>` 은 조상의 이동과 같은 비율 확대만 따른다. 돌리거나 뒤집거나 기울이거나 한쪽만 키우거나, 상자가 화면보다 커지면 그리지 않는다([player-model](Built-in-Tags-ko#player-model)).
 - `<item-grid>` 이벤트 처리기의 `offsetX`/`offsetY` 는 CSS 변환을 따르지 않는다. 그래서 변환 아래에서 그것으로 셈한 칸이 틀린다.
 - `<screen>` 의 `title` 은 받기만 하고 효과가 없고, `<hud>` 루트의 `use` 는 배경을 그리지 않는다([루트 속성](UIML-Reference-ko#루트-속성)).
 - `<dialog modal="false">` 도 뒤를 어둡게 한다. `modal` 은 바깥 클릭을 막을지만 정한다([컨테이너](Built-in-Tags-ko#컨테이너)).

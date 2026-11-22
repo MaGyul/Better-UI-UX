@@ -25,7 +25,7 @@ For fixes to things that should work, see [Troubleshooting](Troubleshooting).
 - `<item-slot>` and `<item-grid>` on pack screens, server screens and replaced menu screens show only the player's own inventory, not the open chest, and can't be clicked yet.
   On a HUD they only show items, with no tooltip. Items and `<player-model>` ignore `opacity` and `filter`, and there is no hotbar "pop" animation on pickup.
   Other mods (recipe viewers, sorting mods) don't know these slots ([Inventory slots](Built-in-Tags#inventory-slots)).
-- `<player-model>` follows only moves and even scaling of its ancestors; while rotated, skewed or scaled unevenly, or when its box grows larger than the screen, it is not drawn ([player-model](Built-in-Tags#player-model)).
+- `<player-model>` follows only moves and even scaling of its ancestors; while rotated, flipped, skewed or scaled unevenly, or when its box grows larger than the screen, it is not drawn ([player-model](Built-in-Tags#player-model)).
 - In an `<item-grid>` event handler, `offsetX`/`offsetY` don't account for CSS transforms, so the cell computed from them is wrong under a transform.
 - `title` on `<screen>` is accepted but has no effect, and `use` on a `<hud>` root draws no background ([Root attributes](UIML-Reference#root-attributes)).
 - `<dialog modal="false">` still darkens the screen behind it; `modal` only decides whether clicks outside are blocked ([Containers](Built-in-Tags#containers)).
