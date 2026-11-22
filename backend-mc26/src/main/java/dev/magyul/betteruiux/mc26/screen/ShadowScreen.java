@@ -35,6 +35,7 @@ public final class ShadowScreen {
     /**
      * 외래 위젯 하나. id 는 이 그림자 안에서 고정이다(스크립트가 press(id) 로 누른다).
      * {@code onHost} 면 {@code widget} 은 원래 화면 쪽 위젯이 아니라 대체 화면(호스트)에 붙은 그 쌍둥이다({@link #foreign}): 호스트가 자기 자식으로 그리고 입력을 받는다.
+     * {@code <mod-widgets>} 에 놓이면 다른 외래 위젯처럼 문서가 그리고 받는다({@link #hostTwinPlaced}).
      */
     public record Foreign(int id, AbstractWidget widget, String mod, String kind, String key, boolean onHost) {
         public String text() { return widget.getMessage().getString(); }
@@ -69,6 +70,8 @@ public final class ShadowScreen {
     private int nextId = 1;
     private List<Foreign> foreign = List.of();
     private final Set<AbstractWidget> claimed = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** 지난 프레임에 놓인 위젯. 덮개 층(모달·popover)의 {@code <mod-widgets>} 는 {@link #paintOverlay} 뒤에야 놓으므로 그 앞의 판단은 이것도 본다. */
+    private final Set<AbstractWidget> claimedLast = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<AbstractWidget, int[]> home = new IdentityHashMap<>();       // 원래 화면이 정한 자리 [x, y, w]
     private AbstractWidget pressed;
     private Runnable onForeignChanged = () -> { };
@@ -275,7 +278,36 @@ public final class ShadowScreen {
     // ---- 프레임 ----
 
     /** 프레임 시작: 이번 프레임에 {@code <mod-widgets>} 가 놓은 위젯 기록을 비운다. */
-    void beginFrame() { claimed.clear(); }
+    void beginFrame() {
+        claimedLast.clear();
+        claimedLast.addAll(claimed);
+        claimed.clear();
+    }
+
+    /** 이 프레임이나 지난 프레임에 {@code <mod-widgets>} 가 놓았다. 덮개 층의 것은 이 프레임에 아직 놓이지 않았을 수 있다. */
+    private boolean placed(AbstractWidget w) { return claimed.contains(w) || claimedLast.contains(w); }
+
+    /**
+     * 호스트의 이 자식이 {@code <mod-widgets>} 에 놓인 쌍둥이인가. 그러면 문서가 그 자리에서 그리고(조상의 잘라내기·변환·불투명도, 덮개 층의 순서) 누름도 받으므로
+     * 호스트는 그리지도({@link UiContainerScreen#extractContents}) 누름을 주지도({@code getChildAt}) 않는다(screen-replace-plan 5.11).
+     */
+    boolean hostTwinPlaced(AbstractWidget w) { return movedHostWidgets.containsKey(w); }
+
+    /**
+     * 프레임 끝(덮개 층까지 그린 뒤): 이번 프레임에 놓이지 않은 쌍둥이를 모드가 정한 자리로 되돌린다. 덮개 층 앞({@link #paintOverlay})에서 되돌리면
+     * 모달·popover 안의 쌍둥이가 프레임마다 원래 자리로 갔다 오고 호스트가 그 사이 자리에 그렸다.
+     */
+    void endFrame() {
+        if (movedHostWidgets.isEmpty()) return;
+        for (var it = movedHostWidgets.entrySet().iterator(); it.hasNext(); ) {
+            var e = it.next();
+            if (claimed.contains(e.getKey())) continue;
+            e.getKey().setX(e.getValue()[0]);
+            e.getKey().setY(e.getValue()[1]);
+            e.getKey().setWidth(e.getValue()[2]);
+            it.remove();
+        }
+    }
 
     /** {@code <mod-widgets>} 가 이번 프레임에 이 위젯을 놓는다. 옮기기 전에 부른다: 호스트 쌍둥이면 원래 자리를 적어 둔다. */
     public void claim(AbstractWidget w) {
@@ -286,24 +318,14 @@ public final class ShadowScreen {
     boolean overlayEnabled() { return policy.equals("overlay"); }
 
     /**
-     * {@code <mod-widgets>} 가 놓지 않은 외래 위젯을 원래 자리에 그린다(정책 overlay). 호스트 쌍둥이는 호스트가 자기 자식으로 그리므로 그리지 않고,
-     * 이번 프레임에 놓이지 않았으면 옮겼던 것을 모드가 정한 자리로 되돌린다.
+     * {@code <mod-widgets>} 가 놓지 않은 외래 위젯을 원래 자리에 그린다(정책 overlay). 호스트 쌍둥이는 호스트가 자기 자식으로 그리므로 그리지 않는다.
+     * 지난 프레임에 놓인 것도 건너뛴다: 덮개 층의 {@code <mod-widgets>} 는 이 뒤에 놓으므로 전에는 원래 자리에도 한 번 더 그려졌다(누를 수 없는 그림자).
      */
     void paintOverlay(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        if (!movedHostWidgets.isEmpty()) {
-            for (var it = movedHostWidgets.entrySet().iterator(); it.hasNext(); ) {
-                var e = it.next();
-                if (claimed.contains(e.getKey())) continue;
-                e.getKey().setX(e.getValue()[0]);
-                e.getKey().setY(e.getValue()[1]);
-                e.getKey().setWidth(e.getValue()[2]);
-                it.remove();
-            }
-        }
         if (!overlayEnabled()) return;
         for (Foreign f : foreign()) {
             AbstractWidget w = f.widget();
-            if (f.onHost() || claimed.contains(w) || binding.isBound(w)) continue;
+            if (f.onHost() || placed(w) || binding.isBound(w)) continue;
             int[] at = home.get(w);
             if (at != null) {
                 w.setX(at[0]);
@@ -343,7 +365,7 @@ public final class ShadowScreen {
     private List<AbstractWidget> overlayTargets() {
         List<AbstractWidget> out = new ArrayList<>();
         if (!overlayEnabled()) return out;
-        for (Foreign f : foreign()) {                                   // 호스트 쌍둥이는 호스트의 자식으로 누름을 받는다(getChildAt)
+        for (Foreign f : foreign()) {                                   // 호스트 쌍둥이는 호스트의 자식(getChildAt)이나 <mod-widgets> 가 받는다
             if (!f.onHost() && !claimed.contains(f.widget()) && !binding.isBound(f.widget()) && f.widget().visible) out.add(f.widget());
         }
         return out;

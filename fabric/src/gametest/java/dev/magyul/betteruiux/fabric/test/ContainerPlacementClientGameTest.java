@@ -82,6 +82,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             authorTooltipHidesVanilla(ctx, world);
             sortButtonOnce(ctx, world);
             twinsPairOneByOneAndStayInModWidgets(ctx, world);
+            placedTwinFollowsDocument(ctx, world);
             documentListenerKeepsOutsideDrop(ctx, world);
             screenWrapperKeepsOutsideDrop(ctx, world);
             modButtonOverUimlButton(ctx, world);
@@ -1958,6 +1959,87 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             sortOn = false;
             iconsOn = false;
         }
+    }
+
+    /** 화면 전체를 덮는 단색 바탕(화소 비교용). 슬롯·위젯은 그 위에 그려진다. */
+    private static final String SOLID_BACK = "  <panel style=\"position: fixed; left: 0px; top: 0px; width: 4000px; height: 4000px; background: #2040A0\"/>\n";
+
+    /**
+     * 5.11·5.5: {@code <mod-widgets>} 에 놓인 호스트 쌍둥이(GT Sort)는 다른 외래 위젯처럼 문서가 그리고 받는다. 전에는 호스트가 자기 자식으로 문서 뒤에 그려
+     * (1) {@code overflow: hidden} 조상에 잘리지 않고 잘린 쪽 누름도 받았고, (2) 모달 대화상자·열린 popover 안이면 그 덮개 아래에 깔리고 누름이 문서로 가
+     * 눌리지 않았다. 덮개 층의 {@code <mod-widgets>} 에 놓인 원래 화면 쪽 외래 위젯(잠금)은 원래 자리에 한 번 더 그려지지 않는다.
+     */
+    private void placedTwinFollowsDocument(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        registerSortMod();
+        sortOn = true;
+        iconsOn = true;
+        try {
+            world.getServer().runCommand("clear @a");
+            // (1) 잘라내기: 높이 10px 인 overflow: hidden 칸 안의 20px 단추는 아래 절반이 잘린다
+            reopenWith(ctx, world, gridChest(SOLID_BACK
+                    + "  <column style=\"position: fixed; left: 4px; top: 30px; width: 60px; height: 10px; overflow: hidden\"><mod-widgets id=\"mw\"/></column>"));
+            hover(ctx, new int[] {1, 1});
+            int[] b = sortRect(ctx);
+            check(b[0] == 4 && b[1] == 30, "<mod-widgets> 가 GT Sort 를 잘리는 칸에 놓아야 한다: " + java.util.Arrays.toString(b));
+            var img = shot(ctx, "container-mod-widgets-twin-clip");
+            int shown = px(ctx, img, b[0] + 3, b[1] + 3), cut = px(ctx, img, b[0] + 3, b[1] + 15), back = px(ctx, img, 2, 2);
+            check(maxChannelDiff(shown, back) > 6, String.format("GT Sort 의 보이는 위쪽은 단추여야 한다: %06X vs 바탕 %06X", shown, back));
+            check(maxChannelDiff(cut, back) <= 6, String.format("GT Sort 의 잘린 아래쪽은 바탕이어야 한다(overflow: hidden): %06X vs 바탕 %06X", cut, back));
+            int before = sortPresses.get();
+            clickAt(ctx, new int[] {b[0] + 20, b[1] + 16}, MOUSE_BUTTON_LEFT);
+            check(sortPresses.get() == before, "잘린 쪽을 누르면 GT Sort 가 돌면 안 된다: " + (sortPresses.get() - before));
+            clickAt(ctx, new int[] {b[0] + 20, b[1] + 5}, MOUSE_BUTTON_LEFT);
+            check(sortPresses.get() == before + 1, "보이는 쪽을 누르면 GT Sort 가 한 번 돌아야 한다: " + (sortPresses.get() - before));
+            closeSynced(ctx, world);
+
+            // (2) 모달 대화상자와 열린 popover: 단추가 덮개 위에 그려지고 눌린다
+            String[][] layers = {
+                    {"<dialog id=\"layer\" style=\"width: 60px; height: 80px; background: #A02020\"><mod-widgets id=\"mw\"/></dialog>", "대화상자", "A02020"},
+                    {"<popover id=\"layer\" open=\"true\" style=\"width: 60px; height: 80px; background: #20A020\"><mod-widgets id=\"mw\"/></popover>", "popover", "20A020"}};
+            for (String[] layer : layers) {
+                reopenWith(ctx, world, gridChest(SOLID_BACK + "  " + layer[0]));
+                hover(ctx, new int[] {1, 1});
+                ctx.waitTicks(3);
+                int[] r = sortRect(ctx);
+                String inside = ctx.computeOnClient(mc -> {
+                    var l = doc(mc).query("#layer");
+                    return r[0] >= l.x() && r[1] >= l.y() && r[0] + r[2] <= l.x() + l.width() && r[1] + r[3] <= l.y() + l.height() ? ""
+                            : "layer=" + l.x() + "," + l.y() + " " + l.width() + "x" + l.height() + " sort=" + java.util.Arrays.toString(r);
+                });
+                check(inside.isEmpty(), layer[1] + ": <mod-widgets> 가 GT Sort 를 그 안에 놓아야 한다: " + inside);
+                // 원래 화면 쪽 잠금 단추(쌍둥이 아님)의 원래 자리: 모드가 원래 화면의 GUI 원점 위에 놓았다
+                int[] lockHome = ctx.computeOnClient(mc -> {
+                    int[] so = UiContainerScreen.origin((net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) ((UiContainerScreen) mc.gui.screen()).shadow().original);
+                    return new int[] {so[0] + 70, Math.max(0, so[1] - 22)};
+                });
+                var shotImg = shot(ctx, "container-mod-widgets-twin-" + (layer[1].equals("popover") ? "popover" : "dialog"));
+                int bg = Integer.parseInt(layer[2], 16), on = px(ctx, shotImg, r[0] + 3, r[1] + 3);
+                check(maxChannelDiff(on, bg) > 40, String.format("%s: GT Sort 가 덮개 위에 그려져야 한다: %06X (덮개 %06X)", layer[1], on, bg));
+                int ghost = px(ctx, shotImg, lockHome[0] + 3, lockHome[1] + 3), plain = px(ctx, shotImg, 2, 2);
+                check(maxChannelDiff(ghost, plain) <= 6, String.format("%s: 덮개 안에 놓인 잠금 단추가 원래 자리(%d,%d)에도 그려지면 안 된다: %06X vs 바탕 %06X",
+                        layer[1], lockHome[0], lockHome[1], ghost, plain));
+                int presses = sortPresses.get();
+                clickAt(ctx, new int[] {r[0] + r[2] / 2, r[1] + r[3] / 2}, MOUSE_BUTTON_LEFT);
+                check(sortPresses.get() == presses + 1, layer[1] + ": 덮개 안의 GT Sort 를 한 번 누르면 한 번 돌아야 한다: " + (sortPresses.get() - presses));
+                if (layer[1].equals("popover")) withDoc(ctx, d -> d.query("#layer").setAttr("open", "false"));
+                closeSynced(ctx, world);
+            }
+        } finally {
+            sortOn = false;
+            iconsOn = false;
+        }
+    }
+
+    /** 호스트에 붙은 GT Sort 의 {x, y, w, h}. */
+    private static int[] sortRect(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> {
+            var b = (net.minecraft.client.gui.components.AbstractWidget) mc.gui.screen().children().stream().filter(ContainerPlacementClientGameTest::isSort).findFirst().orElseThrow();
+            return new int[] {b.getX(), b.getY(), b.getWidth(), b.getHeight()};
+        });
+    }
+
+    private static int maxChannelDiff(int a, int b) {
+        return Math.max(Math.abs((a >> 16 & 0xFF) - (b >> 16 & 0xFF)), Math.max(Math.abs((a >> 8 & 0xFF) - (b >> 8 & 0xFF)), Math.abs((a & 0xFF) - (b & 0xFF))));
     }
 
     /** 옮긴 배치의 상자 문서(상자 27칸 + 플레이어 36칸을 가운데 영역에). {@code extra} 는 뿌리에 더할 요소. */

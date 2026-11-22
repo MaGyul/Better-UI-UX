@@ -123,9 +123,9 @@ public final class ModWidgetsWidget implements UiWidget {
                 wd.setY(cy);
                 cy += wd.getHeight() + gap;
             }
-            // 호스트 쌍둥이(모든 컨테이너 화면을 꾸미는 모드가 대체 화면에도 붙인 것)는 자리만 옮긴다: 호스트가 자기 자식으로 이 프레임에 그 자리에 그리고
-            // 누름도 먼저 받는다(screen-replace-plan 4.6·5.11). 여기서도 그리면 두 번 그려진다
-            if (f.onHost()) continue;
+            // 호스트 쌍둥이(모든 컨테이너 화면을 꾸미는 모드가 대체 화면에도 붙인 것)도 여기서 그리고 받는다: 호스트는 놓인 쌍둥이를 그리지도 누름을 주지도 않는다
+            // (ShadowScreen.hostTwinPlaced, screen-replace-plan 5.11). 전에는 호스트가 문서 뒤에 그려 조상의 잘라내기·변환·불투명도가 빠졌고,
+            // 모달·popover 안이면 덮개 아래에 깔리고 눌리지 않았다
             wd.extractRenderState(mc.graphics(), frame.mouseX(), frame.mouseY(), 0f);
             placed.add(new int[] {wd.getX(), wd.getY(), wd.getWidth(), wd.getHeight()});
             placedWidgets.add(wd);
