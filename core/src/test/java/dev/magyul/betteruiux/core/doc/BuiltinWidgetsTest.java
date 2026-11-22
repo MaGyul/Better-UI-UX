@@ -243,6 +243,69 @@ class BuiltinWidgetsTest {
         assertNotNull(d.query("textfield:read-only"));
     }
 
+    /**
+     * 포커스를 가진 칸의 {@code readonly} 가 바뀌면(스크립트·단축키 처리기, 바인딩) 다음 그리기에서 글 입력(SDL, IME)을 다시 맞춘다.
+     * 전에는 포커스가 바뀔 때만 정해, readonly 를 뗀 칸은 글자 키를 받는데 글자(charTyped·IME)가 오지 않았고, 붙인 칸에는 조합창이 남았다.
+     */
+    @Test
+    void readonlyChangeWhileFocusedResyncsTextInput() throws Exception {
+        boolean[] locked = {true};
+        UiDocument d = doc("<textfield id=\"t\" x=\"20\" y=\"20\" width=\"100\" readonly=\"true\" value=\"ab\"/>"
+                + "<textarea id=\"a\" x=\"20\" y=\"60\" width=\"100\" height=\"40\" readonly=\"{locked}\"/>");
+        d.bind("locked", () -> locked[0]);
+        List<Boolean> typing = new ArrayList<>();
+        d.setTextInputHandler((on, x, y, w, h) -> typing.add(on));
+        paint(d, -1, -1);
+        UiElement t = d.query("#t");
+        click(d, t.x() + 5, t.y() + 5);
+        assertEquals(List.of(false), typing);
+        paint(d, -1, -1);
+        assertEquals(List.of(false), typing, "바뀐 것이 없으면 다시 알리지 않는다");
+        t.setAttr("readonly", null);
+        paint(d, -1, -1);
+        assertEquals(List.of(false, true), typing, "readonly 를 떼면 글 입력을 켠다");
+        assertTrue(d.textEntryFocused());
+        d.keyPressed(UiKey.END, false, false);
+        assertTrue(d.charTyped('x'));
+        assertEquals("abx", t.attr("value"));
+        t.setAttr("readonly", "readonly");
+        paint(d, -1, -1);
+        assertEquals(List.of(false, true, false), typing, "readonly 를 붙이면 끈다(조합창이 남지 않게)");
+
+        UiElement a = d.query("#a");
+        click(d, a.x() + 5, a.y() + 5);
+        assertEquals(a, d.focusedElement());
+        typing.clear();
+        paint(d, -1, -1);
+        assertEquals(List.of(), typing, "바인딩으로 readonly 인 textarea: 글 입력은 꺼진 그대로");
+        locked[0] = false;
+        paint(d, -1, -1);
+        assertEquals(List.of(true), typing, "바인딩 값이 바뀌어도 맞춘다");
+        assertTrue(d.charTyped('y'));
+        assertEquals("y", a.attr("value"));
+    }
+
+    /**
+     * 한쪽 바인딩 {@code checked="{opt.on}"} 은 위젯처럼 값을 푼 뒤 같은 HTML 식으로 읽는다: 폼·내레이터·스크립트가 위젯 그림과 같다(결정 D9).
+     * 선택자는 실제 속성만 보므로(바인딩이 바뀌어도 스타일을 다시 풀지 않는다) 풀리지 않은 값으로 꺼짐이다. 값이 없는 바인딩은 어디서나 꺼짐(D11).
+     * 전에는 위젯은 꺼짐으로 그리는데 {@code :checked}·폼·내레이터는 날것의 {@code "{opt.on}"} 을 켜짐으로 셌다.
+     */
+    @Test
+    void boundCheckedIsReadAfterInterpolationByEveryReader() throws Exception {
+        for (Boolean on : new Boolean[] {false, true, null}) {
+            String what = "opt.on=" + on;
+            UiDocument d = doc("<form id=\"f\"><checkbox id=\"c\" name=\"c\" text=\"S\" checked=\"{opt.on}\"/></form>");
+            if (on != null) d.set("opt", java.util.Map.of("on", on));
+            boolean painted = paint(d, -1, -1).commands().stream()
+                    .anyMatch(cmd -> cmd instanceof DrawCommand.FillRect r && r.argb() == BuiltinWidgets.C_ACCENT);
+            boolean want = Boolean.TRUE.equals(on);
+            assertEquals(want, painted, what + ": 위젯 그림");
+            assertNull(d.query("checkbox:checked"), what + ": 선택자는 한쪽 바인딩을 켜짐으로 세지 않는다");
+            assertEquals(want, d.formValues(d.query("#f")).get("c"), what + ": 폼 값");
+            assertEquals("S, 체크 상자, " + (want ? "켜짐" : "꺼짐"), d.narration(d.query("#c")), what + ": 내레이터");
+        }
+    }
+
     @Test
     void textfieldReportsTextInputAndTabMovesFocus() throws Exception {
         UiDocument d = doc("<textfield id=\"a\" x=\"20\" y=\"20\" width=\"100\"/><textfield id=\"b\" x=\"20\" y=\"60\" width=\"100\"/>");

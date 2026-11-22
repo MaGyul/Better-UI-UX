@@ -38,8 +38,8 @@ final class UiForms {
 
     private static boolean checkable(UiNode n) { return n.tag().equals("checkbox") || n.tag().equals("toggle") || n.tag().equals("radio"); }
 
-    /** 켜졌는가: 위젯·선택자와 같은 HTML 식({@link UiNode#flagValue}, 결정 D9). */
-    private static boolean on(UiNode n) { return UiNode.flagValue(n.attr("checked")); }
+    /** 켜졌는가: 위젯과 같이 바인딩을 푼 값을 HTML 식으로 읽는다({@link UiNode#flagValue(String, java.util.function.UnaryOperator)}, 결정 D9). */
+    private static boolean on(UiDocument doc, UiNode n) { return UiNode.flagValue(n.attr("checked"), doc::interpolate); }
 
     /**
      * 이름 → 값. 글자 입력·선택은 글자, 수 입력·슬라이더는 수, 체크박스·스위치는 참/거짓({@code value} 가 있으면 켜졌을 때 그 글자, 꺼지면 빼고),
@@ -53,12 +53,12 @@ final class UiForms {
             String v = n.attr("value") == null ? null : doc.interpolate(n.attr("value"));
             switch (n.tag()) {
                 case "radio" -> {
-                    if (on(n)) out.put(name, v == null ? doc.interpolate(String.valueOf(n.attr("text"))) : v);
+                    if (on(doc, n)) out.put(name, v == null ? doc.interpolate(String.valueOf(n.attr("text"))) : v);
                     else out.putIfAbsent(name, null);
                 }
                 case "checkbox", "toggle" -> {
-                    if (v == null) out.put(name, on(n));
-                    else if (on(n)) out.put(name, v);
+                    if (v == null) out.put(name, on(doc, n));
+                    else if (on(doc, n)) out.put(name, v);
                 }
                 case "number", "slider" -> {
                     double d = BindExpr.num(v);
@@ -74,10 +74,10 @@ final class UiForms {
     private static boolean empty(UiDocument doc, UiNode form, UiNode n) {
         if (n.tag().equals("radio")) {                                    // 같은 이름의 라디오 중 하나라도 켜져 있으면 된다
             String name = n.attr("name");
-            for (UiNode o : inputs(form)) if (o.tag().equals("radio") && name != null && name.equals(o.attr("name")) && on(o)) return false;
-            return !on(n);
+            for (UiNode o : inputs(form)) if (o.tag().equals("radio") && name != null && name.equals(o.attr("name")) && on(doc, o)) return false;
+            return !on(doc, n);
         }
-        if (checkable(n)) return !on(n);
+        if (checkable(n)) return !on(doc, n);
         String v = n.attr("value");
         return v == null || doc.interpolate(v).isBlank();
     }
@@ -91,7 +91,7 @@ final class UiForms {
     static List<UiNode> validate(UiDocument doc, UiNode form) {
         List<UiNode> bad = new ArrayList<>();
         for (UiNode n : inputs(form)) {
-            boolean invalid = required(n) && enabled(n) && !readOnly(n) && empty(doc, form, n);
+            boolean invalid = required(n) && enabled(n) && !readOnly(doc, n) && empty(doc, form, n);
             mark(doc, n, invalid);
             if (invalid) bad.add(n);
         }
@@ -102,7 +102,7 @@ final class UiForms {
     static void revalidate(UiDocument doc, UiNode n) {
         if (!"true".equals(n.attr("aria-invalid"))) return;
         UiNode form = closestForm(n);
-        if (form != null) mark(doc, n, required(n) && !readOnly(n) && empty(doc, form, n));
+        if (form != null) mark(doc, n, required(n) && !readOnly(doc, n) && empty(doc, form, n));
     }
 
     private static void mark(UiDocument doc, UiNode n, boolean invalid) {
@@ -112,8 +112,8 @@ final class UiForms {
     }
 
     /** HTML 처럼 {@code readonly} 글자 칸은 {@code required} 검사에서 빠진다: 사용자가 채울 수 없는 칸이 보내기를 영영 막지 않게. */
-    private static boolean readOnly(UiNode n) {
-        return (n.tag().equals("textfield") || n.tag().equals("textarea")) && UiNode.flagValue(n.attr("readonly"));
+    private static boolean readOnly(UiDocument doc, UiNode n) {
+        return (n.tag().equals("textfield") || n.tag().equals("textarea")) && UiNode.flagValue(n.attr("readonly"), doc::interpolate);
     }
 
     private static boolean enabled(UiNode n) { return !"false".equalsIgnoreCase(String.valueOf(n.attr("enabled")).trim()); }

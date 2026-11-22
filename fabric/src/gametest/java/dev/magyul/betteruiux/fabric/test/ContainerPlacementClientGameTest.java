@@ -73,6 +73,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             uiScreenVanillaInputClickBlursField(ctx, world);
             focusAfterSlotClickAndRoundTrip(ctx, world);
             numberAndCheckboxKeys(ctx, world);
+            readonlyFieldKeys(ctx, world);
             popoverEscape(ctx, world);
             containerKeysSkipTheDocument(ctx, world);
             imePreedit(ctx, world);
@@ -1400,6 +1401,41 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
                 + ctx.computeOnClient(mc -> doc(mc).query("#c").attr("checked")));
         ctx.getInput().pressKey(InputConstants.KEY_E);
         waitUntil(ctx, mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu, "포커스된 체크박스에서 E 는 컨테이너를 닫아야 한다: " + state(ctx));
+    }
+
+    /**
+     * code-issues {@code 3.1-readonly}(F8a1): readonly 문서 칸은 글자 칸이 아니다. 포커스가 있어도 SDL 글 입력을 켜지 않고 글자 키(E)는 바닐라의 고칠 수 없는
+     * {@code EditBox} 처럼 컨테이너 키로 간다. 포커스를 가진 채 readonly 를 떼거나 붙이면 다음 프레임에 글 입력을 맞춘다: 전에는 포커스가 바뀔 때만 정해,
+     * 뗀 칸은 키(E)를 받는데 SDL 이 꺼져 실제 게임에서 글자가 오지 않았고, 붙인 칸에는 글 입력(조합창)이 남았다.
+     */
+    private void readonlyFieldKeys(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        keysSetup(ctx, world, KEYS_CHEST);
+        openChest(ctx, world);
+        withDoc(ctx, d -> {
+            d.query("#f").setAttr("readonly", "readonly");
+            d.query("#f").setAttr("value", "ab");
+        });
+        ctx.waitTicks(2);
+        clickAt(ctx, center(ctx, "#f"), MOUSE_BUTTON_LEFT);
+        check("f".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "readonly 칸도 포커스를 받아야 이 시험이 뜻이 있다");
+        check(!ctx.computeOnClient(ContainerPlacementClientGameTest::textInputEnabled), "readonly 칸은 SDL 글 입력을 켜지 않아야 한다");
+
+        withDoc(ctx, d -> d.query("#f").setAttr("readonly", null));               // 단축키 처리기·스크립트가 readonly 를 뗀 것과 같다
+        waitUntil(ctx, mc -> textInputEnabled(mc) && textInputOwner(mc) == mc.gui.screen(), "포커스를 가진 채 readonly 를 떼면 SDL 글 입력이 켜져야 한다");
+        hover(ctx, slotCenter(ctx, HOTBAR0 + 1));
+        typeKey(ctx, InputConstants.KEY_E, 'e');
+        typeKey(ctx, InputConstants.KEY_1, '1');
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen), "고칠 수 있게 된 칸의 E 가 화면을 닫으면 안 된다: " + state(ctx));
+        String typed = ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value"));
+        check(typed != null && typed.length() == 4 && typed.contains("e") && typed.contains("1"), "e1 이 칸에 들어가야 한다: '" + typed + "'");
+        checkHotbarKept(ctx, world, "고칠 수 있게 된 칸에 친 키");
+
+        withDoc(ctx, d -> d.query("#f").setAttr("readonly", "true"));
+        waitUntil(ctx, mc -> !textInputEnabled(mc), "포커스를 가진 채 readonly 를 붙이면 SDL 글 입력이 꺼져야 한다");
+        check("f".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "포커스는 그대로여야 한다");
+        typeKey(ctx, InputConstants.KEY_E, 'e');
+        waitUntil(ctx, mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu, "readonly 칸에서 E 는 컨테이너를 닫아야 한다: " + state(ctx));
     }
 
     /** 4.2 (d): 포커스 없이 연 팝오버(오른쪽 클릭 메뉴)를 첫 Esc 가 닫고, 두 번째 Esc 가 화면을 닫는다. 전에는 첫 Esc 가 컨테이너를 닫았다. */

@@ -92,6 +92,36 @@ class FormTest {
         assertEquals("", sent.get(0).get("code"), "readonly 칸의 값도 보낸다(HTML 과 같다)");
     }
 
+    /**
+     * 한쪽 바인딩 {@code readonly="{locked}"}·{@code checked="{opt.on}"} 은 위젯처럼 값을 푼 뒤 읽는다(결정 D9, 풀리지 않으면 꺼짐 D11).
+     * 전에는 날것의 {@code "{locked}"} 를 참으로 읽어, 위젯은 고칠 수 있는데 required 검사를 건너뛰어 빈 칸으로 보냈고 꺼진 체크 상자를 켜짐으로 보냈다.
+     */
+    @Test
+    void boundReadonlyAndCheckedFollowTheData() throws Exception {
+        if (!UiActions.isRegistered("gt.save")) UiActions.register("gt.save", onSave);
+        for (Boolean locked : new Boolean[] {false, true, null}) {
+            sent.clear();
+            UiDocument d = UiDocument.parse("<screen><form id='f' onSubmit='gt.save'><textfield id='n' name='n' required='true' readonly='{locked}' value=''/>"
+                    + "<checkbox name='c' checked='{opt.on}'/><button id='ok' type='submit' text='OK'/></form></screen>", new FixedMetrics());
+            if (locked != null) {
+                d.set("locked", locked);
+                d.set("opt", Map.of("on", locked));
+            }
+            d.layout(300, 200);
+            d.paint(new DrawList(), -1, -1);
+            click(d, d.query("#ok"));
+            String what = "locked=" + locked;
+            if (Boolean.TRUE.equals(locked)) {
+                assertEquals(1, sent.size(), what + ": readonly 칸은 required 에서 빠진다");
+                assertEquals(true, sent.get(0).get("c"), what);
+            } else {
+                assertEquals(List.of(), sent, what + ": 고칠 수 있는 빈 칸은 보내기를 막는다");
+                assertNotNull(d.query("textfield:invalid"), what);
+                assertEquals(false, d.formValues(d.query("#f")).get("c"), what + ": 위젯이 꺼짐으로 그리는 체크 상자");
+            }
+        }
+    }
+
     @Test
     void resetRestoresInitialValues() throws Exception {
         UiDocument d = doc();

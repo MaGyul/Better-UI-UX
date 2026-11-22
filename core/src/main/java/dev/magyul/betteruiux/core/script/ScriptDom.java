@@ -394,6 +394,20 @@ public final class ScriptDom {
         }
     }
 
+    /**
+     * HTML 식 불리언 속성({@code el.checked}): 위젯·폼·내레이터처럼 바인딩을 푼 값을 {@link UiNode#flagValue(String, java.util.function.UnaryOperator)} 로 읽는다
+     * (결정 D9). 그래서 {@code checked="{opt.on}"}(opt.on=false)는 위젯이 그리는 것과 같이 거짓이다.
+     */
+    public boolean flag(int uid, String name) {
+        lock();
+        try {
+            UiNode n = node(uid);
+            return name != null && !n.isText() && UiNode.flagValue(n.attr(name), doc::resolveText);
+        } finally {
+            unlock();
+        }
+    }
+
     public String[] attrNames(int uid) {
         lock();
         try {

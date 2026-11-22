@@ -158,6 +158,14 @@ class Phase8AValuesTest {
         assertEquals(List.of("a", "b"), ids(boxes, ":checked"));
     }
 
+    /** 선택자는 실제 속성만 본다: 한쪽 바인딩({@code readonly="{locked}"}, {@code checked="{x}"})은 풀리지 않은 값이라 꺼짐이다(D9 + D11). 전에는 켜짐으로 셌다. */
+    @Test
+    void oneWayBoundFlagsAreOffForSelectors() throws Exception {
+        String xml = "<column><textfield id='a' readonly='{locked}'/><textarea id='b' readonly='{t.x}'/><checkbox id='c' checked='{opt.on}'/></column>";
+        assertEquals(List.of("a", "b"), ids(xml, ":read-write"));
+        assertEquals(List.of(), ids(xml, ":checked"));
+    }
+
     @Test
     void focusVisibleFollowsKeyboardFocusOnly() throws Exception {
         UiDocument d = UiDocument.parse("<screen><style>button { background: #000000 } button:focus-visible { background: #FF0000 } button:focus { color: #00FF00 }</style>"

@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 /**
  * UI 트리(DOM) 노드 하나: XML 요소 또는 텍스트 노드({@link #TEXT}). 마인크래프트 클래스에 의존하지 않는다.
@@ -115,8 +117,25 @@ public final class UiNode {
      * 위젯(checkbox, radio, toggle, textfield, textarea), 선택자({@code :checked}, {@code :read-only}), 폼, 내레이터, lint, 편집기가
      * 모두 이 함수로 읽는다(code-issues 8.3-5, 결정 D9). 전에는 위젯만 {@code "true"} 를 받아 {@code checked="checked"} 가
      * 안 체크된 것으로 그려지면서 폼·내레이터·선택자는 체크로 셌다.
+     * <p>풀리지 않은 바인딩({@code {이름}} 이 남은 값)은 거짓이다(단축키 {@code enabled} 와 같은 규칙, code-issues 8.3-7, D11). 그래서 문서 없이 날것의 값을
+     * 읽는 곳(선택자)은 {@code checked="{x}"} 를 꺼짐으로 보고, 문서가 있는 곳은 {@link #flagValue(String, UnaryOperator)} 로 먼저 푼다.
      */
-    public static boolean flagValue(String value) { return value != null && !value.trim().equalsIgnoreCase("false"); }
+    public static boolean flagValue(String value) {
+        return value != null && !value.trim().equalsIgnoreCase("false") && !UNRESOLVED.matcher(value).find();
+    }
+
+    /**
+     * {@link #flagValue(String)} 를 바인딩을 푼 값에 쓴다: 위젯처럼 {@code {이름}}·{@code {식}}·{@code {t:키}} 를 문서의 지금 값으로 바꾼 뒤 읽는다.
+     * 폼, 내레이터, 스크립트의 {@code el.checked} 가 이것으로 읽어 {@code checked="{opt.on}"}(opt.on=false)를 위젯과 같게 꺼짐으로 본다.
+     *
+     * @param interpolate 문서의 바인딩 풀기(null 이면 날것의 값을 읽는다)
+     */
+    public static boolean flagValue(String value, UnaryOperator<String> interpolate) {
+        return flagValue(value == null || interpolate == null || value.indexOf('{') < 0 ? value : interpolate.apply(value));
+    }
+
+    /** 풀리지 않고 남은 {@code {이름}}(문서의 interpolate 는 모르는 이름을 그대로 둔다). */
+    private static final Pattern UNRESOLVED = Pattern.compile("\\{[^{}]*}");
 
     /** 커스텀 위젯 등이 노드에 붙여 두는 상태(리로드/재레이아웃에도 노드와 함께 유지된다). */
     public Object userData() { return userData; }

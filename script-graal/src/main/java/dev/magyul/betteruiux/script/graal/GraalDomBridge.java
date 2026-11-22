@@ -100,6 +100,8 @@ public final class GraalDomBridge {
 
     @HostAccess.Export public String attr(int uid, String name) { return d().attr(uid, name); }
 
+    @HostAccess.Export public boolean flag(int uid, String name) { return d().flag(uid, name); }
+
     @HostAccess.Export public ProxyArray attrNames(int uid) { return strings(d().attrNames(uid)); }
 
     @HostAccess.Export public void setAttr(int uid, String name, String value) { d().setAttr(uid, name, value); }

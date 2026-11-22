@@ -46,7 +46,7 @@
 
   // 다리의 메서드를 감싼다: 호스트 예외를 JS 오류로 바꾼다.
   const NAMES = ['hasDocument', 'root', 'byId', 'query', 'queryAll', 'matches', 'closest', 'tag', 'parent', 'children', 'sibling', 'isConnected',
-    'contains', 'attr', 'attrNames', 'setAttr', 'text', 'setText', 'setStyle', 'computed', 'rect', 'viewport', 'create', 'cloneNode',
+    'contains', 'attr', 'flag', 'attrNames', 'setAttr', 'text', 'setText', 'setStyle', 'computed', 'rect', 'viewport', 'create', 'cloneNode',
     'insertBefore', 'remove', 'outerXml', 'innerXml', 'setInnerXml', 'setOuterXml', 'insertAdjacent', 'focused', 'focus', 'blur', 'command',
     'warn', 'translate', 'now', 'requestFrame', 'listen', 'cancel', 'settle', 'click', 'takeMutations', 'observeMutations',
     'storageGet', 'storageHas', 'storageSet', 'storageRemove', 'storageClear', 'storageSize', 'storageKey', 'storageKeys', 'storageBytes',

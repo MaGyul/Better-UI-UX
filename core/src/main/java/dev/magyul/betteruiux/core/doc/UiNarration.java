@@ -34,7 +34,7 @@ final class UiNarration {
         String name = first(doc, n.attr("aria-label"), n.attr("text"), deepText(n), n.attr("placeholder"), n.attr("tooltip"));
         String tag = n.tag();
         String state = switch (tag) {
-            case "checkbox", "toggle", "radio" -> I18n.tr(on(n) ? "better_uiux.narration.on" : "better_uiux.narration.off");
+            case "checkbox", "toggle", "radio" -> I18n.tr(on(doc, n) ? "better_uiux.narration.on" : "better_uiux.narration.off");
             case "slider", "number", "progress", "textfield", "textarea", "color-input", "keybind" -> {
                 String v = n.attr("value");
                 yield v == null || v.isBlank() ? null : strip(doc.interpolate(v));
@@ -61,8 +61,8 @@ final class UiNarration {
         return sb.length() == 0 ? null : sb.toString();
     }
 
-    /** 켜졌는가: 위젯·선택자·폼과 같은 HTML 식({@link UiNode#flagValue}, 결정 D9). */
-    private static boolean on(UiNode n) { return UiNode.flagValue(n.attr("checked")); }
+    /** 켜졌는가: 위젯·폼과 같이 바인딩을 푼 값을 HTML 식으로 읽는다({@link UiNode#flagValue(String, java.util.function.UnaryOperator)}, 결정 D9). */
+    private static boolean on(UiDocument doc, UiNode n) { return UiNode.flagValue(n.attr("checked"), doc::interpolate); }
 
     private static String first(UiDocument doc, String... values) {
         for (String v : values) {
