@@ -78,5 +78,21 @@ class PlayerModelBoxTest {
         assertNull(PlayerModelBox.place(Affine.scale(-1, 1), 0, 0, 50, 70, 30));
         assertNull(PlayerModelBox.place(Affine.scale(2, 1), 0, 0, 50, 70, 30));
         assertNull(PlayerModelBox.place(Affine.scale(0, 0), 0, 0, 50, 70, 30));
+        assertNull(PlayerModelBox.place(Affine.rotate(180), 0, 0, 50, 70, 30));
+    }
+
+    @Test
+    void onlyAnEmptyBoxSkipsTheWarning() {
+        // scale 0 에서 커지는 등장 애니메이션·반올림하면 빈 상자·한 축이 0 인 변환은 그릴 것이 없을 뿐이라 경고하지 않는다
+        assertTrue(PlayerModelBox.collapsed(Affine.scale(0, 0), 10, 20, 50, 70));
+        assertTrue(PlayerModelBox.collapsed(Affine.scale(1, 0), 10, 20, 50, 70));
+        assertTrue(PlayerModelBox.collapsed(Affine.scale(0.001, 0.001), 10, 20, 50, 70));
+        assertTrue(PlayerModelBox.collapsed(null, 10, 20, 0, 70));
+        // 회전·뒤집기·기울임·한쪽만 확대는 넓이가 남아 경고한다(lang: "rotated, flipped, skewed or scaled unevenly")
+        for (Affine a : new Affine[] {Affine.rotate(15), Affine.rotate(180), Affine.scale(-1, 1), Affine.scale(1, -1), Affine.skew(10, 0), Affine.scale(2, 1)}) {
+            assertNull(PlayerModelBox.place(a, 10, 20, 50, 70, 30), a.toString());
+            assertFalse(PlayerModelBox.collapsed(a, 10, 20, 50, 70), a.toString());
+        }
+        assertFalse(PlayerModelBox.collapsed(null, 10, 20, 50, 70));
     }
 }

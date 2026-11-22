@@ -35,7 +35,7 @@ import net.minecraft.world.item.ItemStack;
  *   <li>{@code <item-slot slot="12"/>}: 칸 하나(18x18).</li>
  *   <li>{@code <item-grid from="9" count="27" columns="9"/>}: 연속한 칸들을 격자로(칸 18x18).</li>
  *   <li>{@code <player-model scale="30"/>}: 마우스를 따라 보는 플레이어 모델(바닐라 인벤토리의 그리기). 어느 문맥에서나 그린다(플레이어가 있을 때).
- *       마우스가 없는 HUD·편집기에서는 정면을 본다. 조상의 이동·같은 비율 확대는 따르고 회전·기울임은 따르지 못해 그리지 않는다.</li>
+ *       마우스가 없으면(편집기, 오류 패널 아래, HUD 마우스 키를 떼어 둔 HUD) 정면을 본다. 조상의 이동·같은 비율 확대는 따르고 회전·기울임은 따르지 못해 그리지 않는다.</li>
  * </ul>
  * 번호는 기본이 메뉴 번호다(컨테이너 대체 화면은 그 메뉴, 그 밖은 늘 {@code player.inventoryMenu}: {@code player.containerMenu} 가 아니다).
  * {@code numbering="inventory"} 면 플레이어 {@code Inventory} 번호 0-40 이고, 같은 메뉴에서 {@code AbstractContainerMenu.findSlot} 으로 진짜 칸을
@@ -141,6 +141,9 @@ public final class ContainerWidgets {
 
         /** {@code numbering="inventory"}(플레이어 {@code Inventory} 번호) 인가. */
         public boolean inventory() { return inventory; }
+
+        /** 컨테이너 대체 화면에서 커서에 아이템을 들고 있는가. 바닐라 {@code AbstractContainerScreen} 은 그동안 슬롯 툴팁을 감춘다. */
+        boolean carrying() { return container != null && !container.getCarried().isEmpty(); }
 
         /**
          * 칸 {@code k} 의 해석.
@@ -275,14 +278,16 @@ public final class ContainerWidgets {
     /**
      * 위젯이 바닐라 아이템 툴팁을 걸어도 되는가(screen-replace-plan 8.5). 모두 참이어야 한다.
      * <ul>
-     *   <li>실제 마우스가 요소 위에 있다: 편집기는 선택한 요소에 호버를 강제하지만 마우스를 -1 로 넘긴다. HUD·오류 패널 아래도 -1 이다.</li>
+     *   <li>실제 마우스가 요소 위에 있다: 편집기는 선택한 요소에 호버를 강제하지만 마우스를 -1 로 넘긴다. 오류 패널 아래와
+     *       HUD 마우스 키를 떼어 둔 HUD 도 -1 이다(키를 누른 HUD 는 실제 커서를 넘기지만 다음 조건이 막는다).</li>
      *   <li>요소가 맨 위 화면의 문서에 있다: HUD 문서는 화면과 같은 그리기 객체를 먼저 쓰므로, 걸면 화면의 툴팁을 빼앗거나 버려진다.</li>
      *   <li>열린 드롭다운이나 그 밖의 모달이 막지 않는다({@link UiDocument#overlayBlocks}).</li>
      *   <li>요소와 조상에 {@code tooltip} 속성이 없다: 작성자 글이 이기고 {@code tooltip=""} 는 바닐라 툴팁을 끈다(컨테이너 화면의 5.10 과 같다).</li>
+     *   <li>컨테이너 대체 화면에서 커서에 든 아이템이 없다: 바닐라도 드는 동안 슬롯 툴팁을 감춘다. 메뉴에 없는 갑옷·왼손 칸만 위젯이 툴팁을 건다.</li>
      * </ul>
      */
-    static boolean tooltipAllowed(UiElement el, UiWidget.Frame frame) {
-        if (frame.mouseX() < 0 || frame.mouseY() < 0 || !frame.hovered()) return false;
+    static boolean tooltipAllowed(UiElement el, UiWidget.Frame frame, Cells c) {
+        if (frame.mouseX() < 0 || frame.mouseY() < 0 || !frame.hovered() || c.carrying()) return false;
         UiDocument d = el.document();
         if (d == null || !(Minecraft.getInstance().gui.screen() instanceof UiHostScreen h) || h.document() != d) return false;
         if (d.overlayBlocks(el)) return false;
@@ -332,7 +337,13 @@ public final class ContainerWidgets {
         @Override public void paint(UiGfx gfx, int x, int y, int w, int h, Frame frame) {
             Cells c = cells(el);
             c.diagnose(el);
-            Painted p = paintCell(gfx, c.target(0), slotFrameStart(x, w), slotFrameStart(y, h), framed(el), tooltipAllowed(el, frame), frame);
+            int fx = slotFrameStart(x, w), fy = slotFrameStart(y, h);
+            boolean tooltip = false;
+            if (tooltipAllowed(el, frame, c)) {                              // 요소 상자가 아니라 가운데 놓인 18x18 틀 위에서만(격자의 cellAt 과 같다)
+                int[] m = el.document().localPoint(el, frame.mouseX(), frame.mouseY());
+                tooltip = m[0] >= fx && m[0] < fx + 18 && m[1] >= fy && m[1] < fy + 18;
+            }
+            Painted p = paintCell(gfx, c.target(0), fx, fy, framed(el), tooltip, frame);
             PAINTED.put(el.node(), new Painted[] {p});
         }
     }
@@ -353,7 +364,7 @@ public final class ContainerWidgets {
             c.diagnose(el);
             SlotCells sc = c.cells();
             int hover = -1;
-            if (tooltipAllowed(el, frame)) {                                 // 마우스를 요소의 (변환 전) 좌표로 옮겨 칸을 고른다
+            if (tooltipAllowed(el, frame, c)) {                              // 마우스를 요소의 (변환 전) 좌표로 옮겨 칸을 고른다
                 int[] p = el.document().localPoint(el, frame.mouseX(), frame.mouseY());
                 hover = sc.cellAt(p[0] - x, p[1] - y);
             }
@@ -377,9 +388,10 @@ public final class ContainerWidgets {
 
         /**
          * 바닐라 인벤토리의 모델 그리기를 그대로 쓴다. 다만 그것은 그림 속 그림(PiP)이라 pose 변환을 따르지 않고 받은 화면 좌표 상자에 그리므로,
-         * 지금 변환을 상자에 직접 적용한다({@link PlayerModelBox}): 이동·같은 비율 확대는 따르고, 회전·기울임·한쪽만 확대는 그리지 않고 한 번
-         * 경고한다. 옮긴 상자가 화면보다 크면(큰 CSS {@code scale}·{@code width}) 바닐라가 그만한 텍스처를 만들다 멈추므로 그리지 않고 한 번 경고한다.
-         * {@code scale} 은 1..200 으로 자른다. 마우스가 없으면(HUD, 편집기, 오류 패널 아래의 -1) 상자 가운데를 넘겨 정면을 본다
+         * 지금 변환을 상자에 직접 적용한다({@link PlayerModelBox}): 이동·같은 비율 확대는 따르고, 회전·뒤집기·기울임·한쪽만 확대는 그리지 않고
+         * 한 번 경고한다(0 으로 줄어든 상자는 경고 없이 건너뛴다). 옮긴 상자가 화면보다 크면(큰 CSS {@code scale}·{@code width}) 바닐라가 그만한 텍스처를 만들다 멈추므로 그리지 않고 한 번 경고한다.
+         * {@code scale} 은 1..200 으로 자른다. 마우스가 없으면(편집기, 오류 패널 아래, HUD 마우스 키를 떼어 둔 HUD 의 -1) 상자 가운데를 넘겨 정면을 본다.
+         * HUD 는 그 키를 누른 동안 실제 커서를 넘기므로 커서를 본다
          * (screen-replace-plan 5.15·8.3, code-issues 8.5-44).
          */
         @Override public void paint(UiGfx gfx, int x, int y, int w, int h, Frame frame) {
@@ -394,9 +406,10 @@ public final class ContainerWidgets {
                 warnOnce(el, "scale", () -> I18n.tr("better_uiux.widget.player_model_scale", raw, PlayerModelBox.MIN_SCALE, PlayerModelBox.MAX_SCALE));
             }
             var m = mc.graphics().pose();
-            PlayerModelBox.Placed p = PlayerModelBox.place(new Affine(m.m00(), m.m01(), m.m10(), m.m11(), m.m20(), m.m21()), x, y, w, h, raw);
-            if (p == null) {
-                warnOnce(el, "transform", () -> I18n.tr("better_uiux.widget.player_model_transform"));
+            Affine pose = new Affine(m.m00(), m.m01(), m.m10(), m.m11(), m.m20(), m.m21());
+            PlayerModelBox.Placed p = PlayerModelBox.place(pose, x, y, w, h, raw);
+            if (p == null) {                                                // 0 으로 줄어든 상자(scale 0 에서 커지는 애니메이션 등)는 조용히 건너뛴다
+                if (!PlayerModelBox.collapsed(pose, x, y, w, h)) warnOnce(el, "transform", () -> I18n.tr("better_uiux.widget.player_model_transform"));
                 MODELS.remove(el.node());
                 return;
             }

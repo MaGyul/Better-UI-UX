@@ -75,6 +75,7 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                       <item-slot id="quiet" numbering="inventory" slot="0" tooltip=""/>
                     </row>
                     <item-grid id="hot" numbering="inventory" from="0" count="9"/>
+                    <item-slot id="wide" numbering="inventory" slot="0" width="120"/>
                     <select id="sel" width="80" options="a,b,c" value="a"/>
                   </column>
                 </screen>
@@ -88,7 +89,7 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                   </column>
                 </hud>
                 """);
-        // <player-model>: 변환 없음, 이동, 회전, 범위 밖 scale(code-issues 8.5-44)
+        // <player-model>: 변환 없음, 이동, 회전, 범위 밖 scale(code-issues 8.5-44), 0 으로 줄인 상자(등장 애니메이션의 시작)
         write(packs.resolve("gt_inv/models.uiml"), """
                 <screen>
                   <row anchor="center" gap="4">
@@ -97,6 +98,7 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                     <player-model id="turned" style="rotate: 20deg"/>
                     <player-model id="big" scale="500"/>
                     <player-model id="huge" style="scale: 100"/>
+                    <player-model id="zero" style="scale: 0"/>
                   </row>
                 </screen>
                 """);
@@ -223,6 +225,20 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
         before = ContainerWidgets.tooltipRequests();
         ctx.waitTicks(3);
         check(ContainerWidgets.tooltipRequests() == before, "tooltip=\"\" 칸은 바닐라 툴팁을 끈다");
+        // 넓은 <item-slot> 은 18x18 틀을 가운데 그린다: 툴팁은 요소 상자가 아니라 틀 위에서만 건다(F8 리뷰). 전에는 틀에서 50px 떨어진 곳에서도 걸었다
+        int[] wideEdge = ctx.computeOnClient(mc -> {
+            UiElement e = doc(mc).query("#wide");
+            return new int[] {e.x() + 5, e.y() + 9, e.width()};
+        });
+        check(wideEdge[2] == 120, "#wide 가 120 너비여야 이 시험이 뜻이 있다: " + wideEdge[2]);
+        hover(ctx, wideEdge);
+        before = ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(ContainerWidgets.tooltipRequests() == before, "넓은 item-slot 의 틀 밖(요소 상자 안)에서는 툴팁을 걸지 않는다");
+        hover(ctx, center(ctx, "#wide"));
+        before = ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(ContainerWidgets.tooltipRequests() > before, "넓은 item-slot 의 가운데 틀 위에서는 툴팁을 건다");
         // 드롭다운을 펼치면 칸 위여도 걸지 않는다
         int[] sel = center(ctx, "#sel");
         hover(ctx, sel);
@@ -324,10 +340,12 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
             if (big == null || big.box().scale() != 200) out.append(" big ").append(big);
             // 화면보다 큰 상자는 그리지 않는다: 바닐라 PiP 가 상자 x GUI 배율 크기의 텍스처(여기선 수만 화소)를 만들다 멈춘다
             if (ContainerWidgets.paintedModel(d.query("#huge")) != null) out.append(" huge drawn");
+            // scale 0 은 그리지 않지만 경고하지 않는다(F8 리뷰): 전에는 "회전·기울임·한쪽만 확대" 경고를 냈다. 아래 경고 집합이 정확히 셋이어야 한다
+            if (ContainerWidgets.paintedModel(d.query("#zero")) != null) out.append(" zero drawn");
             Set<String> want = Set.of(I18n.tr("better_uiux.widget.player_model_transform"), I18n.tr("better_uiux.widget.player_model_scale", 500, 1, 200),
                     I18n.tr("better_uiux.widget.player_model_too_large"));
             if (!Set.copyOf(d.warnings()).equals(want) || d.warnings().size() != want.size()) out.append(" warnings ").append(d.warnings());
-            if (out.length() > 0) for (String id : List.of("#plain", "#moved", "#turned", "#big", "#huge")) out.append(' ').append(id).append(' ').append(d.query(id).box());
+            if (out.length() > 0) for (String id : List.of("#plain", "#moved", "#turned", "#big", "#huge", "#zero")) out.append(' ').append(id).append(' ').append(d.query(id).box());
             return out.toString();
         });
         check(bad.isEmpty(), "팩 화면의 player-model:" + bad);

@@ -3233,10 +3233,13 @@ public final class EditorController {
         g.drawText(label, r.x() + (r.w() - tm.width(label)) / 2, r.y() + (r.h() - tm.lineHeight()) / 2 + 1, C_TEXT, false);
     }
 
-    /** 속성 칸의 참/거짓. {@code checked} 는 위젯처럼 HTML 식으로 읽는다({@code checked="checked"} 도 켜짐, 결정 D9). */
-    private static boolean boolOn(String key, String value) {
+    /**
+     * 속성 칸의 참/거짓. HTML 식 플래그({@link dev.magyul.betteruiux.core.doc.TagSpecs#HTML_FLAGS}: {@code checked}·{@code readonly} …)는 엔진·검사기와
+     * 같은 집합으로 위젯처럼 읽는다({@code checked="checked"} 도 켜짐, 결정 D9). 전에는 {@code checked} 만 따로 적어 두어 집합이 늘면 어긋났다.
+     */
+    static boolean boolOn(String key, String value) {
         if (value.isBlank()) return BOOLS.getOrDefault(key, false);
-        return key.equals("checked") ? dev.magyul.betteruiux.core.xml.UiNode.flagValue(value) : Boolean.parseBoolean(value.trim());
+        return dev.magyul.betteruiux.core.doc.TagSpecs.HTML_FLAGS.contains(key) ? dev.magyul.betteruiux.core.xml.UiNode.flagValue(value) : Boolean.parseBoolean(value.trim());
     }
 
     private void toggleBool(String key, String current) {
