@@ -142,7 +142,7 @@ The tags work on every screen and on the HUD. What they do depends on where the 
 | A replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)), cells of its menu | The vanilla slot moves into the cell. Vanilla draws the item, highlight, tooltip and carried item; the tag draws only the frame | Vanilla (dragging, Q, number keys, …) | Looks at the mouse |
 | A replaced container screen, `numbering="inventory"` cells its menu doesn't have (armour and offhand in a chest) | The tag draws the player's own item and tooltip | No | — |
 | Pack screens, screens a server opened, replaced menu screens (pause, options, …), a screen opened over a vanilla chest | The tag draws the player's own inventory (never the open chest) and the vanilla item tooltip | No | Looks at the mouse |
-| HUD | The tag draws the items, no tooltip | No | Faces forward |
+| HUD | The tag draws the items, no tooltip | No | Faces forward; looks at the cursor while the HUD mouse key is held |
 | In-game editor | The tag draws the items, no tooltip | No | Faces forward |
 | No world (title screen, world list) | Empty frames | No | Not drawn |
 
@@ -222,7 +222,7 @@ Outside a replaced container screen the tag shows the item tooltip only while th
 
 ### player-model
 
-The model looks at the mouse. Where there is no mouse (HUD, the in-game editor, under the error panel) it faces forward. It follows ancestor translations and
+The model looks at the mouse. Where there is no mouse (the in-game editor, under the error panel, a HUD while the HUD mouse key is up) it faces forward. It follows ancestor translations and
 even scaling (`translate`, `scale`); while an ancestor is rotated, skewed, flipped or scaled unevenly it is not drawn, with one warning. Without a player (title screen) nothing is drawn.
 
 ### Limits
