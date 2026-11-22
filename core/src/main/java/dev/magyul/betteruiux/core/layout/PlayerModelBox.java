@@ -6,7 +6,7 @@ package dev.magyul.betteruiux.core.layout;
  *   <li>{@code scale} 은 {@value #MIN_SCALE}..{@value #MAX_SCALE} 로 자른다. 전에는 아래쪽만 잘라 오타 하나({@code scale="30000"})로 모델이 화면을 덮었다.</li>
  *   <li>모델은 그림 속 그림(PiP)이라 바닐라가 pose 변환을 따르지 않고 받은 화면 좌표 상자에 그린다. 그래서 지금 변환을 상자에 직접 적용한다:
  *       이동과 같은 비율의 양수 확대(조상의 CSS {@code translate}/{@code scale}, 편집기의 화면 이동)는 상자 모서리와 모델 크기에 반영한다.
- *       회전·기울임·한쪽만 확대·뒤집기는 PiP 로 그릴 수 없어 그리지 않는다({@link #place} 가 null).</li>
+ *       회전·기울임·한쪽만 확대·뒤집기는 PiP 로 그릴 수 없어 그리지 않는다({@link #place} 가 null). 옮긴 상자가 화면보다 커도 그리지 않는다({@link #fits}).</li>
  *   <li>마우스가 없으면(HUD, F8 편집기, 오류 패널 아래는 -1 을 넘긴다) 상자 가운데를 본다: 바닐라 각은 {@code atan((가운데 - 마우스) / 40)} 이라
  *       가운데면 두 각이 0 이 되어 정면을 본다. 전에는 -1,-1 을 그대로 넘겨 왼쪽 위를 봤다.</li>
  * </ul>
@@ -48,5 +48,14 @@ public final class PlayerModelBox {
         if (x1 <= x0 || y1 <= y0) return null;                                       // 빈 상자: 바닐라 PiP 가 0 크기 텍스처를 만들다 튕긴다
         int scaled = (int) Math.max(1, Math.min(Integer.MAX_VALUE, Math.round(scale(rawScale) * s)));
         return new Placed(x0, y0, x1, y1, scaled);
+    }
+
+    /**
+     * 옮긴 상자가 화면({@code screenW x screenH}, GUI 좌표)보다 크지 않은가. 바닐라 PiP 는 상자 크기 x GUI 배율의 텍스처를 잘라 내지 않고 만든다
+     * ({@code PictureInPictureRenderer.prepare}). 그래서 {@code style="scale: 100"} 이나 아주 큰 {@code width} 하나로 수만 화소 텍스처를 만들다
+     * 클라이언트가 멈추거나 튕긴다(서버가 보낸 화면도 그렇다, screen-replace-plan 8.9-7). 크면 그리지 않는다.
+     */
+    public static boolean fits(Placed p, int screenW, int screenH) {
+        return (long) p.x1() - p.x0() <= Math.max(1, screenW) && (long) p.y1() - p.y0() <= Math.max(1, screenH);
     }
 }

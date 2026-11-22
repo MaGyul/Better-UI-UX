@@ -378,7 +378,8 @@ public final class ContainerWidgets {
         /**
          * 바닐라 인벤토리의 모델 그리기를 그대로 쓴다. 다만 그것은 그림 속 그림(PiP)이라 pose 변환을 따르지 않고 받은 화면 좌표 상자에 그리므로,
          * 지금 변환을 상자에 직접 적용한다({@link PlayerModelBox}): 이동·같은 비율 확대는 따르고, 회전·기울임·한쪽만 확대는 그리지 않고 한 번
-         * 경고한다. {@code scale} 은 1..200 으로 자른다. 마우스가 없으면(HUD, 편집기, 오류 패널 아래의 -1) 상자 가운데를 넘겨 정면을 본다
+         * 경고한다. 옮긴 상자가 화면보다 크면(큰 CSS {@code scale}·{@code width}) 바닐라가 그만한 텍스처를 만들다 멈추므로 그리지 않고 한 번 경고한다.
+         * {@code scale} 은 1..200 으로 자른다. 마우스가 없으면(HUD, 편집기, 오류 패널 아래의 -1) 상자 가운데를 넘겨 정면을 본다
          * (screen-replace-plan 5.15·8.3, code-issues 8.5-44).
          */
         @Override public void paint(UiGfx gfx, int x, int y, int w, int h, Frame frame) {
@@ -396,6 +397,11 @@ public final class ContainerWidgets {
             PlayerModelBox.Placed p = PlayerModelBox.place(new Affine(m.m00(), m.m01(), m.m10(), m.m11(), m.m20(), m.m21()), x, y, w, h, raw);
             if (p == null) {
                 warnOnce(el, "transform", () -> I18n.tr("better_uiux.widget.player_model_transform"));
+                MODELS.remove(el.node());
+                return;
+            }
+            if (!PlayerModelBox.fits(p, mc.graphics().guiWidth(), mc.graphics().guiHeight())) {   // 바닐라 PiP 는 상자 크기 그대로 텍스처를 만든다
+                warnOnce(el, "size", () -> I18n.tr("better_uiux.widget.player_model_too_large"));
                 MODELS.remove(el.node());
                 return;
             }
