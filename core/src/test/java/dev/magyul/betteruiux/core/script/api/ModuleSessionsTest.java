@@ -46,8 +46,11 @@ class ModuleSessionsTest {
                         rendered.incrementAndGet();
                         return "rendered";
                     });
-                    if (fn.equals("promise")) return c.onRenderAsync(a -> {      // 인자가 "bad" 면 던진다(모르는 팩처럼)
+                    if (fn.equals("promise")) return c.onRenderAsync(a -> {      // 인자가 "bad" 면 던진다(모르는 팩처럼), "npe" 면 예상 못 한 오류
                         if ("bad".equals(args.get(0))) throw new IllegalArgumentException("unknown pack bad");
+                        if ("npe".equals(args.get(0))) throw new NullPointerException("Cannot invoke \"x\" because \"y\" is null");
+                        if (renderSleep > 0) Thread.sleep(renderSleep);
+                        rendered.incrementAndGet();
                         a.resolve(args.get(0));
                     });
                     return fn;
@@ -59,8 +62,11 @@ class ModuleSessionsTest {
     }
 
     private static final class Hooks implements ModuleSessions.Hooks {
-        final List<String> events = new ArrayList<>();
+        final List<String> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final List<String> logs = new java.util.concurrent.CopyOnWriteArrayList<>();
         Executor render;
+
+        @Override public void log(String line) { logs.add(line); }
 
         @Override public void emit(String module, String event, Object payload) { events.add(module + "/" + event + "=" + payload); }
 
@@ -242,7 +248,7 @@ class ModuleSessionsTest {
         hooks.render = r -> new Thread(r).start();
         ModuleSessions s = new ModuleSessions(reg, null, null, hooks);
         s.require("t:a");
-        m.renderSleep = ModuleSessions.RENDER_WAIT_MILLIS + 100;    // 시작은 했지만 기한을 조금 넘긴다
+        m.renderSleep = ModuleSessions.RENDER_WAIT_MILLIS + 5;      // 시작은 했지만 기한을 조금 넘긴다(더 기다리는 시간 안)
         assertEquals("rendered", s.call("t:a", "slow", List.of()), "이미 실행된 작업은 결과를 준다(실행했는데 TimeoutError 를 주지 않는다)");
         assertEquals(1, m.rendered.get());
     }
@@ -264,5 +270,59 @@ class ModuleSessionsTest {
         hooks.render = r -> { };                                   // 렌더 스레드가 답하지 않으면 TimeoutError 로 reject
         assertEquals(java.util.Map.of("$async", 3), s.call("t:a", "promise", List.of("ok")));
         assertTrue(hooks.events.get(2).startsWith("t:a/$async={id=3, ok=false, name=TimeoutError"), hooks.events.get(2));
+    }
+
+    @Test
+    void aRunningRenderJobPastTheGraceTimesOutWithinTheWatchdogBudget() {
+        // 기한에 돌던 작업을 너무 오래 기다리면 감시 타이머(300ms)가 작업 전체를 멈춘다: 기다림 합계는 그보다 짧아야 한다
+        assertTrue(ModuleSessions.RENDER_WAIT_MILLIS + ModuleSessions.RENDER_GRACE_MILLIS < 300);
+        ScriptModules reg = new ScriptModules();
+        Mod m = new Mod("t:a", ScriptModule.Access.READ);
+        reg.register(m);
+        Hooks hooks = new Hooks();
+        hooks.render = r -> new Thread(r).start();
+        ModuleSessions s = new ModuleSessions(reg, null, null, hooks);
+        s.require("t:a");
+        m.renderSleep = 600;
+        long t0 = System.nanoTime();
+        assertEquals("TimeoutError", assertThrows(DomError.class, () -> s.call("t:a", "slow", List.of())).domName());
+        long waited = (System.nanoTime() - t0) / 1_000_000;
+        assertTrue(waited < 300, "기다린 시간 " + waited + "ms");
+    }
+
+    @Test
+    void anAsyncJobRunningPastTheDeadlineSettlesThePromiseItself() throws Exception {
+        // 이미 시작한 작업(팩 바꾸기)이 기한을 넘기면 TimeoutError 로 reject 하지 않고, 작업이 끝날 때 실제 결과로 끝낸다
+        ScriptModules reg = new ScriptModules();
+        Mod m = new Mod("t:a", ScriptModule.Access.READ);
+        reg.register(m);
+        Hooks hooks = new Hooks();
+        hooks.render = r -> new Thread(r).start();
+        ModuleSessions s = new ModuleSessions(reg, null, null, hooks);
+        s.require("t:a");
+        m.renderSleep = 400;
+        assertEquals(java.util.Map.of("$async", 1), s.call("t:a", "promise", List.of("ok")));
+        for (int i = 0; i < 200 && hooks.events.isEmpty(); i++) Thread.sleep(10);
+        assertEquals(List.of("t:a/$async={id=1, ok=true, value=ok}"), hooks.events);
+        assertEquals(1, m.rendered.get());
+    }
+
+    @Test
+    void anUnexpectedAsyncFailureIsLoggedAndHidesTheJavaMessage() {
+        // call 과 같이: 예상 못 한 오류(NPE)는 게임 로그에 남고 스크립트에는 내부 오류 문구가 간다
+        ScriptModules reg = new ScriptModules();
+        Mod m = new Mod("t:a", ScriptModule.Access.READ);
+        reg.register(m);
+        Hooks hooks = new Hooks();
+        hooks.render = r -> new Thread(r).start();
+        ModuleSessions s = new ModuleSessions(reg, null, null, hooks);
+        s.require("t:a");
+        assertEquals(java.util.Map.of("$async", 1), s.call("t:a", "promise", List.of("npe")));
+        assertEquals(1, hooks.events.size());
+        String e = hooks.events.get(0);
+        assertTrue(e.startsWith("t:a/$async={id=1, ok=false, name=OperationError"), e);
+        assertFalse(e.contains("Cannot invoke"), e);
+        assertEquals(1, hooks.logs.size());
+        assertTrue(hooks.logs.get(0).contains("t:a") && hooks.logs.get(0).contains("NullPointerException"), hooks.logs.get(0));
     }
 }

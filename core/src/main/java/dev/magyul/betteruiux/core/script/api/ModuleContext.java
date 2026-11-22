@@ -53,7 +53,10 @@ public interface ModuleContext {
         /** @param name DOMException 이름(TypeError 면 TypeError) */
         void reject(String name, String message);
 
-        /** 예외로 끝낸다: {@code DomError} 는 그 이름, {@link IllegalArgumentException} 은 TypeError, 나머지는 OperationError. */
+        /**
+         * 예외로 끝낸다: {@code DomError} 는 그 이름, {@link IllegalArgumentException} 은 TypeError, 나머지는 OperationError
+         * (모듈 세션은 나머지를 기록하고 메시지 대신 내부 오류 문구를 준다).
+         */
         default void reject(Throwable t) {
             if (t instanceof dev.magyul.betteruiux.core.script.ScriptDom.DomError d) reject(d.domName(), d.getMessage());
             else if (t instanceof IllegalArgumentException) reject("TypeError", String.valueOf(t.getMessage()));
@@ -68,17 +71,24 @@ public interface ModuleContext {
 
     /**
      * Promise 를 돌려주는 함수의 렌더 스레드 작업: {@link #async()} 를 만들고 {@code job} 을 {@link #onRender} 로 돌린 뒤 함수가 돌려줄 표시를 준다.
-     * {@code job} 이 던지거나 렌더 스레드 기다림이 시간을 넘으면 동기 예외 대신 Promise 를 reject 한다(code-issues 8.1-10).
+     * {@code job} 이 던지면 동기 예외 대신 Promise 를 reject 한다. 렌더 스레드 기다림이 시간을 넘었을 때 아직 시작하지 않은 작업은 실행되지 않고
+     * TimeoutError 로 reject 하며, 이미 시작한 작업은 끝날 때 스스로 Promise 를 끝낸다(효과가 났는데 TimeoutError 를 주지 않는다, code-issues 8.1-10).
      */
     default java.util.Map<String, Object> onRenderAsync(AsyncJob job) {
         Async a = async();
+        java.util.concurrent.atomic.AtomicBoolean started = new java.util.concurrent.atomic.AtomicBoolean();
         try {
             onRender(() -> {
-                job.run(a);
+                started.set(true);
+                try {
+                    job.run(a);
+                } catch (Exception e) {
+                    a.reject(e);
+                }
                 return null;
             });
         } catch (RuntimeException e) {
-            a.reject(e);
+            if (!started.get()) a.reject(e);             // 시작 전 시간 초과·중단: 작업은 실행되지 않는다
         }
         return a.marker();
     }
