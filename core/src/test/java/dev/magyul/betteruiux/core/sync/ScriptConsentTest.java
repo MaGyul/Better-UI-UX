@@ -52,18 +52,49 @@ class ScriptConsentTest {
     void scriptsOffReasonNamesConsentNotTheScriptingSetting() {
         // 5-script-consent-msg: 서버 화면은 [scripting] enabled 가 아니라 동의로 정해진다. 까닭마다 맞는 안내를 준다.
         ClientSession s = new ClientSession();
-        assertEquals("better_uiux.script.host.server_not_asked", s.scriptsOffReason(Setting.ASK, false).key(), "요청을 받지 않은 접속");
-        assertEquals("better_uiux.script.host.server_setting_off", s.scriptsOffReason(Setting.NEVER, true).key(), "\"항상 거절\" 은 싱글플레이에서도");
-        assertEquals(List.of("config/better-uiux/config.toml", "[server] allowScripts = \"ask\""), s.scriptsOffReason(Setting.NEVER, false).args());
+        assertEquals("better_uiux.script.host.server_not_asked", s.scriptsOffReason(Setting.ASK, false, true).key(), "요청을 받지 않은 접속");
+        assertEquals("better_uiux.script.host.server_setting_off", s.scriptsOffReason(Setting.NEVER, true, true).key(), "\"항상 거절\" 은 싱글플레이에서도");
+        assertEquals(List.of("config/better-uiux/config.toml", "[server] allowScripts = \"ask\""), s.scriptsOffReason(Setting.NEVER, false, true).args());
         s.requested();
         s.answered(false);
-        var declined = s.scriptsOffReason(Setting.ASK, false);
+        var declined = s.scriptsOffReason(Setting.ASK, false, true);
         assertEquals("better_uiux.script.host.server_declined", declined.key(), "거절한 접속");
         assertEquals(List.of("/uiux consent reset"), declined.args());
         assertFalse(declined.text().contains("[scripting]"), "스크립트 설정을 켜라고 하지 않는다: " + declined.text());
         s.answered(true);
-        assertNull(s.scriptsOffReason(Setting.ASK, false), "허용이면 까닭이 없다");
-        assertNull(s.scriptsOffReason(Setting.ASK, true));
+        assertNull(s.scriptsOffReason(Setting.ASK, false, true), "허용이면 까닭이 없다");
+        assertNull(s.scriptsOffReason(Setting.ASK, true, true));
+    }
+
+    @Test
+    void scriptsOffReasonWithoutTheRuntimeSaysToInstallIt() {
+        // 런타임이 없으면 묻지 않고 거절한다(decide: DECLINE_NO_RUNTIME → answered(false)). 요청은 받았지만 "허용하지 않았다, 동의를 지우라" 는
+        // 틀린 안내다: 물은 적이 없고 지워도 소용없다.
+        ClientSession s = new ClientSession();
+        s.requested();
+        s.answered(ScriptConsent.decide(Setting.ASK, ScriptConsent.Mode.OPTIONAL, null, false) == ScriptConsent.Decision.ALLOW);
+        var reason = s.scriptsOffReason(Setting.ASK, false, false);
+        assertEquals("better_uiux.script.host.no_runtime", reason.key());
+        assertEquals(List.of("script-graal"), reason.args());
+        s.reset();
+        assertEquals("better_uiux.script.host.no_runtime", s.scriptsOffReason(Setting.ASK, false, false).key(), "서버가 묻지 않았어도 런타임이 먼저다");
+        assertNull(s.scriptsOffReason(Setting.ASK, true, false), "싱글플레이는 허용이다(런타임이 없다는 경고는 스크립트를 붙일 때 따로 낸다)");
+    }
+
+    @Test
+    void scriptsOffReasonAfterAnUnreadableRequestIsNotNotAsked() {
+        // 서버는 물었지만 요청을 읽지 못해 거절했다: "서버가 묻지 않았다" 가 아니다.
+        ClientSession s = new ClientSession();
+        s.reset();
+        s.unreadableRequest();
+        assertEquals("better_uiux.script.host.server_request_unreadable", s.scriptsOffReason(Setting.ASK, false, true).key());
+        assertEquals("better_uiux.script.host.server_request_unreadable", s.scriptsOffReason(Setting.ALWAYS, false, true).key());
+        s.requested();                 // 같은 접속에서 다시 읽을 수 있는 요청이 오면 그 답을 따른다
+        s.answered(false);
+        assertEquals("better_uiux.script.host.server_declined", s.scriptsOffReason(Setting.ASK, false, true).key());
+        s.unreadableRequest();
+        s.reset();                     // 다음 접속은 처음부터
+        assertEquals("better_uiux.script.host.server_not_asked", s.scriptsOffReason(Setting.ASK, false, true).key());
     }
 
     @Test
