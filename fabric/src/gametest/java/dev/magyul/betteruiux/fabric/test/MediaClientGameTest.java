@@ -552,7 +552,8 @@ public class MediaClientGameTest implements FabricClientGameTest {
 
     /**
      * code-issues 8.7-7: 영상 해독이 실패하면(쉬는 동안 파일이 망가짐) 프레임마다 새 스레드를 띄우지 않고 2초 × 횟수만큼 쉬었다 다시 열며,
-     * 세 번 실패하면 FAILED 로 멈춘다. 파일이 바뀌면 다시 열어 재생한다.
+     * 세 번 실패하면 FAILED 로 멈춘다. 파일이 바뀌면 다시 열어 재생한다. 실패 횟수는 1초 넘게 해독해야 0 으로 돌아간다
+     * (프레임 하나만 내고 늘 터지는 파일이 매번 첫 실패로 세어져 끝없이 다시 열지 않게).
      */
     private void failingDecodeBacksOff(ClientGameTestContext ctx) {
         Path f = base.resolve("images/gt_break.mp4");
@@ -566,7 +567,7 @@ public class MediaClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(20);                                                 // 첫 실패 뒤 2초는 쉰다: 1초 뒤에도 한 번뿐
         MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("bv");
         check(d.videoFailures() == 1 && d.state().equals("READY"), "실패한 뒤 바로 다시 열지 않는다: " + d);
-        copyWithRetry(ctx, "/gt-media/gt_av.mp4", f);                      // 쉬는 동안 고치면 다음 시도가 해독하고 실패 횟수가 0 으로 돌아간다
+        copyWithRetry(ctx, "/gt-media/gt_av.mp4", f);                      // 쉬는 동안 고치면 다음 시도가 1초 넘게 해독하고 실패 횟수가 0 으로 돌아간다
         try {
             ctx.waitFor(mc -> byId(mc).get("bv").videoFailures() == 0, 400);
         } catch (AssertionError e) {

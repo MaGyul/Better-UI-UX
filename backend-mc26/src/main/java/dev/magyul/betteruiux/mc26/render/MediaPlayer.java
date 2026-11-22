@@ -6,6 +6,7 @@ import dev.magyul.betteruiux.core.media.MediaDecoder;
 import dev.magyul.betteruiux.core.media.MediaDecoders;
 import dev.magyul.betteruiux.core.media.MediaFormats;
 import dev.magyul.betteruiux.core.media.NativeFfmpeg;
+import dev.magyul.betteruiux.core.media.VideoFailures;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,7 +29,8 @@ import org.slf4j.LoggerFactory;
  *   <li>시계: {@link MediaClock}(벽시계). 반복 재생이면 "몇 번째 회차인가"는 영상 스레드가 프레임 시각에 더해서 센다.</li>
  *   <li>영상: 백그라운드 스레드가 영상만 해독해 대기열(4장)에 넣고, 렌더 스레드는 시계에 맞는 가장 최근 프레임만 텍스처에 올린다.
  *       1초 넘게 그려지지 않으면(숨김, 화면 밖) 해독을 쉬었다가 다시 그려질 때 지금 위치로 맞춘다.
- *       해독이 실패하면 {@link #VIDEO_RETRY_MS} × 횟수만큼 쉬었다 다시 열고, {@link #MAX_VIDEO_FAILURES} 번 연달아(사이에 프레임 없이) 실패하면 {@link State#FAILED} 로 두고
+ *       해독이 실패하면 {@link #VIDEO_RETRY_MS} × 횟수만큼 쉬었다 다시 열고, {@link #MAX_VIDEO_FAILURES} 번 연달아(사이에 1초 넘게 해독하지 못하고) 실패하면
+ *       {@link State#FAILED} 로 두고
  *       파일(크기·수정 시각)이 바뀔 때까지 다시 열지 않는다.</li>
  *   <li>소리: 재생 중이고 음소거가 아니면 지금 위치에서 시작하는 {@link MediaSoundInstance}. 일시정지/시간 이동/음소거 해제마다 새로 시작한다
  *       (엔진이 몇 초를 미리 채워 두므로 이어 붙이지 않는다).</li>
@@ -40,8 +42,8 @@ final class MediaPlayer {
     static final int QUEUE = 4, MAX_VIDEO_THREADS = 3, MAX_SOUNDS = 4;
     static final long IDLE_VIDEO_MS = 1000;
     /** 영상 해독이 실패한 뒤 다시 열기까지(실패 횟수만큼 곱한다), 그리고 포기한 뒤 파일이 바뀌었나 보는 간격. */
-    static final long VIDEO_RETRY_MS = 2000;
-    static final int MAX_VIDEO_FAILURES = 3;
+    static final long VIDEO_RETRY_MS = VideoFailures.RETRY_MS;
+    static final int MAX_VIDEO_FAILURES = VideoFailures.MAX;
     /** 소리 스트림을 다 읽은 뒤 엔진이 미리 채운 버퍼(1초 4개)를 다 들려주기까지(여유 포함). 이만큼 지나면 끝난 소리의 칸을 돌려준다. */
     static final long FINISHED_TAIL_MS = 6000;
     private static final AtomicInteger VIDEO_THREADS = new AtomicInteger();
@@ -84,8 +86,7 @@ final class MediaPlayer {
     private boolean uploaded;
     private long shownPtsMs = -1;                       // 텍스처에 올린 프레임의 시각(확인용)
     private long lastPaintMs;
-    private volatile int videoFailures;                 // 연달아 난 영상 해독 실패 횟수(영상 스레드가 쓰고, 프레임을 넣으면 0)
-    private volatile long videoRetryAtMs;               // 이 시각 전에는 영상 스레드를 다시 띄우지 않는다
+    private final VideoFailures videoFailures = new VideoFailures();   // 연달아 난 영상 해독 실패(영상 스레드가 세고, 1초 넘게 해독하면 0)
     private volatile String failedStamp;                // 포기했을 때의 파일 상태({@link #stamp}). 바뀌면 다시 연다
     private long nextStampCheckMs;
 
@@ -108,8 +109,7 @@ final class MediaPlayer {
         error = null;
         needsFfmpeg = false;
         failedStamp = null;
-        videoFailures = 0;
-        videoRetryAtMs = 0;
+        videoFailures.reset();
         uploaded = false;                                              // 다시 열면 새 파일의 첫 장부터(옛 그림을 새 프레임으로 치지 않는다)
         shownPtsMs = -1;
         Minecraft mc = Minecraft.getInstance();
@@ -348,7 +348,7 @@ final class MediaPlayer {
 
     private void startVideoThread() {
         if (videoRunning || released || file == null || state != State.READY) return;
-        if (System.currentTimeMillis() < videoRetryAtMs) return;       // 실패한 뒤 쉬는 중(프레임마다 새 스레드를 띄우지 않는다)
+        if (videoFailures.waiting(System.currentTimeMillis())) return;       // 실패한 뒤 쉬는 중(프레임마다 새 스레드를 띄우지 않는다)
         if (VIDEO_THREADS.get() >= MAX_VIDEO_THREADS) return;          // 동시에 너무 많이 해독하지 않는다(다음 프레임에 다시)
         VIDEO_THREADS.incrementAndGet();
         videoRunning = true;
@@ -375,6 +375,7 @@ final class MediaPlayer {
                     offset = target - inMedia;
                     d.seek(inMedia / 1000.0);
                     videoEnded = false;
+                    videoFailures.seeked();
                 }
                 MediaDecoder.Packet p = d.next();
                 if (p == null) {
@@ -392,10 +393,7 @@ final class MediaPlayer {
                 Timed t = new Timed(f.argb(), f.width(), f.height(), offset + f.ptsMs(), gen);
                 while (!videoStop && videoWanted && seekGen.get() == gen) {
                     if (!frames.offer(t, 50, TimeUnit.MILLISECONDS)) continue;
-                    if (videoFailures != 0) {                          // 해독이 다시 된다: 실패는 연달아 난 것만 센다(반복 재생의 깨진 패킷이 쌓여 멈추지 않게)
-                        videoFailures = 0;
-                        videoRetryAtMs = 0;
-                    }
+                    videoFailures.offered(t.ptsMs());                  // 1초 넘게 해독하면 실패를 0 으로(프레임 하나로는 끊지 않는다)
                     break;
                 }
             }
@@ -409,11 +407,11 @@ final class MediaPlayer {
         }
     }
 
-    /** 영상 스레드에서: 실패를 세고 다음 시도를 미룬다. {@link #MAX_VIDEO_FAILURES} 번째면 포기한다(로그는 처음과 포기할 때만 WARN). */
+    /** 영상 스레드에서: 실패를 세고 다음 시도를 미룬다. {@link #MAX_VIDEO_FAILURES} 번째면 포기한다(WARN 은 불러온 뒤 처음과 포기할 때만). */
     private void videoFailed(Throwable e) {
-        int n = videoFailures + 1;                                     // 영상 스레드는 한 번에 하나뿐이다
-        videoFailures = n;
-        if (n >= MAX_VIDEO_FAILURES) {
+        VideoFailures.Outcome o = videoFailures.failed(System.currentTimeMillis());   // 영상 스레드는 한 번에 하나뿐이다
+        int n = videoFailures.count();
+        if (o == VideoFailures.Outcome.GAVE_UP) {
             Path f = file;
             failedStamp = f == null ? "" : stamp(f);
             error = e.getMessage();
@@ -421,8 +419,7 @@ final class MediaPlayer {
             LOG.warn("[better-uiux] video '{}' 해독이 {}번 실패해 멈춥니다(파일이 바뀌면 다시 엽니다): {}", src, n, e.getMessage());
             return;
         }
-        videoRetryAtMs = System.currentTimeMillis() + VIDEO_RETRY_MS * n;
-        if (n == 1) LOG.warn("[better-uiux] video '{}' 해독 중 오류(잠시 뒤 다시 엽니다): {}", src, e.getMessage());
+        if (o == VideoFailures.Outcome.WARN) LOG.warn("[better-uiux] video '{}' 해독 중 오류(잠시 뒤 다시 엽니다): {}", src, e.getMessage());
         else LOG.debug("[better-uiux] video '{}' 해독 중 오류 {}번째: {}", src, n, e.getMessage());
     }
 
@@ -472,7 +469,7 @@ final class MediaPlayer {
     /** 텍스처에 올린 프레임의 시각(ms, 반복 회차 포함). 아직 없으면 -1. */
     long shownPtsMs() { return shownPtsMs; }
 
-    int videoFailures() { return videoFailures; }
+    int videoFailures() { return videoFailures.count(); }
 
     static int soundCount() { return SOUNDS.get(); }
 
