@@ -32,8 +32,11 @@ import net.minecraft.network.chat.contents.TranslatableContents;
  * 렌더 스레드에서만 쓴다.
  */
 public final class ShadowScreen {
-    /** 외래 위젯 하나. id 는 이 그림자 안에서 고정이다(스크립트가 press(id) 로 누른다). */
-    public record Foreign(int id, AbstractWidget widget, String mod, String kind, String key) {
+    /**
+     * 외래 위젯 하나. id 는 이 그림자 안에서 고정이다(스크립트가 press(id) 로 누른다).
+     * {@code onHost} 면 {@code widget} 은 원래 화면 쪽 위젯이 아니라 대체 화면(호스트)에 붙은 그 쌍둥이다({@link #foreign}): 호스트가 자기 자식으로 그리고 입력을 받는다.
+     */
+    public record Foreign(int id, AbstractWidget widget, String mod, String kind, String key, boolean onHost) {
         public String text() { return widget.getMessage().getString(); }
     }
 
@@ -104,6 +107,7 @@ public final class ShadowScreen {
         } finally {
             initializing = null;
         }
+        originAtInit = originOf(original);                                 // 모드의 init 후 훅이 위젯 자리를 잰 기준({@link #twins})
         List<GuiEventListener> base = earlySnapshot;
         earlySnapshot = null;
         classify(base);
@@ -121,7 +125,7 @@ public final class ShadowScreen {
             if (!(c instanceof AbstractWidget w)) continue;
             if (isVanilla(w, baseSet)) continue;
             int id = ids.computeIfAbsent(w, k -> nextId++);
-            out.add(new Foreign(id, w, ownerOf(w), kindOf(w), keyOf(w)));
+            out.add(new Foreign(id, w, ownerOf(w), kindOf(w), keyOf(w), false));
             home.put(w, new int[] {w.getX(), w.getY(), w.getWidth()});
         }
         boolean changed = !sameWidgets(out, foreign);
@@ -170,19 +174,20 @@ public final class ShadowScreen {
         return mod == null ? "" : mod;
     }
 
-    /** 외래 위젯 목록. 호스트에 쌍둥이가 있는 것은 빠진다({@link #twin}). */
+    /**
+     * 외래 위젯 목록. 호스트에 쌍둥이가 있는 것은 같은 id·모드·글로 그 쌍둥이를 가리킨다({@link #twins}, {@link Foreign#onHost}). 빼지 않는다:
+     * {@code <mod-widgets>} 가 호스트 쪽 단추를 놓고, 스크립트의 목록과 {@code press(id)} 도 그대로 쓴다.
+     */
     public List<Foreign> foreign() {
         if (host == null || foreign.isEmpty()) return foreign;
-        List<Foreign> out = null;
-        for (int i = 0; i < foreign.size(); i++) {
-            Foreign f = foreign.get(i);
-            if (!twin(f.widget())) {
-                if (out != null) out.add(f);
-            } else if (out == null) {
-                out = new ArrayList<>(foreign.subList(0, i));
-            }
+        Map<AbstractWidget, AbstractWidget> twins = twins();
+        if (twins.isEmpty()) return foreign;
+        List<Foreign> out = new ArrayList<>(foreign.size());
+        for (Foreign f : foreign) {
+            AbstractWidget t = twins.get(f.widget());
+            out.add(t == null ? f : new Foreign(f.id(), t, f.mod(), f.kind(), f.key(), true));
         }
-        return out == null ? foreign : List.copyOf(out);
+        return List.copyOf(out);
     }
 
     Foreign find(int id) {
@@ -201,6 +206,12 @@ public final class ShadowScreen {
 
     void setHost(Screen host) { this.host = host; }
 
+    /** 원래 화면과 호스트의 init 이 끝났을 때의 GUI 원점: 모드의 init 후 훅({@code AFTER_INIT}·{@code Init.Post})은 이 원점에서 위젯 자리를 정한다. */
+    private int[] originAtInit = {0, 0}, hostOriginAtInit;
+
+    /** 호스트의 {@code init} 이 끝났다(슬롯을 놓아 GUI 원점이 정해진 뒤, 모드의 init 후 훅 앞). 그 뒤 원점이 옮겨도 쌍둥이는 이 원점으로 잰다. */
+    void hostInitialized() { if (host != null) hostOriginAtInit = originOf(host); }
+
     /** 대체 화면(컨테이너 호스트, 아니면 null). */
     Screen host() { return host; }
 
@@ -208,40 +219,91 @@ public final class ShadowScreen {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("better_uiux");
 
     /**
-     * 호스트 자식에 이 외래 위젯과 같은 클래스(그래서 같은 모드)이고 같은 글(번역 키, 없으면 보이는 글)인 위젯이 있는가. 어림이라 클래스마다 한 번 로그를 남긴다.
+     * 외래 위젯 → 호스트의 쌍둥이. 후보는 같은 클래스(그래서 같은 모드)이고 같은 글(번역 키, 없으면 보이는 글)인 호스트 자식이다. 짝은 하나씩만 짓는다:
+     * 각 화면의 init 때 GUI 원점에서 잰 자리와 크기가 가장 가까운 짝부터 고르고, 호스트 위젯 하나는 한 외래 위젯의 쌍둥이만 된다. 전에는 같은 클래스·같은 글이면 모두
+     * 쌍둥이로 쳐서, 글 없는 아이콘 단추 둘 중 원래 화면에만 붙은 것도 빠졌다. 어림이라 클래스마다 한 번 로그를 남긴다.
      * 두 번 오는 tick·그리기·닫기 이벤트는 막지 않는다: 원래 화면 클래스만 노리는 모드가 깨진다.
      */
-    private boolean twin(AbstractWidget w) {
-        String key = keyOf(w);
-        for (GuiEventListener c : host.children()) {
-            if (c == w || !(c instanceof AbstractWidget h) || h.getClass() != w.getClass()) continue;
-            String hk = keyOf(h);
-            if (key.isEmpty() && hk.isEmpty() ? h.getMessage().getString().equals(w.getMessage().getString()) : key.equals(hk)) {
-                if (TWIN_LOGGED.add(w.getClass().getName())) {
-                    LOG.info("[better-uiux] {}: {} '{}' is attached to both the original and the replacing screen; keeping only the replacing screen's",
-                            screenId, w.getClass().getName(), w.getMessage().getString());
-                }
-                return true;
+    private Map<AbstractWidget, AbstractWidget> twins() {
+        List<AbstractWidget> hs = new ArrayList<>();
+        for (GuiEventListener c : host.children()) if (c instanceof AbstractWidget h) hs.add(h);
+        if (hs.isEmpty()) return Map.of();
+        // 자리는 두 화면의 init 때 원점에서 잰다: 모드는 그때의 leftPos/topPos 로 놓고, 호스트의 원점은 문서 배치가 바뀌면 나중에 옮긴다
+        int[] so = originAtInit, ho = hostOriginAtInit != null ? hostOriginAtInit : originOf(host);
+        List<long[]> pairs = new ArrayList<>();                             // {거리, 외래 번호, 호스트 번호}
+        for (int i = 0; i < foreign.size(); i++) {
+            AbstractWidget w = foreign.get(i).widget();
+            String key = keyOf(w);
+            for (int j = 0; j < hs.size(); j++) {
+                AbstractWidget h = hs.get(j);
+                if (h == w || h.getClass() != w.getClass()) continue;
+                String hk = keyOf(h);
+                if (!(key.isEmpty() && hk.isEmpty() ? h.getMessage().getString().equals(w.getMessage().getString()) : key.equals(hk))) continue;
+                // 모드가 정한 자리로 잰다: <mod-widgets> 가 옮긴 자리로 재면 짝이 프레임마다 바뀐다
+                int[] wa = home.getOrDefault(w, new int[] {w.getX(), w.getY(), w.getWidth()});
+                int[] ha = movedHostWidgets.getOrDefault(h, new int[] {h.getX(), h.getY(), h.getWidth()});
+                long d = (long) Math.abs((wa[0] - so[0]) - (ha[0] - ho[0])) + Math.abs((wa[1] - so[1]) - (ha[1] - ho[1]))
+                        + Math.abs(wa[2] - ha[2]) + Math.abs(w.getHeight() - h.getHeight());
+                pairs.add(new long[] {d, i, j});
             }
         }
-        return false;
+        if (pairs.isEmpty()) return Map.of();
+        pairs.sort((a, b) -> a[0] != b[0] ? Long.compare(a[0], b[0]) : a[1] != b[1] ? Long.compare(a[1], b[1]) : Long.compare(a[2], b[2]));
+        Map<AbstractWidget, AbstractWidget> out = new IdentityHashMap<>();
+        Set<AbstractWidget> used = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (long[] p : pairs) {
+            AbstractWidget w = foreign.get((int) p[1]).widget(), h = hs.get((int) p[2]);
+            if (out.containsKey(w) || used.contains(h)) continue;
+            out.put(w, h);
+            used.add(h);
+            if (TWIN_LOGGED.add(w.getClass().getName())) {
+                LOG.info("[better-uiux] {}: {} '{}' is attached to both the original and the replacing screen; keeping only the replacing screen's",
+                        screenId, w.getClass().getName(), w.getMessage().getString());
+            }
+        }
+        return out;
     }
+
+    /** 컨테이너 화면의 GUI 원점(쌍둥이의 자리를 잴 기준). 컨테이너 화면이 아니면 (0, 0). */
+    private static int[] originOf(Screen s) {
+        return s instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs ? UiContainerScreen.origin(acs) : new int[] {0, 0};
+    }
+
+    /** {@code <mod-widgets>} 가 옮긴 호스트 쌍둥이의 원래 자리 [x, y, w]. 놓던 자리가 없어지면(요소를 숨기거나 지움) 되돌린다. */
+    private final Map<AbstractWidget, int[]> movedHostWidgets = new IdentityHashMap<>();
 
     // ---- 프레임 ----
 
     /** 프레임 시작: 이번 프레임에 {@code <mod-widgets>} 가 놓은 위젯 기록을 비운다. */
     void beginFrame() { claimed.clear(); }
 
-    public void claim(AbstractWidget w) { claimed.add(w); }
+    /** {@code <mod-widgets>} 가 이번 프레임에 이 위젯을 놓는다. 옮기기 전에 부른다: 호스트 쌍둥이면 원래 자리를 적어 둔다. */
+    public void claim(AbstractWidget w) {
+        claimed.add(w);
+        if (host != null && !movedHostWidgets.containsKey(w) && host.children().contains(w)) movedHostWidgets.put(w, new int[] {w.getX(), w.getY(), w.getWidth()});
+    }
 
     boolean overlayEnabled() { return policy.equals("overlay"); }
 
-    /** {@code <mod-widgets>} 가 놓지 않은 외래 위젯을 원래 자리에 그린다(정책 overlay). */
+    /**
+     * {@code <mod-widgets>} 가 놓지 않은 외래 위젯을 원래 자리에 그린다(정책 overlay). 호스트 쌍둥이는 호스트가 자기 자식으로 그리므로 그리지 않고,
+     * 이번 프레임에 놓이지 않았으면 옮겼던 것을 모드가 정한 자리로 되돌린다.
+     */
     void paintOverlay(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        if (!movedHostWidgets.isEmpty()) {
+            for (var it = movedHostWidgets.entrySet().iterator(); it.hasNext(); ) {
+                var e = it.next();
+                if (claimed.contains(e.getKey())) continue;
+                e.getKey().setX(e.getValue()[0]);
+                e.getKey().setY(e.getValue()[1]);
+                e.getKey().setWidth(e.getValue()[2]);
+                it.remove();
+            }
+        }
         if (!overlayEnabled()) return;
         for (Foreign f : foreign()) {
             AbstractWidget w = f.widget();
-            if (claimed.contains(w) || binding.isBound(w)) continue;
+            if (f.onHost() || claimed.contains(w) || binding.isBound(w)) continue;
             int[] at = home.get(w);
             if (at != null) {
                 w.setX(at[0]);
@@ -281,7 +343,9 @@ public final class ShadowScreen {
     private List<AbstractWidget> overlayTargets() {
         List<AbstractWidget> out = new ArrayList<>();
         if (!overlayEnabled()) return out;
-        for (Foreign f : foreign()) if (!claimed.contains(f.widget()) && !binding.isBound(f.widget()) && f.widget().visible) out.add(f.widget());
+        for (Foreign f : foreign()) {                                   // 호스트 쌍둥이는 호스트의 자식으로 누름을 받는다(getChildAt)
+            if (!f.onHost() && !claimed.contains(f.widget()) && !binding.isBound(f.widget()) && f.widget().visible) out.add(f.widget());
+        }
         return out;
     }
 

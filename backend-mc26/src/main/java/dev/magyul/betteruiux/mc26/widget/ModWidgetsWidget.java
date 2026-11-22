@@ -52,17 +52,17 @@ public final class ModWidgetsWidget implements UiWidget {
         }
     }
 
-    /** 이 자리에 놓을 외래 위젯(속성으로 고른 것). */
-    private List<AbstractWidget> widgets() {
+    /** 이 자리에 놓을 외래 위젯(속성으로 고른 것). 대체 화면에도 붙은 것은 그 호스트 쌍둥이다({@link ShadowScreen.Foreign#onHost}). */
+    private List<ShadowScreen.Foreign> widgets() {
         ShadowScreen sh = ShadowScreen.of(el.document());
         if (sh == null) return List.of();
         Set<String> only = set(el.attr("mod")), exclude = set(el.attr("exclude"));
-        List<AbstractWidget> out = new ArrayList<>();
+        List<ShadowScreen.Foreign> out = new ArrayList<>();
         for (ShadowScreen.Foreign f : sh.foreign()) {
             String mod = f.mod().toLowerCase(Locale.ROOT), key = f.key().toLowerCase(Locale.ROOT);
             if (!only.isEmpty() && !only.contains(mod) && !only.contains(key)) continue;
             if (exclude.contains(mod) || (!key.isEmpty() && exclude.contains(key))) continue;
-            if (f.widget().visible) out.add(f.widget());
+            if (f.widget().visible) out.add(f);
         }
         return out;
     }
@@ -71,19 +71,19 @@ public final class ModWidgetsWidget implements UiWidget {
 
     @Override
     public int intrinsicWidth() {
-        List<AbstractWidget> ws = widgets();
+        List<ShadowScreen.Foreign> ws = widgets();
         if (ws.isEmpty()) return ShadowScreen.of(el.document()) == null ? 120 : 0;
         int gap = intAttr("gap", 4), w = 0;
-        for (AbstractWidget x : ws) w = row() ? w + x.getWidth() + gap : Math.max(w, x.getWidth());
+        for (ShadowScreen.Foreign f : ws) w = row() ? w + f.widget().getWidth() + gap : Math.max(w, f.widget().getWidth());
         return row() ? Math.max(0, w - gap) : w;
     }
 
     @Override
     public int intrinsicHeight() {
-        List<AbstractWidget> ws = widgets();
+        List<ShadowScreen.Foreign> ws = widgets();
         if (ws.isEmpty()) return ShadowScreen.of(el.document()) == null ? 20 : 0;
         int gap = intAttr("gap", 4), h = 0;
-        for (AbstractWidget x : ws) h = row() ? Math.max(h, x.getHeight()) : h + x.getHeight() + gap;
+        for (ShadowScreen.Foreign f : ws) h = row() ? Math.max(h, f.widget().getHeight()) : h + f.widget().getHeight() + gap;
         return row() ? h : Math.max(0, h - gap);
     }
 
@@ -104,7 +104,9 @@ public final class ModWidgetsWidget implements UiWidget {
         int gap = intAttr("gap", 4);
         boolean row = row(), fill = "true".equalsIgnoreCase(String.valueOf(el.attr("fill")).trim());
         int cx = x, cy = y, lineH = 0;
-        for (AbstractWidget wd : widgets()) {
+        for (ShadowScreen.Foreign f : widgets()) {
+            AbstractWidget wd = f.widget();
+            sh.claim(wd);                                                  // 옮기기 전에: 호스트 쌍둥이면 원래 자리를 적어 둔다
             if (row) {
                 if (cx > x && cx + wd.getWidth() > x + w) {                // 다음 줄로
                     cx = x;
@@ -121,7 +123,9 @@ public final class ModWidgetsWidget implements UiWidget {
                 wd.setY(cy);
                 cy += wd.getHeight() + gap;
             }
-            sh.claim(wd);
+            // 호스트 쌍둥이(모든 컨테이너 화면을 꾸미는 모드가 대체 화면에도 붙인 것)는 자리만 옮긴다: 호스트가 자기 자식으로 이 프레임에 그 자리에 그리고
+            // 누름도 먼저 받는다(screen-replace-plan 4.6·5.11). 여기서도 그리면 두 번 그려진다
+            if (f.onHost()) continue;
             wd.extractRenderState(mc.graphics(), frame.mouseX(), frame.mouseY(), 0f);
             placed.add(new int[] {wd.getX(), wd.getY(), wd.getWidth(), wd.getHeight()});
             placedWidgets.add(wd);
