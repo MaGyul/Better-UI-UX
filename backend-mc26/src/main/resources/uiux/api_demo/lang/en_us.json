@@ -28,7 +28,7 @@
   "demo.player.note": "Live values: on('change')",
   "demo.player.no_world": "Not in a world (join a world and open this again)",
   "demo.item.note": "Item info and <item> icons",
-  "demo.inventory.note": "WRITE. Slots of the current menu (hotbar below)",
+  "demo.inventory.note": "WRITE. Slots of the current menu. Below: <item-grid numbering=\"inventory\"> (hotbar 0-8), <item-slot> 40 (offhand) and <player-model>",
   "demo.hud.title": "HUD · Chat · Advancements",
   "demo.hud.desc": "uiux:hud, uiux:chat, uiux:advancements (in a world)",
   "demo.hud.note": "Hidden layers come back when this screen closes",

@@ -86,7 +86,26 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
         }
         check(problems.isEmpty(), page + " 페이지의 버튼 결과가 예상과 다르다:\n  " + String.join("\n  ", problems));
         check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), page + ": 경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
+        if (page.equals("player")) playerPageSlots(ctx);
         ctx.takeScreenshot("api-demo-" + page);
+    }
+
+    /**
+     * screen-replace-plan 10.3(code-issues {@code 7-container-comments}): player 페이지의 칸 태그가 플레이어 인벤토리를 그린다. 처음에 준
+     * 다이아몬드 3개가 {@code <item-grid numbering="inventory">} 의 첫 칸(핫바 첫 칸)에 개수와 함께 그려지고, 모델도 그려진다.
+     * 전에는 스크립트가 열린 메뉴의 36~44 를 손으로 {@code <item>} 으로 베꼈고 개수가 낡았다.
+     */
+    private void playerPageSlots(ClientGameTestContext ctx) {
+        String bad = ctx.computeOnClient(mc -> {
+            UiDocument d = doc(mc);
+            StringBuilder out = new StringBuilder();
+            var first = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(d.query("#hotbar"));
+            if (first == null || !first.is(net.minecraft.world.item.Items.DIAMOND) || first.getCount() != 3) out.append(" hotbar[0] ").append(first);
+            if (dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(d.query("#offhand")) == null) out.append(" offhand not painted");
+            if (dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedModel(d.query("#model")) == null) out.append(" model not painted");
+            return out.toString();
+        });
+        check(bad.isEmpty(), "player 페이지의 칸·모델:" + bad);
     }
 
     /**

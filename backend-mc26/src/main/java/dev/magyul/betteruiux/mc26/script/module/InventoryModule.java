@@ -72,7 +72,7 @@ public final class InventoryModule implements ScriptModule {
                 """;
     }
 
-    /** 틱마다(UiContainerScreen 이 부른다): 바뀐 슬롯/손에 든 아이템/진행도를 알린다. 렌더 스레드에서. */
+    /** 클라이언트 틱마다({@link BuiltinModules#tick} 이 부른다. 화면과 상관없이): 바뀐 슬롯/손에 든 아이템/진행도를 알린다. 렌더 스레드에서. */
     static void tickAll() {
         for (Session s : SESSIONS) s.tick();
     }
