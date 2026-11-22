@@ -68,6 +68,7 @@ Every element that is drawn accepts these:
 | `context-menu` | `#id` of a `<popover>` opened at the mouse on right-click ([Built-in Tags](Built-in-Tags)) |
 | `name` | Field name inside a `<form>` |
 | `type` | `button`, `submit` or `reset` — what a button does inside a `<form>` |
+| `container-area` | `true` makes the element part of the GUI area of a replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)); elsewhere it does nothing |
 
 **Every CSS property is also an attribute.** `<row gap="4" background="#000">` is the same as setting those properties in a stylesheet.
 From weakest to strongest: the tag's default style < XML attributes < stylesheet rules < `style=""`.
@@ -186,7 +187,7 @@ An unknown filter leaves the value unchanged and is reported by the [lint](#lint
 - **`class:name="expr"`** adds the class while the expression is true and removes it when false. Other classes (from `class`, or a script's `classList`) are left alone.
 - **`style:prop="text"`** puts the text (with bindings resolved) into that inline style property, or removes it when empty. Being inline, it beats stylesheet rules.
   A bound value that contains `;`, `{` or `}` is ignored.
-- `class.name` and `style.prop` (with a dot) are the same thing. Prefer the dot form: XML tools treat `class:` as an undeclared namespace prefix.
+- `class.name` and `style.prop` (with a dot) are the same thing. Prefer the dot form: XML tools treat `class:` as an undeclared namespace prefix, and the [lint](#lint) suggests the dot form for every `class:`/`style:` it finds.
 - `class:` and `style:` are recomputed only when data changes.
 - **Two-way `{=path}`**: when the whole attribute value is `{=path}`, the attribute follows the data value, and when the widget (input, checkbox, slider…) or a script changes
   the attribute, the new value is written back to `document.data`. `checked` and a popover's `open` are written as true/false; `value` of `<slider>`, `<number>` and `<progress>` as a number;
@@ -338,8 +339,12 @@ Directives repeat or choose elements from bound values (`document.data`, data so
 When a document loads, the game reports likely mistakes as warnings. Nothing changes in behaviour: a bad attribute is ignored just as before.
 
 - Unknown tags and attributes, with a suggestion: `Unknown tag <lable> (did you mean <label>?)`, `Unknown attribute 'colour' on <label> (did you mean 'color'?)`.
-- Wrong values: booleans (`checked="yes"`), numbers (`<slider value="abc">`), whole numbers (`columns="three"`), fixed choices (`light="flatt"`,
+- Wrong values: booleans (`frame="yes"`), numbers (`<slider value="abc">`), whole numbers (`columns="three"`), fixed choices (`light="flatt"`,
   `justify="middle"`), `anchor` words, `<shortcut key>` format, and CSS values given as attributes (`opacity="red"`).
+  `checked` and `readonly` are read as in HTML, so `checked="no"` gets a note that it is read as on ([Built-in Tags](Built-in-Tags#input)).
+- Attribute names in the wrong case: names are matched without case, but widgets read one spelling, so `maxLength` or `readOnly` would be ignored.
+  Write the spelling in the docs or all lower case (`onClick` and `onclick` both work).
+- `class:name` and `style:prop`: a note to use the dot form (`class.name`), which XML tools accept.
 - Unknown filters, undeclared or missing component parameters, and problems with include, template and import.
 - Accepted on every tag: that tag's attributes, the [common attributes](#common-attributes) and every CSS property name.
 - Not checked: `data-*`, `aria-*`, `vanilla*`, `bind:*`, schema attributes (`xmlns…`, `xsi:…`), values containing `{binding}` or `${parameter}`,

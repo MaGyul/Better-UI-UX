@@ -3,7 +3,7 @@
 # 내장 태그
 
 Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이다. 그려지는 태그는 모두
-[공통 속성](UIML-Reference-ko#공통-속성)(`id class style tooltip enabled visible onClick context-menu name type`)과 모든 CSS 속성을 속성으로 받는다.
+[공통 속성](UIML-Reference-ko#공통-속성)(`id class style tooltip enabled visible onClick context-menu name type container-area`)과 모든 CSS 속성을 속성으로 받는다.
 이벤트·바인딩·재사용·지시자 같은 언어 자체는 [UIML 레퍼런스](UIML-Reference-ko)에 있다.
 
 `/uiux open widgets` 를 치면 이 태그들 대부분이 든 데모 화면이 열린다.
@@ -21,12 +21,19 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 | `slider` | `min`(0) `max`(100) `step`(1) `value` `text` `show-value` `onChange` | 끌어서 조절. 포커스가 있으면 ←/→(Shift ×10), Home/End, 휠. `text: 값` 을 보여 주고, `show-value="false"` 면 `text` 만 보인다(글에 값을 직접 넣을 때) |
 | `number` | `value` `min` `max` `step`(1) `onChange` `onSubmit` | 수 입력. +/− 단추, 휠, ↑/↓(Shift ×10), Home/End(최소·최대). 친 숫자는 Enter 나 포커스를 잃을 때 범위와 간격에 맞춰 확정하고 Esc 는 취소한다. 간격에 맞지 않는 값에서 한 칸 움직이면 그 방향의 다음 맞는 값으로 간다 |
 | `textfield` | `value` `placeholder` `maxlength`(256) `readonly` `required` `onChange` `onSubmit` | 한 줄 입력. 선택·복사·붙여넣기·IME 는 채팅창과 같다. Enter 는 `onSubmit` |
-| `textarea` | `value` `placeholder` `rows`(4) `maxlength`(2048) `required` `onChange` `onSubmit` | 여러 줄 입력. 긴 줄은 낱말 단위로 접고 상자는 세로로 스크롤한다(휠). Enter 는 줄바꿈, **Ctrl+Enter 는 `onSubmit`**. ↑/↓ 는 보이는 줄 단위, Home/End 는 줄의 처음·끝(Ctrl 을 누르면 글 전체) |
+| `textarea` | `value` `placeholder` `rows`(4) `maxlength`(2048) `readonly` `required` `onChange` `onSubmit` | 여러 줄 입력. 긴 줄은 낱말 단위로 접고 상자는 세로로 스크롤한다(휠). Enter 는 줄바꿈, **Ctrl+Enter 는 `onSubmit`**. ↑/↓ 는 보이는 줄 단위, Home/End 는 줄의 처음·끝(Ctrl 을 누르면 글 전체) |
 | `select` | `options` `values` `value` `placeholder` `onChange` | 드롭다운. `options` 는 쉼표로 나눈 목록이다. `values` 를 주면 `options` 는 보여 줄 문구이고 `value` 에는 `values` 의 같은 자리 값이 들어간다. 그래서 문구를 `{t:키}` 로 번역해도 값은 그대로다. ↑/↓ 로 바로 바꾼다 |
 | `color-input` | `value` `alpha` `onChange` | 색 칸과 글. `#RRGGBB`(투명도가 있으면 `#RRGGBBAA`). 클릭, Enter, Space 로 고르개를 연다: 채도·명도 판, 색상 막대, `alpha="true"` 면 투명도 막대. 바깥 클릭, Esc, Enter 로 닫는다 |
 | `keybind` | `value` `placeholder` `onChange` | 키 하나를 받는다. 클릭, Enter, Space 로 기다리기 시작하면 다음 키(수정키 포함)가 값이 된다(`ctrl+k`, `shift+f1` — `<shortcut key>` 와 같은 형식). 기다리는 중 Esc 는 취소, Backspace/Delete 는 지우기 |
 
 괄호 안 수는 기본값이다.
+
+`checked` 와 `readonly` 는 HTML 처럼 읽는다. 속성이 있고 `"false"` 가 아니면 켜진 것이다. `checked`, `checked=""`, `checked="true"`, `checked="checked"` 는 모두 켜짐이다.
+끄려면 속성을 빼거나 `"false"` 를 쓴다. 그 밖의 값(`checked="no"`)도 켜짐으로 읽고, [작성 검사](UIML-Reference-ko#작성-검사)가 그렇게 알린다.
+
+`<textfield>`·`<textarea>` 의 `readonly` 는 캐럿, 선택, 복사(Ctrl+A, Ctrl+C), 보내기(`onSubmit`: Enter, textarea 는 Ctrl+Enter)를 그대로 둔다.
+글 입력, 붙여넣기, 잘라내기, 지우기, 줄바꿈, IME 입력은 값을 바꾸지 않는다. `:read-only` 에 맞고(다른 입력 칸은 `:read-write`),
+`required` 검사에서 빠진다. 스크립트는 `value` 를 바꿀 수 있다.
 
 **키보드**: Tab / Shift+Tab 으로 포커스를 옮긴다(단추도 된다. Enter 나 Space 로 누른다). Esc 는 포커스를 푼다.
 
@@ -86,26 +93,14 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 
 ### 대체 화면과 컨테이너 화면
 
-바닐라 화면을 대체한 화면에서만 쓸모가 있다([바닐라 화면 대체](Replacing-Vanilla-Screens-ko)).
+`mod-widgets` 는 바닐라 화면을 대체한 화면에서만 쓸모가 있다([바닐라 화면 대체](Replacing-Vanilla-Screens-ko)).
+칸 태그 `item-slot`·`item-grid`·`player-model` 은 모든 화면과 HUD 에서 쓴다. 아래 [인벤토리 칸](#인벤토리-칸)을 본다.
 
 | 태그 | 속성 | 동작 |
 |---|---|---|
 | `mod-widgets` | `direction`(`column`, `row`) `fill` `mod` `exclude` | 대체한 화면에 다른 모드가 붙인 단추를 놓는 자리. `row` 는 넘치면 다음 줄로 간다. `fill="true"` 면 column 에서 위젯 너비를 자리 너비에 맞춘다. `mod`/`exclude` 는 모드 id 나 번역 키(쉼표로 구분)로 고르거나 뺀다. `gap` 기본 4 |
-| `item-slot` | `slot` `frame` | 컨테이너 메뉴의 슬롯 하나(번호로). `frame="false"` 면 바닐라 슬롯 틀을 그리지 않는다 |
-| `item-grid` | `from` `count` `columns`(9) `frame` | 이어진 슬롯들을 18×18 칸으로. `count` 는 256, `columns` 는 64 까지다(넘으면 자르고 경고한다). 슬롯 번호가 메뉴 밖인 칸은 비어 있다: `from="-2"` 면 슬롯 0 이 세 번째 칸에 놓인다(이것은 경고하지 않는다. 메뉴 끝을 넘는 칸 번호만 경고한다) |
-| `player-model` | `scale`(30) | 마우스를 바라보는 플레이어 모델 |
 
-`slot`·`from`·`count`·`columns` 에는 `{바인딩}`·식·`<for>` 변수를 쓸 수 있다(예: `count="{rows * 9}"`,
-`<for each="{list}" index="i"><item-slot slot="{i}"/></for>`). 식에는 빈칸을 넣는다(`{start + 9}`).
-
-대체된 컨테이너 화면에서 바닐라 슬롯은 문서가 칸을 그린 자리를 따른다. 칸은 조상의 이동을 따르고, 크기·회전은 변환된 칸 가운데로 어림한다(경고 한 번).
-다음 칸은 쓸 수 없어 그 슬롯이 화면 밖으로 간다: 숨은 칸(자신이나 조상의 `display: none`, `visible="false"`, 비활성 탭·닫힌 대화상자, `visibility: hidden`, `opacity: 0`.
-애니메이션·전환·`:hover`/`:focus` 규칙이 정한 값도 따른다), `<scroll>`·`<list>`·`overflow: hidden` 조상에 잘린 칸(반쯤 보이는 칸도 잘린 것으로 본다),
-칸 가운데에서 그 위에 그려진 상자가 마우스를 받고 무언가(배경, 버튼, 글, 그림, 위젯)를 칠하는 칸. 가려진 칸은 요소마다 경고를 하나 남긴다.
-배경 없는 배치용 상자(버튼만 놓는 겹친 줄 등)는 아래 칸을 가리지 않는다. 칸 위 장식에는 `pointer-events: none` 을 쓴다.
-
-아이템 칸의 툴팁: 칸 요소나 그 조상에 `tooltip` 속성이 있으면 그 툴팁을 보이고 바닐라 아이템 툴팁은 띄우지 않는다. `tooltip=""` 은 바닐라 툴팁만 끈다.
-속성이 없으면 바닐라 아이템 툴팁이 그대로 뜬다. 열린 드롭다운, 모달 대화상자, popover 아래에서는 바닐라 툴팁이 뜨지 않는다.
+`container-area="true"`(어느 요소에나)는 대체된 컨테이너 화면의 GUI 영역을 정한다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
 
 ### 문서 태그
 
@@ -123,6 +118,118 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 | `for`, `for-empty` | `each` `as` `index` `key` | [지시자](UIML-Reference-ko#지시자-for-와-if) |
 | `if`, `else-if`, `else` | `test` | [지시자](UIML-Reference-ko#지시자-for-와-if) |
 | `shortcut` | `key` `onPress` `enabled` | 아래 [&lt;shortcut&gt;](#shortcut) |
+
+## 인벤토리 칸
+
+| 태그 | 속성 | 동작 |
+|---|---|---|
+| `item-slot` | `slot` `numbering`(`menu`, `inventory`) `frame` | 번호로 고른 칸 하나를 18×18 로 보인다. `frame="false"` 면 바닐라 슬롯 틀을 그리지 않는다(배경 그림에 틀이 있을 때) |
+| `item-grid` | `from` `count` `columns`(9) `numbering` `frame` | `from` 부터 이어진 번호의 칸 `count` 개를 18×18 격자로 보인다. 한 줄에 `columns` 칸 |
+| `player-model` | `scale`(30) | 바닐라 인벤토리처럼 그린 플레이어 모델 |
+
+```xml
+<hud hide="minecraft:hotbar">
+  <item-grid anchor="bottom" y="-2" numbering="inventory" from="0" count="9"/>
+</hud>
+```
+
+### 쓰는 곳
+
+모든 화면과 HUD 에서 쓴다. 하는 일은 문서가 있는 곳에 따라 다르다.
+
+| 곳 | 아이템과 툴팁 | 클릭 | `player-model` |
+|---|---|---|---|
+| 대체된 컨테이너 화면([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)), 그 메뉴의 칸 | 바닐라 슬롯이 칸으로 옮겨 온다. 아이템, 강조, 툴팁, 든 아이템은 바닐라가 그리고 태그는 틀만 그린다 | 바닐라(끌기, Q, 숫자키 …) | 마우스를 본다 |
+| 대체된 컨테이너 화면, 그 메뉴에 없는 `numbering="inventory"` 칸(상자의 갑옷·왼손) | 태그가 플레이어 자신의 아이템과 툴팁을 그린다 | 안 된다 | — |
+| 팩 화면, 서버가 연 화면, 대체된 메뉴 화면(일시정지, 옵션 …), 바닐라 상자 위에 연 화면 | 태그가 플레이어 자신의 인벤토리(열린 상자가 아니다)와 바닐라 아이템 툴팁을 그린다 | 안 된다 | 마우스를 본다 |
+| HUD | 태그가 아이템을 그린다. 툴팁은 없다 | 안 된다 | 정면을 본다 |
+| 인게임 에디터 | 태그가 아이템을 그린다. 툴팁은 없다 | 안 된다 | 정면을 본다 |
+| 월드 밖(타이틀, 월드 목록) | 빈 틀 | 안 된다 | 그리지 않는다 |
+
+태그가 직접 그리는 아이템은 진짜 스택이다. 개수, 내구도 막대, 쿨다운이 바닐라 인벤토리처럼 보인다. 빈 갑옷·왼손 칸에는 바닐라의 빈 칸 아이콘이 보인다.
+아이템은 프레임마다 읽으므로 스크립트 없이도 줍기와 옮기기를 따른다.
+
+대체된 컨테이너 화면 밖에서 이 태그는 보이기만 한다. 누르면 그 둘레의 요소가 받고, 스크립트는 평소처럼 포인터 이벤트를 받는다.
+`el.click()` 은 칸을 누르지 않는다. 스크립트로 아이템을 옮기려면 [`uiux:inventory`](Script-Modules-ko#uiuxinventory)를 쓴다.
+
+### 칸 번호
+
+기본(`numbering="menu"`)은 **메뉴 칸 번호**다. 대체된 컨테이너 화면에서는 그 화면의 메뉴다. 그 밖에서는 늘 플레이어 자신의 인벤토리 메뉴다.
+화면 아래에 상자가 열려 있어도 그렇다. `uiux:inventory` 가 열린 메뉴에 쓰는 번호와 같다.
+
+| 메뉴 | 칸 |
+|---|---|
+| 플레이어 인벤토리(`InventoryMenu`) | 0 제작 결과, 1-4 2×2 제작 칸, 5-8 갑옷(머리에서 발), 9-35 주 인벤토리, 36-44 핫바, 45 왼손 |
+| 상자, 통 … (R 줄) | 0 부터 9R-1 까지 상자, 그다음 주 인벤토리 27칸, 그다음 핫바 9칸. 3줄 상자: 0-26 상자, 27-53 주 인벤토리, 54-62 핫바 |
+| 화로, 용광로, 훈연기 | 0 재료, 1 연료, 2 결과, 3-29 주 인벤토리, 30-38 핫바. 갑옷·왼손 칸은 없다 |
+
+`numbering="inventory"` 면 번호는 **플레이어 인벤토리**의 칸이다. 어느 메뉴에서나 같다.
+
+| 번호 | 칸 |
+|---|---|
+| 0-8 | 핫바, 왼쪽부터. 고른 칸은 `{player.slot - 1}` |
+| 9-35 | 주 인벤토리, 윗줄부터 |
+| 36, 37, 38, 39 | 발, 다리, 가슴, 머리. 바닐라 순서(머리부터)로 놓으려면 39, 38, 37, 36 으로 쓴다 |
+| 40 | 왼손 |
+
+태그는 그 인벤토리 칸을 가진 메뉴 칸을 찾는다. 그래서 "플레이어 인벤토리" 묶음 하나를 인벤토리 화면, 상자, 화로, 팩 화면, HUD 에서 같이 쓴다.
+
+```xml
+<column gap="4">
+  <item-grid numbering="inventory" from="9" count="27"/>
+  <item-grid numbering="inventory" from="0" count="9"/>
+</column>
+```
+
+- 같은 번호라도 두 체계에서 다른 칸이다. `<item-grid from="9" count="27">` 가 주 인벤토리인 것은 인벤토리 화면뿐이다.
+  3줄 상자에서는 상자 안에서 시작하고, 화로에서는 여섯 칸 밀린다.
+- 2×2 제작 칸과 결과에는 인벤토리 번호가 없다. 메뉴 번호 0-4 를 쓴다.
+- 플레이어 칸이 플레이어 인벤토리를 바로 쓰지 않는 모드 컨테이너(예: NeoForge 아이템 핸들러)에서는 `numbering="inventory"` 가 경고를 하나 낸다.
+  그 칸은 아이템을 보이기만 하고, 그 메뉴 자신의 플레이어 칸은 놓이지 않는다. 그런 컨테이너에는 메뉴 번호를 쓴다.
+
+### 값과 바인딩
+
+- `slot`·`from`·`count`·`columns`·`numbering` 에는 `{바인딩}`·식·`<for>` 변수를 쓸 수 있다(예: `count="{rows * 9}"`,
+  `<for each="{list}" index="i"><item-slot slot="{i}"/></for>`). 식에는 빈칸을 넣는다(`{player.slot - 1}`, `{start + 9}`).
+- 대체된 컨테이너 화면의 문서에는 `{menu.size}`(모든 칸), `{menu.containerSlots}`(플레이어 인벤토리가 아닌 칸), `{menu.rows}`(상자 줄 수, 다른 메뉴는 0)도 있다.
+  그래서 문서 하나가 1-6줄 상자에 모두 맞는다: `<item-grid count="{menu.containerSlots}"/>`. 다른 문서에는 이 값이 없어 그런 `count` 는 0 이 된다.
+- `count` 는 번호 체계의 칸 수로 자른다. 대체된 컨테이너 화면은 그 메뉴의 칸 수, 그 밖은 46, `numbering="inventory"` 는 41 이다. `columns` 는 1-64 로 자른다.
+  자르면 경고를 하나 낸다.
+- `from` 은 자르지 않는다. 번호가 체계 밖인 칸은 비어 있고 자리는 지킨다. `from="-2"` 면 슬롯 0 이 세 번째 칸에 놓인다(경고 없음.
+  끝을 넘는 번호만 경고한다). `slot` 이 없거나 숫자가 아니거나 체계 밖인 `<item-slot>` 은 빈 틀을 그리고 경고를 하나 낸다.
+- `<player-model>` 의 `scale` 은 1-200 으로 자르고 경고한다. 이 태그에서는 모델 크기다. CSS `scale` 변환이 아니다.
+
+### 대체된 컨테이너 화면에서
+
+바닐라 슬롯은 프레임마다 문서가 칸을 그린 자리를 따른다. 칸은 조상의 이동을 따르고, 크기·회전은 변환된 칸 가운데로 어림한다(경고 한 번).
+다음 칸은 쓸 수 없어 그 슬롯이 화면 밖으로 간다: 숨은 칸(자신이나 조상의 `display: none`, `visible="false"`, 비활성 탭·닫힌 대화상자, `visibility: hidden`, `opacity: 0`.
+애니메이션·전환·`:hover`/`:focus` 규칙이 정한 값도 따른다), `<scroll>`·`<list>`·`overflow: hidden` 조상에 잘린 칸(반쯤 보이는 칸도 잘린 것으로 본다),
+칸 가운데에서 그 위에 그려진 상자가 마우스를 받고 무언가(배경, 버튼, 글, 그림, 위젯)를 칠하는 칸. 가려진 칸은 요소마다 경고를 하나 남긴다.
+배경 없는 배치용 상자(버튼만 놓는 겹친 줄 등)는 아래 칸을 가리지 않는다. 칸 위 장식에는 `pointer-events: none` 을 쓴다.
+
+- 보이는 두 칸이 같은 슬롯을 가리키면 먼저 것(`<item-slot>` 이 `<item-grid>` 보다 먼저, 그다음 문서 순서)이 갖는다. 다른 칸은 비고 경고가 난다.
+- `<screen vanilla-slots="true">` 에서는 바닐라가 모든 슬롯을 제자리에 둔다. 메뉴의 칸은 틀만 그리고 경고한다. 메뉴에 없는 `numbering="inventory"` 칸은
+  여전히 플레이어의 아이템을 보인다.
+- 숨긴 `container-area` 요소는 GUI 영역에 들지 않는다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
+
+### 툴팁
+
+칸 요소나 그 조상에 `tooltip` 속성이 있으면 그 툴팁을 보이고 바닐라 아이템 툴팁은 띄우지 않는다. `tooltip=""` 은 바닐라 툴팁만 끈다.
+속성이 없으면 바닐라 아이템 툴팁이 그대로 뜬다. 열린 드롭다운, 모달 대화상자, popover 아래에서는 바닐라 툴팁이 뜨지 않는다.
+대체된 컨테이너 화면 밖에서는 실제 마우스가 칸 위에 있고 문서가 맨 위 화면일 때만 아이템 툴팁을 보인다(그래서 HUD 에서는 뜨지 않는다).
+
+### player-model
+
+모델은 마우스를 본다. 마우스가 없는 곳(HUD, 인게임 에디터, 오류 패널 아래)에서는 정면을 본다. 조상의 이동과 같은 비율 확대(`translate`, `scale`)는 따른다.
+조상이 돌거나 기울거나 뒤집히거나 한쪽만 커지면 그리지 않고 경고를 하나 낸다. 플레이어가 없으면(타이틀 화면) 그리지 않는다.
+
+### 한계
+
+- 대체된 컨테이너 화면 밖에서는 아직 칸을 누를 수 없다. 인벤토리 입력이 모두 필요하면 컨테이너 화면을 대체한다.
+- 아이템과 모델은 `opacity`·`filter` 를 따르지 않는다.
+- 아이템을 주울 때 핫바의 "통통" 애니메이션이 없다.
+- `<item-grid>` 의 클릭 처리기에서 칸은 `from + floor(offsetY / 18) * columns + floor(offsetX / 18)` 이다. `offsetX`/`offsetY` 는 CSS 변환을 따르지 않는다.
+- 다른 모드(레시피 뷰어, 정렬 모드)는 팩 화면의 칸을 모른다.
 
 ## <list>
 
@@ -219,7 +326,7 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 
 1. `required="true"` 이고 켜져 있는 입력이 비어 있으면(체크박스는 꺼짐, 라디오는 그 이름 중 켜진 것이 없음) 보내지 않는다. 그 입력에
    `aria-invalid="true"`(선택자 `:invalid`)를 달고 첫 번째에 포커스를 준다. 고치는 즉시 표시가 풀린다.
-   `required` 는 `textfield`, `textarea` 에만 선언되어 있다. 다른 입력에도 동작하지만 작성 검사가 모르는 속성이라고 알린다.
+   `required` 는 위에 적은 모든 입력에서 동작한다. `readonly` 인 글 칸은 HTML 처럼 검사에서 빠진다.
 2. 다 맞으면 스크립트에 `submit` 이벤트가 간다. `event.detail` 이 값이고, `event.preventDefault()` 로 막을 수 있다.
 3. 그 뒤 폼의 `onSubmit` 액션이 실행된다.
 
@@ -266,6 +373,5 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 
 ## 아직 안 되는 것
 
-- `<textfield>` 의 `readonly` 는 받아들이고 `:read-only` 선택자에도 맞지만, 아직 글 입력을 막지는 않는다. 입력을 막으려면 `enabled="false"` 를 쓴다.
 - `<list>` 뒤의 `<for-empty>` 는 동작하지 않는다.
 - 스크립트로 `<list>` 를 만들 수는 없다.

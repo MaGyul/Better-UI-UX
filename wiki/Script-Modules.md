@@ -380,7 +380,7 @@ No events. ItemInfo is described in [Shared types](#shared-types).
 
 ## uiux:inventory
 
-READ, with `click`/`quickMove`/`drop`/`close` WRITE. The container menu open right now. Vanilla normally handles slot clicks (`<item-slot>`, see [Replacing Vanilla Screens](Replacing-Vanilla-Screens)), so scripts mostly use this for display and shortcuts. Server pack screens and HUDs can read `menu`/`slot`/`carried`/`progress`.
+READ, with `click`/`quickMove`/`drop`/`close` WRITE. The container menu open right now (`player.containerMenu`: a chest while one is open, otherwise the player inventory); slot numbers are that menu's numbers. Vanilla normally handles slot clicks (`<item-slot>`, see [Replacing Vanilla Screens](Replacing-Vanilla-Screens)), so scripts mostly use this for display and shortcuts. Server pack screens and HUDs can read `menu`/`slot`/`carried`/`progress`. To show the player's own inventory on any screen or HUD without a script, use `<item-slot>`/`<item-grid>` ([Built-in Tags → Inventory slots](Built-in-Tags#inventory-slots)).
 
 **Who may change the inventory.** `click`, `quickMove`, `drop` and `close` work only:
 - from the document of the screen open right now (a pack screen or a replaced vanilla or container screen), or

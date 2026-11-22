@@ -50,6 +50,8 @@ see [UI Packs → manifest.json](UI-Packs#manifestjson)). These are merged with 
   ([UICSS Reference](UICSS-Reference#positioning-and-visibility)); stylesheets, `<include>`, components and translations work as in any screen.
 - Buttons, sliders, checkboxes and hover styles work only while the player holds the HUD mouse key ([below](#using-the-mouse-on-a-hud)). Text fields can't be typed into,
   because a HUD never gets keyboard input. Video and audio still play ([Images, Video and Audio](Images-Video-Audio)).
+- `<item-slot>` and `<item-grid>` show the player's own inventory (count, durability, cooldown), display only: no clicks and no item tooltip.
+  `<player-model>` faces forward, since a HUD has no mouse position ([Inventory slots](Built-in-Tags#inventory-slots)).
 - Nothing is drawn while F1 hides the HUD, or when no world is loaded.
 
 ### Using the mouse on a HUD
@@ -127,6 +129,19 @@ Data sources can't be written. Changing game state is done by registered actions
   </row>
 </hud>
 ```
+
+A hotbar of your own: hide the vanilla one and show the player's hotbar slots (inventory numbers 0–8) and, beside it, the selected item:
+
+```xml
+<hud hide="minecraft:hotbar">
+  <row anchor="bottom" y="-2" gap="6">
+    <item-grid numbering="inventory" from="0" count="9"/>
+    <item-slot numbering="inventory" slot="{player.slot - 1}"/>
+  </row>
+</hud>
+```
+
+`player.slot` is 1–9, so the selected inventory slot is `{player.slot - 1}` (write the spaces).
 
 - Layer ids are separated by commas or spaces. They are the loader's HUD layer names: `minecraft:hotbar`, `minecraft:health_bar`, `minecraft:food_bar`,
   `minecraft:armor_bar`, `minecraft:experience_level`, `minecraft:crosshair`, `minecraft:chat`, `minecraft:boss_bar`, `minecraft:scoreboard`, and so on.

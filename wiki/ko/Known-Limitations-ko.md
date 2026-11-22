@@ -21,12 +21,16 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 
 ### UIML 과 내장 태그
 
-- `<textfield>` 의 `readonly` 는 `:read-only` 선택자만 바꾸고 입력은 그대로 된다. `enabled="false"` 를 쓴다([내장 태그 → 아직 안 되는 것](Built-in-Tags-ko#아직-안-되는-것)).
 - `<list>` 뒤의 `<for-empty>` 는 동작하지 않고, 스크립트는 `<list>` 요소를 만들 수 없다([내장 태그 → 아직 안 되는 것](Built-in-Tags-ko#아직-안-되는-것)).
-- `required` 는 `textfield` 와 `textarea` 에만 선언돼 있다. 다른 입력에서도 동작하지만 작성 검사가 모르는 속성이라고 알린다([&lt;form&gt;](Built-in-Tags-ko#form)).
+- 팩 화면, 서버 화면, 대체된 메뉴 화면의 `<item-slot>`·`<item-grid>` 는 플레이어 자신의 인벤토리만 보인다. 열린 상자는 보이지 않고, 아직 누를 수 없다.
+  HUD 에서는 아이템만 보이고 툴팁이 없다. 아이템과 `<player-model>` 은 `opacity`·`filter` 를 따르지 않고, 주울 때 핫바의 "통통" 애니메이션이 없다.
+  다른 모드(레시피 뷰어, 정렬 모드)는 이 칸을 모른다([인벤토리 칸](Built-in-Tags-ko#인벤토리-칸)).
+- `<player-model>` 은 조상의 이동과 같은 비율 확대만 따른다. 돌리거나 기울이거나 한쪽만 키우면 그리지 않는다([player-model](Built-in-Tags-ko#player-model)).
+- `<item-grid>` 이벤트 처리기의 `offsetX`/`offsetY` 는 CSS 변환을 따르지 않는다. 그래서 변환 아래에서 그것으로 셈한 칸이 틀린다.
 - `<screen>` 의 `title` 은 받기만 하고 효과가 없고, `<hud>` 루트의 `use` 는 배경을 그리지 않는다([루트 속성](UIML-Reference-ko#루트-속성)).
 - `<dialog modal="false">` 도 뒤를 어둡게 한다. `modal` 은 바깥 클릭을 막을지만 정한다([컨테이너](Built-in-Tags-ko#컨테이너)).
-- XML 도구(XSD, IDE)는 `class:이름`, `style:속성` 을 선언되지 않은 네임스페이스 접두어로 보고 거절한다. 게임은 받는다. 점 형태 `class.이름` 을 쓴다([속성 바인딩](UIML-Reference-ko#속성-바인딩)).
+- XML 도구(XSD, IDE)는 `class:이름`, `style:속성` 을 선언되지 않은 네임스페이스 접두어로 보고 거절한다. 게임은 받고, 작성 검사가 점 형태 `class.이름` 을 권한다([속성 바인딩](UIML-Reference-ko#속성-바인딩)).
+- UIML 입력 칸에 글을 치는 동안에도 Ctrl+B 가 내레이터를 켜고 끈다. 내레이터 단축키 설정이 켜져 있을 때다(바닐라가 화면보다 먼저 그 키를 본다).
 - `tooltip` 의 줄바꿈은 실제 줄바꿈 문자(`&#10;`, 또는 번역 문자열 안의 `\n`)여야 한다. XML 에 글자로 친 `\n` 은 그대로 보인다([공통 속성](UIML-Reference-ko#공통-속성)).
 
 ### UICSS
@@ -50,9 +54,11 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 - 대체 화면이 원래 화면 위에 그려지므로 다른 모드가 그리는 것 일부가 안 보일 수 있다([켜기](Replacing-Vanilla-Screens-ko#켜기)).
 - 서버가 보낸 팩은 화면을 대체할 수 없다.
 - NeoForge 에서 다른 모드가 열린 컨테이너 위에 팩 화면을 화면 레이어로 올리면, 부모가 없는 그 화면을 닫을 때(Esc) 아래 컨테이너도 닫힌다. Esc 처럼 서버에서 컨테이너를 닫기 때문이다. Better UI/UX 자신은 레이어를 올리지 않는다.
-- 대체된 컨테이너 화면에서 바닐라 슬롯은 크기를 바꾸거나 돌릴 수 없다. CSS scale/rotate 아래에서는 변환된 칸 가운데에 놓는다(어림, 경고). 이동(translate)은 정확하다([item-slot / item-grid](Built-in-Tags-ko#대체-화면과-컨테이너-화면)).
+- 대체된 컨테이너 화면에서 바닐라 슬롯은 크기를 바꾸거나 돌릴 수 없다. CSS scale/rotate 아래에서는 변환된 칸 가운데에 놓는다(어림, 경고). 이동(translate)은 정확하다([item-slot / item-grid](Built-in-Tags-ko#대체된-컨테이너-화면에서)).
 - 모든 컨테이너 화면을 꾸미는 모드의 쌍둥이 판정은 어림이다(같은 위젯 클래스, 같은 글, 가장 가까운 자리·크기). `foreignWidgets = "vanilla"` 에서는 그런 모드가 있으면 여전히 컨테이너 화면이 바닐라로 남는다([다른 모드가 붙인 버튼](Replacing-Vanilla-Screens-ko#다른-모드가-붙인-버튼)).
-- 모드가 대체 화면에도 붙인 단추를 `<mod-widgets>` 로 놓으면 화면이 그 단추를 문서 위에 직접 그린다. `<mod-widgets>` 의 `<scroll>`·`overflow: hidden` 조상에 잘리지 않는다.
+- 레시피 뷰어(JEI, REI, EMI)는 GUI 영역을 보고 창을 놓지만, 바닐라 화면 클래스 하나에 등록한 처리기(클릭 영역, 피할 영역)는 대체된 컨테이너 화면에 맞지 않을 수 있다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
+- 컨테이너 화면에서는 `vanilla-input` 이 효과가 없고, 슬롯 위의 포인터 누름은 문서에 가지 않는다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
+- 말·노틸러스 인벤토리는 `container/` id 가 아니라 `class:` id 를 받는다. 슬롯 없는 메뉴 화면(독서대)은 대체하지 않는다([화면 id](Replacing-Vanilla-Screens-ko#화면-id)).
 
 ### HUD
 

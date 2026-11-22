@@ -191,7 +191,8 @@ btn.addEventListener('click', async (e) => {
 
 - Held actions run in the order they came in, so fast typing never gets reordered.
 - `preventDefault()` does the same as `cancel()` without waiting for the result. A handler property (`el.onclick = …`) that returns `false` cancels too.
-- `el.click()` sends a synthetic click (`isTrusted = false`) and performs the default action if nothing cancelled it.
+- `el.click()` sends a synthetic click (`isTrusted = false`) and performs the default action if nothing cancelled it. It does not press an inventory slot
+  (`<item-slot>`, `<item-grid>`); use [`uiux:inventory`](Script-Modules#uiuxinventory) `click` for that.
 
 ## Video and audio
 

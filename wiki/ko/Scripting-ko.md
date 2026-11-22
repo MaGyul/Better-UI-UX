@@ -188,7 +188,8 @@ btn.addEventListener('click', async (e) => {
 
 - 보류된 동작은 들어온 순서대로 처리된다. 빠르게 친 키의 순서가 뒤바뀌지 않는다.
 - `preventDefault()` 는 `cancel()` 과 같고 결과를 기다리지 않을 뿐이다. 핸들러 속성(`el.onclick = …`)이 `false` 를 돌려줘도 취소된다.
-- `el.click()` 은 합성 click(`isTrusted = false`)을 보내고, 취소되지 않았으면 기본 동작을 한다.
+- `el.click()` 은 합성 click(`isTrusted = false`)을 보내고, 취소되지 않았으면 기본 동작을 한다. 인벤토리 칸(`<item-slot>`, `<item-grid>`)은 누르지 않는다.
+  그때는 [`uiux:inventory`](Script-Modules-ko#uiuxinventory) 의 `click` 을 쓴다.
 
 ## 영상과 소리
 

@@ -67,6 +67,7 @@ UIML(`.uiml`)은 화면과 HUD 를 짜는 마크업 언어다. 이 문서는 언
 | `context-menu` | 오른쪽 클릭하면 마우스 자리에 열 `<popover>` 의 `#id`([내장 태그](Built-in-Tags-ko)) |
 | `name` | `<form>` 안에서 칸의 이름 |
 | `type` | `button`, `submit`, `reset` — `<form>` 안에서 단추가 하는 일 |
+| `container-area` | `true` 면 대체된 컨테이너 화면의 GUI 영역에 든다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)). 다른 곳에서는 하는 일이 없다 |
 
 **모든 CSS 속성은 XML 속성으로도 쓸 수 있다.** `<row gap="4" background="#000">` 은 스타일시트에서 그 속성을 준 것과 같다.
 약한 것부터: 태그 기본 모양 < XML 속성 < 스타일시트 규칙 < `style=""`.
@@ -185,7 +186,7 @@ UIML(`.uiml`)은 화면과 HUD 를 짜는 마크업 언어다. 이 문서는 언
 - **`class:이름="식"`** 은 식이 참인 동안 그 클래스를 붙이고 거짓이면 뗀다. 다른 클래스(`class` 에 적은 것, 스크립트의 `classList`)는 건드리지 않는다.
 - **`style:속성="글"`** 은 바인딩을 푼 글을 그 인라인 스타일 속성에 둔다. 비면 지운다. 인라인이라 스타일시트 규칙보다 앞선다.
   바인딩을 푼 값에 `;`, `{`, `}` 가 있으면 무시한다.
-- `class.이름`, `style.속성`(점 표기)도 같다. XML 도구는 `class:` 를 선언되지 않은 네임스페이스 접두어로 보므로 점 표기가 낫다.
+- `class.이름`, `style.속성`(점 표기)도 같다. XML 도구는 `class:` 를 선언되지 않은 네임스페이스 접두어로 보므로 점 표기가 낫다. [작성 검사](#작성-검사)도 `class:`/`style:` 마다 점 표기를 권한다.
 - `class:`, `style:` 는 데이터가 바뀔 때만 다시 계산한다.
 - **양방향 `{=경로}`**: 속성 값 전체가 `{=경로}` 이면 그 속성은 데이터 값을 따르고, 위젯(입력 칸, 체크박스, 슬라이더 등)이나 스크립트가 속성을 바꾸면
   새 값을 `document.data` 에 다시 쓴다. `checked` 와 popover 의 `open` 은 참/거짓, `<slider>`·`<number>`·`<progress>` 의 `value` 는 수, 나머지는 글로 쓴다.
@@ -335,8 +336,12 @@ template 의 속성(`id` 빼고)이 매개변수 기본값이다. template 은 �
 문서를 불러올 때 실수로 보이는 것을 경고로 알려 준다. 동작은 바뀌지 않는다. 잘못된 속성은 원래대로 무시된다.
 
 - 모르는 태그와 속성, 비슷한 이름 제안: `Unknown tag <lable> (did you mean <label>?)`, `Unknown attribute 'colour' on <label> (did you mean 'color'?)`.
-- 잘못된 값: 참/거짓(`checked="yes"`), 수(`<slider value="abc">`), 정수(`columns="three"`), 정해진 값(`light="flatt"`, `justify="middle"`),
+- 잘못된 값: 참/거짓(`frame="yes"`), 수(`<slider value="abc">`), 정수(`columns="three"`), 정해진 값(`light="flatt"`, `justify="middle"`),
   `anchor` 낱말, `<shortcut key>` 형식, 속성으로 준 CSS 값(`opacity="red"`).
+  `checked` 와 `readonly` 는 HTML 처럼 읽으므로 `checked="no"` 에는 켜짐으로 읽는다는 안내가 붙는다([내장 태그](Built-in-Tags-ko#입력)).
+- 대소문자가 다른 속성 이름: 이름은 대소문자 없이 찾지만 위젯은 한 가지 철자만 읽는다. 그래서 `maxLength`, `readOnly` 는 무시될 수 있다.
+  문서에 적힌 철자나 모두 소문자로 쓴다(`onClick`, `onclick` 은 둘 다 된다).
+- `class:이름`, `style:속성`: XML 도구가 받는 점 표기(`class.이름`)를 쓰라는 안내.
 - 모르는 필터, 선언하지 않았거나 빠진 컴포넌트 매개변수, include·template·import 의 문제.
 - 받는 속성: 그 태그의 속성, [공통 속성](#공통-속성), 모든 CSS 속성 이름.
 - 검사하지 않는 것: `data-*`, `aria-*`, `vanilla*`, `bind:*`, 스키마 속성(`xmlns…`, `xsi:…`), `{바인딩}`·`${매개변수}` 가 든 값,
