@@ -25,7 +25,8 @@ import java.util.TreeSet;
  * 서버가 배포할 번들의 내용을 모은다(마인크래프트 비의존).
  * <ul>
  *   <li>{@code server-ui/**}: 평면 서버 화면과, {@code manifest.json} 이 있는 폴더(= UI 팩, 클라이언트에서 {@code server:<폴더>}).
- *       최상위의 {@code <이름>.zip} 은 풀어서 {@code <이름>/…} 로 싣는다(같은 이름의 폴더가 있으면 폴더가 이기고 zip 은 경고와 함께 뺀다).
+ *       최상위의 {@code <이름>.zip} 은 풀어서 {@code <이름>/…} 로 싣는다(같은 이름의 폴더가 올바른 팩이면 폴더가 이기고 zip 은 경고와 함께 뺀다.
+ *       팩이 아닌 폴더나 manifest 가 깨진 폴더면 로컬 팩처럼 zip 이 이기고 그 폴더의 파일을 뺀다).
  *       형식·크기·상한·대소문자 중복에 걸리는 파일은 읽기 전에 그 파일만 경고와 함께 뺀다.</li>
  *   <li>서버의 {@code uiuxpacks/} 와 모드의 {@code uiux/} 팩: {@code _packs/<ns>/<팩>/…} 아래에 싣는다. 클라이언트는 자기에게 없는 팩만 받는다.</li>
  * </ul>
@@ -53,12 +54,15 @@ public final class ServerBundleBuilder {
 
     /**
      * {@code server-ui/} 에서 모은 것과 상한 셈. 파일마다 읽기 전에 형식·크기·개수·대소문자 중복을 보고, 걸리는 파일만 경고와 함께 뺀다
-     * (파일 하나 때문에 번들 전체가 꺼지지 않게).
+     * (파일 하나 때문에 번들 전체가 꺼지지 않게). 단, 팩의 {@code manifest.json} 을 싣지 못하면(상한·읽기 실패·형식 틀림) 그 팩은 통째로 뺀다:
+     * manifest 없는 반쪽 팩이 평면 하위 폴더로 배포되지 않게. 그래서 {@code manifest.json} 을 팩의 다른 파일보다 먼저 넣어야 한다({@link #ORDER}).
      */
-    private static final class Acc {
+    static final class Acc {
         final Map<String, byte[]> files;
         final List<String> warnings;
         final java.util.Set<String> lower = new java.util.HashSet<>();
+        /** manifest.json 을 싣지 못한 팩 이름(정확히 그 이름): 나머지 파일도 싣지 않는다(경고는 manifest 때 한 번) */
+        final java.util.Set<String> deadPacks = new java.util.HashSet<>();
         long total;
 
         Acc(Map<String, byte[]> files, List<String> warnings) {
@@ -68,6 +72,9 @@ public final class ServerBundleBuilder {
 
         /** @param label 경고에 쓸 이름 @param size 디스크(또는 zip 머리)의 크기 */
         void add(String rel, String label, long size, IoOpener open) {
+            String pack = rel.indexOf('/') > 0 ? rel.substring(0, rel.indexOf('/')) : null;
+            if (pack != null && deadPacks.contains(pack)) return;
+            boolean manifest = isPackManifest(rel);
             String why = Bundle.checkPath(rel);
             if (why == null && size > SyncLimits.MAX_FILE_BYTES) {
                 why = "파일 크기 상한(" + SyncLimits.MAX_FILE_BYTES / (1024 * 1024) + "MB)을 넘습니다";
@@ -86,6 +93,10 @@ public final class ServerBundleBuilder {
                         why = "파일 크기 상한(" + SyncLimits.MAX_FILE_BYTES / (1024 * 1024) + "MB)을 넘습니다";
                     } else if (total + data.length > SyncLimits.MAX_BUNDLE_BYTES) {
                         why = "번들 크기 상한(" + SyncLimits.MAX_BUNDLE_BYTES / (1024 * 1024) + "MB)을 넘습니다";
+                    } else if (manifest && (why = brokenPack(pack, data)) != null) {
+                        deadPacks.add(pack);                                         // 깨진 manifest: 팩의 나머지 파일이 자리를 먹지 않게 바로 뺀다
+                        warnings.add("server-ui/" + pack + " 팩은 배포하지 않습니다: " + why);
+                        return;
                     } else {
                         files.put(rel, data);
                         lower.add(rel.toLowerCase(java.util.Locale.ROOT));
@@ -97,11 +108,50 @@ public final class ServerBundleBuilder {
                 }
             }
             warnings.add(label + " 은(는) 배포하지 않습니다: " + why);
+            if (manifest) {
+                deadPacks.add(pack);
+                warnings.add("server-ui/" + pack + " 팩은 배포하지 않습니다: manifest.json 을 싣지 못했습니다");
+            }
+        }
+
+        /** {@code <name>/…}(대소문자 무시)의 파일을 모두 뺀다. @return 뺀 파일 수 */
+        int removePack(String name) {
+            String low = name.toLowerCase(java.util.Locale.ROOT) + "/";
+            int n = 0;
+            for (var it = files.entrySet().iterator(); it.hasNext(); ) {
+                var e = it.next();
+                String k = e.getKey().toLowerCase(java.util.Locale.ROOT);
+                if (!k.startsWith(low)) continue;
+                it.remove();
+                lower.remove(k);
+                total -= e.getValue().length;
+                n++;
+            }
+            deadPacks.removeIf(d -> d.equalsIgnoreCase(name));
+            return n;
+        }
+
+        /** @return 실린 {@code <name>/manifest.json}(대소문자 무시)이 있는 팩 폴더 이름(없으면 null). 실린 manifest 는 이미 형식 검사를 통과했다 */
+        String loadedPack(String name) {
+            for (String k : files.keySet()) {
+                if (isPackManifest(k) && k.substring(0, k.indexOf('/')).equalsIgnoreCase(name)) return k.substring(0, k.indexOf('/'));
+            }
+            return null;
         }
     }
 
+    /** {@code <팩>/manifest.json} 인지(팩 바로 아래). */
+    static boolean isPackManifest(String rel) {
+        int slash = rel.indexOf('/');
+        return slash > 0 && rel.substring(slash + 1).equals(PackManifest.FILE);
+    }
+
+    /** 걷는 순서: 팩의 manifest.json 이 먼저(팩을 실을지 먼저 정하고 상한에서도 앞선다), 그다음 경로 순(실행마다 같은 결과). */
+    static final java.util.Comparator<String> ORDER =
+            java.util.Comparator.comparing((String rel) -> !isPackManifest(rel)).thenComparing(java.util.Comparator.naturalOrder());
+
     @FunctionalInterface
-    private interface IoOpener {
+    interface IoOpener {
         java.io.InputStream open() throws IOException;
     }
 
@@ -113,12 +163,12 @@ public final class ServerBundleBuilder {
             acc.warnings.add("server-ui 를 읽지 못했습니다: " + e);
             return;
         }
-        // 경로 순으로 걷는다: 대소문자 중복·상한에 걸릴 때 어느 파일이 남는지가 실행마다 같다
-        all.sort(java.util.Comparator.comparing(p -> dir.relativize(p).toString().replace('\\', '/')));
+        // 정해진 순서로 걷는다: 대소문자 중복·상한에 걸릴 때 어느 파일이 남는지가 실행마다 같다
+        all.sort(java.util.Comparator.comparing((Path p) -> dir.relativize(p).toString().replace('\\', '/'), ORDER));
         List<Path> zips = new ArrayList<>();
         for (Path p : all) {
             String rel = dir.relativize(p).toString().replace('\\', '/');
-            if (rel.startsWith(Bundle.SHARED_PACKS + "/")) {
+            if (rel.toLowerCase(java.util.Locale.ROOT).startsWith(Bundle.SHARED_PACKS + "/")) {
                 acc.warnings.add("server-ui/" + rel + " 은(는) 배포하지 않습니다: " + Bundle.SHARED_PACKS + " 는 예약된 폴더 이름입니다");
                 continue;
             }
@@ -138,9 +188,20 @@ public final class ServerBundleBuilder {
         for (Path p : zips) {
             String fn = p.getFileName().toString();
             String name = fn.substring(0, fn.length() - 4);
-            if (Files.isDirectory(dir.resolve(name))) {
-                acc.warnings.add("server-ui/" + fn + " 은(는) 배포하지 않습니다: 같은 이름의 폴더 server-ui/" + name + "/ 를 씁니다");
+            if (name.equalsIgnoreCase(Bundle.SHARED_PACKS)) {                   // 풀면 예약 폴더 _packs/ 로 들어간다
+                acc.warnings.add("server-ui/" + fn + " 은(는) 배포하지 않습니다: " + Bundle.SHARED_PACKS + " 는 예약된 폴더 이름입니다");
                 continue;
+            }
+            // 로컬 팩과 같게: 같은 이름(대소문자 무시)의 폴더가 올바른 팩(manifest.json 이 실렸다)일 때만 폴더가 이긴다.
+            // 팩이 아니거나 manifest 가 깨진 폴더면 zip 이 이기고, 폴더의 파일은 zip 팩에 섞이지 않게 뺀다(재시작해도 같은 결과)
+            String folder = acc.loadedPack(name);
+            if (folder != null) {
+                acc.warnings.add("server-ui/" + fn + " 은(는) 배포하지 않습니다: 같은 이름의 팩 폴더 server-ui/" + folder + "/ 를 씁니다");
+                continue;
+            }
+            int removed = acc.removePack(name);
+            if (removed > 0) {
+                acc.warnings.add("server-ui/" + name + "/ 의 파일 " + removed + "개는 배포하지 않습니다: 올바른 팩이 아니어서 같은 이름의 server-ui/" + fn + " 을 씁니다");
             }
             readZip(p, name, acc);
         }
@@ -171,7 +232,7 @@ public final class ServerBundleBuilder {
             try (var s = Files.walk(r)) {
                 entries = new ArrayList<>(s.filter(Files::isRegularFile).toList());
             }
-            entries.sort(java.util.Comparator.comparing(p -> r.relativize(p).toString()));
+            entries.sort(java.util.Comparator.comparing((Path p) -> name + "/" + r.relativize(p).toString().replace('\\', '/'), ORDER));   // manifest.json 이 먼저
             for (Path p : entries) {
                 String inner = r.relativize(p).toString().replace('\\', '/');
                 long size;
@@ -220,6 +281,8 @@ public final class ServerBundleBuilder {
      * @return 거절 사유(저장해도 되면 null)
      */
     public static Msg checkPublishedPacks(Map<String, byte[]> current, Map<String, byte[]> incoming) {
+        Msg dup = caseDuplicate(current.keySet(), incoming.keySet());         // 목록 확인 뒤 다른 발행이 번들을 바꿨을 수 있다: 저장 전에 다시 본다
+        if (dup != null) return dup;
         for (String name : new TreeSet<>(incoming.keySet().stream().filter(k -> k.indexOf('/') > 0).map(k -> k.substring(0, k.indexOf('/'))).toList())) {
             String mf = name + "/" + PackManifest.FILE;
             byte[] manifest = incoming.containsKey(mf) ? incoming.get(mf) : current.get(mf);
@@ -280,7 +343,7 @@ public final class ServerBundleBuilder {
     }
 
     /**
-     * 발행을 받기 전에 목록만 보고 확인한다: 예약 폴더에는 쓸 수 없고, 받은 뒤의 번들이 상한을 넘으면 저장해도 배포할 수 없다.
+     * 발행을 받기 전에 목록만 보고 확인한다: 예약 폴더에는 쓸 수 없고, 받은 뒤의 번들이 상한을 넘거나 대소문자만 다른 경로가 생기면 저장해도 배포할 수 없다.
      *
      * @param current 지금 번들의 파일들
      * @return 거절 사유(받아도 되면 null)
@@ -290,7 +353,8 @@ public final class ServerBundleBuilder {
         int count = current.size();
         for (byte[] b : current.values()) total += b.length;
         for (FileEntry f : incoming.files()) {
-            if (f.path().equals(Bundle.SHARED_PACKS) || f.path().startsWith(Bundle.SHARED_PACKS + "/")) {
+            String low = f.path().toLowerCase(java.util.Locale.ROOT);
+            if (low.equals(Bundle.SHARED_PACKS) || low.startsWith(Bundle.SHARED_PACKS + "/")) {
                 return I18n.msg("better_uiux.sync.publish.reserved_folder", Bundle.SHARED_PACKS);
             }
             byte[] old = current.get(f.path());
@@ -298,9 +362,58 @@ public final class ServerBundleBuilder {
             else total -= old.length;
             total += f.size();
         }
+        Msg dup = caseDuplicate(current.keySet(), incoming.files().stream().map(FileEntry::path).toList());
+        if (dup != null) return dup;
         if (count > SyncLimits.MAX_FILES) return I18n.msg("better_uiux.sync.publish.over_file_limit", SyncLimits.MAX_FILES);
         if (total > SyncLimits.MAX_BUNDLE_BYTES) {
             return I18n.msg("better_uiux.sync.publish.over_size_limit", SyncLimits.MAX_BUNDLE_BYTES / (1024 * 1024));
+        }
+        return null;
+    }
+
+    /**
+     * 발행할 파일이 지금 번들(또는 같이 발행하는 파일)과 대소문자만 다른지 본다. 그대로 저장하면 Linux 에서는 저장한 뒤 번들 검사에서 걸려 실패로 끝나고,
+     * Windows 에서는 있던 파일을 새 이름으로 덮어쓴다.
+     */
+    static Msg caseDuplicate(java.util.Collection<String> current, java.util.Collection<String> incoming) {
+        Map<String, String> byLower = new java.util.HashMap<>();
+        for (String k : current) byLower.put(k.toLowerCase(java.util.Locale.ROOT), k);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String p : incoming) {
+            String low = p.toLowerCase(java.util.Locale.ROOT);
+            String old = byLower.get(low);
+            if (old != null && !old.equals(p)) return I18n.msg("better_uiux.sync.publish.case_duplicate", p, old);
+            if (!seen.add(low)) return I18n.msg("better_uiux.sync.publish.case_duplicate", p, p);
+            byLower.putIfAbsent(low, p);
+        }
+        return null;
+    }
+
+    /**
+     * 발행할 파일이 {@code server-ui/<이름>.zip} 과 같은 이름(대소문자 무시)의 폴더에 들어가는지 본다. 그러면 지금 번들에는 zip 의 파일과 섞여 배포되지만,
+     * 재시작하면 폴더나 zip 한쪽만 남아 발행한 사람이 모르게 파일이 사라진다. 그래서 받지 않는다(zip 을 지우거나 이름을 바꾸게).
+     *
+     * @param serverUi {@code config/better-uiux/server-ui}
+     * @return 거절 사유(받아도 되면 null)
+     */
+    public static Msg checkPublishZips(Path serverUi, java.util.Collection<String> paths) {
+        if (serverUi == null || !Files.isDirectory(serverUi)) return null;
+        java.util.Set<String> zips = new java.util.HashSet<>();
+        try (var s = Files.list(serverUi)) {
+            for (Path p : s.toList()) {
+                String fn = p.getFileName().toString();
+                if (fn.toLowerCase(java.util.Locale.ROOT).endsWith(".zip") && Files.isRegularFile(p)) {
+                    zips.add(fn.substring(0, fn.length() - 4).toLowerCase(java.util.Locale.ROOT));
+                }
+            }
+        } catch (IOException e) {
+            return null;                                                       // 목록을 못 읽으면 저장할 때 다시 걸린다
+        }
+        for (String p : paths) {
+            int slash = p.indexOf('/');
+            if (slash > 0 && zips.contains(p.substring(0, slash).toLowerCase(java.util.Locale.ROOT))) {
+                return I18n.msg("better_uiux.sync.publish.zip_exists", p.substring(0, slash), p.substring(0, slash) + ".zip");
+            }
         }
         return null;
     }

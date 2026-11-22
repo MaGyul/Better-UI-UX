@@ -106,6 +106,107 @@ class ServerBundleBuilderTest {
     }
 
     @Test
+    void zipBeatsAFolderThatIsNotAPack() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        write(ui, "shop/logo.png", "png");                                   // manifest 없는 폴더(팩이 아님)
+        zip(ui.resolve("shop.zip"), Map.of("manifest.json", "{\"format\": 1}", "index.uiml", "<screen id='zip'/>"));
+        ServerBundleBuilder.Result r = build(ui);
+        assertEquals(List.of("shop/index.uiml", "shop/manifest.json"), r.files().keySet().stream().sorted().toList(), r.warnings().toString());
+        assertTrue(r.warnings().stream().anyMatch(w -> w.contains("shop/")), r.warnings().toString());
+        Bundle.manifestOf(r.files());
+    }
+
+    @Test
+    void zipBeatsAFolderWithABrokenManifest() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        write(ui, "shop/manifest.json", "not json");
+        write(ui, "shop/index.uiml", "<screen id='folder'/>");
+        zip(ui.resolve("shop.zip"), Map.of("manifest.json", "{\"format\": 1}", "index.uiml", "<screen id='zip'/>"));
+        ServerBundleBuilder.Result r = build(ui);
+        assertEquals("<screen id='zip'/>", new String(r.files().get("shop/index.uiml"), StandardCharsets.UTF_8), r.warnings().toString());
+        assertEquals("{\"format\": 1}", new String(r.files().get("shop/manifest.json"), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void sharedPacksZipIsReserved() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        zip(ui.resolve("_PACKS.zip"), Map.of("manifest.json", "{\"format\": 1}", "x/y/index.uiml", "<screen/>"));
+        ServerBundleBuilder.Result r = build(ui);
+        assertTrue(r.files().isEmpty(), r.files().keySet().toString());
+        assertEquals(1, r.warnings().size(), r.warnings().toString());
+    }
+
+    @Test
+    void manifestGetsASlotBeforeTheRestOfThePack() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        for (int i = 0; i < SyncLimits.MAX_FILES - 1; i++) write(ui, String.format("a%03d.uiml", i), "<screen/>");
+        // 경로 순이면 shop/a.uiml 이 shop/manifest.json 보다 먼저라, 마지막 자리를 a.uiml 이 먹고 manifest 만 빠졌다
+        write(ui, "shop/a.uiml", "<screen/>");
+        write(ui, "shop/manifest.json", "{\"format\": 1}");
+        ServerBundleBuilder.Result r = build(ui);
+        assertTrue(r.files().containsKey("shop/manifest.json"), r.files().keySet().toString());
+        assertEquals(SyncLimits.MAX_FILES, r.files().size());
+    }
+
+    @Test
+    void packIsDroppedWholeWhenItsManifestCannotBeLoaded() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        write(ui, "shop/a.uiml", "<screen/>");
+        write(ui, "keep.uiml", "<screen/>");
+        try (RandomAccessFile f = new RandomAccessFile(ui.resolve("shop/manifest.json").toFile(), "rw")) {
+            f.setLength(SyncLimits.MAX_FILE_BYTES + 1L);                    // manifest 만 크기 상한에 걸린다
+        }
+        ServerBundleBuilder.Result r = build(ui);
+        assertEquals(List.of("keep.uiml"), List.copyOf(r.files().keySet()), r.warnings().toString());   // shop/a.uiml 이 평면 하위 폴더로 남지 않는다
+    }
+
+    @Test
+    void brokenPackDoesNotTakeSlots() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        write(ui, "bad/manifest.json", "not json");
+        for (int i = 0; i < 5; i++) write(ui, "bad/" + i + ".uiml", "<screen/>");
+        for (int i = 0; i < SyncLimits.MAX_FILES; i++) write(ui, String.format("s%03d.uiml", i), "<screen/>");
+        ServerBundleBuilder.Result r = build(ui);
+        assertEquals(SyncLimits.MAX_FILES, r.files().size(), r.warnings().toString());
+        assertTrue(r.files().containsKey(String.format("s%03d.uiml", SyncLimits.MAX_FILES - 1)));
+    }
+
+    @Test
+    void readIsBoundedEvenWhenTheSizeLies() {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        java.util.ArrayList<String> warnings = new java.util.ArrayList<>();
+        ServerBundleBuilder.Acc acc = new ServerBundleBuilder.Acc(files, warnings);
+        long[] read = {0};
+        // 머리(또는 확인 뒤 커진 파일)는 0 바이트라고 하지만 끝없이 나오는 스트림
+        acc.add("big.png", "big.png", 0, () -> new java.io.InputStream() {
+            @Override public int read() { read[0]++; return 0; }
+            @Override public int read(byte[] b, int off, int len) { read[0] += len; return len; }
+        });
+        assertTrue(files.isEmpty());
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(read[0] <= SyncLimits.MAX_FILE_BYTES + 1L + 65536, "read " + read[0]);
+    }
+
+    @Test
+    void publishRejectsCaseDuplicatesAndZipFolders() throws Exception {
+        Map<String, byte[]> current = Map.of("shop/index.uiml", "<screen/>".getBytes(StandardCharsets.UTF_8));
+        Msg dup = ServerBundleBuilder.checkPublishedPacks(current, Map.of("Shop/index.uiml", "<screen/>".getBytes(StandardCharsets.UTF_8)));
+        assertNotNull(dup);
+        assertEquals("better_uiux.sync.publish.case_duplicate", dup.key());
+        Msg dup2 = ServerBundleBuilder.checkPublish(current, new SyncMessage.BundleManifest("", List.of(new SyncMessage.FileEntry("SHOP/index.uiml", new byte[32], 9))));
+        assertNotNull(dup2);
+        assertEquals("better_uiux.sync.publish.case_duplicate", dup2.key());
+        assertNull(ServerBundleBuilder.checkPublishedPacks(current, Map.of("shop/index.uiml", "<screen/>".getBytes(StandardCharsets.UTF_8))));
+
+        Path ui = dir.resolve("server-ui");
+        zip(ui.resolve("Shop.zip"), Map.of("manifest.json", "{\"format\": 1}"));
+        Msg zip = ServerBundleBuilder.checkPublishZips(ui, List.of("shop/manifest.json"));
+        assertNotNull(zip);
+        assertEquals("better_uiux.sync.publish.zip_exists", zip.key());
+        assertNull(ServerBundleBuilder.checkPublishZips(ui, List.of("other/a.uiml", "shop.uiml")));
+    }
+
+    @Test
     void zipEntryWithABadPathIsWarned() throws Exception {
         Path ui = dir.resolve("server-ui");
         zip(ui.resolve("p.zip"), Map.of("manifest.json", "{\"format\": 1}", "index.uiml", "<screen/>", "notes.txt", "x"));
