@@ -157,6 +157,38 @@ class ScriptHostTest {
         assertTrue(c.contains("clientX=11") && c.contains("button=0"), c);
     }
 
+    /**
+     * {@code UiDocument.pressTargetAt} 는 뿌리 아래 요소의 리스너만 센다: document·window·뿌리({@code <screen>})의 포인터 리스너로는 빈 곳이
+     * 누름 대상이 아니다(대체된 컨테이너 화면이 그때 바닐라의 바깥 버리기를 먼저 부른다, screen-replace-plan 4.5, code-issues 8.5-24).
+     * 고장 난 호스트의 리스너는 세지 않는다.
+     */
+    @Test
+    void onlyElementListenersBelowTheRootMakeAPressTarget() throws Exception {
+        UiDocument d = doc("<panel id=\"p\" x=\"10\" y=\"10\" width=\"50\" height=\"20\"/>");
+        ScriptDom dom = host(d, CommandPolicy.denyAll()).dom();
+        dom.listen(ScriptDom.DOCUMENT, "pointerdown", true, 1);
+        dom.listen(ScriptDom.WINDOW, "click", true, 1);
+        dom.listen(dom.root(), "pointerup", true, 1);
+        assertFalse(d.pressTargetAt(390, 290, 0), "빈 곳: document·window·뿌리의 리스너");
+        assertFalse(d.pressTargetAt(20, 15, 0), "리스너가 없는 패널");
+        dom.listen(dom.byId("p"), "pointerdown", true, 1);
+        assertTrue(d.pressTargetAt(20, 15, 0), "패널의 리스너");
+        assertFalse(d.pressTargetAt(390, 290, 0), "빈 곳은 그대로");
+
+        UiDocument b = doc("<panel id=\"p\" x=\"10\" y=\"10\" width=\"50\" height=\"20\"/><script>broken(</script>");
+        ScriptHost broken = new ScriptHost(b, new ScriptRuntime() {
+            @Override public void load(String name, String source) throws ScriptException { throw new ScriptException("syntax"); }
+
+            @Override public Object invoke(String entry, Object... args) { return null; }
+
+            @Override public void close() { }
+        }, CommandPolicy.denyAll(), null);
+        broken.dom().listen(broken.dom().byId("p"), "pointerdown", true, 1);
+        assertTrue(b.pressTargetAt(20, 15, 0), "불러오기 전에는 센다");
+        broken.loadScripts(n -> null);
+        assertFalse(b.pressTargetAt(20, 15, 0), "고장 난 호스트의 리스너는 세지 않는다");
+    }
+
     @Test
     void runtimeErrorsBecomeWarningsAndTheDocumentIsNotLeftBusy() throws Exception {
         UiDocument d = doc("<label/>");
