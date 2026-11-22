@@ -88,6 +88,17 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                   </column>
                 </hud>
                 """);
+        // <player-model>: 변환 없음, 이동, 회전, 범위 밖 scale(code-issues 8.5-44)
+        write(packs.resolve("gt_inv/models.uiml"), """
+                <screen>
+                  <row anchor="center" gap="4">
+                    <player-model id="plain"/>
+                    <player-model id="moved" style="translate: 10px 4px"/>
+                    <player-model id="turned" style="rotate: 20deg"/>
+                    <player-model id="big" scale="500"/>
+                  </row>
+                </screen>
+                """);
         config(Map.of("screens.packs", "\"\"", "screens.enabled", "false"));
         ctx.runOnClient(mc -> UiApi.reloadPacks());
         try {
@@ -98,6 +109,7 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                 stacksPainted(ctx);
                 tooltips(ctx);
                 overVanillaChest(ctx, world);
+                models(ctx);
                 hud(ctx, world);
             }
         } finally {
@@ -248,6 +260,42 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
     }
 
     /**
+     * screen-replace-plan 5.15(code-issues 8.5-44): 팩 화면의 {@code <player-model>} 은 실제 마우스를 보고, 조상·자기 이동을 따르고(바닐라 그리기는
+     * 그림 속 그림이라 pose 를 따르지 않으므로 상자를 직접 옮긴다), 회전은 그리지 않고 한 번 경고하고, {@code scale} 을 200 으로 자르고 경고한다.
+     * 전에는 이동한 모델도 원래 자리에 그렸고 scale 에 상한이 없었다.
+     */
+    private void models(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> UiApi.open("packs:gt_inv/models"));
+        waitReady(ctx);
+        hover(ctx, new int[] {5, 7});
+        ctx.waitTicks(3);
+        String bad = ctx.computeOnClient(mc -> {
+            UiDocument d = doc(mc);
+            StringBuilder out = new StringBuilder();
+            UiElement plain = d.query("#plain"), moved = d.query("#moved");
+            var p = ContainerWidgets.paintedModel(plain);
+            if (p == null || p.box().x0() != plain.x() || p.box().y0() != plain.y() || p.box().scale() != 30 || p.lookX() != 5f || p.lookY() != 7f) {
+                out.append(" plain ").append(p).append(" at ").append(plain.x()).append(',').append(plain.y());
+            }
+            var m = ContainerWidgets.paintedModel(moved);
+            if (m == null || m.box().x0() != moved.x() + 10 || m.box().y0() != moved.y() + 4 || m.box().x1() != moved.x() + moved.width() + 10) {
+                out.append(" moved ").append(m).append(" at ").append(moved.x()).append(',').append(moved.y());
+            }
+            if (ContainerWidgets.paintedModel(d.query("#turned")) != null) out.append(" turned drawn");
+            var big = ContainerWidgets.paintedModel(d.query("#big"));
+            if (big == null || big.box().scale() != 200) out.append(" big ").append(big);
+            Set<String> want = Set.of(I18n.tr("better_uiux.widget.player_model_transform"), I18n.tr("better_uiux.widget.player_model_scale", 500, 1, 200));
+            if (!Set.copyOf(d.warnings()).equals(want) || d.warnings().size() != want.size()) out.append(" warnings ").append(d.warnings());
+            if (out.length() > 0) for (String id : List.of("#plain", "#moved", "#turned", "#big")) out.append(' ').append(id).append(' ').append(d.query(id).box());
+            return out.toString();
+        });
+        check(bad.isEmpty(), "팩 화면의 player-model:" + bad);
+        ctx.takeScreenshot("inv-widgets-models");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    /**
      * 8.11-6: HUD 의 칸은 표시만 한다. 화면이 없을 때 툴팁을 걸지 않고, 진단이 없고, {@code {player.slot - 1}} 칸은 선택 칸을 따라간다.
      */
     private void hud(ClientGameTestContext ctx, TestSingleplayerContext world) {
@@ -270,9 +318,16 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
             var hot = ContainerWidgets.painted(d.query("#hot"));
             if (hot.length != 9 || hot[1] == null || !hot[1].stack().is(Items.DIRT)) out.append(" hot ").append(java.util.Arrays.toString(hot));
             if (!HudManager.diagnosticItems().isEmpty()) out.append(" diagnostics ").append(HudManager.diagnosticItems());
+            // 마우스가 없는 HUD 의 모델은 상자 가운데를 보아 정면을 본다(전에는 -1,-1 을 넘겨 왼쪽 위를 봤다, code-issues 8.5-44)
+            UiElement pm = d.query("#pm");
+            var model = ContainerWidgets.paintedModel(pm);
+            if (model == null || model.lookX() != pm.x() + pm.width() / 2f || model.lookY() != pm.y() + pm.height() / 2f) {
+                out.append(" model ").append(model).append(" box ").append(pm.x()).append(',').append(pm.y()).append(' ').append(pm.width()).append('x').append(pm.height());
+            }
             return out.toString();
         });
         check(bad.isEmpty(), "HUD 의 칸:" + bad);
+        ctx.takeScreenshot("hud-player-model");
         ctx.getInput().pressKey(InputConstants.KEY_2);
         waitUntil(ctx, mc -> mc.player.getInventory().getSelectedSlot() == 1, "둘째 칸 선택");
         waitUntil(ctx, mc -> {

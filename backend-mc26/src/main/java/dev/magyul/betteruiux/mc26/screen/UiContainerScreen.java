@@ -46,7 +46,9 @@ import org.slf4j.LoggerFactory;
  * 컨테이너(인벤토리, 상자, 화로 ...)를 uiml 로 보여 주는 화면. 바닐라 {@link AbstractContainerScreen} 을 그대로 상속해서
  * 슬롯 클릭/드래그 분배/더블클릭 모으기/숫자키/버리기, 아이템·툴팁·손에 든 아이템 그리기는 모두 바닐라가 한다.
  * 이 화면은 문서를 그리고, 레이아웃이 끝날 때마다 메뉴의 각 {@link Slot} 좌표를 문서의 {@code <item-slot>}/{@code <item-grid>} 자리로 옮긴다.
- * 그래서 이 메서드들에 붙는 다른 모드(JEI/REI/EMI 오버레이, 정렬 버튼, Mouse Tweaks)도 그대로 동작한다.
+ * 그래서 {@code AbstractContainerScreen} 공통 메서드·필드(슬롯 클릭, 호버 슬롯, GUI 영역)에 붙는 다른 모드(정렬 버튼, Mouse Tweaks, 레시피 뷰어의 일반 오버레이)는
+ * 그대로 동작한다. 다만 원래 화면 클래스에 맞춰 등록한 처리(레시피 뷰어의 클래스별 배제 영역·클릭 영역·레시피 책 처리기)는 이 클래스에 맞지 않아
+ * 붙지 않을 수 있다(screen-replace-plan 5.14).
  *
  * <p>문서에 자리가 없는 슬롯은 화면 밖으로 보낸다(보이지도 눌리지도 않는다). 칸이 숨었거나 잘렸거나 다른 상자에 가려도 그렇다:
  * 바닐라 슬롯은 변환·잘라내기 없이 그려지므로 보이는 칸만 쓴다(조상의 이동은 따른다).
@@ -738,6 +740,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             // use="vanilla": 그 자리에 원래 화면의 배경(어둡게, GUI 텍스처, 양조기 거품·진행, 대장장이 미리보기 …)과 미룬 자막을 꼭 한 번(UiScreen 과 같다).
             // 전에는 인자 하나짜리 paintBackground 라 바닐라 층이 빠져 GUI 자리에 아무것도 없었다(screen-replace-plan 5.6, code-issues 8.5-34)
             int mx = mouseX, my = mouseY;
+            followMouse(mx, my);
             doc.paintBackground(gfx, () -> {
                 try {
                     shadow.original.extractBackground(graphics, mx, my, a);
@@ -859,7 +862,26 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     private static final Field BOOK = declared(net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class, "recipeBookComponent"),
             BOOK_MC = declared(net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.class, "minecraft"),
             NARROW = declared(net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen.class, "widthTooNarrow"),
-            EFFECTS = declared(net.minecraft.client.gui.screens.inventory.InventoryScreen.class, "effects");
+            EFFECTS = declared(net.minecraft.client.gui.screens.inventory.InventoryScreen.class, "effects"),
+            INV_MOUSE_X = declared(net.minecraft.client.gui.screens.inventory.InventoryScreen.class, "xMouse"),
+            INV_MOUSE_Y = declared(net.minecraft.client.gui.screens.inventory.InventoryScreen.class, "yMouse");
+
+    /**
+     * {@code use="vanilla"} 로 원래 인벤토리의 배경을 그리기 전에 그 화면이 기억하는 마우스를 맞춘다: 원래 {@code InventoryScreen} 은 자기
+     * {@code extractRenderState} 에서 {@code xMouse/yMouse} 를 적고 {@code extractBackground} 의 플레이어 모델이 그것을 본다. 그림자 화면은
+     * {@code extractRenderState} 가 돌지 않아 값이 0 으로 남아 모델이 왼쪽 위만 봤다(code-issues 8.14-8). 바닐라처럼 이 프레임의 마우스를 적는다.
+     * 오류 패널 아래(-1)에서는 적지 않는다(마지막 시선을 둔다).
+     */
+    private void followMouse(int mouseX, int mouseY) {
+        if (mouseX < 0 || mouseY < 0 || INV_MOUSE_X == null || INV_MOUSE_Y == null
+                || !(shadow.original instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen inv)) return;
+        try {
+            INV_MOUSE_X.setFloat(inv, mouseX);
+            INV_MOUSE_Y.setFloat(inv, mouseY);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // 적지 못하면 바닐라 그림자 화면 그대로(왼쪽 위를 본다)
+        }
+    }
 
     private static Field declared(Class<?> owner, String name) {
         try {
