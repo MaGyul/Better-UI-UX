@@ -1435,8 +1435,34 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         withDoc(ctx, d -> d.query("#f").setAttr("readonly", "true"));
         waitUntil(ctx, mc -> !textInputEnabled(mc), "포커스를 가진 채 readonly 를 붙이면 SDL 글 입력이 꺼져야 한다");
         check("f".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "포커스는 그대로여야 한다");
+
+        // HTML 처럼 고칠 수 없는 칸도 선택·복사는 된다: Ctrl+A·Ctrl+C 는 포커스된 문서 위젯 갈래(docKey)가 받는다. 컨테이너 키·super 로 새면 클립보드가 그대로다.
+        // Fabric 의 TestInput 은 수식 키를 KeyEvent 에 싣지 않아 EditorClientGameTest 처럼 호스트의 keyPressed 를 바로 부른다
+        ctx.runOnClient(mc -> mc.keyboardHandler.setClipboard("-"));
+        ctrlKey(ctx, InputConstants.KEY_A);
+        ctrlKey(ctx, InputConstants.KEY_C);
+        check(typed.equals(ctx.computeOnClient(mc -> mc.keyboardHandler.getClipboard())), "readonly 칸의 Ctrl+A·Ctrl+C 는 값을 복사해야 한다: '"
+                + ctx.computeOnClient(mc -> mc.keyboardHandler.getClipboard()) + "'");
+        ctx.getInput().pressKey(InputConstants.KEY_BACKSPACE);
+        ctx.waitTicks(2);
+        check(typed.equals(ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value"))), "readonly 칸은 Backspace 로 지워지지 않아야 한다");
+        // Q 는 바닐라의 고칠 수 없는 EditBox 처럼 컨테이너 키로 가 가리킨 돌을 하나 버린다. 뒤따르는 글자 q 는 칸에 들어가지 않는다
+        hover(ctx, slotCenter(ctx, HOTBAR0 + 1));
+        typeKey(ctx, InputConstants.KEY_Q, 'q');
+        waitUntil(ctx, mc -> mc.player.containerMenu.getSlot(HOTBAR0 + 1).getItem().getCount() == 2, "readonly 칸에서 Q 는 가리킨 돌을 버려야 한다: " + state(ctx));
+        ctx.waitTicks(3);
+        check(droppedNear(world) == 1, "Q 가 돌 하나를 버려야 한다(ItemEntity " + droppedNear(world) + "개)");
+        check(typed.equals(ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value"))), "readonly 칸에 q 가 들어가면 안 된다: '"
+                + ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value")) + "'");
+
         typeKey(ctx, InputConstants.KEY_E, 'e');
         waitUntil(ctx, mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu, "readonly 칸에서 E 는 컨테이너를 닫아야 한다: " + state(ctx));
+    }
+
+    /** Ctrl 을 누른 키를 호스트 화면에 바로 보낸다(실제 입력과 같은 {@code UiContainerScreen.keyPressed} 경로). */
+    private static void ctrlKey(ClientGameTestContext ctx, int key) {
+        ctx.runOnClient(mc -> mc.gui.screen().keyPressed(new net.minecraft.client.input.KeyEvent(key, 0, InputConstants.MOD_CONTROL)));
+        ctx.waitTicks(2);
     }
 
     /** 4.2 (d): 포커스 없이 연 팝오버(오른쪽 클릭 메뉴)를 첫 Esc 가 닫고, 두 번째 Esc 가 화면을 닫는다. 전에는 첫 Esc 가 컨테이너를 닫았다. */
