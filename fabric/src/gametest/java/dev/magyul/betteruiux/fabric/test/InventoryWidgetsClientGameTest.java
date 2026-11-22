@@ -108,6 +108,7 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                 prepare(ctx, world);
                 stacksPainted(ctx);
                 tooltips(ctx);
+                editorSelectionNoTooltip(ctx);
                 overVanillaChest(ctx, world);
                 models(ctx);
                 hud(ctx, world);
@@ -233,6 +234,42 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
         check(ContainerWidgets.tooltipRequests() == before, "드롭다운이 열린 동안에는 툴팁을 걸지 않는다");
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
+    }
+
+    /**
+     * 8.11-4(F8b1): F8 편집기에서 칸을 고르고 :hover 상태 미리보기를 켜도 툴팁을 걸지 않는다. 편집기는 고른 요소에 호버를 강제하고({@code forcePseudo})
+     * 마우스를 -1 로 넘기므로 {@code tooltipAllowed} 의 마우스 검사만 막는다. 미리보기의 칸은 실제 스택(다이아몬드)을 그린다.
+     */
+    private void editorSelectionNoTooltip(ClientGameTestContext ctx) {
+        String before = UiConfig.load(base.resolve("config.toml")).get("editor.enabled");
+        config(Map.of("editor.enabled", "true"));
+        try {
+            ctx.runOnClient(mc -> UiOpener.open("packs:gt_inv/display", base, true));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen s && s.editor() != null, "편집기가 열려야 한다");
+            ctx.waitTicks(3);
+            ctx.runOnClient(mc -> {
+                var ed = ((UiScreen) mc.gui.screen()).editor();
+                ed.select(ed.document().query("#i0").node().sourceIndex());
+                try {
+                    Field f = dev.magyul.betteruiux.core.edit.EditorController.class.getDeclaredField("previewState");
+                    f.setAccessible(true);
+                    f.setInt(ed, 1);                                                  // View → :hover 상태 미리보기
+                } catch (ReflectiveOperationException e) {
+                    throw new AssertionError(e);
+                }
+            });
+            hover(ctx, center(ctx, "#i0"));                                           // 실제 마우스도 미리보기의 칸 쪽에(편집기는 -1 로 넘긴다)
+            ctx.waitTicks(2);
+            ItemStack shown = ctx.computeOnClient(mc -> ContainerWidgets.paintedStack(doc(mc).query("#i0")));
+            check(shown != null && shown.is(Items.DIAMOND), "편집기 미리보기의 칸도 실제 스택을 그려야 이 시험이 뜻이 있다: " + shown);
+            int requests = ContainerWidgets.tooltipRequests();
+            ctx.waitTicks(3);
+            check(ContainerWidgets.tooltipRequests() == requests, "편집기에서 고른(:hover 를 강제한) 칸은 툴팁을 걸지 않는다");
+        } finally {
+            ctx.runOnClient(mc -> mc.gui.setScreen(null));
+            ctx.waitTicks(2);
+            config(Map.of("editor.enabled", before == null ? "false" : before));
+        }
     }
 
     /**
