@@ -52,6 +52,35 @@ public interface ModuleContext {
 
         /** @param name DOMException 이름(TypeError 면 TypeError) */
         void reject(String name, String message);
+
+        /** 예외로 끝낸다: {@code DomError} 는 그 이름, {@link IllegalArgumentException} 은 TypeError, 나머지는 OperationError. */
+        default void reject(Throwable t) {
+            if (t instanceof dev.magyul.betteruiux.core.script.ScriptDom.DomError d) reject(d.domName(), d.getMessage());
+            else if (t instanceof IllegalArgumentException) reject("TypeError", String.valueOf(t.getMessage()));
+            else reject("OperationError", String.valueOf(t.getMessage()));
+        }
+    }
+
+    /** {@link #onRenderAsync} 의 일: 렌더 스레드에서 돌고, 받은 {@link Async} 를 지금 또는 나중에 끝낸다. */
+    interface AsyncJob {
+        void run(Async a) throws Exception;
+    }
+
+    /**
+     * Promise 를 돌려주는 함수의 렌더 스레드 작업: {@link #async()} 를 만들고 {@code job} 을 {@link #onRender} 로 돌린 뒤 함수가 돌려줄 표시를 준다.
+     * {@code job} 이 던지거나 렌더 스레드 기다림이 시간을 넘으면 동기 예외 대신 Promise 를 reject 한다(code-issues 8.1-10).
+     */
+    default java.util.Map<String, Object> onRenderAsync(AsyncJob job) {
+        Async a = async();
+        try {
+            onRender(() -> {
+                job.run(a);
+                return null;
+            });
+        } catch (RuntimeException e) {
+            a.reject(e);
+        }
+        return a.marker();
     }
 
     /** 렌더 스레드에서 실행만 하고 기다리지 않는다. */

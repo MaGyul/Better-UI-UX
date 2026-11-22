@@ -195,7 +195,10 @@ public final class ModuleSessions implements ModuleHost {
                 }
             }
             CompletableFuture<T> f = new CompletableFuture<>();
+            // 시작과 취소 가운데 먼저 온 쪽만 이긴다: 스크립트가 TimeoutError 를 받은 작업은 나중에 렌더 스레드에 와도 실행하지 않는다(code-issues 8.1-10)
+            java.util.concurrent.atomic.AtomicBoolean claimed = new java.util.concurrent.atomic.AtomicBoolean();
             ex.execute(() -> {
+                if (!claimed.compareAndSet(false, true)) return;
                 try {
                     f.complete(job.call());
                 } catch (Throwable t) {
@@ -203,11 +206,16 @@ public final class ModuleSessions implements ModuleHost {
                 }
             });
             try {
-                return f.get(RENDER_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+                try {
+                    return f.get(RENDER_WAIT_MILLIS, TimeUnit.MILLISECONDS);
+                } catch (TimeoutException e) {
+                    if (claimed.compareAndSet(false, true)) throw e;           // 아직 시작 전: 이제 시작하지 않는다
+                    return f.get(RENDER_WAIT_MILLIS, TimeUnit.MILLISECONDS);  // 이미 렌더 스레드에서 도는 중: 조금 더 기다려 결과를 준다
+                }
             } catch (TimeoutException e) {
-                f.cancel(false);
                 throw new DomError("TimeoutError", I18n.tr("better_uiux.script.module.render_timeout", name, RENDER_WAIT_MILLIS));
             } catch (InterruptedException e) {
+                claimed.set(true);                                             // 감시 타이머가 멈춘 호출: 남은 작업도 하지 않는다
                 Thread.currentThread().interrupt();
                 throw new DomError("AbortError", I18n.tr("better_uiux.script.module.render_timeout", name, RENDER_WAIT_MILLIS));
             } catch (ExecutionException e) {

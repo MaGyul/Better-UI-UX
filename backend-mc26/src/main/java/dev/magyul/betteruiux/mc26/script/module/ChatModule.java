@@ -167,12 +167,11 @@ public final class ChatModule implements ScriptModule {
                 case "suggest" -> {
                     String text = ModuleArgs.str(args, 0, "text");
                     int cursor = Math.max(0, Math.min(text.length(), (int) ModuleArgs.num(args, 1, "cursor")));
-                    ModuleContext.Async a = ctx.async();
-                    ctx.onRender(() -> {
+                    yield ctx.onRenderAsync(a -> {
                         var conn = mc.getConnection();
                         if (conn == null || !text.startsWith("/")) {
                             a.resolve(List.of());
-                            return null;
+                            return;
                         }
                         var reader = new com.mojang.brigadier.StringReader(text);
                         reader.skip();                                         // '/'
@@ -194,9 +193,7 @@ public final class ChatModule implements ScriptModule {
                             }
                             a.resolve(out);
                         });
-                        return null;
                     });
-                    yield a.marker();
                 }
                 default -> null;
             };
