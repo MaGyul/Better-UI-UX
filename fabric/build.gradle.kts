@@ -66,6 +66,19 @@ if (!providers.gradleProperty("scriptFromMods").isPresent) tasks.matching { it.n
     (this as JavaExec).classpath(scriptRuntime.get().filter { it.name.endsWith(".jar") })
 }
 
+// 전용 서버 스모크(./gradlew :fabric:runServerSmoke): 진짜 전용 서버를 build/run/serverSmoke 에서 띄워 확인하고 끈다(../gradle/server-smoke.gradle.kts).
+loom {
+    runs {
+        register("serverSmoke") {
+            server()
+            name("Server Smoke")
+            runDir("build/run/serverSmoke")
+            ideConfigGenerated(false)
+        }
+    }
+}
+apply(from = "../gradle/server-smoke.gradle.kts")
+
 // 인게임 클라이언트 GameTest(./gradlew :fabric:runClientGameTest): 실제 창/월드/입력으로 에디터를 검증한다.
 // EULA 동의(eula)는 켜지 않는다: 싱글플레이(내장 서버)만 쓰므로 필요 없고, 동의는 사용자가 직접 해야 한다.
 fabricApi {

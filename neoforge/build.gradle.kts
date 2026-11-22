@@ -31,6 +31,12 @@ neoForge {
             server()
             programArgument("--nogui")
         }
+        // 전용 서버 스모크(./gradlew :neoforge:runServerSmoke): build/run/serverSmoke 에서 띄워 확인하고 끈다(../gradle/server-smoke.gradle.kts).
+        register("serverSmoke") {
+            server()
+            programArgument("--nogui")
+            gameDirectory = layout.buildDirectory.dir("run/serverSmoke").get().asFile
+        }
     }
 
     mods {
@@ -39,6 +45,8 @@ neoForge {
         }
     }
 }
+
+apply(from = "../gradle/server-smoke.gradle.kts")
 
 dependencies {
     implementation(project(":core"))
