@@ -881,14 +881,20 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      * {@code use="vanilla"} 나 {@code vanilla-paint="extractBackground"} 로 원래 인벤토리의 배경을 그리기 전에 그 화면이 기억하는 마우스를 맞춘다: 원래 {@code InventoryScreen} 은 자기
      * {@code extractRenderState} 에서 {@code xMouse/yMouse} 를 적고 {@code extractBackground} 의 플레이어 모델이 그것을 본다. 그림자 화면은
      * {@code extractRenderState} 가 돌지 않아 값이 0 으로 남아 모델이 왼쪽 위만 봤다(code-issues 8.14-8). 바닐라처럼 이 프레임의 마우스를 적는다.
-     * 오류 패널 아래(-1)에서는 적지 않는다(마지막 시선을 둔다).
+     * 오류 패널 아래(-1)에서는 모델 상자({@code leftPos + 26, topPos + 8}-{@code leftPos + 75, topPos + 78}) 가운데를 적어 정면을 보게 한다
+     * ({@code <player-model>} 의 -1 과 같다, screen-replace-plan 8.3): 전에는 적지 않아, 패널이 뜬 채 열린 화면의 모델이 0,0(왼쪽 위)을 봤다.
      */
     private void followMouse(int mouseX, int mouseY) {
-        if (mouseX < 0 || mouseY < 0 || INV_MOUSE_X == null || INV_MOUSE_Y == null
-                || !(shadow.original instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen inv)) return;
+        if (INV_MOUSE_X == null || INV_MOUSE_Y == null || !(shadow.original instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen inv)) return;
+        float lx = mouseX, ly = mouseY;
+        if (mouseX < 0 || mouseY < 0) {
+            int[] o = origin(inv);
+            lx = o[0] + (26 + 75) / 2f;
+            ly = o[1] + (8 + 78) / 2f;
+        }
         try {
-            INV_MOUSE_X.setFloat(inv, mouseX);
-            INV_MOUSE_Y.setFloat(inv, mouseY);
+            INV_MOUSE_X.setFloat(inv, lx);
+            INV_MOUSE_Y.setFloat(inv, ly);
         } catch (ReflectiveOperationException | RuntimeException e) {
             // 적지 못하면 바닐라 그림자 화면 그대로(왼쪽 위를 본다)
         }

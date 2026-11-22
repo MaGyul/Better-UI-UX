@@ -6,8 +6,9 @@ package dev.magyul.betteruiux.core.layout;
  *   <li>{@code scale} 은 {@value #MIN_SCALE}..{@value #MAX_SCALE} 로 자른다. 전에는 아래쪽만 잘라 오타 하나({@code scale="30000"})로 모델이 화면을 덮었다.</li>
  *   <li>모델은 그림 속 그림(PiP)이라 바닐라가 pose 변환을 따르지 않고 받은 화면 좌표 상자에 그린다. 그래서 지금 변환을 상자에 직접 적용한다:
  *       이동과 같은 비율의 양수 확대(조상의 CSS {@code translate}/{@code scale}, 편집기의 화면 이동)는 상자 모서리와 모델 크기에 반영한다.
- *       회전·기울임·한쪽만 확대·뒤집기는 PiP 로 그릴 수 없어 그리지 않는다({@link #place} 가 null). 옮긴 상자가 화면보다 커도 그리지 않는다({@link #fits}).</li>
- *   <li>마우스가 없으면(HUD, F8 편집기, 오류 패널 아래는 -1 을 넘긴다) 상자 가운데를 본다: 바닐라 각은 {@code atan((가운데 - 마우스) / 40)} 이라
+ *       회전·기울임·한쪽만 확대·뒤집기는 PiP 로 그릴 수 없어 그리지 않는다({@link #place} 가 null).
+ *       {@code scale: 0} 처럼 넓이가 0 이 된 상자도 그리지 않지만 경고하지 않는다({@link #collapsed}). 옮긴 상자가 화면보다 커도 그리지 않는다({@link #fits}).</li>
+ *   <li>마우스가 없으면(F8 편집기, 오류 패널 아래, HUD 마우스 키를 떼어 둔 HUD 는 -1 을 넘긴다) 상자 가운데를 본다: 바닐라 각은 {@code atan((가운데 - 마우스) / 40)} 이라
  *       가운데면 두 각이 0 이 되어 정면을 본다. 전에는 -1,-1 을 그대로 넘겨 왼쪽 위를 봤다.</li>
  * </ul>
  */
@@ -48,6 +49,17 @@ public final class PlayerModelBox {
         if (x1 <= x0 || y1 <= y0) return null;                                       // 빈 상자: 바닐라 PiP 가 0 크기 텍스처를 만들다 튕긴다
         int scaled = (int) Math.max(1, Math.min(Integer.MAX_VALUE, Math.round(scale(rawScale) * s)));
         return new Placed(x0, y0, x1, y1, scaled);
+    }
+
+    /**
+     * 요소 상자를 {@code pose} 로 옮긴 모양(외접 사각형)을 반올림하면 비는가. {@link #place} 가 null 이어도 이때는 경고하지 않는다:
+     * {@code scale: 0} 에서 커지는 등장 애니메이션이나 한 축이 0 인 변환은 흔하고, 그릴 것이 없을 뿐 잘못이 아니다.
+     * 회전·뒤집기·기울임은 넓이가 남아 여기서 거짓이다(경고한다).
+     */
+    public static boolean collapsed(Affine pose, int x, int y, int w, int h) {
+        if (w <= 0 || h <= 0) return true;
+        double[] b = (pose == null ? Affine.IDENTITY : pose).bounds(x, y, w, h);
+        return Math.round(b[2]) <= Math.round(b[0]) || Math.round(b[3]) <= Math.round(b[1]);
     }
 
     /**

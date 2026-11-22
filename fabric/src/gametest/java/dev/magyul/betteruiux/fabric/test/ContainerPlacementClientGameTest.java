@@ -1452,6 +1452,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> mc.player.containerMenu.getSlot(HOTBAR0 + 1).getItem().getCount() == 2, "readonly 칸에서 Q 는 가리킨 돌을 버려야 한다: " + state(ctx));
         ctx.waitTicks(3);
         check(droppedNear(world) == 1, "Q 가 돌 하나를 버려야 한다(ItemEntity " + droppedNear(world) + "개)");
+        world.getServer().runCommand("kill @e[type=item]");                       // 버린 돌을 다음 시험이 주워 돌이 4개가 되지 않게
         check(typed.equals(ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value"))), "readonly 칸에 q 가 들어가면 안 된다: '"
                 + ctx.computeOnClient(mc -> doc(mc).query("#f").attr("value")) + "'");
 
@@ -3163,6 +3164,16 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         before = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.tooltipRequests();
         ctx.waitTicks(3);
         check(dev.magyul.betteruiux.mc26.widget.ContainerWidgets.tooltipRequests() == before, "바닐라가 그리는 칸에서는 위젯이 툴팁을 걸지 않는다");
+        // 든 아이템이 있는 동안에는 위젯 칸(투구)도 툴팁을 걸지 않는다: 바닐라 AbstractContainerScreen 도 드는 동안 슬롯 툴팁을 감춘다(F8 리뷰)
+        clickAt(ctx, slotCenter(ctx, HOTBAR0), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().is(Items.DIAMOND), "핫바의 다이아몬드를 집어야 한다: " + state(ctx));
+        hover(ctx, center(ctx, "#head"));
+        before = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(dev.magyul.betteruiux.mc26.widget.ContainerWidgets.tooltipRequests() == before, "아이템을 든 동안에는 위젯이 그린 갑옷 칸도 툴팁을 걸지 않는다");
+        clickAt(ctx, slotCenter(ctx, HOTBAR0), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(HOTBAR0).getItem().is(Items.DIAMOND),
+                "다이아몬드를 되돌려 놓아야 한다: " + state(ctx));
         closeSynced(ctx, world);
     }
 

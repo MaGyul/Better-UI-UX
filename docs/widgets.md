@@ -138,8 +138,8 @@
 
 ```xml
 <label text="HP {player.health / player.maxHealth * 100 | round}%  코인 {coins | number}  {world.time | clock}"/>
-<label class="hp" class:low="player.health < 6" class:crit="player.health <= 2" text="{player.health}"/>
-<panel class="xp-bar" style:width="{player.xpProgress}%"/>
+<label class="hp" class.low="player.health < 6" class.crit="player.health <= 2" text="{player.health}"/>
+<panel class="xp-bar" style.width="{player.xpProgress}%"/>
 <textfield value="{=draft}"/>  <checkbox checked="{=opt.sound}"/>  <slider value="{=opt.volume}" min="0" max="1" step="0.05"/>
 ```
 
@@ -147,13 +147,13 @@
 - **필터** `값 | 이름[:인자]`: `round[:자리]` `floor` `ceil` `abs` `fixed:자리` `number[:자리]`(천 단위 쉼표) `percent[:자리]`(×100 + `%`)
   `upper` `lower` `trim` `length` `default:값` `join[:구분자]` `json` `clock`(게임 시각 틱 → `HH:MM`). 여러 개를 이어 쓸 수 있다(`{x | abs | round}`).
   모드는 `UiApi.registerFilter(이름, (값, 인자) -> ...)` 로 더한다. 모르는 필터는 값을 그대로 두고 작성 검사가 알려 준다.
-- **`class:이름="식"`**: 식이 참이면 그 클래스를 붙이고 거짓이면 뗀다. 다른 클래스(원래 `class`, 스크립트의 `classList`)는 건드리지 않는다.
-- **`style:속성="글자"`**: 바인딩을 푼 글자를 인라인 스타일로 둔다(비면 지운다). 인라인이라 시트 규칙보다 앞선다.
-- `class.이름` / `style.속성` 처럼 점으로 써도 같다. XML 에디터(스키마 검사)는 `class:` 를 선언되지 않은 접두어로 보므로 IDE 에서는 점 표기가 편하다.
+- **`class.이름="식"`**: 식이 참이면 그 클래스를 붙이고 거짓이면 뗀다. 다른 클래스(원래 `class`, 스크립트의 `classList`)는 건드리지 않는다.
+- **`style.속성="글자"`**: 바인딩을 푼 글자를 인라인 스타일로 둔다(비면 지운다). 인라인이라 시트 규칙보다 앞선다.
+- `class:이름` / `style:속성` 처럼 콜론으로 써도 같지만 점 표기가 표준이다(결정 D25): XML 에디터(스키마 검사)는 `class:` 를 선언되지 않은 접두어로 보고 거절하며, 검사기도 점 표기를 권한다.
 - **양방향 `{=경로}`**: 속성 값 전체가 `{=경로}` 이면 그 속성은 데이터 값을 따르고, 위젯(입력·체크박스·슬라이더)이나 스크립트가 속성을 바꾸면 그 값이 `document.data` 에 쓰인다.
   `checked` 는 참/거짓, `slider` 의 `value` 는 수, 나머지는 글자로 쓴다. `<for>` 안의 `{=q.name}` 은 목록의 그 항목 안에 쓴다.
   기본 제공·모드 값(`player.*` 등)과 계산한 목록의 항목에는 쓸 수 없다(경고). 불러온 뒤 그 속성은 `bind:value="draft"` 로 보이고 실제 `value` 에 지금 값이 들어 있다.
-- 값이 바뀌면 다음 그리기에서 반영된다. `class:`/`style:` 는 데이터가 바뀔 때만 다시 계산한다.
+- 값이 바뀌면 다음 그리기에서 반영된다. `class.`/`style.` 는 데이터가 바뀔 때만 다시 계산한다.
 
 ## 떠 있는 상자: `<popover>`, 오른쪽 클릭 메뉴, 토스트
 

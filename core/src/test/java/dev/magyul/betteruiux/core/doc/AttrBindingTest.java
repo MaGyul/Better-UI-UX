@@ -69,6 +69,16 @@ class AttrBindingTest {
     }
 
     @Test
+    void badClassExpressionWarnsWithTheAttributeAsWritten() throws Exception {
+        // 경고는 작성자가 쓴 표기를 보인다: 표준인 점 표기(D25)를 쓴 문서에 전에는 늘 'class:bad' 로 적었다
+        UiDocument d = doc("<label id='a' class.bad='a &lt;' class:old='b &gt;' text='x'/>");
+        d.layout(300, 200);
+        List<String> w = d.warnings();
+        assertTrue(w.contains(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.doc.directive_bad_expr", "label", "class.bad", "a <", "?")), w.toString());
+        assertTrue(w.contains(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.doc.directive_bad_expr", "label", "class:old", "b >", "?")), w.toString());
+    }
+
+    @Test
     void styleBindingSetsInlineStyle() throws Exception {
         UiDocument d = doc("<panel id='bar' style:width='{xp}%' style:background='{color}'/>");
         d.setScriptData("xp", 40.0);
