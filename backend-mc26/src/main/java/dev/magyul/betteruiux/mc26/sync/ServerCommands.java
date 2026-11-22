@@ -36,7 +36,16 @@ public final class ServerCommands {
                 .then(Commands.literal("close").then(Commands.argument("player", EntityArgument.player())
                         .then(Commands.argument("id", StringArgumentType.greedyString()).executes(c -> {
                             ServerPlayer p = EntityArgument.getPlayer(c, "player");
-                            return ServerSync.close(p, StringArgumentType.getString(c, "id").trim()) ? 1 : 0;
+                            String id = StringArgumentType.getString(c, "id").trim();
+                            var s = ServerSync.session(p);
+                            boolean wasOpen = s != null && s.openUis().contains(id);
+                            if (!ServerSync.close(p, id)) {
+                                reply(c.getSource(), I18n.msg("better_uiux.server.cmd.no_client", p.getName().getString()));
+                                return 0;
+                            }
+                            reply(c.getSource(), wasOpen ? I18n.msg("better_uiux.server.cmd.closed", id)
+                                    : I18n.msg("better_uiux.server.cmd.not_open", id, p.getName().getString()));
+                            return wasOpen ? 1 : 0;
                         }))))
                 .then(Commands.literal("state").then(Commands.argument("player", EntityArgument.player())
                         .then(Commands.argument("key", StringArgumentType.word())
@@ -45,9 +54,12 @@ public final class ServerCommands {
                                     String raw = StringArgumentType.getString(c, "value");
                                     Object v = raw;
                                     try { v = Long.parseLong(raw); } catch (NumberFormatException ignored) { }
+                                    String key = StringArgumentType.getString(c, "key");
                                     try {
-                                        ServerSync.set(p, StringArgumentType.getString(c, "key"), v);
-                                        return 1;
+                                        boolean ok = ServerSync.set(p, key, v);
+                                        reply(c.getSource(), ok ? I18n.msg("better_uiux.server.cmd.state_set", key, p.getName().getString())
+                                                : I18n.msg("better_uiux.server.cmd.no_client", p.getName().getString()));
+                                        return ok ? 1 : 0;
                                     } catch (SyncException e) {
                                         reply(c.getSource(), e.msg());
                                         return 0;

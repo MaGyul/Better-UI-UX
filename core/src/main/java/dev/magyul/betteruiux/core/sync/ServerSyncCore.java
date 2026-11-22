@@ -370,13 +370,18 @@ public final class ServerSyncCore {
         /** 클라이언트가 화면을 닫았음을 서버가 알게 되었을 때(예: 접속 종료) 열림 표시를 지운다. */
         public void forgetUi(String id) { openUis.remove(id); }
 
-        /** 값을 설정한다. 키 수/값 크기 상한은 인코딩에서 강제된다. */
-        public void set(String key, Object value) throws SyncException {
+        /**
+         * 값을 설정한다. 키 수/값 크기 상한은 인코딩에서 강제된다. 인사 전이면 값만 남겨 두고 인사가 끝날 때 한꺼번에 보낸다.
+         * @return 지금 클라이언트에 보냈으면 true(서버 기능이 켜지지 않았거나 꺼졌으면 false)
+         */
+        public boolean set(String key, Object value) throws SyncException {
             if (!state.containsKey(key) && state.size() >= SyncLimits.MAX_STATE_KEYS) throw new SyncException(I18n.msg("better_uiux.sync.too_many_state_keys"));
             StateSet msg = new StateSet(key, value);
             SyncCodec.encode(msg);                                              // 형식/길이 검증(예외면 상태를 바꾸지 않는다)
             state.put(key, value);
-            if (active()) out.send(msg);
+            if (!active()) return false;
+            out.send(msg);
+            return true;
         }
 
         public void clear(String key) {

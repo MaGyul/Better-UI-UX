@@ -168,10 +168,15 @@ public final class ServerSync {
         return s != null && s.close(id);
     }
 
-    /** 플레이어별 값을 설정한다(문서에서 {@code {server.키}} 로 읽는다). */
-    public static void set(ServerPlayer p, String key, Object value) throws SyncException {
+    /**
+     * 플레이어별 값을 설정한다(문서에서 {@code {server.키}} 로 읽는다).
+     *
+     * @return 그 플레이어 클라이언트에 보냈으면 true. 모드가 없거나 서버 기능이 꺼졌으면 false(세션이 인사 전이면 값은 남겨 두었다가 인사 뒤에 보낸다)
+     * @throws SyncException 키가 너무 많거나, 값의 형식이 맞지 않거나 너무 길 때
+     */
+    public static boolean set(ServerPlayer p, String key, Object value) throws SyncException {
         var s = session(p);
-        if (s != null) s.set(key, value);
+        return s != null && s.set(key, value);
     }
 
     /** 서버 스레드에서 매 틱: 번들 조각을 조금씩 보낸다. */
