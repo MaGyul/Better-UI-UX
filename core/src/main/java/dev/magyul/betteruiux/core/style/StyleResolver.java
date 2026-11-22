@@ -91,6 +91,9 @@ public final class StyleResolver {
         for (Map.Entry<String, String> e : box.node.attributes().entrySet()) {
             if (!e.getKey().equals("style")) {
                 String key = e.getKey().toLowerCase();
+                // <player-model scale="30"> 의 scale 은 모델 크기다(CSS scale 이 아니다). 전에는 CSS scale: 30 도 걸렸는데 모델(그림 속 그림)이 변환을
+                // 따르지 않아 보이지 않았다. 모델이 변환을 따르게 되면서 30배로 커지므로 이 속성은 스타일로 옮기지 않는다(code-issues 8.5-44)
+                if (key.equals("scale") && box.tag().equals("player-model")) continue;
                 put(base, key, asset(key, e.getValue()));
             }
         }

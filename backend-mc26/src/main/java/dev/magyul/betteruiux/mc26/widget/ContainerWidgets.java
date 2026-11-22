@@ -8,6 +8,8 @@ import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.doc.UiWidget;
 import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.layout.Affine;
+import dev.magyul.betteruiux.core.layout.PlayerModelBox;
 import dev.magyul.betteruiux.core.layout.SlotCells;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import net.minecraft.client.Minecraft;
@@ -32,7 +34,8 @@ import net.minecraft.world.item.ItemStack;
  * <ul>
  *   <li>{@code <item-slot slot="12"/>}: 칸 하나(18x18).</li>
  *   <li>{@code <item-grid from="9" count="27" columns="9"/>}: 연속한 칸들을 격자로(칸 18x18).</li>
- *   <li>{@code <player-model scale="30"/>}: 마우스를 따라 보는 플레이어 모델(인벤토리 화면).</li>
+ *   <li>{@code <player-model scale="30"/>}: 마우스를 따라 보는 플레이어 모델(바닐라 인벤토리의 그리기). 어느 문맥에서나 그린다(플레이어가 있을 때).
+ *       마우스가 없는 HUD·편집기에서는 정면을 본다. 조상의 이동·같은 비율 확대는 따르고 회전·기울임은 따르지 못해 그리지 않는다.</li>
  * </ul>
  * 번호는 기본이 메뉴 번호다(컨테이너 대체 화면은 그 메뉴, 그 밖은 늘 {@code player.inventoryMenu}: {@code player.containerMenu} 가 아니다).
  * {@code numbering="inventory"} 면 플레이어 {@code Inventory} 번호 0-40 이고, 같은 메뉴에서 {@code AbstractContainerMenu.findSlot} 으로 진짜 칸을
@@ -372,12 +375,43 @@ public final class ContainerWidgets {
 
         @Override public int intrinsicHeight() { return 70; }
 
+        /**
+         * 바닐라 인벤토리의 모델 그리기를 그대로 쓴다. 다만 그것은 그림 속 그림(PiP)이라 pose 변환을 따르지 않고 받은 화면 좌표 상자에 그리므로,
+         * 지금 변환을 상자에 직접 적용한다({@link PlayerModelBox}): 이동·같은 비율 확대는 따르고, 회전·기울임·한쪽만 확대는 그리지 않고 한 번
+         * 경고한다. {@code scale} 은 1..200 으로 자른다. 마우스가 없으면(HUD, 편집기, 오류 패널 아래의 -1) 상자 가운데를 넘겨 정면을 본다
+         * (screen-replace-plan 5.15·8.3, code-issues 8.5-44).
+         */
         @Override public void paint(UiGfx gfx, int x, int y, int w, int h, Frame frame) {
             var player = Minecraft.getInstance().player;
             if (player == null || !(gfx.unwrapped() instanceof McGfx mc)) return;
-            int scale = Math.max(1, intAttr(el, "scale", 30));
+            if (w <= 0 || h <= 0) {                                         // 빈 상자: 바닐라 PiP 는 0 크기 텍스처를 만들다 튕긴다
+                MODELS.remove(el.node());
+                return;
+            }
+            int raw = intAttr(el, "scale", PlayerModelBox.DEFAULT_SCALE);
+            if (PlayerModelBox.scaleClamped(raw)) {
+                warnOnce(el, "scale", () -> I18n.tr("better_uiux.widget.player_model_scale", raw, PlayerModelBox.MIN_SCALE, PlayerModelBox.MAX_SCALE));
+            }
+            var m = mc.graphics().pose();
+            PlayerModelBox.Placed p = PlayerModelBox.place(new Affine(m.m00(), m.m01(), m.m10(), m.m11(), m.m20(), m.m21()), x, y, w, h, raw);
+            if (p == null) {
+                warnOnce(el, "transform", () -> I18n.tr("better_uiux.widget.player_model_transform"));
+                MODELS.remove(el.node());
+                return;
+            }
+            float lx = p.lookX(frame.mouseX()), ly = p.lookY(frame.mouseY());
             net.minecraft.client.gui.screens.inventory.InventoryScreen.extractEntityInInventoryFollowsMouse(
-                    mc.graphics(), x, y, x + w, y + h, scale, 0.0625f, frame.mouseX(), frame.mouseY(), player);
+                    mc.graphics(), p.x0(), p.y0(), p.x1(), p.y1(), p.scale(), 0.0625f, lx, ly, player);
+            MODELS.put(el.node(), new Model(p, lx, ly));
         }
     }
+
+    /** 위젯이 모델을 그린 자리(화면 좌표 상자와 크기)와 넘긴 시선. GameTest 가 읽는다. */
+    public record Model(PlayerModelBox.Placed box, float lookX, float lookY) {}
+
+    /** 요소마다 마지막으로 모델을 그린 것. 변환 때문에 그리지 않으면 빠진다. GameTest 용({@link #paintedModel}). */
+    private static final java.util.Map<UiNode, Model> MODELS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /** GameTest 용: {@code <player-model>} 을 마지막으로 그린 자리와 시선(그린 적이 없거나 이번 변환으로 그리지 않았으면 null). */
+    public static Model paintedModel(UiElement el) { return el == null ? null : MODELS.get(el.node()); }
 }
