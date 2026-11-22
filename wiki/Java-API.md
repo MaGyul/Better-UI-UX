@@ -231,7 +231,10 @@ UiApi.registerWidget("mana-bar", ManaBar::new,
 
 - Tags are lowercase letters, digits and `-`, starting with a letter. Built-in tag names are refused (`IllegalArgumentException`).
 - `UiWidget` only requires `paint`. Optional: `intrinsicWidth`/`intrinsicHeight` (size when `width`/`height` are auto), `paintOver`, `container()`
-  (lay out child elements), input (`mousePressed`, `mouseDragged`, `mouseReleased`, `mouseScrolled`, `keyPressed`, `charTyped`), `focusable`, `focusChanged`,
+  (lay out child elements), input (`mousePressed`, `mouseDragged`, `mouseReleased`, `mouseScrolled`, `keyPressed`, `charTyped`),
+  `takesPress(el, x, y, button)` (whether `mousePressed` would take a press at that point and button; it must not change state. On replaced container screens a click
+  outside the slots goes to the document first only when an element there takes it; otherwise vanilla gets it first, for example to drop the carried item.
+  The default is `true`. Return `false` for parts that only display, such as a widget body that ignores clicks), `focusable`, `focusChanged`,
   `cursor`, and a popup (`popupOpen`, `paintPopup`, `popupPressed`, …) for drop-downs.
 - `UiGfx` (in `dev.magyul.betteruiux.api`) draws: `fillRect`, `fillGradient`, `drawTexture`, `drawText`, `drawItem`, `pushClip`/`popClip`,
   `pushTransform`/`popTransform`. Colours are `0xAARRGGBB`.

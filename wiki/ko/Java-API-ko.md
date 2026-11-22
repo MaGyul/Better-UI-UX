@@ -228,7 +228,9 @@ UiApi.registerWidget("mana-bar", ManaBar::new,
 
 - 태그 이름은 영문 소문자로 시작하고 소문자, 숫자, `-` 만 쓴다. 내장 태그 이름은 거부된다(`IllegalArgumentException`).
 - `UiWidget` 에서 꼭 구현할 것은 `paint` 뿐이다. 선택: `intrinsicWidth`/`intrinsicHeight`(`width`/`height` 가 auto 일 때의 크기), `paintOver`, `container()`
-  (자식 요소를 배치한다), 입력(`mousePressed`, `mouseDragged`, `mouseReleased`, `mouseScrolled`, `keyPressed`, `charTyped`), `focusable`, `focusChanged`,
+  (자식 요소를 배치한다), 입력(`mousePressed`, `mouseDragged`, `mouseReleased`, `mouseScrolled`, `keyPressed`, `charTyped`),
+  `takesPress(el, x, y, 단추)`(그 점·단추의 누름을 `mousePressed` 가 받을지 상태를 바꾸지 않고 답한다. 대체된 컨테이너 화면은 슬롯 밖 누름을 이 값이 true 인 요소 위에서만
+  문서에 먼저 주고, 아니면 바닐라(손에 든 아이템 버리기)가 먼저 받는다. 기본값은 true 다. 누름을 받지 않는 표시용 부분은 false), `focusable`, `focusChanged`,
   `cursor`, 드롭다운용 팝업(`popupOpen`, `paintPopup`, `popupPressed`, …).
 - `UiGfx`(`dev.magyul.betteruiux.api`)로 그린다: `fillRect`, `fillGradient`, `drawTexture`, `drawText`, `drawItem`, `pushClip`/`popClip`,
   `pushTransform`/`popTransform`. 색은 `0xAARRGGBB` 다.

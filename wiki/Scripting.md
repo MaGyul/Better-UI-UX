@@ -164,6 +164,8 @@ Events travel capture → target → bubble (`stopPropagation`, `stopImmediatePr
 | Window | `load`, `DOMContentLoaded`, `storage` | |
 | Media | `play`, `pause`, `ended`, `timeupdate` … ([below](#video-and-audio)) | |
 
+> **Replaced container screens.** In a replaced inventory/chest/furnace screen, pointer listeners on `document`, `window` or the root element do not stop vanilla handling. A click on empty space (or on an element that does not take the press itself) goes to vanilla first, so clicking outside the GUI still drops the held item, and mod buttons on the screen still work. Your listeners then receive the same `pointerdown`/`pointerup`/`click` events. Only elements that take the press themselves (widgets, `<button>`/`onClick`, `context-menu`, or an element with its own pointer listener, on itself or an ancestor below the root) keep the click from vanilla. Mod widgets that other mods add to the screen get clicks before the UIML underneath them ([Container screens](Replacing-Vanilla-Screens#container-screens)).
+
 ### Cancelling the default action: `await event.cancel()`
 
 The render thread never waits for a script. Instead, for a **cancellable event that has a non-passive listener**, the default action is held back until

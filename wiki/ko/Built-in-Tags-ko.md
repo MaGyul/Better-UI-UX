@@ -92,8 +92,20 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 |---|---|---|
 | `mod-widgets` | `direction`(`column`, `row`) `fill` `mod` `exclude` | 대체한 화면에 다른 모드가 붙인 단추를 놓는 자리. `row` 는 넘치면 다음 줄로 간다. `fill="true"` 면 column 에서 위젯 너비를 자리 너비에 맞춘다. `mod`/`exclude` 는 모드 id 나 번역 키(쉼표로 구분)로 고르거나 뺀다. `gap` 기본 4 |
 | `item-slot` | `slot` `frame` | 컨테이너 메뉴의 슬롯 하나(번호로). `frame="false"` 면 바닐라 슬롯 틀을 그리지 않는다 |
-| `item-grid` | `from` `count` `columns`(9) `frame` | 이어진 슬롯들을 18×18 칸으로. `count` 는 256, `columns` 는 64 까지다(넘으면 자르고 경고한다). 슬롯 번호가 메뉴 밖인 칸은 비어 있다: `from="-2"` 면 슬롯 0 이 세 번째 칸에 놓인다 |
+| `item-grid` | `from` `count` `columns`(9) `frame` | 이어진 슬롯들을 18×18 칸으로. `count` 는 256, `columns` 는 64 까지다(넘으면 자르고 경고한다). 슬롯 번호가 메뉴 밖인 칸은 비어 있다: `from="-2"` 면 슬롯 0 이 세 번째 칸에 놓인다(이것은 경고하지 않는다. 메뉴 끝을 넘는 칸 번호만 경고한다) |
 | `player-model` | `scale`(30) | 마우스를 바라보는 플레이어 모델 |
+
+`slot`·`from`·`count`·`columns` 에는 `{바인딩}`·식·`<for>` 변수를 쓸 수 있다(예: `count="{rows * 9}"`,
+`<for each="{list}" index="i"><item-slot slot="{i}"/></for>`). 식에는 빈칸을 넣는다(`{start + 9}`).
+
+대체된 컨테이너 화면에서 바닐라 슬롯은 문서가 칸을 그린 자리를 따른다. 칸은 조상의 이동을 따르고, 크기·회전은 변환된 칸 가운데로 어림한다(경고 한 번).
+다음 칸은 쓸 수 없어 그 슬롯이 화면 밖으로 간다: 숨은 칸(자신이나 조상의 `display: none`, `visible="false"`, 비활성 탭·닫힌 대화상자, `visibility: hidden`, `opacity: 0`.
+애니메이션·전환·`:hover`/`:focus` 규칙이 정한 값도 따른다), `<scroll>`·`<list>`·`overflow: hidden` 조상에 잘린 칸(반쯤 보이는 칸도 잘린 것으로 본다),
+칸 가운데에서 그 위에 그려진 상자가 마우스를 받고 무언가(배경, 버튼, 글, 그림, 위젯)를 칠하는 칸. 가려진 칸은 요소마다 경고를 하나 남긴다.
+배경 없는 배치용 상자(버튼만 놓는 겹친 줄 등)는 아래 칸을 가리지 않는다. 칸 위 장식에는 `pointer-events: none` 을 쓴다.
+
+아이템 칸의 툴팁: 칸 요소나 그 조상에 `tooltip` 속성이 있으면 그 툴팁을 보이고 바닐라 아이템 툴팁은 띄우지 않는다. `tooltip=""` 은 바닐라 툴팁만 끈다.
+속성이 없으면 바닐라 아이템 툴팁이 그대로 뜬다. 열린 드롭다운, 모달 대화상자, popover 아래에서는 바닐라 툴팁이 뜨지 않는다.
 
 ### 문서 태그
 
@@ -229,7 +241,7 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 |---|---|
 | `key` | 수정키와 키 하나를 `+` 로 잇는다 |
 | `onPress` | `onClick` 과 같은 액션(`script:이름`, `close`, `server:이름`, 모드 액션) |
-| `enabled` | `false` 면 쉰다 |
+| `enabled` | `false` 면 쉰다. 바인딩을 쓸 수 있다(`enabled="{dirty}"`). 아직 값이 없는 바인딩은 꺼짐으로 본다 |
 
 - 수정키: `ctrl`(`control`), `shift`, `alt`(`option`), `meta`(`cmd`, `command`, `super`).
 - 키(대소문자 무관): 글자·숫자(`s`, `1`), `F1`~`F12`, `Enter`, `Tab`, `ArrowUp`, `Delete` 같은 키 이름, `KeyS`, `Digit1` 같은 키 코드.

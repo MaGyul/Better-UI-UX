@@ -83,9 +83,9 @@ Check `/uiux screens` while the screen is open, then:
 ## F8 does nothing
 
 - **Chat says `The editor is turned off`** — set `[editor] enabled = true` ([Opening the editor](In-Game-Editor#opening-the-editor)). It applies the next time a screen opens.
-  Screens a server opened, the config screen and the script consent prompt always give this message: they can't be edited.
-- **No message at all** — F8 works only on a Better UI/UX screen. It does nothing in the world, on vanilla screens that are not replaced, on HUDs and on replaced
-  container screens (inventory, chests, furnaces). Use `/uiux edit <id>` to open a screen in the editor directly.
+- **Chat says `This screen can't be edited in the editor`** — screens a server opened, the config screen and the script consent prompt can't be edited, even with the editor on.
+- **Chat says `Container screens (inventory, chests, furnaces) can't be edited in place`** — replaced container screens have no in-game editor. Run the `/uiux edit <id>` command the message names to open that document in the editor.
+- **No message at all** — F8 works only on a Better UI/UX screen. It does nothing in the world, on vanilla screens that are not replaced and on HUDs. Use `/uiux edit <id>` to open a screen in the editor directly.
 - **A JVM argument locks it off** — `-Dbetteruiux.editor.enabled=false` wins over the file.
 
 ## Scripts don't run
@@ -95,9 +95,14 @@ Check `/uiux screens` while the screen is open, then:
 | Any screen | Is `script-graal-<version>-bundle.jar` in `mods/`? Without it `<script>` is ignored with a warning (`The script runtime … is not installed`) |
 | Screens you open, HUDs | `[scripting] enabled = true` (off by default). The warning `Scripts are turned off` says the same |
 | Replaced vanilla screens | They run scripts regardless of `enabled`, but the runtime must be installed |
-| Screens a server opened | You must have allowed that server's scripts when joining. `/uiux consent` lists remembered answers, `/uiux consent reset` forgets them. The `Scripts are turned off` hint shown there is misleading — `enabled` doesn't apply ([Script consent](Server-Sync#script-consent)) |
+| Screens a server opened | You must have allowed that server's scripts when joining; `[scripting] enabled` doesn't apply. The warning says why: `the server didn't ask to run scripts` (the server has scripts off), `they weren't allowed for this server` (run `/uiux consent reset` and join again to be asked again; `/uiux consent` lists remembered answers), or `Scripts in server screens are turned off` (`[server] allowScripts = false`; set it to `"ask"`) ([Script consent](Server-Sync#script-consent)) |
 | A button right after opening | `Scripts are still starting up…` — the engine takes 1–2 seconds to warm up at game start; try again |
 | `script:fn` does nothing | `fn` must be a global function. In a file loaded with `require()` functions are not global ([Modules and workers](Scripting#modules-and-workers)) |
+
+Two more warnings on server screens:
+
+- **`The script runtime (script-graal) is not installed`** — server screen scripts need the script runtime add-on too. Without it the client declines the server's consent request without asking, so `/uiux consent reset` doesn't help. Install the runtime and join again.
+- **`the server's script consent request couldn't be read`** — the server probably runs a newer version of Better UI/UX. The client declined the request, so this server's screen scripts are off for this connection. Update the mod to match the server.
 
 ## Script errors
 

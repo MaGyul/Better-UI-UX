@@ -251,17 +251,18 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 
 | 속성 | 값 | 참고 |
 |---|---|---|
-| `opacity` | `0`~`1` | 서브트리 전체 |
+| `opacity` | `0`~`1` 또는 `0%`~`100%` | 서브트리 전체 |
 | `transform` | `translate() translateX() translateY() scale() scaleX() scaleY() rotate() rotateZ() skew() skewX() skewY() matrix()` | 왼쪽부터 합성 |
 | `transform-origin` | 키워드, px, `%` | 기본은 가운데 |
 | `translate` | `x [y]` | |
-| `scale` | `sx [sy]` | |
+| `scale` | `sx [sy]`(숫자 또는 `%`, 예: `150%`) | |
 | `rotate` | 각도(`45deg`, `0.25turn`, `1rad`, `100grad`) | |
-| `translate-x` `translate-y` | 길이 | 예전 방식, 그대로 된다 |
+| `translate-x` `translate-y` | 길이(`px`, `em`, 상자 자신의 너비·높이에 대한 `%`) | 예전 방식, 그대로 된다 |
 | `filter` | `brightness() contrast() grayscale() sepia() saturate() hue-rotate() invert() opacity() drop-shadow()` | 요소와 자손 전체에 적용 |
 
 개별 변환은 CSS 순서로 합쳐진다: `translate` → `rotate` → `scale` → `transform`.
 변환된 상자의 클릭·호버는 보이는 자리로 판정하고, 그 안의 위젯(슬라이더 등)도 변환된 좌표를 받는다.
+상자는 클릭 판정과 똑같은 변환으로 그려지므로 예전 속성에서도 `%`, `em`, `turn`, `rad`, `grad` 가 `transform` 에서와 같이 동작한다.
 
 필터는 단색·그라디언트·글자의 색을 바꿔 그리고, 이미지는 셰이더로 픽셀마다 바꾼다(셰이더가 없으면 밝기만 틴트로 흉내 낸다).
 `drop-shadow()` 는 배경이 있는 요소에 상자 모양 그림자를 그린다. 글자나 이미지의 모양은 따라가지 않는다.

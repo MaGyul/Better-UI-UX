@@ -252,17 +252,18 @@ Widgets (`checkbox radio slider progress tabs`) use `font-size font-weight lette
 
 | Property | Values | Notes |
 |---|---|---|
-| `opacity` | `0`–`1` | whole subtree |
+| `opacity` | `0`–`1` or `0%`–`100%` | whole subtree |
 | `transform` | `translate() translateX() translateY() scale() scaleX() scaleY() rotate() rotateZ() skew() skewX() skewY() matrix()` | composed left to right |
 | `transform-origin` | keywords, px, `%` | default centre |
 | `translate` | `x [y]` | |
-| `scale` | `sx [sy]` | |
+| `scale` | `sx [sy]` (numbers or `%`, e.g. `150%`) | |
 | `rotate` | angle (`45deg`, `0.25turn`, `1rad`, `100grad`) | |
-| `translate-x` `translate-y` | length | older form, still works |
+| `translate-x` `translate-y` | length (`px`, `em`, `%` of the box's own width/height) | older form, still works |
 | `filter` | `brightness() contrast() grayscale() sepia() saturate() hue-rotate() invert() opacity() drop-shadow()` | applies to the element and its descendants |
 
 Individual transforms combine in CSS order: `translate` → `rotate` → `scale` → `transform`.
 Clicks and hover on a transformed box are tested where it appears, and widgets inside (sliders …) receive transformed coordinates.
+The box is drawn with exactly the transform used for clicks, so `%`, `em`, `turn`, `rad` and `grad` work the same in the older properties as in `transform`.
 
 Filters recolour solid fills, gradients and text, and change images per pixel with the shader (without it, only brightness is imitated with a tint).
 `drop-shadow()` draws a box-shaped shadow for elements with a background; it does not follow the shape of text or images.

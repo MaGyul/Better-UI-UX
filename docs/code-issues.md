@@ -99,7 +99,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - `3.2-background-repeat`: `background-repeat: space | round` — `repeat` 처럼.
 - `3.2-grid-tracks`: grid 트랙 `min-content`, `max-content`, `fit-content()` — `auto` 처럼.
 - `3.2-text-shadow`: `text-shadow` — `none` 만 효과가 있고 나머지 값은 기본 그림자.
-- `3.2-opacity-percent`: `opacity` 의 `%` 값은 검사를 통과하지만 `UiPainter.number` 가 `%` 를 못 읽어 1(불투명)로 그린다. — 확인(2차 점검). 원인은 검사기가 아니라 `UiPainter.number`(663-669)이고 8.4-5 와 같은 함수라 한 커밋으로 고친다.
+- `3.2-opacity-percent`: `opacity` 의 `%` 값은 검사를 통과하지만 `UiPainter.number` 가 `%` 를 못 읽어 1(불투명)로 그린다. — 고침(F7, 2026-11-22). — 확인(2차 점검). 원인은 검사기가 아니라 `UiPainter.number`(663-669)이고 8.4-5 와 같은 함수라 한 커밋으로 고친다.
 - `3.2-reduced-motion`: `@media (prefers-reduced-motion)` — `MediaQuery.setReducedMotion` 을 부르는 백엔드가 없어 늘 false. 정함(D17): 마인크래프트에 해당 옵션이 없으므로 우리 설정 키 `reducedMotion`(기본 false)을 두고 `UiApi.java:84` 옆에서 연결한다.
 - 위키: [UICSS Reference](../wiki/UICSS-Reference.md).
 
@@ -115,14 +115,14 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ## 5. 안내·메시지
 
-- `5-script-consent-msg`: 동의를 거절한 서버 화면에서도 `ScriptBridge.attach` 가 "[scripting] enabled = true 로 켜라" 고 안내한다(서버 화면은 그 설정이 아니라 동의로 정해진다).
+- `5-script-consent-msg`: 동의를 거절한 서버 화면에서도 `ScriptBridge.attach` 가 "[scripting] enabled = true 로 켜라" 고 안내한다(서버 화면은 그 설정이 아니라 동의로 정해진다). — 고침(F7, 2026-11-22).
 - `5-serverui-feedback`: `/serverui close`·`/serverui state` 는 결과를 알려 주지 않고, 모드 없는 플레이어에게는 `ServerSync.set` 이 조용히 아무것도 안 한다. 정함(D19): 바이너리 호환이 깨지므로 첫 릴리스 전에 `ServerSync.set` 이 boolean 을 돌려주게 바꾼다.
 - `5-ffmpeg-log`: FFmpeg 대체 로그(`MediaNatives`, "— 순수 Java 해독기를 씁니다")가 한국어로 고정돼 있다. 더함: 한국어로 고정된 로그가 mc26·core 에 약 50줄 있다. 정함(D20): 로그는 모두 영어로, 사용자에게 보이는 글은 lang 키.
 - `5-vscode-l10n`: VS Code 확장의 알림·진단·출력 채널("Better UI/UX: 게임 콘솔")·상태 표시줄 글이 한국어뿐이다(명령 제목은 영어). 기본 언어가 영어이므로 `package.nls` / `vscode.l10n` 으로 옮긴다.
 - `5-unlink`: 확장 `betterUiux.unlinkFolder` 를 인자 없이 부르면 `workspacePacks()[0]`(작업 폴더의 가장 깊은 팩)을 끊는데, 연결된 팩이 아닐 수 있다. 더함: 게임이 보내는 팩 목록(`GameBridge.packs()`)에 연결 표시가 없어 게임 쪽도 고쳐야 한다.
 - `5-link-timeout`: 폴더 연결 확인 창이 2분 지나면 이전 화면 대신 `setScreen(null)` 로 닫는다. 더함: 그때 우리 것이 아닌 `ConfirmScreen` 도 닫는다.
-- `5-f8-not-editable`: 서버 화면·설정 화면·동의 창은 `editorEnabled=false` 로 만들어져, 에디터를 켜 두었어도 F8 이 "에디터가 꺼져 있다" 고 안내한다. "이 화면은 편집할 수 없다" 로 바꾼다.
-- `5-f8-container`: 대체된 컨테이너 화면(`UiContainerScreen`: 인벤토리·상자·화로)에는 에디터가 없어 F8 이 아무 반응이 없다. 지금은 안내를 띄우고(1단계), 컨테이너 팩이 필요로 할 때 제자리 편집기를 붙인다(2단계, 선택). → [계획](screen-replace-plan.md) 6.4(1-9 B).
+- `5-f8-not-editable`: 서버 화면·설정 화면·동의 창은 `editorEnabled=false` 로 만들어져, 에디터를 켜 두었어도 F8 이 "에디터가 꺼져 있다" 고 안내한다. — 고침(F7, 2026-11-22). "이 화면은 편집할 수 없다" 로 바꾼다.
+- `5-f8-container`: 대체된 컨테이너 화면(`UiContainerScreen`: 인벤토리·상자·화로)에는 에디터가 없어 F8 이 아무 반응이 없다. — 고침(F7, 2026-11-22). 지금은 안내를 띄우고(1단계), 컨테이너 팩이 필요로 할 때 제자리 편집기를 붙인다(2단계, 선택). → [계획](screen-replace-plan.md) 6.4(1-9 B).
 
 ## 5.5 Java API 의 틈
 
@@ -252,7 +252,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향(정함 D9): `checked` 참·거짓 판단을 한 곳으로 모은다. HTML 식으로 속성이 있고 `"false"` 가 아니면 참. 위젯·선택자·폼·내레이터·lint·XSD 가 그 함수를 쓴다.
 6. **lint 는 속성 이름 대소문자를 무시하는데 실행은 구분한다** — 확인. `UiValidator.java:62, 74` 는 소문자로 비교(점검 때 적은 295 는 없는 줄), 실행은 `maxlength`, `onChange`/`onchange` 등 정해진 철자만 읽는다. `maxLength="5"`, `OnClick`, `readOnly` 는 경고 없이 무시된다(스타일 계열 속성은 소문자로 바꿔 동작).
    고칠 방향(정함 D10): 파싱은 그대로 두고 lint 가 철자 차이를 경고한다.
-7. **`<shortcut enabled="{바인딩}">` 을 평가하지 않는다** — 확인. `Shortcuts.java:64` 가 날것의 값을 읽어 `enabled="{dirty}"` 가 늘 켜짐이다(위젯 `enabled` 는 바인딩을 푼다).
+7. **`<shortcut enabled="{바인딩}">` 을 평가하지 않는다** — 고침(F7, 2026-11-22). — 확인. `Shortcuts.java:64` 가 날것의 값을 읽어 `enabled="{dirty}"` 가 늘 켜짐이다(위젯 `enabled` 는 바인딩을 푼다).
    고칠 방향(정함 D11): `doc.interpolate` 를 거치고 같은 거짓 규칙을 쓴다. 풀리지 않은 바인딩은 꺼짐으로 본다.
 8. **include·컴포넌트의 `<style>` 안 `@import` 가 본 문서 기준으로 풀린다** — 고침(F5, 2026-11-21). — 확인. `PackAssets` 가 `url()`·`src:` 는 미리 풀지만 `@import` 는 두고(`PackAssets.java:95`), `UiDocumentLoader.java:125` 가 본 문서 위치로 찾는다. `sub/card.uiml` 의 `@import "card.uicss"` 가 엉뚱한 파일을 읽거나 없다고 한다.
    고칠 방향: `absolutize` 에서 `@import` 주소도 절대로 바꾸거나 `n.sourceFile()` 기준으로 찾는다.
@@ -264,7 +264,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
     고칠 방향(바로잡음 2026-11-20): `UiExpander` 전체 노드 예산을 둔다. 컴포넌트만이 아니라 `<use template>` 의 자기 재귀와, 서로 다른 include 파일 8단계에 걸친 팬아웃도 같은 N^8 로 커지므로 자기 태그 거절로는 부족하다.
 12. **노드 예산에 걸린 `<for>` 가 나중에도 채워지지 않는다** — 고침(F5, 2026-11-21). — 확인. `UiDirectives.java:351-353, 405` 가 예산이 떨어져 중간에 멈춰도 `keys = next` 로 키 전체를 저장해, 다음 갱신에서 `next.equals(keys)` 로 건너뛴다.
     고칠 방향: 실제로 만든 블록의 키만 저장한다. 더함(2026-11-20): `<if>` 에도 같은 문제가 있고(`UiDirectives.java:240`, 예산 실패 전에 `active` 저장), `<for>` 가 중간에 멈추면 그 뒤의 기존 블록도 버려진다.
-13. **`<item-slot>`·`<item-grid>` 의 `slot`·`from`·`count`·`columns` 에서 `{binding}` 과 `<for>` 별칭이 무시된다** — 확인(2026-11-20).
+13. **`<item-slot>`·`<item-grid>` 의 `slot`·`from`·`count`·`columns` 에서 `{binding}` 과 `<for>` 별칭이 무시된다** — 고침(F7, 2026-11-22). — 확인(2026-11-20).
     고칠 방향: [계획](screen-replace-plan.md) 5.8.
 14. **`container-area` 가 선언된 속성이 아니라 위키 예제가 lint 경고를 받는다** — 확인(2026-11-20).
     고칠 방향: [계획](screen-replace-plan.md) 5.16. `TagSpecs.COMMON` 에 BOOL 로 넣고 XSD 를 다시 만든다.
@@ -279,11 +279,11 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: 동적 선언도 (important, 구체성, 순서) 로 섞고 인라인은 그 뒤에 적용한다.
 4. **둥근 모양 파이프라인 캐시가 게임 내내 64개에서 멈춘다** — 고침(F5, 2026-11-21). — 확인. `mc26/…/render/RoundPipelines.java:21,64` 반지름·흐림·그라디언트 각도 조합마다 새로 컴파일하고 지우지 않는다. `border-radius`·`box-shadow` 흐림·각도를 애니메이션하면 금세 차고, 그 뒤로는 모든 화면의 둥근 모양·그림자·그라디언트가 재시작 전까지 근사치로 그려진다. 새 항목마다 프레임 중간 셰이더 컴파일.
    고칠 방향: LRU 로 지우거나 키를 양자화하고, 바뀌는 값은 define 대신 uniform 으로 넘긴다.
-5. **단순 변형의 그리기 단위가 클릭 판정과 다르다** — 확인. `render/UiPainter.java:290-297` `number()` 는 px/deg 만 떼어, `scale:150%`, `rotate:0.25turn`/`1rad`, `translate-x:50%`/`1em` 을 변형 없음으로 그린다. 클릭·컬링은 `layout/Affine` 의 실제 행렬을 써서 보이는 곳과 눌리는 곳이 다르다.
+5. **단순 변형의 그리기 단위가 클릭 판정과 다르다** — 고침(F7, 2026-11-22). — 확인. `render/UiPainter.java:290-297` `number()` 는 px/deg 만 떼어, `scale:150%`, `rotate:0.25turn`/`1rad`, `translate-x:50%`/`1em` 을 변형 없음으로 그린다. 클릭·컬링은 `layout/Affine` 의 실제 행렬을 써서 보이는 곳과 눌리는 곳이 다르다.
    고칠 방향: 늘 `pushMatrix(matrix)` 로 그리거나 Affine 을 분해해 쓴다.
 6. **레이아웃·그리기 단계가 애니메이션 엔진에 다른 스타일을 줘 애니메이션이 처음부터 다시 돈다** — 고침(F5, 2026-11-21). — 확인(빈도는 재배치 빈도에 따름). `doc/UiDocument.java:160` 은 `effective()`(`:hover` 포함), `:243` 은 `b.style`. `.b:hover{animation:…}` 이면 재배치(바인딩 변경 등)마다 `anim/AnimationEngine.java:170-172, 220-230` 이 실행을 지우거나 서명을 바꿔 키프레임이 0부터, 전환 상태도 사라진다.
    고칠 방향: 같은 대상 스타일을 쓰거나 단계별 상태를 따로 두고 레이아웃 단계에서는 지우지 않는다.
-7. **그리기 중 예외가 나면 잘라내기·변형 스택이 어긋난 채 남는다** — 확인(보이는 효과는 추정). `UiPainter.java:297-328, 379-387` 에 try/finally 가 없고 `UiDocument.java:1405` 가 잡는다. 그 프레임의 나머지(바닐라 UI, 토스트)가 밀리거나 잘린다.
+7. **그리기 중 예외가 나면 잘라내기·변형 스택이 어긋난 채 남는다** — 고침(F7, 2026-11-22). — 확인(보이는 효과는 추정). `UiPainter.java:297-328, 379-387` 에 try/finally 가 없고 `UiDocument.java:1405` 가 잡는다. 그 프레임의 나머지(바닐라 UI, 토스트)가 밀리거나 잘린다.
    고칠 방향: push/pop 마다 try/finally, 또는 깊이를 기록해 catch 에서 되감는다.
 8. **그라디언트 텍스처를 프레임 중간에 만들고 지운다** — 고침(F5, 2026-11-21). — 추정. `mc26/…/render/GradientTextures.java:28-36`, `McGfx.java:226` 키에 불투명도를 곱한 색이 들어가 페이드·색 전환 동안 프레임마다 새 256×1 텍스처를 만들고, 한 프레임에 64개를 넘으면 지연 그리기 목록이 아직 쓰는 텍스처를 `release()` 한다.
    고칠 방향: 불투명도는 정점 색으로 넘기고, 해제는 프레임 끝으로 미룬다. 더함(2026-11-20): `FilterGfx.java:67` 도 색 행렬을 색 띠에 구워 `filter` 애니메이션 때 같은 문제가 생긴다.
@@ -311,9 +311,9 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: "시도함" 표시를 두고 감시자가 알릴 때나 초기화 때만 다시 시도한다.
 5. **다른 화면에 갔다 돌아온 `UiScreen` 은 핫리로드가 멈춘다** — 확인. 고침(F2b-b7, 2026-11-20). `UiScreen.java:262-264` `removed()` 가 감시자를 닫는데 감시자는 `init()`(처음 한 번만 불림)에서만 만든다. `uiux:screen.open` 자식이나 `UiErrorScreen` 에서 돌아오면 `watcher == null` 로 남는다.
    고칠 방향: `added()` 에서 다시 연 경우 감시자를 다시 시작한다. 바로잡음(2026-11-20): 원인은 `UiScreen.repositionElements`(215-219)가 `init()` 을 부르지 않게 재정의된 것이다. `UiContainerScreen` 은 `super.repositionElements` 를 불러 `init()` 이 다시 돌므로 [계획](screen-replace-plan.md) 6.2 의 "`init()` 에서 시작" 은 컨테이너 쪽에서만 맞다.
-6. **컨테이너 화면의 바닐라 연결 입력칸에 글이 안 들어가고 E 가 화면을 닫는다** — 확인. `UiContainerScreen.java:537-555` 는 `mouseClicked` 만 `shadow.binding` 으로 보내고 `keyPressed`/`charTyped`/`mouseScrolled` 는 안 보낸다. `vanilla="kind:edit"` 로 이은 입력칸 등(모루는 1-1 A 로 바닐라에 남으므로 해당하지 않는다).
+6. **컨테이너 화면의 바닐라 연결 입력칸에 글이 안 들어가고 E 가 화면을 닫는다** — 고침(F7, 2026-11-22). — 확인. `UiContainerScreen.java:537-555` 는 `mouseClicked` 만 `shadow.binding` 으로 보내고 `keyPressed`/`charTyped`/`mouseScrolled` 는 안 보낸다. `vanilla="kind:edit"` 로 이은 입력칸 등(모루는 1-1 A 로 바닐라에 남으므로 해당하지 않는다).
    고칠 방향: [계획](screen-replace-plan.md) 4.2·4.3. `UiScreen` 처리를 옮기는 것만으로는 부족하다. 키 순서 전체(연결 입력칸, 레시피 책 검색, 포커스 위젯, 포커스 없는 문서)와 포커스 풀기를 함께 정한다.
-7. **대체된 컨테이너 화면은 핫리로드가 안 된다(위키는 된다고 함)** — 확인. `UiContainerScreen.java:57` `final UiDocument doc`, 감시자 없음. `Replacing-Vanilla-Screens.md` 의 "폴더 팩은 핫리로드되므로 열어 둔 채 고칠 수 있다" 와 다르다.
+7. **대체된 컨테이너 화면은 핫리로드가 안 된다(위키는 된다고 함)** — 고침(F7, 2026-11-22). — 확인. `UiContainerScreen.java:57` `final UiDocument doc`, 감시자 없음. `Replacing-Vanilla-Screens.md` 의 "폴더 팩은 핫리로드되므로 열어 둔 채 고칠 수 있다" 와 다르다.
    고칠 방향: [계획](screen-replace-plan.md) 6.2. 같은 호스트에서 문서만 바꾼다(감시자는 `init()` 에서 시작, 그림자 화면 다시 붙이기, 슬롯 되돌리고 다시 놓기, 메뉴는 건드리지 않음).
 8. **`openVanilla` 가 처음 한 번만 건너뛴다** — 고침(F4, 2026-11-21). — 확인. `ScreenReplacer.java:127` `BYPASS.remove(next)`. `openVanilla('minecraft:options')` → 비디오 설정 → 완료가 같은 Options 인스턴스로 `setScreen(lastScreen)` 하면 이번엔 가로채져 대체 UI 가 열린다.
    고칠 방향: 건너뛸 인스턴스를 약한 집합에 버려질 때까지 두고 가로챌 때 지우지 않는다.
@@ -338,31 +338,31 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 19. **`UiOpener` 의 파싱 오류·새 문서 분기가 부모를 빠뜨린다** — 고침(F4, 2026-11-21). — 확인. [계획](screen-replace-plan.md) 3.5.
 20. **화면이 바뀐 뒤에도 `repositionElements` 가 돈다** — 고침(F4, 2026-11-21). — 추정. [계획](screen-replace-plan.md) 3.6.
 21. **Fabric 에서 GUI 영역 밖 슬롯을 누르면 그 아이템이 버려지고, 패널 여백 클릭이 든 아이템을 떨어뜨린다** — 확인. 고침(F2a-a1·a6, 2026-11-20). [계획](screen-replace-plan.md) 4.1.
-22. **슬롯·레시피 책·연결 위젯이 클릭을 받거나 화면을 떠나도 문서 포커스가 남는다** — 확인. [계획](screen-replace-plan.md) 4.3.
-23. **컨테이너 화면에서 IME 조합(preedit)이 보이지 않는다** — 확인. [계획](screen-replace-plan.md) 4.4.
-24. **문서 포인터 리스너나 바쁜 스크립트가 슬롯 밖 클릭을 모두 먹는다** — 확인. [계획](screen-replace-plan.md) 4.5.
-25. **호스트에 붙은 모드 위젯 위의 UIML 요소가 클릭을 가져간다** — 확인. [계획](screen-replace-plan.md) 4.6.
+22. **슬롯·레시피 책·연결 위젯이 클릭을 받거나 화면을 떠나도 문서 포커스가 남는다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 4.3.
+23. **컨테이너 화면에서 IME 조합(preedit)이 보이지 않는다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 4.4.
+24. **문서 포인터 리스너나 바쁜 스크립트가 슬롯 밖 클릭을 모두 먹는다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 4.5.
+25. **호스트에 붙은 모드 위젯 위의 UIML 요소가 클릭을 가져간다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 4.6.
 26. **누른 채 화면을 떠나면 `docPressed` 가 남는다** — 고침(F4, 2026-11-21). — 추정. [계획](screen-replace-plan.md) 4.7.
-27. **SDL 글 입력이 켜진 동안 Space 로 체크박스·토글이 두 번 바뀐다** — 추정. [계획](screen-replace-plan.md) 4.7.
-28. **컨테이너 문서에 내레이터가 없다** — 확인. [계획](screen-replace-plan.md) 4.7.
+27. **SDL 글 입력이 켜진 동안 Space 로 체크박스·토글이 두 번 바뀐다** — 고침(F7, 2026-11-22). — 추정. [계획](screen-replace-plan.md) 4.7.
+28. **컨테이너 문서에 내레이터가 없다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 4.7.
 29. **UIML 입력칸에 글을 치는 동안 Ctrl+B 가 내레이터를 바꾼다(`UiScreen` 도 같음)** — 추정. [계획](screen-replace-plan.md) 4.7.
 30. **좁은 창에서 레시피 책을 열면 문서를 두 번 그리고, `use` 기본값(blur)이면 게임이 튕긴다(내장 문서는 `use="none"` 이라 괜찮음)** — 확인. 고침(F2a-a3, 2026-11-20). [계획](screen-replace-plan.md) 5.1.
-31. **배치만 바뀌는 다시 배치(스크롤, `{binding}` 글, 언어, 늦은 그림 크기, 팝오버, 전이) 뒤 슬롯 자리가 낡는다** — 확인. [계획](screen-replace-plan.md) 5.3.
-32. **변환·잘라내기·숨김·가림이 걸린 슬롯 요소도 바닐라 슬롯을 그대로 놓는다** — 확인. [계획](screen-replace-plan.md) 5.4.
-33. **UIML 팝업·드롭다운·모달·팝오버·툴팁·토스트가 바닐라 아이템 아래에 그려지고 입력이 그것을 뚫는다** — 확인. [계획](screen-replace-plan.md) 5.5.
-34. **컨테이너 화면에서 `use="vanilla"` 와 `vanilla-paint-layer="below"` 가 무시된다** — 확인. [계획](screen-replace-plan.md) 5.6.
+31. **배치만 바뀌는 다시 배치(스크롤, `{binding}` 글, 언어, 늦은 그림 크기, 팝오버, 전이) 뒤 슬롯 자리가 낡는다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.3.
+32. **변환·잘라내기·숨김·가림이 걸린 슬롯 요소도 바닐라 슬롯을 그대로 놓는다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.4.
+33. **UIML 팝업·드롭다운·모달·팝오버·툴팁·토스트가 바닐라 아이템 아래에 그려지고 입력이 그것을 뚫는다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.5.
+34. **컨테이너 화면에서 `use="vanilla"` 와 `vanilla-paint-layer="below"` 가 무시된다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.6.
 35. **숨겼거나 놓이지 않은 `container-area` 요소가 GUI 원점을 (0,0) 으로 끈다** — 확인. 고침(F2a-a6, 간단한 검사. 5.4 가 들어가면 공유 보임 검사로 바꾼다). [계획](screen-replace-plan.md) 5.9.
-36. **`<item-slot>`·`<item-grid>` 나 그 조상의 작성자 툴팁이 바닐라 아이템 툴팁과 함께 뜬다** — 확인. [계획](screen-replace-plan.md) 5.10.
-37. **모든 컨테이너 화면을 꾸미는 모드 위젯이 두 번 붙는다** — 추정. [계획](screen-replace-plan.md) 5.11.
-38. **슬롯 호버 판정마다 `vanillaSlots()`/`recipeBook()` 이 잠금 없이 트리 전체를 질의한다** — 확인. [계획](screen-replace-plan.md) 5.12.
+36. **`<item-slot>`·`<item-grid>` 나 그 조상의 작성자 툴팁이 바닐라 아이템 툴팁과 함께 뜬다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.10.
+37. **모든 컨테이너 화면을 꾸미는 모드 위젯이 두 번 붙는다** — 고침(F7, 2026-11-22). — 추정. [계획](screen-replace-plan.md) 5.11.
+38. **슬롯 호버 판정마다 `vanillaSlots()`/`recipeBook()` 이 잠금 없이 트리 전체를 질의한다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.12.
 39. **슬롯 옮기기가 final 필드 리플렉션 쓰기에 기대고, 앞으로의 JDK 가 막는다(JEP 500)** — 추정. [계획](screen-replace-plan.md) 5.13.
 40. **레시피 뷰어(JEI/REI/EMI)의 클래스별 처리기가 `UiContainerScreen` 에 맞지 않는다** — 추정. [계획](screen-replace-plan.md) 5.14.
-41. **대체된 인벤토리가 상태 효과를 두 번 그린다(HUD 효과 아이콘이 남음)** — 확인. [계획](screen-replace-plan.md) 5.15.
-42. **NeoForge: 레시피 책 화면(내장 인벤토리·화로)에 `ScreenEvent.Render.Foreground` 가 게시되지 않는다** — 확인(모드 영향은 추정). [계획](screen-replace-plan.md) 5.15.
-43. **`item-slot` 상자가 정확히 17px 이면 아이템과 틀이 1px 어긋난다** — 확인. [계획](screen-replace-plan.md) 5.15.
+41. **대체된 인벤토리가 상태 효과를 두 번 그린다(HUD 효과 아이콘이 남음)** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.15.
+42. **NeoForge: 레시피 책 화면(내장 인벤토리·화로)에 `ScreenEvent.Render.Foreground` 가 게시되지 않는다** — 고침(F7, 2026-11-22). — 확인(모드 영향은 추정). [계획](screen-replace-plan.md) 5.15.
+43. **`item-slot` 상자가 정확히 17px 이면 아이템과 틀이 1px 어긋난다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.15.
 44. **`<player-model>` 이 HUD 에서 왼쪽 위를 보고, `scale` 에 상한이 없고, 변환을 따르지 않는다** — 확인. [계획](screen-replace-plan.md) 5.15.
-45. **자유 배치 문서가 레시피 책 단추를 이으면 보이지 않는 책을 토글하고 "열림" 을 저장한다** — 추정. [계획](screen-replace-plan.md) 5.15.
-46. **효과가 없는 `item-slot`/`item-grid`(1대1 문서, 메뉴 밖·중복 번호)에 진단이 없다** — 확인. [계획](screen-replace-plan.md) 5.16.
+45. **자유 배치 문서가 레시피 책 단추를 이으면 보이지 않는 책을 토글하고 "열림" 을 저장한다** — 고침(F7, 2026-11-22). — 추정. [계획](screen-replace-plan.md) 5.15.
+46. **효과가 없는 `item-slot`/`item-grid`(1대1 문서, 메뉴 밖·중복 번호)에 진단이 없다** — 고침(F7, 2026-11-22). — 확인. [계획](screen-replace-plan.md) 5.16.
 
 괜찮았던 것: McViewerPip 버퍼 닫기, McvWorld 스레드, FfmpegDecoder 열기·닫기, SHA·크기 검사, `.part` 임시 파일.
 
@@ -399,7 +399,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 15. **문서 편집이 200번을 넘으면 되돌리기 기록이 어긋난다** — 고침(F6, 2026-11-22). — 확인. `EditSession.java:12, 129` 는 200단계만 두고 `EditorController.java:161` `hist` 는 상한이 없다. 바깥 스타일시트 편집 뒤 문서 편집을 200번 넘게 하면 `hist.peek()` 이 `false` 인 채 세션 단계가 떨어져, 스타일시트 편집을 되돌릴 수 없고 `canUndoAny()` 가 거짓이다.
     고칠 방향: 세션과 함께 `hist` 를 자르거나 `EditSession` 에 버릴 때 알림을 둔다.
 16. **대체된 컨테이너 화면이 `UiApi.current()`, VS Code 브리지, `/uiux screens` 에 보이지 않는다** — 고침(F4, 2026-11-21). — 확인(2026-11-20). [계획](screen-replace-plan.md) 6.1.
-17. **컨테이너 화면의 개발 오류 패널: 아이템·효과 툴팁이 위에 그려지고, 호버가 남고, 파일:줄 링크가 동작하지 않는다** — 확인(2026-11-20). [계획](screen-replace-plan.md) 6.3.
+17. **컨테이너 화면의 개발 오류 패널: 아이템·효과 툴팁이 위에 그려지고, 호버가 남고, 파일:줄 링크가 동작하지 않는다** — 고침(F7, 2026-11-22). — 확인(2026-11-20). [계획](screen-replace-plan.md) 6.3.
 
 괜찮았던 것: 브리지는 루프백에만 묶이고 루프백 아닌 연결을 거절하며, 24바이트 무작위 토큰을 상수 시간으로 비교하고, 브라우저의 HTTP/WebSocket 요청은 첫 줄에서 끊는다(DNS 리바인딩·CSRF 해당 없음). 팩·폴더 쓰기는 경로 조각을 검사하고, 외부 편집기 실행은 cmd.exe 를 거치지 않는다.
 

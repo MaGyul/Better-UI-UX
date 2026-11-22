@@ -161,6 +161,8 @@ label.normalize();                             // 이웃한 텍스트 노드를 
 | 창 | `load`, `DOMContentLoaded`, `storage` | |
 | 영상·소리 | `play`, `pause`, `ended`, `timeupdate` …([아래](#영상과-소리)) | |
 
+> **대체된 컨테이너 화면.** 대체된 인벤토리·상자·화로 화면에서는 `document`·`window`·뿌리 요소의 포인터 리스너가 바닐라 처리를 막지 않는다. 빈 곳(또는 누름을 스스로 받지 않는 요소)을 누르면 바닐라가 먼저 받는다. 그래서 GUI 밖을 누르면 든 아이템이 그대로 떨어지고, 화면에 붙은 모드 단추도 눌린다. 리스너는 그 누름의 `pointerdown`/`pointerup`/`click` 을 그대로 받는다. 누름을 스스로 받는 요소(위젯, `<button>`/`onClick`, `context-menu`, 자신이나 뿌리 아래 조상에 포인터 리스너가 있는 요소)만 바닐라보다 먼저 클릭을 가진다. 다른 모드가 화면에 붙인 위젯은 그 아래의 UIML 보다 먼저 클릭을 받는다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
+
 ### 기본 동작 취소: `await event.cancel()`
 
 렌더 스레드는 스크립트를 기다리지 않는다. 대신 **passive 가 아닌 리스너가 있는 취소 가능한 이벤트**는 기본 동작을 보류해 두었다가
