@@ -22,6 +22,12 @@ import java.util.function.Consumer;
 public final class ModuleSessions implements ModuleHost {
     /** 렌더 스레드의 답을 기다리는 최대 시간(ms). */
     public static final long RENDER_WAIT_MILLIS = 250;
+    /**
+     * 기한에 이미 렌더 스레드에서 돌고 있던 작업을 더 기다리는 시간(ms). 둘을 합쳐도 스크립트 감시 타이머(GraalScriptRuntime.TIME_LIMIT, 300ms)보다
+     * 짧아야 한다: 그보다 오래 기다리면 잡을 수 있는 TimeoutError 대신 작업 전체가 멈춘다. 이 시간도 넘기면 TimeoutError 를 주지만,
+     * 이미 시작한 작업은 멈출 수 없어서 그 효과(화면 열기, 옵션 바꾸기)는 TimeoutError 뒤에 일어날 수 있다.
+     */
+    public static final long RENDER_GRACE_MILLIS = 30;
     /** 문서 하나가 동시에 가질 수 있는 핸들 수. */
     public static final int MAX_HANDLES = 4096;
 
@@ -210,7 +216,7 @@ public final class ModuleSessions implements ModuleHost {
                     return f.get(RENDER_WAIT_MILLIS, TimeUnit.MILLISECONDS);
                 } catch (TimeoutException e) {
                     if (claimed.compareAndSet(false, true)) throw e;           // 아직 시작 전: 이제 시작하지 않는다
-                    return f.get(RENDER_WAIT_MILLIS, TimeUnit.MILLISECONDS);  // 이미 렌더 스레드에서 도는 중: 조금 더 기다려 결과를 준다
+                    return f.get(RENDER_GRACE_MILLIS, TimeUnit.MILLISECONDS); // 이미 렌더 스레드에서 도는 중: 감시 타이머 안에서 조금 더 기다려 결과를 준다
                 }
             } catch (TimeoutException e) {
                 throw new DomError("TimeoutError", I18n.tr("better_uiux.script.module.render_timeout", name, RENDER_WAIT_MILLIS));
@@ -249,6 +255,16 @@ public final class ModuleSessions implements ModuleHost {
                     m.put("name", name == null ? "Error" : name);
                     m.put("message", message == null ? "" : message);
                     emit("$async", m);
+                }
+
+                @Override public void reject(Throwable t) {
+                    // call 과 같이: DomError·IllegalArgumentException 만 그대로 보이고, 예상하지 못한 오류는 기록하고 내부 오류 문구로
+                    if (t instanceof DomError d) reject(d.domName(), d.getMessage());
+                    else if (t instanceof IllegalArgumentException) reject("TypeError", String.valueOf(t.getMessage()));
+                    else {
+                        if (!done.get()) hooks.log("script module " + name + " async job failed: " + t);
+                        reject("OperationError", I18n.tr("better_uiux.script.module.internal_error", name));
+                    }
                 }
             };
         }
