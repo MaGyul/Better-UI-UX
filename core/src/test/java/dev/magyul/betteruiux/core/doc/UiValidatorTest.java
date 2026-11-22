@@ -85,13 +85,27 @@ class UiValidatorTest {
               <label opacity="red"/>
             </screen>""");
         assertEquals(7, m.size(), m.toString());
-        assertEquals("<checkbox checked=\"yes\"> - true 또는 false 여야 합니다", m.get(0));
+        assertEquals("<checkbox checked=\"yes\"> - 켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다", m.get(0));
         assertEquals("<grid columns=\"three\"> - 정수여야 합니다", m.get(1));
         assertEquals("<slider value=\"abc\"> - 숫자여야 합니다", m.get(2));
         assertEquals("<mc-viewer light=\"flatt\"> - 혹시 'flat'? (가능한 값: 3d, flat, entity)", m.get(3));
         assertTrue(m.get(4).startsWith("<label anchor=\"centre\"> - "), m.get(4));
         assertTrue(m.get(5).startsWith("<row justify=\"middle\"> - 가능한 값: "), m.get(5));
         assertTrue(m.get(6).startsWith("<label opacity=\"red\"> - "), m.get(6));
+    }
+
+    /**
+     * {@code checked}·{@code readonly} 는 엔진이 HTML 식으로 읽으므로(결정 D9) {@code ""}, true, false, 속성 이름은 경고 없이 받고, 그 밖의 값은
+     * "켜진 것으로 읽힌다" 고 알린다({@code checked="no"} 가 체크로 그려지는 것을 미리 알게). 다른 참/거짓 속성은 그대로 "true 또는 false".
+     */
+    @Test
+    void htmlStyleFlagsSayHowOddValuesAreRead() throws Exception {
+        assertEquals(List.of(), messages("<screen><checkbox checked=''/><checkbox checked='checked'/><radio checked='FALSE'/>"
+                + "<textfield readonly='readonly'/><textfield readonly=''/></screen>"));
+        assertEquals(List.of("<toggle checked=\"no\"> - 켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다",
+                "<textfield readonly=\"0\"> - 켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다",
+                "<checkbox enabled=\"yes\"> - true 또는 false 여야 합니다"),
+                messages("<screen><toggle checked='no'/><textfield readonly='0'/><checkbox enabled='yes'/></screen>"));
     }
 
     @Test

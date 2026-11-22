@@ -41,7 +41,7 @@ final class MoreWidgets {
 
         @Override
         public void paint(UiGfx g, int x, int y, int w, int h, Frame f) {
-            boolean on = flag("checked"), en = enabled();
+            boolean on = checked(), en = enabled();
             int ty = y + (h - TH) / 2;
             int track = !en ? 0xFF3A3A44 : on ? accent("check-color", C_ACCENT) : style("background", 0xFF2A2D3A);
             int border = !en ? C_DIM : f.hovered() ? C_BORDER_HOT : style("border-color", C_BORDER);
@@ -67,7 +67,7 @@ final class MoreWidgets {
         @Override
         public boolean keyPressed(UiElement e, UiKey key, boolean ctrl, boolean shift) {
             if (key != UiKey.ENTER && key != UiKey.SPACE && key != UiKey.LEFT && key != UiKey.RIGHT) return false;
-            if (key == UiKey.LEFT && !flag("checked") || key == UiKey.RIGHT && flag("checked")) return true;   // 이미 그쪽
+            if (key == UiKey.LEFT && !checked() || key == UiKey.RIGHT && checked()) return true;   // 이미 그쪽
             flip();
             return true;
         }
@@ -78,7 +78,7 @@ final class MoreWidgets {
 
         private void flip() {
             if (!enabled()) return;
-            el.setAttr("checked", flag("checked") ? null : "true");
+            el.setAttr("checked", checked() ? null : "true");
             changed();
         }
     }
@@ -325,7 +325,8 @@ final class MoreWidgets {
 
         @Override public boolean focusable() { return enabled(); }
 
-        @Override public boolean acceptsText() { return true; }
+        /** {@code readonly} 칸은 글자 키를 받지 않는다(textfield 와 같다, 바닐라 {@code EditBox} 의 {@code canConsumeInput}). */
+        @Override public boolean acceptsText() { return !readOnly(); }
 
         @Override public Cursor cursor() { return enabled() ? Cursor.TEXT : null; }
 
@@ -490,11 +491,12 @@ final class MoreWidgets {
             model.placeCursor(idx, shift);
         }
 
+        /** {@code readonly} 이면 고치는 키(Enter 줄바꿈, Backspace, Delete, Ctrl+X, Ctrl+V)는 글을 바꾸지 않는다. 이동·선택·복사·Ctrl+Enter 는 된다(textfield 와 같다). */
         @Override
         public boolean keyPressed(UiElement e, UiKey key, boolean ctrl, boolean shift) {
             sync();
             if (innerW > 0) wrap(innerW);
-            boolean edited = false;
+            boolean edited = false, ro = readOnly();
             switch (key) {
                 case ENTER -> {
                     if (ctrl) {
@@ -502,10 +504,10 @@ final class MoreWidgets {
                         doc.fireSubmit(el);
                         return true;
                     }
-                    edited = model.insert("\n", maxLen());
+                    edited = !ro && model.insert("\n", maxLen());
                 }
-                case BACKSPACE -> edited = model.backspace(ctrl);
-                case DELETE -> edited = model.delete(ctrl);
+                case BACKSPACE -> edited = !ro && model.backspace(ctrl);
+                case DELETE -> edited = !ro && model.delete(ctrl);
                 case LEFT -> model.left(shift, ctrl);
                 case RIGHT -> model.right(shift, ctrl);
                 case UP -> vertical(-1, shift);
@@ -528,7 +530,7 @@ final class MoreWidgets {
                 }
                 case X -> {
                     if (!ctrl) return false;
-                    if (model.hasSelection()) {
+                    if (!ro && model.hasSelection()) {
                         doc.setClipboard(model.selected());
                         model.deleteSelection();
                         edited = true;
@@ -536,7 +538,7 @@ final class MoreWidgets {
                 }
                 case V -> {
                     if (!ctrl) return false;
-                    edited = model.insert(doc.clipboard(), maxLen());
+                    edited = !ro && model.insert(doc.clipboard(), maxLen());
                 }
                 default -> { return false; }
             }
@@ -550,7 +552,7 @@ final class MoreWidgets {
 
         @Override
         public boolean charTyped(UiElement e, char c) {
-            if (c < 32 || c == 127) return false;
+            if (c < 32 || c == 127 || readOnly()) return false;
             sync();
             if (model.insert(String.valueOf(c), maxLen())) commit();
             if (innerW > 0) {
@@ -560,13 +562,15 @@ final class MoreWidgets {
             return true;
         }
 
+        /** 글 입력(IME)은 고칠 수 있는 칸에서만 켠다(textfield 와 같다). */
         @Override
         public void focusChanged(UiElement e, boolean focused) {
             if (focused) sync();
             else dragging = false;
+            boolean typing = focused && !readOnly();
             LayoutBox b = box();
-            if (b != null) doc.textInput(focused, b.x, b.y, b.w, b.h);
-            else doc.textInput(focused, 0, 0, 0, 0);
+            if (b != null) doc.textInput(typing, b.x, b.y, b.w, b.h);
+            else doc.textInput(typing, 0, 0, 0, 0);
         }
 
         /** IME 조합창을 띄울 글자 커서 위치 {x, y, 높이}. */

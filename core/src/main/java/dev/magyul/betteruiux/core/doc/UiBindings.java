@@ -157,7 +157,7 @@ final class UiBindings {
         if (path == null) return;
         Object v;
         if (name.equalsIgnoreCase("checked") || name.equalsIgnoreCase("open")) {
-            v = value != null && !value.equalsIgnoreCase("false");
+            v = UiNode.flagValue(value);                                    // 위젯·선택자와 같은 HTML 식(결정 D9)
         } else if ((n.tag().equals("slider") || n.tag().equals("progress") || n.tag().equals("number")) && name.equals("value")) {
             double d = BindExpr.num(value);
             v = Double.isNaN(d) ? (Object) value : (Object) d;

@@ -147,6 +147,17 @@ class Phase8AValuesTest {
         assertEquals(List.of("a", "b", "c", "e"), ids(xml, ":optional"));
     }
 
+    /** {@code readonly}·{@code checked} 는 위젯과 같은 HTML 식으로 읽는다(결정 D9): {@code readonly=""}·{@code "readonly"} 도 참, textarea 도 글자 칸. */
+    @Test
+    void readOnlyAndCheckedUseTheHtmlRule() throws Exception {
+        String xml = "<column><textfield id='a' readonly=''/><textfield id='b' readonly='readonly'/><textfield id='c' readonly='false'/>"
+                + "<textarea id='d'/><textarea id='e' readonly='true'/></column>";
+        assertEquals(List.of("c", "d"), ids(xml, ":read-write"));
+        assertEquals(List.of("a", "b", "e"), ids(xml, ":is(textfield, textarea):read-only"));
+        String boxes = "<column><checkbox id='a' checked=''/><checkbox id='b' checked='yes'/><checkbox id='c' checked=' FALSE '/><checkbox id='d'/></column>";
+        assertEquals(List.of("a", "b"), ids(boxes, ":checked"));
+    }
+
     @Test
     void focusVisibleFollowsKeyboardFocusOnly() throws Exception {
         UiDocument d = UiDocument.parse("<screen><style>button { background: #000000 } button:focus-visible { background: #FF0000 } button:focus { color: #00FF00 }</style>"

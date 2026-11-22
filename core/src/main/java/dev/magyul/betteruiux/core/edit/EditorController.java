@@ -3156,8 +3156,7 @@ public final class EditorController {
         }
         switch (row.kind()) {
             case BOOL -> {
-                boolean def = BOOLS.getOrDefault(key, false);
-                boolean on = value.isBlank() ? def : Boolean.parseBoolean(value.trim());
+                boolean on = boolOn(key, value);
                 Rect box = new Rect(field.x() + 2, field.y() + 2, ROW_H - 4, ROW_H - 4);
                 g.fillRect(box.x(), box.y(), box.w(), box.h(), 0xFF8A8FA8);
                 g.fillRect(box.x() + 1, box.y() + 1, box.w() - 2, box.h() - 2, 0xFF0A0B10);
@@ -3234,9 +3233,15 @@ public final class EditorController {
         g.drawText(label, r.x() + (r.w() - tm.width(label)) / 2, r.y() + (r.h() - tm.lineHeight()) / 2 + 1, C_TEXT, false);
     }
 
+    /** 속성 칸의 참/거짓. {@code checked} 는 위젯처럼 HTML 식으로 읽는다({@code checked="checked"} 도 켜짐, 결정 D9). */
+    private static boolean boolOn(String key, String value) {
+        if (value.isBlank()) return BOOLS.getOrDefault(key, false);
+        return key.equals("checked") ? dev.magyul.betteruiux.core.xml.UiNode.flagValue(value) : Boolean.parseBoolean(value.trim());
+    }
+
     private void toggleBool(String key, String current) {
         boolean def = BOOLS.getOrDefault(key, false);
-        boolean now = current.isBlank() ? def : Boolean.parseBoolean(current.trim());
+        boolean now = boolOn(key, current);
         boolean next = !now;
         applyValue(key, next == def ? "" : Boolean.toString(next));
     }

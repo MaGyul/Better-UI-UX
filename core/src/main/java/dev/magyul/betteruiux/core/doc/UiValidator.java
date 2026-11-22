@@ -133,11 +133,17 @@ public final class UiValidator {
         return c;
     }
 
+    /**
+     * HTML 식으로 읽는 불리언 속성({@link UiNode#flagValue}): 엔진은 {@code "false"} 가 아닌 값을 모두 참으로 읽으므로, 흔한 꼴
+     * ({@code ""}, true, false, 속성 이름)이 아닌 값({@code checked="no"}, {@code "0"})은 "참으로 읽힌다" 고 알린다(결정 D9).
+     */
+    private static final Set<String> FLAG_ATTRS = Set.of("checked", "readonly");
+
     static String problem(AttrSpec a, String value) {
         String v = value.trim();
         return switch (a.type()) {
-            case BOOL -> v.isEmpty() || v.equalsIgnoreCase("true") || v.equalsIgnoreCase("false") || v.equalsIgnoreCase(a.name())
-                    ? null : I18n.tr("better_uiux.xml.value.bool");
+            case BOOL -> v.isEmpty() || v.equalsIgnoreCase("true") || v.equalsIgnoreCase("false") || v.equalsIgnoreCase(a.name()) ? null
+                    : FLAG_ATTRS.contains(a.name()) && UiNode.flagValue(v) ? I18n.tr("better_uiux.xml.value.flag_true") : I18n.tr("better_uiux.xml.value.bool");
             case NUMBER -> number(v) ? null : I18n.tr("better_uiux.xml.value.number");
             case INT -> v.matches("[+-]?\\d+") ? null : I18n.tr("better_uiux.xml.value.int");
             case ENUM -> oneOf(v, a.values());

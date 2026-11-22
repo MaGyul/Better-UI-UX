@@ -468,10 +468,8 @@ public final class Selector {
         return v.equalsIgnoreCase("true") || v.equals("1");
     }
 
-    private static boolean checkedAttr(UiNode n) {
-        String v = n.attributes().get("checked");
-        return v != null && (v.isEmpty() || v.equalsIgnoreCase("true") || v.equals("1") || v.equalsIgnoreCase("checked"));
-    }
+    /** {@code :checked}: 위젯·폼·내레이터와 같은 HTML 식 읽기({@link UiNode#flagValue}, 결정 D9). 전에는 {@code "yes"} 같은 값을 안 체크로 봤다. */
+    private static boolean checkedAttr(UiNode n) { return UiNode.flagValue(n.attributes().get("checked")); }
 
     private static List<String> classList(String cls) {
         return cls == null || cls.isBlank() ? List.of() : List.of(cls.trim().split("\\s+"));
@@ -587,9 +585,12 @@ public final class Selector {
         };
     }
 
-    /** 사용자가 글자를 고칠 수 있는 요소인가: 켜져 있고 {@code readonly} 가 아닌 글자 입력 칸. */
+    /**
+     * 사용자가 글자를 고칠 수 있는 요소인가: 켜져 있고 {@code readonly} 가 아닌 글자 입력 칸(textfield, textarea). {@code readonly} 는 위젯이
+     * 고치기를 막는 것과 같은 HTML 식으로 읽는다({@code readonly=""}, {@code readonly="readonly"} 도 참).
+     */
     private static boolean readWrite(UiNode n) {
-        return n.tag().equals("textfield") && enabledAttr(n) && !"true".equalsIgnoreCase(n.attr("readonly"));
+        return (n.tag().equals("textfield") || n.tag().equals("textarea")) && enabledAttr(n) && !UiNode.flagValue(n.attr("readonly"));
     }
 
     /** {@code :nth-child(an+b of S)}: S 에 맞는 형제들 사이에서의 순서로 판정한다(자신도 S 에 맞아야 한다). */

@@ -109,6 +109,15 @@ public final class UiNode {
 
     public String attr(String name) { return attributes.get(name); }
 
+    /**
+     * HTML 식 불리언 속성 값({@code checked}, {@code readonly}): 속성이 있고 {@code "false"}(대소문자·앞뒤 공백 무시)가 아니면 참.
+     * 그래서 {@code checked=""}, {@code checked="checked"}, {@code checked="1"} 은 모두 참이고, 없거나(null) {@code "false"} 면 거짓이다.
+     * 위젯(checkbox, radio, toggle, textfield, textarea), 선택자({@code :checked}, {@code :read-only}), 폼, 내레이터, lint, 편집기가
+     * 모두 이 함수로 읽는다(code-issues 8.3-5, 결정 D9). 전에는 위젯만 {@code "true"} 를 받아 {@code checked="checked"} 가
+     * 안 체크된 것으로 그려지면서 폼·내레이터·선택자는 체크로 셌다.
+     */
+    public static boolean flagValue(String value) { return value != null && !value.trim().equalsIgnoreCase("false"); }
+
     /** 커스텀 위젯 등이 노드에 붙여 두는 상태(리로드/재레이아웃에도 노드와 함께 유지된다). */
     public Object userData() { return userData; }
 

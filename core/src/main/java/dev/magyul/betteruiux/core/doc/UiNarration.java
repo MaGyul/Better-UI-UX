@@ -61,10 +61,8 @@ final class UiNarration {
         return sb.length() == 0 ? null : sb.toString();
     }
 
-    private static boolean on(UiNode n) {
-        String c = n.attr("checked");
-        return c != null && !c.equalsIgnoreCase("false");
-    }
+    /** 켜졌는가: 위젯·선택자·폼과 같은 HTML 식({@link UiNode#flagValue}, 결정 D9). */
+    private static boolean on(UiNode n) { return UiNode.flagValue(n.attr("checked")); }
 
     private static String first(UiDocument doc, String... values) {
         for (String v : values) {

@@ -6,6 +6,7 @@ import dev.magyul.betteruiux.api.UiGfx;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.layout.TextStyle;
+import dev.magyul.betteruiux.core.xml.UiNode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -89,6 +90,12 @@ public final class BuiltinWidgets {
 
         boolean flag(String name) { return "true".equalsIgnoreCase(attr(name, "").trim()); }
 
+        /** {@code checked}: HTML 식({@link UiNode#flagValue}, 결정 D9). 선택자·폼·내레이터와 같게 읽는다. */
+        boolean checked() { return UiNode.flagValue(attr("checked", null)); }
+
+        /** {@code readonly}(글자 입력 칸): 캐럿·선택·복사는 되고 고치기(글자, 붙여넣기, 잘라내기, 지우기, IME)만 막는다. HTML 식으로 읽는다. */
+        boolean readOnly() { return UiNode.flagValue(attr("readonly", null)); }
+
         boolean enabled() { return !"false".equalsIgnoreCase(attr("enabled", "true").trim()); }
 
         LayoutBox box() { return el.box(); }
@@ -148,7 +155,7 @@ public final class BuiltinWidgets {
 
         @Override
         public void paint(UiGfx g, int x, int y, int w, int h, Frame f) {
-            boolean on = flag("checked"), en = enabled();
+            boolean on = checked(), en = enabled();
             int by = y + (h - BOX) / 2;
             int border = !en ? C_DIM : f.hovered() ? C_BORDER_HOT : style("border-color", C_BORDER);
             g.fillRect(x, by, BOX, BOX, border);
@@ -189,7 +196,7 @@ public final class BuiltinWidgets {
 
         private void toggle() {
             if (!enabled()) return;
-            boolean on = flag("checked");
+            boolean on = checked();
             if (radio) {
                 if (on) return;
                 String group = el.attr("group");
@@ -373,7 +380,8 @@ public final class BuiltinWidgets {
 
         @Override public boolean focusable() { return enabled(); }
 
-        @Override public boolean acceptsText() { return true; }
+        /** {@code readonly} 칸은 글자 키를 받지 않는다: 바닐라 {@code EditBox} 의 {@code canConsumeInput}(고칠 수 없으면 false)과 같다. */
+        @Override public boolean acceptsText() { return !readOnly(); }
 
         @Override public Cursor cursor() { return enabled() ? Cursor.TEXT : null; }
 
@@ -445,18 +453,22 @@ public final class BuiltinWidgets {
 
         @Override public void mouseReleased(UiElement e, int x, int y, int button) { dragging = false; }
 
+        /**
+         * {@code readonly} 이면 고치는 키(Backspace, Delete, Ctrl+X, Ctrl+V)는 받기만 하고 글을 바꾸지 않는다(HTML 처럼 잘라내기는 복사도 하지 않는다).
+         * 캐럿 이동·선택·Ctrl+A·Ctrl+C·Enter(보내기)는 그대로 된다. 전에는 {@code readonly} 가 {@code :read-only} 선택자만 바꿨다(code-issues {@code 3.1-readonly}).
+         */
         @Override
         public boolean keyPressed(UiElement e, UiKey key, boolean ctrl, boolean shift) {
             sync();
-            boolean edited = false;
+            boolean edited = false, ro = readOnly();
             switch (key) {
                 case ENTER -> {
                     commit();
                     doc.fireSubmit(el);
                     return true;
                 }
-                case BACKSPACE -> edited = model.backspace(ctrl);
-                case DELETE -> edited = model.delete(ctrl);
+                case BACKSPACE -> edited = !ro && model.backspace(ctrl);
+                case DELETE -> edited = !ro && model.delete(ctrl);
                 case LEFT -> model.left(shift, ctrl);
                 case RIGHT -> model.right(shift, ctrl);
                 case HOME -> model.home(shift);
@@ -471,7 +483,7 @@ public final class BuiltinWidgets {
                 }
                 case X -> {
                     if (!ctrl) return false;
-                    if (model.hasSelection()) {
+                    if (!ro && model.hasSelection()) {
                         doc.setClipboard(model.selected());
                         model.deleteSelection();
                         edited = true;
@@ -479,7 +491,7 @@ public final class BuiltinWidgets {
                 }
                 case V -> {
                     if (!ctrl) return false;
-                    edited = model.insert(doc.clipboard(), maxLen());
+                    edited = !ro && model.insert(doc.clipboard(), maxLen());
                 }
                 default -> { return false; }
             }
@@ -487,21 +499,24 @@ public final class BuiltinWidgets {
             return true;
         }
 
+        /** {@code readonly} 칸은 글자를 받지 않는다(넘겨서 호스트가 바닐라 키로 쓴다: 고칠 수 없는 {@code EditBox} 와 같다). */
         @Override
         public boolean charTyped(UiElement e, char c) {
-            if (c < 32 || c == 127) return false;
+            if (c < 32 || c == 127 || readOnly()) return false;
             sync();
             if (model.insert(String.valueOf(c), maxLen())) commit();
             return true;
         }
 
+        /** 글 입력(IME)은 고칠 수 있는 칸에서만 켠다: {@code readonly} 칸에 조합창이 뜨지 않게. */
         @Override
         public void focusChanged(UiElement e, boolean focused) {
             if (focused) sync();
             else dragging = false;
+            boolean typing = focused && !readOnly();
             LayoutBox b = box();
-            if (b != null) doc.textInput(focused, b.x, b.y, b.w, b.h);
-            else doc.textInput(focused, 0, 0, 0, 0);
+            if (b != null) doc.textInput(typing, b.x, b.y, b.w, b.h);
+            else doc.textInput(typing, 0, 0, 0, 0);
         }
 
         /** IME 조합창을 띄울 글자 커서 위치 {x, y, 높이}. */

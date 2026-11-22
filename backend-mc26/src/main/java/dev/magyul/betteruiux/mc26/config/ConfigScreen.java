@@ -138,8 +138,7 @@ public final class ConfigScreen {
     public static void syncScreens(UiDocument doc) {
         UiElement toggle = doc.query("#screens-enabled");
         if (toggle == null) return;
-        String c = toggle.attr("checked");
-        boolean on = c != null && !"false".equals(c);
+        boolean on = dev.magyul.betteruiux.core.xml.UiNode.flagValue(toggle.attr("checked"));   // 위젯과 같은 HTML 식(결정 D9)
         for (String id : new String[] {"#screens-packs", "#screens-foreignWidgets"}) {
             UiElement el = doc.query(id);
             if (el != null && UiConfig.overrideProperty(id.substring(1).replace('-', '.')) == null) el.setEnabled(on);
@@ -161,8 +160,7 @@ public final class ConfigScreen {
         UiElement el = doc.query("#" + f.id());
         if (el == null) return null;
         if (f.kind() == Kind.BOOL) {
-            String c = el.attr("checked");
-            return String.valueOf(c != null && !"false".equals(c));
+            return String.valueOf(dev.magyul.betteruiux.core.xml.UiNode.flagValue(el.attr("checked")));
         }
         String v = el.attr("value");
         return v == null ? "" : v;

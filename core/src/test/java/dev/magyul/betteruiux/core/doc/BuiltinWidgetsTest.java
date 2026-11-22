@@ -87,6 +87,29 @@ class BuiltinWidgetsTest {
         assertEquals("true", b.attr("checked"), "이미 켜진 라디오는 꺼지지 않는다");
     }
 
+    /**
+     * {@code checked} 는 HTML 식(있고 {@code "false"} 가 아니면 참)으로, 위젯 그림·클릭·{@code :checked}·폼 값·내레이터가 모두 같게 읽는다(code-issues 8.3-5, 결정 D9).
+     * 전에는 위젯만 {@code "true"} 를 받아 {@code checked="checked"} 가 안 체크로 그려지면서 다른 곳은 체크로 셌고, 첫 클릭이 그대로 "true" 를 썼다.
+     */
+    @Test
+    void checkedIsReadHtmlStyleByEveryReader() throws Exception {
+        String[][] cases = {{"", "true"}, {"checked", "true"}, {"1", "true"}, {"TRUE", "true"}, {"yes", "true"}, {" False ", "false"}, {"false", "false"}};
+        for (String[] c : cases) {
+            boolean on = Boolean.parseBoolean(c[1]);
+            String what = "checked=\"" + c[0] + "\"";
+            UiDocument d = doc("<form id=\"f\"><checkbox id=\"c\" name=\"c\" text=\"S\" checked=\"" + c[0] + "\"/></form>");
+            UiElement box = d.query("#c");
+            boolean painted = paint(d, -1, -1).commands().stream()
+                    .anyMatch(cmd -> cmd instanceof DrawCommand.FillRect r && r.argb() == BuiltinWidgets.C_ACCENT);
+            assertEquals(on, painted, what + ": 위젯 그림");
+            assertEquals(on, d.query("checkbox:checked") != null, what + ": :checked");
+            assertEquals(on, d.formValues(d.query("#f")).get("c"), what + ": 폼 값");
+            assertEquals("S, 체크 상자, " + (on ? "켜짐" : "꺼짐"), d.narration(box), what + ": 내레이터");
+            click(d, box.x() + 3, box.y() + 3);
+            assertEquals(on ? null : "true", box.attr("checked"), what + ": 클릭은 읽은 상태를 뒤집는다");
+        }
+    }
+
     // ---- slider ----
 
     @Test
@@ -182,6 +205,42 @@ class BuiltinWidgetsTest {
         clip[0] = "WXYZ";
         d.keyPressed(UiKey.V, true, false);
         assertEquals("abWX", t.attr("value"), "최대 길이에서 잘린다");
+    }
+
+    /**
+     * {@code readonly}: 캐럿·선택·복사·Enter 는 되고 글자·붙여넣기·잘라내기·지우기는 글을 바꾸지 않으며 IME(글 입력)도 켜지 않는다(code-issues {@code 3.1-readonly}).
+     * 글자 키는 칸이 받지 않아 호스트가 게임 키로 쓴다(바닐라 {@code EditBox} 가 고칠 수 없을 때와 같다). 전에는 {@code :read-only} 만 바뀌고 입력은 그대로 됐다.
+     */
+    @Test
+    void readonlyTextfieldBlocksEditingButKeepsCaretSelectionAndCopy() throws Exception {
+        UiDocument d = doc("<textfield id=\"t\" x=\"20\" y=\"20\" width=\"100\" readonly=\"readonly\" value=\"abc\" onChange=\"changed\" onSubmit=\"changed\"/>");
+        String[] clip = {"zz"};
+        d.setClipboardHandler(() -> clip[0], s -> clip[0] = s);
+        List<Boolean> typing = new ArrayList<>();
+        d.setTextInputHandler((on, x, y, w, h) -> typing.add(on));
+        UiElement t = d.query("#t");
+        paint(d, -1, -1);
+        click(d, t.x() + 5, t.y() + 5);
+        assertEquals(t, d.focusedElement(), "readonly 칸도 포커스를 받는다(선택·복사)");
+        assertEquals(List.of(false), typing, "IME 는 켜지 않는다");
+        assertFalse(d.textEntryFocused(), "글자 키는 칸의 것이 아니다");
+        assertFalse(d.charTyped('x'), "글자를 받지 않는다");
+        assertTrue(d.keyPressed(UiKey.BACKSPACE, false, false));
+        d.keyPressed(UiKey.DELETE, false, false);
+        d.keyPressed(UiKey.HOME, false, false);
+        d.keyPressed(UiKey.DELETE, false, false);
+        d.keyPressed(UiKey.V, true, false);
+        assertEquals("abc", t.attr("value"), "지우기·붙여넣기는 글을 바꾸지 않는다");
+        d.keyPressed(UiKey.A, true, false);
+        d.keyPressed(UiKey.X, true, false);
+        assertEquals("abc", t.attr("value"), "잘라내기도 글을 바꾸지 않는다");
+        assertEquals("zz", clip[0], "HTML 처럼 readonly 의 잘라내기는 복사도 하지 않는다");
+        d.keyPressed(UiKey.C, true, false);
+        assertEquals("abc", clip[0], "선택과 복사는 된다");
+        assertEquals(List.of(), actions, "바뀐 것이 없으니 onChange 도 없다");
+        d.keyPressed(UiKey.ENTER, false, false);
+        assertEquals(1, actions.size(), "Enter 는 보낸다(HTML 의 암묵적 보내기처럼)");
+        assertNotNull(d.query("textfield:read-only"));
     }
 
     @Test
