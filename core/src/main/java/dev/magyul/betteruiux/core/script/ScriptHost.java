@@ -85,15 +85,20 @@ public final class ScriptHost {
     private final AtomicBoolean mutationsQueued = new AtomicBoolean();
 
     private void record(Object[] r) {
+        if (broken) return;                                      // 닫힌 뒤(실행기도 닫혔을 수 있다): 위젯·서버 동기화의 변경이 그 스레드에서 던지지 않게(code-issues 8.1-11)
         synchronized (mutationBuffer) {
             if (mutationBuffer.size() < 10_000) mutationBuffer.add(r);
         }
         // 스크립트 작업 밖(위젯, 서버 동기화)에서 생긴 변경은 스크립트를 깨워 전달한다. 작업 안의 변경은 작업이 끝날 때 넘어간다.
         if (!doc.scriptBusy() && mutationsQueued.compareAndSet(false, true)) {
-            scriptThread.execute(() -> {
-                mutationsQueued.set(false);
-                invoke("mutations");
-            });
+            try {
+                scriptThread.execute(() -> {
+                    mutationsQueued.set(false);
+                    invoke("mutations");
+                });
+            } catch (java.util.concurrent.RejectedExecutionException e) {
+                // 다른 스레드에서 막 닫혔다(위의 검사와 실행기 종료 사이): 버린다
+            }
         }
     }
 
@@ -542,6 +547,8 @@ public final class ScriptHost {
         }
         doc.setFrameListener(null);
         doc.setScriptEvents(null);
+        doc.setMutationListener(null);                           // 실행기를 닫기 전에(ScriptBridge.Attached.close 는 이 뒤에 닫는다)
+        observing = false;
         storageSubscriptions.forEach(Runnable::run);
         ModuleSessions m = modules;
         if (m != null) m.close();
