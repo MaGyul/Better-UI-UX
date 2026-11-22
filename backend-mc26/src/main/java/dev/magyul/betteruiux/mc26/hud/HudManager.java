@@ -43,6 +43,11 @@ public final class HudManager {
     private static final Map<String, ScriptBridge.Attached> SCRIPTS = new LinkedHashMap<>();
     private static final List<UiFileWatcher> WATCHERS = new ArrayList<>();
     private static boolean loadedConfig;
+    /**
+     * 설정을 읽은 뒤 불러오기를 해 보았는가(실패했어도). 실패한 HUD({@code [hud] ids} 오타, 파싱 오류, 서버 팩 id)는 매 프레임이 아니라 감시자가
+     * 바뀜을 알릴 때나 {@link #reset} 뒤(설정 저장, {@code /uiux packs reload})에만 다시 읽는다(code-issues 8.5-4).
+     */
+    private static boolean tried;
     /** 개발 모드 오류 표시({@code [errors] overlay}): HUD 는 오류 화면을 누를 수 없으니 오른쪽 위 배지 + {@code /uiux errors}. */
     private static boolean devErrors;
     private static int lastW = -1, lastH = -1;
@@ -65,6 +70,7 @@ public final class HudManager {
             SCRIPTS.values().forEach(ScriptBridge.Attached::close);
             SCRIPTS.clear();
             loadedConfig = false;
+            tried = false;
         });
     }
 
@@ -153,7 +159,8 @@ public final class HudManager {
         int w = mc.getWindow().getGuiScaledWidth(), h = mc.getWindow().getGuiScaledHeight();
         boolean changed = false;
         for (UiFileWatcher watcher : WATCHERS) changed |= watcher.pollChanged(300);
-        if (DOCS.isEmpty() || changed) {
+        if (!tried || changed) {
+            tried = true;
             lastW = w;
             lastH = h;
             reloadAll();
