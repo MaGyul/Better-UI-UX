@@ -69,10 +69,10 @@ public final class ContainerWidgets {
 
     /**
      * {@code <item-slot>} 상자({@code start} 에서 길이 {@code size}) 가운데에 놓는 칸 틀(18)의 시작. 아이템(16)은 늘 이것 + 1 이다.
-     * 틀(위젯)과 놓인 슬롯(컨테이너 화면)이 함께 쓴다. 바닥 나눗셈이라 상자가 18 보다 작아도 둘이 어긋나지 않는다: 전에는 틀은 {@code (w-18)/2},
-     * 아이템은 {@code (w-16)/2} 로 따로 0 쪽으로 버려, 17px 상자에서 아이템이 틀의 어두운 테두리에 1px 걸쳤다(screen-replace-plan 5.15, code-issues 8.5-43).
+     * 틀(위젯)과 놓인 슬롯(컨테이너 화면)이 함께 쓴다. 셈은 코어의 {@link dev.magyul.betteruiux.core.layout.SlotBox}(JUnit 으로 확인한다):
+     * 바닥 나눗셈이라 상자가 18 보다 작아도 둘이 어긋나지 않는다(screen-replace-plan 5.15, code-issues 8.5-43).
      */
-    public static int slotFrameStart(int start, int size) { return start + Math.floorDiv(size - 18, 2); }
+    public static int slotFrameStart(int start, int size) { return dev.magyul.betteruiux.core.layout.SlotBox.frameStart(start, size); }
 
     static final class SlotWidget implements UiWidget {
         private final UiElement el;
