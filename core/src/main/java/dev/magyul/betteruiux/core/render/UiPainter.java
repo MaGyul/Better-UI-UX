@@ -142,10 +142,33 @@ public final class UiPainter {
      * 본 패스에서 건너뛸 상자들을 정한다(그 자손도 함께). 컨테이너 화면은 열린 popover 를 바닐라 아이템 위의 층에 그린다
      * (screen-replace-plan 5.5). 가리개 찾기에서도 빠진다: 그 상자는 이 패스에 그려지지 않는다.
      */
-    public void setDeferred(java.util.Set<LayoutBox> boxes) { this.deferred = boxes == null ? java.util.Set.of() : boxes; }
+    public void setDeferred(java.util.Set<LayoutBox> boxes) {
+        this.deferred = boxes == null ? java.util.Set.of() : boxes;
+        deferredPath.clear();
+        for (LayoutBox b : deferred) {
+            for (LayoutBox p = b.parent; p != null && deferredPath.add(p); p = p.parent) { }
+        }
+    }
 
-    /** 상자 하나(와 자손)를 잘라내기·가림 판정 없이 그린다. {@link #setDeferred} 로 본 패스에서 뺀 상자를 나중 층에 그릴 때 쓴다. */
-    public void paintLayer(LayoutBox b, UiGfx g, PaintState state) { paintBox(b, g, state, 1f, null, false); }
+    /** 미룬 상자들의 조상(미룬 상자 자신은 빼고). 덮개 층({@link #paintLayer})이 뿌리에서 미룬 상자까지 내려가는 길이다. */
+    private final java.util.Set<LayoutBox> deferredPath = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    /** 지금 그리는 층: 0 은 본 패스, 1 은 덮개 층에서 조상을 지나는 중(조상은 그리지 않는다), 2 는 덮개 층의 미룬 상자 안(그대로 그린다). */
+    private int layer;
+
+    /**
+     * {@link #setDeferred} 로 본 패스에서 뺀 상자들을 그린다(덮개 층). 뿌리에서 그 상자까지 내려가며 조상의 변환·불투명도·필터·잘라내기는
+     * 본 패스처럼 걸고(그 프레임에 본 패스가 쓴 그리기 스타일로: 애니메이션을 두 번 진행시키지 않는다) 조상 자신과 다른 가지는 다시 그리지 않는다.
+     * 그래서 덮개가 본 패스에서와 같은 자리·모양으로 그려지고 클릭 판정(조상의 paintMatrix)과도 맞는다. 컬링·가림 판정은 하지 않는다.
+     */
+    public void paintLayer(LayoutBox root, UiGfx g, PaintState state) {
+        if (deferred.isEmpty()) return;
+        layer = 1;
+        try {
+            paintBox(root, g, state, 1f, null, false);
+        } finally {
+            layer = 0;
+        }
+    }
 
     /** 전부 그린다(보이는 영역을 모를 때). */
     public void paint(LayoutBox root, UiGfx g, PaintState state) {
@@ -302,6 +325,18 @@ public final class UiPainter {
      */
     private void paintBox(LayoutBox b, UiGfx g, PaintState state, float parentOpacity, Cull cull, boolean occl) {
         if (!b.visible()) return;
+        if (layer == 1) {                                    // 덮개 층: 미룬 상자에서부터 그리고, 그 길이 아닌 가지는 건너뛴다
+            if (deferred.contains(b)) {
+                layer = 2;
+                try {
+                    paintBox(b, g, state, parentOpacity, cull, occl);
+                } finally {
+                    layer = 1;
+                }
+                return;
+            }
+            if (!deferredPath.contains(b)) return;
+        }
         if (cull != null && !b.inkUnbounded && !state.inkDynamic(b)) {
             if (!cull.hits(b.inkX0, b.inkY0, b.inkX1, b.inkY1)) {
                 stats.culledSubtrees++;
@@ -312,9 +347,9 @@ public final class UiPainter {
                 return;
             }
         }
-        stats.painted++;
+        if (layer != 1) stats.painted++;
         boolean hovered = state.hovered(b), pressed = state.pressed(b);
-        StyleMap s = styleOf(b, state);
+        StyleMap s = layer == 1 && b.paintStyle != null ? b.paintStyle : styleOf(b, state);   // 덮개 층의 조상: 본 패스가 그린 스타일 그대로
         b.paintStyle = s;                                    // 보임 검사(UiDocument.shown)가 그린 그대로 본다
 
         // 불투명도는 자식에게 곱해서 전달한다(CSS 의 opacity 처럼 서브트리 전체가 함께 흐려진다).
@@ -374,7 +409,8 @@ public final class UiPainter {
     private void paintInside(LayoutBox b, StyleMap s, UiGfx g, PaintState state, float opacity, boolean hovered, boolean pressed, boolean button,
                              List<BoxPainter.Shadow> shadows, List<BoxPainter.Shadow> dropShadows, Cull cull, boolean occl) {
         // 자기 장식이 보이는가: 상자가 걸치면 그리고, 아니면 그림자·아웃라인·넘친 글자까지 따져 본다. 자식은 따로 판정한다.
-        boolean selfVisible = true;
+        // 덮개 층의 조상은 본 패스가 이미 그렸다: 장식·위젯·덧그림 없이 자식(미룬 상자로 가는 길)만
+        boolean selfVisible = layer != 1;
         if (cull != null && !b.tag().equals("dialog") && !(b.widget != null && b.widget.paintOutset() < 0)
                 && !cull.hits(b.x, b.y, b.x + b.w, b.y + b.h)) {
             int[] ink = InkBounds.self(b, s, shadows, text, interpolator);
@@ -527,7 +563,7 @@ public final class UiPainter {
 
     private void paintChildren(LayoutBox b, UiGfx g, PaintState state, float opacity, UiWidget.Frame frame, Cull cull, boolean over, boolean occl) {
         for (LayoutBox c : b.paintOrder()) {
-            if (!deferred.isEmpty() && deferred.contains(c)) continue;                // 나중 층에 따로 그린다(paintLayer)
+            if (layer == 0 && !deferred.isEmpty() && deferred.contains(c)) continue;  // 나중 층에 따로 그린다(paintLayer). 그 층 안에서는 그대로
             paintBox(c, g, state, opacity, cull, occl);
         }
         if (over && b.widget != null) b.widget.paintOver(g, b.x, b.y, b.w, b.h, frame);
