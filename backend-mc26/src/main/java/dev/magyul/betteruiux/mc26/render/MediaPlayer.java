@@ -28,7 +28,7 @@ import org.slf4j.LoggerFactory;
  *   <li>시계: {@link MediaClock}(벽시계). 반복 재생이면 "몇 번째 회차인가"는 영상 스레드가 프레임 시각에 더해서 센다.</li>
  *   <li>영상: 백그라운드 스레드가 영상만 해독해 대기열(4장)에 넣고, 렌더 스레드는 시계에 맞는 가장 최근 프레임만 텍스처에 올린다.
  *       1초 넘게 그려지지 않으면(숨김, 화면 밖) 해독을 쉬었다가 다시 그려질 때 지금 위치로 맞춘다.
- *       해독이 실패하면 {@link #VIDEO_RETRY_MS} × 횟수만큼 쉬었다 다시 열고, {@link #MAX_VIDEO_FAILURES} 번 실패하면 {@link State#FAILED} 로 두고
+ *       해독이 실패하면 {@link #VIDEO_RETRY_MS} × 횟수만큼 쉬었다 다시 열고, {@link #MAX_VIDEO_FAILURES} 번 연달아(사이에 프레임 없이) 실패하면 {@link State#FAILED} 로 두고
  *       파일(크기·수정 시각)이 바뀔 때까지 다시 열지 않는다.</li>
  *   <li>소리: 재생 중이고 음소거가 아니면 지금 위치에서 시작하는 {@link MediaSoundInstance}. 일시정지/시간 이동/음소거 해제마다 새로 시작한다
  *       (엔진이 몇 초를 미리 채워 두므로 이어 붙이지 않는다).</li>
@@ -84,7 +84,7 @@ final class MediaPlayer {
     private boolean uploaded;
     private long shownPtsMs = -1;                       // 텍스처에 올린 프레임의 시각(확인용)
     private long lastPaintMs;
-    private volatile int videoFailures;                 // 영상 해독 실패 횟수(영상 스레드가 쓴다)
+    private volatile int videoFailures;                 // 연달아 난 영상 해독 실패 횟수(영상 스레드가 쓰고, 프레임을 넣으면 0)
     private volatile long videoRetryAtMs;               // 이 시각 전에는 영상 스레드를 다시 띄우지 않는다
     private volatile String failedStamp;                // 포기했을 때의 파일 상태({@link #stamp}). 바뀌면 다시 연다
     private long nextStampCheckMs;
@@ -110,6 +110,8 @@ final class MediaPlayer {
         failedStamp = null;
         videoFailures = 0;
         videoRetryAtMs = 0;
+        uploaded = false;                                              // 다시 열면 새 파일의 첫 장부터(옛 그림을 새 프레임으로 치지 않는다)
+        shownPtsMs = -1;
         Minecraft mc = Minecraft.getInstance();
         Thread t = new Thread(() -> {
             try {
@@ -388,7 +390,14 @@ final class MediaPlayer {
                 if (!(p instanceof MediaDecoder.VideoFrame f)) continue;
                 lastPts = f.ptsMs();
                 Timed t = new Timed(f.argb(), f.width(), f.height(), offset + f.ptsMs(), gen);
-                while (!videoStop && videoWanted && seekGen.get() == gen && !frames.offer(t, 50, TimeUnit.MILLISECONDS)) { }
+                while (!videoStop && videoWanted && seekGen.get() == gen) {
+                    if (!frames.offer(t, 50, TimeUnit.MILLISECONDS)) continue;
+                    if (videoFailures != 0) {                          // 해독이 다시 된다: 실패는 연달아 난 것만 센다(반복 재생의 깨진 패킷이 쌓여 멈추지 않게)
+                        videoFailures = 0;
+                        videoRetryAtMs = 0;
+                    }
+                    break;
+                }
             }
         } catch (IOException | RuntimeException | LinkageError e) {
             videoFailed(e);
