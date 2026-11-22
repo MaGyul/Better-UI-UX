@@ -300,7 +300,7 @@ F0 에서 code-issues 에 반영한다.
 
 F0~F8 이 모두 들어가고, F9 는 들어간 만큼 code-issues 에 적는다. 그 뒤 다음을 한 번에 한다.
 1. 전체 GameTest(약 8분).
-2. NeoForge 실행 확인(NeoSmoke): 계획 9.8(`Foreground`, `Opening` 취소, 화면 층, 4.1 슬롯 검사, 5.13 access transformer)과 F3h 의 configuration 끊김.
+2. 전용 서버 스모크 `./gradlew :fabric:runServerSmoke :neoforge:runServerSmoke`(두 로더의 전용 서버 시작, `server-ui/` 번들 만들기, `/serverui` 등록, 로그 검사. 2026-11-22 추가). NeoForge 실행 확인(NeoSmoke): 계획 9.8(`Foreground`, `Opening` 취소, 화면 층, 4.1 슬롯 검사, 5.13 access transformer)과 F3h 의 configuration 끊김.
 3. 빌드한 jar 를 개발 환경 밖 깨끗한 인스턴스(Fabric, NeoForge)에서 실행(0.1).
 4. 손 확인: 실제 IME(계획 4.4), 내레이터 소리(4.7), 두 로더의 JEI(5.14), 미디어 일시 정지(8.7-8 은 F10 이므로 지금 동작을 위키에 적은 대로인지).
 5. 위키를 `.wiki.git` 에 밀어 넣는 것은 사용자가 확인한 뒤.
