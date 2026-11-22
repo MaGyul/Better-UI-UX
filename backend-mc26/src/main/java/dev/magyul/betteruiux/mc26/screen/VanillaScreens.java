@@ -12,8 +12,11 @@ import net.minecraft.client.gui.screens.Screen;
  * 바닐라 화면 ↔ 화면 id({@code minecraft:title} ...). 대체(팩 manifest 의 {@code replaces})와 스크립트의
  * {@code openVanilla(id)} 가 이 표를 쓴다. 표에 없는 화면은 {@code class:<클래스 이름>} 이 id 다.
  *
- * <p>id 는 <b>정확한 클래스</b>로만 정한다: 바닐라 화면을 상속한 모드 화면은 바닐라 id 를 받지 않는다(그 모드가 화면을 바꾼 것이므로
+ * <p>표의 id 는 <b>정확한 클래스</b>로만 정한다: 바닐라 화면을 상속한 모드 화면은 바닐라 id 를 받지 않는다(그 모드가 화면을 바꾼 것이므로
  * 기본으로는 건드리지 않는다. 팩이 {@code class:...} 로 명시하면 대체할 수 있다).
+ * 컨테이너 화면은 예외다({@link #containerId}): {@code AbstractContainerScreen}/{@code AbstractRecipeBookScreen} 을 바로 상속한 모드 화면도 메뉴 종류의
+ * id 를 받는다. 그래서 바닐라 메뉴({@code ChestMenu} 의 {@code generic_9x3}, {@code InventoryMenu} 의 {@code minecraft:inventory})에 쓰는 모드의 직속
+ * 화면은 팩의 상자·인벤토리 문서로 대체될 수 있다(screen-replace-plan 2.5). 바닐라 컨테이너 화면을 다시 상속한 모드 화면은 받지 않는다.
  */
 public final class VanillaScreens {
     private VanillaScreens() {}

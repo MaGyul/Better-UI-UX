@@ -28,7 +28,7 @@
   "demo.player.note": "실시간 값: on('change')",
   "demo.player.no_world": "월드 밖(월드에 들어가서 열어 보세요)",
   "demo.item.note": "아이템 정보와 <item> 아이콘",
-  "demo.inventory.note": "WRITE. 지금 메뉴의 슬롯(아래는 핫바)",
+  "demo.inventory.note": "WRITE. 지금 메뉴의 슬롯. 아래는 <item-grid numbering=\"inventory\">(핫바 0~8), <item-slot> 40(왼손), <player-model>",
   "demo.hud.title": "HUD · 채팅 · 발전과제",
   "demo.hud.desc": "uiux:hud, uiux:chat, uiux:advancements (월드 안에서)",
   "demo.hud.note": "숨긴 레이어는 이 화면이 닫히면 저절로 돌아온다",

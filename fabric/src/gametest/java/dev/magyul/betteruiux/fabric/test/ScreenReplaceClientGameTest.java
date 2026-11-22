@@ -490,7 +490,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
 
-        // 상자(3줄): 스크립트가 격자를 메뉴 크기에 맞추고, Shift+클릭으로 다이아몬드를 상자로 옮긴다
+        // 상자(3줄): 내장 상자 문서는 1대1(vanilla-slots)이라 슬롯은 바닐라 자리이고 위쪽 배경이 containerRows 를 따른다. Shift+클릭으로 다이아몬드를 상자로 옮긴다
         world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
                 (id, inv, p) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inv), Component.literal("GT Chest"))));
         waitUntil(ctx, mc -> "minecraft:container/generic_9x3".equals(replacedAny(mc)) && "GT Chest".equals(guiTitle(mc)), "상자가 대체되고 제목이 채워져야 한다");

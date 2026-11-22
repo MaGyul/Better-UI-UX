@@ -34,18 +34,14 @@ function onInit() {
   demo.call(body, "item.exists('nope:thing')", () => item.exists('nope:thing'));
 
   demo.section(body, 'uiux:inventory', 'demo.inventory.note');
-  const hotbar = demo.el('row', {class: 'preview'});
-  body.append(hotbar);
-  const menu = inventory.menu();
-  if (menu) {                                                  // 화면을 연 동안의 메뉴는 플레이어 인벤토리(핫바는 36~44)
-    for (const s of menu.slots.slice(36, 45)) {
-      hotbar.append(demo.el('item', {item: s.item ? s.item.id : 'minecraft:air', count: String(s.item ? s.item.count : 0), size: '18'}));
-    }
-  }
-  inventory.on('slot', (e) => {
-    const box = hotbar.children[e.index - 36];
-    if (box) box.setAttribute('item', e.item ? e.item.id : 'minecraft:air');
-  });
+  // 칸 태그는 플레이어 자신의 인벤토리를 읽어 그린다(개수·내구도 포함, 스크립트 없이 따라간다). numbering="inventory" 는 0~8 핫바, 40 왼손
+  body.append(demo.el('row', {class: 'preview'}, [
+    demo.el('item-grid', {id: 'hotbar', numbering: 'inventory', from: '0', count: '9'}),
+    demo.el('item-slot', {id: 'offhand', numbering: 'inventory', slot: '40'}),
+    demo.el('player-model', {id: 'model'})
+  ]));
+  const changed = demo.live(body, "on('slot')");
+  inventory.on('slot', (e) => changed.set(e.index + ': ' + (e.item ? e.item.id + ' x' + e.item.count : 'empty')));   // 바뀐 칸(메뉴 번호)
   demo.call(body, 'inventory.menu() (type, title, size)', () => {
     const m = inventory.menu();
     return m && {type: m.type, title: m.title, size: m.size};
