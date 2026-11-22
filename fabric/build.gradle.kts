@@ -80,7 +80,8 @@ loom {
 apply(from = "../gradle/server-smoke.gradle.kts")
 
 // 인게임 클라이언트 GameTest(./gradlew :fabric:runClientGameTest): 실제 창/월드/입력으로 에디터를 검증한다.
-// EULA 동의(eula)는 켜지 않는다: 싱글플레이(내장 서버)만 쓰므로 필요 없고, 동의는 사용자가 직접 해야 한다.
+// EULA 동의(eula)는 켜지 않는다: 동의는 사용자가 직접 해야 한다. 전용 서버 시험(DedicatedServerClientGameTest)은 사용자가 동의한
+// run/eula.txt 를 GameTest 실행 폴더로 복사해 쓰고(아래 doFirst), 그 파일이 없으면 건너뛴다. 나머지는 싱글플레이(내장 서버)라 필요 없다.
 fabricApi {
     configureTests {
         createSourceSet.set(true)
@@ -124,6 +125,10 @@ tasks.matching { it.name == "runClientGameTest" }.configureEach {
     // -PgfxBackend=vulkan|opengl : 그래픽 백엔드를 실행 인자로 고정해서 같은 GameTest(픽셀 검사 포함)를 돌린다(없으면 게임 기본값).
     providers.gradleProperty("gfxBackend").orNull?.let { (this as JavaExec).args("--graphicsBackend", it) }   // 전체화면 모니터 크기: GUI 배율 3·4 까지 확인한다
     doFirst {
+        val eula = file("run/eula.txt")
+        if (eula.isFile && eula.readText().lines().any { it.trim() == "eula=true" }) {
+            eula.copyTo(layout.buildDirectory.file("run/clientGameTest/eula.txt").get().asFile, overwrite = true)
+        }
         copy {
             from(layout.buildDirectory.dir("gametest-mods"))
             include("*.jar")
