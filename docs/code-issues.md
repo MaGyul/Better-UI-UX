@@ -526,7 +526,7 @@ F7(컨테이너 배치·입력·그리기·개발 도구, 12묶음 a~e)을 고�
 12. **`textEntryFocused` 는 읽기 전용·비활성 칸도 친다** — 확인(F7c2). 그런 칸에 포커스가 있으면 키가 컨테이너로 가지 않는다. 컨테이너의 `overlayPressed` 는 `blurDoc()` 이 아닌 `doc.blur()` 를 불러, 맨 위 외래 위젯이 입력 칸이고 keep-focus 연결 칸이 있으면 글 입력이 연결 칸으로 간다.
 13. **`<shortcut>` 의 `{…}` 중괄호 어림** — 확인(F7b, 8.3-7). 풀리지 않은 식은 꺼짐으로 본다(D11). 글자 그대로의 중괄호가 든 키 이름은 없지만 판단은 문자열 모양에 기댄다.
 14. **스크립트·F8 안내의 남은 것** — 확인(F7d). 스크립트를 믿지 않는 팩을 핫리로드하면 스크립트가 돌 수 없는 문서로 바꾼다. `GameBridge` 에 낡은 주석이 있다. 핫리로드 뒤의 안내는 아직 `[scripting]` 을 가리킨다(`ScriptBridge` 의 예비 문구). 열기에 실패한 동의 안내는 `server_declined` 로 나온다. 바닐라 키를 F8 에 묶었으면 F8(편집기 안내)이 그 키를 덮는다.
-15. **불안정한 GameTest** — 확인. `stalePlacement`("번들을 받아야 한다"), `selectOverSlots`, `activeEffectsShownOnce`(화소 59개 차이) 가 가끔 한 번 실패하고 다시 돌리면 지난다. 닫기 패킷 경쟁으로 보인다: 기다림을 넣는다.
+15. **불안정한 GameTest** — 확인. `stalePlacement` 는 원인을 찾아 고침(F8 확인 중, 44fc5a5): 앞 시험이 클라이언트 화면만 닫히길 기다려, 서버가 상자를 닫기 전에 준 번들이 상자 메뉴 id 로 가서 버려지고 `transferState` 뒤 다시 보내지지 않았다. `keysSetup` 도 서버가 닫길 기다린다. 나머지는 그대로다. `stalePlacement`("번들을 받아야 한다"), `selectOverSlots`, `activeEffectsShownOnce`(화소 59개 차이) 가 가끔 한 번 실패하고 다시 돌리면 지난다. 닫기 패킷 경쟁으로 보인다: 기다림을 넣는다.
 16. **컨테이너 감시·글 입력의 작은 틈** — 확인(F7c·d). 자식 화면이 열린 동안 컨테이너 감시가 닫힌다. 숨은 레시피 검색 칸이 리로드 뒤에도 SDL 글 입력을 쥔다. `UiScreen` 의 `preeditUpdated` 는 연결 `EditBox`·`<number>` 로 가지 않는다. `<number>` 에는 IME 조합창이 없다.
 17. **그리기의 작은 틈** — 확인(F7e). `use="none"` 과 아래 층 `extractBackground` 를 같이 쓰면 세계가 두 번 어두워진다. 자유 배치의 `use="vanilla"` 는 `vanilla-paint` 길에서 경고하지 않는다. `::before`/`::after` 가 주인 상자 밖으로 나가면(음수 inset) 그 바깥은 덮개로 치지 않는다(`hit()` 과 같다).
 18. **받아들이지 않은 리뷰** — 정함. "`<mod-widgets>` 에 놓인 쌍둥이에 휠이 가지 않는다"(F7 두 번째 마지막 리뷰): 바닐라 `AbstractContainerScreen.mouseScrolled` 는 자식에게 휠을 주지 않으므로(슬롯 마우스 동작만) 회귀가 아니다.
