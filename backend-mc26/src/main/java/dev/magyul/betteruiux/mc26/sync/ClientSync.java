@@ -330,17 +330,20 @@ public final class ClientSync {
      * 서버에 닫혔다고 알린다: 서버가 이 화면을 열린 것으로 두고 동작을 계속 받거나, 나중의 재동기화 때 튀어나오지 않게.
      */
     private static void missing(Minecraft mc, ClientSyncCore c0, String id) {
-        if (c0.receivingBundle()) {
-            pendOpen(id);
-        } else {
+        if (!c0.receivingBundle() || !pendOpen(id)) {
             UiOpener.say(mc, I18n.tr("better_uiux.client.server_screen_missing", id));
             c0.closedUi(id);
         }
     }
 
-    private static void pendOpen(String id) {
-        if (PENDING_OPENS.size() < 8 && !PENDING_OPENS.contains(id)) PENDING_OPENS.add(id);
+    /** @return 미뤘는지(미뤄 둔 화면이 이미 많으면 false: 서버가 이 화면을 열린 것으로 두지 않게 {@link #missing} 이 닫혔다고 알린다) */
+    private static boolean pendOpen(String id) {
+        if (!PENDING_OPENS.contains(id)) {
+            if (PENDING_OPENS.size() >= 8) return false;
+            PENDING_OPENS.add(id);
+        }
         LOG.info("[better-uiux] '{}' 은(는) 번들을 받는 중이라 잠시 뒤에 엽니다", id);
+        return true;
     }
 
     /**
