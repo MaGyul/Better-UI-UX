@@ -1044,6 +1044,7 @@
   "better_uiux.sync.path.too_long": "The path is too long",
   "better_uiux.sync.publish.bad_file_count": "Invalid number of files to publish",
   "better_uiux.sync.publish.bad_path": "Invalid path: %s",
+  "better_uiux.sync.publish.broken_pack": "The %s pack can't be published: its manifest.json is invalid (%s)",
   "better_uiux.sync.publish.busy": "A publish is already in progress",
   "better_uiux.sync.publish.done": "Published %s file(s)",
   "better_uiux.sync.publish.list_too_long": "The file list is too long (shorten the paths or publish fewer files)",

@@ -1,0 +1,132 @@
+package dev.magyul.betteruiux.core.sync;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.magyul.betteruiux.core.i18n.Msg;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** 서버 번들 만들기: 문제 파일만 빼기(크기·개수·대소문자 중복), 폴더가 zip 을 이김, 깨진 manifest 의 발행 거절. */
+class ServerBundleBuilderTest {
+    @TempDir Path dir;
+
+    private static void write(Path root, String rel, String text) throws IOException {
+        Path f = root.resolve(rel);
+        Files.createDirectories(f.getParent());
+        Files.writeString(f, text);
+    }
+
+    private static void zip(Path file, Map<String, String> entries) throws IOException {
+        Files.createDirectories(file.getParent());
+        try (OutputStream out = Files.newOutputStream(file); ZipOutputStream z = new ZipOutputStream(out)) {
+            for (var e : entries.entrySet()) {
+                z.putNextEntry(new ZipEntry(e.getKey()));
+                z.write(e.getValue().getBytes(StandardCharsets.UTF_8));
+                z.closeEntry();
+            }
+        }
+    }
+
+    private static ServerBundleBuilder.Result build(Path serverUi) {
+        return ServerBundleBuilder.build(serverUi, false, null, List.of());
+    }
+
+    @Test
+    void oversizeFileIsDroppedAndTheRestKept() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        write(ui, "a.uiml", "<screen/>");
+        write(ui, "c.uiml", "<screen/>");
+        Path big = ui.resolve("b.png");
+        try (RandomAccessFile f = new RandomAccessFile(big.toFile(), "rw")) {
+            f.setLength(SyncLimits.MAX_FILE_BYTES + 1L);
+        }
+        ServerBundleBuilder.Result r = build(ui);
+        assertEquals(List.of("a.uiml", "c.uiml"), List.copyOf(r.files().keySet()), r.warnings().toString());
+        assertEquals(1, r.warnings().size(), r.warnings().toString());
+        assertTrue(r.warnings().get(0).contains("b.png"), r.warnings().toString());
+        Bundle.manifestOf(r.files());                                       // 남은 번들은 검사를 통과한다
+    }
+
+    @Test
+    void fileCountLimitKeepsTheFirstFilesInPathOrder() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        int n = SyncLimits.MAX_FILES + 5;
+        for (int i = 0; i < n; i++) write(ui, String.format("s%03d.uiml", i), "<screen/>");
+        ServerBundleBuilder.Result r = build(ui);
+        assertEquals(SyncLimits.MAX_FILES, r.files().size());
+        assertTrue(r.files().containsKey("s000.uiml"));
+        assertFalse(r.files().containsKey(String.format("s%03d.uiml", n - 1)));
+        assertEquals(5, r.warnings().size(), r.warnings().toString());
+        Bundle.manifestOf(r.files());
+    }
+
+    @Test
+    void caseOnlyDuplicateKeepsOneAndWarns() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        // Windows 폴더에는 대소문자만 다른 두 파일을 만들 수 없으므로 zip 안에 넣는다(zip 은 대소문자를 가린다)
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("manifest.json", "{\"format\": 1}");
+        entries.put("index.uiml", "<screen id='lower'/>");
+        entries.put("Index.uiml", "<screen id='upper'/>");
+        zip(ui.resolve("shop.zip"), entries);
+        ServerBundleBuilder.Result r = build(ui);
+        assertTrue(r.files().containsKey("shop/manifest.json"), r.files().keySet().toString());
+        assertTrue(r.files().containsKey("shop/Index.uiml"), r.files().keySet().toString());   // 경로 순으로 먼저인 것이 남는다
+        assertFalse(r.files().containsKey("shop/index.uiml"), r.files().keySet().toString());
+        assertEquals(1, r.warnings().size(), r.warnings().toString());
+        Bundle.manifestOf(r.files());                                       // 전에는 여기서 중복 경로로 번들 전체가 꺼졌다
+    }
+
+    @Test
+    void folderBeatsZipOfTheSameName() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        write(ui, "shop/manifest.json", "{\"format\": 1}");
+        write(ui, "shop/index.uiml", "<screen id='folder'/>");
+        zip(ui.resolve("shop.zip"), Map.of("manifest.json", "{\"format\": 1}", "index.uiml", "<screen id='zip'/>", "extra.uiml", "<screen/>"));
+        ServerBundleBuilder.Result r = build(ui);
+        assertEquals("<screen id='folder'/>", new String(r.files().get("shop/index.uiml"), StandardCharsets.UTF_8));
+        assertFalse(r.files().containsKey("shop/extra.uiml"), r.files().keySet().toString());
+        assertEquals(1, r.warnings().size(), r.warnings().toString());
+        assertTrue(r.warnings().get(0).contains("shop.zip"), r.warnings().toString());
+    }
+
+    @Test
+    void zipEntryWithABadPathIsWarned() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        zip(ui.resolve("p.zip"), Map.of("manifest.json", "{\"format\": 1}", "index.uiml", "<screen/>", "notes.txt", "x"));
+        ServerBundleBuilder.Result r = build(ui);
+        assertTrue(r.files().containsKey("p/index.uiml"));
+        assertFalse(r.files().containsKey("p/notes.txt"));
+        assertEquals(1, r.warnings().size(), r.warnings().toString());
+    }
+
+    @Test
+    void publishedPackWithABrokenManifestIsRejected() {
+        Map<String, byte[]> current = Map.of("shop/manifest.json", "{\"format\": 1}".getBytes(StandardCharsets.UTF_8),
+                "shop/index.uiml", "<screen/>".getBytes(StandardCharsets.UTF_8));
+        Msg broken = ServerBundleBuilder.checkPublishedPacks(current, Map.of("shop/manifest.json", "{\"format\": 9}".getBytes(StandardCharsets.UTF_8)));
+        assertNotNull(broken);
+        assertEquals("better_uiux.sync.publish.broken_pack", broken.key());
+        assertNotNull(ServerBundleBuilder.checkPublishedPacks(Map.of(), Map.of("new/manifest.json", "not json".getBytes(StandardCharsets.UTF_8),
+                "new/index.uiml", "<screen/>".getBytes(StandardCharsets.UTF_8))));
+        // 올바른 팩, 지금 manifest 를 그대로 쓰는 파일 하나 발행, 팩이 아닌 하위 폴더, 평면 화면은 받는다
+        assertNull(ServerBundleBuilder.checkPublishedPacks(current, Map.of("shop/index.uiml", "<screen/>".getBytes(StandardCharsets.UTF_8))));
+        assertNull(ServerBundleBuilder.checkPublishedPacks(Map.of(), Map.of("sub/a.uiml", "<screen/>".getBytes(StandardCharsets.UTF_8),
+                "flat.uiml", "<screen/>".getBytes(StandardCharsets.UTF_8))));
+    }
+}

@@ -1044,6 +1044,7 @@
   "better_uiux.sync.path.too_long": "경로가 너무 깁니다",
   "better_uiux.sync.publish.bad_file_count": "발행 파일 수가 올바르지 않습니다",
   "better_uiux.sync.publish.bad_path": "경로가 올바르지 않습니다: %s",
+  "better_uiux.sync.publish.broken_pack": "%s 팩은 발행할 수 없습니다: manifest.json 이 올바르지 않습니다(%s)",
   "better_uiux.sync.publish.busy": "이미 발행 중입니다",
   "better_uiux.sync.publish.done": "%s개 파일을 발행했습니다",
   "better_uiux.sync.publish.list_too_long": "파일 목록이 너무 깁니다(경로를 줄이거나 파일 수를 줄여 주세요)",
