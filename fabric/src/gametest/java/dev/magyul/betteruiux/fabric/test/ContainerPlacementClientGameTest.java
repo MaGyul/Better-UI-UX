@@ -95,6 +95,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             errorPanelSwallowsPreedit(ctx, world);
             hotReloadSameHost(ctx, world);
             hotReloadDropsRecipeBookFocus(ctx, world);
+            hotReloadKeepsMenuNumbering(ctx, world);
             f8Hint(ctx, world);
             useVanillaBackground(ctx, world);
             useVanillaInventoryModelFollowsMouse(ctx);
@@ -2700,6 +2701,71 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
                 mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, false);
                 if (mc.gui.screen() != null) mc.player.closeContainer();
             });
+            write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+        }
+    }
+
+    /** 켠 동안 모드의 열림 훅이 본 {@code #g} 의 칸 수("문서 id=칸 수", 칸 해석기가 그 메뉴로 자른 값). 리스너는 지울 수 없어 한 번만 붙인다. */
+    private static volatile java.util.List<String> openedCells;
+    private static boolean openedRegistered;
+
+    /**
+     * 계획 8.2·code-issues 8.14-7(F8b1 고침): 다시 불러온 컨테이너 문서도 첫 배치부터 그 메뉴의 번호를 쓴다. 9x6 상자(90칸)의 {@code count="54"} 는
+     * 자르지 않고, {@code count="{menu.size - 54}"} 격자는 다시 불러온 바로 그 배치에서 36칸이라 핫바 칸이 그 위에 놓인다. 모드의 열림 훅에서도
+     * (처음 열 때·다시 불러올 때) 칸 해석기가 그 메뉴를 쓴다. 전에는 새 문서를 메뉴에 적기 전에 배치해 {@code player.inventoryMenu}(46칸)로
+     * 잘라 거짓 경고(grid_clamped)를 남기고, 첫 배치의 격자가 0x0 이라 그 프레임에 슬롯을 놓지 못했다.
+     */
+    private void hotReloadKeepsMenuNumbering(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        if (!openedRegistered) {
+            openedRegistered = true;
+            UiApi.onDocumentOpened((id, d) -> {
+                java.util.List<String> seen = openedCells;
+                if (seen != null && id.endsWith("chest6") && d.query("#g") != null) {
+                    seen.add(id + "=" + dev.magyul.betteruiux.mc26.widget.ContainerWidgets.cells(d.query("#g")).cells().count());
+                }
+            });
+        }
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
+                + " \"minecraft:container/generic_9x6\": \"chest6.uiml\"}}");
+        write(packs.resolve("gt_cont/chest6.uiml"), """
+                <screen>
+                  <column container-area="true" anchor="center">
+                    <item-grid id="g" from="0" count="54"/>
+                    <item-grid id="c" from="54" count="{menu.size - 54}"/>
+                  </column>
+                </screen>
+                """);
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        openedCells = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try {
+            openChest6(ctx, world, false);
+            check(ctx.computeOnClient(mc -> runtimeWarnings(doc(mc)).isEmpty()), "처음 연 9x6 상자 문서에 경고가 없어야 이 시험이 뜻이 있다: " + ctx.computeOnClient(mc -> runtimeWarnings(doc(mc))));
+            String bad = ctx.computeOnClient(mc -> {
+                var c = host(mc);
+                UiDocument old = c.document();
+                c.reloadNow();
+                UiDocument d = c.document();
+                StringBuilder out = new StringBuilder();
+                if (d == old) return " not reloaded: " + c.loadError();
+                // 다시 불러온 첫 배치 그대로 본다(다음 프레임의 다시 배치 전)
+                var cont = d.query("#c");
+                if (cont.width() != 9 * 18 || cont.height() != 4 * 18) out.append(" #c ").append(cont.width()).append('x').append(cont.height()).append(" want 162x72");
+                int[] o = UiContainerScreen.origin(c);
+                var s54 = c.getMenu().getSlot(HOTBAR0);
+                if (o[0] + s54.x != cont.x() + 1 || o[1] + s54.y != cont.y() + 1) out.append(" slot54 at ").append(o[0] + s54.x).append(',').append(o[1] + s54.y)
+                        .append(" want ").append(cont.x() + 1).append(',').append(cont.y() + 1);
+                if (!runtimeWarnings(d).isEmpty()) out.append(" warnings ").append(runtimeWarnings(d));
+                return out.toString();
+            });
+            check(bad.isEmpty(), "다시 불러온 컨테이너 문서는 첫 배치부터 그 메뉴의 번호와 {menu.*} 를 써야 한다:" + bad);
+            ctx.waitTicks(3);
+            check(ctx.computeOnClient(mc -> runtimeWarnings(doc(mc)).isEmpty()), "다시 불러온 뒤에도 경고가 없어야 한다: " + ctx.computeOnClient(mc -> runtimeWarnings(doc(mc))));
+            java.util.List<String> seen = java.util.List.copyOf(openedCells);
+            check(seen.size() == 2 && seen.stream().allMatch(s -> s.endsWith("=54")), "열림 훅에서도 칸 해석기가 그 메뉴(90칸)를 써 #g 가 54칸이어야 한다(처음 열 때·다시 불러올 때): " + seen);
+            closeSynced(ctx, world);
+        } finally {
+            openedCells = null;
             write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
             ctx.runOnClient(mc -> UiApi.reloadPacks());
         }
