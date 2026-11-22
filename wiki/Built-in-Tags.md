@@ -3,7 +3,7 @@
 # Built-in Tags
 
 Every tag built into Better UI/UX, with its own attributes and behaviour. All drawn tags also take the
-[common attributes](UIML-Reference#common-attributes) (`id class style tooltip enabled visible onClick context-menu name type`) and any CSS property as an attribute.
+[common attributes](UIML-Reference#common-attributes) (`id class style tooltip enabled visible onClick context-menu name type container-area`) and any CSS property as an attribute.
 The language itself — events, bindings, reuse, directives — is in [UIML Reference](UIML-Reference).
 
 `/uiux open widgets` opens a demo screen with most of these tags.
@@ -21,12 +21,19 @@ When the user changes it, `onChange` runs. All of them accept `enabled="false"`.
 | `slider` | `min` (0) `max` (100) `step` (1) `value` `text` `show-value` `onChange` | Drag, or when focused ←/→ (Shift ×10), Home/End, mouse wheel. Shows `text: value`; with `show-value="false"` only `text` (when your text already contains the value) |
 | `number` | `value` `min` `max` `step` (1) `onChange` `onSubmit` | Number field with +/− buttons, wheel, ↑/↓ (Shift ×10), Home/End (min/max). Typed numbers are snapped to range and step on Enter or when focus leaves; Esc cancels. From a value off the step grid, one step goes to the next valid value in that direction |
 | `textfield` | `value` `placeholder` `maxlength` (256) `readonly` `required` `onChange` `onSubmit` | One-line text. Selection, copy/paste and IME work as in the chat box. Enter runs `onSubmit` |
-| `textarea` | `value` `placeholder` `rows` (4) `maxlength` (2048) `required` `onChange` `onSubmit` | Multi-line text. Long lines wrap at words and the box scrolls (wheel). Enter adds a line, **Ctrl+Enter runs `onSubmit`**. ↑/↓ move by visible line, Home/End to the line's start/end (with Ctrl: the whole text) |
+| `textarea` | `value` `placeholder` `rows` (4) `maxlength` (2048) `readonly` `required` `onChange` `onSubmit` | Multi-line text. Long lines wrap at words and the box scrolls (wheel). Enter adds a line, **Ctrl+Enter runs `onSubmit`**. ↑/↓ move by visible line, Home/End to the line's start/end (with Ctrl: the whole text) |
 | `select` | `options` `values` `value` `placeholder` `onChange` | Drop-down. `options` is a comma-separated list. With `values`, `options` are the labels shown and `value` gets the matching entry of `values` — so labels can be translated with `{t:key}` while the value stays the same. ↑/↓ change the value directly |
 | `color-input` | `value` `alpha` `onChange` | Colour swatch and text, `#RRGGBB` (`#RRGGBBAA` with transparency). Click, Enter or Space opens a picker: saturation/brightness square, hue bar and, with `alpha="true"`, an alpha bar. Outside click, Esc or Enter closes it |
 | `keybind` | `value` `placeholder` `onChange` | Captures one key. Click, Enter or Space starts listening; the next key, with modifiers, becomes the value (`ctrl+k`, `shift+f1` — the same format as `<shortcut key>`). While listening, Esc cancels and Backspace/Delete clears |
 
 Numbers in brackets are defaults.
+
+`checked` and `readonly` are read as in HTML: the attribute is on when it is there and not `"false"`. `checked`, `checked=""`, `checked="true"` and `checked="checked"` are all on;
+leave it out or write `"false"` for off. Any other value (`checked="no"`) also counts as on, and the [lint](UIML-Reference#lint) says so.
+
+`readonly` on `<textfield>` and `<textarea>` keeps the caret, selection, copying (Ctrl+A, Ctrl+C) and submitting (`onSubmit`: Enter, Ctrl+Enter in a textarea),
+but typing, pasting, cutting, deleting, new lines and IME input don't change the value. It matches `:read-only` (other text fields match `:read-write`),
+and `required` skips it. Scripts can still set `value`.
 
 **Keyboard**: Tab / Shift+Tab move focus (buttons too — Enter or Space presses them), Esc releases focus.
 
@@ -86,27 +93,14 @@ Formats, decoders and the full meaning of each media attribute: [Images, Video a
 
 ### Replaced and container screens
 
-These only do something on a screen that replaces a vanilla screen ([Replacing Vanilla Screens](Replacing-Vanilla-Screens)).
+`mod-widgets` only does something on a screen that replaces a vanilla screen ([Replacing Vanilla Screens](Replacing-Vanilla-Screens)).
+The slot tags `item-slot`, `item-grid` and `player-model` work on every screen and on the HUD: see [Inventory slots](#inventory-slots) below.
 
 | Tag | Attributes | Behaviour |
 |---|---|---|
 | `mod-widgets` | `direction` (`column`, `row`) `fill` `mod` `exclude` | Place for buttons other mods added to the replaced screen. `row` wraps to the next line when full; `fill="true"` stretches widgets to the width in a column; `mod`/`exclude` pick or drop widgets by mod id or translation key (comma-separated). `gap` defaults to 4 |
-| `item-slot` | `slot` `frame` | One slot of the container menu, by number. `frame="false"` hides the vanilla slot frame |
-| `item-grid` | `from` `count` `columns` (9) `frame` | A run of consecutive slots in 18×18 cells. `count` is at most 256 and `columns` at most 64 (larger values are cut, with a warning). Cells whose slot number falls outside the menu stay empty: `from="-2"` puts slot 0 in the third cell (this is not warned about; only cell numbers past the end of the menu get a warning) |
-| `player-model` | `scale` (30) | The player model, looking at the mouse |
 
-`slot`, `from`, `count` and `columns` accept `{bindings}`, expressions and `<for>` variables (for example `count="{rows * 9}"`,
-`<for each="{list}" index="i"><item-slot slot="{i}"/></for>`); write spaces in expressions (`{start + 9}`).
-
-On a replaced container screen the vanilla slot follows the cell where the document draws it. Slot cells follow ancestor translations; scale and rotation are
-approximated at the transformed cell centre (with one warning). A cell cannot be used (its slot goes off-screen) when it is hidden (`display: none`, `visible="false"`,
-an inactive tab or closed dialog, `visibility: hidden`, or `opacity: 0` on it or an ancestor, including values set by animations, transitions and `:hover`/`:focus` rules),
-when it is clipped by a `<scroll>`, `<list>` or `overflow: hidden` ancestor (a half-visible cell counts as clipped), or when a box drawn above it at the cell centre
-takes the pointer and paints something there (a background, a button, text, an image or a widget). A covered cell adds one warning per element.
-Layout boxes without a background, such as an overlay row that only positions a button, do not hide the cells under them. To put a decoration over slots, give it `pointer-events: none`.
-
-Tooltips over item slots: if the slot element or one of its ancestors has a `tooltip` attribute, that tooltip is shown and the vanilla item tooltip is not.
-`tooltip=""` only hides the vanilla tooltip. Without the attribute the vanilla item tooltip shows as usual. No vanilla tooltip shows under an open dropdown, modal dialog or popover.
+`container-area="true"` (any element) marks the GUI area of a replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)).
 
 ### Document tags
 
@@ -124,6 +118,120 @@ These don't draw anything; they are covered in [UIML Reference](UIML-Reference).
 | `for`, `for-empty` | `each` `as` `index` `key` | [Directives](UIML-Reference#directives-for-and-if) |
 | `if`, `else-if`, `else` | `test` | [Directives](UIML-Reference#directives-for-and-if) |
 | `shortcut` | `key` `onPress` `enabled` | [&lt;shortcut&gt;](#shortcut) below |
+
+## Inventory slots
+
+| Tag | Attributes | Behaviour |
+|---|---|---|
+| `item-slot` | `slot` `numbering` (`menu`, `inventory`) `frame` | One slot, by number, in an 18×18 cell. `frame="false"` hides the vanilla slot frame (for a background image that has its own) |
+| `item-grid` | `from` `count` `columns` (9) `numbering` `frame` | `count` slots in a row of numbers starting at `from`, in 18×18 cells, `columns` cells per line |
+| `player-model` | `scale` (30) | The player model, drawn as in the vanilla inventory |
+
+```xml
+<hud hide="minecraft:hotbar">
+  <item-grid anchor="bottom" y="-2" numbering="inventory" from="0" count="9"/>
+</hud>
+```
+
+### Where they work
+
+The tags work on every screen and on the HUD. What they do depends on where the document is:
+
+| Where | Items and tooltips | Clicks | `player-model` |
+|---|---|---|---|
+| A replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)), cells of its menu | The vanilla slot moves into the cell. Vanilla draws the item, highlight, tooltip and carried item; the tag draws only the frame | Vanilla (dragging, Q, number keys, …) | Looks at the mouse |
+| A replaced container screen, `numbering="inventory"` cells its menu doesn't have (armour and offhand in a chest) | The tag draws the player's own item and tooltip | No | — |
+| Pack screens, screens a server opened, replaced menu screens (pause, options, …), a screen opened over a vanilla chest | The tag draws the player's own inventory (never the open chest) and the vanilla item tooltip | No | Looks at the mouse |
+| HUD | The tag draws the items, no tooltip | No | Faces forward |
+| In-game editor | The tag draws the items, no tooltip | No | Faces forward |
+| No world (title screen, world list) | Empty frames | No | Not drawn |
+
+When the tag draws an item itself, it draws the real stack: count, durability bar and cooldown, as in the vanilla inventory. An empty armour or offhand slot shows
+the vanilla empty-slot icon. The items are read every frame, so they follow pickups and moves without a script.
+
+Outside a replaced container screen the tags only show items: a click on them goes to the element around them, and scripts get the usual pointer events.
+`el.click()` doesn't press a slot. To move items from a script, use [`uiux:inventory`](Script-Modules#uiuxinventory).
+
+### Slot numbers
+
+By default (`numbering="menu"`) a number is a **menu slot**. On a replaced container screen that is the screen's menu. Everywhere else it is always the player's
+own inventory menu, even while a chest is open below the screen. These are the numbers `uiux:inventory` uses for the open menu.
+
+| Menu | Slots |
+|---|---|
+| Player inventory (`InventoryMenu`) | 0 crafting result, 1–4 the 2×2 crafting grid, 5–8 armour (head to feet), 9–35 main inventory, 36–44 hotbar, 45 offhand |
+| Chest, barrel, … with R rows | 0 to 9R−1 the chest, then 27 main inventory slots, then 9 hotbar slots. A 3-row chest: 0–26 chest, 27–53 main, 54–62 hotbar |
+| Furnace, blast furnace, smoker | 0 ingredient, 1 fuel, 2 result, 3–29 main inventory, 30–38 hotbar. No armour or offhand slots |
+
+With `numbering="inventory"` a number is a slot of the **player's inventory**, the same on every menu:
+
+| Number | Slot |
+|---|---|
+| 0–8 | Hotbar, left to right. The selected slot is `{player.slot - 1}` |
+| 9–35 | Main inventory, top row first |
+| 36, 37, 38, 39 | Feet, legs, chest, head. For the vanilla order (head first) write 39, 38, 37, 36 |
+| 40 | Offhand |
+
+The tag finds the menu slot that holds that inventory slot, so one "player inventory" block works on the inventory screen, chests, furnaces, pack screens and the HUD:
+
+```xml
+<column gap="4">
+  <item-grid numbering="inventory" from="9" count="27"/>
+  <item-grid numbering="inventory" from="0" count="9"/>
+</column>
+```
+
+- The same number means different slots in the two systems. `<item-grid from="9" count="27">` is the main inventory only on the inventory screen:
+  on a 3-row chest it starts in the chest, and on a furnace it is off by six.
+- The 2×2 crafting grid and its result have no inventory number; use menu numbers 0–4.
+- A mod container whose player slots don't use the player's inventory directly (for example a NeoForge item handler) gets one warning for `numbering="inventory"`:
+  its cells only show the items, and that menu's own player slots are not placed. Use menu numbers for such containers.
+
+### Values and bindings
+
+- `slot`, `from`, `count`, `columns` and `numbering` accept `{bindings}`, expressions and `<for>` variables (for example `count="{rows * 9}"`,
+  `<for each="{list}" index="i"><item-slot slot="{i}"/></for>`). Write spaces in expressions (`{player.slot - 1}`, `{start + 9}`).
+- A replaced container screen's document also gets `{menu.size}` (all slots), `{menu.containerSlots}` (slots that are not the player's inventory) and
+  `{menu.rows}` (chest rows, 0 for other menus). One document then fits chests of 1 to 6 rows: `<item-grid count="{menu.containerSlots}"/>`.
+  Other documents don't have these values, so such a `count` is 0 there.
+- `count` is cut to the size of its numbering: the menu's slots on a replaced container screen, 46 elsewhere, 41 with `numbering="inventory"`. `columns` is cut to 1–64.
+  A cut value gives one warning.
+- `from` is not cut. A cell whose number is outside the numbering stays empty and keeps its place: `from="-2"` puts slot 0 in the third cell (no warning;
+  only numbers past the end get a warning). An `<item-slot>` whose `slot` is missing, not a number or outside the numbering draws an empty frame, with one warning.
+- `scale` on `<player-model>` is cut to 1–200, with a warning. On this tag it is the model size, not the CSS `scale` transform.
+
+### On a replaced container screen
+
+The vanilla slot follows the cell where the document draws it, every frame. Slot cells follow ancestor translations; scale and rotation are
+approximated at the transformed cell centre (with one warning). A cell cannot be used (its slot goes off-screen) when it is hidden (`display: none`, `visible="false"`,
+an inactive tab or closed dialog, `visibility: hidden`, or `opacity: 0` on it or an ancestor, including values set by animations, transitions and `:hover`/`:focus` rules),
+when it is clipped by a `<scroll>`, `<list>` or `overflow: hidden` ancestor (a half-visible cell counts as clipped), or when a box drawn above it at the cell centre
+takes the pointer and paints something there (a background, a button, text, an image or a widget). A covered cell adds one warning per element.
+Layout boxes without a background, such as an overlay row that only positions a button, do not hide the cells under them. To put a decoration over slots, give it `pointer-events: none`.
+
+- If two visible cells name the same slot, the first one keeps it (`<item-slot>` before `<item-grid>`, then document order); the other cell stays empty, with a warning.
+- With `<screen vanilla-slots="true">` vanilla keeps every slot in its place: cells of the menu only draw a frame, with a warning. `numbering="inventory"` cells the menu
+  doesn't have still show the player's items.
+- Hidden `container-area` elements don't count for the GUI area ([Container screens](Replacing-Vanilla-Screens#container-screens)).
+
+### Tooltips
+
+If the slot element or one of its ancestors has a `tooltip` attribute, that tooltip is shown and the vanilla item tooltip is not.
+`tooltip=""` only hides the vanilla tooltip. Without the attribute the vanilla item tooltip shows as usual. No vanilla tooltip shows under an open dropdown, modal dialog or popover.
+Outside a replaced container screen the tag shows the item tooltip only while the real mouse is over the cell and the document is the screen on top (so never on a HUD).
+
+### player-model
+
+The model looks at the mouse. Where there is no mouse (HUD, the in-game editor, under the error panel) it faces forward. It follows ancestor translations and
+even scaling (`translate`, `scale`); while an ancestor is rotated, skewed, flipped or scaled unevenly it is not drawn, with one warning. Without a player (title screen) nothing is drawn.
+
+### Limits
+
+- Outside a replaced container screen the slots can't be clicked yet. For full inventory input, replace the container screen instead.
+- Items and the model ignore `opacity` and `filter`.
+- There is no hotbar "pop" animation when an item is picked up.
+- In an `<item-grid>` click handler, the cell is `from + floor(offsetY / 18) * columns + floor(offsetX / 18)`; `offsetX`/`offsetY` don't account for CSS transforms.
+- Other mods (recipe viewers, sorting mods) don't know about slots on a pack screen.
 
 ## <list>
 
@@ -220,7 +328,7 @@ A `form` stacks its children like a `column` and collects the values of the inpu
 
 1. Inputs with `required="true"` that are empty (unchecked, for checkboxes; no radio of the name checked) and enabled stop the send. They get
    `aria-invalid="true"` (selector `:invalid`) and the first one is focused. The mark goes away as soon as the input is fixed.
-   `required` is declared only for `textfield` and `textarea`; on other inputs it works too, but the lint reports it as an unknown attribute.
+   `required` works on every input listed above. A `readonly` text field is skipped, as in HTML.
 2. Otherwise a `submit` event goes to scripts with `event.detail` = the values; `event.preventDefault()` stops it.
 3. Then the form's `onSubmit` action runs.
 
@@ -268,6 +376,5 @@ their own tags with an attribute description so the lint and schema know them. S
 
 ## Not supported yet
 
-- `readonly` on `<textfield>` is accepted and matches the `:read-only` selector, but does not stop typing yet. Use `enabled="false"` to block input.
 - `<for-empty>` does not work after a `<list>`.
 - Scripts cannot create `<list>` elements.

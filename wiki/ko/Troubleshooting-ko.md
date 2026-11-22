@@ -54,6 +54,22 @@
 | `foreignWidgets = "vanilla"` 이고 다른 모드가 버튼을 붙였다 | 화면에 `<mod-widgets>` 를 두거나 `overlay` 를 쓴다([다른 모드가 붙인 버튼](Replacing-Vanilla-Screens-ko#다른-모드가-붙인-버튼)) |
 | 서버가 보낸 팩이다 | 서버 팩은 화면을 대체할 수 없다 |
 | 크리에이티브 인벤토리이거나, 크리에이티브 모드의 플레이어 인벤토리다 | 대체하지 않는다(`/uiux screens` 가 "kept (creative)" 를 보인다) |
+| `/uiux screens` 가 "kept (screen has own input: …)" 를 보인다 | 화면이 입력이나 슬롯을 스스로 처리한다(마법 부여대, 석재 절단기, 베틀, 주민 거래, 제작기, 모루, 대부분의 모드 기계). 바닐라로 남는다([화면 id](Replacing-Vanilla-Screens-ko#화면-id)) |
+| `/uiux screens` 가 "kept (menu screen without slots)" 를 보인다 | 독서대처럼 슬롯이 없는 메뉴 화면은 대체하지 않는다 |
+| 말이나 노틸러스 인벤토리다 | id 는 `container/` id 가 아니라 `class:net.minecraft.client.gui.screens.inventory.HorseInventoryScreen`(또는 `NautilusInventoryScreen`)이다 |
+| 내장 인벤토리·상자·화로가 바닐라와 똑같아 보인다 | 일부러 그렇다. 그 문서는 바닐라와 1대1(`vanilla-slots`)이다. 복사해서 고친다([내장 바닐라 팩](Replacing-Vanilla-Screens-ko#내장-바닐라-팩)) |
+
+## 컨테이너 슬롯이 옮겨지지 않는다
+
+대체된 컨테이너 화면에서 개발 오류 배지나 로그의 경고를 본다.
+
+| 원인 | 해결 |
+|---|---|
+| 문서에 `<screen vanilla-slots="true">` 가 있다 | 그때는 바닐라가 모든 슬롯을 제자리에 둔다. `<item-slot>`/`<item-grid>` 는 틀만 그린다. 슬롯을 직접 놓으려면 `vanilla-slots` 를 뺀다 |
+| 슬롯이 이 메뉴에 없다거나, 다른 요소가 이미 놓았다는 경고가 있다 | 그 메뉴의 번호를 쓴다([칸 번호](Built-in-Tags-ko#칸-번호)). 슬롯 하나는 보이는 칸 하나에만 놓인다 |
+| 칸이 가려졌다는 경고가 있다 | 슬롯 위 장식에 `pointer-events: none` 을 준다([인벤토리 칸](Built-in-Tags-ko#대체된-컨테이너-화면에서)) |
+| 칸이 숨었거나 스크롤로 보이지 않는다 | 일부러 그 슬롯을 화면 밖으로 보낸 것이다 |
+| 로그에 `cannot move container slots` 가 있다 | 슬롯은 final 필드를 써서 옮긴다. 그것을 막는 Java 실행 환경(예: 새 Java 의 `--illegal-final-field-mutation=deny`)에서는 막혀 슬롯이 바닐라 자리에 남는다. 그 옵션을 뺀다 |
 
 ## 고쳐도 다시 읽지 않는다
 

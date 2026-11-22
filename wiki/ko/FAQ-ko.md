@@ -67,6 +67,11 @@ Apache License 2.0 이다. FFmpeg(LGPL)는 jar 에 들어 있지 않고 실행�
 **다른 모드의 화면도 바꿀 수 있나?**
 된다. 클래스 이름으로 `class:com.example.SomeScreen` 처럼 적는다. `/uiux screens` 가 지금 열린 화면의 id 를 알려 준다([화면 id](Replacing-Vanilla-Screens-ko#화면-id)).
 
+**컨테이너 화면을 대체했는데 바닐라로 보인다. 왜 그런가?**
+그 화면을 연 채로 `/uiux screens` 를 본다. 입력이나 슬롯을 스스로 처리하는 화면(마법 부여대, 석재 절단기, 베틀, 주민 거래, 제작기, 모루, 대부분의 모드 기계)은
+일부러 바닐라로 둔다. 크리에이티브 인벤토리와 독서대도 그렇다. 말·노틸러스 인벤토리는 `class:` id 가 필요하다. 내장 인벤토리·상자·화로 문서는
+바닐라처럼 보이게 만든 것이다(`vanilla-slots`). 복사해서 고친다([문제 해결](Troubleshooting-ko#바닐라-화면이-대체되지-않는다)).
+
 **파일을 고치면 게임을 다시 켜야 하나?**
 아니다. `[hotReload] enabled = true`(기본값)면 폴더 팩과 `config/better-uiux/ui/` 는 저장하는 대로 다시 읽는다. zip·jar 팩은 그렇지 않다
 ([UI 팩 → 편집과 핫리로드](UI-Packs-ko#편집과-핫리로드)). 팩을 새로 넣거나 뺐으면 `/uiux packs reload` 를 한다.

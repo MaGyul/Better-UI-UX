@@ -101,8 +101,12 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
 | `minecraft:font_options` | 글꼴 |
 | `minecraft:inventory` | 플레이어 인벤토리(서바이벌) |
 | `<이름공간>:container/<메뉴>` | 메뉴 종류로 정하는 컨테이너 화면: `minecraft:container/generic_9x3`(상자), `minecraft:container/furnace`, 모드 메뉴는 `mymod:container/backpack` |
+| `class:net.minecraft.client.gui.screens.inventory.HorseInventoryScreen` | 말 인벤토리(말, 당나귀, 노새, 라마 …). 그 메뉴에는 메뉴 종류가 없어서 `class:` id 를 받는다 |
+| `class:net.minecraft.client.gui.screens.inventory.NautilusInventoryScreen` | 노틸러스 인벤토리(같은 까닭) |
 | `class:<클래스 이름>` | 그 밖의 화면(다른 모드의 화면 포함) |
 
+- id 는 `<이름공간>:<경로>`(이름공간은 `a-z 0-9 _ . -` 로 32자까지, 경로는 `a-z 0-9 _ . / -` 로 96자까지)이거나 `class:<클래스 이름>` 이다.
+  `replaces` 의 다른 키는 경고와 함께 무시한다.
 - id 는 **정확한 클래스**로 정한다. 바닐라 화면을 상속한 모드 화면은 바닐라 id 를 받지 않아서 기본으로는 건드리지 않는다.
   그 화면도 바꾸려면 `class:com.example.FancyTitleScreen` 처럼 적는다.
 - 컨테이너도 같다. 모드의 컨테이너 화면은 `AbstractContainerScreen` 이나 `AbstractRecipeBookScreen` 을 바로 상속했을 때만 메뉴 id 를 받는다.
@@ -254,6 +258,7 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
 ```
 
 - `<screen vanilla-input="true">`: 키, 글자, 마우스(누르기·떼기·끌기·스크롤)를 원래 화면이 먼저 받는다. 원래 화면이 쓰지 않은 입력만 문서로 간다. 다만 포커스를 가진 문서 입력 칸(`<textfield>`, `<number>`, `<textarea>`)은 바닐라 입력 칸처럼 키와 글자를 먼저 받는다: 포커스를 잃지 않는 채팅 입력 줄이 그 칸에 친 글자를 가져가지 않는다. 원래 화면이 누름을 받으면(채팅 입력 줄, 채팅의 링크) 문서 입력 칸의 포커스가 풀려 그 뒤의 키(Enter, ↑ 기록)는 다시 원래 화면이 받는다.
+  컨테이너 화면(인벤토리, 상자 …)에서는 `vanilla-input` 이 효과가 없다. [컨테이너 화면](#컨테이너-화면)의 입력 순서를 따른다.
 - `vanilla="screen"` 은 원래 화면 자신에 묶는다. 거기에 `vanilla-paint="메서드"` 를 주면 원래 화면의 그 메서드(첫 인자가 그리기 객체, 나머지는 마우스 x·y 와
   프레임 시간)로 그 부분만 그린다. `경로.메서드` 도 된다. `vanilla-paint-layer="below"` 면 문서 아래에, 아니면 문서 순서대로 그린다.
 - `vanilla-paint="chat"` 은 채팅 화면의 입력 줄 바탕과 채팅 기록이다. 채팅을 대체해도 채팅 기록은 "채팅 중" 모양(모든 줄, 스크롤)으로 나온다.
@@ -270,7 +275,7 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
 
 인벤토리, 상자, 화로, 모드 컨테이너처럼 메뉴가 있는 화면은 같은 메뉴를 쓰는 컨테이너 화면으로 바뀐다. 슬롯 클릭, 드래그로 나누기, 더블클릭 모으기,
 숫자키, 버리기, 아이템·툴팁·손에 든 아이템 그리기는 **바닐라가 그대로 한다**. 문서는 `<item-slot>`, `<item-grid>`, `<player-model>` 로
-슬롯이 놓일 자리만 정한다([내장 태그](Built-in-Tags-ko#대체-화면과-컨테이너-화면)).
+슬롯이 놓일 자리만 정한다([내장 태그 → 인벤토리 칸](Built-in-Tags-ko#인벤토리-칸)).
 
 ```xml
 <screen>
@@ -290,13 +295,16 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
 - 슬롯은 매 프레임 자기 요소를 따른다. 그래서 `<scroll>` 안의 격자는 스크롤을 따라 움직이고, `{binding}` 글·언어·늦게 정해진 그림 크기·팝오버가 배치를 옮겨도 슬롯이 제자리를 지킨다.
   조상을 이동(translate)하면 전이·`animate()` 중에도 슬롯이 따라가고, 크기·회전 아래에서는 변환된 칸 가운데에 놓는다(경고 하나).
   보이는 영역 밖으로 (반쯤이라도) 나간 줄, 숨은 칸, 다른 요소에 가려진 칸은 화면 밖으로 보내 다른 UI 위에서 보이거나 눌리지 않는다.
-  슬롯 위에 그리는 요소에는 `pointer-events: none` 을 써야 한다. 아니면 가려진 슬롯을 쓸 수 없다(요소마다 경고 하나)([자세히](Built-in-Tags-ko#대체-화면과-컨테이너-화면)).
+  슬롯 위에 그리는 요소에는 `pointer-events: none` 을 써야 한다. 아니면 가려진 슬롯을 쓸 수 없다(요소마다 경고 하나)([자세히](Built-in-Tags-ko#대체된-컨테이너-화면에서)).
 - 보이는 `container-area="true"` 요소들이 GUI 영역이다(숨긴 것은 무시한다: 숨긴 조상, 비활성 탭, 닫힌 대화상자, `visibility: hidden`, `opacity: 0`).
   없으면 슬롯을 모두 담은 가장 가까운 요소(보통 패널), 그것도 없으면 슬롯들을 감싼 사각형이다.
-  슬롯 위는 늘 안쪽이다. 이 영역 밖을 누르면 바닐라처럼 손에 든 아이템을 버리고, 다른 모드(JEI, REI, EMI 등)는 이 영역 옆에 붙는다.
+  슬롯 위는 늘 안쪽이다. 이 영역 밖을 누르면 바닐라처럼 손에 든 아이템을 버린다.
+  이 영역은 화면의 `leftPos`/`topPos`/`imageWidth`/`imageHeight` 이기도 하다. 레시피 뷰어(JEI, REI, EMI 등)는 이것을 보고 GUI 옆에 창을 놓는다.
+  뷰어가 바닐라 화면 클래스 하나에 등록한 것(화로 화살표 같은 클릭 영역, 피할 영역)은 대체 화면에 맞지 않을 수 있다.
   `vanilla-slots` 문서에서는 원래 화면이 바깥을 정하고, `container-area` 요소가 그 영역에 더해진다.
   `container-area` 가 하나도 없는 문서는 이 기본값을 알리는 안내를 받는다(로그와 개발 오류 배지에만).
-- 슬롯 위의 마우스 입력은 바닐라가 받는다. 그 밖에서는 누름을 받는 것 위에서만 문서가 먼저다: 단추·`onClick`, 입력 위젯(`<scroll>` 은 스크롤 막대만, `<tabs>` 는 탭 머리글만),
+- 슬롯 위의 마우스 입력은 바닐라가 받는다. 슬롯 위의 `pointerdown`·`pointerup`·`click` 은 문서에 가지 않으므로 스크립트가 슬롯 클릭을 막을 수 없다.
+  호버, `:hover`, `pointermove`, `pointerenter`, `pointerleave` 는 간다. 그 밖에서는 누름을 받는 것 위에서만 문서가 먼저다: 단추·`onClick`, 입력 위젯(`<scroll>` 은 스크롤 막대만, `<tabs>` 는 탭 머리글만),
   자기 포인터·클릭 리스너가 있는 요소, `context-menu`(오른쪽 단추, 뿌리의 것도).
   빈 곳, 화면을 덮는 `<scroll>` 몸통, 표시만 하는 위젯 위에서는 바닐라가 먼저 받고(GUI 영역 밖이면 손에 든 아이템을 버린다) 문서도 pointerdown 을 받는다.
   document·window 수준 리스너만으로는 바닐라의 클릭을 가져가지 않는다([스크립트](Scripting-ko#이벤트)).
@@ -314,13 +322,41 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
   다른 요소 안의 대화상자). 조상의 불투명도·변환·잘라내기는 그대로 받는다.
 - 원래 화면은 대체 화면 뒤에서 두 로더 모두 계속 틱하고, 열리고 닫힌다. 그래서 신호기의 힘·확인 단추, 대장장이 작업대의 아이콘 순환, 게임 모드가 바뀔 때의 크리에이티브 인벤토리 전환, 모드 화면의 컨테이너 틱과 정리가 모두 돈다. `vanilla="..."` 로 연결한 요소는 그 상태를 따른다(신호기 값 칸에 아이템을 넣으면 확인 단추가 켜진다). 모드 화면이 `onClose` 를 재정의했으면 Esc 가 그것을 부른다. `screen.close()`·`game.resume()`·`inventory.close()` 는 대체되지 않은 그 화면에서처럼 늘 게임으로 돌아간다.
 
+### 칸 번호
+
+`slot` 과 `from` 은 그 화면 메뉴의 번호다. 그래서 같은 번호라도 인벤토리, 상자, 화로에서 다른 칸이다.
+메뉴마다의 표는 [내장 태그 → 칸 번호](Built-in-Tags-ko#칸-번호)에 있다. 문서 하나를 여러 메뉴에 맞추는 도우미가 둘 있다.
+
+- `numbering="inventory"` 는 어느 메뉴에서나 플레이어 자신의 인벤토리를 같은 번호로 센다(0-8 핫바, 9-35 주 인벤토리, 36-39 갑옷, 40 왼손).
+  칸은 메뉴의 맞는 슬롯에 놓인다. 상자의 갑옷·왼손 칸에는 메뉴 슬롯이 없다. 그 칸은 플레이어의 아이템을 보이기만 하고 눌리지 않는다.
+- 문서에 `{menu.size}`, `{menu.containerSlots}`(플레이어 인벤토리가 아닌 칸), `{menu.rows}`(상자 줄 수)가 들어온다.
+
+이 상자 문서는 1-6줄 상자에 모두 맞는다.
+
+```xml
+<screen use="none">
+  <column class="panel" container-area="true" gap="4">
+    <item-grid from="0" count="{menu.containerSlots}" columns="9" />
+    <item-grid numbering="inventory" from="9" count="27" />
+    <item-grid numbering="inventory" from="0" count="9" />
+  </column>
+</screen>
+```
+
+모드 컨테이너에는 메뉴 번호를 쓴다. 플레이어 칸이 플레이어 인벤토리를 바로 쓰지 않는 모드(예: NeoForge 아이템 핸들러)는 `numbering="inventory"` 로 맞출 수 없다.
+경고가 하나 나고, 그 메뉴의 플레이어 칸은 놓이지 않는다.
+
 ### 바닐라와 똑같이(1대1): vanilla-slots
 
 `<screen vanilla-slots="true">` 는 슬롯을 바닐라 자리에 그대로 두고, GUI 영역(`leftPos`/`topPos`/`imageWidth`/`imageHeight`)은 매 프레임 원래 화면을 따른다.
 문서는 그림만 정한다.
 
 여기서는 `<item-slot>`/`<item-grid>` 의 자리를 쓰지 않는다. 바닐라가 모든 슬롯을 제자리에 두므로 이 태그는 빈 틀만 그리고, 요소마다 문서 경고를 낸다.
+(메뉴에 없는 `numbering="inventory"` 칸, 예를 들어 상자의 갑옷 칸은 여전히 플레이어의 아이템을 보인다.)
 슬롯 모양은 `vanilla="screen"` 과 화면 자신의 배경으로 낸다.
+
+내장 컨테이너 문서는 `use="none"` 을 쓴다. 컨테이너 화면은 바닐라처럼 문서를 그리기 전에 세계를 어둡게 하고, 바닐라 컨테이너 화면은 흐리게 하지 않는다.
+기본값 `blur` 를 쓰면 세계가 흐려지기도 한다.
 
 내장 화로 화면을 줄인 것이다.
 

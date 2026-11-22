@@ -41,7 +41,9 @@ If there are unsaved changes you are asked to **Save and close**, **Don't save**
 └────────────────┴─────────────────────────┴───────────────┘
 ```
 
-- **Blocks** (left, top): every built-in tag, in four tabs — Basic, Input, Layout, Misc. Widgets are described in [Built-in Tags](Built-in-Tags).
+- **Blocks** (left, top): the common built-in tags, in four tabs — Basic, Input, Layout, Misc. Widgets are described in [Built-in Tags](Built-in-Tags).
+  Tags that are not in the palette (`<rich-text>`, `<list>`, `<popover>`, `<form>`, `<shortcut>`, `<item-slot>`, `<item-grid>`, `<player-model>`, `<mod-widgets>`) are written in the file,
+  for example in the [code editor](#code-editor).
 - **Tree** (left, bottom): the document structure. `-`/`+` on a row collapses or expands it; the header's `-`/`+` collapses or expands all.
   Selecting an element on the screen expands its ancestors. The **Search** box filters by tag, id or text (parents of matches stay visible).
 - **Properties** (right): the selected element's attributes and styles. Scroll it with the wheel; click a section header to fold it.

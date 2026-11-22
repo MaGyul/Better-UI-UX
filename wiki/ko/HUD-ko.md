@@ -50,6 +50,8 @@ ids = "hud_demo, packs:myhud/hud/main"   # 쉼표로 구분. 비워 두면(기�
   ([UICSS 레퍼런스](UICSS-Reference-ko#위치와-보이기)). 스타일시트, `<include>`, 컴포넌트, 번역은 다른 화면과 똑같이 쓴다.
 - 버튼, 슬라이더, 체크박스, hover 스타일은 플레이어가 HUD 마우스 키를 누르고 있을 때만 동작한다([아래](#hud-에서-마우스-쓰기)).
   HUD 는 키보드 입력을 받지 않으므로 글 입력란에는 글을 쓸 수 없다. 영상과 소리는 재생된다([이미지·영상·소리](Images-Video-Audio-ko)).
+- `<item-slot>`·`<item-grid>` 는 플레이어 자신의 인벤토리(개수, 내구도, 쿨다운)를 보이기만 한다. 누를 수 없고 아이템 툴팁도 없다.
+  HUD 에는 마우스 자리가 없으므로 `<player-model>` 은 정면을 본다([인벤토리 칸](Built-in-Tags-ko#인벤토리-칸)).
 - F1 로 HUD 를 숨겼거나 월드에 들어가 있지 않으면 그리지 않는다.
 
 ### HUD 에서 마우스 쓰기
@@ -125,6 +127,19 @@ HUD 는 키보드 입력을 받지 않고 평소에는 누를 수도 없어 화�
   </row>
 </hud>
 ```
+
+내 핫바 만들기: 바닐라 핫바를 숨기고, 플레이어의 핫바 칸(인벤토리 번호 0-8)과 그 옆에 고른 아이템을 보인다.
+
+```xml
+<hud hide="minecraft:hotbar">
+  <row anchor="bottom" y="-2" gap="6">
+    <item-grid numbering="inventory" from="0" count="9"/>
+    <item-slot numbering="inventory" slot="{player.slot - 1}"/>
+  </row>
+</hud>
+```
+
+`player.slot` 은 1-9 라서 고른 인벤토리 칸은 `{player.slot - 1}` 이다(빈칸을 넣는다).
 
 - 레이어 id 는 쉼표나 공백으로 나눈다. 로더의 HUD 레이어 이름이다: `minecraft:hotbar`, `minecraft:health_bar`, `minecraft:food_bar`,
   `minecraft:armor_bar`, `minecraft:experience_level`, `minecraft:crosshair`, `minecraft:chat`, `minecraft:boss_bar`, `minecraft:scoreboard` 등.

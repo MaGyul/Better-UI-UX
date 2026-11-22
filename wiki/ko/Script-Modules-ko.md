@@ -380,7 +380,7 @@ READ.
 
 ## uiux:inventory
 
-READ, 단 `click`/`quickMove`/`drop`/`close` 는 WRITE. 지금 열린 컨테이너 메뉴. 슬롯 클릭은 보통 바닐라가 처리하므로(`<item-slot>`, [바닐라 화면 대체](Replacing-Vanilla-Screens-ko)) 스크립트는 주로 표시와 단축 동작에 쓴다. 서버 팩 화면과 HUD 도 `menu`/`slot`/`carried`/`progress` 를 읽을 수 있다.
+READ, 단 `click`/`quickMove`/`drop`/`close` 는 WRITE. 지금 열린 컨테이너 메뉴(`player.containerMenu`: 상자가 열려 있으면 상자, 아니면 플레이어 인벤토리)이고, 칸 번호는 그 메뉴의 번호다. 슬롯 클릭은 보통 바닐라가 처리하므로(`<item-slot>`, [바닐라 화면 대체](Replacing-Vanilla-Screens-ko)) 스크립트는 주로 표시와 단축 동작에 쓴다. 서버 팩 화면과 HUD 도 `menu`/`slot`/`carried`/`progress` 를 읽을 수 있다. 스크립트 없이 어느 화면이나 HUD 에 플레이어 자신의 인벤토리를 보이려면 `<item-slot>`/`<item-grid>` 를 쓴다([내장 태그 → 인벤토리 칸](Built-in-Tags-ko#인벤토리-칸)).
 
 **인벤토리를 바꿀 수 있는 곳.** `click`, `quickMove`, `drop`, `close` 는 다음일 때만 된다.
 - 지금 열린 화면의 문서(팩 화면, 대체된 바닐라·컨테이너 화면)

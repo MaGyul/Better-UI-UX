@@ -102,8 +102,12 @@ A folder pack hot-reloads, so you can edit the copy while the screen is open ([U
 | `minecraft:font_options` | Font |
 | `minecraft:inventory` | Player inventory (survival) |
 | `<namespace>:container/<menu>` | A container screen, by its menu type: `minecraft:container/generic_9x3` (chest), `minecraft:container/furnace`, a mod menu such as `mymod:container/backpack` |
+| `class:net.minecraft.client.gui.screens.inventory.HorseInventoryScreen` | Horse inventory (horses, donkeys, mules, llamas, …). Its menu has no menu type, so it gets a `class:` id |
+| `class:net.minecraft.client.gui.screens.inventory.NautilusInventoryScreen` | Nautilus inventory (same reason) |
 | `class:<class name>` | Any other screen, including other mods' screens |
 
+- An id is `<namespace>:<path>` (namespace up to 32 characters of `a-z 0-9 _ . -`, path up to 96 of `a-z 0-9 _ . / -`) or `class:<class name>`.
+  Any other key in `replaces` is ignored with a warning.
 - Ids match the **exact class**. A mod screen that extends a vanilla screen does not get the vanilla id, so it is left alone by default.
   To replace it as well, name it: `class:com.example.FancyTitleScreen`.
 - The same goes for containers: a mod container screen gets the menu id only if it extends `AbstractContainerScreen` or `AbstractRecipeBookScreen` directly.
@@ -257,6 +261,7 @@ following vanilla across game versions. This is the built-in chat screen:
 ```
 
 - `<screen vanilla-input="true">`: keys, typed characters and mouse (press, release, drag, scroll) go to the original screen first; only what it does not use reaches the document. The exception is a focused document text field (`<textfield>`, `<number>`, `<textarea>`): while it has focus it gets keys and typed characters first, like a vanilla edit box, so a chat input line that never loses focus cannot take what you type into it. A press the original screen takes (the chat input line, a chat link) takes focus away from the document field, so later keys (Enter, Up for history) go to the original screen again.
+  On container screens (inventory, chests, …) `vanilla-input` has no effect: the input order of [Container screens](#container-screens) applies.
 - `vanilla="screen"` binds to the original screen itself. `vanilla-paint="method"` on it draws just that part with the original screen's method (first argument the
   draw context, then mouse x, y and frame time); `path.method` works too. `vanilla-paint-layer="below"` draws under the document, otherwise it draws in document order.
 - `vanilla-paint="chat"` is the chat screen's input bar background and chat history. With chat replaced, the history still shows in its "chat open" form (all lines, scrolling).
@@ -273,7 +278,7 @@ following vanilla across game versions. This is the built-in chat screen:
 
 Screens with a menu — inventory, chests, furnaces, mod containers — become a container screen that uses the same menu. Slot clicks, drag-splitting, double-click
 collecting, number keys, dropping, and drawing items, tooltips and the carried item are all **done by vanilla**. The document only decides where slots go,
-with `<item-slot>`, `<item-grid>` and `<player-model>` ([Built-in Tags](Built-in-Tags#replaced-and-container-screens)).
+with `<item-slot>`, `<item-grid>` and `<player-model>` ([Built-in Tags → Inventory slots](Built-in-Tags#inventory-slots)).
 
 ```xml
 <screen>
@@ -294,13 +299,16 @@ with `<item-slot>`, `<item-grid>` and `<player-model>` ([Built-in Tags](Built-in
   a late image size or a popover moves the layout. Moving (translating) an ancestor moves the slots too, also during transitions and `animate()`; under scale or rotate
   a slot is placed at the transformed cell centre, with one warning. Rows scrolled out of the viewport (even partly), hidden cells and cells covered by another element
   are moved off-screen, so they can't be seen or clicked over other UI. Elements drawn over slots must use `pointer-events: none`, or the covered slots are not usable
-  (one warning per element) ([details](Built-in-Tags#replaced-and-container-screens)).
+  (one warning per element) ([details](Built-in-Tags#on-a-replaced-container-screen)).
 - Visible elements with `container-area="true"` make up the GUI area (hidden ones are ignored: a hidden ancestor, an inactive tab, a closed dialog, `visibility: hidden`, `opacity: 0`).
   Without any, it is the nearest element that contains all the slots
-  (usually your panel), or else the rectangle around the slots. A slot always counts as inside. Clicking outside the area drops the carried item as in vanilla,
-  and other mods (JEI, REI, EMI, ...) attach beside it. With `vanilla-slots`, the original screen decides what is outside, and `container-area` elements add to it.
+  (usually your panel), or else the rectangle around the slots. A slot always counts as inside. Clicking outside the area drops the carried item as in vanilla.
+  The area is also the screen's `leftPos`/`topPos`/`imageWidth`/`imageHeight`, which recipe viewers (JEI, REI, EMI, ...) use to place their panels beside the GUI.
+  Things a viewer registers for one vanilla screen class (click areas such as the furnace arrow, extra areas to avoid) may not apply to the replacing screen.
+  With `vanilla-slots`, the original screen decides what is outside, and `container-area` elements add to it.
   A document with no `container-area` at all gets a hint about this fallback, in the log and the dev error badge only.
-- Mouse input over a slot goes to vanilla. Elsewhere the document goes first only over something that takes the press: a button or `onClick`, an input widget
+- Mouse input over a slot goes to vanilla. `pointerdown`, `pointerup` and `click` over a slot don't reach the document, so a script can't cancel a slot click there;
+  hovering, `:hover`, `pointermove`, `pointerenter` and `pointerleave` still do. Elsewhere the document goes first only over something that takes the press: a button or `onClick`, an input widget
   (a `<scroll>` only on its scrollbar, `<tabs>` only on a tab header), an element with its own pointer/click listener, or a `context-menu` (the root's too, for the right button).
   On empty space, a screen-filling `<scroll>` body or a display-only widget, vanilla goes first (dropping the carried item outside the GUI area) and the document still gets the pointerdown.
   A document- or window-level listener alone does not take clicks away from vanilla ([Scripting](Scripting#events)).
@@ -320,13 +328,41 @@ with `<item-slot>`, `<item-grid>` and `<player-model>` ([Built-in Tags](Built-in
   in the document, including inside `<for>`/`<if>` bodies, ones a script creates and dialogs nested in other elements. They keep their ancestors' opacity, transform and clipping.
 - The original screen keeps ticking, opening and closing behind the replacement, on both loaders: beacon power and confirm buttons, the smithing table's cycling icons, the switch to the creative inventory when the game mode changes, and a mod screen's own container tick and clean-up all work. Elements bound with `vanilla="..."` follow that state (a beacon's confirm button becomes active once a payment is in the slot). If a mod screen overrides `onClose`, Esc runs it. `screen.close()`, `game.resume()` and `inventory.close()` always go back to the game, as they do for the screen when it is not replaced.
 
+### Slot numbers
+
+`slot` and `from` are numbers of the screen's menu, so the same number is a different slot on the inventory, a chest and a furnace.
+The tables for each menu are in [Built-in Tags → Slot numbers](Built-in-Tags#slot-numbers). Two helpers make one document fit several menus:
+
+- `numbering="inventory"` numbers the player's own inventory the same way on every menu (0–8 hotbar, 9–35 main, 36–39 armour, 40 offhand).
+  The cells are placed on the menu's matching slots. Armour and offhand cells on a chest have no menu slot; they show the player's items without clicks.
+- The document gets `{menu.size}`, `{menu.containerSlots}` (slots that are not the player's inventory) and `{menu.rows}` (chest rows).
+
+This chest document fits every chest from 1 to 6 rows:
+
+```xml
+<screen use="none">
+  <column class="panel" container-area="true" gap="4">
+    <item-grid from="0" count="{menu.containerSlots}" columns="9" />
+    <item-grid numbering="inventory" from="9" count="27" />
+    <item-grid numbering="inventory" from="0" count="9" />
+  </column>
+</screen>
+```
+
+For a mod container, use menu numbers. A mod whose player slots don't use the player's inventory directly (for example through a NeoForge item handler)
+can't be matched by `numbering="inventory"`: you get one warning, and that menu's player slots are not placed.
+
 ### 1:1 with vanilla: vanilla-slots
 
 `<screen vanilla-slots="true">` leaves the slots where vanilla puts them, and the GUI area (`leftPos`/`topPos`/`imageWidth`/`imageHeight`) follows the
 original screen every frame. The document only draws.
 
 `<item-slot>`/`<item-grid>` positions are not used here: vanilla keeps every slot in its own place, so these tags only draw an empty frame, and each one gives a document warning.
+(`numbering="inventory"` cells the menu doesn't have, such as armour on a chest, still show the player's items.)
 Use `vanilla="screen"` and the screen's own background for the slot look.
+
+The built-in container documents use `use="none"`: the container screen already dims the world before the document draws, as vanilla does, and vanilla
+container screens are not blurred. The default `blur` would blur the world as well.
 
 This is the built-in furnace screen, shortened:
 

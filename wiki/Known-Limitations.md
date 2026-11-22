@@ -21,12 +21,16 @@ For fixes to things that should work, see [Troubleshooting](Troubleshooting).
 
 ### UIML and built-in tags
 
-- `readonly` on `<textfield>` only changes the `:read-only` selector; typing still works. Use `enabled="false"` ([Built-in Tags → Not supported yet](Built-in-Tags#not-supported-yet)).
 - `<for-empty>` does not work after a `<list>`, and scripts cannot create `<list>` elements ([Built-in Tags → Not supported yet](Built-in-Tags#not-supported-yet)).
-- `required` is declared only for `textfield` and `textarea`. It works on other inputs too, but the lint reports it as an unknown attribute ([&lt;form&gt;](Built-in-Tags#form)).
+- `<item-slot>` and `<item-grid>` on pack screens, server screens and replaced menu screens show only the player's own inventory, not the open chest, and can't be clicked yet.
+  On a HUD they only show items, with no tooltip. Items and `<player-model>` ignore `opacity` and `filter`, and there is no hotbar "pop" animation on pickup.
+  Other mods (recipe viewers, sorting mods) don't know these slots ([Inventory slots](Built-in-Tags#inventory-slots)).
+- `<player-model>` follows only moves and even scaling of its ancestors; while rotated, skewed or scaled unevenly it is not drawn ([player-model](Built-in-Tags#player-model)).
+- In an `<item-grid>` event handler, `offsetX`/`offsetY` don't account for CSS transforms, so the cell computed from them is wrong under a transform.
 - `title` on `<screen>` is accepted but has no effect, and `use` on a `<hud>` root draws no background ([Root attributes](UIML-Reference#root-attributes)).
 - `<dialog modal="false">` still darkens the screen behind it; `modal` only decides whether clicks outside are blocked ([Containers](Built-in-Tags#containers)).
-- XML tools (the XSD, IDEs) reject `class:name` and `style:prop` attributes as undeclared namespace prefixes; the game accepts them. Use the dot form `class.name` ([Attribute bindings](UIML-Reference#attribute-bindings)).
+- XML tools (the XSD, IDEs) reject `class:name` and `style:prop` attributes as undeclared namespace prefixes; the game accepts them, and the lint suggests the dot form `class.name` ([Attribute bindings](UIML-Reference#attribute-bindings)).
+- While you type in a UIML text field, Ctrl+B still turns the narrator on or off when the narrator hotkey option is on (vanilla checks that key before the screen gets it).
 - A line break in a `tooltip` needs a real newline (`&#10;`, or `\n` inside a translated string); a typed `\n` in the XML stays as text ([Common attributes](UIML-Reference#common-attributes)).
 
 ### UICSS
@@ -50,9 +54,11 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - Because the replacement draws over the original screen, some things other mods draw may not show ([Turning it on](Replacing-Vanilla-Screens#turning-it-on)).
 - Packs a server sends can never replace screens.
 - On NeoForge, if another mod pushes a pack screen as a screen layer over an open container, closing that screen with no parent (Esc) closes the container below as well, because the container is closed on the server like Esc does. Better UI/UX itself never pushes layers.
-- On replaced container screens, vanilla slots cannot be scaled or rotated: under a CSS scale/rotate the slot is placed at the transformed cell center (approximate, with a warning). Translations are exact ([item-slot / item-grid](Built-in-Tags#replaced-and-container-screens)).
+- On replaced container screens, vanilla slots cannot be scaled or rotated: under a CSS scale/rotate the slot is placed at the transformed cell center (approximate, with a warning). Translations are exact ([item-slot / item-grid](Built-in-Tags#on-a-replaced-container-screen)).
 - Twin detection for mods that decorate every container screen is a guess (same widget class, same text, nearest position and size). Under `foreignWidgets = "vanilla"`, such a mod still keeps the container screen vanilla ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)).
-- A mod button placed with `<mod-widgets>` on a replaced container screen, when the mod also attached it to the replacing screen, is drawn by the screen itself above the document. It is not clipped by a `<scroll>` or `overflow: hidden` ancestor of the `<mod-widgets>` element.
+- Recipe viewers (JEI, REI, EMI) place their panels by the GUI area, but handlers they register for one vanilla screen class (click areas, areas to avoid) may not apply to a replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)).
+- On container screens `vanilla-input` has no effect, and pointer presses over a slot never reach the document ([Container screens](Replacing-Vanilla-Screens#container-screens)).
+- Horse and nautilus inventories have `class:` ids, not `container/` ids, and menu screens without slots (the lectern) are never replaced ([Screen ids](Replacing-Vanilla-Screens#screen-ids)).
 
 ### HUD
 

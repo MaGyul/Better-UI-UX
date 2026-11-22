@@ -54,6 +54,22 @@ Check `/uiux screens` while the screen is open, then:
 | `foreignWidgets = "vanilla"` and another mod added a button | Add `<mod-widgets>` to the screen or use `overlay` ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)) |
 | The pack came from a server | Server packs can never replace screens |
 | It is the creative inventory, or the player inventory in creative mode | Never replaced (`/uiux screens` shows "kept (creative)") |
+| `/uiux screens` shows "kept (screen has own input: …)" | The screen handles input or slots itself (enchanting table, stonecutter, loom, villager trading, crafter, anvil, most mod machines). It stays vanilla ([Screen ids](Replacing-Vanilla-Screens#screen-ids)) |
+| `/uiux screens` shows "kept (menu screen without slots)" | The lectern and other menu screens without slots are never replaced |
+| A horse or nautilus inventory | Their id is `class:net.minecraft.client.gui.screens.inventory.HorseInventoryScreen` (or `NautilusInventoryScreen`), not a `container/` id |
+| The built-in inventory, chest or furnace looks just like vanilla | That is on purpose: those documents are 1:1 with vanilla (`vanilla-slots`). Copy them and change them ([The built-in vanilla pack](Replacing-Vanilla-Screens#the-built-in-vanilla-pack)) |
+
+## Container slots don't move
+
+On a replaced container screen, check the warnings in the dev error badge or the log:
+
+| Cause | Fix |
+|---|---|
+| The document has `<screen vanilla-slots="true">` | Vanilla keeps every slot in place there; `<item-slot>`/`<item-grid>` only draw a frame. Remove `vanilla-slots` to place slots yourself |
+| A warning says the slot is not in this menu, or already placed by another element | Use the menu's numbers ([Slot numbers](Built-in-Tags#slot-numbers)); each slot can be in one visible cell only |
+| A warning says a cell is covered | Give decorations over slots `pointer-events: none` ([Inventory slots](Built-in-Tags#on-a-replaced-container-screen)) |
+| The cell is hidden or scrolled out of view | Its slot is moved off-screen on purpose |
+| The log has `cannot move container slots` | Slots are moved by writing final fields. A Java runtime that forbids that (for example newer Java with `--illegal-final-field-mutation=deny`) blocks it, and the slots stay where vanilla puts them. Remove that option |
 
 ## Edits don't reload
 

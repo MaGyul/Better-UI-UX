@@ -67,6 +67,12 @@ No. The original screen keeps running invisibly, and other mods' buttons are dra
 **Can I replace another mod's screen?**
 Yes, with its class name: `class:com.example.SomeScreen`. `/uiux screens` shows the id of the screen that is open ([Screen ids](Replacing-Vanilla-Screens#screen-ids)).
 
+**I replaced a container screen, but it still looks vanilla. Why?**
+Run `/uiux screens` with it open. Screens that handle input or slots themselves (enchanting table, stonecutter, loom, villager trading, crafter, anvil, most mod machines)
+stay vanilla on purpose, and so do the creative inventory and the lectern. Horse and nautilus inventories need a `class:` id. The built-in inventory, chest and
+furnace documents are meant to look like vanilla (`vanilla-slots`); copy them and change them
+([Troubleshooting](Troubleshooting#a-replaced-vanilla-screen-stays-vanilla)).
+
 **Do I have to restart the game after editing a file?**
 No. Folder packs and `config/better-uiux/ui/` hot-reload on save while `[hotReload] enabled = true` (the default). Zip and jar packs do not
 ([UI Packs → Editing and hot reload](UI-Packs#editing-and-hot-reload)). New or removed packs need `/uiux packs reload`.
