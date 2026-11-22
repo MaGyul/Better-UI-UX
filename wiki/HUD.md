@@ -51,7 +51,7 @@ see [UI Packs → manifest.json](UI-Packs#manifestjson)). These are merged with 
 - Buttons, sliders, checkboxes and hover styles work only while the player holds the HUD mouse key ([below](#using-the-mouse-on-a-hud)). Text fields can't be typed into,
   because a HUD never gets keyboard input. Video and audio still play ([Images, Video and Audio](Images-Video-Audio)).
 - `<item-slot>` and `<item-grid>` show the player's own inventory (count, durability, cooldown), display only: no clicks and no item tooltip.
-  `<player-model>` faces forward, since a HUD has no mouse position ([Inventory slots](Built-in-Tags#inventory-slots)).
+  `<player-model>` faces forward, and looks at the cursor while the HUD mouse key is held ([Inventory slots](Built-in-Tags#inventory-slots)).
 - Nothing is drawn while F1 hides the HUD, or when no world is loaded.
 
 ### Using the mouse on a HUD
