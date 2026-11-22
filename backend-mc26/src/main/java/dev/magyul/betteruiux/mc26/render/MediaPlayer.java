@@ -7,6 +7,7 @@ import dev.magyul.betteruiux.core.media.MediaDecoders;
 import dev.magyul.betteruiux.core.media.MediaFormats;
 import dev.magyul.betteruiux.core.media.NativeFfmpeg;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -26,7 +27,9 @@ import org.slf4j.LoggerFactory;
  * <ul>
  *   <li>시계: {@link MediaClock}(벽시계). 반복 재생이면 "몇 번째 회차인가"는 영상 스레드가 프레임 시각에 더해서 센다.</li>
  *   <li>영상: 백그라운드 스레드가 영상만 해독해 대기열(4장)에 넣고, 렌더 스레드는 시계에 맞는 가장 최근 프레임만 텍스처에 올린다.
- *       1초 넘게 그려지지 않으면(숨김, 화면 밖) 해독을 쉬었다가 다시 그려질 때 지금 위치로 맞춘다.</li>
+ *       1초 넘게 그려지지 않으면(숨김, 화면 밖) 해독을 쉬었다가 다시 그려질 때 지금 위치로 맞춘다.
+ *       해독이 실패하면 {@link #VIDEO_RETRY_MS} × 횟수만큼 쉬었다 다시 열고, {@link #MAX_VIDEO_FAILURES} 번 실패하면 {@link State#FAILED} 로 두고
+ *       파일(크기·수정 시각)이 바뀔 때까지 다시 열지 않는다.</li>
  *   <li>소리: 재생 중이고 음소거가 아니면 지금 위치에서 시작하는 {@link MediaSoundInstance}. 일시정지/시간 이동/음소거 해제마다 새로 시작한다
  *       (엔진이 몇 초를 미리 채워 두므로 이어 붙이지 않는다).</li>
  * </ul>
@@ -36,6 +39,9 @@ final class MediaPlayer {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     static final int QUEUE = 4, MAX_VIDEO_THREADS = 3, MAX_SOUNDS = 4;
     static final long IDLE_VIDEO_MS = 1000;
+    /** 영상 해독이 실패한 뒤 다시 열기까지(실패 횟수만큼 곱한다), 그리고 포기한 뒤 파일이 바뀌었나 보는 간격. */
+    static final long VIDEO_RETRY_MS = 2000;
+    static final int MAX_VIDEO_FAILURES = 3;
     /** 소리 스트림을 다 읽은 뒤 엔진이 미리 채운 버퍼(1초 4개)를 다 들려주기까지(여유 포함). 이만큼 지나면 끝난 소리의 칸을 돌려준다. */
     static final long FINISHED_TAIL_MS = 6000;
     private static final AtomicInteger VIDEO_THREADS = new AtomicInteger();
@@ -64,7 +70,8 @@ final class MediaPlayer {
     long lastTimeupdateMs;                              // 스크립트 timeupdate 를 마지막으로 낸 시각(MediaPlayers)
 
     // 영상
-    private record Timed(int[] argb, int w, int h, long ptsMs) {}
+    /** @param gen 해독할 때의 탐색 세대: 시간 이동 뒤 늦게 들어온 옛 프레임을 버린다. */
+    private record Timed(int[] argb, int w, int h, long ptsMs, int gen) {}
 
     private final BlockingQueue<Timed> frames = new ArrayBlockingQueue<>(QUEUE);
     private volatile boolean videoRunning, videoWanted, videoStop;
@@ -75,7 +82,12 @@ final class MediaPlayer {
     private Identifier textureId;
     private int texW, texH;
     private boolean uploaded;
+    private long shownPtsMs = -1;                       // 텍스처에 올린 프레임의 시각(확인용)
     private long lastPaintMs;
+    private volatile int videoFailures;                 // 영상 해독 실패 횟수(영상 스레드가 쓴다)
+    private volatile long videoRetryAtMs;               // 이 시각 전에는 영상 스레드를 다시 띄우지 않는다
+    private volatile String failedStamp;                // 포기했을 때의 파일 상태({@link #stamp}). 바뀌면 다시 연다
+    private long nextStampCheckMs;
 
     // 소리
     private MediaSoundInstance sound;
@@ -95,6 +107,9 @@ final class MediaPlayer {
         state = State.LOADING;
         error = null;
         needsFfmpeg = false;
+        failedStamp = null;
+        videoFailures = 0;
+        videoRetryAtMs = 0;
         Minecraft mc = Minecraft.getInstance();
         Thread t = new Thread(() -> {
             try {
@@ -119,6 +134,8 @@ final class MediaPlayer {
 
     private void fail(Throwable e) {
         error = e.getMessage();
+        Path f = file;
+        if (f != null) failedStamp = stamp(f);                         // 다시 열다 실패(파일이 지워짐 등): 파일이 바뀌면 또 연다
         state = State.FAILED;
         LOG.warn("[better-uiux] {} '{}' 을(를) 재생하지 못했습니다: {}", video ? "video" : "audio", src, e.getMessage());
     }
@@ -216,7 +233,13 @@ final class MediaPlayer {
         if (released) return;
         long now = System.currentTimeMillis();
         if (state == State.FAILED) {
+            stopSound();
             if (needsFfmpeg && NativeFfmpeg.available()) startLoading();  // FFmpeg 가 준비되면 다시
+            else if (failedStamp != null && now >= nextStampCheckMs) {   // 해독을 포기했다: 파일이 바뀌면 다시
+                nextStampCheckMs = now + VIDEO_RETRY_MS;
+                Path f = file;
+                if (f != null && !failedStamp.equals(stamp(f))) startLoading();
+            }
             return;
         }
         if (state != State.READY) return;
@@ -274,13 +297,19 @@ final class MediaPlayer {
         if (state != State.READY || !info.hasVideo()) return null;
         if (!videoRunning && !videoStop) startVideoThread();
         long playhead = clock.positionMs();
+        int gen = seekGen.get();
         Timed latest = null;
-        for (Timed t = frames.peek(); t != null && t.ptsMs() <= playhead; t = frames.peek()) latest = frames.poll();
+        // 탐색 전 세대의 프레임(비운 대기열에 늦게 들어온 것)은 시각과 상관없이 버린다: 그대로 두면 시계가 옛 위치에 닿을 때까지 그림이 멈춘다
+        for (Timed t = frames.peek(); t != null && (t.gen() != gen || t.ptsMs() <= playhead); t = frames.peek()) {
+            frames.poll();                                             // 꺼내는 것은 렌더 스레드뿐이라 peek 한 그것이다
+            if (t.gen() == gen) latest = t;
+        }
         if (latest == null && !uploaded) latest = frames.peek() != null && !clock.playing() ? frames.poll() : null;   // 멈춘 채 시작: 첫 장은 보여 준다
         if (latest != null) {
             ensureTexture(latest.w(), latest.h());
             ExternalImages.upload(texture, latest.w(), latest.h(), latest.argb());
             uploaded = true;
+            shownPtsMs = latest.ptsMs();
         }
         return uploaded ? new ExternalImages.Frame(textureId, texW, texH) : null;
     }
@@ -316,7 +345,8 @@ final class MediaPlayer {
     }
 
     private void startVideoThread() {
-        if (videoRunning || released || file == null) return;
+        if (videoRunning || released || file == null || state != State.READY) return;
+        if (System.currentTimeMillis() < videoRetryAtMs) return;       // 실패한 뒤 쉬는 중(프레임마다 새 스레드를 띄우지 않는다)
         if (VIDEO_THREADS.get() >= MAX_VIDEO_THREADS) return;          // 동시에 너무 많이 해독하지 않는다(다음 프레임에 다시)
         VIDEO_THREADS.incrementAndGet();
         videoRunning = true;
@@ -357,16 +387,42 @@ final class MediaPlayer {
                 }
                 if (!(p instanceof MediaDecoder.VideoFrame f)) continue;
                 lastPts = f.ptsMs();
-                Timed t = new Timed(f.argb(), f.width(), f.height(), offset + f.ptsMs());
+                Timed t = new Timed(f.argb(), f.width(), f.height(), offset + f.ptsMs(), gen);
                 while (!videoStop && videoWanted && seekGen.get() == gen && !frames.offer(t, 50, TimeUnit.MILLISECONDS)) { }
             }
         } catch (IOException | RuntimeException | LinkageError e) {
-            LOG.warn("[better-uiux] video '{}' 해독 중 오류: {}", src, e.getMessage());
+            videoFailed(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
             videoRunning = false;
             VIDEO_THREADS.decrementAndGet();
+        }
+    }
+
+    /** 영상 스레드에서: 실패를 세고 다음 시도를 미룬다. {@link #MAX_VIDEO_FAILURES} 번째면 포기한다(로그는 처음과 포기할 때만 WARN). */
+    private void videoFailed(Throwable e) {
+        int n = videoFailures + 1;                                     // 영상 스레드는 한 번에 하나뿐이다
+        videoFailures = n;
+        if (n >= MAX_VIDEO_FAILURES) {
+            Path f = file;
+            failedStamp = f == null ? "" : stamp(f);
+            error = e.getMessage();
+            state = State.FAILED;
+            LOG.warn("[better-uiux] video '{}' 해독이 {}번 실패해 멈춥니다(파일이 바뀌면 다시 엽니다): {}", src, n, e.getMessage());
+            return;
+        }
+        videoRetryAtMs = System.currentTimeMillis() + VIDEO_RETRY_MS * n;
+        if (n == 1) LOG.warn("[better-uiux] video '{}' 해독 중 오류(잠시 뒤 다시 엽니다): {}", src, e.getMessage());
+        else LOG.debug("[better-uiux] video '{}' 해독 중 오류 {}번째: {}", src, n, e.getMessage());
+    }
+
+    /** 파일이 바뀌었는지 볼 표시(크기:수정 시각). 없으면 "missing". */
+    private static String stamp(Path f) {
+        try {
+            return Files.size(f) + ":" + Files.getLastModifiedTime(f).toMillis();
+        } catch (IOException | RuntimeException e) {
+            return "missing";
         }
     }
 
@@ -403,6 +459,11 @@ final class MediaPlayer {
     boolean soundActive() { return sound != null && Minecraft.getInstance().getSoundManager().isActive(sound); }
 
     boolean textureReady() { return uploaded; }
+
+    /** 텍스처에 올린 프레임의 시각(ms, 반복 회차 포함). 아직 없으면 -1. */
+    long shownPtsMs() { return shownPtsMs; }
+
+    int videoFailures() { return videoFailures; }
 
     static int soundCount() { return SOUNDS.get(); }
 

@@ -38,6 +38,8 @@ public class MediaClientGameTest implements FabricClientGameTest {
         perElementPlaybackAndSound(ctx);
         closingStopsSoundAtOnce(ctx);
         controlsAndPoster(ctx);
+        seekBackShowsNewFrames(ctx);
+        failingDecodeBacksOff(ctx);
         scriptApi(ctx);
         packRelativeMedia(ctx);
         scriptMediaAddresses(ctx);
@@ -527,6 +529,77 @@ public class MediaClientGameTest implements FabricClientGameTest {
         check(ctx.computeOnClient(mc -> MediaPlayers.soundCount()) == 0, "닫으면 소리 0");
     }
 
+    /**
+     * code-issues 8.7-3: 뒤로 탐색하면 바로 새 위치의 프레임이 보인다. 전에는 비운 대기열에 탐색 전 프레임이 늦게 들어가 맨 앞을 막아,
+     * 시계가 옛 위치에 닿을 때까지(여기서는 약 2.5초) 그림이 멈췄다.
+     */
+    private void seekBackShowsNewFrames(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_seek");
+        ctx.waitFor(mc -> byId(mc).containsKey("sv") && byId(mc).get("sv").framePtsMs() >= 2500, 400);
+        MediaPlayers.Debug before = ctx.computeOnClient(MediaClientGameTest::byId).get("sv");
+        check(before.framePtsMs() < 4000, "아직 첫 회차(길이 4초): " + before);
+        ctx.runOnClient(mc -> doc(mc).mediaHost().control(doc(mc).query("#sv").node(), "seek", 0));
+        try {
+            ctx.waitFor(mc -> byId(mc).get("sv").framePtsMs() < 1000, 15);
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] seek back: {}", ctx.computeOnClient(MediaClientGameTest::byId).get("sv"));
+            throw e;
+        }
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    /**
+     * code-issues 8.7-7: 영상 해독이 실패하면(쉬는 동안 파일이 망가짐) 프레임마다 새 스레드를 띄우지 않고 2초 × 횟수만큼 쉬었다 다시 열며,
+     * 세 번 실패하면 FAILED 로 멈춘다. 파일이 바뀌면 다시 열어 재생한다.
+     */
+    private void failingDecodeBacksOff(ClientGameTestContext ctx) {
+        Path f = base.resolve("images/gt_break.mp4");
+        copyWithRetry(ctx, "/gt-media/gt_av.mp4", f);
+        open(ctx, "gt_media_break");
+        ctx.waitFor(mc -> byId(mc).containsKey("bv") && byId(mc).get("bv").textureReady(), 400);
+        ctx.runOnClient(mc -> doc(mc).query("#bv").setVisible(false));     // 1초 넘게 안 그리면 해독 스레드가 끝난다
+        ctx.waitTicks(40);
+        byte[] junk = new byte[50_000];
+        java.util.Arrays.fill(junk, (byte) 0x5A);
+        writeWithRetry(ctx, f, junk);
+        ctx.runOnClient(mc -> doc(mc).query("#bv").setVisible(true));      // 다시 그리면 해독기를 다시 연다: 실패
+        try {
+            ctx.waitFor(mc -> byId(mc).get("bv").state().equals("FAILED"), 400);
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] broken video: {}", ctx.computeOnClient(MediaClientGameTest::byId).get("bv"));
+            throw e;
+        }
+        MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("bv");
+        check(d.videoFailures() == 3 && d.error() != null, "세 번 실패하고 멈춘다: " + d);
+        ctx.waitTicks(60);
+        d = ctx.computeOnClient(MediaClientGameTest::byId).get("bv");
+        check(d.state().equals("FAILED") && d.videoFailures() == 3, "파일이 그대로면 다시 열지 않는다: " + d);
+        copyWithRetry(ctx, "/gt-media/gt_av.mp4", f);
+        try {
+            ctx.waitFor(mc -> byId(mc).get("bv").state().equals("READY") && byId(mc).get("bv").videoFailures() == 0
+                    && byId(mc).get("bv").framePtsMs() >= 0, 400);
+        } catch (AssertionError e) {
+            LOG.error("[gt-media] repaired video: {}", ctx.computeOnClient(MediaClientGameTest::byId).get("bv"));
+            throw e;
+        }
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    /** 파일을 쓴다. 방금까지 해독기가 열었던 파일이면(Windows 공유 위반) 잠깐 기다렸다 다시 한다. */
+    private static void writeWithRetry(ClientGameTestContext ctx, Path to, byte[] data) {
+        for (int i = 0; ; i++) {
+            try {
+                Files.write(to, data);
+                return;
+            } catch (IOException e) {
+                if (i >= 20) throw new AssertionError("쓰지 못했다: " + to + ": " + e, e);
+                ctx.waitTicks(5);
+            }
+        }
+    }
+
     private static void clickPlay(ClientGameTestContext ctx, String id) {
         ctx.runOnClient(mc -> {
             LayoutBox b = doc(mc).findById(id);
@@ -643,6 +716,20 @@ public class MediaClientGameTest implements FabricClientGameTest {
                       <column gap="4" anchor="top-left" x="10" y="10">
                         <audio id="bar" src="file:gt_tone.ogg" controls="" loop="" width="220"/>
                         <video id="pv" src="file:gt_av.mp4" poster="file:demo.png" controls="" autoplay="false" muted="false" width="160" height="90"/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_seek.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <video id="sv" src="file:gt_av.mp4" width="160" height="90"/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_break.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <video id="bv" src="file:gt_break.mp4" width="160" height="90"/>
                       </column>
                     </screen>
                     """);
