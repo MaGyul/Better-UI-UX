@@ -110,6 +110,19 @@ public final class BetterUiuxNeoForgeClient {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre e) -> {
             if (dev.magyul.betteruiux.mc26.hud.HudLayers.hidden(e.getName())) e.setCanceled(true);
         });
+        // NeoForge 는 모든 레이어를 그리기 전에 묻기 때문에 감쌀 것이 없다. 아직 그려지지 않은 바닐라 레이어도 스크립트가 숨길 수 있게 알려 준다
+        java.util.Set<String> vanillaLayers = new java.util.HashSet<>();
+        for (java.lang.reflect.Field f : net.neoforged.neoforge.client.gui.VanillaGuiLayers.class.getFields()) {
+            if (!java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType() != Identifier.class) continue;
+            try {
+                vanillaLayers.add(f.get(null).toString());
+            } catch (ReflectiveOperationException ignored) {
+                // 읽을 수 없으면 그려진 뒤에 알게 된다
+            }
+        }
+        dev.magyul.betteruiux.mc26.hud.HudLayers.HudHooks.install(new dev.magyul.betteruiux.mc26.hud.HudLayers.HudHooks.Impl() {
+            @Override public boolean ensureWrapped(String layer) { return vanillaLayers.contains(layer); }
+        });
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) ->
                 e.getDispatcher().register(Commands.literal("uiux")
                         .then(Commands.literal("open")                         // 팩 화면 id 에는 : 와 / 가 들어가므로 word() 로는 받을 수 없다

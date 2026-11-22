@@ -50,6 +50,7 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
                 world.getServer().runCommand("give @a minecraft:diamond 3");
                 for (String page : PAGES) runPage(ctx, page);
                 worldsRejectPathsOutsideTheList(ctx);
+                hudLayersFromScripts(ctx);
                 ctx.runOnClient(mc -> mc.gui.setScreen(null));
             }
         } finally {
@@ -164,6 +165,124 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
             return out.toString() + (out.length() > 0 ? " (world " + d.query("#list").attr("text") + ")" : "");
         });
         check(bad.isEmpty(), "월드 목록 밖의 경로는 열기 전에 거절돼야 한다(" + unknown + "):" + bad);
+    }
+
+    /** 늦게 등록하는 모드 HUD 요소가 그려진 횟수. */
+    private static final java.util.concurrent.atomic.AtomicInteger LATE_DRAWS = new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * code-issues 8.1-12·{@code 2.3-retry}: {@code uiux:hud.hide} 는 HUD 등록부 작업(Fabric 감싸기)을 렌더 스레드에서 하고, 모르는 레이어는
+     * 받지 않아(false) 숨긴 레이어 키가 늘지 않는다. 보이기·닫기는 빈 키를 지운다. 아직 등록 전이라 감싸지 못한 모드 레이어는 등록된 뒤의
+     * 숨기기에서 다시 감싼다(전에는 감싼 것으로 적혀 다시 시도하지 않았다).
+     */
+    private void hudLayersFromScripts(ClientGameTestContext ctx) {
+        Path packs = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks");
+        String late = "better-uiux-test:gt_late";
+        try {
+            Files.createDirectories(packs.resolve("gt_hudlayers"));
+            Files.writeString(packs.resolve("gt_hudlayers/manifest.json"), "{\"format\": 1}");
+            Files.writeString(packs.resolve("gt_hudlayers/index.uiml"), """
+                    <screen>
+                      <button id="a" text="a" onClick="script:a"/><button id="b" text="b" onClick="script:b"/>
+                      <button id="c" text="c" onClick="script:c"/><button id="d" text="d" onClick="script:d"/>
+                      <label id="ra" text="-"/><label id="rb" text="-"/><label id="rc" text="-"/><label id="rd" text="-"/>
+                      <script><![CDATA[
+                    const hud = require('uiux:hud');
+                    const set = (id, v) => document.getElementById(id).setAttribute('text', String(v));
+                    const run = (id, f) => { try { set(id, f()); } catch (e) { set(id, 'ERR ' + e.name + ': ' + e.message); } };
+                    // hide 는 렌더 스레드를 기다리므로(시험에서는 틱마다 하나) 한 번에 둘까지만 부른다: 스크립트 시간 한도
+                    function a() { run('ra', () => [hud.hide('gt:nope_1'), hud.hide('gt:nope_2')].join('|')); }
+                    function b() { run('rb', () => [hud.hide('minecraft:hotbar'), hud.hide('%s')].join('|')); }
+                    function c() { run('rc', () => hud.hide('%s')); }
+                    function d() { run('rd', () => { hud.show('minecraft:hotbar'); return hud.hidden().sort().join(','); }); }
+                    ]]></script>
+                    </screen>
+                    """.formatted(late, late));
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        // 로더 훅(Fabric 감싸기)을 부르는 스레드를 적는다
+        List<Boolean> onRenderThread = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.lang.reflect.Field implField;
+        Object original;
+        try {
+            implField = dev.magyul.betteruiux.mc26.hud.HudLayers.HudHooks.class.getDeclaredField("impl");
+            implField.setAccessible(true);
+            original = implField.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+        var delegate = (dev.magyul.betteruiux.mc26.hud.HudLayers.HudHooks.Impl) original;
+        dev.magyul.betteruiux.mc26.hud.HudLayers.HudHooks.install(new dev.magyul.betteruiux.mc26.hud.HudLayers.HudHooks.Impl() {
+            @Override public boolean ensureWrapped(String layer) {
+                onRenderThread.add(Minecraft.getInstance().isSameThread());
+                return delegate.ensureWrapped(layer);
+            }
+        });
+        try {
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+            ctx.runOnClient(mc -> UiApi.open("packs:gt_hudlayers/index"));
+            ctx.waitFor(mc -> doc(mc) != null && doc(mc).query("#a") != null && !doc(mc).scriptBusy());
+            ctx.waitTicks(3);
+            String ra = press(ctx, "a"), rb = press(ctx, "b");
+            check(ra.equals("false|false"), "모르는 레이어는 숨기지 않는다(false): " + ra);
+            check(rb.equals("true|false"), "바닐라 레이어는 숨기고, 아직 등록 전인 모드 레이어는 false: " + rb);
+            check(!onRenderThread.isEmpty() && !onRenderThread.contains(false), "HUD 등록부 작업은 렌더 스레드에서: " + onRenderThread);
+            check(ctx.computeOnClient(mc -> hiddenKeys()).equals(Set.of("minecraft:hotbar")), "모르는 레이어는 키를 남기지 않는다: " + ctx.computeOnClient(mc -> hiddenKeys()));
+
+            // 이제 모드가 요소를 등록한다: 다음 숨기기가 다시 감싼다
+            ctx.runOnClient(mc -> net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+                    net.minecraft.resources.Identifier.parse(late), (graphics, delta) -> LATE_DRAWS.incrementAndGet()));
+            int before = LATE_DRAWS.get();
+            ctx.waitTicks(5);
+            check(LATE_DRAWS.get() > before, "등록한 모드 요소가 화면 뒤에서 그려져야 한다(시험의 전제)");
+            String rc = press(ctx, "c"), rd = press(ctx, "d");
+            check(rc.equals("true"), "등록된 뒤의 숨기기는 다시 감싸고 숨긴다: " + rc);
+            check(rd.equals(late), "보이기는 바닐라 레이어를 되돌린다: " + rd);
+            ctx.waitTicks(2);
+            int hiddenAt = LATE_DRAWS.get();
+            ctx.waitTicks(5);
+            check(LATE_DRAWS.get() == hiddenAt, "숨긴 모드 요소는 그려지지 않아야 한다: " + hiddenAt + " → " + LATE_DRAWS.get());
+            check(ctx.computeOnClient(mc -> hiddenKeys()).equals(Set.of(late)), "보인 레이어의 빈 키는 지운다: " + ctx.computeOnClient(mc -> hiddenKeys()));
+            check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.hud.HudLayers.seen()).contains(late), "감싼 모드 레이어는 layers() 에 보인다");
+
+            ctx.runOnClient(mc -> mc.gui.setScreen(null));
+            ctx.waitTicks(3);
+            check(ctx.computeOnClient(mc -> hiddenKeys()).isEmpty(), "닫으면 숨긴 것이 돌아오고 키도 지운다: " + ctx.computeOnClient(mc -> hiddenKeys()));
+            int shownAt = LATE_DRAWS.get();
+            ctx.waitTicks(3);
+            check(LATE_DRAWS.get() > shownAt, "닫은 뒤 모드 요소가 다시 그려진다");
+        } finally {
+            dev.magyul.betteruiux.mc26.hud.HudLayers.HudHooks.install(delegate);
+        }
+    }
+
+    /** 버튼 #id 를 누르고 그 결과 라벨 #r&lt;id&gt; 를 기다린다. */
+    private static String press(ClientGameTestContext ctx, String id) {
+        ctx.runOnClient(mc -> doc(mc).activate(doc(mc).query("#" + id)));
+        return waitText(ctx, "r" + id);
+    }
+
+    /** 지금 문서의 라벨 글자가 "-" 에서 바뀔 때까지 기다린다. */
+    private static String waitText(ClientGameTestContext ctx, String id) {
+        for (int t = 0; t < 200; t++) {
+            ctx.waitTick();
+            String v = ctx.computeOnClient(mc -> doc(mc) == null || doc(mc).query("#" + id) == null ? "-" : doc(mc).query("#" + id).attr("text"));
+            if (!"-".equals(v)) return v;
+        }
+        throw new AssertionError("#" + id + " 가 채워져야 한다: " + ctx.computeOnClient(mc -> doc(mc) == null ? "no doc" : doc(mc).warnings() + " " + doc(mc).diagnostics()));
+    }
+
+    /** {@code HudLayers.HIDDEN} 의 키(빈 주인 집합이 남는지 본다). */
+    @SuppressWarnings("unchecked")
+    private static Set<String> hiddenKeys() {
+        try {
+            java.lang.reflect.Field f = dev.magyul.betteruiux.mc26.hud.HudLayers.class.getDeclaredField("HIDDEN");
+            f.setAccessible(true);
+            return Set.copyOf(((Map<String, ?>) f.get(null)).keySet());
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static String result(Minecraft mc, int index) {
