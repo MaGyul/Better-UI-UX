@@ -156,6 +156,10 @@ class Phase8AValuesTest {
         assertEquals(List.of("a", "b", "e"), ids(xml, ":is(textfield, textarea):read-only"));
         String boxes = "<column><checkbox id='a' checked=''/><checkbox id='b' checked='yes'/><checkbox id='c' checked=' FALSE '/><checkbox id='d'/></column>";
         assertEquals(List.of("a", "b"), ids(boxes, ":checked"));
+        // required 도 폼 검사처럼 HTML 식이다: 전에는 required="" 인 칸을 폼은 필수로, :required 는 선택(:optional)으로 봤다
+        String req = "<column><select id='a' required=''/><checkbox id='b' required='required'/><textfield id='c' required='FALSE'/><slider id='d'/></column>";
+        assertEquals(List.of("a", "b"), ids(req, ":required"));
+        assertEquals(List.of("c", "d"), ids(req, ":optional"));
     }
 
     /** 선택자는 실제 속성만 본다: 한쪽 바인딩({@code readonly="{locked}"}, {@code checked="{x}"})은 풀리지 않은 값이라 꺼짐이다(D9 + D11). 전에는 켜짐으로 셌다. */

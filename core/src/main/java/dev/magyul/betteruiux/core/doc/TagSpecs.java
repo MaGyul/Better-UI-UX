@@ -30,9 +30,10 @@ public final class TagSpecs {
 
     /**
      * HTML 식으로 읽는 불리언 속성({@link dev.magyul.betteruiux.core.xml.UiNode#flagValue}, 결정 D9): {@code "false"} 가 아니면 참.
-     * 작성 검사와 XSD 가 {@code checked="checked"} 처럼 속성 이름을 값으로 쓴 꼴도 받는다.
+     * 작성 검사와 XSD 가 {@code checked="checked"} 처럼 속성 이름을 값으로 쓴 꼴도 받는다(대소문자는 실행처럼 가리지 않는다).
+     * 여기 없는 불리언은 {@code ""}·true·false 만 받는다. {@code required}(폼·{@code :required}), {@code container-area}(컨테이너 화면)도 이렇게 읽는다.
      */
-    public static final Set<String> HTML_FLAGS = Set.of("checked", "readonly");
+    public static final Set<String> HTML_FLAGS = Set.of("checked", "readonly", "required", "container-area");
 
     /** 예전 레이아웃 속성의 값(CSS 검사표에 없는 것). anchor 는 {@link #anchorOk} 로 따로 검사한다. */
     public static final Map<String, List<String>> LAYOUT_VALUES = Map.of(

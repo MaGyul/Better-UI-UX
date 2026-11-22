@@ -79,7 +79,8 @@ public final class UiValidator {
             return;
         }
         AttrSpec a = spec.attr(low);
-        if (a == null && spec.visual()) a = TagSpecs.COMMON.get(low);
+        boolean common = a == null && spec.visual() && TagSpecs.COMMON.containsKey(low);
+        if (common) a = TagSpecs.COMMON.get(low);
         boolean css = spec.visual() && Stylesheet.KNOWN_PROPS.contains(low);
         if (a == null && !css) {
             String hint = Stylesheet.closest(low, own(spec));        // 이 태그만의 속성을 먼저(stpe → step, size 가 아니라)
@@ -90,7 +91,9 @@ public final class UiValidator {
         }
         // 이름은 소문자로 찾았지만 위젯은 정해진 철자만 읽는다(maxLength, readOnly 는 무시된다, 결정 D10). 선언한 철자와 그 소문자
         // (onClick·onclick 은 둘 다 읽는다)만 받는다. 선언하지 않은 CSS 속성 이름(Color)은 스타일로 들어가며 소문자로 바뀌어 그대로 동작한다.
-        if (a != null && !name.equals(a.name()) && !name.equals(a.name().toLowerCase(Locale.ROOT))) {
+        // 소문자 꼴은 내장 태그와 공통 속성만 받는다: 두 철자를 다 읽는 것은 내장 위젯이고, 모드 위젯은 UiElement.attr 로 선언한 철자만 읽는다.
+        boolean lowerOk = common || TagSpecs.isBuiltin(n.tag());
+        if (a != null && !name.equals(a.name()) && !(lowerOk && name.equals(a.name().toLowerCase(Locale.ROOT)))) {
             warn(n, I18n.tr("better_uiux.xml.attr_case", n.tag(), name, a.name()));
             return;
         }
@@ -157,12 +160,14 @@ public final class UiValidator {
     /**
      * HTML 식으로 읽는 불리언 속성({@link TagSpecs#HTML_FLAGS}, {@link UiNode#flagValue}): 엔진은 {@code "false"} 가 아닌 값을 모두 참으로 읽으므로,
      * 흔한 꼴({@code ""}, true, false, 속성 이름)이 아닌 값({@code checked="no"}, {@code "0"})은 "참으로 읽힌다" 고 알린다(결정 D9).
+     * 속성 이름 값은 HTML 식 불리언만 받는다({@code frame="frame"} 은 아니다): XSD({@link UimlSchema})와 같다. 대소문자는 둘 다 가리지 않는다.
      */
     static String problem(AttrSpec a, String value) {
         String v = value.trim();
+        boolean flag = TagSpecs.HTML_FLAGS.contains(a.name());
         return switch (a.type()) {
-            case BOOL -> v.isEmpty() || v.equalsIgnoreCase("true") || v.equalsIgnoreCase("false") || v.equalsIgnoreCase(a.name()) ? null
-                    : TagSpecs.HTML_FLAGS.contains(a.name()) && UiNode.flagValue(v) ? I18n.tr("better_uiux.xml.value.flag_true") : I18n.tr("better_uiux.xml.value.bool");
+            case BOOL -> v.isEmpty() || v.equalsIgnoreCase("true") || v.equalsIgnoreCase("false") || flag && v.equalsIgnoreCase(a.name()) ? null
+                    : flag && UiNode.flagValue(v) ? I18n.tr("better_uiux.xml.value.flag_true") : I18n.tr("better_uiux.xml.value.bool");
             case NUMBER -> number(v) ? null : I18n.tr("better_uiux.xml.value.number");
             case INT -> v.matches("[+-]?\\d+") ? null : I18n.tr("better_uiux.xml.value.int");
             case ENUM -> oneOf(v, a.values());

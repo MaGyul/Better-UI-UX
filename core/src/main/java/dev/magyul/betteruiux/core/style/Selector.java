@@ -474,6 +474,9 @@ public final class Selector {
      */
     private static boolean checkedAttr(UiNode n) { return UiNode.flagValue(n.attributes().get("checked")); }
 
+    /** {@code :required}·{@code :optional}: 폼 검사와 같은 HTML 식({@code required=""} 도 필수, 결정 D9). 전에는 {@code "true"} 만 필수로 봤다. */
+    private static boolean requiredAttr(UiNode n) { return UiNode.flagValue(n.attributes().get("required")); }
+
     private static List<String> classList(String cls) {
         return cls == null || cls.isBlank() ? List.of() : List.of(cls.trim().split("\\s+"));
     }
@@ -523,10 +526,10 @@ public final class Selector {
             }
             case "read-write": return readWrite(n);
             case "read-only": return !readWrite(n);
-            case "required": return "true".equalsIgnoreCase(n.attr("required"));
+            case "required": return requiredAttr(n);
             case "invalid": return "true".equals(n.attr("aria-invalid"));                    // 폼 검사에서 틀린 입력(<form> 이 단다)
             case "valid": return isInput(n) && !"true".equals(n.attr("aria-invalid"));
-            case "optional": return isInput(n) && !"true".equalsIgnoreCase(n.attr("required"));
+            case "optional": return isInput(n) && !requiredAttr(n);
             case "nth-of-type": return nth(n, true, false, p.a(), p.b());
             case "nth-last-of-type": return nth(n, true, true, p.a(), p.b());
             case "not": {

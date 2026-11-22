@@ -4,9 +4,13 @@
 
   <!-- 바인딩·매개변수가 든 값: {이름}, {식}, ${매개변수} -->
   <xs:simpleType name="binding"><xs:restriction base="xs:string"><xs:pattern value=".*\{.*\}.*"/></xs:restriction></xs:simpleType>
-  <xs:simpleType name="bool"><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="true"/><xs:enumeration value="false"/><xs:enumeration value=""/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+  <xs:simpleType name="bool"><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="true"/><xs:enumeration value="false"/><xs:enumeration value=""/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([tT][rR][uU][eE]|[fF][aA][lL][sS][eE])?\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
   <xs:simpleType name="number"><xs:union memberTypes="xs:double binding"/></xs:simpleType>
   <xs:simpleType name="int"><xs:union memberTypes="xs:integer binding"/></xs:simpleType>
+  <xs:simpleType name="flag-checked"><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="checked"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*[cC][hH][eE][cC][kK][eE][dD]\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+  <xs:simpleType name="flag-container-area"><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="container-area"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*[cC][oO][nN][tT][aA][iI][nN][eE][rR]-[aA][rR][eE][aA]\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+  <xs:simpleType name="flag-readonly"><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="readonly"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*[rR][eE][aA][dD][oO][nN][lL][yY]\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+  <xs:simpleType name="flag-required"><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="required"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*[rR][eE][qQ][uU][iI][rR][eE][dD]\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
 
   <!-- 모든 화면 태그가 XML 속성으로 받는 CSS 속성 -->
   <xs:attributeGroup name="css">
@@ -204,7 +208,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -226,7 +230,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -246,7 +250,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -266,7 +270,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -286,7 +290,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -306,7 +310,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -326,7 +330,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -349,7 +353,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -374,7 +378,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -395,7 +399,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -416,7 +420,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -437,7 +441,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -462,7 +466,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -483,7 +487,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -504,7 +508,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -525,7 +529,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -548,7 +552,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -568,7 +572,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -588,7 +592,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -611,7 +615,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -636,7 +640,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -660,7 +664,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -669,10 +673,8 @@
     <xs:complexType mixed="true">
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="text" type="xs:string"/>
-      <xs:attribute name="checked">
-        <xs:simpleType><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="checked"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
-      </xs:attribute>
-      <xs:attribute name="required" type="bool"/>
+      <xs:attribute name="checked" type="flag-checked"/>
+      <xs:attribute name="required" type="flag-required"/>
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
@@ -686,7 +688,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -695,10 +697,8 @@
     <xs:complexType mixed="true">
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="text" type="xs:string"/>
-      <xs:attribute name="checked">
-        <xs:simpleType><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="checked"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
-      </xs:attribute>
-      <xs:attribute name="required" type="bool"/>
+      <xs:attribute name="checked" type="flag-checked"/>
+      <xs:attribute name="required" type="flag-required"/>
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
@@ -712,7 +712,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -724,7 +724,7 @@
       <xs:attribute name="min" type="number"/>
       <xs:attribute name="max" type="number"/>
       <xs:attribute name="step" type="number"/>
-      <xs:attribute name="required" type="bool"/>
+      <xs:attribute name="required" type="flag-required"/>
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="onSubmit" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
@@ -739,7 +739,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -748,11 +748,9 @@
     <xs:complexType mixed="true">
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="text" type="xs:string"/>
-      <xs:attribute name="checked">
-        <xs:simpleType><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="checked"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
-      </xs:attribute>
+      <xs:attribute name="checked" type="flag-checked"/>
       <xs:attribute name="group" type="xs:string"/>
-      <xs:attribute name="required" type="bool"/>
+      <xs:attribute name="required" type="flag-required"/>
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
@@ -766,7 +764,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -780,7 +778,7 @@
       <xs:attribute name="value" type="number"/>
       <xs:attribute name="text" type="xs:string"/>
       <xs:attribute name="show-value" type="bool"/>
-      <xs:attribute name="required" type="bool"/>
+      <xs:attribute name="required" type="flag-required"/>
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
@@ -794,7 +792,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -805,10 +803,8 @@
       <xs:attribute name="value" type="xs:string"/>
       <xs:attribute name="placeholder" type="xs:string"/>
       <xs:attribute name="maxlength" type="int"/>
-      <xs:attribute name="readonly">
-        <xs:simpleType><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="readonly"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
-      </xs:attribute>
-      <xs:attribute name="required" type="bool"/>
+      <xs:attribute name="readonly" type="flag-readonly"/>
+      <xs:attribute name="required" type="flag-required"/>
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="onSubmit" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
@@ -823,7 +819,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -835,10 +831,8 @@
       <xs:attribute name="placeholder" type="xs:string"/>
       <xs:attribute name="rows" type="int"/>
       <xs:attribute name="maxlength" type="int"/>
-      <xs:attribute name="readonly">
-        <xs:simpleType><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="readonly"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
-      </xs:attribute>
-      <xs:attribute name="required" type="bool"/>
+      <xs:attribute name="readonly" type="flag-readonly"/>
+      <xs:attribute name="required" type="flag-required"/>
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="onSubmit" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
@@ -853,7 +847,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -863,7 +857,7 @@
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="value" type="xs:string"/>
       <xs:attribute name="alpha" type="bool"/>
-      <xs:attribute name="required" type="bool"/>
+      <xs:attribute name="required" type="flag-required"/>
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
@@ -877,7 +871,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -887,7 +881,7 @@
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="value" type="xs:string"/>
       <xs:attribute name="placeholder" type="xs:string"/>
-      <xs:attribute name="required" type="bool"/>
+      <xs:attribute name="required" type="flag-required"/>
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
@@ -901,7 +895,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -913,7 +907,7 @@
       <xs:attribute name="values" type="xs:string"/>
       <xs:attribute name="value" type="xs:string"/>
       <xs:attribute name="placeholder" type="xs:string"/>
-      <xs:attribute name="required" type="bool"/>
+      <xs:attribute name="required" type="flag-required"/>
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
@@ -927,7 +921,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -955,7 +949,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -983,7 +977,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -1007,7 +1001,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -1030,7 +1024,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -1056,7 +1050,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -1081,7 +1075,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -1108,7 +1102,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>
@@ -1129,7 +1123,7 @@
       <xs:attribute name="enabled" type="bool"/>
       <xs:attribute name="visible" type="bool"/>
       <xs:attribute name="onClick" type="xs:string"/>
-      <xs:attribute name="container-area" type="bool"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
       <xs:attributeGroup ref="css"/>
       <xs:anyAttribute processContents="skip"/>
     </xs:complexType>

@@ -393,7 +393,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     /** 보이는 {@code container-area} 요소들의 합. 없으면 null. 슬롯 칸과 같은 보임 검사(숨긴 조상, 비활성 탭, 닫힌 대화상자, screen-replace-plan 5.9·5.4)를 쓴다. */
     private int[] visibleAreas() {
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
-        for (UiElement a : doc.queryAll("[container-area=true]")) {
+        for (UiElement a : doc.containerAreas()) {
             if (!doc.shown(a)) continue;
             minX = Math.min(minX, a.x());
             minY = Math.min(minY, a.y());
@@ -487,7 +487,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         // GUI 영역: 보이는 container-area 합 → 슬롯 요소들의 공통 조상 → 슬롯 사각형 + 8 (screen-replace-plan 5.0·5.9·1-6)
         int[] area = visibleAreas();
         if (area == null && !placers.isEmpty() && doc.root() != null && !warnedNoArea.contains(doc.root())
-                && doc.queryAll("[container-area=true]").isEmpty()) {
+                && doc.containerAreas().isEmpty()) {
             // 기본값(1-6 A)을 알려 주는 안내라 작성 검사 경고로 낸다: 로그와 개발 배지에만 가고 위쪽 띠에는 나오지 않는다
             warnedNoArea.add(doc.root());
             doc.report(UiDiagnostic.lintWarning(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.doc.slot_no_container_area")));
