@@ -305,7 +305,7 @@ shop.on('change', (e) => console.log(e.coins));
 - **값**: JavaScript 로는 `null`, `Boolean`, `Number`, `String`, 그것들로 만든 `Map`/`List` 만 넘어간다. 오래 사는 객체는
   `ctx.handle(obj)` / `ctx.resolve(id)` / `ctx.release(id)` 의 정수 id 로 주고받는다. 문서가 닫히면 모두 풀린다.
 - **스레드**: `open` 과 `call` 은 스크립트 스레드에서 불린다. 게임 객체는 `ctx.onRender(job)`(결과를 기다린다. 250ms 를 넘으면
-  스크립트에 `TimeoutError`) 나 `ctx.onRenderLater(job)` 으로만 만진다. `ctx.emit(이벤트, 내용)` 은 아무 스레드에서나 불러도 된다. `close()` 는 다른 스레드에서 올 수 있다.
+  스크립트에 `TimeoutError`. 그때까지 시작하지 않은 일은 실행되지 않는다) 나 `ctx.onRenderLater(job)` 으로만 만진다. `ctx.emit(이벤트, 내용)` 은 아무 스레드에서나 불러도 된다. `close()` 는 다른 스레드에서 올 수 있다.
 - **오류**: 잘못된 인자는 `IllegalArgumentException`(스크립트에는 `TypeError`), 이름 붙은 `DOMException` 은 `ScriptDom.DomError(이름, 문구)`
   (`InvalidStateError`, `NotFoundError`, …)로 던진다. `ModuleArgs` 에 도우미가 있다: `str`, `optStr`, `num`, `integer`, `opts`, `optNum`.
 - **Promise**: 호출은 값을 바로 돌려준다. 나중에 끝내려면 `ctx.async().marker()` 를 돌려주고, 아무 스레드에서 `resolve(값)` 이나 `reject(이름, 문구)` 를 부른다.
@@ -356,7 +356,7 @@ ServerSync.close(player, "mymod:shop");
 |---|---|
 | `ServerSync.open(player, id, params)` | 화면을 연다. 서버의 `server-ui/` 파일, 서버가 보낸 팩, 클라이언트가 가진 팩. 플레이어에게 서버 기능이 없으면 `false`. `params` 는 아직 클라이언트가 쓰지 않으니 `Map.of()` 를 넘긴다 |
 | `ServerSync.close(player, id)` | 그 화면이 열려 있으면 닫는다 |
-| `ServerSync.set(player, key, value)` | 플레이어별 값. 문서에서 `{server.key}` 로 읽는다. `String`, `Boolean`, `Number` 다. 목록과 객체는 JSON 글자로 보낸다. 키는 256개까지, 값은 4KB 정도까지 |
+| `ServerSync.set(player, key, value)` | 플레이어별 값. 문서에서 `{server.key}` 로 읽는다. `String`, `Boolean`, `Number` 다. 목록과 객체는 JSON 글자로 보낸다. 키는 256개까지, 값은 4KB 정도까지. 보냈으면 `true`, 플레이어에게 서버 기능이 없으면(모드가 없거나 서버 기능이 꺼짐) `false` 를 돌려준다 |
 | `ServerSync.session(player).clear(key)` | 값을 지운다(플레이어가 접속하기 전에는 `session` 이 `null`) |
 | `ServerSync.registerAction(id, schema, handler)` | 이 서버가 그 플레이어에게 연 화면이면 어디서든 `onClick="server:<id>"` 를 받는다 |
 | `ServerSync.registerAction(id, schema, uiIds, handler)` | 같지만 적은 화면 id 에서 온 것만 받는다. 다른 열린 화면에서 보낸 동작은 거절한다 |

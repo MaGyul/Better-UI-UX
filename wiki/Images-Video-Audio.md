@@ -70,8 +70,9 @@ How FFmpeg gets there, and what happens without it: [Decoders](#decoders). The f
 - **Every element plays on its own**, even with the same file — each has its own position and play state. A video used elsewhere,
   such as `background-image: url(intro.webm)`, is shared per `src`, silent and looped. If it can't be opened (missing file, a format that needs FFmpeg),
   it is tried again every 5 seconds while it is drawn, and at once when FFmpeg becomes ready (https videos back off, see [Loading from https](#loading-from-https)).
+  If a video keeps failing to decode (for example the file was replaced by a broken one), it is retried after 2 s, then 4 s, and after 3 failures it shows as failed until the file changes.
 - Closing the screen, switching documents (hot reload included) or changing the HUD stops that document's playback at once.
-  `<audio>` plays even while invisible. A video that has not been drawn for a second pauses decoding and resumes from the current position when it is drawn again.
+  `<audio>` plays even while invisible. A video that has not been drawn for a second pauses decoding and resumes from the current position when it is drawn again. A whole document that has not been drawn for 1.5 seconds (for example a HUD hidden with F1) has its playback cleaned up; when it is drawn again, its videos and sounds start again from the beginning.
 - Video is decoded at most 960 px on its longest side (sources up to 4096 px) and kept in sync with the sound; late frames are skipped.
   Sound goes through Minecraft's streaming sound system.
 - Limits: 3 videos decoding and 4 sounds at the same time, 128 MB per file (https: 64 MB video, 32 MB audio).
@@ -154,7 +155,7 @@ Changing this setting takes effect after a restart.
   (on Windows, DLLs in use are deleted on the launch after that).
 - **While downloading, or if it fails**: playback uses the pure-Java decoders. A file only FFmpeg can play shows its `poster` (if any) and
   is opened again once FFmpeg is ready.
-- **Offline**: retries after 1 minute, then 2, … up to every 30 minutes. A version downloaded earlier keeps working offline.
+- **Offline or stalled**: retries after 1 minute, then 2, … up to every 30 minutes. A download that receives no data for 30 seconds counts as failed. A version downloaded earlier keeps working offline.
 - **Won't load on this system**: it is not retried during that session, and the log has a line ending in `— 순수 Java 해독기를 씁니다` ("using the pure-Java decoders").
 - **Removing**: delete `config/better-uiux/natives/` with the game closed to download it again on the next launch (unless `ffmpeg = "off"`).
 

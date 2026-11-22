@@ -36,7 +36,9 @@ If the server has no bundle (an empty `server-ui/`, or a bundle rejected at star
   To force the server's content, put the pack in `server-ui/<folder>/` instead (`server:<folder>` is always sent).
 - This mod's own packs (`better_uiux:…`) are never sent: every client using server UI already has them.
 - `[server] sharePacks = false` stops sending `uiuxpacks/` and mod packs. Packs in `server-ui/` are sent regardless.
-- A pack whose `manifest.json` is invalid is not sent (see the server log). `server-ui/_packs` is a reserved folder name.
+- A pack whose `manifest.json` is invalid, or cannot be loaded (for example it hits a bundle limit), is not sent at all, and the server log says why. Its other files are not sent as a plain subfolder. `server-ui/_packs` (and `_packs.zip`) is a reserved name.
+- If `server-ui/<name>/` and `server-ui/<name>.zip` both exist, the folder wins only when it is a valid pack (it has a valid `manifest.json`). Otherwise the zip is sent and the folder's files are left out. Either way the server log warns.
+- A file that breaks a rule (path format, the 8 MB per-file limit, a path that differs from another only in letter case, the bundle limits) is left out on its own with a warning. The rest of the bundle is still sent.
 - On the client, server packs are **read-only** and exist only while connected. `/uiux open` cannot open them; only the server can. The manifest's `hud` is ignored (joining a server never adds a HUD by itself).
 - `dependencies` of a server pack can only point at other packs sent by the same server.
 
@@ -48,7 +50,7 @@ If the server has no bundle (an empty `server-ui/`, or a bundle rejected at star
 | Bundle total | 16 MB |
 | One file | 8 MB |
 
-`server-ui/` and the shared packs count together. A shared pack that would cross a limit is **left out as a whole** (never half-sent), and the server log names it.
+`server-ui/` and the shared packs count together. In `server-ui/`, a file that breaks a rule (a type the bundle can't hold, over 8 MB, a Windows device name such as `CON`, `NUL`, `COM1` or `nul.png`, a path that differs from another only in upper/lower case, or a file past the file-count or size limit) is **left out on its own** with a warning in the server log. The rest of the bundle is still sent. Files are taken in path order, so the same files are kept every time. A shared pack that would cross a limit is **left out as a whole** (never half-sent), and the server log names it.
 Files are sent in 16 KB chunks, 8 per tick (about 2.5 MB/s per player). Keep large media on https instead ([below](#images-video-and-audio)).
 
 ## Opening screens
@@ -62,7 +64,7 @@ Files are sent in 16 KB chunks, 8 per tick (about 2.5 MB/s per player). Keep lar
 ```
 
 - `/serverui` needs the `better_uiux:serverui` permission (permission level 2 by default, see [Permission nodes](#permission-nodes)).
-- `open` replies whether the screen was sent. If the player has no server UI support (no mod, or server features off), it says so and nothing opens.
+- `open`, `close` and `state` reply with the result. If the player has no server UI support (no mod, or server features off), they say so and nothing happens. `close` also says when that screen was not open for the player.
 - Ids use letters, digits, `_ . : - /`, up to 128 characters. Pack screen ids are `<ns>:<pack>[/<path>]` ([UI Packs](UI-Packs#opening-screens)).
 - If the client has neither the pack nor the screen, nothing opens and the client reports the screen as closed. A flat screen that is still downloading opens when the download finishes.
 - The id stays exactly as the server sent it: unlike a local open, `packs:shop` is not turned into `packs:shop/index`. The server tracks actions and closing by that id.
@@ -226,6 +228,8 @@ Players with permission can upload screens from their client straight to the ser
 - **Limits**: 256 files, 16 MB in total, 8 MB per file (the same as the bundle). Content is sent in 16 KB chunks, 4 per tick (about 1.3 MB/s), so 16 MB takes about 13 seconds.
   Uploads over 1 MB show progress in chat.
   The publish is refused **before upload** if `server-ui/` would then exceed the bundle limits, or if the file list does not fit in one 32 KB packet (very many or very long paths).
+  A publish that would leave a pack with an invalid `manifest.json` is refused before anything is saved.
+  It is also refused if a path differs only in letter case from a file already on the server, or if it would write into `server-ui/<name>/` while the server is using `server-ui/<name>.zip` for that name (remove or rename the zip first).
 - **Permission**: node `better_uiux:publish` (default permission level 4). With a permission mod (e.g. LuckPerms) you can allow or deny it per player; with no value, the default level decides.
   The server checks both when the upload starts and when it saves. A refusal counts as a violation.
 - The server re-checks paths, hashes and sizes, saves into `server-ui/` atomically and updates the bundle, so every connected client downloads just the changed files.
