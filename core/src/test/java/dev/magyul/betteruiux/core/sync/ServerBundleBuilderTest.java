@@ -200,10 +200,68 @@ class ServerBundleBuilderTest {
 
         Path ui = dir.resolve("server-ui");
         zip(ui.resolve("Shop.zip"), Map.of("manifest.json", "{\"format\": 1}"));
-        Msg zip = ServerBundleBuilder.checkPublishZips(ui, List.of("shop/manifest.json"));
+        Msg zip = ServerBundleBuilder.checkPublishZips(ui, build(ui).files(), List.of("shop/manifest.json"));
         assertNotNull(zip);
         assertEquals("better_uiux.sync.publish.zip_exists", zip.key());
-        assertNull(ServerBundleBuilder.checkPublishZips(ui, List.of("other/a.uiml", "shop.uiml")));
+        assertNull(ServerBundleBuilder.checkPublishZips(ui, build(ui).files(), List.of("other/a.uiml", "shop.uiml")));
+    }
+
+    @Test
+    void publishIntoAFolderThatAlreadyBeatsTheZipIsAccepted() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        write(ui, "shop/manifest.json", "{\"format\": 1}");
+        write(ui, "shop/index.uiml", "<screen id='folder'/>");
+        zip(ui.resolve("shop.zip"), Map.of("manifest.json", "{\"format\": 1, \"name\": \"old\"}", "index.uiml", "<screen id='zip'/>"));
+        Map<String, byte[]> current = build(ui).files();
+        // 시작할 때 zip 은 빠졌고 지금 번들도 재시작한 뒤도 폴더다: 폴더 갱신은 받는다
+        assertNull(ServerBundleBuilder.checkPublishZips(ui, current, List.of("shop/index.uiml")));
+        // 폴더가 팩이 아니어서 zip 이 이기고 있으면 거절한다
+        Path ui2 = dir.resolve("server-ui2");
+        write(ui2, "shop/logo.png", "png");
+        zip(ui2.resolve("shop.zip"), Map.of("manifest.json", "{\"format\": 1}", "index.uiml", "<screen id='zip'/>"));
+        Msg why = ServerBundleBuilder.checkPublishZips(ui2, build(ui2).files(), List.of("shop/index.uiml"));
+        assertNotNull(why);
+        assertEquals("better_uiux.sync.publish.zip_exists", why.key());
+    }
+
+    @Test
+    void folderIsKeptWhenTheZipIsNotAPack() throws Exception {
+        Path ui = dir.resolve("server-ui");
+        write(ui, "index.uiml", "<screen/>");
+        write(ui, "icons/coin.png", "png");                                  // 평면 화면이 쓰는 그림 폴더(팩이 아님)
+        zip(ui.resolve("icons.zip"), Map.of("coin.png", "png"));             // manifest.json 없는 그냥 압축 파일
+        write(ui, "bad name/a.png", "png");
+        zip(ui.resolve("bad name.zip"), Map.of("manifest.json", "{\"format\": 1}"));   // 팩 이름이 틀린 zip
+        write(ui, "broken/b.png", "png");
+        Files.writeString(ui.resolve("broken.zip"), "not a zip");           // 깨진 zip
+        write(ui, "dead/c.png", "png");
+        zip(ui.resolve("dead.zip"), Map.of("manifest.json", "not json", "index.uiml", "<screen/>"));   // manifest 가 깨진 zip
+        ServerBundleBuilder.Result r = build(ui);
+        assertTrue(r.files().containsKey("icons/coin.png"), r.warnings().toString());
+        assertTrue(r.files().containsKey("broken/b.png"), r.warnings().toString());
+        assertTrue(r.files().containsKey("dead/c.png"), r.warnings().toString());
+        assertFalse(r.files().containsKey("dead/index.uiml"), r.files().keySet().toString());
+        assertFalse(r.warnings().stream().anyMatch(w -> w.contains("개는 배포하지 않습니다")), r.warnings().toString());
+    }
+
+    @Test
+    void caseOnlyFolderAndZipPairs() throws Exception {
+        // 올바른 팩 폴더 Shop/ 와 shop.zip: zip 을 뺀다
+        Path ui = dir.resolve("server-ui");
+        write(ui, "Shop/manifest.json", "{\"format\": 1}");
+        write(ui, "Shop/index.uiml", "<screen id='folder'/>");
+        zip(ui.resolve("shop.zip"), Map.of("manifest.json", "{\"format\": 1}", "index.uiml", "<screen id='zip'/>"));
+        ServerBundleBuilder.Result r = build(ui);
+        assertEquals(List.of("Shop/index.uiml", "Shop/manifest.json"), r.files().keySet().stream().sorted().toList(), r.warnings().toString());
+        Bundle.manifestOf(r.files());
+        // 팩이 아닌 Shop/ 와 올바른 shop.zip: Shop/* 를 빼고 대소문자 중복이 남지 않는다
+        Path ui2 = dir.resolve("server-ui2");
+        write(ui2, "Shop/index.uiml", "<screen id='folder'/>");
+        zip(ui2.resolve("shop.zip"), Map.of("manifest.json", "{\"format\": 1}", "index.uiml", "<screen id='zip'/>"));
+        ServerBundleBuilder.Result r2 = build(ui2);
+        assertEquals(List.of("shop/index.uiml", "shop/manifest.json"), r2.files().keySet().stream().sorted().toList(), r2.warnings().toString());
+        assertEquals("<screen id='zip'/>", new String(r2.files().get("shop/index.uiml"), StandardCharsets.UTF_8));
+        Bundle.manifestOf(r2.files());
     }
 
     @Test

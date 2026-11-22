@@ -206,14 +206,14 @@ public final class ServerSync {
             return p != null && Perms.has(p, Perms.Node.PUBLISH);                  // 시작할 때와 저장할 때 둘 다 확인된다
         }
 
-        /** 올리기 전에 목록만 보고 거절한다: 예약 폴더, 받은 뒤 번들 상한을 넘는 경우, 대소문자만 다른 경로, 같은 이름의 server-ui/<이름>.zip. */
+        /** 올리기 전에 목록만 보고 거절한다: 예약 폴더, 받은 뒤 번들 상한을 넘는 경우, 대소문자만 다른 경로, 그 이름을 차지한 server-ui/<이름>.zip. */
         @Override
         public dev.magyul.betteruiux.core.i18n.Msg checkPublish(String playerId, dev.magyul.betteruiux.core.sync.SyncMessage.BundleManifest manifest) {
             var why = dev.magyul.betteruiux.core.sync.ServerBundleBuilder.checkPublish(CORE.bundle().files(), manifest);
             Path base = baseDir;
             if (why != null || base == null) return why;
             return dev.magyul.betteruiux.core.sync.ServerBundleBuilder.checkPublishZips(base.toAbsolutePath().normalize().resolve("server-ui"),
-                    manifest.files().stream().map(dev.magyul.betteruiux.core.sync.SyncMessage.FileEntry::path).toList());
+                    CORE.bundle().files(), manifest.files().stream().map(dev.magyul.betteruiux.core.sync.SyncMessage.FileEntry::path).toList());
         }
 
         @Override
@@ -225,8 +225,8 @@ public final class ServerSync {
             // 깨진 manifest.json 의 팩은 시작할 때처럼 빼야 한다: 저장하지 않고 거절한다(저장하면 다음 재시작까지 배포된다)
             var broken = dev.magyul.betteruiux.core.sync.ServerBundleBuilder.checkPublishedPacks(all, files);
             if (broken != null) throw new SyncException(broken);
-            // server-ui/<이름>.zip 과 같은 이름의 폴더에 쓰면 지금 번들(zip 의 파일과 섞임)과 재시작한 뒤의 번들이 달라진다
-            var zip = dev.magyul.betteruiux.core.sync.ServerBundleBuilder.checkPublishZips(dir, files.keySet());
+            // server-ui/<이름>.zip 이 차지한 이름의 폴더에 쓰면 지금 번들(zip 의 파일과 섞임)과 재시작한 뒤의 번들이 달라진다
+            var zip = dev.magyul.betteruiux.core.sync.ServerBundleBuilder.checkPublishZips(dir, all, files.keySet());
             if (zip != null) throw new SyncException(zip);
             try {
                 Files.createDirectories(dir);
