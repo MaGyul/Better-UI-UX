@@ -88,6 +88,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             errorPanelBlocksHover(ctx, world);
             errorPanelSwallowsPreedit(ctx, world);
             hotReloadSameHost(ctx, world);
+            hotReloadDropsRecipeBookFocus(ctx, world);
             f8Hint(ctx, world);
             useVanillaBackground(ctx, world);
             activeEffectsShownOnce(ctx, world);
@@ -2245,6 +2246,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
     /**
      * 6.2: 폴더 팩의 상자 문서를 고쳐 저장하면 열린 상자가 같은 호스트·같은 메뉴·같은 containerId 에서 새 문서로 바뀐다(서버는 모른다).
      * 깨진 XML 은 옛 문서를 두고 오류 화면을 열고, 고쳐 저장하면 패널이 닫힌다. 1대1 에서 옮긴 배치로 바뀌면 슬롯도 새 자리로 간다.
+     * 하위 화면에 갔다 와도 감시가 이어지고, 옮긴 배치에서 다시 1대1 로 바뀌면 슬롯이 바닐라 자리로 돌아간다.
      * 전에는 컨테이너 화면에 감시자가 없어 아무 일도 없었다.
      */
     private void hotReloadSameHost(ClientGameTestContext ctx, TestSingleplayerContext world) {
@@ -2257,6 +2259,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             Object menu = ctx.computeOnClient(mc -> mc.player.containerMenu);
             int containerId = ctx.computeOnClient(mc -> mc.player.containerMenu.containerId);
             java.util.function.Predicate<Minecraft> same = mc -> mc.gui.screen() == host && mc.player.containerMenu == menu && mc.player.containerMenu.containerId == containerId;
+            int[][] home = ctx.computeOnClient(mc -> positions(mc.player.containerMenu));   // 1대1 이라 바닐라 자리
 
             write(file, "<screen vanilla-slots=\"true\" use=\"none\"><label id=\"v\" text=\"v2\"/></screen>");
             waitUntil(ctx, mc -> doc(mc) != null && doc(mc).query("#v") != null && "v2".equals(doc(mc).query("#v").attr("text")),
@@ -2295,9 +2298,79 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
                 return o[0] + s0.x == g.x() + 1 && o[1] + s0.y == g.y() + 1 ? "" : (o[0] + s0.x) + "," + (o[1] + s0.y) + " want " + (g.x() + 1) + "," + (g.y() + 1);
             });
             check(placed.isEmpty(), "다시 읽은 옮긴 배치가 0번 칸을 #g 의 첫 칸에 놓아야 한다: " + placed);
+
+            // 하위 화면에 갔다 온다: removed 가 감시자를 닫으므로 돌아올 때 init 이 다시 시작해야 한다(code-issues 8.5-5 의 함정)
+            write(packs.resolve("gt_cont/panel.uiml"), "<screen><label text=\"panel\"/></screen>");
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiOpener.openChild("packs:gt_cont/panel", mc.gui.screen()));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiScreen u && "packs:gt_cont/panel".equals(u.uiId()), "하위 화면이 열려야 한다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            waitUntil(ctx, same, "하위 화면의 Esc 는 같은 상자 호스트로 돌아와야 한다");
+            ctx.waitTicks(2);
+
+            // 돌아온 뒤 다시 1대1 로 저장한다: 슬롯이 바닐라 자리로 돌아가고 옮기기 전 자리(HOME)가 비어야 한다
+            write(file, "<screen vanilla-slots=\"true\" use=\"none\"><label id=\"v\" text=\"v5\"/></screen>");
+            waitUntil(ctx, mc -> doc(mc) != null && "v5".equals(doc(mc).query("#v").attr("text")),
+                    "하위 화면에서 돌아온 뒤에도 저장하면 다시 읽혀야 한다(감시자를 다시 시작한다)");
+            check(ctx.computeOnClient(same::test), "1대1 로 되돌려도 같은 호스트·메뉴여야 한다");
+            ctx.waitTicks(2);
+            String back = ctx.computeOnClient(mc -> diff(home, positions(mc.player.containerMenu)));
+            check(back.isEmpty(), "옮긴 배치에서 1대1 로 다시 읽으면 슬롯이 바닐라 자리여야 한다:" + back);
+            check(ctx.computeOnClient(mc -> {
+                try {
+                    var f = UiContainerScreen.class.getDeclaredField("HOME");
+                    f.setAccessible(true);
+                    Map<?, ?> saved = (Map<?, ?>) f.get(null);
+                    return mc.player.containerMenu.slots.stream().noneMatch(saved::containsKey);
+                } catch (ReflectiveOperationException e) {
+                    throw new AssertionError(e);
+                }
+            }), "1대1 로 되돌리면 옮기기 전 자리(HOME)에 이 메뉴의 슬롯이 남지 않아야 한다");
             closeSynced(ctx, world);
         } finally {
             config(Map.of("errors.overlay", "\"auto\""));
+        }
+    }
+
+    /**
+     * 6.2(F7d1): 레시피 책 검색을 누른 1대1 인벤토리를 옮긴 배치로 다시 읽으면 책에 준 포커스가 풀린다. 옮긴 배치에서는 책을 그리지도 보내지도
+     * 않는데, 전에는 호스트의 포커스 자식이 원래 화면 안에서 여전히 보이는 책이라 {@code super.keyPressed} 가 키를 숨은 검색 칸에 보내 E 가 닫히지 않았다.
+     */
+    private void hotReloadDropsRecipeBookFocus(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        config(Map.of("hotReload.enabled", "true"));
+        write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
+                + " \"minecraft:inventory\": \"hr_inv.uiml\"}}");
+        Path file = packs.resolve("gt_cont/hr_inv.uiml");
+        write(file, "<screen vanilla-slots=\"true\" use=\"none\"><label id=\"v\" text=\"one\" style=\"position: fixed; left: 2px; top: 2px\"/></screen>");
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        ctx.runOnClient(mc -> mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, true));
+        try {
+            openInventory(ctx);
+            waitUntil(ctx, mc -> searchBox(mc) != null, "레시피 책이 열려 있어야 이 시험이 뜻이 있다");
+            Object host = ctx.computeOnClient(mc -> mc.gui.screen());
+            int[] search = ctx.computeOnClient(mc -> new int[] {searchBox(mc).getX() + searchBox(mc).getWidth() / 2, searchBox(mc).getY() + searchBox(mc).getHeight() / 2});
+            clickAt(ctx, search, MOUSE_BUTTON_LEFT);
+            check(ctx.computeOnClient(mc -> host(mc).getFocused() instanceof net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?> && searchBox(mc).isFocused()),
+                    "레시피 검색을 누르면 책이 호스트의 포커스를 받아야 이 시험이 뜻이 있다");
+
+            write(file, """
+                    <screen>
+                      <label id="v" text="moved" style="position: fixed; left: 2px; top: 2px"/>
+                      <column container-area="true" anchor="center"><item-grid from="9" count="36" columns="9"/></column>
+                    </screen>
+                    """);
+            waitUntil(ctx, mc -> doc(mc) != null && "moved".equals(doc(mc).query("#v").attr("text")), "저장하면 인벤토리가 옮긴 배치로 다시 읽혀야 한다");
+            check(ctx.computeOnClient(mc -> mc.gui.screen() == host), "다시 읽어도 같은 호스트여야 한다");
+            check(ctx.computeOnClient(mc -> !(host(mc).getFocused() instanceof net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?>)),
+                    "옮긴 배치로 바뀌면 그리지 않는 레시피 책의 포커스가 풀려야 한다");
+            typeKey(ctx, InputConstants.KEY_E, 'e');
+            waitUntil(ctx, mc -> mc.gui.screen() == null, "옮긴 배치에서 E 는 인벤토리를 닫아야 한다(숨은 레시피 검색이 삼키면 안 된다)");
+        } finally {
+            ctx.runOnClient(mc -> {
+                mc.player.getRecipeBook().setOpen(net.minecraft.world.inventory.RecipeBookType.CRAFTING, false);
+                if (mc.gui.screen() != null) mc.player.closeContainer();
+            });
+            write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
         }
     }
 
