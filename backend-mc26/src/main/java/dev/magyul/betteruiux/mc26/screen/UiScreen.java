@@ -598,6 +598,9 @@ public final class UiScreen extends Screen implements UiHostScreen {
         if (shadow != null && shadow.overlayPressed(event, doubleClick)) return true;   // 맨 위에 그린 다른 모드의 위젯이 먼저
         if (vanillaInput() && shadow.original.mouseClicked(event, doubleClick)) {
             vanillaPressed = true;
+            // 원래 화면이 누름을 받았다(채팅 입력 줄, 채팅의 링크): 문서 입력 칸의 포커스를 푼다. 안 풀면 위의 "문서 입력 칸이 먼저" 단계가
+            // 그 뒤의 키(Enter, ↑ 기록 포함)와 글자를 계속 문서 칸에 보냈다. 글 입력은 텍스트 입력 처리기가 포커스를 가진 연결 칸에 돌려준다(4.3 (b))
+            doc.blur();
             return true;
         }
         if (shadow != null && shadow.binding.mouseClicked(event, doubleClick)) {   // 바닐라 위젯에 묶인 요소는 바닐라가 처리
