@@ -219,6 +219,14 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override public void highlight(int sourceIndex) { highlight.set(sourceIndex); }
 
     private void bind() {
+        ContainerWidgets.containerDocument(doc, menu);                    // 이 문서의 칸 번호는 이 메뉴의 번호다(그 밖의 문서는 player.inventoryMenu, screen-replace-plan 8.2)
+        // 컨테이너 대체 문서에만 있는 메뉴 값(8.2-5): {menu.size}, {menu.containerSlots}(플레이어 인벤토리가 아닌 칸 수), {menu.rows}(상자 줄 수, 상자가 아니면 0).
+        // 문서 하나로 1-6줄 상자를 모두 덮는다(<item-grid count="{menu.containerSlots}"/>). 팩 화면에는 값이 없어 count 가 0 이 된다
+        int containerSlots = 0;
+        for (Slot s : menu.slots) if (!(s.container instanceof Inventory)) containerSlots++;
+        doc.set("menu.size", menu.slots.size());
+        doc.set("menu.containerSlots", containerSlots);
+        doc.set("menu.rows", menu instanceof net.minecraft.world.inventory.ChestMenu chest ? chest.getRowCount() : 0);
         doc.setOnClose(this::onClose);
         doc.setDeferredOverlays(true);                                     // 팝업·툴팁·토스트·popover·모달은 아이템 위에(extractCarriedItem, screen-replace-plan 5.5)
         doc.diagnosticStore().setStickyErrors(devErrors);
@@ -311,7 +319,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     /**
      * 문서의 자리에서 슬롯 번호 → 화면 좌표(아이템 왼쪽 위, 16x16). 슬롯을 하나라도 놓은 요소는 {@code placers} 에 모은다.
-     * 칸 번호는 위젯과 같은 해석기({@link ContainerWidgets#target}: 자르기, {@code {바인딩}}·{@code <for>} 별칭, screen-replace-plan 5.0·5.7·5.8)로 풀고,
+     * 칸 번호는 위젯과 같은 해석기({@link ContainerWidgets#cells}: 자르기, {@code {바인딩}}·{@code <for>} 별칭, {@code numbering}, screen-replace-plan 5.0·5.7·5.8·8.2)로 풀고,
      * 칸 자리는 문서가 그린 그대로 본다({@link UiDocument#visibleCellOrigin}: 조상의 이동을 따르고, 숨었거나 잘렸거나 가려진 칸은 빼서 화면 밖으로, 5.4).
      * 메뉴 밖 번호와 두 번 잡힌 번호(먼저 것이 갖는다)는 요소마다 한 번 경고한다(5.16).
      */
@@ -322,16 +330,22 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         for (String tag : SLOT_TAGS) {
             for (UiElement e : doc.queryAll(tag)) {
                 if (!doc.shown(e)) continue;
-                var cells = ContainerWidgets.GridCells.of(e);
+                var resolved = ContainerWidgets.cells(e, menu);
+                var cells = resolved.cells();
                 boolean slot = "item-slot".equals(tag), any = false;
                 for (int k = 0; k < cells.count(); k++) {
-                    int i = cells.target(k, size);
-                    if (i < 0) {
-                        // 메뉴 밖 번호: 칸은 틀만 남는다(screen-replace-plan 5.16). 번호가 없는 item-slot(slot 없음, 아직 풀리지 않은 바인딩)은 알리지 않는다.
+                    var target = resolved.target(k);
+                    if (!target.vanilla() || target.menu() != menu) {
+                        // 플레이어 인벤토리 번호(numbering="inventory")의 칸이 이 메뉴에 없으면 위젯이 player.inventoryMenu 의 그 칸을 표시만 한다(8.2 빠진 경우 1).
+                        // 0-40 밖이거나 번호 없는 칸은 위젯이 알린다.
+                        // 메뉴 번호의 메뉴 밖 번호: 칸은 틀만 남는다(screen-replace-plan 5.16). 번호가 없는 item-slot(slot 없음, 아직 풀리지 않은 바인딩)은 위젯이 알린다.
                         // 격자는 메뉴 끝을 넘는 번호만 알린다: 음수 from 은 칸을 미는 문서화된 쓰임이다(from="-2" 면 슬롯 0 이 셋째 칸, 5.7)
-                        if (slot ? cells.from() != -1 : (long) cells.from() + k >= size) warnOnce(warnedOutside, e, "better_uiux.doc.slot_not_in_menu", tag, (long) cells.from() + k, size);
+                        if (!resolved.inventory() && cells.has(k) && (slot || cells.number(k) >= size)) {
+                            warnOnce(warnedOutside, e, "better_uiux.doc.slot_not_in_menu", tag, cells.number(k), size);
+                        }
                         continue;
                     }
+                    int i = target.index();
                     // 칸 틀(18x18)의 왼쪽 위. item-slot 은 위젯이 틀을 그리는 자리와 같은 도우미로 상자 가운데에 둔다(17px 상자도 맞는다, screen-replace-plan 5.15)
                     int fx = slot ? ContainerWidgets.slotFrameStart(e.x(), e.width()) : e.x() + cells.cellX(k);
                     int fy = slot ? ContainerWidgets.slotFrameStart(e.y(), e.height()) : e.y() + cells.cellY(k);

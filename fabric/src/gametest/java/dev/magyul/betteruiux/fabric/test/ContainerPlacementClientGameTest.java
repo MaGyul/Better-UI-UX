@@ -100,6 +100,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             slotBox17px(ctx, world);
             recipeBookButtonInFreeLayout(ctx, world);
             recipeBookForegroundHook(ctx, world);
+            inventoryNumberingInChest(ctx, world);
         } finally {
             sortOn = false;
             iconsOn = false;
@@ -169,7 +170,8 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
 
     /**
      * 5.7: {@code item-grid} 의 {@code count}·{@code columns} 를 자르고(서버 UI 하나로 그리기를 멈추지 못하게), 음수 {@code from} 은 자르지 않아
-     * 칸 자리가 밀리지 않는다. 상자 대체 문서와 일반 팩 화면 둘 다 본다.
+     * 칸 자리가 밀리지 않는다. 상자 대체 문서와 일반 팩 화면 둘 다 본다. {@code count} 는 번호 체계의 칸 수로 자른다(code-issues 8.14-7):
+     * 상자 대체 화면은 그 메뉴(63칸), 팩 화면은 {@code player.inventoryMenu}(46칸). 전에는 어디서나 256 이었다.
      */
     private void gridLimits(ClientGameTestContext ctx, TestSingleplayerContext world) {
         write(packs.resolve("gt_cont/chest.uiml"), """
@@ -196,13 +198,13 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
                 if (o[0] + slot.x != wantX || o[1] + slot.y != wantY) out.append(" slot").append(i).append(" at ").append(o[0] + slot.x).append(',').append(o[1] + slot.y)
                         .append(" want ").append(wantX).append(',').append(wantY);
             }
-            if (huge.height() > 4 * 18 || huge.width() > 64 * 18) out.append(" huge ").append(huge.width()).append('x').append(huge.height());
+            int size = c.getMenu().slots.size();
+            if (huge.width() != size * 18 || huge.height() != 18) out.append(" huge ").append(huge.width()).append('x').append(huge.height()).append(" want one row of ").append(size);
             var last = c.getMenu().getSlot(c.getMenu().slots.size() - 1);
             if (last.x < -1000) out.append(" last slot offscreen");
             // 경고는 정확한 문장으로 본다: 격자 태그 이름만 보면 다른 경고(메뉴 밖 번호)로도 통과한다
-            int size = c.getMenu().slots.size();
             String clamp = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.widget.grid_clamped", 2000000000, 2000000000,
-                    dev.magyul.betteruiux.mc26.widget.ContainerWidgets.GridCells.MAX_COUNT, dev.magyul.betteruiux.mc26.widget.ContainerWidgets.GridCells.MAX_COLUMNS);
+                    size, dev.magyul.betteruiux.core.layout.SlotCells.MAX_COLUMNS);
             if (!d.warnings().contains(clamp)) out.append(" no clamp warning: ").append(d.warnings());
             // 음수 from 은 칸을 미는 쓰임이라 알리지 않고(5.7), 메뉴 끝을 넘는 #huge 의 번호만 알린다(5.16)
             var got = runtimeWarnings(d).keySet();
@@ -220,7 +222,8 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         String screen = ctx.computeOnClient(mc -> {
             if (!(mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiScreen u)) return "screen=" + mc.gui.screen();
             var g = u.document().query("#g");
-            return g.height() <= 4 * 18 && g.width() <= 64 * 18 ? "" : "g " + g.width() + "x" + g.height();
+            int size = mc.player.inventoryMenu.slots.size();                     // 팩 화면의 메뉴 번호는 늘 플레이어 인벤토리 메뉴(46칸)
+            return g.height() == 18 && g.width() == size * 18 ? "" : "g " + g.width() + "x" + g.height() + " want one row of " + size;
         });
         check(screen.isEmpty(), "팩 화면의 큰 item-grid 도 잘려 그려져야 한다: " + screen);
         ctx.getInput().pressKey(KEY_ESCAPE);
@@ -2925,6 +2928,67 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         int corner = px(ctx, img, at[4] - 1, at[5] - 1), inner = px(ctx, img, at[4], at[5]);
         check(corner == 0x373737 && inner == 0x8B8B8B,
                 String.format("틀의 어두운 왼쪽 위는 아이템 자리 바로 바깥(%06X 여야 373737), 아이템 자리는 틀 안(%06X 여야 8B8B8B)", corner, inner));
+        closeSynced(ctx, world);
+    }
+
+    /**
+     * 계획 8.2·8.3(F8b1): 상자 대체 문서의 {@code numbering="inventory"}. 핫바·주 인벤토리 번호(0-35)는 같은 메뉴에서 {@code findSlot} 으로 찾은
+     * 상자 메뉴의 칸(54·27)을 그 자리로 옮기고 바닐라가 그린다(위젯은 틀만). 상자 메뉴에 없는 갑옷·왼손(39·40)은 위젯이 {@code player.inventoryMenu}
+     * 의 칸을 그리고(철 투구, 빈 방패 아이콘) 그 위에서 바닐라 아이템 툴팁을 건다. 경고는 없다. 전에는 이 속성이 없어 0·9·39·40 이 상자 칸을 가리켰다.
+     * 컨테이너 대체 문서의 메뉴 값 바인딩({@code menu.size}·{@code menu.containerSlots}·{@code menu.rows}, 8.2-5)도 본다.
+     */
+    private void inventoryNumberingInChest(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:diamond 3");
+        world.getServer().runCommand("item replace entity @a armor.head with minecraft:iron_helmet");
+        ctx.waitFor(mc -> mc.player.getInventory().countItem(Items.DIAMOND) == 3 && mc.player.inventoryMenu.getSlot(5).getItem().is(Items.IRON_HELMET));
+        reopenWith(ctx, world, """
+                <screen>
+                  <column container-area="true" anchor="center">
+                    <item-grid id="chest" from="0" count="{menu.containerSlots}" columns="{menu.rows * 3}"/>
+                    <item-grid id="sz" from="-100" count="{menu.size - 62}" style="visibility: hidden"/>
+                    <item-grid id="inv" numbering="inventory" from="9" count="27"/>
+                    <item-grid id="hot" numbering="inventory" from="0" count="9"/>
+                    <row><item-slot id="head" numbering="inventory" slot="39"/><item-slot id="off" numbering="inventory" slot="40"/></row>
+                  </column>
+                </screen>
+                """);
+        String bad = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            UiDocument d = c.document();
+            int[] o = UiContainerScreen.origin(c);
+            StringBuilder out = new StringBuilder();
+            var hot = d.query("#hot");
+            var inv = d.query("#inv");
+            var s54 = c.getMenu().getSlot(HOTBAR0);
+            var s27 = c.getMenu().getSlot(27);
+            if (o[0] + s54.x != hot.x() + 1 || o[1] + s54.y != hot.y() + 1) out.append(" slot54 at ").append(o[0] + s54.x).append(',').append(o[1] + s54.y).append(" want hot ").append(hot.x() + 1).append(',').append(hot.y() + 1);
+            if (o[0] + s27.x != inv.x() + 1 || o[1] + s27.y != inv.y() + 1) out.append(" slot27 at ").append(o[0] + s27.x).append(',').append(o[1] + s27.y).append(" want inv ").append(inv.x() + 1).append(',').append(inv.y() + 1);
+            // 메뉴 값 바인딩(8.2-5): {menu.containerSlots} = 27, {menu.rows * 3} = 9 열, {menu.size - 62} = 1 칸(3줄 상자 63칸)
+            var chest = d.query("#chest");
+            if (chest.width() != 9 * 18 || chest.height() != 3 * 18) out.append(" chest grid ").append(chest.width()).append('x').append(chest.height());
+            if (d.query("#sz").width() != 18) out.append(" menu.size grid ").append(d.query("#sz").width());
+            var hotPainted = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.painted(hot);
+            if (hotPainted.length != 9 || hotPainted[0] != null) out.append(" hot cell 0 must be left to vanilla: ").append(java.util.Arrays.toString(hotPainted));
+            ItemStack head = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(d.query("#head"));
+            if (head == null || !head.is(Items.IRON_HELMET)) out.append(" head=").append(head);
+            var off = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.painted(d.query("#off"));
+            if (off.length != 1 || off[0] == null || !off[0].stack().isEmpty() || !net.minecraft.world.inventory.InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD.equals(off[0].icon())) {
+                out.append(" off=").append(java.util.Arrays.toString(off));
+            }
+            if (!runtimeWarnings(d).isEmpty()) out.append(" warnings ").append(runtimeWarnings(d));
+            return out.toString();
+        });
+        check(bad.isEmpty(), "상자 대체의 numbering=inventory:" + bad);
+        // 위젯이 그린 칸(투구) 위에서만 위젯이 툴팁을 건다. 바닐라 칸(핫바 다이아몬드)의 툴팁은 바닐라 것이다
+        hover(ctx, center(ctx, "#head"));
+        int before = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(dev.magyul.betteruiux.mc26.widget.ContainerWidgets.tooltipRequests() > before, "위젯이 그린 갑옷 칸 위에서 툴팁을 걸어야 한다");
+        hover(ctx, slotCenter(ctx, HOTBAR0));
+        before = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(dev.magyul.betteruiux.mc26.widget.ContainerWidgets.tooltipRequests() == before, "바닐라가 그리는 칸에서는 위젯이 툴팁을 걸지 않는다");
         closeSynced(ctx, world);
     }
 
