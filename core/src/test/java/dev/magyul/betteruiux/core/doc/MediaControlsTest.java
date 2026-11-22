@@ -181,6 +181,31 @@ class MediaControlsTest {
         assertTrue(host.calls.isEmpty());
     }
 
+    /**
+     * 누름 대상({@link UiDocument#pressTargetAt}, {@link UiWidget#takesPress}): 조작 막대가 있는 {@code <audio>} 는 막대(요소 상자)의 왼쪽 누름,
+     * {@code controls} 가 있는 {@code <video>} 는 화면 어디든 왼쪽 누름(누르면 재생/멈춤)만 받는다. controls 가 없거나 꺼졌거나 오른쪽 누름이면
+     * 대상이 아니다: 대체된 컨테이너 화면이 그 누름을 바닐라(바깥 버리기)에 먼저 준다(screen-replace-plan 4.0 의 9단계).
+     */
+    @Test void pressTargetOnlyWhereControlsTakeThePress() throws Exception {
+        UiDocument d = doc("<audio id=\"s\" src=\"file:x.ogg\" controls=\"\"/>"
+                + "<video id=\"v\" src=\"file:x.mp4\" width=\"120\" height=\"60\" controls=\"\"/>"
+                + "<video id=\"n\" src=\"file:x.mp4\" width=\"120\" height=\"60\"/>"
+                + "<video id=\"off\" src=\"file:x.mp4\" width=\"120\" height=\"60\" controls=\"\" enabled=\"false\"/>");
+        paint(d, -1, -1);
+        LayoutBox s = d.findById("s"), v = d.findById("v"), n = d.findById("n"), off = d.findById("off");
+        assertTrue(d.pressTargetAt(s.x + 6, s.y + s.h / 2, 0), "audio 의 조작 막대");
+        assertTrue(d.pressTargetAt(s.x + s.w - 8, s.y + s.h / 2, 0), "audio 의 음소거 단추");
+        assertFalse(d.pressTargetAt(s.x + 6, s.y + s.h / 2, 2), "audio 막대의 오른쪽 누름");
+        var audio = (BuiltinWidgets.MediaControls) s.widget;
+        assertFalse(audio.takesPress(d.query("#s"), s.x + 6, s.y + s.h + 2, 0), "audio 막대 밖");
+        assertTrue(d.pressTargetAt(v.x + 80, v.y + 20, 0), "video 의 화면(막대 밖)도 받는다: 누르면 재생/멈춤");
+        assertTrue(d.pressTargetAt(v.x + 6, v.y + v.h - 4, 0), "video 의 조작 막대");
+        assertFalse(d.pressTargetAt(v.x + 80, v.y + 20, 2), "video 의 오른쪽 누름");
+        assertFalse(d.pressTargetAt(n.x + 80, n.y + 20, 0), "controls 없는 video 는 표시만 한다");
+        assertFalse(d.pressTargetAt(n.x + 6, n.y + n.h - 4, 0), "controls 없는 video 의 아래쪽");
+        assertFalse(d.pressTargetAt(off.x + 80, off.y + 20, 0), "꺼진 video");
+    }
+
     // ---- poster ----
 
     @Test void posterUntilStartedAndFirstFrame() throws Exception {

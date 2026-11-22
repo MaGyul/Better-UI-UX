@@ -87,6 +87,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             placedTwinFollowsDocument(ctx, world);
             documentListenerKeepsOutsideDrop(ctx, world);
             screenWrapperKeepsOutsideDrop(ctx, world);
+            screenWideModWidgetsKeepsOutsideDrop(ctx, world);
             modButtonOverUimlButton(ctx, world);
             errorPanelBlocksHover(ctx, world);
             errorPanelSwallowsPreedit(ctx, world);
@@ -2243,6 +2244,57 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         check(ctx.computeOnClient(mc -> !dev.magyul.betteruiux.core.doc.UiPopovers.isOpenAttr(doc(mc).query("#m").attr("open"))), "바깥 누름이 메뉴를 닫아야 한다");
         closeSynced(ctx, world);
         world.getServer().runCommand("kill @e[type=item]");
+    }
+
+    /**
+     * 4.5·5.11: 화면을 덮는 {@code <mod-widgets>} 는 놓인 외래 위젯(GT Sort) 위의 누름만 받는다. 그 밖의 빈 자리를 든 아이템으로 누르면 바닐라가 먼저 받아
+     * 떨어지고, 문서는 이벤트만 받는다. 전에는 {@code <mod-widgets>} 상자면 어디든 누름 대상이라 document 리스너 하나로 문서가 누름을 먹어 떨어지지 않았다.
+     */
+    private void screenWideModWidgetsKeepsOutsideDrop(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        registerSortMod();
+        sortOn = true;
+        try {
+            world.getServer().runCommand("clear @a");
+            world.getServer().runCommand("kill @e[type=item]");
+            reopenWith(ctx, world, gridChest("""
+                      <mod-widgets id="mw" direction="row" style="position: fixed; left: 0px; top: 0px; width: 4000px; height: 4000px"/>
+                      <label id="downs" text="-" style="position: fixed; right: 2px; top: 2px"/>
+                      <script><![CDATA[
+                        let n = 0;
+                        const downs = document.getElementById('downs');
+                        downs.setAttribute('text', '0');
+                        document.addEventListener('pointerdown', () => downs.setAttribute('text', String(++n)));
+                      ]]></script>
+                    """));
+            waitUntil(ctx, mc -> "0".equals(doc(mc).query("#downs").attr("text")), "스크립트가 돌아야 한다");
+            ctx.waitTicks(3);
+            int[] sort = ctx.computeOnClient(mc -> {
+                var b = (net.minecraft.client.gui.components.AbstractWidget) mc.gui.screen().children().stream().filter(ContainerPlacementClientGameTest::isSort).findFirst().orElseThrow();
+                return new int[] {b.getX(), b.getY(), b.getWidth(), b.getHeight()};
+            });
+            check(sort[0] == 0 && sort[1] == 0, "<mod-widgets> 가 GT Sort 를 왼쪽 위에 놓아야 이 시험이 뜻이 있다: " + java.util.Arrays.toString(sort));
+            int[] far = ctx.computeOnClient(mc -> new int[] {6, mc.gui.screen().height - 6});
+            int[] onSort = {sort[0] + sort[2] / 2, sort[1] + sort[3] / 2};
+            check(ctx.computeOnClient(mc -> !UiContainerScreen.class.cast(mc.gui.screen()).getChildAt(far[0], far[1]).isPresent()
+                    && doc(mc).hitTest(far[0], far[1]) != null && "mw".equals(doc(mc).hitTest(far[0], far[1]).id())),
+                    "누를 자리가 <mod-widgets> 의 빈 자리여야 이 시험이 뜻이 있다");
+            check(ctx.computeOnClient(mc -> !doc(mc).pressTargetAt(far[0], far[1], 0) && doc(mc).pressTargetAt(onSort[0], onSort[1], 0)),
+                    "<mod-widgets> 는 놓인 위젯 위에서만 누름 대상이어야 한다");
+            diamondInChest0(ctx, world);
+            clickAt(ctx, slotCenter(ctx, 0), MOUSE_BUTTON_LEFT);
+            waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().is(Items.DIAMOND), "상자 0번의 다이아몬드를 집어야 한다: " + state(ctx));
+            clickAt(ctx, far, MOUSE_BUTTON_LEFT);
+            waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty(), "<mod-widgets> 의 빈 자리를 누르면 든 아이템이 떨어져야 한다: " + state(ctx));
+            checkDiamondDropped(ctx, world);
+            waitUntil(ctx, mc -> "1".equals(doc(mc).query("#downs").attr("text")), "문서도 그 누름의 pointerdown 을 받아야 한다: " + ctx.computeOnClient(mc -> doc(mc).query("#downs").attr("text")));
+            int before = sortPresses.get();
+            clickAt(ctx, onSort, MOUSE_BUTTON_LEFT);
+            check(sortPresses.get() == before + 1, "<mod-widgets> 에 놓인 GT Sort 는 여전히 한 번 눌려야 한다: " + (sortPresses.get() - before));
+            closeSynced(ctx, world);
+            world.getServer().runCommand("kill @e[type=item]");
+        } finally {
+            sortOn = false;
+        }
     }
 
     private static Object narratorOf(UiDocument d) {
