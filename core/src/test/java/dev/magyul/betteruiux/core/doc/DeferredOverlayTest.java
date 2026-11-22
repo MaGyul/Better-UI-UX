@@ -74,6 +74,44 @@ class DeferredOverlayTest {
         assertFalse(d.capturesPointer(), "숨긴 대화상자는 막지 않는다");
     }
 
+    /** 칸 위젯의 바닐라 툴팁 판정(screen-replace-plan 8.5): 열린 드롭다운은 모두 막고, 모달은 그 밖의 요소만 막는다. */
+    @Test
+    void overlayBlocksPopupsEverywhereAndModalsOnlyOutside() throws Exception {
+        UiDocument d = doc(SELECT + "<panel id='out' x='200' y='150' width='20' height='20'/>");
+        UiElement out = d.query("#out"), s = d.query("#s");
+        assertFalse(d.overlayBlocks(out));
+        d.mousePressed(s.x() + 5, s.y() + 5, 0);
+        d.mouseReleased(s.x() + 5, s.y() + 5, 0);
+        paint(d, -1, -1);
+        assertTrue(d.overlayBlocks(out), "열린 드롭다운은 다른 요소의 툴팁을 막는다");
+
+        UiDocument m = doc("<panel id='out' x='200' y='150' width='20' height='20'/>"
+                + "<dialog id='dlg' width='60' height='40'><panel id='in' width='20' height='20'/></dialog>");
+        assertTrue(m.overlayBlocks(m.query("#out")), "모달 밖의 요소는 막는다");
+        assertFalse(m.overlayBlocks(m.query("#in")), "모달 안의 요소는 막지 않는다(pointerBlocked 와 다르다)");
+        m.query("#dlg").setAttr("modal", "false");
+        paint(m, -1, -1);
+        assertFalse(m.overlayBlocks(m.query("#out")), "modal=false 는 막지 않는다");
+    }
+
+    /** 위젯이 마우스 아래 칸을 고르는 좌표(screen-replace-plan 8.10·8.11): 조상의 이동·크기 변환을 거꾸로 적용한다. */
+    @Test
+    void localPointUndoesAncestorTransforms() throws Exception {
+        UiDocument d = doc("<panel id='p' x='10' y='10' width='100' height='100' style='translate: 20px 30px'>"
+                + "<panel id='c' x='0' y='0' width='40' height='40'/></panel>"
+                + "<panel id='s' x='150' y='10' width='40' height='40' style='scale: 2; transform-origin: 0 0'/>");
+        UiElement c = d.query("#c"), s = d.query("#s");
+        int[] lc = d.localPoint(c, c.x() + 20 + 5, c.y() + 30 + 7);
+        assertEquals(c.x() + 5, lc[0], "이동은 빼고");
+        assertEquals(c.y() + 7, lc[1]);
+        int[] ls = d.localPoint(s, s.x() + 10, s.y() + 20);
+        assertEquals(s.x() + 5, ls[0], "크기는 나눈다");
+        assertEquals(s.y() + 10, ls[1]);
+        int[] same = d.localPoint(null, 3, 4);
+        assertEquals(3, same[0], "요소가 없으면 그대로");
+        assertEquals(4, same[1]);
+    }
+
     @Test
     void anOpenPopoverBlocksOnlyItsOwnBox() throws Exception {
         UiDocument d = doc("<button id='b' x='10' y='10' text='b' width='20' height='10'/>"

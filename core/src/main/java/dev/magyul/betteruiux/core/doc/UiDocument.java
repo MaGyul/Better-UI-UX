@@ -1638,6 +1638,39 @@ public final class UiDocument {
         }
     }
 
+    /**
+     * 덮개가 이 요소의 포인터를 막는가: 열린 팝업(드롭다운)이 있거나, 입력을 막는 모달 대화상자가 있고 요소가 그 밖이다. 위에 그린 popover 등
+     * 보통 상자는 호버({@code :hover}, {@link UiWidget.Frame#hovered})가 이미 거른다. 위젯이 바닐라 아이템 툴팁을 걸기 전에 본다: 코어 툴팁도
+     * 팝업이 열린 동안은 그리지 않는다(screen-replace-plan 8.5). {@link #pointerBlocked} 와 달리 모달 안의 요소는 막지 않는다.
+     */
+    public boolean overlayBlocks(UiElement el) {
+        lock.lock();
+        try {
+            if (layout == null) return false;
+            if (popupNode != null) return true;
+            LayoutBox modal = modalDialog();
+            if (modal == null) return false;
+            LayoutBox b = el == null || el.document() != this ? null : boxOf(el.node());
+            return b == null || !isInside(b, modal);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * 화면 좌표 (x, y) 를 요소 {@code el} 의 (변환 전) 레이아웃 좌표로 옮긴다: 뿌리에서 그 요소까지 마지막으로 그린 변환을 거꾸로 적용한다
+     * (hit 판정과 같다). 위젯이 그리기 중에 마우스 아래 칸을 고를 때 쓴다(screen-replace-plan 8.5·8.10). 요소가 놓이지 않았으면 그대로.
+     */
+    public int[] localPoint(UiElement el, int x, int y) {
+        lock.lock();
+        try {
+            LayoutBox b = el == null || el.document() != this ? null : boxOf(el.node());
+            return b == null ? new int[] {x, y} : local(b, x, y);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** 보이는 열린 popover 상자들 {x, y, w, h}(뒤의 것이 위). 호스트가 프레임 스냅숏에 적어 둔다(슬롯 호버 판정에서 잠그지 않게). */
     public int[][] popoverAreas() {
         lock.lock();

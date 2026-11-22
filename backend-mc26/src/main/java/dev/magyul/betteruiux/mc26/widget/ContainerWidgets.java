@@ -2,19 +2,41 @@ package dev.magyul.betteruiux.mc26.widget;
 
 
 import dev.magyul.betteruiux.mc26.render.McGfx;
+import dev.magyul.betteruiux.mc26.screen.UiHostScreen;
 import dev.magyul.betteruiux.api.UiGfx;
+import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.doc.UiWidget;
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.layout.SlotCells;
+import dev.magyul.betteruiux.core.xml.UiNode;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 
 /**
- * 컨테이너 화면용 위젯. 아이템 자체는 바닐라 컨테이너 화면이 슬롯 좌표에 그리므로({@link UiContainerScreen}), 이 위젯들은 자리와 슬롯 틀만 그린다.
+ * 칸 위젯. 두 문맥에서 쓴다(screen-replace-plan 8.1·8.4).
  * <ul>
- *   <li>{@code <item-slot slot="12"/>}: 메뉴의 슬롯 하나(18x18).</li>
- *   <li>{@code <item-grid from="9" count="27" columns="9"/>}: 연속한 슬롯들을 격자로(칸 18x18).</li>
+ *   <li>컨테이너 대체 화면({@code UiContainerScreen})에서 그 메뉴에 묶인 칸: 아이템·강조·툴팁·클릭은 바닐라가 옮긴 슬롯 좌표에서 처리하므로
+ *       위젯은 자리와 슬롯 틀만 그린다(같은 픽셀에 두 번 그리지 않고, 바닐라 툴팁을 가로채지 않는다, 8.3).</li>
+ *   <li>그 밖(팩 화면, 서버 화면, 메뉴 대체 화면, HUD)과 컨테이너 화면에서 메뉴에 없는 {@code numbering="inventory"} 칸: 위젯이 플레이어
+ *       자신의 인벤토리({@code player.inventoryMenu})를 읽어 실제 스택(개수·내구도·쿨다운 장식), 빈 갑옷·방패 칸 아이콘, 바닐라 아이템 툴팁을
+ *       그린다. 읽어서 그리기만 한다: 누름도 패킷도 없다(8.9). 플레이어가 없으면(타이틀 등) 틀만 그린다.</li>
+ * </ul>
+ * <ul>
+ *   <li>{@code <item-slot slot="12"/>}: 칸 하나(18x18).</li>
+ *   <li>{@code <item-grid from="9" count="27" columns="9"/>}: 연속한 칸들을 격자로(칸 18x18).</li>
  *   <li>{@code <player-model scale="30"/>}: 마우스를 따라 보는 플레이어 모델(인벤토리 화면).</li>
  * </ul>
- * {@code frame="false"} 면 슬롯 틀을 그리지 않는다(배경 이미지에 틀이 있을 때).
+ * 번호는 기본이 메뉴 번호다(컨테이너 대체 화면은 그 메뉴, 그 밖은 늘 {@code player.inventoryMenu}: {@code player.containerMenu} 가 아니다).
+ * {@code numbering="inventory"} 면 플레이어 {@code Inventory} 번호 0-40 이고, 같은 메뉴에서 {@code AbstractContainerMenu.findSlot} 으로 진짜 칸을
+ * 찾는다(8.2). {@code frame="false"} 면 슬롯 틀을 그리지 않는다(배경 이미지에 틀이 있을 때).
  */
 public final class ContainerWidgets {
     private ContainerWidgets() {}
@@ -43,8 +65,14 @@ public final class ContainerWidgets {
      * 없거나 숫자가 아니면 {@code def}. 문서 잠금은 재진입이라 레이아웃·그리기·슬롯 배치 안에서 불러도 된다.
      */
     public static int intAttr(UiElement el, String name, int def) {
+        Integer v = intAttr(el, name);
+        return v == null ? def : v;
+    }
+
+    /** {@link #intAttr(UiElement, String, int)} 와 같고, 없거나 숫자가 아니면 null. */
+    private static Integer intAttr(UiElement el, String name) {
         String v = el.attr(name);
-        if (v == null) return def;
+        if (v == null) return null;
         if (v.indexOf('{') >= 0 && el.document() != null) v = el.document().resolveText(v);
         String t = v.trim();
         try {
@@ -52,20 +80,12 @@ public final class ContainerWidgets {
         } catch (NumberFormatException e) {
             try {
                 double d = Double.parseDouble(t);
-                return d == Math.rint(d) ? (int) d : def;                  // (int) 는 int 범위로 포화한다. NaN 은 def
+                return d == Math.rint(d) ? Integer.valueOf((int) d) : null;   // (int) 는 int 범위로 포화한다. NaN 은 null
             } catch (NumberFormatException e2) {
-                return def;
+                return null;
             }
         }
     }
-
-    /**
-     * 칸 해석기(screen-replace-plan 5.0 "칸 해석기 하나"·8.3): 슬롯 요소 {@code el} 의 칸 {@code k} 가 가리키는 메뉴 번호. 칸이 없거나
-     * 메뉴(크기 {@code size}) 밖이면 -1. {@code <item-slot>} 은 칸 0 하나({@code slot}), {@code <item-grid>} 는 {@code from + k}({@code k < count}).
-     * 위젯과 컨테이너 화면이 같은 규칙(자르기 5.7, 바인딩 5.8)을 써서 틀과 놓인 슬롯이 다른 칸을 가리키지 않게 한다.
-     * 여러 칸을 볼 때는 {@link GridCells#of} 를 한 번 부르고 {@link GridCells#target} 을 쓴다(값을 칸마다 다시 풀지 않게).
-     */
-    public static int target(UiElement el, int k, int size) { return GridCells.of(el).target(k, size); }
 
     /**
      * {@code <item-slot>} 상자({@code start} 에서 길이 {@code size}) 가운데에 놓는 칸 틀(18)의 시작. 아이템(16)은 늘 이것 + 1 이다.
@@ -74,59 +94,244 @@ public final class ContainerWidgets {
      */
     public static int slotFrameStart(int start, int size) { return dev.magyul.betteruiux.core.layout.SlotBox.frameStart(start, size); }
 
+    // ---- 칸 해석기 ----
+
+    /**
+     * 컨테이너 대체 화면의 문서 → 그 화면의 메뉴. {@code UiContainerScreen} 이 문서를 붙일 때(다시 불러온 새 문서도) 적는다. 이 표에 없는 문서
+     * (팩 화면, 서버 화면, 메뉴 대체 화면, HUD, 열린 바닐라 상자 위의 자식 화면)는 늘 {@code player.inventoryMenu} 를 읽는다(screen-replace-plan 8.2-6).
+     * 문서는 약하게 잡는다.
+     */
+    private static final java.util.Map<UiDocument, AbstractContainerMenu> CONTAINER_DOCS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /** {@code UiContainerScreen} 이 부른다: 이 문서의 칸 번호는 {@code menu} 의 번호다. */
+    public static void containerDocument(UiDocument doc, AbstractContainerMenu menu) {
+        if (doc != null && menu != null) CONTAINER_DOCS.put(doc, menu);
+    }
+
+    /** 칸 하나의 해석: 읽을 메뉴와 그 메뉴 번호(없으면 메뉴 null, 번호 -1), 바닐라가 그리는 칸인가(컨테이너 대체 화면의 메뉴에 묶인 칸). */
+    public record Target(AbstractContainerMenu menu, int index, boolean vanilla) {
+        static final Target NONE = new Target(null, -1, false);
+
+        public boolean found() { return menu != null && index >= 0 && index < menu.slots.size(); }
+
+        public Slot slot() { return found() ? menu.getSlot(index) : null; }
+    }
+
+    /**
+     * 요소 하나의 칸 문맥(칸 해석기, screen-replace-plan 5.0·8.2·8.3): 칸 셈({@link SlotCells}), 번호 체계, 컨테이너 대체 화면의 메뉴(그 밖이면 null).
+     * 위젯(그리기·툴팁)과 컨테이너 화면(슬롯 배치)이 같은 해석을 써서 틀과 놓인 슬롯이 다른 칸을 가리킬 수 없다. 값은 만들 때 한 번 푼다.
+     */
+    public static final class Cells {
+        private final SlotCells cells;
+        private final boolean inventory;
+        private final AbstractContainerMenu container;
+        private final LocalPlayer player;
+
+        private Cells(SlotCells cells, boolean inventory, AbstractContainerMenu container, LocalPlayer player) {
+            this.cells = cells;
+            this.inventory = inventory;
+            this.container = container;
+            this.player = player;
+        }
+
+        public SlotCells cells() { return cells; }
+
+        /** {@code numbering="inventory"}(플레이어 {@code Inventory} 번호) 인가. */
+        public boolean inventory() { return inventory; }
+
+        /**
+         * 칸 {@code k} 의 해석.
+         * <ul>
+         *   <li>메뉴 번호: 컨테이너 화면이면 그 메뉴의 칸(바닐라가 그린다), 그 밖이면 {@code player.inventoryMenu} 의 칸(위젯이 그린다). 메뉴 밖이면 없음.</li>
+         *   <li>{@code numbering="inventory"}: 0-40 만 받는다. 컨테이너 화면의 메뉴에서 {@code findSlot} 으로 찾으면 그 칸(바닐라), 못 찾으면
+         *       (상자·화로의 갑옷·왼손, 플레이어 칸이 {@code Inventory} 가 아닌 모드 메뉴) {@code player.inventoryMenu} 의 그 칸을 위젯이 표시만 한다.</li>
+         * </ul>
+         * 스택은 그릴 때마다 읽는다: {@code LocalPlayer} 는 리스폰·차원 이동 때 새 객체라 붙잡아 두지 않는다(만든 프레임에만 쓴다).
+         */
+        public Target target(int k) {
+            if (!cells.has(k)) return Target.NONE;
+            long n = cells.number(k);
+            if (!inventory) {
+                AbstractContainerMenu m = container != null ? container : player == null ? null : player.inventoryMenu;
+                return m != null && n >= 0 && n < m.slots.size() ? new Target(m, (int) n, container != null) : Target.NONE;
+            }
+            if (player == null || n < 0 || n >= SlotCells.INVENTORY_SLOTS) return Target.NONE;
+            Inventory inv = player.getInventory();
+            if (container != null) {
+                java.util.OptionalInt in = container.findSlot(inv, (int) n);
+                if (in.isPresent()) return new Target(container, in.getAsInt(), true);
+            }
+            java.util.OptionalInt own = player.inventoryMenu.findSlot(inv, (int) n);
+            return own.isPresent() ? new Target(player.inventoryMenu, own.getAsInt(), false) : Target.NONE;
+        }
+
+        /**
+         * 번호 진단(요소·종류마다 한 번, screen-replace-plan 8.2 빠진 경우 1-3): 번호 없는 {@code <item-slot>}(아직 풀리지 않은 바인딩은 빼고),
+         * 0-40 밖의 플레이어 인벤토리 번호, 컨테이너 대체 밖의 메뉴 밖 번호, 플레이어 칸이 하나도 없는 메뉴의 {@code numbering="inventory"}.
+         * 컨테이너 화면의 메뉴 번호 칸은 슬롯 배치가 알린다(5.16). 격자는 번호 체계의 끝을 넘는 번호만 알린다: 음수 {@code from} 은 칸을 미는
+         * 문서화된 쓰임이다(5.7).
+         */
+        void diagnose(UiElement el) {
+            boolean slot = "item-slot".equals(el.tag());
+            if (!cells.numbered()) {
+                String raw = el.attr("slot");
+                if (raw == null || raw.indexOf('{') < 0) warnOnce(el, "missing", () -> I18n.tr("better_uiux.doc.slot_missing", raw == null ? "" : raw));
+                return;
+            }
+            if (cells.count() <= 0) return;
+            int size = inventory ? SlotCells.INVENTORY_SLOTS : container != null ? -1 : inventoryMenuSize(player);
+            if (size >= 0) {
+                long first = cells.number(0), last = cells.number(cells.count() - 1);
+                boolean outside = slot ? first < 0 || first >= size : last >= size;
+                long n = slot ? first : Math.max(first, size);              // 알릴 번호: 칸 번호, 격자는 체계 끝을 넘는 첫 번호
+                if (outside && inventory) warnOnce(el, "inventory", () -> I18n.tr("better_uiux.doc.slot_not_in_inventory", el.tag(), n));
+                else if (outside) warnOnce(el, "menu", () -> I18n.tr("better_uiux.doc.slot_not_in_menu", el.tag(), n, size));
+            }
+            if (inventory && container != null && player != null && !hasInventorySlots(container, player.getInventory())) {
+                warnOnce(el, "unmatched", () -> I18n.tr("better_uiux.doc.inventory_numbering_unmatched", el.tag()));
+            }
+        }
+    }
+
+    /** 컨테이너 대체 밖의 메뉴({@code player.inventoryMenu})의 칸 수. 플레이어가 없으면(타이틀) 바닐라 {@code InventoryMenu} 의 46. */
+    private static int inventoryMenuSize(LocalPlayer player) { return player != null ? player.inventoryMenu.slots.size() : InventoryMenu.SHIELD_SLOT + 1; }
+
+    /** 메뉴에 플레이어 {@code Inventory} 위의 칸이 하나라도 있는가. 없으면 {@code findSlot} 이 아무것도 찾지 못한다(NeoForge {@code InvWrapper} 위 칸 등). */
+    private static boolean hasInventorySlots(AbstractContainerMenu menu, Inventory inv) {
+        for (Slot s : menu.slots) if (s.container == inv) return true;
+        return false;
+    }
+
+    /** 요소의 칸 문맥. 컨테이너 대체 화면의 문서면 그 메뉴, 아니면 플레이어 인벤토리 메뉴를 쓴다. */
+    public static Cells cells(UiElement el) {
+        UiDocument d = el.document();
+        return cells(el, d == null ? null : CONTAINER_DOCS.get(d));
+    }
+
+    /**
+     * 요소의 칸 문맥. {@code container} 는 컨테이너 대체 화면의 메뉴(그 밖이면 null). {@code <item-grid>} 의 {@code count} 는 번호 체계의 칸 수로
+     * 자른다(code-issues 8.14-7): 메뉴 번호면 대상 메뉴의 크기(컨테이너 화면은 그 메뉴, 그 밖은 {@code inventoryMenu} 의 46), {@code numbering="inventory"}
+     * 면 41. 자르면 요소마다 한 번 경고한다.
+     */
+    public static Cells cells(UiElement el, AbstractContainerMenu container) {
+        String numbering = el.attr("numbering");
+        if (numbering != null && numbering.indexOf('{') >= 0 && el.document() != null) numbering = el.document().resolveText(numbering);
+        boolean inventory = numbering != null && "inventory".equalsIgnoreCase(numbering.trim());
+        LocalPlayer player = Minecraft.getInstance().player;
+        SlotCells c;
+        if ("item-slot".equals(el.tag())) {
+            c = SlotCells.slot(intAttr(el, "slot"));
+        } else {
+            int limit = SlotCells.limit(inventory, container != null ? container.slots.size() : inventoryMenuSize(player));
+            int from = intAttr(el, "from", 0), rawCount = intAttr(el, "count", 0), rawCols = intAttr(el, "columns", 9);
+            c = SlotCells.grid(from, rawCount, rawCols, limit);
+            if (SlotCells.clamped(rawCount, rawCols, limit)) {
+                warnOnce(el, "clamped", () -> I18n.tr("better_uiux.widget.grid_clamped", rawCount, rawCols, limit, SlotCells.MAX_COLUMNS));
+            }
+        }
+        return new Cells(c, inventory, container, player);
+    }
+
+    /** 요소(노드)·종류마다 한 번만 낸 경고. DOM 이 바뀌어 새 노드가 생기거나 다시 불러오면 다시 낸다. */
+    private static final java.util.Map<UiNode, java.util.Set<String>> WARNED = new java.util.WeakHashMap<>();
+
+    private static void warnOnce(UiElement el, String kind, java.util.function.Supplier<String> message) {
+        if (el.document() == null) return;
+        boolean first;
+        synchronized (WARNED) { first = WARNED.computeIfAbsent(el.node(), n -> new java.util.HashSet<>()).add(kind); }
+        if (first) el.document().warn(message.get());
+    }
+
+    // ---- 그리기(컨테이너 대체 밖, screen-replace-plan 8.3) ----
+
+    /** 위젯이 칸 하나에 그린 것: 스택(빈 칸이면 빈 스택)과 빈 칸 아이콘(없으면 null). GameTest 가 읽는다. */
+    public record Painted(ItemStack stack, Identifier icon) {}
+
+    /** 요소마다 이번 프레임에 위젯이 칸마다 그린 것(바닐라가 그리는 칸·그리지 않은 칸은 null). GameTest 용({@link #painted}). */
+    private static final java.util.Map<UiNode, Painted[]> PAINTED = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.concurrent.atomic.AtomicInteger TOOLTIPS = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** GameTest 용: 요소의 칸마다 마지막으로 위젯이 그린 것(바닐라가 그리는 칸·그리지 않은 칸은 null). 그린 적이 없으면 빈 배열. */
+    public static Painted[] painted(UiElement el) {
+        Painted[] p = el == null ? null : PAINTED.get(el.node());
+        return p == null ? new Painted[0] : p.clone();
+    }
+
+    /** GameTest 용: 요소의 첫 칸에 마지막으로 그린 스택(그리지 않았으면 null). */
+    public static ItemStack paintedStack(UiElement el) {
+        Painted[] p = painted(el);
+        return p.length == 0 || p[0] == null ? null : p[0].stack();
+    }
+
+    /** GameTest 용: 위젯이 바닐라 아이템 툴팁을 건 횟수. */
+    public static int tooltipRequests() { return TOOLTIPS.get(); }
+
+    /** 빈 칸에 그릴 바닐라 아이콘(갑옷·방패 자리). 바닐라와 같은 조건이다: 칸이 활성이고 아이콘이 있을 때만. */
+    static Identifier emptyIcon(Slot s) { return s != null && s.isActive() ? s.getNoItemIcon() : null; }
+
+    /**
+     * 위젯이 바닐라 아이템 툴팁을 걸어도 되는가(screen-replace-plan 8.5). 모두 참이어야 한다.
+     * <ul>
+     *   <li>실제 마우스가 요소 위에 있다: 편집기는 선택한 요소에 호버를 강제하지만 마우스를 -1 로 넘긴다. HUD·오류 패널 아래도 -1 이다.</li>
+     *   <li>요소가 맨 위 화면의 문서에 있다: HUD 문서는 화면과 같은 그리기 객체를 먼저 쓰므로, 걸면 화면의 툴팁을 빼앗거나 버려진다.</li>
+     *   <li>열린 드롭다운이나 그 밖의 모달이 막지 않는다({@link UiDocument#overlayBlocks}).</li>
+     *   <li>요소와 조상에 {@code tooltip} 속성이 없다: 작성자 글이 이기고 {@code tooltip=""} 는 바닐라 툴팁을 끈다(컨테이너 화면의 5.10 과 같다).</li>
+     * </ul>
+     */
+    static boolean tooltipAllowed(UiElement el, UiWidget.Frame frame) {
+        if (frame.mouseX() < 0 || frame.mouseY() < 0 || !frame.hovered()) return false;
+        UiDocument d = el.document();
+        if (d == null || !(Minecraft.getInstance().gui.screen() instanceof UiHostScreen h) || h.document() != d) return false;
+        if (d.overlayBlocks(el)) return false;
+        for (UiNode n = el.node(); n != null; n = n.parent()) if (n.attr("tooltip") != null) return false;
+        return true;
+    }
+
+    /**
+     * 칸 하나를 그린다: 틀, 그리고 위젯이 그리는 칸이면 실제 스택과 장식(개수·내구도·쿨다운, NeoForge 의 아이템 장식도 그 안에서 돈다)이나
+     * 빈 칸 아이콘. {@code McGfx.drawItem} 은 쓰지 않는다: id 로 새 스택을 만들어 컴포넌트를 잃고 개수 1 이면 장식을 그리지 않는다.
+     * 바닐라가 그리는 칸(컨테이너 화면의 메뉴에 묶인 칸)은 틀만 그리고 null 이다.
+     */
+    private static Painted paintCell(UiGfx gfx, Target t, int fx, int fy, boolean framed, boolean tooltip, UiWidget.Frame frame) {
+        if (framed) frame(gfx, fx, fy);
+        if (t.vanilla() || !(gfx.unwrapped() instanceof McGfx mc)) return null;
+        Slot s = t.slot();
+        if (s == null || !s.isActive()) return null;
+        var g = mc.graphics();
+        int ix = fx + 1, iy = fy + 1;
+        ItemStack stack = s.getItem();
+        if (stack.isEmpty()) {
+            Identifier icon = emptyIcon(s);
+            if (icon != null) g.blitSprite(RenderPipelines.GUI_TEXTURED, icon, ix, iy, 16, 16);
+            return new Painted(ItemStack.EMPTY, icon);
+        }
+        var font = Minecraft.getInstance().font;
+        g.item(stack, ix, iy, t.index());
+        g.itemDecorations(font, stack, ix, iy);
+        if (tooltip) {
+            g.setTooltipForNextFrame(font, stack, frame.mouseX(), frame.mouseY());   // 툴팁 위치는 화면의 원래 마우스(툴팁은 화면 그리기 뒤에 그려진다)
+            TOOLTIPS.incrementAndGet();
+        }
+        return new Painted(stack, null);
+    }
+
     static final class SlotWidget implements UiWidget {
         private final UiElement el;
 
         SlotWidget(UiElement el) { this.el = el; }
 
-        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return false; }   // 틀만 그린다(누름은 놓인 슬롯·바닐라의 것)
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return false; }   // 표시만 한다(컨테이너 화면의 누름은 놓인 슬롯·바닐라의 것)
 
         @Override public int intrinsicWidth() { return 18; }
 
         @Override public int intrinsicHeight() { return 18; }
 
         @Override public void paint(UiGfx gfx, int x, int y, int w, int h, Frame frame) {
-            if (framed(el)) frame(gfx, slotFrameStart(x, w), slotFrameStart(y, h));
+            Cells c = cells(el);
+            c.diagnose(el);
+            Painted p = paintCell(gfx, c.target(0), slotFrameStart(x, w), slotFrameStart(y, h), framed(el), tooltipAllowed(el, frame), frame);
+            PAINTED.put(el.node(), new Painted[] {p});
         }
-    }
-
-    /**
-     * {@code <item-grid>} 의 칸: {@code from}·{@code count}·{@code columns} 를 읽고 자른다. 위젯(틀)과 컨테이너 화면(슬롯 자리)이 같은 규칙을 써야
-     * 틀과 놓인 슬롯이 어긋나지 않는다(screen-replace-plan 5.0·5.7). 서버 UI 와 스크립트도 이 태그를 쓰므로 큰 값으로 그리기·배치를 멈추게 하지 못하게
-     * {@code count} 는 [0, {@value #MAX_COUNT}], {@code columns} 는 [1, {@value #MAX_COLUMNS}] 로 자른다. {@code from} 은 자르지 않는다
-     * (음수 {@code from} 을 자르면 칸 위치가 모두 밀린다): 메뉴 밖을 가리키는 칸은 건너뛰고 자리는 그대로다.
-     * 값의 {@code {바인딩}} 은 부를 때마다 지금 값으로 푼다({@link #intAttr}). {@code <item-slot>} 은 칸 하나({@code from} = {@code slot}, 없으면 -1)다.
-     */
-    public record GridCells(int from, int count, int columns) {
-        public static final int MAX_COUNT = 256, MAX_COLUMNS = 64;
-        private static final java.util.Set<UiElement> WARNED = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
-
-        public static GridCells of(UiElement el) {
-            if ("item-slot".equals(el.tag())) return new GridCells(intAttr(el, "slot", -1), 1, 1);
-            int from = intAttr(el, "from", 0), rawCount = intAttr(el, "count", 0), rawCols = intAttr(el, "columns", 9);
-            int count = Math.clamp(rawCount, 0, MAX_COUNT), cols = Math.clamp(rawCols, 1, MAX_COLUMNS);
-            if ((count != Math.max(0, rawCount) || cols != Math.max(1, rawCols)) && el.document() != null) {
-                boolean first;
-                synchronized (WARNED) { first = WARNED.add(el); }
-                if (first) el.document().warn(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.widget.grid_clamped", rawCount, rawCols, MAX_COUNT, MAX_COLUMNS));
-            }
-            return new GridCells(from, count, cols);
-        }
-
-        public int width() { return Math.min(columns, Math.max(1, count)) * 18; }
-
-        public int height() { return ((count + columns - 1) / columns) * 18; }
-
-        /** 칸 {@code k} 의 메뉴 번호(메뉴 크기 {@code size}). 칸이 없거나 메뉴 밖이면 -1({@link ContainerWidgets#target}). */
-        public int target(int k, int size) {
-            if (k < 0 || k >= count) return -1;
-            long i = (long) from + k;
-            return i >= 0 && i < size ? (int) i : -1;
-        }
-
-        public int cellX(int k) { return (k % columns) * 18; }
-
-        public int cellY(int k) { return (k / columns) * 18; }
     }
 
     static final class GridWidget implements UiWidget {
@@ -134,16 +339,25 @@ public final class ContainerWidgets {
 
         GridWidget(UiElement el) { this.el = el; }
 
-        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return false; }   // 칸 사이·둘레의 누름은 바닐라의 것
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return false; }   // 칸 사이·둘레의 누름은 조상·바닐라의 것
 
-        @Override public int intrinsicWidth() { return GridCells.of(el).width(); }
+        @Override public int intrinsicWidth() { return cells(el).cells().width(); }
 
-        @Override public int intrinsicHeight() { return GridCells.of(el).height(); }
+        @Override public int intrinsicHeight() { return cells(el).cells().height(); }
 
         @Override public void paint(UiGfx gfx, int x, int y, int w, int h, Frame frame) {
-            if (!framed(el)) return;
-            GridCells c = GridCells.of(el);
-            for (int k = 0; k < c.count(); k++) frame(gfx, x + c.cellX(k), y + c.cellY(k));
+            Cells c = cells(el);
+            c.diagnose(el);
+            SlotCells sc = c.cells();
+            int hover = -1;
+            if (tooltipAllowed(el, frame)) {                                 // 마우스를 요소의 (변환 전) 좌표로 옮겨 칸을 고른다
+                int[] p = el.document().localPoint(el, frame.mouseX(), frame.mouseY());
+                hover = sc.cellAt(p[0] - x, p[1] - y);
+            }
+            boolean framed = framed(el);
+            Painted[] out = new Painted[sc.count()];
+            for (int k = 0; k < sc.count(); k++) out[k] = paintCell(gfx, c.target(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, frame);
+            PAINTED.put(el.node(), out);
         }
     }
 
