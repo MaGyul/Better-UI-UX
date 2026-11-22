@@ -136,6 +136,13 @@ public final class ModWidgetsWidget implements UiWidget {
         return new MouseButtonEvent(x, y, new MouseButtonInfo(button + com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT, 0));
     }
 
+    /** 놓인 모드 위젯 위의 누름만 받는다(그 위젯이 정말 받는지는 누를 때 안다). 빈 자리는 바닐라의 것이다. */
+    @Override
+    public boolean takesPress(UiElement element, int x, int y, int button) {
+        for (int[] r : placed) if (x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]) return true;
+        return false;
+    }
+
     @Override
     public boolean mousePressed(UiElement element, int x, int y, int button) {
         for (int i = 0; i < placed.size(); i++) {

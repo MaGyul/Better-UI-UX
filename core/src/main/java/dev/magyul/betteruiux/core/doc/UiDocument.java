@@ -2300,8 +2300,9 @@ public final class UiDocument {
     }
 
     /**
-     * 이 점의 누름을 받을 상호작용 요소가 뿌리 아래에 있는가: 위젯, 단추·{@code onClick}, 오른쪽 클릭 메뉴, 그 요소(뿌리 빼고)나 조상에 붙은
-     * 누르기·떼기·클릭 스크립트 리스너나 Java 처리기. 빈 곳·뿌리만 지나거나 document·window·뿌리의 리스너만 있으면 false 다
+     * 이 점의 누름을 받을 상호작용 요소가 뿌리 아래에 있는가: 그 점·단추를 받는 위젯({@link UiWidget#takesPress}, scroll 의 몸통·표시만 하는 위젯은
+     * 아니다), 단추·{@code onClick}, 그 요소(뿌리 빼고)나 조상에 붙은 누르기·떼기·클릭 스크립트 리스너나 Java 처리기. 오른쪽 클릭 메뉴는
+     * {@link #openContextMenu} 처럼 뿌리의 것도 센다. 빈 곳·뿌리만 지나거나 document·window·뿌리의 리스너만 있으면 false 다
      * ({@link #mousePressed} 는 그런 리스너만 있어도, 스크립트가 바쁘기만 해도 썼다고 한다). 열린 드롭다운·모달은 보지 않는다(부르는 쪽이 먼저 본다).
      * 대체된 컨테이너 화면이 바닐라(바깥 버리기, 호스트 자식)를 문서보다 먼저 부를지 정한다(screen-replace-plan 4.0 의 9단계·4.5, code-issues 8.5-24).
      */
@@ -2310,17 +2311,18 @@ public final class UiDocument {
         try {
             if (layout == null) return false;
             LayoutBox hit = hitTest(x, y);
-            if (hit == null || hit == layout) return false;
+            if (hit == null) return false;
+            if (button == 2 && contextMenuFor(hit) != null) return true;  // 뿌리의 메뉴도 연다({@link #openContextMenu}): 바닐라가 먼저 빠른 제작을 시작하지 않게
+            if (hit == layout) return false;
             ScriptEvents se = scriptEvents;
             if (se != null) for (String t : PRESS_EVENTS) if (se.wantsOnElement(t, hit.node)) return true;
             List<HandlerReg> regs = handlers.isEmpty() ? List.of() : List.copyOf(handlers);
             for (LayoutBox b = hit; b != null && b != layout; b = b.parent) {
-                if (b.widget != null && b.enabled()) return true;
-                if (button == 0 && isButton(b)) return true;
-                if (button == 2) {
-                    String sel = b.node.attr("context-menu");
-                    if (sel != null && !sel.isBlank()) return true;
+                if (b.widget != null && b.enabled()) {                    // 위젯이 그 점·단추를 받을 때만: 화면을 덮는 scroll 의 몸통은 아니다
+                    int[] at = local(b, x, y);
+                    if (b.widget.takesPress(element(b.node), at[0], at[1], button)) return true;
                 }
+                if (button == 0 && isButton(b)) return true;
                 for (HandlerReg r : regs) {
                     if (r.type() != UiEvent.Type.PRESS && r.type() != UiEvent.Type.RELEASE && r.type() != UiEvent.Type.CLICK) continue;
                     if (r.node() != null ? r.node() == b.node : r.selector().matches(b.node)) return true;
@@ -2740,6 +2742,15 @@ public final class UiDocument {
 
     /** 누른 요소(또는 조상)의 {@code context-menu="#id"} 가 가리키는 popover 를 마우스 자리에 연다. */
     private boolean openContextMenu(LayoutBox hit, int x, int y) {
+        UiElement menu = contextMenuFor(hit);
+        if (menu == null) return false;
+        takePress();                                                // toggle 을 보내기 전에
+        openPopover(menu, x, y);
+        return true;
+    }
+
+    /** 누른 요소에서 뿌리까지 처음 만나는 {@code context-menu} 가 가리키는 popover. 없거나 popover 가 아니면 null({@link #pressTargetAt} 도 쓴다). */
+    private UiElement contextMenuFor(LayoutBox hit) {
         for (LayoutBox b = hit; b != null; b = b.parent) {
             String sel = b.node.attr("context-menu");
             if (sel == null || sel.isBlank()) continue;
@@ -2749,12 +2760,9 @@ public final class UiDocument {
             } catch (RuntimeException e) {
                 menu = null;
             }
-            if (menu == null || !UiPopovers.isPopover(menu.node())) return false;
-            takePress();                                            // toggle 을 보내기 전에
-            openPopover(menu, x, y);
-            return true;
+            return menu != null && UiPopovers.isPopover(menu.node()) ? menu : null;
         }
-        return false;
+        return null;
     }
 
     // ---- 토스트 ----
