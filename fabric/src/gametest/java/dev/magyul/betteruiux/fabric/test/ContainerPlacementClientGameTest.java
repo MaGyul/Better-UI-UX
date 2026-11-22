@@ -2385,7 +2385,8 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
 
     /**
      * 4.4: 개발 오류 화면이 입력을 막는 동안 IME 조합은 글자처럼 막는다. 포커스를 받으면 오류를 내는 입력 칸으로 패널을 열어, 캐럿이 있는 칸에
-     * 포커스가 남은 채 조합이 오게 한다: 호스트가 삼키고(true) 조합창을 두지 않아야 한다.
+     * 포커스가 남은 채 조합이 오게 한다: 호스트가 삼키고(true) 조합창을 두지 않아야 한다. 이미 조합창이 캐럿에 있는 칸(#u)에서 나중에(input 처리기)
+     * 패널이 열리면, 다음 조합 이벤트가 그 조합창을 지워야 한다.
      */
     private void errorPanelSwallowsPreedit(ClientGameTestContext ctx, TestSingleplayerContext world) {
         config(Map.of("errors.overlay", "\"on\""));
@@ -2393,9 +2394,11 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             world.getServer().runCommand("clear @a");
             reopenWith(ctx, world, gridChest("""
                       <textfield id="t" style="position: fixed; left: 2px; top: 2px; width: 60px"/>
+                      <textfield id="u" style="position: fixed; left: 70px; top: 2px; width: 60px"/>
                       <label id="ready" text="-" style="position: fixed; left: 2px; top: 30px"/>
                       <script><![CDATA[
                         document.getElementById('t').addEventListener('focus', () => { throw new Error('gt preedit boom'); });
+                        document.getElementById('u').addEventListener('input', () => { throw new Error('gt preedit later boom'); });
                         document.getElementById('ready').setAttribute('text', 'ready');
                       ]]></script>
                     """));
@@ -2410,6 +2413,21 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             check(ctx.computeOnClient(mc -> hostPreedit(mc) == null), "오류 화면 아래 입력 칸에 조합창을 두면 안 된다");
 
             ctx.getInput().pressKey(KEY_ESCAPE);                                     // 첫 Esc 는 패널을 닫는다
+            waitUntil(ctx, mc -> !panelOpen(mc) && host(mc) != null, "Esc 로 패널을 닫고 상자는 남아야 한다");
+
+            // 조합창이 이미 캐럿에 있을 때 오류 화면이 열리면 다음 조합 이벤트가 그 조합창을 지운다(삼키기만 하고 남기면 패널을 닫은 뒤 옛 조합이 다시 보인다)
+            clickAt(ctx, center(ctx, "#u"), MOUSE_BUTTON_LEFT);
+            check("u".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())), "#u 를 누르면 포커스를 받아야 한다");
+            check(ctx.computeOnClient(mc -> mc.gui.screen().preeditUpdated(hangul)), "#u 의 조합은 호스트가 받아야 한다");
+            ctx.waitTicks(2);
+            check(ctx.computeOnClient(mc -> hostPreedit(mc) == hangul), "패널 전에 #u 의 조합이 호스트에 남아야 이 시험이 뜻이 있다");
+            ctx.getInput().typeChar('a');                                            // #u 의 input 처리기 오류로 패널이 다시 열린다
+            waitUntil(ctx, ContainerPlacementClientGameTest::panelOpen, "#u 의 input 처리기 오류로 오류 화면이 열려야 한다");
+            check(ctx.computeOnClient(mc -> doc(mc).caretScreen() != null && hostPreedit(mc) == hangul), "패널이 열려도 캐럿과 옛 조합이 남아야 이 시험이 뜻이 있다");
+            check(ctx.computeOnClient(mc -> mc.gui.screen().preeditUpdated(hangul)), "오류 화면이 막는 동안 다음 조합도 호스트가 삼켜야 한다");
+            check(ctx.computeOnClient(mc -> hostPreedit(mc) == null), "오류 화면이 막는 동안 받은 조합 이벤트는 캐럿에 남은 조합창을 지워야 한다");
+
+            ctx.getInput().pressKey(KEY_ESCAPE);
             waitUntil(ctx, mc -> !panelOpen(mc) && host(mc) != null, "Esc 로 패널을 닫고 상자는 남아야 한다");
             ctx.runOnClient(mc -> doc(mc).blur());
             closeSynced(ctx, world);
