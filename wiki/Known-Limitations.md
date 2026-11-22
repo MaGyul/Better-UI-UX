@@ -76,7 +76,6 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - Scripts can't write file, pack or network addresses into `src`, can't create `<script>`, `<include>`, `<link>` or directives, and can't use `eval`/`new Function` ([Limits and security](Scripting#limits-and-security)).
 - Workers have no `document`, storage or built-in modules ([Modules and workers](Scripting#modules-and-workers)).
 - There is no change event on `document.data`; listen to the input's `change` event ([document.data](Scripting#documentdata)).
-- On a screen a server opened where you declined scripts, the warning still says to turn on `[scripting] enabled`, although that setting doesn't apply to server screens.
 
 ### In-game editor
 

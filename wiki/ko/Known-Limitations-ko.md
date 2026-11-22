@@ -76,7 +76,6 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 - 스크립트는 `src` 에 파일·팩·네트워크 주소를 쓸 수 없고, `<script>`, `<include>`, `<link>`, 지시자를 만들 수 없으며, `eval`/`new Function` 을 쓸 수 없다([한계와 보안](Scripting-ko#한계와-보안)).
 - Worker 에는 `document`, 저장소, 내장 모듈이 없다([모듈과 Worker](Scripting-ko#모듈과-worker)).
 - `document.data` 에는 변경 이벤트가 없다. 입력 요소의 `change` 이벤트를 듣는다([document.data](Scripting-ko#documentdata)).
-- 스크립트를 거절한 서버 화면에서도 경고는 `[scripting] enabled` 를 켜라고 안내한다. 이 설정은 서버 화면에 적용되지 않는다.
 
 ### 인게임 에디터
 
