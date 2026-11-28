@@ -48,6 +48,18 @@ class EditorWidgetsTest {
     }
 
     @Test
+    void boolRowsReadHtmlFlagsLikeTheEngine() {
+        // HTML 식 플래그(TagSpecs.HTML_FLAGS)는 엔진처럼 "false" 만 꺼짐이다(결정 D9). 그 밖의 불리언은 Boolean.parseBoolean
+        for (String flag : dev.magyul.betteruiux.core.doc.TagSpecs.HTML_FLAGS) {
+            assertTrue(EditorController.boolOn(flag, flag), flag + "=\"" + flag + "\" 는 켜짐");
+            assertTrue(EditorController.boolOn(flag, "True"), flag);
+            assertFalse(EditorController.boolOn(flag, "false"), flag);
+        }
+        assertFalse(EditorController.boolOn("visible", "visible"), "HTML 플래그가 아닌 불리언은 true 만 참");
+        assertTrue(EditorController.boolOn("visible", ""), "비면 기본값");
+    }
+
+    @Test
     void everyPaletteTagProducesAValidDocument() throws Exception {
         for (String tag : EditorController.PALETTE_TAGS) {
             EditorController e = editor("<screen/>");
@@ -232,7 +244,8 @@ class EditorWidgetsTest {
     @Test
     void buttonsCanBeFocusedWithTabAndPressedWithEnter() throws Exception {
         java.util.List<String> hits = new java.util.ArrayList<>();
-        dev.magyul.betteruiux.core.doc.UiActions.register("press", ctx -> hits.add(ctx.source().id()));
+        java.util.function.Consumer<dev.magyul.betteruiux.core.doc.UiActions.Context> press = ctx -> hits.add(ctx.source().id());
+        dev.magyul.betteruiux.core.doc.UiActions.register("press", press);
         try {
             UiDocument d = UiDocument.parse("<screen><button id=\"a\" x=\"10\" y=\"10\" text=\"A\" onClick=\"press\"/>"
                     + "<button id=\"b\" x=\"60\" y=\"10\" text=\"B\" onClick=\"press\"/></screen>", new FixedMetrics());
@@ -246,7 +259,7 @@ class EditorWidgetsTest {
             d.paint(l, -1, -1);
             assertTrue(l.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.argb() == 0xFFFFFF55), "포커스 표시");
         } finally {
-            dev.magyul.betteruiux.core.doc.UiActions.unregister("press");
+            dev.magyul.betteruiux.core.doc.UiActions.unregister("press", press);
         }
     }
 

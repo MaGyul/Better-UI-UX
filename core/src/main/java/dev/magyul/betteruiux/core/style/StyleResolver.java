@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.style;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.anim.Keyframes;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.layout.StyleMap;
@@ -19,7 +20,8 @@ import java.util.Set;
  *   <li>스타일시트 규칙 — {@code !important} 여부, 특이도, 선언 순서 순</li>
  *   <li>인라인 {@code style="..."}</li>
  * </ol>
- * 마지막에 {@code var(--x, 기본값)} 을 치환한다. :hover/:active 규칙은 {@link LayoutBox#overlays} 로 분리한다.
+ * 마지막에 {@code var(--x, 기본값)} 을 치환한다. :hover/:active 규칙은 {@link LayoutBox#dynRules} 로 분리하고, 그릴 때 같은 순서
+ * (important, 특이도, 선언 순서, inline 은 그 뒤)로 기준 스타일과 섞는다({@link LayoutBox#origins}).
  */
 public final class StyleResolver {
     private record Entry(Selector selector, List<Stylesheet.Declaration> declarations, int ordinal,
@@ -28,10 +30,21 @@ public final class StyleResolver {
     private record Applied(Stylesheet.Declaration decl, int specificity, int ordinal) {}
 
     private static final Set<String> INHERITED = Set.of("color", "shadow", "text-align", "cursor", "font-style", "font-family",
-            "font-size", "line-height", "letter-spacing", "font-weight", "white-space", "text-transform");
+            "font-size", "line-height", "letter-spacing", "font-weight", "white-space", "text-transform",
+            "visibility", "pointer-events", "accent-color", "text-indent", "word-break", "overflow-wrap");
     private static final Map<String, String> ALIASES = Map.of("background-color", "background",
             "justify-content", "justify", "align-items", "align", "flex-grow", "grow");
-    private static final int MAX_VAR_DEPTH = 8;
+    /** {@code var()} 가 다른 변수를 거쳐 들어갈 수 있는 깊이(그 변수에서 잰 참조 사슬 길이). 넘으면 그 {@code --변수} 는 무효. */
+    static final int MAX_VAR_DEPTH = 32;
+    /** {@code var(--a, var(--b, ...))} 처럼 fallback 이 겹칠 수 있는 깊이. 넘으면 그 값은 무효(재귀가 스택을 다 쓰지 않게 한다). */
+    static final int MAX_VAR_FALLBACK_DEPTH = 8;
+    /** {@code var()} 를 푼 값의 최대 길이(글자). 넘으면 무효. 서로를 여러 번 부르는 변수 사슬이 메모리를 다 쓰지 않게 한다. */
+    static final int MAX_VAR_LENGTH = 16 * 1024;
+    /**
+     * 레이아웃 한 번에서 {@code var()} 치환으로 새로 만들 수 있는 글자 수의 합. 다 쓰면 그 뒤로 새 문자열을 만들어야 하는 값은 무효.
+     * 요소마다 긴 변수를 다시 펼쳐 메모리를 다 쓰지 않게 한다(값 전체가 {@code var()} 하나면 복사하지 않으니 세지 않는다).
+     */
+    static final int MAX_VAR_TOTAL = 4 * 1024 * 1024;
 
     private final List<Entry> entries = new ArrayList<>();
     private final Map<String, Keyframes> keyframes = new HashMap<>();
@@ -44,8 +57,25 @@ public final class StyleResolver {
         }
     }
 
+    private java.util.function.BinaryOperator<String> inlineAssets;
+
+    /**
+     * 요소 속성값(키, 값 → 값)을 스타일에 넣기 전에 바꾸는 함수. UI 팩 문서가 상대 이미지 주소를 푸는 데 쓴다(없으면 null).
+     * {@code src}, {@code style}, 그리고 {@code url(} 이 든 값에만 불린다.
+     */
+    public void setInlineAssets(java.util.function.BinaryOperator<String> rewriter) { this.inlineAssets = rewriter; }
+
+    private String asset(String key, String value) {
+        return inlineAssets != null && value != null && (key.equals("src") || value.contains("url(")) ? inlineAssets.apply(key, value) : value;
+    }
+
     /** 이름으로 {@code @keyframes} 를 찾는다(없으면 null). */
     public Keyframes keyframes(String name) { return keyframes.get(name); }
+
+    private final Counters counters = new Counters();
+
+    /** CSS 카운터 상태. 레이아웃이 스타일을 문서 순서로 해석하면서 요소마다 enter/leave 를 부른다. */
+    public Counters counters() { return counters; }
 
     /** 부모가 먼저 해석돼 있어야 한다(위에서 아래로 호출). */
     public void resolve(LayoutBox box) {
@@ -59,7 +89,13 @@ public final class StyleResolver {
         }
         applyTagDefaults(box, base);
         for (Map.Entry<String, String> e : box.node.attributes().entrySet()) {
-            if (!e.getKey().equals("style")) put(base, e.getKey().toLowerCase(), e.getValue());
+            if (!e.getKey().equals("style")) {
+                String key = e.getKey().toLowerCase();
+                // <player-model scale="30"> 의 scale 은 모델 크기다(CSS scale 이 아니다). 전에는 CSS scale: 30 도 걸렸는데 모델(그림 속 그림)이 변환을
+                // 따르지 않아 보이지 않았다. 모델이 변환을 따르게 되면서 30배로 커지므로 이 속성은 스타일로 옮기지 않는다(code-issues 8.5-44)
+                if (key.equals("scale") && box.tag().equals("player-model")) continue;
+                put(base, key, asset(key, e.getValue()));
+            }
         }
 
         List<Applied> staticRules = new ArrayList<>();
@@ -78,16 +114,22 @@ public final class StyleResolver {
         Set<String> sheetImportant = apply(base, staticRules);
 
         // inline 은 시트 규칙을 이기지만, 시트의 !important 는 inline(일반)을 이긴다. inline !important 가 최종 승자.
+        List<Stylesheet.Declaration> inlineApplied = new ArrayList<>();
         String inline = box.node.attr("style");
         if (inline != null) {
+            if (inlineAssets != null) inline = inlineAssets.apply("style", inline);
             for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(inline)) {
                 String key = ALIASES.getOrDefault(d.prop(), d.prop());
-                if (d.important() || !sheetImportant.contains(key)) put(base, d.prop(), d.value());
+                if (d.important() || !sheetImportant.contains(key)) {
+                    put(base, d.prop(), d.value());
+                    inlineApplied.add(d);
+                }
             }
         }
         substituteVars(base);
         finish(base, parent, null);
         box.style = base;
+        box.origins = dynamicEntries.isEmpty() ? Map.of() : origins(base, staticRules, inlineApplied);
 
         List<LayoutBox.DynRule> dyn = new ArrayList<>();
         for (Entry e : dynamicEntries) {
@@ -97,11 +139,62 @@ public final class StyleResolver {
                 substituteVars(m, base);
                 finish(m, parent, base);
             }
-            dyn.add(new LayoutBox.DynRule(e.selector(), normal, important, e.selector().specificity(), e.ordinal()));
+            dyn.add(new LayoutBox.DynRule(e.selector(), normal, important, e.selector().specificity(), e.ordinal(),
+                    animatesLayout(normal, base) || animatesLayout(important, base)));
         }
         dyn.sort(Comparator.comparingInt(LayoutBox.DynRule::specificity).thenComparingInt(LayoutBox.DynRule::ordinal));
         box.dynRules = dyn;
     }
+
+    /** {@code animation} 값마다 그 {@code @keyframes} 가 레이아웃 속성을 움직이는지(시트가 같으면 답도 같다). */
+    private final Map<String, Boolean> animatesLayoutCache = new HashMap<>();
+    /** {@link #animatesLayoutCache} 의 최대 크기. 키가 {@code var()} 를 푼 값이라 바인딩이 바뀌는 대로 늘 수 있어, 넘으면 비운다. */
+    static final int MAX_ANIMATES_LAYOUT_CACHE = 256;
+
+    /**
+     * 상태 규칙의 덧입힘 {@code m} 이 맞고 안 맞고에 따라 레이아웃 속성({@link dev.magyul.betteruiux.core.anim.Interpolator#LAYOUT})을
+     * 움직이는 애니메이션이 바뀌는지. {@code m} 이 애니메이션을 건드리면({@code animation*}) 자기 애니메이션뿐 아니라 그것이 멈추거나 바꾸는
+     * 기준 스타일의 애니메이션도 본다({@code #b:hover { animation: none }} 이 레이아웃을 움직이는 기본 애니메이션을 멈추면, 벗어날 때
+     * 다시 배치해야 그 애니메이션이 다시 돈다).
+     */
+    private boolean animatesLayout(StyleMap m, StyleMap base) {
+        boolean touches = false;
+        for (String k : m.entries().keySet()) {
+            if (k.equals("animation") || k.startsWith("animation-")) {
+                touches = true;
+                break;
+            }
+        }
+        return touches && (movesLayout(m.get("animation")) || movesLayout(base.get("animation")));
+    }
+
+    /** {@code animation} 값의 어느 항목이든 레이아웃 속성을 움직이는 {@code @keyframes} 를 쓰는지. */
+    private boolean movesLayout(String value) {
+        if (value == null || value.isBlank()) return false;
+        Boolean cached = animatesLayoutCache.get(value);
+        if (cached != null) return cached;
+        boolean r = false;
+        search:
+        for (String part : Selector.splitList(value)) {
+            dev.magyul.betteruiux.core.anim.AnimationSpec spec = dev.magyul.betteruiux.core.anim.AnimationSpec.parse(part);
+            Keyframes kf = spec == null ? null : keyframes.get(spec.name());
+            if (kf == null) continue;
+            for (Keyframes.Stop s : kf.stops()) {
+                for (String k : s.props().keySet()) {
+                    if (dev.magyul.betteruiux.core.anim.Interpolator.LAYOUT.contains(k)) {
+                        r = true;
+                        break search;
+                    }
+                }
+            }
+        }
+        if (animatesLayoutCache.size() >= MAX_ANIMATES_LAYOUT_CACHE) animatesLayoutCache.clear();
+        animatesLayoutCache.put(value, r);
+        return r;
+    }
+
+    /** {@link #animatesLayoutCache} 의 크기(테스트용). */
+    int animatesLayoutCacheSize() { return animatesLayoutCache.size(); }
 
     // ---- 값 후처리: 숏핸드 마무리, inherit/initial/unset, currentColor, 단위/calc ----
 
@@ -165,6 +258,7 @@ public final class StyleResolver {
      */
     private void finish(StyleMap m, LayoutBox parent, StyleMap base) {
         Shorthands.finish(m);
+        dev.magyul.betteruiux.core.anim.TimingLonghands.merge(m, base);
         for (Map.Entry<String, String> e : new ArrayList<>(m.entries().entrySet())) {
             String key = e.getKey(), v = e.getValue().trim();
             String kw = v.toLowerCase();
@@ -217,7 +311,7 @@ public final class StyleResolver {
         StyleMap m = new StyleMap();
         apply(m, rules);
         substituteVars(m, box.style);
-        String content = ContentValue.eval(m.get("content"), box.node);
+        String content = ContentValue.eval(m.get("content"), box.node, counters);
         if (content == null) return null;
         m.put("content", content);
         return m;
@@ -277,27 +371,27 @@ public final class StyleResolver {
         Hit best = hits.isEmpty() ? null : hits.get(hits.size() - 1);
         String origin;
         if (inlineHit != null && (inlineImportant || best == null || !best.decl().important())) {
-            origin = "인라인 style=\"" + inlineHit + "\"";
+            origin = I18n.tr("better_uiux.style.origin.inline", inlineHit);
         } else if (best != null) {
-            origin = "스타일 규칙 " + best.entry().selector() + " { " + best.decl().prop() + ": " + best.decl().value()
-                    + (best.decl().important() ? " !important" : "") + " }";
+            origin = I18n.tr("better_uiux.style.origin.rule", best.entry().selector(),
+                    best.decl().prop() + ": " + best.decl().value() + (best.decl().important() ? " !important" : ""));
         } else if (box.node.attributes().containsKey(key)) {
-            origin = "XML 속성 " + key + "=\"" + box.node.attr(key) + "\"";
+            origin = I18n.tr("better_uiux.style.origin.attribute", key, box.node.attr(key));
         } else {
             StyleMap defaults = new StyleMap();
             applyTagDefaults(box, defaults);
             if (defaults.has(key)) {
-                origin = "<" + box.tag() + "> 기본값";
+                origin = I18n.tr("better_uiux.style.origin.tag_default", box.tag());
             } else if (value != null && (INHERITED.contains(key) || key.startsWith("--")) && box.parent != null
                     && box.parent.style.has(key)) {
-                origin = "부모에서 상속 (<" + box.parent.tag() + ">)";
+                origin = I18n.tr("better_uiux.style.origin.inherited", box.parent.tag());
             } else {
-                origin = value == null ? "지정 없음 (기본 동작)" : "계산된 값";
+                origin = value == null ? I18n.tr("better_uiux.style.origin.unset") : I18n.tr("better_uiux.style.origin.computed");
             }
         }
         for (LayoutBox.DynRule r : box.dynRules) {
             if (r.normal().has(key) || r.important().has(key)) {
-                origin += "  · " + r.selector() + " 상태일 때 달라짐";
+                origin = I18n.tr("better_uiux.style.origin.with_state", origin, r.selector());
                 break;
             }
         }
@@ -316,6 +410,16 @@ public final class StyleResolver {
             case "tab" -> {                                  // 탭 내용은 탭 영역 전체를 쓴다
                 base.put("width", "fill");
                 base.put("height", "fill");
+            }
+            case "popover" -> {                              // 화면 기준으로 떠 있는 상자. open 일 때만 보인다(자리는 UiPopovers 가 정한다)
+                base.put("position", "fixed");
+                base.put("z-index", "1000");
+                base.put("background", "#161820F0");
+                base.put("border", "1");
+                base.put("border-color", "#8A8FA8FF");
+                base.put("padding", "3");
+                base.put("gap", "1");
+                if (!dev.magyul.betteruiux.core.doc.UiPopovers.isOpenAttr(box.node.attr("open"))) base.put("visible", "false");
             }
             case "dialog" -> {
                 base.put("anchor", "center");
@@ -347,60 +451,191 @@ public final class StyleResolver {
         if (!Shorthands.put(m, key, value)) m.put(key, value);
     }
 
+    /**
+     * 기준 스타일의 속성마다 그 값을 정한 선언의 자리(층·구체성·순서). 상태 규칙({@code :hover} 등)이 이 자리보다 높을 때만 그 값을 덮는다.
+     * 상속·태그 기본값·XML 속성에서 온 값은 자리가 없다(어떤 규칙에도 진다). {@code statics} 는 {@link #apply} 가 정렬해 둔 순서다.
+     */
+    private static Map<String, LayoutBox.Origin> origins(StyleMap base, List<Applied> statics, List<Stylesheet.Declaration> inline) {
+        Map<String, LayoutBox.Origin> r = new HashMap<>();
+        for (Applied a : statics) {
+            mark(r, a.decl(), new LayoutBox.Origin(a.decl().important() ? LayoutBox.Origin.SHEET_IMPORTANT : LayoutBox.Origin.SHEET,
+                    a.specificity(), a.ordinal()));
+        }
+        for (Stylesheet.Declaration d : inline) {
+            mark(r, d, new LayoutBox.Origin(d.important() ? LayoutBox.Origin.INLINE_IMPORTANT : LayoutBox.Origin.INLINE, 0, 0));
+        }
+        // 숏핸드를 마무리하며 생긴 속성(border → border-color 등)은 그 숏핸드의 자리를 따른다
+        for (String key : base.entries().keySet()) {
+            if (r.containsKey(key)) continue;
+            LayoutBox.Origin best = null;
+            for (Map.Entry<String, LayoutBox.Origin> e : r.entrySet()) {
+                if (affects(e.getKey(), key) && (best == null || e.getValue().compareTo(best) > 0)) best = e.getValue();
+            }
+            if (best != null) r.put(key, best);
+        }
+        return r;
+    }
+
+    /** 선언 하나가 쓰는 속성들(숏핸드를 펼친 것 포함)에 자리를 적는다. 낮은 자리부터 부르므로 나중 것이 덮는다. */
+    private static void mark(Map<String, LayoutBox.Origin> r, Stylesheet.Declaration d, LayoutBox.Origin o) {
+        StyleMap probe = new StyleMap();
+        put(probe, d.prop(), d.value());
+        r.put(ALIASES.getOrDefault(d.prop(), d.prop()), o);
+        for (String k : probe.entries().keySet()) r.put(k, o);
+    }
+
     // ---- var() 치환 ----
 
-    private static void substituteVars(StyleMap m) { substituteVars(m, m); }
+    /** 이번 레이아웃에서 {@code var()} 치환으로 새로 만든 글자 수({@link #MAX_VAR_TOTAL} 까지). */
+    private long varChars;
 
-    /** @param customSource {@code --변수} 를 찾을 맵(오버레이는 기준 스타일의 변수를 쓴다) */
-    private static void substituteVars(StyleMap m, StyleMap customSource) {
-        // 변수 값끼리의 참조를 먼저 풀어 둔다.
-        Map<String, String> custom = new HashMap<>();
-        for (Map.Entry<String, String> e : customSource.entries().entrySet()) {
-            if (e.getKey().startsWith("--")) custom.put(e.getKey(), e.getValue());
-        }
-        for (int pass = 0; pass < MAX_VAR_DEPTH; pass++) {
-            boolean changed = false;
-            for (Map.Entry<String, String> e : custom.entrySet()) {
-                String r = replaceVars(e.getValue(), custom);
-                if (!r.equals(e.getValue())) {
-                    e.setValue(r);
-                    changed = true;
-                }
+    /**
+     * 이번 레이아웃에서 읽은 {@code var()} 호출: (값, {@code var(} 위치) → 이름과 다듬은 fallback.
+     * 요소마다 같은 선언을 다시 잘라 복사하지 않고 같은 문자열을 쓴다. 담은 글자는 예산({@link #varChars})에서 쓴다.
+     */
+    private final Map<CallAt, Call> calls = new HashMap<>();
+
+    private record CallAt(String value, int at) {}
+
+    /** @param end 닫는 괄호 위치, @param fallback 다듬은 fallback(없으면 null), @param nested fallback 에 {@code var(} 가 있는지 */
+    private record Call(int end, String name, String fallback, boolean nested) {}
+
+    /** 레이아웃(위에서 아래로 스타일 해석) 한 번을 시작할 때 부른다. {@code var()} 치환 글자 예산과 호출 캐시를 되돌린다. */
+    public void beginLayout() {
+        varChars = 0;
+        calls.clear();
+    }
+
+    private void substituteVars(StyleMap m) { substituteVars(m, m); }
+
+    /**
+     * {@code var()} 를 푼다. CSS 처럼 순환하는 {@code --변수}(자기 참조 포함), 정의 없는 변수를 fallback 없이 부르는 {@code --변수},
+     * 풀린 길이가 {@link #MAX_VAR_LENGTH} 를 넘는 값, 참조 깊이가 {@link #MAX_VAR_DEPTH} 를 넘는 {@code --변수},
+     * fallback 이 {@link #MAX_VAR_FALLBACK_DEPTH} 보다 깊이 겹친 값, 레이아웃 예산({@link #MAX_VAR_TOTAL})을 넘긴 값은 무효로 보고
+     * 맵에서 지운다(그 변수는 정의되지 않은 것처럼 되어 {@code var()} 의 fallback 이 쓰인다).
+     * 그래서 풀린 {@code --변수} 값에는 {@code var()} 가 남지 않고, 자식이 다시 펼치지 않는다.
+     * @param customSource {@code --변수} 를 찾을 맵(오버레이는 기준 스타일의 변수를 쓴다)
+     */
+    private void substituteVars(StyleMap m, StyleMap customSource) {
+        boolean any = false;
+        for (String v : m.entries().values()) {
+            if (v.contains("var(")) {
+                any = true;
+                break;
             }
-            if (!changed) break;
         }
+        if (!any) return;
+        Map<String, String> raw = new HashMap<>();
+        for (Map.Entry<String, String> e : customSource.entries().entrySet()) {
+            if (e.getKey().startsWith("--")) raw.put(e.getKey(), e.getValue());
+        }
+        Vars vars = new Vars(raw);
+        boolean own = m == customSource;
         for (Map.Entry<String, String> e : new ArrayList<>(m.entries().entrySet())) {
-            String v = e.getValue();
+            String key = e.getKey(), v = e.getValue();
             if (!v.contains("var(")) continue;
-            m.put(e.getKey(), e.getKey().startsWith("--") ? custom.getOrDefault(e.getKey(), replaceVars(v, custom))
-                    : replaceVars(v, custom));
+            String r = !key.startsWith("--") ? vars.replace(v, true, 0) : own ? vars.get(key) : vars.replace(v, false, 0);
+            if (r == null) m.entries().remove(key);
+            else m.put(key, r);
         }
     }
 
-    /** {@code var(--name)} / {@code var(--name, fallback)} 를 한 단계 치환한다. 정의가 없고 fallback 도 없으면 그대로 둔다. */
-    static String replaceVars(String value, Map<String, String> custom) {
-        StringBuilder out = new StringBuilder();
-        int i = 0;
-        while (i < value.length()) {
-            int at = value.indexOf("var(", i);
-            if (at < 0) {
-                out.append(value, i, value.length());
-                break;
+    /**
+     * 한 요소의 {@code --변수} 들. 값은 처음 쓰일 때 한 번만 푼다. 순환과 참조 깊이는 푸는 순서와 상관없도록 미리 참조 그래프에서 정한다
+     * (fallback 안의 참조도 간선이다). 그래서 실제로 푸는 재귀는 깊이 {@link #MAX_VAR_DEPTH} 를 넘지 않는다.
+     */
+    private final class Vars {
+        private final Map<String, String> raw;
+        private final Map<String, String> resolved = new HashMap<>();
+        private final Set<String> invalid;
+        private int depth;   // 지금 푸는 중인 get() 깊이(안전망)
+
+        Vars(Map<String, String> raw) {
+            this.raw = raw;
+            this.invalid = unusable(raw);
+        }
+
+        /** 풀린 값. 정의가 없거나 무효(순환, 너무 김, 너무 깊음)면 null. */
+        String get(String name) {
+            String done = resolved.get(name);
+            if (done != null) return done;
+            String v = raw.get(name);
+            if (v == null || invalid.contains(name) || name.indexOf('(') >= 0) return null;   // '(' 가 든 이름은 그래프에 없다
+            if (!v.contains("var(")) return v;
+            if (depth >= MAX_VAR_DEPTH) return null;   // 그래프가 막으니 닿지 않는다(스택 안전망, 기억하지 않는다)
+            depth++;
+            String r = replace(v, false, 0);
+            depth--;
+            if (r == null) {
+                invalid.add(name);
+                return null;
             }
-            out.append(value, i, at);
+            resolved.put(name, r);
+            return r;
+        }
+
+        /**
+         * {@code var(--name)} / {@code var(--name, fallback)} 를 끝까지 치환한다. 결과가 {@link #MAX_VAR_LENGTH} 를 넘거나
+         * 레이아웃 예산이 모자라면 null(무효). 값 전체가 {@code var()} 하나면 풀린 문자열을 그대로 돌려준다(복사하지 않는다).
+         * @param keepUnknown 정의가 없고 fallback 도 없을 때 {@code var()} 를 그대로 둘지(일반 속성). false 면 null(사용자 정의 속성)
+         * @param nest        지금 몇 겹의 fallback 안인지
+         */
+        String replace(String value, boolean keepUnknown, int nest) {
+            StringBuilder out = new StringBuilder();
+            int i = 0;
+            while (i < value.length()) {
+                int at = value.indexOf("var(", i);
+                if (at < 0) {
+                    out.append(value, i, value.length());
+                    break;
+                }
+                out.append(value, i, at);
+                Call call = call(value, at);
+                if (call == null) {
+                    out.append(value, at, value.length());
+                    break;
+                }
+                if (call.end() < 0) return null;   // 호출 캐시가 예산을 넘었다
+                int end = call.end();
+                String fallback = call.fallback();
+                String resolved = get(call.name());
+                if (resolved == null && fallback != null) {
+                    if (!call.nested()) resolved = fallback;   // 캐시의 같은 문자열: 요소마다 복사하지 않는다
+                    else if (nest >= MAX_VAR_FALLBACK_DEPTH) return null;   // fallback 이 너무 깊이 겹쳤다
+                    else resolved = replace(fallback, keepUnknown, nest + 1);
+                }
+                if (resolved != null) {
+                    if (at == 0 && end == value.length() - 1 && resolved.length() <= MAX_VAR_LENGTH) return resolved;   // 값 전체가 var() 하나: 복사하지 않는다
+                    out.append(resolved);
+                }
+                else if (fallback == null && keepUnknown) out.append(value, at, end + 1);
+                else return null;
+                if (out.length() > limit()) return null;
+                i = end + 1;
+            }
+            if (out.length() > limit()) return null;
+            varChars += out.length();
+            return out.toString();
+        }
+
+        /**
+         * {@code value} 의 {@code at} 에서 시작하는 {@code var()} 호출. 닫는 괄호가 없으면 null.
+         * 처음 읽을 때 이름과 fallback 을 잘라 캐시에 담고 그 길이를 예산에서 쓴다. 예산이 모자라면 {@code end} 가 -1 이다.
+         */
+        private Call call(String value, int at) {
+            CallAt key = new CallAt(value, at);
+            Call c = calls.get(key);
+            if (c != null) return c;
             int depth = 0, end = -1;
             for (int k = at + 3; k < value.length(); k++) {
-                char c = value.charAt(k);
-                if (c == '(') depth++;
-                else if (c == ')' && --depth == 0) {
+                char ch = value.charAt(k);
+                if (ch == '(') depth++;
+                else if (ch == ')' && --depth == 0) {
                     end = k;
                     break;
                 }
             }
-            if (end < 0) {
-                out.append(value, at, value.length());
-                break;
-            }
+            if (end < 0) return null;
             String inner = value.substring(at + 4, end);
             String name = inner, fallback = null;
             int comma = topLevelComma(inner);
@@ -409,13 +644,102 @@ public final class StyleResolver {
                 fallback = inner.substring(comma + 1).trim();
             }
             name = name.trim();
-            String resolved = custom.get(name);
-            if (resolved != null) out.append(resolved);
-            else if (fallback != null) out.append(fallback);
-            else out.append(value, at, end + 1);
-            i = end + 1;
+            long size = name.length() + (fallback == null ? 0 : fallback.length());
+            if (size > MAX_VAR_TOTAL - varChars) return new Call(-1, name, null, false);
+            varChars += size;
+            c = new Call(end, name, fallback, fallback != null && fallback.contains("var("));
+            calls.put(key, c);
+            return c;
         }
-        return out.toString();
+
+        /** 지금 새로 만들 수 있는 값의 최대 길이: 값 하나의 상한과 남은 레이아웃 예산 중 작은 것. */
+        private int limit() { return (int) Math.min(MAX_VAR_LENGTH, MAX_VAR_TOTAL - varChars); }
+    }
+
+    /**
+     * 참조 그래프에서 처음부터 쓸 수 없는 {@code --변수}: 순환(자기 참조 포함)에 든 이름과, 참조 깊이가 {@link #MAX_VAR_DEPTH} 를 넘는 이름.
+     * 깊이는 그 변수에서 잰다: {@code var()} 가 없는 값은 0, 나머지는 쓸 수 있는 참조 중 가장 깊은 것 + 1.
+     * Tarjan 강결합 요소를 반복문으로 구한다(재귀 없음). 강결합 요소는 그것이 닿는 요소들 뒤에 나오므로 깊이를 바로 정할 수 있다.
+     */
+    private static Set<String> unusable(Map<String, String> raw) {
+        Map<String, List<String>> refs = new HashMap<>();
+        for (Map.Entry<String, String> e : raw.entrySet()) {
+            if (e.getValue().contains("var(")) refs.put(e.getKey(), references(e.getValue(), raw));
+        }
+        Set<String> bad = new java.util.HashSet<>();
+        if (refs.isEmpty()) return bad;
+        Map<String, Integer> index = new HashMap<>(), low = new HashMap<>(), height = new HashMap<>();
+        java.util.ArrayDeque<String> scc = new java.util.ArrayDeque<>(), path = new java.util.ArrayDeque<>();
+        java.util.ArrayDeque<int[]> pos = new java.util.ArrayDeque<>();
+        Set<String> onScc = new java.util.HashSet<>();
+        int counter = 0;
+        for (String root : refs.keySet()) {
+            if (index.containsKey(root)) continue;
+            index.put(root, counter);
+            low.put(root, counter++);
+            scc.push(root);
+            onScc.add(root);
+            path.push(root);
+            pos.push(new int[1]);
+            while (!path.isEmpty()) {
+                String v = path.peek();
+                List<String> out = refs.get(v);
+                int[] p = pos.peek();
+                if (p[0] < out.size()) {
+                    String w = out.get(p[0]++);
+                    if (!refs.containsKey(w)) continue;                       // var() 없는 값: 잎
+                    if (!index.containsKey(w)) {
+                        index.put(w, counter);
+                        low.put(w, counter++);
+                        scc.push(w);
+                        onScc.add(w);
+                        path.push(w);
+                        pos.push(new int[1]);
+                    } else if (onScc.contains(w)) {
+                        low.put(v, Math.min(low.get(v), index.get(w)));
+                    }
+                    continue;
+                }
+                path.pop();
+                pos.pop();
+                if (!path.isEmpty()) low.put(path.peek(), Math.min(low.get(path.peek()), low.get(v)));
+                if (!low.get(v).equals(index.get(v))) continue;
+                List<String> comp = new ArrayList<>();
+                String w;
+                do {
+                    w = scc.pop();
+                    onScc.remove(w);
+                    comp.add(w);
+                } while (!w.equals(v));
+                if (comp.size() > 1 || out.contains(v)) {
+                    bad.addAll(comp);
+                    continue;
+                }
+                int h = 1;
+                for (String r : out) {
+                    if (refs.containsKey(r) && !bad.contains(r)) h = Math.max(h, height.get(r) + 1);
+                }
+                if (h > MAX_VAR_DEPTH) bad.add(v);
+                else height.put(v, h);
+            }
+        }
+        return bad;
+    }
+
+    /** 값 안 모든 {@code var(이름} 의 이름 중 {@code raw} 에 있는 것(fallback 안까지). 이름에 '(' 가 있거나 닫히지 않은 것은 뺀다. */
+    private static List<String> references(String value, Map<String, String> raw) {
+        List<String> out = new ArrayList<>();
+        int at = value.indexOf("var(");
+        while (at >= 0) {
+            int s = at + 4, k = s;
+            while (k < value.length() && ",()".indexOf(value.charAt(k)) < 0) k++;
+            if (k < value.length() && value.charAt(k) != '(') {
+                String name = value.substring(s, k).trim();
+                if (raw.containsKey(name)) out.add(name);
+            }
+            at = value.indexOf("var(", s);
+        }
+        return out;
     }
 
     private static int topLevelComma(String s) {

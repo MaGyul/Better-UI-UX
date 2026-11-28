@@ -1,0 +1,55 @@
+<screen use="blur,dim">
+  <!--
+    MC API 데모: 추가 위젯(docs/uiml-extras-plan.md). toggle, number, textarea, color-input, keybind, form(required), popover,
+    오른쪽 클릭 메뉴(context-menu), 토스트, 가로 scroll, 가상 스크롤 list, 단축키(Ctrl+S). 스크립트는 assets/js/extras.uijs.
+  -->
+  <script src="assets/js/extras.uijs" />
+  <shortcut key="ctrl+s" onPress="script:saveShortcut" />
+  <column class="page" anchor="center" width="420" height="fill" padding="10 8 10 8" gap="4">
+    <row class="head" gap="8">
+      <label class="h1" text="{t:demo.extras.title}" />
+      <label class="dim" text="{t:demo.back_hint}" />
+    </row>
+    <label id="noscript" class="warn" text="{t:demo.noscript}" />
+    <scroll width="fill" height="fill" gap="5">
+
+      <row class="section"><label class="module" text="toggle · number · color-input · keybind" /></row>
+      <row class="live-row" align="center">
+        <toggle id="sound" text="{t:demo.extras.sound}" checked="{=opt.sound}" />
+        <number id="qty" value="{=opt.qty}" min="1" max="64" width="50" />
+        <color-input id="color" value="{=opt.color}" />
+        <keybind id="key" value="{=opt.key}" placeholder="-" width="70" />
+      </row>
+      <label class="dim" text="sound={opt.sound} qty={opt.qty} color={opt.color} key={opt.key}" />
+
+      <row class="section"><label class="module" text="form · textarea" /><label class="note" text="{t:demo.extras.form_note}" /></row>
+      <form id="form" onSubmit="script:saveForm" gap="3">
+        <textfield id="title" name="title" required="true" placeholder="{t:demo.extras.title_ph}" width="fill" />
+        <textarea id="memo" name="memo" rows="3" placeholder="{t:demo.extras.memo_ph}" width="fill" />
+        <row gap="4"><button id="save" type="submit" text="{t:demo.extras.save}" /><button id="reset" type="reset" text="{t:demo.extras.reset}" /></row>
+      </form>
+
+      <row class="section"><label class="module" text="popover · context-menu · toast" /><label class="note" text="{t:demo.extras.popover_note}" /></row>
+      <row gap="4">
+        <button id="more" text="{t:demo.extras.more}" onClick="script:toggleMenu" />
+        <button id="toast" text="{t:demo.extras.toast}" onClick="script:showToast" />
+        <panel id="ctxArea" context-menu="#ctx" width="120" height="16" background="#FFFFFF10"><label text="{t:demo.extras.right_click}" anchor="center" /></panel>
+      </row>
+      <popover id="menu" for="#more">
+        <button id="menuCopy" text="{t:demo.extras.copy}" onClick="script:menuPick" width="70" />
+        <button id="menuPaste" text="{t:demo.extras.paste}" onClick="script:menuPick" width="70" />
+      </popover>
+      <popover id="ctx"><button id="ctxRefresh" text="{t:demo.extras.refresh}" onClick="script:menuPick" width="70" /></popover>
+
+      <row class="section"><label class="module" text="scroll direction=horizontal" /></row>
+      <scroll id="hscroll" direction="horizontal" width="fill" gap="3">
+        <for each="colors" as="c"><panel class="chip" width="40" height="16" style.background="{c}" /></for>
+      </scroll>
+
+      <row class="section"><label class="module" text="list (virtual)" /><label class="note" text="{t:demo.extras.list_note}" /></row>
+      <list id="biglist" each="rows" as="r" index="i" item-height="11" width="fill" height="66">
+        <label class="list-row" text="#{i} {r}" />
+      </list>
+    </scroll>
+  </column>
+</screen>

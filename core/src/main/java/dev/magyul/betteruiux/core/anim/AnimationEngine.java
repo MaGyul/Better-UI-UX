@@ -105,10 +105,65 @@ public final class AnimationEngine {
         return a;
     }
 
+    /** 지금 명령형 애니메이션이 걸려 있는 노드들(그리기에서 이 노드의 가지를 화면 밖 판정으로 건너뛰지 않게 하려고). */
+    public void forEachImperativeNode(java.util.function.Consumer<UiNode> out) {
+        for (Imperative a : imperatives) if (!a.cancelled) out.accept(a.node);
+    }
+
+    /**
+     * 그리기 패스가 방문하지 않은 노드(화면 밖이라 건너뛴 가지)의 명령형 애니메이션 중 끝난 것을 확정한다(끝 상태 반영 + 콜백).
+     * 방문한 노드는 {@link #apply} 가 이미 끝냈으므로 그리기 뒤에 부른다.
+     */
+    public void finishDue(long now) {
+        if (imperatives.isEmpty()) return;
+        List<Imperative> done = null;
+        for (Iterator<Imperative> it = imperatives.iterator(); it.hasNext();) {
+            Imperative a = it.next();
+            if (a.cancelled) {
+                it.remove();
+                continue;
+            }
+            double elapsed = now - a.start - a.delayMs;
+            if (elapsed <= 0 || (a.durationMs > 0 && elapsed < a.durationMs)) continue;
+            a.finished = true;
+            if (done == null) done = new ArrayList<>();
+            done.add(a);
+            it.remove();
+        }
+        if (done == null) return;
+        for (Imperative a : done) {
+            a.to.forEach(a.commit);
+            if (a.onFinish != null) a.onFinish.run();
+        }
+    }
+
     private boolean layoutAnimating;
+    /** 이번 레이아웃 패스에서 {@link #applyLayout} 에 들어온 노드들. */
+    private final Set<UiNode> seenInLayout = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** 레이아웃 패스를 시작한다(움직이는 레이아웃 속성이 있는지 다시 모은다). */
-    public void beginLayoutPass() { layoutAnimating = false; }
+    public void beginLayoutPass() {
+        layoutAnimating = false;
+        seenInLayout.clear();
+    }
+
+    /**
+     * 전체 레이아웃 패스(모든 상자의 스타일을 해석한 패스)를 끝낸다. 그 패스에서 보지 못한 노드의 전환·애니메이션 상태를 버린다
+     * ({@code <for>} 다시 펼치기·{@code innerHTML} 로 지운 노드, 레이아웃마다 새로 만드는 {@code ::before}/{@code ::after} 상자).
+     */
+    public void endLayoutPass() {
+        transitions.keySet().retainAll(seenInLayout);
+        runs.keySet().retainAll(seenInLayout);
+        seenInLayout.clear();
+    }
+
+    /** 전환·애니메이션 상태를 가진 노드 수(테스트용). */
+    public int trackedNodes() {
+        Set<UiNode> all = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        all.addAll(transitions.keySet());
+        all.addAll(runs.keySet());
+        return all.size();
+    }
 
     /** 마지막 레이아웃 패스에서 레이아웃 속성이 아직 움직이는 중이었는지 → 다음 프레임에도 다시 배치해야 한다. */
     public boolean layoutActive() { return layoutAnimating; }
@@ -120,6 +175,7 @@ public final class AnimationEngine {
 
     /** 레이아웃 속성({@link Interpolator#LAYOUT})에 전환·애니메이션을 덧입힌다(레이아웃 패스에서 호출). */
     public StyleMap applyLayout(UiNode node, StyleMap target, long now) {
+        seenInLayout.add(node);
         return run(node, target, now, Interpolator.LAYOUT, true);
     }
 
@@ -208,15 +264,29 @@ public final class AnimationEngine {
         for (AnimationSpec spec : specs) {                                   // 뒤의 애니메이션이 같은 속성을 덮어쓴다
             Keyframes kf = keyframeLookup.apply(spec.name());
             if (kf == null) continue;
+            // 다음 프레임에도 다시 배치할지: 아직 끝나지 않은 동안만(forwards 로 끝 값을 유지하는 동안 매 프레임 배치하지 않는다).
+            // 지연 중이라 값이 없어도 레이아웃 속성을 움직일 애니메이션이면 시작할 때를 놓치지 않게 다시 배치한다.
+            boolean moving = layoutPass && !paused && !spec.isFinishedAt(at - run.start);
             double p = spec.progressAt(at - run.start);
-            if (p < 0) continue;
+            if (p < 0) {
+                if (moving && touches(kf, props)) layoutAnimating = true;
+                continue;
+            }
             Map<String, String> values = kf.evaluate(target, p, spec.easing(), props);
             if (values.isEmpty()) continue;
             if (out == target) out = target.copy();
             out.entries().putAll(values);
-            if (layoutPass && !paused) layoutAnimating = true;
+            if (moving) layoutAnimating = true;
         }
         return out;
+    }
+
+    /** {@code kf} 의 정지점 중 {@code props} 의 속성을 정한 것이 있는지. */
+    private static boolean touches(Keyframes kf, Set<String> props) {
+        for (Keyframes.Stop s : kf.stops()) {
+            for (String k : s.props().keySet()) if (props.contains(k)) return true;
+        }
+        return false;
     }
 
     // ---- ③ 명령형 ----

@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.anim;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.style.Selector;
 import java.util.List;
 import java.util.Locale;
@@ -24,13 +25,13 @@ public final class AnimSyntax {
                 if (Timing.isTime(tok)) times++;
                 else if (Easing.isEasingToken(tok)) easings++;
                 else if (prop == null) prop = tok;
-                else return "알 수 없는 값 '" + tok + "' (전환은 '속성 지속시간 [이징] [지연]' 형식입니다)";
+                else return I18n.tr("better_uiux.anim.transition_unknown_value", tok);
             }
-            if (times == 0) return "지속 시간(예: 0.2s, 200ms)이 없습니다";
-            if (times > 2) return "시간 값은 지속 시간과 지연, 둘까지입니다";
-            if (easings > 1) return "이징은 하나만 쓸 수 있습니다";
+            if (times == 0) return I18n.tr("better_uiux.anim.transition_no_duration");
+            if (times > 2) return I18n.tr("better_uiux.anim.too_many_times");
+            if (easings > 1) return I18n.tr("better_uiux.anim.one_easing");
             if (prop != null && !prop.equals("all") && !Interpolator.ANIMATABLE.contains(prop) && !Interpolator.LAYOUT.contains(prop)) {
-                return "'" + prop + "' 은(는) 전환할 수 없는 속성입니다(전환 가능: all, opacity, background, width, margin …)";
+                return I18n.tr("better_uiux.anim.not_transitionable", prop);
             }
         }
         return null;
@@ -48,12 +49,12 @@ public final class AnimSyntax {
                 else if (Easing.isEasingToken(tok)) easings++;
                 else if (tok.equals("infinite") || Timing.isNumber(tok) || DIRECTIONS.contains(tok) || FILLS.contains(tok) || STATES.contains(tok)) continue;
                 else if (name == null) name = tok;
-                else return "알 수 없는 값 '" + tok + "' (애니메이션은 '이름 지속시간 [이징] [지연] [반복] [방향] [채움]' 형식입니다)";
+                else return I18n.tr("better_uiux.anim.animation_unknown_value", tok);
             }
-            if (name == null) return "@keyframes 이름이 없습니다";
-            if (times == 0) return "지속 시간(예: 1s)이 없습니다";
-            if (times > 2) return "시간 값은 지속 시간과 지연, 둘까지입니다";
-            if (easings > 1) return "이징은 하나만 쓸 수 있습니다";
+            if (name == null) return I18n.tr("better_uiux.anim.no_keyframes_name");
+            if (times == 0) return I18n.tr("better_uiux.anim.animation_no_duration");
+            if (times > 2) return I18n.tr("better_uiux.anim.too_many_times");
+            if (easings > 1) return I18n.tr("better_uiux.anim.one_easing");
         }
         return null;
     }

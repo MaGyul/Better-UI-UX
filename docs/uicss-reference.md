@@ -7,11 +7,18 @@ CSS3 의 게임 UI 에 의미 있는 부분집합. 구현 계획과 진행 상�
 
 | 확장자 | 내용 | 위치 |
 |---|---|---|
-| `.uiml` | 화면 레이아웃(UI Markup Language): XML 문법 + HTML 같은 `<style>`/`<link>`/`<script>` | `config/better-uiux/ui/<id>.uiml` (기본 제공은 모드 안의 `assets/better_uiux/ui/`) |
+| `.uiml` | 화면 레이아웃(UI Markup Language, [uiml-reference.md](uiml-reference.md)): XML 문법 + HTML 같은 `<style>`/`<link>`/`<script>` | `config/better-uiux/ui/<id>.uiml` (기본 제공은 모드 안의 `assets/better_uiux/ui/`) |
 | `.uicss` | 스타일시트(이 문서) | `<link rel="style" href="x.uicss"/>` 또는 `@import` |
 | `.uijs` | 스크립트(JavaScript) | `<script src="x.uijs"/>`, [scripting.md](scripting.md) |
 
+파일을 폴더 구조로 묶어 `manifest.json` 과 함께 두는 **UI 팩**(`uiuxpacks/` 의 폴더·zip, 모드 리소스의 `uiux/`)도 있다.
+팩 안에서는 `href`/`src`/`url()` 이 그 파일 기준의 상대 경로다: [ui-packs.md](ui-packs.md).
+
 `.uiml` 은 내용이 XML 이라 IDE 에서 XML 로 연결해 두면 문법 강조를 받을 수 있다(예: IntelliJ 의 Settings › Editor › File Types › XML 에 `*.uiml` 추가).
+**스키마**: 루트에 `xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/MaGyul/Better-UI-UX/main/docs/schema/uiml.xsd"`
+(또는 받아 둔 파일의 상대 경로)를 적으면 태그·속성 자동 완성과 값 검사(참/거짓, 수, 정해진 값)를 받는다(IntelliJ, VS Code 의 Red Hat XML 확장).
+스키마는 [schema/uiml.xsd](schema/uiml.xsd) 이고 `./gradlew :core:generateUimlSchema` 로 태그 목록에서 다시 만든다. 게임은 이 속성을 무시한다.
+IDE 는 `class:low` 를 "선언되지 않은 접두어"로 표시하므로, IDE 에서 쓸 때는 같은 뜻의 `class.low` / `style.width` 를 쓴다.
 서버 동기화 번들은 `uiml uicss uijs` 와 이미지/영상만 허용한다. 예전 `.xml`/`.js` 이름은 더 이상 읽지 않는다.
 
 ## 문법
@@ -135,7 +142,61 @@ View 메뉴의 상태 미리보기로 `:hover :active :focus` 를 선택한 요�
 - XML `<style>` 안에서 `&` 를 그냥 써도 된다(자동으로 `&amp;` 처리). `<![CDATA[ ]]>` 로 감싼 경우는 그대로다.
 - 에디터의 속성 패널은 중첩 규칙을 합친 선택자(`.card:hover`)로 보여 주고, 그 자리(중첩 블록 안)에서 고치고 선언을 더한다.
 
+## 2차 추가 (8A~8F)
+
+### 입력·보이기
+- `pointer-events: none | auto` — 마우스 대상에서 뺀다(겹친 장식 요소가 클릭을 막지 않게). 상속되고 자식이 `auto` 로 되돌릴 수 있다.
+- `visibility: hidden | collapse | visible` — 자리는 차지하지만 그리지 않고 입력도 받지 않는다(`visible="false"` 는 자리도 없다). 상속된다.
+- `accent-color` — 체크박스/슬라이더/진행 막대의 기본 강조색(`check-color`/`fill-color`/`bar-color` 가 있으면 그것이 우선). 상속된다.
+- `scrollbar-width: auto | thin | none | <px>`, `scrollbar-color: <손잡이> [<바탕>]` — `scroll` 의 막대.
+
+### 전환·애니메이션·글자
+- 롱핸드: `transition-property/-duration/-timing-function/-delay`, `animation-name/-duration/-timing-function/-delay/-iteration-count/-direction/-fill-mode`. 숏핸드의 해당 부분만 덮어쓴다(`:hover { transition-duration: 100ms }`). 뒤에 쓴 숏핸드는 앞의 롱핸드를 지운다.
+- `font: [italic] [bold|N] <크기>[/<줄 높이>] <글꼴>` 숏핸드.
+- `text-indent`(첫 줄), `word-break: break-all`, `text-decoration-color`, `text-decoration-style: solid | double | dashed | dotted | wavy`(`text-decoration: underline dashed red` 도 가능), `text-align: justify`(줄바꿈하는 글의 마지막 줄 제외).
+
+### 값
+- 단위: `ch`(6px), `ex`(5px), `svw svh lvw lvh dvw dvh vi vb`(모두 `vw`/`vh` 와 같다), `in cm mm pc q`.
+- 색: `lab() lch() oklab() oklch()`, `color-mix(in srgb, 색 [비율], 색 [비율])`(색 공간 이름과 무관하게 sRGB 로 섞는다), `light-dark(밝은 색, 어두운 색)`(항상 어두운 쪽).
+- `@media`: `(hover: hover)`, `(pointer: fine)`, `(prefers-color-scheme: dark)`, `(prefers-reduced-motion)`(백엔드가 알려 주지 않으면 항상 아니다), 게임 전용 `(min-gui-scale: N)` / `(gui-scale >= N)`.
+- 선택자: `:focus-visible`(Tab 으로 옮긴 포커스와 글자 입력 칸), `:placeholder-shown`, `:read-only`/`:read-write`, `:required`/`:optional`, `:nth-child(an+b of 선택자)`.
+
+### 변환
+- `transform: translate() translateX/Y() scale() scaleX/Y() rotate() skew() skewX/Y() matrix()` — 왼쪽부터 합성. `transform-origin`(키워드/px/%; 기본 가운데). 개별 속성 `translate: x y`, `scale: sx [sy]`, `rotate: 45deg`(단위 `deg turn rad grad`)도 함께 쓸 수 있고 순서는 CSS 와 같다(translate → rotate → scale → transform). 예전 `translate-x/-y` 도 그대로 된다.
+- **마우스는 보이는 대로 판정한다**: 변환된 상자의 클릭/호버는 변환을 거꾸로 적용한 자리로 판정하고, 그 안의 위젯(슬라이더 등)도 자기 좌표로 받는다.
+- `transition`/`@keyframes` 로 `transform` 을 움직일 수 있다(함수 목록의 이름·개수가 같을 때 함수별로 보간, `none` 은 같은 모양의 "변환 없음"으로 본다).
+- 3D 함수(`rotateX`, `perspective` …)는 지원하지 않는다.
+
+### 배경·이미지
+- `background-image: url(파일.png) | url(네임스페이스:경로) | minecraft("경로") | 그라디언트`, 쉼표로 여러 층(첫 번째가 맨 위). 원격 주소(http)는 쓸 수 없다.
+- `minecraft("block/dirt")` 는 게임 텍스처의 짧은 꼴: `minecraft:textures/block/dirt.png` 로 읽는다. `minecraft("create:block/x")` 처럼 네임스페이스를 줄 수 있고, 이미 `textures/` 로 시작하거나 `.png` 로 끝나면 다시 붙이지 않는다. `border-image` 에도 쓸 수 있다.
+  예: `background: minecraft("block/dirt") repeat; background-size: 32px` (반복·위치·크기는 표준 CSS 처럼 `background` 숏핸드나 각 롱핸드로 준다).
+  애니메이션 텍스처(`minecraft("block/water_still")`, `minecraft("block/fire_0")` 등)는 블록·아이템 아틀라스의 현재 프레임으로 그려 게임과 같은 속도로 움직이고, 크기도 한 프레임 크기로 본다.
+- `sprite("widget/button")`(= `url(sprite:minecraft:widget/button)`)은 GUI 아틀라스 스프라이트(`textures/gui/sprites/` 아래). 타일 한 장마다 스프라이트의 늘이기 방식(nine-slice/tile)을 따르고, 원래 크기는 스프라이트 크기다. `border-image: sprite("...") 4 fill` 처럼 조각으로 자를 수도 있다.
+- `background-size: auto | cover | contain | <w> [<h>]`, `background-position`(키워드/px/%/`right 10px bottom 5px`), `background-repeat: repeat | repeat-x | repeat-y | no-repeat`, `background-origin`/`background-clip: border-box | padding-box | content-box`.
+- `background` 숏핸드 전체: `background: #102030 url(a.png) center / cover no-repeat, linear-gradient(...)`.
+- `object-fit: fill | contain | cover | none | scale-down`, `object-position` — `<image>`/`<video>`.
+- `border-image: url(a.png) <자르는 선> [fill] [/ <두께> [/ <바깥으로>]] [stretch | repeat | round]` 과 롱핸드 — 9조각 테두리(패널·버튼 틀).
+- 둥근 모서리와 함께 쓰면 모서리 행 묶음마다 클립을 걸어 다시 그린다(한 장이 상자를 꼭 채우면 셰이더로 한 번에).
+
+### grid
+- `grid-template-areas` + `grid-area: 이름`(또는 `행 / 열 / 행 끝 / 열 끝`), `grid-row-start/-end`, `grid-column-start/-end`, 줄 이름 `[이름]`, 음수 줄 번호(`1 / -1`).
+- `grid-auto-flow: row | column | dense`, `grid-auto-rows`, `grid-auto-columns`.
+- `repeat(auto-fill | auto-fit, minmax(100px, 1fr))` — 컨테이너 폭에 따라 칸 수가 정해진다.
+- 칸 안 정렬 `justify-items`/`align-items`, `place-items`, `place-self`; 트랙 정렬 `justify-content`/`align-content`, `place-content`.
+- `display: grid` 인 일반 요소도 격자가 된다. 이때 칸 안 정렬의 기본은 CSS 처럼 `stretch`(`<grid>` 태그는 예전대로 `start`).
+
+### 필터
+- `filter: brightness() contrast() grayscale() sepia() saturate() hue-rotate() invert() opacity() drop-shadow()` — 그 요소와 자손 전체에 적용. 단색·그라디언트·글자는 색을 바꿔 그리고, 이미지는 셰이더로 픽셀마다 바꾼다(셰이더를 못 쓰면 밝기만 틴트로 흉내 낸다). 전환/애니메이션 가능.
+- `drop-shadow()` 는 배경이 있는 상자에서 상자 모양 그림자로 그린다(글자·이미지의 모양을 따라가지 않는다).
+- `blur()` 와 `backdrop-filter` 는 지원하지 않는다(게임이 프레임당 한 번의 전체 화면 블러만 제공한다). 쓰면 검사에서 알려 준다.
+
+### 그 밖
+- `position: sticky` + `top`/`bottom` — `scroll` 의 직접 자식만. 지나가는 형제 위에 그려진다.
+- `clip-path: inset(위 오른쪽 아래 왼쪽 [round 반지름]) | circle(r at x y) | ellipse(rx ry at x y)` — 사각형 클립 여러 개로 근사(원·타원은 최대 12띠, 가장자리 계단). `polygon()` 없음. 마우스 판정에는 반영되지 않는다.
+- 카운터: `counter-reset`, `counter-increment`, `counter-set`, `content: counter(이름[, 모양]) counters(이름, "구분자")`. 모양: `decimal decimal-leading-zero lower-alpha upper-alpha lower-roman upper-roman`.
+
 ## 아직 없는 것
 
-`filter`/`backdrop-filter`, 3D 변환,
-모든 속성에 대한 값 타입 검증(길이/숫자/색/열거형과 `margin padding border border-radius box-shadow background font-weight flex grid-template-* transition animation` 만 검사한다).
+`blur()`/`backdrop-filter`, 3D 변환, `mix-blend-mode`, `@container`, `@layer`/`@property`/`@scope`, `::first-line`/`::first-letter`, `clip-path: polygon()`, `:target`/`:lang`,
+모든 속성에 대한 값 타입 검증(길이/숫자/색/열거형과 주요 숏핸드만 검사한다).

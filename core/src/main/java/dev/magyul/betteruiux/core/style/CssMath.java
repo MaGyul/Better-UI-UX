@@ -53,9 +53,10 @@ public final class CssMath {
     /** 값 전체를 토큰별로 변환해 다시 공백으로 잇는다. 바뀐 것이 없으면 원본 그대로. */
     public static String resolve(String value, Env env) {
         if (value == null) return null;
+        if (!mayNeedMath(value)) return value;                 // 대부분의 값(이름, 색, 단위 없는 숫자)은 여기서 끝난다: 모든 상자의 모든 속성이 지나가는 길이다
         String low = value.toLowerCase(Locale.ROOT);
         boolean candidate = low.contains("calc(") || low.contains("min(") || low.contains("max(") || low.contains("clamp(")
-                || low.matches(".*\\d(em|rem|vw|vh|vmin|vmax|pt|pc|in|cm|mm|q)\\b.*");
+                || UNIT.matcher(low).find();
         if (!candidate) return value;
         List<String> t = tokens(value);
         StringBuilder sb = new StringBuilder();
@@ -67,6 +68,20 @@ public final class CssMath {
             sb.append(r);
         }
         return changed ? sb.toString() : value;
+    }
+
+    private static final java.util.regex.Pattern UNIT = java.util.regex.Pattern.compile("\\d(em|rem|ch|ex|vw|vh|vmin|vmax|svw|svh|lvw|lvh|dvw|dvh|vi|vb|pt|pc|in|cm|mm|q)\\b");
+
+    /** 함수 괄호가 있거나, 숫자 바로 뒤에 글자가 오는(단위일 수 있는) 값만 자세히 본다. */
+    private static boolean mayNeedMath(String v) {
+        boolean digit = false;
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c == '(') return true;
+            if (digit && Character.isLetter(c)) return true;
+            digit = c >= '0' && c <= '9';
+        }
+        return false;
     }
 
     private static String resolveToken(String tok, Env env) {
@@ -102,17 +117,19 @@ public final class CssMath {
         return switch (unit) {
             case "px" -> 1;
             case "em", "rem" -> EM;
+            case "ch" -> EM * 0.75;                       // 숫자 0 의 폭: 마인크래프트 글꼴에서 6px
+            case "ex" -> EM * 0.625;                      // 소문자 x 의 높이: 5px
             case "pt" -> 96.0 / 72;
             case "pc" -> 16;
             case "in" -> 96;
             case "cm" -> 96 / 2.54;
             case "mm" -> 96 / 25.4;
             case "q" -> 96 / 101.6;
-            case "vw", "vh", "vmin", "vmax" -> {
+            case "vw", "vh", "vmin", "vmax", "svw", "svh", "lvw", "lvh", "dvw", "dvh", "vi", "vb" -> {   // 게임 화면에는 움직이는 주소창이 없어 s/l/d 는 모두 같다
                 if (env.vw() <= 0 || env.vh() <= 0) throw new Unsupported();
                 yield switch (unit) {
-                    case "vw" -> env.vw() / 100;
-                    case "vh" -> env.vh() / 100;
+                    case "vw", "svw", "lvw", "dvw", "vi" -> env.vw() / 100;
+                    case "vh", "svh", "lvh", "dvh", "vb" -> env.vh() / 100;
                     case "vmin" -> Math.min(env.vw(), env.vh()) / 100;
                     default -> Math.max(env.vw(), env.vh()) / 100;
                 };

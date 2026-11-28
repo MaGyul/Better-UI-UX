@@ -1,0 +1,5 @@
+<screen use="dim">
+  <panel anchor="center" width="200" height="50" padding="8" background="#181A24E0">
+    <label id="title" text="mod pack"/>
+  </panel>
+</screen>

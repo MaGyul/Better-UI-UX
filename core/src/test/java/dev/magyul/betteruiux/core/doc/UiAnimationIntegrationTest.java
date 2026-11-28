@@ -145,9 +145,16 @@ class UiAnimationIntegrationTest {
     @Test
     void transformStylesBecomePushPopTransformAroundBoxAndChildren() throws Exception {
         UiDocument d = doc("<screen><panel width='20' height='10' style='scale: 2; translate-x: 5; rotate: 90'>"
-                + "<panel width='4' height='4' style='background: #FFFFFFFF'/></panel></screen>");
+                + "<panel width='20' height='10' style='background: #FFFFFFFF'/></panel></screen>");   // 변환 뒤에도 화면에 걸치는 크기(화면 밖이면 그리지 않는다)
         List<DrawCommand> c = paint(d, 0, -1, -1);
-        assertEquals(new DrawCommand.PushTransform(5, 0, 2, 90, 10, 5), c.get(0));
+        // 가운데 (10,5) 기준 2배·90도 뒤 5 이동: x' = -2y + 25, y' = 2x - 15 (클릭 판정과 같은 행렬)
+        DrawCommand.PushMatrix m = (DrawCommand.PushMatrix) c.get(0);
+        assertEquals(0, m.a(), 1e-5);
+        assertEquals(2, m.b(), 1e-5);
+        assertEquals(-2, m.c(), 1e-5);
+        assertEquals(0, m.d(), 1e-5);
+        assertEquals(25, m.e(), 1e-4);
+        assertEquals(-15, m.f(), 1e-4);
         assertTrue(c.get(1) instanceof DrawCommand.FillRect, "자식도 변환 안에서 그려진다");
         assertEquals(new DrawCommand.PopTransform(), c.get(c.size() - 2), "마지막은 포인터 모양 요청(RequestCursor), 그 앞이 변환 해제");
         assertTrue(c.get(c.size() - 1) instanceof DrawCommand.RequestCursor);
@@ -198,6 +205,24 @@ class UiAnimationIntegrationTest {
         var b = l.animate().to("opacity", 0.5).duration(1000).play();
         assertFalse(a.isRunning(), "같은 속성의 이전 애니메이션은 대체된다");
         assertTrue(b.isRunning());
+    }
+
+    @Test
+    void animationEndingOnTheCurrentValueLeavesStateRulesWorking() throws Exception {
+        UiDocument d = doc("<screen><style>#b:hover { scale: 2 } #c { background: #000000FF } #c:hover { background: #808080FF }</style>"
+                + "<panel id='b' x='0' y='0' width='20' height='20'/><panel id='c' x='0' y='30' width='20' height='20'/></screen>");
+        var b = d.query("#b");
+        var c = d.query("#c");
+        paint(d, 0, -1, -1);
+        b.animate().from("scale", 1.25).to("scale", 1).duration(100).play();     // 데모의 hello 버튼과 같은 모양
+        c.animate().from("background", "#FFFFFFFF").to("background", "#000000FF").duration(100).play();
+        paint(d, 200, -1, -1);
+        assertEquals(null, b.attr("style"), "끝 값이 이미 그 요소의 값이면 인라인에 적지 않는다");
+        assertEquals(null, c.attr("style"));
+        paint(d, 300, 5, 5);
+        assertEquals("2", d.findById("b").effective(true, false).get("scale"), ":hover 규칙이 계속 듣는다");
+        var cb = d.findById("c");
+        assertTrue(paint(d, 400, 5, 35).contains(new DrawCommand.FillRect(cb.x, cb.y, cb.w, cb.h, 0xFF808080)));
     }
 
     @Test

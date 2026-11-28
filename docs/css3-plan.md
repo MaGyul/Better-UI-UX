@@ -211,12 +211,19 @@
 
 ## 진행 체크리스트
 
-- [ ] 8A 작은 것 모음 (`pointer-events`, `visibility`, 롱핸드, `font` 숏핸드, 글자, 단위, 색 함수, `accent-color`, `@media` 확장, 선택자, 스크롤바)
-- [ ] 8B transform 완성 (`pushMatrix`, `transform`/`transform-origin`/`skew`, 히트 테스트 역변환)
-- [ ] 8C 배경·이미지 (UV 분리 조사 → `background-*`, 여러 배경, `object-fit`, `border-image`)
-- [ ] 8D grid 보강 (`areas`, `auto-flow`, `auto-fill/fit`, 칸 정렬)
-- [ ] 8E filter / backdrop-filter (프레임버퍼 읽기 시험 → 이미지 색 필터 → blur)
-- [ ] 8F 남은 후보 선택·구현
+- [x] 8A 작은 것 모음 — `pointer-events`, `visibility`, 전환/애니메이션 롱핸드, `font` 숏핸드, `text-indent`, `word-break: break-all`, `text-decoration-color/-style`, `text-align: justify`, 단위(`ch ex svw…`), 색 함수(`lab lch oklab oklch color-mix light-dark`), `accent-color`, `@media`(hover/pointer/prefers-*/gui-scale), 선택자(`:focus-visible :placeholder-shown :read-only :read-write :required :optional :nth-child(of S)`), `scrollbar-color/-width`. **안 한 것**: `::first-line`/`::first-letter`, `prefers-reduced-motion` 의 게임 옵션 연동(함수만 열어 둠), `overflow-wrap` 은 받기만 한다(지금도 긴 낱말은 끊는다).
+- [x] 8B transform 완성 — `UiGfx.pushMatrix`, `transform` 함수 목록, `transform-origin`, 개별 `translate`/`scale`/`rotate`, 히트 테스트 역변환(위젯 좌표 포함), 전환·키프레임 보간.
+- [x] 8C 배경·이미지 — `background-image: url()`/여러 층, `background-size/-position/-repeat/-origin/-clip`, `background` 숏핸드, `object-fit/-position`, `border-image`. **UV 분리 조사 결론**: 정점 형식을 늘리지 않고, 둥근 모서리는 기존 행 묶음 클립으로 다시 그리는 방식을 썼다(한 장이 상자를 꼭 채울 때만 셰이더). `background-repeat: space/round` 는 `repeat` 로 처리.
+- [x] 8D grid 보강 — `grid-template-areas`/`grid-area`, `grid-auto-flow`(column, dense), `grid-auto-rows/columns`, start/end 롱핸드, 줄 이름·음수 줄, `justify-items`/`place-*`, 트랙 정렬, `repeat(auto-fill|auto-fit)`, `display: grid`.
+- [x] 8E filter — 색 필터(색 변환 프록시 + 이미지용 색 행렬 셰이더 `core/filter`), `opacity()`, `drop-shadow()`(상자 모양). **blur / backdrop-filter 는 지원하지 않는 것으로 확정**(영역 블러 경로가 없다: 게임의 블러는 프레임당 한 번, 화면 전체).
+- [x] 8F 에서 고른 것 — `position: sticky`(scroll 의 직접 자식), `clip-path: inset/circle/ellipse`(사각형 클립 근사), 카운터. **하지 않은 것**: `mix-blend-mode`, 점선·변마다 다른 두께의 둥근 테두리 셰이더, `@container`, `@layer`/`@property`/`@scope`, `:target`/`:lang`/`:any-link`, `clip-path: polygon()`.
+
+### 2차 구현 메모 (2026-11-13)
+
+- 테스트: core `Phase8ATest`, `Phase8AValuesTest`, `Phase8BTransformTest`, `Phase8CBackgroundTest`, `Phase8DGridTest`, `Phase8EFilterTest`, `Phase8FTest`. 실기: `Css3VisualClientGameTest.phase8`(필터 셰이더 픽셀, transform 과 그 자리의 히트 테스트, 배경 이미지, `border-image`, `object-fit`, `visibility`, grid 영역).
+- 에디터: 새 속성은 규칙 편집기의 자동 완성(`Stylesheet.KNOWN_PROPS`)과 값 검사에 들어갔다. **속성 패널에 새 행은 만들지 않았다**(계획의 "자주 쓰는 것만 행으로"는 남은 일).
+- 게임 텍스처(`namespace:path`)의 원래 크기는 백엔드가 올라가 있는 텍스처에서 읽는다(`UiDocument.setTextureSizer`, 그리기 전용이라 레이아웃은 바뀌지 않는다).
+- 색 필터 파이프라인은 행렬 값을 1/50 단위로 반올림해 조합 수를 줄였고 48개가 상한이다. 넘으면 그 이미지는 필터 없이(또는 틴트로) 그린다.
 
 ## 위험과 선행 조건
 

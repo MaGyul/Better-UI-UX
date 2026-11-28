@@ -1,0 +1,35 @@
+// 추가 위젯 데모(extras.uiml): 값은 document.data 와 양방향으로 묶여 있고, 스크립트는 처음 값과 단추 동작만 맡는다.
+const sound = require('uiux:sound');
+const demo = require('./lib/demo.js');
+
+function onInit() {
+  demo.ready();
+  document.data.opt = {sound: true, qty: 8, color: '#55AAFF', key: 'k'};
+  document.data.colors = ['#FF5555', '#FFAA00', '#FFFF55', '#55FF55', '#55FFFF', '#5555FF', '#AA55FF', '#FF55FF', '#AAAAAA', '#FFFFFF', '#555555', '#AA0000'];
+  const rows = [];
+  for (let i = 0; i < 5000; i++) rows.push('item ' + i);
+  document.data.rows = rows;
+}
+
+function toggleMenu() {
+  sound.click();
+  document.getElementById('menu').togglePopover();
+}
+
+function menuPick() {
+  document.toast(i18n.t('demo.extras.picked') + ': ' + this.id, {type: 'info', duration: 1500});
+  document.getElementById('menu').hidePopover();
+  document.getElementById('ctx').hidePopover();
+}
+
+function showToast() {
+  document.toast(i18n.t('demo.extras.toast_text'), {type: 'success', duration: 2000});
+}
+
+function saveForm(event) {
+  document.toast(i18n.t('demo.extras.saved') + ': ' + document.getElementById('title').value, {type: 'success'});
+}
+
+function saveShortcut() {
+  document.toast('Ctrl+S', {type: 'info', duration: 1200});
+}

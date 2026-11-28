@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.mcv;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,15 +30,15 @@ public final class McvStructure {
         Map<String, Object> root = McvNbt.read(file);
         int[] size = intTriple(root.get("size"), "size");
         if (size[0] < 1 || size[1] < 1 || size[2] < 1 || size[0] > McvWorld.MAX_AXIS || size[1] > McvWorld.MAX_AXIS || size[2] > McvWorld.MAX_AXIS) {
-            throw new IllegalArgumentException("구조물 크기가 올바르지 않습니다: " + size[0] + "x" + size[1] + "x" + size[2]);
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_structure_size", size[0], size[1], size[2]));
         }
         Object paletteObj = root.get("palette");
         if (paletteObj == null && root.get("palettes") instanceof List<?> ps && !ps.isEmpty()) paletteObj = ps.get(0);
-        if (!(paletteObj instanceof List<?> palette)) throw new IllegalArgumentException("구조물에 palette 가 없습니다");
+        if (!(paletteObj instanceof List<?> palette)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.structure_no_palette"));
         List<McvBlock> states = new ArrayList<>(palette.size());
         for (Object o : palette) {
             if (!(o instanceof Map<?, ?> entry) || !(entry.get("Name") instanceof String name)) {
-                throw new IllegalArgumentException("palette 항목에 Name 이 없습니다");
+                throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.palette_entry_no_name"));
             }
             StringBuilder text = new StringBuilder(name);
             if (entry.get("Properties") instanceof Map<?, ?> props && !props.isEmpty()) {
@@ -52,17 +53,17 @@ public final class McvStructure {
             }
             states.add(McvBlock.parse(text.toString(), null));
         }
-        if (!(root.get("blocks") instanceof List<?> blocks)) throw new IllegalArgumentException("구조물에 blocks 가 없습니다");
+        if (!(root.get("blocks") instanceof List<?> blocks)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.structure_no_blocks"));
         List<Placement> out = new ArrayList<>();
         int dropped = 0;
         for (Object o : blocks) {
-            if (!(o instanceof Map<?, ?> b)) throw new IllegalArgumentException("blocks 항목이 올바르지 않습니다");
+            if (!(o instanceof Map<?, ?> b)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.invalid_blocks_entry"));
             int[] pos = intTriple(b.get("pos"), "pos");
             if (!(b.get("state") instanceof Number st) || st.intValue() < 0 || st.intValue() >= states.size()) {
-                throw new IllegalArgumentException("blocks 의 state 가 palette 밖입니다");
+                throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.state_outside_palette"));
             }
             if (pos[0] < 0 || pos[1] < 0 || pos[2] < 0 || pos[0] >= size[0] || pos[1] >= size[1] || pos[2] >= size[2]) {
-                throw new IllegalArgumentException("블록 위치가 구조물 크기 밖입니다: " + pos[0] + "," + pos[1] + "," + pos[2]);
+                throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.block_outside_structure", pos[0], pos[1], pos[2]));
             }
             McvBlock state = states.get(st.intValue());
             if (state.isAir() || SKIP.contains(state.id())) continue;
@@ -83,11 +84,10 @@ public final class McvStructure {
      */
     public static Result place(McvWorld world, Parsed s, int ox, int oy, int oz) {
         if (ox < 0 || oy < 0 || oz < 0 || ox + s.sizeX() > world.sizeX() || oy + s.sizeY() > world.sizeY() || oz + s.sizeZ() > world.sizeZ()) {
-            throw new IllegalArgumentException("구조물(" + s.sizeX() + "x" + s.sizeY() + "x" + s.sizeZ() + ")이 월드("
-                    + world.sizeX() + "x" + world.sizeY() + "x" + world.sizeZ() + ") 밖으로 나갑니다: 위치 " + ox + "," + oy + "," + oz);
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.structure_out_of_world", s.sizeX(), s.sizeY(), s.sizeZ(), world.sizeX(), world.sizeY(), world.sizeZ(), ox, oy, oz));
         }
         if ((long) world.blockCount() + s.placements().size() > McvWorld.MAX_BLOCKS) {
-            throw new IllegalArgumentException("블록이 너무 많습니다(" + McvWorld.MAX_BLOCKS + ")");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.too_many_blocks", McvWorld.MAX_BLOCKS));
         }
         for (Placement p : s.placements()) world.setBlock(ox + p.x(), oy + p.y(), oz + p.z(), p.block());
         return new Result(s.sizeX(), s.sizeY(), s.sizeZ(), s.placements().size(), s.droppedNbt());
@@ -97,6 +97,6 @@ public final class McvStructure {
         if (o instanceof List<?> l && l.size() == 3 && l.get(0) instanceof Number && l.get(1) instanceof Number && l.get(2) instanceof Number) {
             return new int[] {((Number) l.get(0)).intValue(), ((Number) l.get(1)).intValue(), ((Number) l.get(2)).intValue()};
         }
-        throw new IllegalArgumentException("구조물의 " + what + " 는 정수 3개여야 합니다");
+        throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.structure_int_triple", what));
     }
 }

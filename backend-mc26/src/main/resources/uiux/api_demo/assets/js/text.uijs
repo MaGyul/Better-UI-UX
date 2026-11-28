@@ -1,0 +1,32 @@
+// uiux:text, uiux:sound, uiux:clipboard — 번역과 서식, UI 소리, 클립보드.
+const text = require('uiux:text');
+const sound = require('uiux:sound');
+const clipboard = require('uiux:clipboard');
+const demo = require('./lib/demo.js');   // 이 파일(assets/js/) 기준
+
+function onInit() {
+  demo.ready();
+  const body = document.getElementById('body');
+
+  demo.section(body, 'uiux:text', 'demo.text.note');
+  demo.call(body, "text.translate('menu.singleplayer')", () => text.translate('menu.singleplayer'));
+  demo.call(body, "text.translate('death.attack.generic', 'Steve')", () => text.translate('death.attack.generic', 'Steve'));
+  demo.call(body, "text.has('menu.quit')", () => text.has('menu.quit'));
+  demo.call(body, "text.has('no.such.key')", () => text.has('no.such.key'));
+  demo.call(body, "text.format('§aGreen §lBold §r§cRed')", () => text.format('§aGreen §lBold §r§cRed'));
+  demo.call(body, "text.format({text: 'Hi', color: 'gold'})", () => text.format({text: 'Hi', color: 'gold'}));
+  demo.call(body, "text.strip('§cRed §ltext')", () => text.strip('§cRed §ltext'));
+  demo.call(body, "text.width('Hello, world')", () => text.width('Hello, world'));
+  // 서식 글자는 <rich-text> 로 그대로 그린다
+  body.append(demo.el('rich-text', {text: '§aGreen §lBold §r§cRed §o§nitalic underline', width: 'fill'}));
+
+  demo.section(body, 'uiux:sound', 'demo.sound.note');
+  demo.call(body, 'sound.click()', () => sound.click());
+  demo.call(body, "sound.play('entity.experience_orb.pickup')", () => sound.play('entity.experience_orb.pickup'));
+  demo.call(body, "sound.play('block.note_block.pling', {pitch: 2})", () => sound.play('block.note_block.pling', {pitch: 2}));
+  demo.call(body, "sound.play('block.note_block.pling', {pitch: 0.5, volume: 0.5})", () => sound.play('block.note_block.pling', {pitch: 0.5, volume: 0.5}));
+
+  demo.section(body, 'uiux:clipboard', 'demo.clipboard.note');
+  demo.call(body, "clipboard.write('Hello from uiux')", () => clipboard.write('Hello from uiux'));
+  demo.call(body, 'clipboard.read()', () => clipboard.read());
+}

@@ -3,22 +3,32 @@
   <style>
     .card { background: #181A24E0; border: 1; border-color: var(--accent, #3A3F55FF); padding: 8; }
     .hot { color: #FFAA00FF; }
+    .dim { color: #9AA0B5FF; }
   </style>
 
-  <panel class="card" anchor="center" width="240" height="170">
+  <panel class="card" anchor="center" width="260" height="210">
     <column gap="4" width="fill" height="fill">
-      <label text="스크립트(JavaScript) 데모" />
+      <row gap="6">
+        <label text="{t:better_uiux.demo.scripting.title}" />
+        <label id="clock" class="dim" text="" />
+        <label id="visits" class="dim" text="" />
+      </row>
       <separator />
       <label id="status" text="..." />
-      <textfield id="name" width="fill" value="Steve" placeholder="이름" />
-      <slider id="volume" width="fill" min="0" max="100" value="30" text="볼륨" onChange="script:volume" />
+      <textfield id="name" width="fill" value="Steve" placeholder="{t:better_uiux.demo.scripting.name}" />
+      <slider id="volume" width="fill" min="0" max="100" value="30" text="{t:better_uiux.demo.volume}" onChange="script:volume" />
       <row gap="4">
-        <button text="인사" onClick="script:greet" />
-        <button text="줄 추가" onClick="script:addRow" />
-        <button text="지우기" onClick="script:clearRows" />
+        <button text="{t:better_uiux.demo.scripting.greet}" onClick="script:greet" />
+        <button text="{t:better_uiux.demo.scripting.add_row}" onClick="script:addRow" />
+        <button text="{t:better_uiux.demo.scripting.clear}" onClick="script:clearRows" />
+        <label id="count" class="dim" text="0" />
+      </row>
+      <row gap="4">
+        <checkbox id="armed" text="{t:better_uiux.demo.scripting.armed}" />
+        <button id="danger" text="{t:better_uiux.demo.scripting.danger}" onClick="script:dangerous" />
       </row>
       <scroll id="list" width="fill" height="fill" gap="1" />
-      <button text="닫기" onClick="close" />
+      <button text="{t:better_uiux.demo.close}" onClick="close" />
     </column>
   </panel>
 </screen>

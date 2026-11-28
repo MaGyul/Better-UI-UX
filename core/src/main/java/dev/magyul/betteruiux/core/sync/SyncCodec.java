@@ -1,5 +1,8 @@
 package dev.magyul.betteruiux.core.sync;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.i18n.Msg;
+
 import dev.magyul.betteruiux.core.sync.SyncMessage.Action;
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleChunk;
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleManifest;
@@ -109,7 +112,7 @@ public final class SyncCodec {
                     out.writeByte(PUBLISH_RESULT);
                     out.writeByte(r.stage());
                     out.writeBoolean(r.ok());
-                    str(out, r.message(), 512);
+                    msg(out, r.message());
                 }
                 case Action a -> {
                     out.writeByte(ACTION);
@@ -150,6 +153,40 @@ public final class SyncCodec {
             files.add(new FileEntry(path, sha, in.readLong()));
         }
         return new BundleManifest(hash, files);
+    }
+
+    /** 번역할 문구: 키 + 인자들. 긴 인자는 잘라 보낸다(문구 때문에 결과 전달이 실패하지 않게). */
+    private static void msg(DataOutputStream out, Msg m) throws IOException, SyncException {
+        if (m == null) m = new Msg("", java.util.List.of());
+        str(out, m.key(), SyncLimits.MAX_MSG_KEY);
+        int n = Math.min(m.args().size(), SyncLimits.MAX_MSG_ARGS);
+        out.writeByte(n);
+        for (int i = 0; i < n; i++) str(out, clip(m.args().get(i), SyncLimits.MAX_MSG_ARG), SyncLimits.MAX_MSG_ARG);
+    }
+
+    private static Msg msg(DataInputStream in) throws IOException, SyncException {
+        String key = str(in, SyncLimits.MAX_MSG_KEY);
+        int n = in.readUnsignedByte();
+        if (n > SyncLimits.MAX_MSG_ARGS) throw new SyncException("문구 인자가 너무 많습니다(" + n + ")");
+        java.util.List<String> args = new java.util.ArrayList<>(n);
+        for (int i = 0; i < n; i++) args.add(str(in, SyncLimits.MAX_MSG_ARG));
+        return new Msg(key, args);
+    }
+
+    /** UTF-8 로 max 바이트를 넘지 않게 자른다(글자 중간에서 끊지 않는다). */
+    private static String clip(String s, int max) {
+        if (s.getBytes(StandardCharsets.UTF_8).length <= max) return s;
+        StringBuilder sb = new StringBuilder();
+        int bytes = 0;
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            int len = new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8).length;
+            if (bytes + len > max - 3) break;
+            sb.appendCodePoint(cp);
+            bytes += len;
+            i += Character.charCount(cp);
+        }
+        return sb.append("...").toString();
     }
 
     private static void str(DataOutputStream out, String s, int max) throws IOException, SyncException {
@@ -224,7 +261,7 @@ public final class SyncCodec {
                 case ACTION -> new Action(str(in, SyncLimits.MAX_ID), str(in, SyncLimits.MAX_ID), map(in, SyncLimits.MAX_ARGS));
                 case UI_CLOSED -> new UiClosed(str(in, SyncLimits.MAX_ID));
                 case PUBLISH_BEGIN -> new PublishBegin(readManifest(in, SyncLimits.MAX_PUBLISH_FILES));
-                case PUBLISH_RESULT -> new PublishResult(in.readUnsignedByte(), in.readBoolean(), str(in, 512));
+                case PUBLISH_RESULT -> new PublishResult(in.readUnsignedByte(), in.readBoolean(), msg(in));
                 default -> throw new SyncException("알 수 없는 메시지 종류: " + type);
             };
             if (in.available() > 0) throw new SyncException("메시지 끝에 남는 바이트가 있습니다");

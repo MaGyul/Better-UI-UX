@@ -67,4 +67,22 @@ class LayoutFlexReverseAndPositionTest {
         assertEquals(400 - 10 - 20, f.x);
         assertEquals(200 - 10 - 8, f.y);
     }
+
+    /** absolute/fixed 상자 안의 fixed 후손도 화면 기준으로 배치된다(예전에는 배치되지 않아 0x0 이었다). */
+    @Test
+    void fixedInsideFixedOrAbsoluteIsLaidOut() throws Exception {
+        UiDocument d = doc("<screen><style>#a { position: fixed; left: 0; top: 33px; width: 400; height: 100; overflow: hidden; }"
+                + "#b { position: fixed; left: 50px; top: 60px; width: 30px; height: 20px; }"
+                + "#c { position: absolute; left: 5; top: 5; width: 50; height: 50; }"
+                + "#e { position: fixed; left: 7px; top: 9px; width: 11px; height: 13px; }</style>"
+                + "<stack id='a'><panel id='b'/><panel id='c'><panel id='e'/></panel></stack></screen>");
+        LayoutBox b = d.findById("b"), e = d.findById("e");
+        assertEquals(50, b.x);
+        assertEquals(60, b.y);
+        assertEquals(30, b.w);
+        assertEquals(20, b.h);
+        assertEquals(7, e.x);
+        assertEquals(9, e.y);
+        assertEquals(11, e.w);
+    }
 }

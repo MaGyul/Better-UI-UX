@@ -1,29 +1,66 @@
-// 스크립트 데모: `ui` 객체로 XML 요소와 CSS 변수를 바꾸고, 허용된 마인크래프트 명령어를 실행한다.
-// 호스트와는 JSON 데이터만 오가며, 자바 클래스/파일/네트워크에는 접근할 수 없다.
-var clicks = 0;
+// 스크립트 데모: 브라우저와 같은 DOM API(document, Element, addEventListener)로 화면을 읽고 바꾼다.
+// 보여 줄 문구는 i18n.t('키', 인자...) 로 지금 언어에 맞게 가져온다(문구 안의 %s 자리에 인자가 들어간다).
+// 스크립트는 자바 클래스/디스크/네트워크에 접근할 수 없다. 허용된 마인크래프트 명령만 mc.command() 로 실행할 수 있다.
+let clicks = 0;
+const $ = (sel) => document.querySelector(sel);
 
-function onInit(state) {
-  ui.setText('#status', '준비됨 — 이름: ' + state.name.value);
+function onInit() {
+  $('#status').textContent = i18n.t('better_uiux.demo.scripting.ready', $('#name').value);
+
+  // 영구 저장소: 게임을 껐다 켜도 남는다(값은 숫자 그대로 저장된다).
+  storage.visits = (storage.visits ?? 0) + 1;
+  $('#visits').textContent = i18n.t('better_uiux.demo.scripting.visits', storage.visits);
+
+  // 타이머: 1초마다 시계를 바꾼다.
+  setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString(); }, 1000);
+
+  // 취소: "위험" 버튼은 체크박스를 켜야만 onClick 이 실행된다(렌더 스레드는 기다리지 않고, 기본 동작만 보류된다).
+  $('#danger').addEventListener('click', async (e) => {
+    if (!$('#armed').checked) {
+      await e.cancel();
+      $('#status').textContent = i18n.t('better_uiux.demo.scripting.blocked');
+    }
+  });
+
+  // 키보드: 이름 칸에서 Enter 를 누르면 인사한다.
+  $('#name').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') greet();
+  });
+
+  // 목록이 바뀌면 개수를 다시 센다.
+  new MutationObserver(() => {
+    $('#count').textContent = String($('#list').childElementCount);
+  }).observe($('#list'), {childList: true});
 }
 
-function greet(ev, state) {
+function greet() {
   clicks++;
-  var name = state.name.value || '이름 없음';
-  ui.setText('#status', name + ' 님, ' + clicks + '번 눌렀어요');
-  ui.setVar('accent', clicks % 2 ? '#55FF55FF' : '#FFAA00FF');   // CSS 변수 var(--accent)
-  ui.toggleClass('#status', 'hot', clicks % 2 === 0);
-  ui.command('say ' + name + ' clicked ' + clicks);               // config 의 scripting.commands 에 say 가 있어야 실행된다
+  const name = $('#name').value || i18n.t('better_uiux.demo.scripting.no_name');
+  $('#status').textContent = i18n.t('better_uiux.demo.scripting.greeting', name, clicks);
+  document.documentElement.style.setProperty('--accent', clicks % 2 ? '#55FF55FF' : '#FFAA00FF');   // CSS 변수 var(--accent)
+  $('#status').classList.toggle('hot', clicks % 2 === 0);
+  try {
+    mc.command('say ' + name + ' clicked ' + clicks);               // config 의 scripting.commands 에 say 가 있어야 실행된다
+  } catch (e) {
+    console.warn(e.message);
+  }
 }
 
-function addRow(ev, state) {
-  ui.append('#list', '<label text="추가된 줄 ' + (++clicks) + '"/>');
+function addRow() {
+  const row = document.createElement('label');
+  row.textContent = i18n.t('better_uiux.demo.scripting.row', ++clicks);
+  $('#list').append(row);
 }
 
-function clearRows(ev, state) {
-  ui.remove('#list > label');
+function clearRows() {
+  $('#list').replaceChildren();
 }
 
-function volume(ev, state) {
-  ui.setText('#status', '볼륨 ' + state.volume.value);
-  ui.log('volume changed', state.volume.value);
+function volume() {
+  $('#status').textContent = i18n.t('better_uiux.demo.scripting.volume', $('#volume').value);
+  console.log('volume changed', $('#volume').value);
+}
+
+function dangerous() {
+  $('#status').textContent = i18n.t('better_uiux.demo.scripting.boom');
 }

@@ -109,9 +109,23 @@ class SyncProtocolTest {
         assertNull(Bundle.checkPath("shop.uiml"));
         assertNull(Bundle.checkPath("img/icons/coin.png"));
         assertNull(Bundle.checkPath("video/clip.MP4"));
+        for (String ok : new String[] {"video/clip.webm", "video/clip.mkv", "sound/bgm.ogg", "sound/hit.mp3", "sound/a.flac", "sound/a.opus", "sound/a.wav", "sound/a.m4a"})
+            assertNull(Bundle.checkPath(ok), ok);
         for (String bad : new String[] {"", "../x.uiml", "a/../b.uiml", "/etc/x.uiml", "C:/x.uiml", "a\\b.uiml", "a//b.uiml", "./a.uiml", "a/./b.uiml",
                 "a.exe", "a.class", "noext", "a.xml.", "a b.uiml ", "x".repeat(300) + ".uiml", "a/b.", "..hidden", "con?.uiml"}) {
             assertNotNull(Bundle.checkPath(bad), bad);
+        }
+    }
+
+    @Test
+    void windowsDeviceNamesAreRejectedInAnySegment() {
+        for (String bad : new String[] {"con.uiml", "CON.png", "nul.png", "Nul.UIML", "aux.png", "prn.uiml", "com1.png", "COM9.uiml", "lpt1.png", "Lpt9.ogg",
+                "con.tar.png", "nul .png", "nul..png", "con/a.uiml", "a/NUL/b.png", "shop/aux.uicss", "com3/x.uiml"}) {
+            assertNotNull(Bundle.checkPath(bad), bad);
+            assertEquals("better_uiux.sync.path.reserved_name", Bundle.checkPathMsg(bad).key(), bad);
+        }
+        for (String ok : new String[] {"console.uiml", "nul_x.png", "a.con.png", "com0.png", "com10.png", "lpt.png", "connect/a.uiml", "aux1.png", "nu.png", "comx.png"}) {
+            assertNull(Bundle.checkPath(ok), ok);
         }
     }
 

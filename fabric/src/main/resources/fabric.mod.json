@@ -4,16 +4,22 @@
   "version": "${version}",
   "name": "Better UI/UX",
   "description": "XML/CSS-style declarative UI system with in-game live editor.",
-  "license": "All-Rights-Reserved",
+  "license": "Apache-2.0",
+  "icon": "assets/better_uiux/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["dev.magyul.betteruiux.fabric.BetterUiuxFabric"],
-    "client": ["dev.magyul.betteruiux.fabric.BetterUiuxFabricClient"]
+    "client": ["dev.magyul.betteruiux.fabric.BetterUiuxFabricClient"],
+    "modmenu": ["dev.magyul.betteruiux.fabric.ModMenuIntegration"]
   },
+  "mixins": ["better_uiux.mixins.json"],
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "~26.3",
     "java": ">=25",
     "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }

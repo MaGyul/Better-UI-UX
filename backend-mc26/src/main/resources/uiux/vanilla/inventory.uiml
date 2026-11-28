@@ -1,0 +1,12 @@
+<screen vanilla-slots="true" use="none">
+  <!--
+    플레이어 인벤토리(minecraft:inventory 대체), 바닐라와 1대1. 슬롯은 바닐라 자리 그대로, GUI 영역은 원래 화면을 따른다(레시피 책을 열면 옆으로 간다).
+    플레이어 모델은 바닐라와 같은 자리·크기로 마우스를 따라 본다. 레시피 책과 상태 효과 목록은 원래 화면의 것이다.
+  -->
+  <stack class="gui" vanilla="screen">
+    <image class="inv-bg" />
+    <player-model class="inv-player" scale="30" />
+    <label class="mc-label" vanilla-field="title" vanilla-left="titleLabelX" vanilla-top="titleLabelY" />
+  </stack>
+  <stack id="recipe-book" vanilla="type:ImageButton" vanilla-render="true" />
+</screen>

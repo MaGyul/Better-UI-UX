@@ -1,0 +1,24 @@
+<screen use="vanilla">
+  <!--
+    옵션 화면(minecraft:options 대체), 바닐라와 1대1. 모든 버튼은 원래 화면의 버튼에 묶여 있다(vanilla="...").
+    월드 안에서는 온라인 버튼 자리에 난이도와 잠금 버튼이 나온다. 다른 모드가 붙인 버튼은 원래 자리에 그대로 나온다.
+  -->
+  <stack class="screen-title" vanilla="options.title"><label vanilla-message="" /></stack>
+  <stack id="fov" class="mc-slider" vanilla="type:OptionInstanceSliderButton">
+    <image class="track" /><image class="handle" vanilla-handle="" /><label vanilla-message="" />
+  </stack>
+  <stack id="online" class="mc-btn" vanilla="options.online"><image /><label vanilla-message="" /></stack>
+  <stack id="difficulty" class="mc-btn" vanilla="type:CycleButton"><image /><label vanilla-message="" /></stack>
+  <stack id="lock" vanilla="type:LockIconButton" vanilla-render="true" />
+  <stack class="mc-btn" vanilla="options.skinCustomisation"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.sounds"><image /><label vanilla-message="" /></stack>
+  <stack id="video" class="mc-btn" vanilla="options.video"><image /><label vanilla-message="" /></stack>
+  <stack id="controls" class="mc-btn" vanilla="options.controls"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.language"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.chat"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.resourcepack"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.accessibility"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.telemetry"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.credits_and_attribution"><image /><label vanilla-message="" /></stack>
+  <stack id="done" class="mc-btn" vanilla="gui.done"><image /><label vanilla-message="" /></stack>
+</screen>

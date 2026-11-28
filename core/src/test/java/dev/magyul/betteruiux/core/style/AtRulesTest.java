@@ -33,7 +33,7 @@ class AtRulesTest {
         assertFalse(m("print", 200, 100));
         assertTrue(m("not print", 200, 100));
         assertTrue(m("not (min-width: 500px)", 200, 100));
-        assertFalse(m("(hover: hover)", 200, 100));                   // 모르는 특성은 거짓
+        assertFalse(m("(monochrome: 1)", 200, 100));                  // 모르는 특성은 거짓((hover) 등은 8A 에서 지원)
         assertThrows(IllegalArgumentException.class, () -> MediaQuery.parse("screen and"));
     }
 

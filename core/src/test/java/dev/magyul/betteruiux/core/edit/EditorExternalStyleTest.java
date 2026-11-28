@@ -21,8 +21,17 @@ class EditorExternalStyleTest {
 
     private static final class Host implements EditorHost {
         final Map<String, String> files = new HashMap<>(Map.of("t.uicss", ".card { padding: 8; }\n"));
+        /** 이 글이 든 문서는 만들 수 없다(null 이면 모두 된다). */
+        String failOn;
+        /** 디스크의 문서 글(null 이면 알 수 없다). */
+        String disk;
 
-        @Override public UiDocument load(String text) throws UiParseException { return UiDocument.parse(text, new FixedMetrics()); }
+        @Override public String diskText() { return disk; }
+
+        @Override public UiDocument load(String text) throws UiParseException {
+            if (failOn != null && text.contains(failOn)) throw new UiParseException("boom", 1);
+            return UiDocument.parse(text, new FixedMetrics());
+        }
 
         @Override public void save(String text) throws IOException { }
 
@@ -92,6 +101,114 @@ class EditorExternalStyleTest {
         assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"));
         e.redo();
         assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"));
+    }
+
+    @Test
+    void undoDoesNotSilentlyOverwriteALaterOutsideEdit() throws Exception {
+        Host host = new Host();
+        EditorController e = selected(host);
+        editPadding(e, "16");
+        String outside = ".card { padding: 16; }\n.x { color: #FF0000; }\n";
+        host.files.put("t.uicss", outside);                      // 그 뒤 VS Code 에서 같은 파일을 고쳤다
+        e.undo();
+        assertEquals(outside, host.files.get("t.uicss"), "바깥 편집을 지우지 않는다");
+        assertTrue(e.status().contains("t.uicss"), e.status());
+        String again = outside + ".y { color: #00FF00; }\n";
+        host.files.put("t.uicss", again);                        // 묻는 사이 또 바뀌었다: 다시 묻는다
+        e.undo();
+        assertEquals(again, host.files.get("t.uicss"));
+        e.undo();                                                // 같은 글에서 한 번 더 누르면 덮어쓴다
+        assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"));
+    }
+
+    @Test
+    void redoDoesNotSilentlyOverwriteALaterOutsideEdit() throws Exception {
+        Host host = new Host();
+        EditorController e = selected(host);
+        editPadding(e, "16");
+        e.undo();
+        String outside = ".card { padding: 8; }\n.x { color: #FF0000; }\n";
+        host.files.put("t.uicss", outside);
+        e.redo();
+        assertEquals(outside, host.files.get("t.uicss"), "바깥 편집을 지우지 않는다");
+        assertTrue(e.status().contains("t.uicss"), e.status());
+        e.redo();
+        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"));
+    }
+
+    @Test
+    void sheetEditStaysUndoableAfterMoreDocumentEditsThanTheSessionKeeps() throws Exception {
+        Host host = new Host();
+        EditorController e = selected(host);
+        editPadding(e, "16");                                    // 파일 편집
+        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"));
+        for (int i = 0; i < 201; i++) e.alignSelected(i % 2 == 0 ? "center" : "bottom-right");   // 세션이 두는 200단계보다 하나 더
+        for (int i = 0; i < 200; i++) e.undo();                  // 남은 문서 편집을 모두 되돌린다
+        e.undo();                                                // 그다음은 파일 편집
+        assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"), "버려진 문서 단계가 순서 기록에 남지 않는다");
+    }
+
+    @Test
+    void failedDocumentEditKeepsTheSheetRedo() throws Exception {
+        Host host = new Host();
+        EditorController e = selected(host);
+        e.alignSelected("bottom-right");                         // 문서 편집
+        editPadding(e, "16");                                    // 파일 편집
+        e.undo();                                                // 파일 편집 되돌리기
+        e.undo();                                                // 문서 편집 되돌리기
+        assertEquals(XML, e.text());
+        assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"));
+        host.failOn = "anchor=\"center\"";
+        e.alignSelected("center");                               // 문서를 만들 수 없는 편집: 되돌린다
+        assertEquals(XML, e.text());
+        host.failOn = null;
+        e.redo();                                                // 파일은 건드리지 않았으니 파일 편집은 다시 실행된다
+        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"), "실패한 문서 편집이 파일 다시 실행을 지우지 않는다");
+        assertEquals(XML, e.text(), "실패한 편집이 비운 문서 다시 실행은 돌아오지 않는다");
+        e.redo();
+        assertEquals(XML, e.text());
+    }
+
+    @Test
+    void outsideBrokenXmlKeepsTheSheetRedo() throws Exception {
+        Host host = new Host();
+        host.disk = XML;
+        EditorController e = selected(host);
+        e.alignSelected("bottom-right");                         // 문서 편집
+        editPadding(e, "16");                                    // 파일 편집
+        e.undo();
+        e.undo();                                                // 문서는 저장한 글 그대로(바뀐 것 없음)
+        assertEquals(XML, e.text());
+        host.disk = XML + "<";                                   // 밖에서 깨진 XML 을 저장했다: 받아들였다가 되돌린다
+        e.externalChanged();
+        assertEquals(XML, e.text());
+        e.redo();
+        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"), "되돌린 바깥 변경이 파일 다시 실행을 가리지 않는다");
+    }
+
+    @Test
+    void dragDroppedBackInPlaceDoesNotHideTheSheetEdit() throws Exception {
+        Host host = new Host();
+        String xml = "<screen><link rel=\"style\" href=\"t.uicss\"/><panel id=\"a\" class=\"card\" x=\"200\" y=\"100\" width=\"80\" height=\"40\"/></screen>";
+        EditorController e = new EditorController(host, new FixedMetrics(), xml, W, H);
+        paint(e);
+        editPaddingOf(e, "16");
+        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"));
+        e.mousePressed(210, 110, 0);                            // 끌었다가 제자리에 놓는다
+        for (int i = 1; i <= 5; i++) e.mouseDragged(210 + i * 4, 110 + i * 4);
+        for (int i = 4; i >= 0; i--) e.mouseDragged(210 + i * 4, 110 + i * 4);
+        e.mouseReleased(210, 110, 0);
+        assertEquals(xml, e.text(), "제자리");
+        e.undo();
+        assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"), "바뀌지 않은 끌기는 되돌리기 단계가 아니다");
+    }
+
+    /** 캔버스에서 #a 를 눌러 고르고 padding 을 바꾼다. */
+    private static void editPaddingOf(EditorController e, String value) {
+        e.mouseMoved(210, 110);
+        e.mousePressed(210, 110, 0);
+        e.mouseReleased(210, 110, 0);
+        editPadding(e, value);
     }
 
     @Test

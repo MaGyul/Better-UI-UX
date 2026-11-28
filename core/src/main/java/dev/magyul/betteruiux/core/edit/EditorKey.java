@@ -4,7 +4,8 @@ package dev.magyul.betteruiux.core.edit;
 public enum EditorKey {
     ENTER, ESCAPE, BACKSPACE, DELETE, LEFT, RIGHT, UP, DOWN, HOME, END, TAB,
     /** Ctrl 과 함께 쓰는 단축키용 글자. */
-    A, C, V, X, Z, Y, S, D, G,
+    A, C, V, X, Z, Y, S, D, G, E, F, H,
+    PAGE_UP, PAGE_DOWN,
     F1,
     OTHER
 }

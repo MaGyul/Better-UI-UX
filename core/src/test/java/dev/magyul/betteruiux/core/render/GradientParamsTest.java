@@ -13,8 +13,10 @@ import org.junit.jupiter.api.Test;
 
 /** 셰이더로 넘어가는 그라디언트 매개변수: 각도, 모서리 방향, 반복, 방사형 모양·크기·위치, 원뿔 from/at. */
 class GradientParamsTest {
-    private static GradientSpec spec(String bg, int w, int h) throws Exception {
-        UiDocument d = UiDocument.parse("<screen><style>#a { width: " + w + "; height: " + h + "; background: " + bg + "; border-radius: 4 }</style><panel id='a'/></screen>", new FixedMetrics());
+    private static GradientSpec spec(String bg, int w, int h) throws Exception { return spec(bg, w, h, ""); }
+
+    private static GradientSpec spec(String bg, int w, int h, String more) throws Exception {
+        UiDocument d = UiDocument.parse("<screen><style>#a { width: " + w + "; height: " + h + "; background: " + bg + "; border-radius: 4; " + more + " }</style><panel id='a'/></screen>", new FixedMetrics());
         d.layout(400, 400);
         DrawList l = new DrawList().supportRoundRects(true);
         d.paint(l, -1, -1);
@@ -96,6 +98,33 @@ class GradientParamsTest {
         assertEquals(0.3f, s.cx(), 1e-4);
         assertEquals(0.7f, s.cy(), 1e-4);
         assertEquals(3, s.colors().length);
+    }
+
+    /** 8.4-8: 불투명도를 색에 곱하면 페이드의 프레임마다 색 띠 텍스처가 새로 생긴다. 색은 그대로 두고 opacity 로 넘긴다. */
+    @Test
+    void opacityTravelsBesideTheColors() throws Exception {
+        GradientSpec plain = spec("linear-gradient(30deg, #FF0000, #0000FF)", 80, 40);
+        assertEquals(1f, plain.opacity(), 1e-4);
+        for (String o : new String[] {"0.5", "0.25", "0.8"}) {
+            GradientSpec s = spec("linear-gradient(30deg, #FF0000, #0000FF)", 80, 40, "opacity: " + o);
+            assertEquals(Float.parseFloat(o), s.opacity(), 1e-4);
+            assertEquals(0xFFFF0000, s.colors()[0], "색에는 불투명도를 곱하지 않는다(" + o + ")");
+            assertEquals(0xFF0000FF, s.colors()[1]);
+        }
+        GradientSpec v = spec("linear-gradient(#FF000080, #0000FF)", 80, 40, "opacity: 0.5");
+        assertEquals(0x80FF0000, v.colors()[0], "정지점 자체의 알파는 그대로");
+        assertEquals(0.5f, v.opacity(), 1e-4);
+    }
+
+    /** 필터의 opacity() 는 opacity 에 곱하고, 색 행렬만 색에 굽는다. */
+    @Test
+    void filterOpacityMultipliesTheSpecOpacity() throws Exception {
+        GradientSpec s = spec("linear-gradient(30deg, #FF0000, #0000FF)", 80, 40, "opacity: 0.5; filter: opacity(0.5) invert(1)");
+        assertEquals(0.25f, s.opacity(), 1e-3);
+        assertEquals(0xFF00FFFF, s.colors()[0], "invert 는 색에, 불투명도는 opacity 에");
+        GradientSpec a = spec("linear-gradient(30deg, #FF0000, #0000FF)", 80, 40, "filter: opacity(0.3)");
+        assertEquals(0.3f, a.opacity(), 1e-3);
+        assertEquals(0xFFFF0000, a.colors()[0], "행렬 없는 필터는 색을 건드리지 않는다");
     }
 
     @Test
