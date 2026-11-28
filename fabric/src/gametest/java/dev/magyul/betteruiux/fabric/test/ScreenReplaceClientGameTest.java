@@ -329,23 +329,61 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
      * 개발 환경에서는 통과한다(사용자 환경의 증상은 아직 재현하지 못했다).
      */
     private void hoverOnReplacedOptions(ClientGameTestContext ctx) {
-        ctx.runOnClient(mc -> mc.gui.setScreen(new OptionsScreen(new TitleScreen(), mc.options)));
+        // 사람이 하는 길: 대체한 타이틀에서 옵션 버튼을 눌러 연다
+        openTitle(ctx);
+        settled(ctx);
+        clickVanilla(ctx, "menu.options");
         waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)) && !doc(mc).queryAll(".mc-btn").isEmpty(), "옵션이 대체 화면으로 열려야 한다");
         settled(ctx);
-        // 사람이 보는 자리: 원래 화면의 "비디오 설정" 버튼(문서의 #video 는 그 자리에 묶여 그려진다)
-        int[] at = ctx.computeOnClient(mc -> {
+        hoverCheck(ctx, "options.video", "screens-hover-options-video");
+        // 비디오 설정(스크립트 문서)에 갔다가 Esc 로 돌아와도
+        clickVanilla(ctx, "options.video");
+        waitUntil(ctx, mc -> "minecraft:video_settings".equals(replaced(mc)), "비디오 설정이 대체 화면으로 열려야 한다");
+        settled(ctx);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)), "옵션으로 돌아와야 한다");
+        settled(ctx);
+        hoverCheck(ctx, "options.language", "screens-hover-options-back");
+        ctx.getInput().setCursorPos(1, 1);
+    }
+
+    /** 월드 안: 대체한 일시정지 메뉴의 옵션 버튼으로 연 옵션에서도 hover 가 된다(사용자는 월드에서 옵션을 열었다). */
+    private void hoverInWorldOptions(ClientGameTestContext ctx) {
+        settled(ctx);
+        clickVanilla(ctx, "menu.options");
+        waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)) && !doc(mc).queryAll(".mc-btn").isEmpty(), "월드에서 옵션이 대체 화면으로 열려야 한다");
+        settled(ctx);
+        hoverCheck(ctx, "options.video", "screens-hover-world-options");
+        ctx.getInput().setCursorPos(1, 1);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        waitUntil(ctx, mc -> "minecraft:pause".equals(replaced(mc)), "옵션에서 Esc 로 일시정지 메뉴로 돌아와야 한다");
+    }
+
+    /** 원래 화면에서 번역 키가 key 인 버튼의 화면 가운데(GUI 좌표). */
+    private static int[] vanillaButton(ClientGameTestContext ctx, String key) {
+        return ctx.computeOnClient(mc -> {
             var original = ((UiScreen) mc.gui.screen()).shadow().original;
             for (var w : dev.magyul.betteruiux.mc26.screen.VanillaBinding.widgets(original)) {
-                if (w.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t && t.getKey().equals("options.video")) {
+                if (w.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t && t.getKey().equals(key)) {
                     return new int[] {w.getX() + w.getWidth() / 2, w.getY() + w.getHeight() / 2};
                 }
             }
-            throw new AssertionError("옵션 화면에 비디오 설정 버튼이 없다");
+            throw new AssertionError("원래 화면에 버튼 " + key + " 가 없다");
         });
+    }
+
+    private static void clickVanilla(ClientGameTestContext ctx, String key) {
+        int[] at = vanillaButton(ctx, key);
+        clickGui(ctx, at[0], at[1]);
+    }
+
+    /** 진짜 커서를 그 버튼 위로 옮기면 문서의 마우스 아래 요소가 그 자리에 묶인 .mc-btn 이어야 하고, 그 버튼이 강조 그림을 써야 한다. */
+    private void hoverCheck(ClientGameTestContext ctx, String key, String shot) {
+        int[] at = vanillaButton(ctx, key);
         double gs = ctx.computeOnClient(mc -> (double) mc.getWindow().getGuiScale());
         ctx.getInput().setCursorPos(at[0] * gs, at[1] * gs);
         ctx.waitTicks(3);
-        ctx.takeScreenshot("screens-hover-options-video");
+        ctx.takeScreenshot(shot);
         String got = ctx.computeOnClient(mc -> {
             try {
                 var f = UiDocument.class.getDeclaredField("hoverNode");          // queryAll 은 :hover 같은 지금 상태를 보지 않는다
@@ -358,8 +396,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
                 throw new AssertionError(e);
             }
         });
-        check(got.contains("mc-btn"), "옵션 버튼 위의 커서가 그 버튼(.mc-btn)을 가리켜야 한다(" + at[0] + "," + at[1] + "): " + got);
-        ctx.getInput().setCursorPos(1, 1);
+        check(got.contains("mc-btn") && got.contains(key), "버튼 " + key + " 위의 커서가 그 버튼을 가리켜야 한다(" + at[0] + "," + at[1] + "): " + got);
     }
 
     /** 타이틀 → 싱글플레이: uiux:worlds.list(Promise)로 줄이 생기거나, 월드가 없으면 빈 목록 문구가 나온다. */
@@ -481,6 +518,9 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             blockedPaths(ctx, "pause");
             check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), "경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
             ctx.takeScreenshot("screens-4-pause");
+            hoverInWorldOptions(ctx);
+            ctx.runOnClient(mc -> mc.gui.setScreen(new PauseScreen(true)));
+            ctx.waitFor(mc -> "minecraft:pause".equals(replaced(mc)));
             ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(new PauseScreen(true)));
             ctx.waitTicks(3);
             ctx.takeScreenshot("screens-4-pause-vanilla");                     // 바닐라와 나란히 비교할 원본
