@@ -71,6 +71,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             vanillaPolicyKeepsVanillaScreen(ctx);
             overlayPolicyDrawsAtOriginalPlace(ctx);
             pauseIsReplaced(ctx);
+            hoverOnReplacedOptions(ctx);
             worldSelect(ctx);                                                   // 월드가 있어야 목록이 나온다(일시정지 시험이 만든 월드)
             scriptTrustRuleC(ctx);
         } finally {
@@ -320,6 +321,45 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         }
         bypassedOptions = null;
         openTitle(ctx);
+    }
+
+    /**
+     * 깨끗한 인스턴스 확인(2026-11-28): 대체한 옵션 화면의 버튼 위에 마우스를 올려도 강조(`.mc-btn:hover`)되지 않았다(두 로더).
+     * 진짜 커서를 원래 화면의 "비디오 설정" 버튼 가운데로 옮기고, 문서의 마우스 아래 요소가 그 자리에 묶인 .mc-btn 인지 본다(스크린샷 screens-hover-*).
+     * 개발 환경에서는 통과한다(사용자 환경의 증상은 아직 재현하지 못했다).
+     */
+    private void hoverOnReplacedOptions(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> mc.gui.setScreen(new OptionsScreen(new TitleScreen(), mc.options)));
+        waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)) && !doc(mc).queryAll(".mc-btn").isEmpty(), "옵션이 대체 화면으로 열려야 한다");
+        settled(ctx);
+        // 사람이 보는 자리: 원래 화면의 "비디오 설정" 버튼(문서의 #video 는 그 자리에 묶여 그려진다)
+        int[] at = ctx.computeOnClient(mc -> {
+            var original = ((UiScreen) mc.gui.screen()).shadow().original;
+            for (var w : dev.magyul.betteruiux.mc26.screen.VanillaBinding.widgets(original)) {
+                if (w.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t && t.getKey().equals("options.video")) {
+                    return new int[] {w.getX() + w.getWidth() / 2, w.getY() + w.getHeight() / 2};
+                }
+            }
+            throw new AssertionError("옵션 화면에 비디오 설정 버튼이 없다");
+        });
+        double gs = ctx.computeOnClient(mc -> (double) mc.getWindow().getGuiScale());
+        ctx.getInput().setCursorPos(at[0] * gs, at[1] * gs);
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("screens-hover-options-video");
+        String got = ctx.computeOnClient(mc -> {
+            try {
+                var f = UiDocument.class.getDeclaredField("hoverNode");          // queryAll 은 :hover 같은 지금 상태를 보지 않는다
+                f.setAccessible(true);
+                var n = (dev.magyul.betteruiux.core.xml.UiNode) f.get(doc(mc));
+                StringBuilder path = new StringBuilder();
+                for (var p = n; p != null; p = p.parent()) path.insert(0, "/" + p.tag() + (p.attr("class") == null ? "" : "." + p.attr("class")) + (p.attr("vanilla") == null ? "" : "[" + p.attr("vanilla") + "]"));
+                return path.length() == 0 ? "(none)" : path.toString();
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+        check(got.contains("mc-btn"), "옵션 버튼 위의 커서가 그 버튼(.mc-btn)을 가리켜야 한다(" + at[0] + "," + at[1] + "): " + got);
+        ctx.getInput().setCursorPos(1, 1);
     }
 
     /** 타이틀 → 싱글플레이: uiux:worlds.list(Promise)로 줄이 생기거나, 월드가 없으면 빈 목록 문구가 나온다. */
