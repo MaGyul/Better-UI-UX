@@ -191,7 +191,9 @@ public final class ScreenModule implements ScriptModule {
                 }
                 case "vanilla" -> ctx.onRender(() -> {
                     ShadowScreen sh = ShadowScreen.of(ctx.document());
-                    return sh == null ? null : dev.magyul.betteruiux.mc26.screen.VanillaBinding.describe(sh.original);
+                    if (sh == null) return null;
+                    sh.binding.rememberStructure();                    // 읽은 구성이 기준: 그 뒤에 바뀌면 'vanilla' 이벤트가 간다
+                    return dev.magyul.betteruiux.mc26.screen.VanillaBinding.describe(sh.original);
                 });
                 case "press" -> {
                     int id = ModuleArgs.integer(args, 0, "id");
