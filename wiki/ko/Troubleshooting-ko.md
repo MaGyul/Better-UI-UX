@@ -50,7 +50,7 @@
 | 팩이 `[screens] packs` 에 없거나, 앞의 팩이 같은 id 를 대체한다 | 적는다. 앞에 적은 팩이 이긴다 |
 | `replaces` 의 id 가 맞지 않는다. 바닐라 화면을 상속한 모드 화면은 바닐라 id 를 받지 않는다 | `/uiux screens` 가 보여 주는 id 를 쓴다. 예: `class:com.example.FancyTitleScreen`([화면 id](Replacing-Vanilla-Screens-ko#화면-id)) |
 | 팩 화면을 불러오지 못한다 | 이때는 오류 화면이 뜨지 않는다. 로그에 위치와 함께 `screen replace failed: <화면 id> -> <UI id>` 가 남는다. `/uiux packs reload` 전까지 한 번만 남긴다 |
-| 화면에 `<script>` 가 있는데 스크립트 런타임이 없다 | `script-graal-<버전>-bundle.jar` 를 넣는다([설치](Installation-ko#받기)) |
+| 화면에 `<script>` 가 있는데 스크립트 런타임이 없다 | `better-uiux-script-graal-<버전>.jar` 를 넣는다([설치](Installation-ko#받기)) |
 | `foreignWidgets = "vanilla"` 이고 다른 모드가 버튼을 붙였다 | 화면에 `<mod-widgets>` 를 두거나 `overlay` 를 쓴다([다른 모드가 붙인 버튼](Replacing-Vanilla-Screens-ko#다른-모드가-붙인-버튼)) |
 | 서버가 보낸 팩이다 | 서버 팩은 화면을 대체할 수 없다 |
 | 크리에이티브 인벤토리이거나, 크리에이티브 모드의 플레이어 인벤토리다 | 대체하지 않는다(`/uiux screens` 가 "kept (creative)" 를 보인다) |
@@ -108,7 +108,7 @@
 
 | 어디서 | 확인할 것 |
 |---|---|
-| 모든 화면 | `mods/` 에 `script-graal-<버전>-bundle.jar` 가 있는가? 없으면 `<script>` 는 경고(`스크립트 런타임(…)이 설치되어 있지 않습니다`)만 내고 무시된다 |
+| 모든 화면 | `mods/` 에 `better-uiux-script-graal-<버전>.jar` 가 있는가? 없으면 `<script>` 는 경고(`스크립트 런타임(…)이 설치되어 있지 않습니다`)만 내고 무시된다 |
 | 직접 연 화면, HUD | `[scripting] enabled = true`(기본은 꺼짐). 경고 `스크립트가 꺼져 있습니다` 도 같은 뜻이다 |
 | 대체된 바닐라 화면 | `enabled` 와 상관없이 스크립트를 돌리지만 런타임은 있어야 한다 |
 | 서버가 연 화면 | 접속할 때 그 서버의 스크립트를 허용했어야 한다. `[scripting] enabled` 는 적용되지 않는다. 경고가 까닭을 알려 준다: `서버가 스크립트 사용을 묻지 않아`(서버가 스크립트를 껐다), `이 서버에서 스크립트를 허용하지 않아`(`/uiux consent reset` 을 실행하고 다시 접속하면 다시 묻는다. `/uiux consent` 는 기억된 답을 보여 준다), `서버 화면의 스크립트가 꺼져 있습니다`(`[server] allowScripts = false`. `"ask"` 로 둔다)([스크립트 동의](Server-Sync-ko#스크립트-동의)) |

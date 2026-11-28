@@ -8,9 +8,10 @@ Download from **[GitHub Releases](https://github.com/MaGyul/Better-UI-UX/release
 
 | File | What it is | Needed? |
 |---|---|---|
-| Better UI/UX jar (Fabric or NeoForge) | The mod | Yes |
-| `script-graal-<version>-bundle.jar` | The JavaScript runtime (GraalJS, about 37 MB, mod id `better_uiux_script`). Works on both loaders | Only for packs that use scripts ([Scripting](Scripting)) |
+| `better-uiux-fabric-<version>.jar` or `better-uiux-neoforge-<version>.jar` | The mod | Yes |
+| `better-uiux-script-graal-<version>.jar` | The JavaScript runtime (GraalJS, about 37 MB, mod id `better_uiux_script`). Works on both loaders | Only for packs that use scripts ([Scripting](Scripting)) |
 | `better-uiux-<version>.vsix` | The VS Code extension ([VS Code Extension](VS-Code-Extension)) | Only for pack authors |
+| `better-uiux-core-<version>.jar`, `better-uiux-api-<version>.jar` | Compile-time jars for mods that use the [Java API](Java-API) | Only for mod developers |
 
 Put the jar(s) in your game's `mods/` folder, like any other mod. Without the script runtime, `<script>` in documents is ignored with a warning;
 modpacks that don't need scripts can leave it out. The runtime cannot limit a script's memory use, so only enable scripting for packs you trust.

@@ -51,7 +51,7 @@ The [Quick Start](Quick-Start) walks through a first pack.
 Usually one of three things ([Scripting → Turning it on](Scripting#turning-it-on)):
 
 - `[scripting] enabled` is `false` (the default) — it is needed for screens you open yourself and for HUDs;
-- the script runtime `script-graal-<version>-bundle.jar` is not in `mods/` — `<script>` is then ignored with a warning;
+- the script runtime `better-uiux-script-graal-<version>.jar` is not in `mods/` — `<script>` is then ignored with a warning;
 - on a screen a server opened, you did not allow that server's scripts — `enabled` doesn't matter there.
 
 More in [Troubleshooting → Scripts don't run](Troubleshooting#scripts-dont-run).
