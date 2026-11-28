@@ -6,6 +6,7 @@ license="Apache-2.0"
 modId="better_uiux"
 version="${mod_version}"
 displayName="Better UI/UX"
+logoFile="assets/better_uiux/icon.png"
 description='''
 XML/CSS-style declarative UI system with in-game live editor.
 '''

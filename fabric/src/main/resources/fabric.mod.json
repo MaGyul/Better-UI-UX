@@ -5,6 +5,7 @@
   "name": "Better UI/UX",
   "description": "XML/CSS-style declarative UI system with in-game live editor.",
   "license": "Apache-2.0",
+  "icon": "assets/better_uiux/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["dev.magyul.betteruiux.fabric.BetterUiuxFabric"],
