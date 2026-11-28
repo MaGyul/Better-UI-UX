@@ -61,6 +61,7 @@ public final class UiConfig {
             modules = "*"
             # 그 밖의 값(필요할 때 # 를 지우고 쓴다):
             # defaultHoldMillis = 250   # 취소할 수 있는 이벤트의 기본 동작이 리스너를 기다리는 시간(ms, 0~5000)
+            # initWaitMillis = 300      # 화면을 처음 그리기 전에 스크립트의 onInit 을 기다리는 상한(ms, 0~2000, 0 이면 기다리지 않는다)
             # maxWorkers = 4            # 문서 하나가 동시에 돌릴 수 있는 Worker 수(0~64)
             # <mc-viewer> 가 든 문서의 한도: maxCallMillis = 1500, maxStatements = 5000000, maxHostCalls = 200000
 

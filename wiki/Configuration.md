@@ -112,6 +112,7 @@ The editor also stores its panel state here (`leftCollapsed`, `rightCollapsed`, 
 | `commands` | `""` | Scripts | First words of the Minecraft commands scripts may run, comma separated. Empty rejects all commands |
 | `modules` | `"*"` | Scripts | Built-in modules scripts may `require`, comma separated: `*` is all, `uiux:*` a whole namespace, a leading `-` blocks (`"*, -uiux:chat"`). Screens a server opens only get read-only modules regardless ([Script Modules](Script-Modules#permissions)) |
 | `defaultHoldMillis` | `250` | — | How long (ms) the default action of a cancelable event waits for the script's answer. 0–5000 |
+| `initWaitMillis` | `300` | — | How long (ms) a screen waits for its scripts' `onInit` before its first frame, so elements the script builds don't pop in a moment later. The previous screen stays visible meanwhile. 0–2000; 0 draws at once |
 | `maxWorkers` | `4` | — | Workers one document may run at once. `0` forbids workers. 0–64 |
 | `maxCallMillis` | `1500` | — | Time limit (ms) for one script call, in documents with an [`<mc-viewer>`](MC-Viewer). 100–30000 |
 | `maxStatements` | `5000000` | — | Statement limit for one call, in documents with an `<mc-viewer>`. 10000–100000000 |

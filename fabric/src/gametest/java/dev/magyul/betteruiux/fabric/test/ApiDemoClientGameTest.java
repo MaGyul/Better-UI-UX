@@ -50,6 +50,7 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
                 world.getServer().runCommand("give @a minecraft:diamond 3");
                 for (String page : PAGES) runPage(ctx, page);
                 childScreenRoundTripKeepsOneSetOfButtons(ctx);
+                scriptBuiltElementsInTheFirstFrame(ctx);
                 worldsRejectPathsOutsideTheList(ctx);
                 hudLayersFromScripts(ctx);
                 ctx.runOnClient(mc -> mc.gui.setScreen(null));
@@ -90,6 +91,23 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
         check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), page + ": 경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
         if (page.equals("player")) playerPageSlots(ctx);
         ctx.takeScreenshot("api-demo-" + page);
+    }
+
+    /**
+     * 깨끗한 인스턴스 확인(2026-11-28): 스크립트가 onInit 에서 만드는 요소가 0.1초쯤 늦게 나타나 화면이 깜빡였다(옵션 화면의 빈 목록이 한 프레임).
+     * 이제 화면은 첫 그리기 전에 onInit 을 기다린다: 화면을 연 같은 렌더 스레드 작업 안에서(아직 한 프레임도 그리지 않았다) 버튼이 이미 있어야 한다.
+     */
+    private void scriptBuiltElementsInTheFirstFrame(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+        for (String page : List.of("game", "screen", "text")) {
+            int now = ctx.computeOnClient(mc -> {
+                UiApi.open("better_uiux:api_demo/" + page);
+                UiDocument d = doc(mc);
+                return d == null ? -1 : d.queryAll("button.code").size();
+            });
+            check(now > 0, page + ": 화면을 연 직후(첫 프레임 전)에 스크립트가 만든 버튼이 있어야 한다: " + now);
+        }
     }
 
     /**

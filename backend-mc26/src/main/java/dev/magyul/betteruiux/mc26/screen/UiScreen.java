@@ -219,6 +219,8 @@ public final class UiScreen extends Screen implements UiHostScreen {
             startInEditor = false;
             toggleEditor();
         }
+        // 스크립트가 onInit 에서 만드는 요소까지 첫 프레임에 보이게(이전 화면이 그대로 보이는 동안 기다린다). 레이아웃 뒤에 둔다: onInit 이 크기를 읽는다
+        if (editor == null) ScriptBridge.awaitInit(scriptHost);
     }
 
     /** 핫리로드 감시를 시작한다(이미 돌고 있으면 그대로). zip/jar 안의 팩은 감시할 수 없다. */
@@ -341,6 +343,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
             doc = next;
             error = null;
             LOG.info("[better-uiux] reloaded '{}'", id);
+            ScriptBridge.awaitInit(scriptHost);                              // 다시 읽은 문서도 스크립트가 만든 뒤에 그린다(핫리로드, 하위 화면에서 돌아옴)
         } catch (NoSuchFileException e) {
             error = UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.ui.file_missing", loc.path()));
         } catch (UiParseException e) {

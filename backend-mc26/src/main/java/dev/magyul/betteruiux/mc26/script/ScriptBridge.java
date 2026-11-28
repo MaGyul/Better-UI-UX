@@ -76,6 +76,62 @@ public final class ScriptBridge {
         volatile McvHost mcv;
         volatile UiDocument doc;
 
+        // ---- 첫 실행 기다리기(깜빡임 없애기) ----
+        // 스크립트가 onInit 에서 요소를 만들면, 기다리지 않을 때 첫 프레임은 스크립트가 만들기 전의 문서다(옵션 화면의 빈 목록이 한 프레임 보였다).
+        // 화면이 처음 그리기 전에 렌더 스레드에서 awaitInit 을 부르면 onInit 이 끝날 때까지(상한까지) 기다린다. 그동안 이전 화면이 그대로 보인다.
+        // 스크립트가 렌더 스레드에 맡기는 일(모듈의 onRender, DOM, 호스트 만들기)은 이 실행기로 와서, 기다리는 동안에는 기다리는 쪽이 직접 돌린다
+        // (그러지 않으면 렌더 스레드가 막혀 서로 기다린다).
+        private final java.util.concurrent.ConcurrentLinkedQueue<Runnable> held = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private volatile boolean holding, initDone;
+        private volatile Thread waiter;
+        /** 아직 돌지 않은 "호스트 만들기" 일: 기다리기 전에 이미 게임 큐로 갔으면 기다리는 쪽이 먼저 돌린다(한 번만 돈다). */
+        private volatile Runnable pendingStart;
+
+        /** 렌더 스레드로 보내는 실행기: 기다리는 중이면 기다리는 쪽이, 아니면 게임이 돌린다. */
+        final java.util.concurrent.Executor render = task -> {
+            if (holding) {
+                held.add(task);
+                Thread w = waiter;
+                if (w != null) java.util.concurrent.locks.LockSupport.unpark(w);
+            } else {
+                Minecraft.getInstance().execute(task);
+            }
+        };
+
+        void markInitDone() {
+            initDone = true;
+            Thread w = waiter;
+            if (w != null) java.util.concurrent.locks.LockSupport.unpark(w);
+        }
+
+        /**
+         * 렌더 스레드에서: 스크립트의 첫 실행(onInit)이 끝날 때까지 최대 {@code maxMillis} 기다린다. 화면의 레이아웃·원래 화면 준비가 끝난 뒤,
+         * 첫 그리기 전에 부른다. 스크립트가 없거나 이미 끝났거나 닫혔으면 바로 돌아온다.
+         */
+        public void awaitInit(long maxMillis) {
+            if (initDone || closed || maxMillis <= 0) return;
+            long deadline = System.nanoTime() + maxMillis * 1_000_000L;
+            waiter = Thread.currentThread();
+            holding = true;
+            try {
+                Runnable start = pendingStart;
+                if (start != null) start.run();                        // 게임 큐에 먼저 간 호스트 만들기(한 번만 돈다)
+                while (!initDone && !closed) {
+                    Runnable r;
+                    while ((r = held.poll()) != null) r.run();
+                    if (initDone || closed) break;
+                    long left = deadline - System.nanoTime();
+                    if (left <= 0) break;
+                    java.util.concurrent.locks.LockSupport.parkNanos(Math.min(left, 1_000_000L));
+                }
+            } finally {
+                holding = false;
+                waiter = null;
+                Runnable r;
+                while ((r = held.poll()) != null) Minecraft.getInstance().execute(r);   // 상한에 걸렸으면 남은 일은 게임 큐로(순서 그대로)
+            }
+        }
+
         public void close() {
             closed = true;
             if (doc != null) McViewerRegistry.remove(doc);
@@ -121,6 +177,14 @@ public final class ScriptBridge {
     private static volatile Path configBaseDir;
 
     /** config.toml 의 숫자 설정. 없거나 숫자가 아니면 기본값, 범위 밖이면 {min,max} 로 맞춘다. */
+    /** 화면이 처음 그리기 전에 스크립트의 onInit 을 기다리는 상한(ms, {@code [scripting] initWaitMillis}, 0 이면 기다리지 않는다). */
+    public static long initWaitMillis() { return configNumber("scripting.initWaitMillis", 300, 0, 2_000); }
+
+    /** 렌더 스레드에서: 핸들이 있으면 첫 실행을 설정의 상한까지 기다린다. */
+    public static void awaitInit(Attached handle) {
+        if (handle != null) handle.awaitInit(initWaitMillis());
+    }
+
     static long configNumber(String key, long def, long min, long max) {
         Path dir = configBaseDir;
         if (dir == null) return def;
@@ -211,6 +275,7 @@ public final class ScriptBridge {
                 // 선택 모듈(script-graal)을 넣지 않은 것은 고장이 아니다: 스택 없이 한 줄만 남긴다. 그 밖의 실패만 스택을 남긴다
                 if (missing) LOG.warn("[better-uiux] script runtime (script-graal) is not installed: {}", cause.toString());
                 else LOG.warn("[better-uiux] script runtime unavailable", cause);
+                handle.markInitDone();                                 // 기다리는 화면을 놓아 준다
                 mc.execute(() -> {
                     doc.setScriptsPending(false);
                     doc.warn(missing ? I18n.tr("better_uiux.script.host.no_runtime", "script-graal")
@@ -220,10 +285,14 @@ public final class ScriptBridge {
             }
             ScriptRuntime rt = runtime;
             final long tRuntime = System.nanoTime();
-            mc.execute(() -> {
+            java.util.concurrent.atomic.AtomicBoolean started = new java.util.concurrent.atomic.AtomicBoolean();
+            Runnable start = () -> {
+                if (!started.compareAndSet(false, true)) return;       // 게임 큐와 awaitInit 중 먼저 온 쪽만 돈다
+                handle.pendingStart = null;
                 if (handle.closed) {                                   // 준비되기 전에 화면이 닫혔다
                     doc.setScriptsPending(false);
                     rt.close();
+                    handle.markInitDone();
                     return;
                 }
                 ScriptHost host = new ScriptHost(doc, rt, policy, ScriptBridge::runCommand);
@@ -232,7 +301,7 @@ public final class ScriptBridge {
                     LOG.info("[better-uiux][script] {}", line);
                     dev.magyul.betteruiux.mc26.bridge.GameBridge.console(consoleId, line);   // 편집기 브리지의 출력 창
                 });
-                host.setThreading(handle.scriptThread, mc);          // 스크립트는 전용 스레드, 명령/경고는 렌더 스레드(mc.execute)
+                host.setThreading(handle.scriptThread, handle.render); // 스크립트는 전용 스레드, 명령/경고는 렌더 스레드(awaitInit 중이면 기다리는 쪽이 돌린다)
                 // 내장 모듈(require('uiux:...')): 서버가 연 화면은 READ 모듈만, 사용자는 [scripting] modules 로 고른다
                 String origin = loc.id();
                 host.setModules(ScriptModules.global(), ModulePolicy.parse(configString("scripting.modules")),
@@ -243,12 +312,15 @@ public final class ScriptBridge {
                 host.init();
                 // 스크립트 스레드는 차례대로 돈다: init 뒤에 붙인 이 일은 onInit 이 끝난 뒤 돈다. 느린 시작만 남겨 원인을 좁힌다(깨끗한 인스턴스 확인)
                 handle.scriptThread.execute(() -> {
+                    handle.markInitDone();
                     long total = (System.nanoTime() - t0) / 1_000_000;
                     if (total >= SLOW_START_MILLIS) LOG.info("[better-uiux] scripts of {} ready after {} ms (runtime {} ms, then load and onInit {} ms)",
                             loc.id(), total, (tRuntime - t0) / 1_000_000, (System.nanoTime() - tRuntime) / 1_000_000);
                 });
                 handle.host = host;
-            });
+            };
+            handle.pendingStart = start;
+            handle.render.execute(start);
         });
         return handle;
     }
