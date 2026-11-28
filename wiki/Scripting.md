@@ -362,7 +362,7 @@ Unhandled Promise rejections and uncaught errors in handlers and timers appear i
 
 | Limit | Value |
 |---|---|
-| Statements / time | 500,000 / 300 ms (documents with `<mc-viewer>`: `maxStatements` / `maxCallMillis`) |
+| Statements / time | 500,000 / 300 ms per call; loading the scripts and the first `onInit` get 1.5 s, since the interpreter is slower the first time through code (documents with `<mc-viewer>`: `maxStatements` / `maxCallMillis`) |
 | String length | 1,000,000 |
 | Document changes | 20,000 |
 | Text of one attribute or text node | 16,384 characters |
