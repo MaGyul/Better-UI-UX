@@ -258,7 +258,7 @@ public final class MediaPlayers {
     static void applyAttributes(MediaPlayer p, UiNode n) {
         boolean v = p.video;
         p.autoplay = flag(n.attr("autoplay"), v);
-        p.loop = flag(n.attr("loop"), v);
+        p.setLoop(flag(n.attr("loop"), v));
         p.setMuted(flag(n.attr("muted"), v));
         p.volume = volume(n.attr("volume"));
         p.category = MediaPlayer.category(n.attr("category"));

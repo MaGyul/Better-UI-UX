@@ -37,6 +37,7 @@ public class MediaClientGameTest implements FabricClientGameTest {
         writeFixtures();
         perElementPlaybackAndSound(ctx);
         closingStopsSoundAtOnce(ctx);
+        loopTurnedOnWhilePlaying(ctx);
         controlsAndPoster(ctx);
         seekBackShowsNewFrames(ctx);
         failingDecodeBacksOff(ctx);
@@ -702,6 +703,24 @@ public class MediaClientGameTest implements FabricClientGameTest {
     }
 
     /** 화면을 닫으면 다음 틱 안에 재생기와 소리가 모두 사라진다(2.5초 기다리지 않는다). */
+    /**
+     * 깨끗한 인스턴스 확인(2026-11-28): 재생 중에 반복을 켜면({@code el.loop = true}) 끝에서 시간은 0 으로 돌아가는데 소리가 다시 나지 않았다.
+     * 소리 스트림은 만들 때의 반복 여부로 읽으므로 반복을 바꾸면 지금 위치에서 다시 만든다. 3초짜리 소리가 끝을 지나도 소리가 나야 하고,
+     * 반복을 끄면 그 회차 끝에서 멈춰야 한다.
+     */
+    private void loopTurnedOnWhilePlaying(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_loopon");
+        ctx.waitFor(mc -> byId(mc).containsKey("lo") && byId(mc).get("lo").playing() && byId(mc).get("lo").soundActive(), 400);
+        ctx.runOnClient(mc -> doc(mc).query("#lo").setAttr("loop", "true"));
+        ctx.waitTicks(100);                                                     // 5초: 3초짜리 소리의 끝을 지난다
+        MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("lo");
+        check(d.playing() && d.soundActive(), "재생 중에 반복을 켜면 끝을 지나도 소리가 계속 나야 한다: " + d);
+        ctx.runOnClient(mc -> doc(mc).query("#lo").setAttr("loop", null));
+        ctx.waitFor(mc -> !byId(mc).get("lo").playing(), 120);                 // 반복을 끄면 그 회차 끝에서 멈춘다
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
     private void closingStopsSoundAtOnce(ClientGameTestContext ctx) {
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
@@ -776,6 +795,13 @@ public class MediaClientGameTest implements FabricClientGameTest {
                     <screen>
                       <column gap="4" anchor="top-left" x="10" y="10">
                         <video id="bv" src="file:gt_break.mp4" width="160" height="90"/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_loopon.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <audio id="lo" src="file:gt_tone.ogg" autoplay="" controls="" width="220"/>
                       </column>
                     </screen>
                     """);

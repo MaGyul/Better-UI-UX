@@ -222,6 +222,19 @@ final class MediaPlayer {
         if (clock.playing()) restartSound();
     }
 
+    /**
+     * 반복 여부를 바꾼다(속성·스크립트 {@code el.loop}). 소리 스트림은 만들 때의 반복 여부로 끝까지 읽으므로, 재생 중이면 지금 위치에서 다시 만든다.
+     * 전에는 재생 중에 반복을 켜면 시계는 처음으로 돌아가는데 반복하지 않는 스트림이 끝나 소리가 다시 나지 않았다(깨끗한 인스턴스 확인 2026-11-28).
+     * 끄면 시계를 미디어 안의 위치로 되돌린다(반복 중에는 시계가 길이를 넘어 계속 간다).
+     */
+    void setLoop(boolean l) {
+        if (l == loop) return;
+        long pos = currentMs();
+        loop = l;
+        if (!l) clock.seek(pos);
+        if (clock.playing()) restartSound();
+    }
+
     void setMuted(boolean m) {
         if (m == muted) return;
         muted = m;
