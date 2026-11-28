@@ -779,7 +779,8 @@ public final class VanillaBinding {
     }
 
     private void applyWidget(UiElement e, AbstractWidget w, boolean inWorld) {
-        rect(e, w.getX(), w.getY(), w.getWidth(), w.getHeight());
+        if (followsElement(e)) placeWidget(e, w);
+        else rect(e, w.getX(), w.getY(), w.getWidth(), w.getHeight());
         visible(e, w.visible);
         attr(e, "enabled", w.active ? null : "false");
         attr(e, "tooltip", tooltipText(w));
@@ -809,6 +810,22 @@ public final class VanillaBinding {
         }
         if (w instanceof AbstractScrollArea area) applyScrollArea(e, area, inWorld);
         applyFields(e, w);
+    }
+
+    /**
+     * {@code vanilla-place="element"}: 요소가 위젯 자리를 따르지 않고, 반대로 위젯을 문서가 배치한 요소 자리로 옮긴다. 누르기·툴팁·활성 상태는
+     * 그대로 바닐라 위젯이 맡으므로 자유 배치(사이드 메뉴의 타일 격자 등)에서도 동작은 원래 화면에 맡긴다. 슬라이더·목록 같은 안쪽 기하가 있는 위젯은
+     * 요소 크기를 그대로 받는다(줄·손잡이 자리는 위젯이 정한다). 이동 애니메이션({@code translate})은 반영하지 않는다(배치된 자리 기준).
+     */
+    static boolean followsElement(UiElement e) {
+        return "element".equalsIgnoreCase(String.valueOf(e.attr("vanilla-place")).trim());
+    }
+
+    /** 위젯을 요소의 배치 사각형으로 옮긴다. 요소가 아직 배치되지 않았거나 숨었으면(크기 0) 그대로 둔다(그때는 눌림도 요소 크기 검사로 막힌다). */
+    private static void placeWidget(UiElement e, AbstractWidget w) {
+        int ew = e.width(), eh = e.height();
+        if (ew <= 0 || eh <= 0) return;
+        if (w.getX() != e.x() || w.getY() != e.y() || w.getWidth() != ew || w.getHeight() != eh) w.setRectangle(ew, eh, e.x(), e.y());
     }
 
     private void applyScrollArea(UiElement e, AbstractScrollArea a, boolean inWorld) {

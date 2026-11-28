@@ -1,0 +1,102 @@
+/* better_uiux:slide_menu — 왼쪽에서 미끄러져 나오는 사이드 메뉴(일시정지 대체). 열림/닫힘 애니메이션 예시. */
+
+:root {
+  --rail-w: 22px;
+  --panel-w: 178px;
+  --ink: #2F3542FF;
+  --ink-soft: #6B7280FF;
+  --tile: #4A5468FF;
+  --tile-hover: #5B6782FF;
+  --gold: #E9C46AFF;
+}
+
+/* ---- 열림 / 닫힘 ---- */
+@keyframes slide-in  { from { translate: -200px 0; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+@keyframes slide-out { from { translate: 0 0; opacity: 1; } to { translate: -200px 0; opacity: 0; } }
+@keyframes fade-in   { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out  { from { opacity: 1; } to { opacity: 0; } }
+@keyframes tile-in   { from { translate: -12px 0; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+
+.shade { animation: fade-in 200ms ease-out; }
+.rail  { animation: slide-in 220ms ease-out; }
+.panel { animation: slide-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* 타일은 패널이 거의 들어온 뒤 차례로(backwards: 시작 전에는 보이지 않는다) */
+.tile { animation: tile-in 180ms ease-out 120ms backwards; }
+.tile:nth-child(2)  { animation-delay: 140ms; }
+.tile:nth-child(3)  { animation-delay: 160ms; }
+.tile:nth-child(4)  { animation-delay: 180ms; }
+.tile:nth-child(5)  { animation-delay: 200ms; }
+.tile:nth-child(6)  { animation-delay: 220ms; }
+.tile:nth-child(7)  { animation-delay: 240ms; }
+.tile:nth-child(8)  { animation-delay: 260ms; }
+.tile:nth-child(9)  { animation-delay: 280ms; }
+.tile:nth-child(10) { animation-delay: 300ms; }
+
+/* 닫힐 때: 패널과 줄은 왼쪽으로, 그림자는 사라진다. forwards 로 끝 모양을 유지한다 */
+screen[closing] .shade { animation: fade-out 160ms ease-in forwards; }
+screen[closing] .rail  { animation: slide-out 160ms ease-in forwards; }
+screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }
+
+/* ---- 배치 ---- */
+.shade {
+  position: fixed; left: 0; top: 0; width: 60%; height: 100%;
+  background: linear-gradient(to right, #00000070, #00000000);
+  pointer-events: none;
+}
+
+.rail {
+  position: fixed; left: 0; top: 0; width: var(--rail-w); height: 100%;
+  padding: 6px 3px; gap: 6px; align: center;
+  background: #1E2433D8;
+}
+.rail-gap { grow: 1; }
+.rail-btn {
+  width: 16; height: 16; border-radius: 8px; cursor: pointer;
+  background: #FFFFFF18; transition: background 120ms ease, scale 120ms ease;
+}
+.rail-btn > icon { anchor: center; }
+.rail-btn:hover { background: #FFFFFF40; scale: 1.1; }
+.rail-btn.exit:hover { background: #E0525280; }
+
+.panel {
+  position: fixed; left: var(--rail-w); top: 0; width: var(--panel-w); height: 100%;
+  padding: 8px; gap: 10px;
+  background: linear-gradient(to bottom, #F4F1EAF2, #E6E9EFF2);
+  box-shadow: 2px 0 6px #00000050;
+}
+
+/* ---- 프로필 카드 ---- */
+.card {
+  width: fill; padding: 6px; gap: 5px; border-radius: 6px;
+  background: linear-gradient(to bottom, #9CD3F4FF, #F6D7A7FF);
+}
+.card-head { gap: 6px; align: center; }
+.avatar {
+  width: 24; height: 24; border-radius: 12px;
+  background: #FFFFFFCC; border: 1; border-color: #FFFFFFFF;
+}
+.avatar > icon { anchor: center; }
+.who { gap: 2px; }
+.name  { color: #FFFFFFFF; shadow: true; }
+.level { color: #FFF6DDFF; font-size: 7px; shadow: true; }
+.xp { width: fill; height: 4; background: #00000040; color: var(--gold); border-radius: 2px; }
+.pos { color: #5A4A35FF; font-size: 6px; }
+
+/* ---- 타일 ---- */
+.tiles { gap: 6; width: fill; }
+.tile { width: 50; gap: 3px; align: center; cursor: pointer; }
+.tile-box {
+  width: 34; height: 34; border-radius: 5px;
+  background: var(--tile); border: 1; border-color: #00000000;
+  transition: background 120ms ease, border-color 120ms ease, scale 120ms ease;
+}
+.tile-box > icon { anchor: center; }
+.tile-label {
+  width: 50; color: var(--ink); font-size: 6px; text-align: center; text-overflow: ellipsis;
+}
+.tile:hover > .tile-box, .tile[vanilla-focused=true] > .tile-box { background: var(--tile-hover); border-color: var(--gold); scale: 1.06; }
+.tile:hover > .tile-label { color: #000000FF; }
+.tile:disabled { cursor: default; }
+.tile:disabled > .tile-box { background: #9AA1ADFF; }
+.tile:disabled > .tile-label { color: var(--ink-soft); }

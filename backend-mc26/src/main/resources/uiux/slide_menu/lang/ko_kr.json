@@ -1,0 +1,6 @@
+{
+  "slide_menu.pack.name": "슬라이드 메뉴",
+  "slide_menu.pack.description": "일시정지 메뉴 대신 왼쪽에서 미끄러져 나오는 사이드 패널",
+  "slide_menu.level": "레벨 {player.xpLevel}",
+  "slide_menu.position": "XYZ {player.x} / {player.y} / {player.z}"
+}

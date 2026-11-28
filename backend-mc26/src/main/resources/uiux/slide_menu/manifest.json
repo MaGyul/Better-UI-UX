@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "name": "{t:slide_menu.pack.name}",
+  "version": "1.0.0",
+  "description": "{t:slide_menu.pack.description}",
+  "entry": "menu.uiml",
+  "styles": ["assets/css/slide.uicss"],
+  "replaces": {
+    "minecraft:pause": "menu.uiml"
+  }
+}
