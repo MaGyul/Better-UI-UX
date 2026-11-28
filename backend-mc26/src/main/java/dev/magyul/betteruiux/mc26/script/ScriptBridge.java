@@ -204,7 +204,9 @@ public final class ScriptBridge {
             } catch (ReflectiveOperationException | LinkageError e) {
                 Throwable cause = e instanceof java.lang.reflect.InvocationTargetException && e.getCause() != null ? e.getCause() : e;
                 boolean missing = cause instanceof ClassNotFoundException || cause instanceof NoClassDefFoundError;
-                LOG.warn("[better-uiux] script runtime unavailable", cause);
+                // 선택 모듈(script-graal)을 넣지 않은 것은 고장이 아니다: 스택 없이 한 줄만 남긴다. 그 밖의 실패만 스택을 남긴다
+                if (missing) LOG.warn("[better-uiux] script runtime (script-graal) is not installed: {}", cause.toString());
+                else LOG.warn("[better-uiux] script runtime unavailable", cause);
                 mc.execute(() -> {
                     doc.setScriptsPending(false);
                     doc.warn(missing ? I18n.tr("better_uiux.script.host.no_runtime", "script-graal")
