@@ -1,0 +1,27 @@
+// uiux:options, uiux:keybinds — 게임 설정과 조작 키. 바꾸면 게임에 바로 적용된다(cycle 을 한 번 더 누르면 되돌아간다).
+const options = require('uiux:options');
+const keybinds = require('uiux:keybinds');
+const demo = require('./lib/demo.js');   // 이 파일(assets/js/) 기준
+
+function onInit() {
+  demo.ready();
+  const body = document.getElementById('body');
+
+  demo.section(body, 'uiux:options', 'demo.options.note');
+  const changed = demo.live(body, "on('change')");
+  options.on('change', (item) => changed.set(item.label));
+  demo.call(body, 'options.categories()', () => options.categories());
+  demo.call(body, "options.list('video').map(o => o.label)", () => options.list('video').map((o) => o.label));
+  demo.call(body, "options.get('fov')", () => options.get('fov'));
+  demo.call(body, "options.cycle('entityShadows')", () => options.cycle('entityShadows'));
+  demo.call(body, "options.setSlider('sound:master', 0.5)", () => options.setSlider('sound:master', 0.5));
+  demo.call(body, 'options.languages().find(l => l.selected)', () => options.languages().find((l) => l.selected));
+  demo.call(body, 'options.resourcePacks().selected', () => options.resourcePacks().selected);
+  demo.call(body, 'options.modelParts()', () => options.modelParts());
+  demo.call(body, 'options.save()', () => options.save());
+
+  demo.section(body, 'uiux:keybinds', 'demo.keybinds.note');
+  demo.call(body, 'keybinds.list().slice(0, 4)', () => keybinds.list().slice(0, 4));
+  demo.call(body, 'keybinds.list().filter(k => k.conflict)', () => keybinds.list().filter((k) => k.conflict));
+  demo.call(body, 'await keybinds.capture()', () => keybinds.capture());   // 누른 다음 키(또는 마우스 버튼)의 이름. 바꾸지는 않는다
+}

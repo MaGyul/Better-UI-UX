@@ -1,0 +1,8 @@
+{
+  "name": "uiux-ts-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TypeScript server plugin: analyze Better UI/UX .uijs scripts as JavaScript",
+  "main": "index.js",
+  "license": "SEE LICENSE IN ../../LICENSE"
+}

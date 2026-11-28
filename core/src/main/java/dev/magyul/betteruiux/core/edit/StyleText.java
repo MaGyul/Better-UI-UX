@@ -2,8 +2,10 @@ package dev.magyul.betteruiux.core.edit;
 
 import dev.magyul.betteruiux.core.edit.PropertyModel.Kind;
 import dev.magyul.betteruiux.core.edit.PropertyModel.PropRow;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.style.Selector;
+import dev.magyul.betteruiux.core.style.Stylesheet;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -120,12 +122,17 @@ final class StyleText {
         }
     }
 
-    /** 주석({@code /* *}{@code /})을 같은 길이의 공백으로 바꾼 사본(위치를 그대로 쓰려고). */
+    /**
+     * 주석({@code /* *}{@code /})을 같은 길이의 공백으로 바꾼 사본(위치를 그대로 쓰려고).
+     * 따옴표 문자열 안의 {@code /*} 는 주석이 아니다({@code content: "/*"}): 엔진({@link Stylesheet})과 같이 건너뛴다.
+     */
     private static char[] mask(String text, int from, int to) {
         char[] m = text.toCharArray();
         int i = from;
         while (i < to - 1) {
-            if (m[i] == '/' && m[i + 1] == '*') {
+            if (m[i] == '"' || m[i] == '\'') {
+                i = stringEnd(text, i, to);
+            } else if (m[i] == '/' && m[i + 1] == '*') {
                 int e = text.indexOf("*/", i + 2);
                 int end = e < 0 || e + 2 > to ? to : e + 2;
                 for (int k = i; k < end; k++) if (m[k] != '\n') m[k] = ' ';
@@ -142,10 +149,18 @@ final class StyleText {
         return -1;
     }
 
+    /** {@code i} 의 따옴표로 시작한 문자열이 끝난 다음 위치({@link Stylesheet#stringEnd}, 이스케이프 포함). {@code to} 를 넘지 않는다. */
+    private static int stringEnd(CharSequence s, int i, int to) {
+        return Math.min(Stylesheet.stringEnd(s, i), to);
+    }
+
+    /** {@code open} 의 '{' 를 닫는 '}' 위치. 따옴표 문자열 안의 중괄호는 세지 않는다({@code content: "}"}). */
     private static int matching(char[] m, int open, int to) {
+        CharSequence cs = java.nio.CharBuffer.wrap(m);
         int depth = 0;
         for (int i = open; i < to; i++) {
-            if (m[i] == '{') depth++;
+            if (m[i] == '"' || m[i] == '\'') i = stringEnd(cs, i, to) - 1;
+            else if (m[i] == '{') depth++;
             else if (m[i] == '}' && --depth == 0) return i;
         }
         return -1;
@@ -153,15 +168,11 @@ final class StyleText {
 
     private static List<Decl> decls(char[] m, int from, int to) {
         List<Decl> out = new ArrayList<>();
+        CharSequence cs = java.nio.CharBuffer.wrap(m);
         int start = from, paren = 0;
-        char quote = 0;
         for (int i = from; i <= to; i++) {
             char c = i < to ? m[i] : ';';
-            if (quote != 0) {
-                if (c == quote) quote = 0;
-                continue;
-            }
-            if (c == '"' || c == '\'') quote = c;
+            if (c == '"' || c == '\'') i = stringEnd(cs, i, to) - 1;      // 따옴표 문자열(이스케이프 포함)은 통째로 건너뛴다
             else if (c == '(') paren++;
             else if (c == ')' && paren > 0) paren--;
             else if (c == ';' && paren == 0) {
@@ -219,21 +230,23 @@ final class StyleText {
         List<Rule> rules = rules(src);
         List<PropRow> rows = new ArrayList<>();
         List<Integer> hits = matching(src, box);
-        rows.add(PropertyModel.header("스타일 규칙"));
+        rows.add(PropertyModel.header("rules", I18n.tr("better_uiux.editor.section.rules")));
         for (int n : hits) ruleRows(rows, src.text(), rules.get(n), "§rule" + n, KEY + n + ":", ADD_KEY + n, mediaActive);
-        rows.add(new PropRow("+ 새 규칙",NEW_KEY + selectorFor(box), "", true));   // 맞는 규칙이 없어도 첫 규칙을 만들 수 있다
+        rows.add(new PropRow(I18n.tr("better_uiux.editor.row.new_rule"),NEW_KEY + selectorFor(box), "", true));   // 맞는 규칙이 없어도 첫 규칙을 만들 수 있다
         return rows;
     }
 
     private static void ruleRows(List<PropRow> rows, String text, Rule r, String headerKey, String declPrefix, String addKey,
                                  java.util.function.Predicate<String> mediaActive) {
         String label = r.selector();
-        if (r.media() != null) label += "  @media " + r.media() + (mediaActive.test(r.media()) ? "  [적용 중]" : "  [꺼짐]");
+        if (r.media() != null) {
+            label = I18n.tr(mediaActive.test(r.media()) ? "better_uiux.editor.rule.media_on" : "better_uiux.editor.rule.media_off", r.selector(), r.media());
+        }
         rows.add(new PropRow(label, headerKey, "", false, Kind.HEADER, List.of()));
         for (Decl d : r.decls()) rows.add(new PropRow(d.prop(), declPrefix + d.prop(), text.substring(d.valueStart(), d.valueEnd()), true));
-        rows.add(new PropRow("+ 추가", addKey, "", true));
+        rows.add(new PropRow(I18n.tr("better_uiux.editor.row.add"), addKey, "", true));
         if (addKey.startsWith(ADD_KEY) || addKey.startsWith(X_ADD_KEY)) {            // CSS 중첩: 이 규칙 안에 새 규칙(&:hover, .title …)을 만든다
-            rows.add(new PropRow("+ 중첩", (addKey.startsWith(X_ADD_KEY) ? X_NEST_KEY + addKey.substring(X_ADD_KEY.length()) : NEST_KEY + addKey.substring(ADD_KEY.length())), "", true));
+            rows.add(new PropRow(I18n.tr("better_uiux.editor.row.nest"), (addKey.startsWith(X_ADD_KEY) ? X_NEST_KEY + addKey.substring(X_ADD_KEY.length()) : NEST_KEY + addKey.substring(ADD_KEY.length())), "", true));
         }
     }
 
@@ -267,11 +280,11 @@ final class StyleText {
         List<PropRow> rows = new ArrayList<>();
         for (Sheet sh : sheets) {
             List<Rule> rules = cssRules(sh.text());
-            rows.add(PropertyModel.header("스타일시트: " + sh.href()));
+            rows.add(PropertyModel.header("sheet:" + sh.href(), I18n.tr("better_uiux.editor.section.sheet", sh.href())));
             for (int n : matchingIn(rules, box)) {
                 ruleRows(rows, sh.text(), rules.get(n), "§xrule" + sh.href() + ":" + n, X_KEY + sh.href() + ":" + n + ":", X_ADD_KEY + sh.href() + ":" + n, mediaActive);
             }
-            rows.add(new PropRow("+ 새 규칙", X_NEW_KEY + sh.href() + ":" + selectorFor(box), "", true));
+            rows.add(new PropRow(I18n.tr("better_uiux.editor.row.new_rule"), X_NEW_KEY + sh.href() + ":" + selectorFor(box), "", true));
         }
         return rows;
     }
@@ -294,7 +307,7 @@ final class StyleText {
     /** 외부 스타일시트 {@code css} 에 키가 가리키는 수정을 반영한 새 글. 잘못된 입력이면 IllegalArgumentException. */
     static String applyExternal(String css, String key, String raw) {
         String href = externalHref(key);
-        if (href == null) throw new IllegalArgumentException("알 수 없는 키: " + key);
+        if (href == null) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.unknown_key", key));
         if (isKeyframeKey(key)) return applyKeyframe(css, cssKeyframes(css), key, raw);
         String prefix = key.startsWith(X_KEY) ? X_KEY : key.startsWith(X_ADD_KEY) ? X_ADD_KEY : key.startsWith(X_NEST_KEY) ? X_NEST_KEY : X_NEW_KEY;
         String rest = key.substring(prefix.length() + href.length() + 1);
@@ -334,12 +347,13 @@ final class StyleText {
         for (int k = 0; k < kfs.size(); k++) {
             Kf kf = kfs.get(k);
             if (!kf.name().equals(name)) continue;
-            rows.add(PropertyModel.header("키프레임: " + name + (INLINE_SHEET.equals(sheet) ? "" : " (" + sheet + ")")));
+            rows.add(PropertyModel.header("keyframes:" + sheet + ":" + name, INLINE_SHEET.equals(sheet)
+                    ? I18n.tr("better_uiux.editor.section.keyframes", name) : I18n.tr("better_uiux.editor.section.keyframes_sheet", name, sheet)));
             for (int i = 0; i < kf.stops().size(); i++) {
                 String at = sheet + ":" + k + ":" + i;
                 ruleRows(rows, text, kf.stops().get(i), "§kf" + at, KF_KEY + at + ":", KF_ADD_KEY + at, c -> true);
             }
-            rows.add(new PropRow("+ 새 지점", KF_NEW_KEY + sheet + ":" + k, "", true));
+            rows.add(new PropRow(I18n.tr("better_uiux.editor.row.new_stop"), KF_NEW_KEY + sheet + ":" + k, "", true));
         }
         return rows;
     }
@@ -350,14 +364,14 @@ final class StyleText {
         String p = key.startsWith(KF_KEY) ? KF_KEY : key.startsWith(KF_ADD_KEY) ? KF_ADD_KEY : KF_NEW_KEY;
         String[] f = key.substring(p.length() + sheet.length() + 1).split(":", 3);
         int k = Integer.parseInt(f[0]);
-        if (k < 0 || k >= kfs.size()) throw new IllegalArgumentException("키프레임이 없습니다");
+        if (k < 0 || k >= kfs.size()) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.no_keyframes"));
         Kf kf = kfs.get(k);
         if (p.equals(KF_NEW_KEY)) {
             String s = raw == null ? "" : raw.trim();
             if (s.isEmpty()) return text;
             int sp = s.indexOf(' ');
             String label = sp < 0 ? s : s.substring(0, sp);
-            if (sp < 0 || !label.matches("from|to|[0-9]+([.][0-9]+)?%")) throw new IllegalArgumentException("지점 속성: 값 형태로 입력하세요 (예: 50% opacity: 0.5)");
+            if (sp < 0 || !label.matches("from|to|[0-9]+([.][0-9]+)?%")) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.stop_format"));
             String[] d = parseDecl(s.substring(sp + 1));
             for (int i = 0; i < kf.stops().size(); i++) {                       // 이미 있는 지점이면 그 지점에 덧붙인다
                 if (kf.stops().get(i).selector().equalsIgnoreCase(label)) return setDeclIn(text, kf.stops(), i, d[0], d[1]);
@@ -392,9 +406,9 @@ final class StyleText {
         String s = raw == null ? "" : raw.trim();
         int c = s.indexOf(':');
         if (c < 0) c = s.indexOf(' ');
-        if (c <= 0) throw new IllegalArgumentException("속성: 값 형태로 입력하세요");
+        if (c <= 0) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.decl_format"));
         String prop = s.substring(0, c).trim(), value = s.substring(c + 1).trim();
-        if (!prop.matches("[A-Za-z-][A-Za-z0-9-]*") || value.isEmpty()) throw new IllegalArgumentException("속성: 값 형태로 입력하세요");
+        if (!prop.matches("[A-Za-z-][A-Za-z0-9-]*") || value.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.decl_format"));
         return new String[] {prop, value};
     }
 
@@ -412,9 +426,9 @@ final class StyleText {
         String s = declaration == null ? "" : declaration.trim();
         int c = s.indexOf(':');
         if (c <= 0) c = s.indexOf(' ');
-        if (c <= 0) throw new IllegalArgumentException("속성: 값 형태로 입력하세요");
+        if (c <= 0) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.decl_format"));
         String prop = s.substring(0, c).trim(), value = s.substring(c + 1).trim();
-        if (!prop.matches("[A-Za-z-][A-Za-z0-9-]*") || value.isEmpty()) throw new IllegalArgumentException("속성: 값 형태로 입력하세요");
+        if (!prop.matches("[A-Za-z-][A-Za-z0-9-]*") || value.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.decl_format"));
         String t = src.text();
         String rule = selector + " { " + prop + ": " + value + "; }";
         for (XmlSource.Element el : src.all()) {
@@ -431,7 +445,7 @@ final class StyleText {
             return t.substring(0, at) + " " + rule + " " + t.substring(at);
         }
         XmlSource.Element root = src.root();
-        if (root.selfClosing()) throw new IllegalArgumentException("루트 요소가 비어 있어 스타일을 넣을 수 없어요");
+        if (root.selfClosing()) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.root_empty"));
         String block = "\n  <style>\n    " + rule + "\n  </style>";
         return t.substring(0, root.startTagEnd) + block + t.substring(root.startTagEnd);
     }
@@ -447,11 +461,11 @@ final class StyleText {
 
     /** {@link #setDecl} 의 일반형: 규칙 목록과 그 글을 직접 받는다(문서 안 &lt;style&gt; 이든 외부 파일이든). */
     static String setDeclIn(String t, List<Rule> rules, int ruleNo, String prop, String value) {
-        if (ruleNo < 0 || ruleNo >= rules.size()) throw new IllegalArgumentException("규칙이 없습니다: " + ruleNo);
+        if (ruleNo < 0 || ruleNo >= rules.size()) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.no_rule", ruleNo));
         Rule r = rules.get(ruleNo);
         boolean remove = value == null || value.isBlank();
         for (Decl d : r.decls()) {
-            if (!d.prop().equalsIgnoreCase(prop)) continue;
+            if (!Stylesheet.propName(d.prop()).equals(Stylesheet.propName(prop))) continue;   // --변수는 대소문자 구분, 나머지는 무시
             if (!remove) return t.substring(0, d.valueStart()) + value.trim() + t.substring(d.valueEnd());
             int s = d.declStart(), e = d.declEnd();
             while (s > r.bodyStart() && t.charAt(s - 1) != '\n' && Character.isWhitespace(t.charAt(s - 1))) s--;   // 줄 들여쓰기까지
@@ -520,16 +534,16 @@ final class StyleText {
      */
     static String addNested(String t, List<Rule> rules, int ruleNo, String raw) {
         if (raw == null || raw.isBlank()) return t;
-        if (ruleNo < 0 || ruleNo >= rules.size()) throw new IllegalArgumentException("규칙이 없습니다: " + ruleNo);
+        if (ruleNo < 0 || ruleNo >= rules.size()) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.no_rule", ruleNo));
         Rule r = rules.get(ruleNo);
         String text = raw.trim();
         int brace = text.indexOf('{');
         String selector = (brace < 0 ? text : text.substring(0, brace)).trim();
-        if (selector.isEmpty() || selector.contains(";") || selector.contains("}")) throw new IllegalArgumentException("중첩 규칙의 선택자를 써 주세요(예: &:hover, .title, > .icon)");
+        if (selector.isEmpty() || selector.contains(";") || selector.contains("}")) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.nested_selector"));
         try {
             for (String one : Selector.splitList(dev.magyul.betteruiux.core.style.NestedCss.combine(r.selector(), selector))) Selector.parse(one.trim());
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("선택자를 읽을 수 없어요: " + selector);
+            throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.bad_selector", selector));
         }
         String block = brace < 0 ? selector + " { }" : text.endsWith("}") ? text : text + " }";
         String body = t.substring(r.bodyStart(), r.bodyEnd());

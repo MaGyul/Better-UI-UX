@@ -1,6 +1,8 @@
 # 스크립트 계획 (JavaScript / GraalVM)
 
 > 상태: **S1~S4 구현됨**(사용법은 [scripting.md](scripting.md)). S5(배포 묶음, 탈출 시도 테스트)도 구현됨. 서버 정책 연동과 힙 상한(별도 프로세스)이 남아 있다.
+>
+> **대체됨**: JSON 요청 큐(`ui.*`)는 브라우저식 live DOM 으로 바뀌었다 — [script-dom-plan.md](script-dom-plan.md). 아래의 IPC/요청 형식 설명은 기록용이다.
 
 ## 목표
 

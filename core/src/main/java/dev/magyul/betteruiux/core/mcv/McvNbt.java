@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.mcv;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -23,33 +24,33 @@ public final class McvNbt {
 
     /** gzip 으로 압축된(또는 압축 안 된) NBT 파일 바이트를 읽어 루트 compound 를 돌려준다. */
     public static Map<String, Object> read(byte[] file) {
-        if (file == null || file.length == 0) throw new IllegalArgumentException("NBT 파일이 비어 있습니다");
-        if (file.length > MAX_COMPRESSED) throw new IllegalArgumentException("NBT 파일이 너무 큽니다(" + MAX_COMPRESSED + " 바이트 초과)");
+        if (file == null || file.length == 0) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_file_empty"));
+        if (file.length > MAX_COMPRESSED) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_file_too_large", MAX_COMPRESSED));
         byte[] raw = file;
         if (file.length > 2 && (file[0] & 0xFF) == 0x1F && (file[1] & 0xFF) == 0x8B) {
             try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(file))) {
                 raw = in.readNBytes(MAX_DECOMPRESSED + 1);
             } catch (IOException e) {
-                throw new IllegalArgumentException("압축을 풀 수 없습니다: " + e.getMessage());
+                throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_decompress_failed", e.getMessage()));
             }
-            if (raw.length > MAX_DECOMPRESSED) throw new IllegalArgumentException("압축을 풀면 너무 큽니다(" + MAX_DECOMPRESSED + " 바이트 초과)");
+            if (raw.length > MAX_DECOMPRESSED) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_decompressed_too_large", MAX_DECOMPRESSED));
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(raw))) {
             int type = in.readUnsignedByte();
-            if (type != 10) throw new IllegalArgumentException("NBT 루트는 compound 여야 합니다");
+            if (type != 10) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_root_not_compound"));
             in.readUTF();                                              // 루트 이름(보통 빈 글자)
             int[] budget = {MAX_ELEMENTS};
             @SuppressWarnings("unchecked")
             Map<String, Object> root = (Map<String, Object>) readValue(in, 10, 0, budget);
             return root;
         } catch (IOException e) {
-            throw new IllegalArgumentException("NBT 가 올바르지 않습니다: " + e.getMessage());
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_invalid", e.getMessage()));
         }
     }
 
     private static Object readValue(DataInputStream in, int type, int depth, int[] budget) throws IOException {
-        if (depth > MAX_DEPTH) throw new IllegalArgumentException("NBT 가 너무 깊습니다");
-        if (--budget[0] < 0) throw new IllegalArgumentException("NBT 요소가 너무 많습니다");
+        if (depth > MAX_DEPTH) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_too_deep"));
+        if (--budget[0] < 0) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_too_many_elements"));
         switch (type) {
             case 1: return in.readByte();
             case 2: return in.readShort();
@@ -67,7 +68,7 @@ public final class McvNbt {
             case 9: {
                 int elem = in.readUnsignedByte();
                 int n = length(in, budget, 1);
-                if (n > 0 && (elem < 1 || elem > 12)) throw new IllegalArgumentException("알 수 없는 NBT 목록 종류: " + elem);
+                if (n > 0 && (elem < 1 || elem > 12)) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_unknown_list_type", elem));
                 List<Object> list = new ArrayList<>(Math.min(n, 1024));
                 for (int i = 0; i < n; i++) list.add(readValue(in, elem, depth + 1, budget));
                 return list;
@@ -93,15 +94,15 @@ public final class McvNbt {
                 for (int i = 0; i < n; i++) a[i] = in.readLong();
                 return a;
             }
-            default: throw new IllegalArgumentException("알 수 없는 NBT 종류: " + type);
+            default: throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_unknown_type", type));
         }
     }
 
     private static int length(DataInputStream in, int[] budget, int weight) throws IOException {
         int n = in.readInt();
-        if (n < 0) throw new IllegalArgumentException("NBT 길이가 올바르지 않습니다");
+        if (n < 0) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_invalid_length"));
         budget[0] -= n / Math.max(1, 8 / weight);
-        if (budget[0] < 0) throw new IllegalArgumentException("NBT 요소가 너무 많습니다");
+        if (budget[0] < 0) throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_too_many_elements"));
         return n;
     }
 
@@ -164,7 +165,7 @@ public final class McvNbt {
             for (int i = 0; i < a.length; i++) sb.append(i > 0 ? "," : "").append(a[i]).append('L');
             sb.append(']');
         } else {
-            throw new IllegalArgumentException("쓸 수 없는 NBT 값: " + v);
+            throw new IllegalArgumentException(I18n.tr("better_uiux.mcv.nbt_unwritable_value", v));
         }
     }
 

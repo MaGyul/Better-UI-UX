@@ -1,0 +1,18 @@
+<screen use="vanilla" vanilla-input="true">
+  <!--
+    발전과제(minecraft:advancements 대체), 바닐라와 1대1. 창 틀·제목·탭은 이 문서가 그리고(탭은 advancements.uijs 가 원래 화면의 탭마다 만든다),
+    나무(발전과제 그림, 연결선)와 그 툴팁은 원래 화면이 그린다(vanilla-paint). 탭 고르기·나무 끌기·스크롤은 원래 화면이 받는다.
+  -->
+  <script src="assets/js/advancements.uijs" />
+  <stack class="screen-title" vanilla="kind:text"><label vanilla-message="" /></stack>
+  <stack vanilla="screen" vanilla-paint="extractInside" vanilla-paint-layer="below" />
+  <stack class="adv" vanilla="screen">
+    <stack id="window" class="adv-window" vanilla-left="leftPos" vanilla-top="topPos">
+      <image class="frame" />
+      <stack id="tabs" class="adv-tabs" />
+      <label class="adv-title" vanilla-field="selectedTab.title" text="{t:gui.advancements}" />
+    </stack>
+  </stack>
+  <stack vanilla="screen" vanilla-paint="extractTooltips" />
+  <stack id="done" class="mc-btn" vanilla="gui.done"><image /><label vanilla-message="" /></stack>
+</screen>

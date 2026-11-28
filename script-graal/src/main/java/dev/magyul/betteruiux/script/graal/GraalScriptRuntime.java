@@ -1,11 +1,26 @@
 package dev.magyul.betteruiux.script.graal;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.script.ScriptDom;
 import dev.magyul.betteruiux.core.script.ScriptRuntime;
+import dev.magyul.betteruiux.core.script.ScriptStorage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.graalvm.polyglot.EnvironmentAccess;
@@ -16,162 +31,39 @@ import org.graalvm.polyglot.ResourceLimits;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.io.IOAccess;
+import org.graalvm.polyglot.proxy.ProxyArray;
+import org.graalvm.polyglot.proxy.ProxyObject;
 
 /**
  * GraalJS 로 구현한 {@link ScriptRuntime}. 스크립트는 샌드박스 안에서만 돈다:
- * 호스트(Java) 클래스/객체 접근 없음, 파일/네트워크/프로세스/스레드/환경 변수 없음, 문장 수와 시간 상한.
- * 호스트와는 JSON 글자로만 대화한다(전역 {@code ui} 객체가 요청을 모아 JSON 으로 돌려준다).
+ * 호스트(Java) 클래스 조회 없음, {@link HostAccess.Export} 가 붙은 다리 메서드만 보임, 디스크/네트워크/프로세스/환경 변수 없음,
+ * 파일 읽기는 팩 전용 읽기 전용 파일 시스템({@link PackFileSystem}, {@code require()} 용)뿐, 문장 수와 시간 상한, {@code eval} 금지.
+ *
+ * <p>문서 API 는 {@link GraalDomBridge} 를 직접 부른다(JSON 없음). 부트스트랩 JS 는 리소스 {@code dom/*.js} 에 있다.
  *
  * <p><b>알려진 한계</b>: GraalVM Community 는 힙 메모리 상한(maxHeapMemory)을 지원하지 않는다. 문자열 길이는 제한하지만,
- * 악의적으로 거대한 배열을 만드는 스크립트는 메모리를 많이 쓸 수 있다. 신뢰할 수 없는 스크립트는 허용하지 말고,
- * 필요하면 이 런타임을 별도 프로세스로 옮길 수 있다(경계가 JSON 이라 프로토콜은 그대로).
+ * 악의적으로 거대한 배열을 만드는 스크립트는 메모리를 많이 쓸 수 있다. 신뢰할 수 없는 스크립트는 허용하지 말 것.
  */
 public final class GraalScriptRuntime implements ScriptRuntime {
     /** 한 번의 호출/로드에서 실행할 수 있는 문장 수. */
     public static final long STATEMENT_LIMIT = 500_000;
     /** 한 번의 호출/로드의 최대 실행 시간. */
     public static final Duration TIME_LIMIT = Duration.ofMillis(300);
+    /**
+     * 스크립트를 불러오고 처음 {@code init} 을 부를 때까지의 시간 한도. 해석 모드의 GraalJS 는 처음 지나는 코드에 시간이 더 든다:
+     * 게임을 켜고 처음 연 타이틀 화면의 onInit 이 300ms 를 넘어 끊기는 일이 있었다(깨끗한 인스턴스 확인 2026-11-28). 그 뒤의 호출은 TIME_LIMIT.
+     */
+    public static final Duration STARTUP_TIME_LIMIT = Duration.ofMillis(1500);
     private static final int STRING_LIMIT = 1_000_000;
-
-    private static final String BOOTSTRAP = """
-            (function () {
-              var ops = [];
-              function q(op) { ops.push(op); }
-              var ui = {
-                setAttr: function (t, n, v) { q({op: 'setAttr', target: String(t), name: String(n), value: String(v)}); },
-                removeAttr: function (t, n) { q({op: 'removeAttr', target: String(t), name: String(n)}); },
-                setText: function (t, v) { q({op: 'setText', target: String(t), value: String(v)}); },
-                addClass: function (t, n) { q({op: 'addClass', target: String(t), name: String(n)}); },
-                removeClass: function (t, n) { q({op: 'removeClass', target: String(t), name: String(n)}); },
-                toggleClass: function (t, n, on) { q({op: 'toggleClass', target: String(t), name: String(n), on: on !== false}); },
-                setStyle: function (t, n, v) { q({op: 'setStyle', target: String(t), name: String(n), value: v == null ? null : String(v)}); },
-                setVar: function (n, v) { q({op: 'setVar', name: String(n), value: v == null ? null : String(v)}); },
-                append: function (t, xml) { q({op: 'append', target: String(t), xml: String(xml)}); },
-                remove: function (t) { q({op: 'remove', target: String(t)}); },
-                command: function (line) { q({op: 'command', line: String(line)}); },
-                log: function () { q({op: 'log', value: Array.prototype.slice.call(arguments).map(String).join(' ')}); }
-              };
-              Object.freeze(ui);
-              globalThis.ui = ui;
-              var host = globalThis.__host;                    // 동기 호스트 콜백: 스크립트가 직접 부를 수 없게 전역에서 지운다
-              delete globalThis.__host;
-              var jsonParse = JSON.parse, jsonStringify = JSON.stringify;    // 스크립트가 JSON 을 덮어써도 요청이 위조되지 않게 원본을 잡아 둔다
-              function H(req) {
-                var r = jsonParse(host(jsonStringify(req)));
-                if (!r.ok) throw new Error(r.error);
-                return r.value;
-              }
-              function viewerArg(sel) { return sel == null ? null : String(sel); }
-              function camera(w, sel) {
-                function c(op) { return function () { return H({cmd: 'camera', world: w, viewer: viewerArg(sel), op: op, args: Array.prototype.slice.call(arguments)}); }; }
-                return Object.freeze({
-                  setYaw: c('setYaw'), setPitch: c('setPitch'), setPosition: c('setPosition'), setZoom: c('setZoom'),
-                  setFov: c('setFov'), setProjection: c('setProjection'), get: c('get')
-                });
-              }
-              function entity(w, id) {
-                function call(method, args) { return H({cmd: 'entityCall', world: w, entity: id, method: method, args: args}); }
-                function get(n) { return H({cmd: 'entityGet', world: w, entity: id, name: n}); }
-                // 엔티티에서 바로 쓰는 메서드. 이름이 여기 없으면 필드(customName 등)로 읽고 쓴다.
-                var methods = {
-                  setPosition: function (x, y, z) { return call('setPosition', [x, y, z]); },
-                  setRotation: function (yaw, pitch) { return call('setRotation', [yaw, pitch]); },
-                  moveTo: function (x, y, z, ticks) { return call('moveTo', [x, y, z, ticks == null ? 0 : ticks]); },
-                  walkTo: function (x, y, z, blocksPerSecond) { return call('walkTo', [x, y, z, blocksPerSecond == null ? 2 : blocksPerSecond]); },
-                  setVelocity: function (x, y, z) { return call('setVelocity', [x, y, z]); },
-                  stop: function () { return call('stop', []); },
-                  jump: function () { return call('jump', []); },
-                  lookAt: function (x, y, z) { return call('lookAt', [x, y, z]); },
-                  remove: function () { return call('remove', []); },
-                  mergeNbt: function (snbt) { return call('mergeNbt', [String(snbt)]); },
-                  getNbt: function () { return call('getNbt', []); },
-                  toString: function () { return 'Entity#' + id; },
-                  toJSON: function () { return {id: id}; }
-                };
-                return new Proxy(Object.create(null), {
-                  get: function (_, n) {
-                    if (typeof n !== 'string') return undefined;
-                    if (n === 'id') return id;
-                    if (Object.prototype.hasOwnProperty.call(methods, n)) return methods[n];
-                    return get(n);
-                  },
-                  set: function (_, n, v) {
-                    n = String(n);
-                    if (n === 'x' || n === 'y' || n === 'z') {            // entity.x = 3 처럼 한 축만 바꿔도 된다
-                      var pos = {x: get('x'), y: get('y'), z: get('z')};
-                      pos[n] = v;
-                      call('setPosition', [pos.x, pos.y, pos.z]);
-                    } else if (n === 'yaw' || n === 'pitch') {
-                      var rot = {yaw: get('yaw'), pitch: get('pitch')};
-                      rot[n] = v;
-                      call('setRotation', [rot.yaw, rot.pitch]);
-                    } else {
-                      H({cmd: 'entitySet', world: w, entity: id, name: n, value: v});
-                    }
-                    return true;
-                  }
-                });
-              }
-              function world(w) {
-                return Object.freeze({
-                  id: w,
-                  size: function () { return H({cmd: 'size', world: w}); },
-                  setBlock: function (x, y, z, block, nbt) {
-                    H({cmd: 'setBlock', world: w, x: x, y: y, z: z, block: String(block), nbt: nbt == null ? null : String(nbt)});
-                  },
-                  blockEvent: function (x, y, z, id, param) { H({cmd: 'blockEvent', world: w, x: x, y: y, z: z, id: id, param: param == null ? 0 : param}); },
-                  setOpen: function (x, y, z, open) { H({cmd: 'blockEvent', world: w, x: x, y: y, z: z, id: 1, param: open === false ? 0 : 1}); },
-                  ringBell: function (x, y, z, dir) {                      // 종을 울린다: dir = 맞은 쪽(down up north south west east, 기본 north)
-                    var d = {down: 0, up: 1, north: 2, south: 3, west: 4, east: 5}[dir == null ? 'north' : String(dir)];
-                    if (d === undefined) throw new Error('방향은 down up north south west east 중 하나입니다: ' + dir);
-                    H({cmd: 'blockEvent', world: w, x: x, y: y, z: z, id: 1, param: d});
-                  },
-                  setMuted: function (muted) { H({cmd: 'setMuted', world: w, muted: muted !== false}); },
-                  setBiome: function (biome) { H({cmd: 'setBiome', world: w, biome: biome == null ? null : String(biome)}); },
-                  fillBiome: function (x1, y1, z1, x2, y2, z2, biome) { H({cmd: 'fillBiome', world: w, x1: x1, y1: y1, z1: z1, x2: x2, y2: y2, z2: z2, biome: String(biome)}); },
-                  getBiome: function (x, y, z) { return H({cmd: 'getBiome', world: w, x: x, y: y, z: z}); },
-                  getBlock: function (x, y, z) { return H({cmd: 'getBlock', world: w, x: x, y: y, z: z}); },
-                  fill: function (x1, y1, z1, x2, y2, z2, block, nbt) {
-                    return H({cmd: 'fill', world: w, x1: x1, y1: y1, z1: z1, x2: x2, y2: y2, z2: z2, block: String(block), nbt: nbt == null ? null : String(nbt)});
-                  },
-                  setBlocks: function (list) { return H({cmd: 'setBlocks', world: w, blocks: list}); },
-                  loadStructure: function (name, x, y, z) { return H({cmd: 'loadStructure', world: w, name: String(name), x: x || 0, y: y || 0, z: z || 0}); },
-                  spawnEntity: function (x, y, z, type, nbt) { return entity(w, H({cmd: 'spawnEntity', world: w, x: x, y: y, z: z, type: String(type), nbt: nbt == null ? null : String(nbt)})); },
-                  attach: function (sel) { H({cmd: 'attach', world: w, viewer: String(sel)}); },
-                  detach: function (sel) { H({cmd: 'detach', world: w, viewer: String(sel)}); },
-                  getCamera: function (sel) { return camera(w, sel); },
-                  project: function (x, y, z, sel) { return H({cmd: 'project', world: w, viewer: viewerArg(sel), x: x, y: y, z: z}); },
-                  raycast: function (sx, sy, sel) { return H({cmd: 'raycast', world: w, viewer: viewerArg(sel), x: sx, y: sy}); },
-                  setViewArea: function (x1, y1, z1, x2, y2, z2) { H({cmd: 'setViewArea', world: w, x1: x1, y1: y1, z1: z1, x2: x2, y2: y2, z2: z2}); },
-                  clearViewArea: function () { H({cmd: 'clearViewArea', world: w}); },
-                  setTickRate: function (rate) { H({cmd: 'setTickRate', world: w, rate: rate}); }
-                });
-              }
-              globalThis.mcv = Object.freeze({
-                createWorld: function (x, y, z, sel) {
-                  var created = world(H({cmd: 'createWorld', x: x, y: y, z: z}));
-                  if (sel != null) created.attach(sel);                    // createWorld(x, y, z, '#view') = 만들고 바로 연결
-                  return created;
-                }
-              });
-              globalThis.console = Object.freeze({log: ui.log, warn: ui.log, error: ui.log, info: ui.log});
-              globalThis.__dispatch = function (json) {
-                ops = [];
-                var msg = JSON.parse(json);
-                if (msg.type === 'init') {
-                  if (typeof globalThis.onInit === 'function') globalThis.onInit(msg.state);
-                } else if (msg.type === 'tick') {
-                  if (typeof globalThis.onTick === 'function') globalThis.onTick(msg.tick, msg.world);
-                } else if (msg.type === 'call') {
-                  var f = globalThis[msg.fn];
-                  if (typeof f === 'function') f(msg.event, msg.state);
-                }
-                var out = JSON.stringify(ops);
-                ops = [];
-                return out;
-              };
-            })();
-            """;
+    /** 호출 하나에서 콘솔로 보낼 수 있는 줄 수와 줄 길이. */
+    static final int MAX_CONSOLE_LINES = 500, MAX_CONSOLE_LINE = 4096;
+    /** 부트스트랩 파일(순서대로 실행된다). */
+    private static final String[] BOOT = {"00-prelude.js", "10-events.js", "15-require.js", "20-timers.js", "30-dom.js", "40-storage.js",
+                                          "50-worker.js", "60-mcv.js", "90-entry.js"};
+    /** 팩 모듈과 모듈 래퍼를 감싸는 머리/꼬리(머리는 첫 줄에 붙여 줄 번호가 그대로다). */
+    private static final String MODULE_HEAD = "(function (exports, require, module, __filename, __dirname) {",
+                                WRAPPER_HEAD = "(function (exports, require, module, host) {", MODULE_TAIL = "\n})";
+    private static final List<Source> BOOT_SOURCES = loadBoot();
 
     private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "better-uiux-script-watchdog");
@@ -179,11 +71,48 @@ public final class GraalScriptRuntime implements ScriptRuntime {
         return t;
     });
 
-    private Context context;
-    private Value dispatch;
+    private static List<Source> loadBoot() {
+        List<Source> out = new ArrayList<>();
+        for (String f : BOOT) {
+            try (InputStream in = GraalScriptRuntime.class.getResourceAsStream("dom/" + f)) {
+                if (in == null) throw new IllegalStateException("missing bootstrap " + f);
+                out.add(Source.newBuilder("js", new String(in.readAllBytes(), StandardCharsets.UTF_8), "uiux:" + f).buildLiteral());
+            } catch (IOException e) {
+                throw new IllegalStateException("cannot read bootstrap " + f, e);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** 스크립트에 보이는 호스트 멤버: @Export 다리 메서드 + 예외의 메시지/DOM 이름(스크립트가 DOMException 으로 바꾼다). */
+    private static final HostAccess ACCESS = buildAccess();
+
+    private static HostAccess buildAccess() {
+        try {
+            return HostAccess.newBuilder()
+                    .allowAccessAnnotatedBy(HostAccess.Export.class)
+                    .allowAccess(Throwable.class.getMethod("getMessage"))
+                    .allowAccess(ScriptDom.DomError.class.getMethod("domName"))
+                    .build();
+        } catch (NoSuchMethodException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 감시 타이머 스레드도 읽는다(다시 만들기 중에 새 컨텍스트를 끊어야 한다). */
+    private volatile Context context;
+    private Value entry;
     private boolean closed, needsRebuild;
-    /** 불러온 스크립트 소스(이름, 내용). 문장 수 한도로 컨텍스트가 닫히면 이것으로 새 컨텍스트를 만든다(스크립트 상태는 초기화). */
-    private final java.util.List<String[]> sources = new java.util.ArrayList<>();
+    /** 불러온 스크립트 소스(이름, 내용). 한도로 컨텍스트가 닫히면 이것으로 새 컨텍스트를 만든다(스크립트 상태는 초기화). */
+    private final List<String[]> sources = new ArrayList<>();
+    private final GraalDomBridge bridge = new GraalDomBridge();
+    private final PackFileSystem packFs = new PackFileSystem();
+    /** 지금 컨텍스트에서 컴파일한 모듈 래퍼(이름 → 함수). 컨텍스트를 새로 만들면 비운다. */
+    private final Map<String, Value> wrappers = new java.util.HashMap<>();
+    private String moduleCwd = "";
+    private volatile BiConsumer<String, String> console = (level, line) -> { };
+    private final ConsoleStream out = new ConsoleStream("log"), err = new ConsoleStream("error");
+    private int consoleLines;
 
     private static Engine engine;
 
@@ -212,24 +141,83 @@ public final class GraalScriptRuntime implements ScriptRuntime {
      * 실패해도 조용히 넘어가고 실제로 쓸 때 다시 시도한다.
      */
     public static void prewarm() {
-        try {
-            GraalScriptRuntime rt = new GraalScriptRuntime();
+        // 엔진만 켜 두면 첫 화면의 스크립트가 DOM 다리(createElement, setAttribute, append …)를 처음 지나며 200ms 쯤 쓴다(해석 모드의 첫 실행 비용).
+        // 엔진을 같이 쓰는 컨텍스트끼리는 그 준비가 나뉘므로, 버리는 문서에서 화면 스크립트가 흔히 쓰는 DOM 길을 몇 번 돌려 둔다.
+        // 측정(2026-11-28): 요소 280개를 만드는 새 화면 스크립트가 207ms → 21ms. 리스너·호스트 없이 이 문서 안에서만 돈다.
+        for (int round = 0; round < PREWARM_ROUNDS; round++) {
             try {
-                rt.load("prewarm", "function __warm() { return 1; }");
-                rt.call("{\"type\":\"call\",\"fn\":\"__warm\",\"event\":{},\"state\":{}}");
-            } catch (ScriptException ignored) {
-                // 예열이 목적이라 결과는 상관없다
-            } finally {
-                rt.close();
+                GraalScriptRuntime rt = new GraalScriptRuntime();
+                try {
+                    dev.magyul.betteruiux.core.doc.UiDocument doc = dev.magyul.betteruiux.core.doc.UiDocument.parse(PREWARM_XML, PREWARM_METRICS);
+                    doc.layout(320, 240);
+                    dev.magyul.betteruiux.core.script.ScriptHost host = new dev.magyul.betteruiux.core.script.ScriptHost(doc, rt,
+                            dev.magyul.betteruiux.core.script.CommandPolicy.allowing(java.util.Set.of()), cmd -> { });
+                    host.setLogSink(line -> { });
+                    rt.load("prewarm.uijs", PREWARM_SCRIPT);
+                    host.init();
+                    host.close();
+                } catch (ScriptException | dev.magyul.betteruiux.core.xml.UiParseException | RuntimeException ignored) {
+                    // 예열이 목적이라 결과는 상관없다
+                } finally {
+                    rt.close();
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+                return;                                                    // 실제 사용할 때 다시 시도된다
             }
-        } catch (RuntimeException | LinkageError ignored) {
-            // 실제 사용할 때 다시 시도된다
         }
     }
 
+    private static final int PREWARM_ROUNDS = 4;
+
+    /** 테스트용: 예열 문서와 스크립트. */
+    static String prewarmXml() { return PREWARM_XML; }
+
+    static String prewarmScript() { return PREWARM_SCRIPT; }
+    private static final dev.magyul.betteruiux.api.TextMetrics PREWARM_METRICS = new dev.magyul.betteruiux.api.TextMetrics() {
+        @Override public int width(String text) { return text.length() * 6; }
+
+        @Override public int lineHeight() { return 9; }
+    };
+    private static final String PREWARM_XML = "<screen><column id=\"rows\" class=\"list\"/><label id=\"title\" text=\"t\"/><button id=\"b\"/></screen>";
+    /** 화면 스크립트가 흔히 쓰는 DOM 길(만들기·속성·자식·찾기·클래스·글·스타일·이벤트·JSON). */
+    private static final String PREWARM_SCRIPT = """
+            function make(tag, attrs, children) {
+              const e = document.createElement(tag);
+              for (const k in attrs) e.setAttribute(k, attrs[k]);
+              for (const c of children || []) e.append(c);
+              return e;
+            }
+            function onInit() {
+              const rows = document.getElementById('rows');
+              for (let pass = 0; pass < 2; pass++) {
+                rows.replaceChildren();
+                for (let i = 0; i < 30; i++) {
+                  const row = make('stack', {class: 'row', 'data-i': String(i)}, [
+                    make('image', {class: 'icon'}),
+                    make('label', {class: 'name', text: 'row ' + i}),
+                    make('stack', {class: 'hover'}, [make('stack', {class: 'shade'})])
+                  ]);
+                  row.classList.add('ready');
+                  row.classList.toggle('odd', i % 2 === 1);
+                  row.style.setProperty('opacity', '0.9');
+                  row.addEventListener('click', () => row.setAttribute('data-hit', '1'));
+                  rows.appendChild(row);
+                }
+              }
+              for (const e of document.querySelectorAll('.row')) { e.getAttribute('data-i'); e.hasAttribute('data-hit'); }
+              const t = document.querySelector('#title');
+              t.textContent = JSON.stringify({n: rows.children.length, s: 'x'.repeat(3)});
+              t.setAttribute('text', JSON.parse(t.textContent).s);
+              document.getElementById('b').dispatchEvent(new Event('click'));
+              rows.lastElementChild.remove();
+            }
+            """;
+
     private final long statementLimit;
     private final Duration timeLimit;
-    private volatile java.util.function.Function<String, String> hostCallback;
+    /** 첫 {@code init} 이 끝났는가: 그 전(불러오기와 onInit)은 {@link #STARTUP_TIME_LIMIT} 을 쓴다. */
+    private volatile boolean started;
+    private volatile Runnable mcvBegin;
 
     public GraalScriptRuntime() {
         this(STATEMENT_LIMIT, TIME_LIMIT);
@@ -239,6 +227,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     public GraalScriptRuntime(long statementLimit, Duration timeLimit) {
         this.statementLimit = statementLimit;
         this.timeLimit = timeLimit;
+        bridge.setCompiler(new Compiler());
         withLoader(this::create);
     }
 
@@ -248,21 +237,77 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     }
 
     @Override
-    public void setHostCallback(java.util.function.Function<String, String> callback) {
-        this.hostCallback = callback;
+    public void setMcv(Function<Map<String, Object>, Object> call, Runnable beginCall) {
+        bridge.setMcv(call);
+        this.mcvBegin = beginCall;
     }
 
-    /** 스크립트가 {@code __host} 로 부르는 다리: 글자 하나를 호스트 콜백에 넘기고 글자 하나를 받는다. */
-    private final class HostBridge implements org.graalvm.polyglot.proxy.ProxyExecutable {
+    @Override
+    public void setDom(ScriptDom dom) { bridge.setDom(dom); }
+
+    @Override
+    public void setModuleHost(dev.magyul.betteruiux.core.script.api.ModuleHost host) { bridge.setModuleHost(host); }
+
+    /** 직접 만든 require 로더가 쓰는 컴파일러. 스크립트 스레드에서(호출 중에) 불린다. */
+    private final class Compiler implements GraalDomBridge.ModuleCompiler {
         @Override
-        public Object execute(Value... args) {
-            java.util.function.Function<String, String> cb = hostCallback;
-            if (cb == null || args.length != 1 || !args[0].isString()) return "{\"ok\":false,\"error\":\"mcv 를 쓸 수 없습니다\"}";
+        public Object[] module(String rel) {
+            String text;
             try {
-                return cb.apply(args[0].asString());
-            } catch (RuntimeException e) {
-                return "{\"ok\":false,\"error\":\"mcv 내부 오류\"}";
+                text = packFs.source(rel);
+            } catch (IOException e) {
+                throw new ScriptDom.DomError("QuotaExceededError", String.valueOf(e.getMessage()));
             }
+            if (text == null) return null;
+            if (rel.toLowerCase(java.util.Locale.ROOT).endsWith(".json")) return new Object[] {"json", text};
+            if (text.startsWith("#!")) text = "//" + text.substring(2);
+            Value fn = context.eval(Source.newBuilder("js", MODULE_HEAD + text + MODULE_TAIL, "/" + rel).buildLiteral());
+            return new Object[] {"js", fn};
+        }
+
+        @Override
+        public Value wrapper(String name, String source) {
+            Value fn = wrappers.get(name);
+            if (fn == null) {
+                fn = context.eval(Source.newBuilder("js", WRAPPER_HEAD + source + MODULE_TAIL, name + ".js").buildLiteral());
+                wrappers.put(name, fn);
+            }
+            return fn;
+        }
+
+        @Override
+        public String cwd() { return moduleCwd; }
+
+        @Override
+        public String scriptDir(String fileName) { return GraalScriptRuntime.this.scriptDir(fileName); }
+    }
+
+    @Override
+    public void setMaxWorkers(int max) { bridge.setMaxWorkers(max); }
+
+    @Override
+    public void setConsole(BiConsumer<String, String> c) { this.console = c == null ? (level, line) -> { } : c; }
+
+    @Override
+    public void setStorage(ScriptStorage local, ScriptStorage global) { bridge.setStorage(local, global); }
+
+    @Override
+    public Object storageOrigin() { return bridge.origin; }
+
+    @Override
+    public void setMutations(java.util.function.Supplier<List<Object[]>> source, java.util.function.Consumer<Boolean> onOff) {
+        bridge.setMutationSource(source, onOff);
+    }
+
+    @Override
+    public synchronized void setModules(Function<String, String> reader, String cwd) {
+        packFs.setReader(reader);
+        String c = cwd == null ? "" : cwd.replace('\\', '/');
+        while (c.startsWith("/")) c = c.substring(1);
+        if (c.contains("..")) c = "";
+        if (!c.equals(moduleCwd)) {
+            moduleCwd = c;
+            needsRebuild = true;                                          // cwd 는 컨텍스트 옵션이다
         }
     }
 
@@ -283,41 +328,125 @@ public final class GraalScriptRuntime implements ScriptRuntime {
 
     private void create() {
         ResourceLimits limits = ResourceLimits.newBuilder().statementLimit(statementLimit, null).build();
+        Path cwd = PackFileSystem.root().resolve(moduleCwd).normalize();
         this.context = Context.newBuilder("js")
                 .engine(sharedEngine())
-                .allowHostAccess(HostAccess.NONE)
+                .allowHostAccess(ACCESS)
                 .allowHostClassLookup(name -> false)
-                .allowIO(IOAccess.NONE)
-                .allowCreateThread(false)
+                .allowIO(IOAccess.newBuilder().fileSystem(packFs).allowHostSocketAccess(false).build())
+                .allowCreateThread(true)                               // Worker 전용(부트스트랩이 개수를 제한한다)
                 .allowCreateProcess(false)
                 .allowNativeAccess(false)
                 .allowEnvironmentAccess(EnvironmentAccess.NONE)
                 .allowPolyglotAccess(PolyglotAccess.NONE)
-                .allowExperimentalOptions(true)                       // 문자열 길이 상한 같은 우리가 정한 옵션을 쓰기 위해(스크립트는 옵션을 바꿀 수 없다)
+                .allowExperimentalOptions(true)                       // 아래 실험적 옵션을 쓰기 위해(스크립트는 옵션을 바꿀 수 없다)
                 .resourceLimits(limits)
+                .out(out)
+                .err(err)
                 .option("js.string-length-limit", Integer.toString(STRING_LIMIT))
+                .option("js.allow-eval", "false")
+                .option("js.load", "false")
+                .option("js.polyglot-evalfile", "false")
+                .option("js.java-package-globals", "false")
+                .option("js.global-property", "true")
+                .option("js.v8-compat", "true")
+                .option("js.performance", "true")
+                .option("js.text-encoding", "true")
+                .option("js.crypto", "true")
+                .option("js.class-fields", "true")
+                .option("js.regexp-unicode-sets", "true")
+                .option("js.explicit-resource-management", "true")
+                .option("js.worker", "true")
+                .option("js.commonjs-require", "true")
+                .option("js.commonjs-require-cwd", cwd.toString())
+                .option("js.unhandled-rejections", "handler")
                 .build();
-        context.getBindings("js").putMember("__host", new HostBridge());
-        context.eval(Source.create("js", BOOTSTRAP));
-        this.dispatch = context.getBindings("js").getMember("__dispatch");
+        wrappers.clear();
+        Value bindings = context.getBindings("js");
+        bindings.putMember("__bridge", bridge);
+        for (Source s : BOOT_SOURCES) context.eval(s);
+        this.entry = bindings.getMember("__entry");
+        bindings.removeMember("__entry");
         needsRebuild = false;
     }
 
-    /** 한도 초과로 닫힌 컨텍스트를 버리고 같은 스크립트로 새로 만든다. */
+    /**
+     * 문장 수 한도로 닫힌 컨텍스트를 버리고 같은 스크립트 소스로 새로 만든다(스크립트 상태는 처음부터).
+     * init 은 다시 돌리지 않는다: 이미 만든 DOM 에 UI 를 한 번 더 만들게 된다(그래서 init 에서 단 리스너는 사라진다).
+     * 처음 불러올 때처럼 소스마다 따로 한도(시간, 문장 수)를 받는다. 소스가 일반 오류나 시간 한도로 끝나면 콘솔에 알리고
+     * 다음 소스로 이어 간다(다시 만들기는 한 번으로 끝나고, 매 호출마다 앞 소스의 부수 효과를 되풀이하지 않는다).
+     * 문장 수 한도로 컨텍스트가 또 닫혔을 때만 다음 호출에서 다시 만든다.
+     */
     private void rebuild() throws ScriptException {
+        Context old = context;
+        context = null;                                                   // 감시 타이머가 닫힌 옛 컨텍스트를 끊지 않게
         try {
-            context.close(true);
+            if (old != null) old.close(true);
         } catch (RuntimeException ignored) {
             // 이미 닫힘
         }
-        create();
+        needsRebuild = true;                                              // 부트스트랩이 끝나야 내린다(create)
+        step("uiux:bootstrap", () -> {
+            create();
+            return null;
+        });
         for (String[] src : sources) {
             try {
-                context.eval(Source.newBuilder("js", src[1], src[0]).buildLiteral());
-            } catch (PolyglotException e) {
-                throw new ScriptException(describe(e, src[0]), e);
+                step(src[0], () -> context.eval(Source.newBuilder("js", src[1], src[0]).buildLiteral()));
+            } catch (ScriptException e) {
+                if (e.getCause() instanceof PolyglotException p && closesContext(p)) {
+                    needsRebuild = true;                                  // 닫힌 컨텍스트는 쓸 수 없다
+                    throw e;
+                }
+                console.accept("error", I18n.tr("better_uiux.script.reset_source_failed", src[0], e.getMessage()));
             }
         }
+    }
+
+    /** 다시 만들기의 한 단계(부트스트랩, 소스 하나)를 처음 불러올 때처럼 자기 한도(시간, 문장 수) 안에서 돌린다. */
+    private void step(String what, Job job) throws ScriptException {
+        Context c = context;
+        if (c != null) c.resetLimits();
+        consoleLines = 0;
+        Watchdog timer = armWatchdog();
+        try {
+            job.run();
+        } catch (PolyglotException e) {
+            throw new ScriptException(describe(e, what), e, location(e), guestStack(e));
+        } finally {
+            timer.cancel();
+        }
+    }
+
+    /** 문장 수 한도로 컨텍스트가 닫혔는지. 시간 한도(interrupt)는 실행 중인 호출만 끊고 컨텍스트와 상태는 그대로 둔다. */
+    private static boolean closesContext(PolyglotException e) { return e.isResourceExhausted() || e.isCancelled() && !e.isInterrupted(); }
+
+    /** 파일에서 읽은 문서 스크립트의 이름(소스 이름 = src). require 가 부른 곳의 파일 폴더를 찾을 때 쓴다. */
+    private final java.util.Set<String> fileScripts = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    @Override
+    public synchronized void loadFile(String path, String source) throws ScriptException {
+        fileScripts.add(path);
+        load(path, source);
+    }
+
+    /** 파일 스크립트의 폴더(팩 루트 기준, "" = 루트). 파일 스크립트가 아니거나 팩 밖이면 null. */
+    String scriptDir(String fileName) {
+        if (fileName == null || !fileScripts.contains(fileName)) return null;
+        String rel = fileName.replace('\\', '/');
+        int slash = rel.lastIndexOf('/');
+        String dir = (moduleCwd.isEmpty() ? "" : moduleCwd + "/") + (slash < 0 ? "" : rel.substring(0, slash));
+        java.util.Deque<String> out = new java.util.ArrayDeque<>();
+        for (String part : dir.split("/")) {
+            if (part.isEmpty() || part.equals(".")) continue;
+            if (part.equals("..")) {
+                if (out.isEmpty()) return null;                                  // 팩 밖
+                out.removeLast();
+            } else {
+                out.addLast(part);
+            }
+        }
+        return String.join("/", out);
     }
 
     @Override
@@ -327,11 +456,56 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     }
 
     @Override
-    public synchronized String call(String messageJson) throws ScriptException {
-        java.util.function.Function<String, String> cb = hostCallback;
-        if (cb != null) cb.apply("{\"cmd\":\"beginCall\"}");                       // mcv 호출 횟수 예산을 새로 시작
-        Value result = run(() -> dispatch.execute(messageJson), "call");
-        return result.isString() ? result.asString() : "[]";
+    public synchronized Object invoke(String name, Object... args) throws ScriptException {
+        Runnable begin = mcvBegin;
+        if (begin != null) begin.run();                                          // mcv 호출 횟수 예산을 새로 시작
+        Object[] guest = new Object[args.length + 1];
+        guest[0] = name;
+        for (int i = 0; i < args.length; i++) guest[i + 1] = toGuest(args[i], 0);
+        Value result;
+        try {
+            result = run(() -> entry.execute(guest), name);
+        } finally {
+            if ("init".equals(name)) started = true;                            // 첫 init 이 끝나면 보통 한도로
+        }
+        return toJava(result);
+    }
+
+    /** Java 값 → 스크립트 값(원시값, 문자열, Map/List/배열은 프록시). */
+    static Object toGuest(Object v, int depth) {
+        if (v == null || v instanceof String || v instanceof Boolean || v instanceof Character) return v instanceof Character c ? String.valueOf(c) : v;
+        if (v instanceof Number n) return n instanceof Integer || n instanceof Double || n instanceof Long || n instanceof Float || n instanceof Short || n instanceof Byte
+                ? n : n.doubleValue();
+        if (depth > 32) return null;
+        if (v instanceof int[] a) {
+            Object[] o = new Object[a.length];
+            for (int i = 0; i < a.length; i++) o[i] = a[i];
+            return ProxyArray.fromArray(o);
+        }
+        if (v instanceof Object[] a) {
+            Object[] o = new Object[a.length];
+            for (int i = 0; i < a.length; i++) o[i] = toGuest(a[i], depth + 1);
+            return ProxyArray.fromArray(o);
+        }
+        if (v instanceof List<?> l) {
+            List<Object> o = new ArrayList<>(l.size());
+            for (Object x : l) o.add(toGuest(x, depth + 1));
+            return ProxyArray.fromList(o);
+        }
+        if (v instanceof Map<?, ?> m) {
+            Map<String, Object> o = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> e : m.entrySet()) o.put(String.valueOf(e.getKey()), toGuest(e.getValue(), depth + 1));
+            return ProxyObject.fromMap(o);
+        }
+        return String.valueOf(v);
+    }
+
+    private static Object toJava(Value v) {
+        if (v == null || v.isNull()) return null;
+        if (v.isBoolean()) return v.asBoolean();
+        if (v.isNumber()) return v.fitsInDouble() ? v.asDouble() : null;
+        if (v.isString()) return v.asString();
+        return v.toString();
     }
 
     private interface Job {
@@ -339,7 +513,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     }
 
     private Value run(Job job, String what) throws ScriptException {
-        if (closed) throw new ScriptException("스크립트 런타임이 닫혔습니다");
+        if (closed) throw new ScriptException(I18n.tr("better_uiux.script.runtime_closed"));
         Thread thread = Thread.currentThread();
         ClassLoader old = thread.getContextClassLoader();
         thread.setContextClassLoader(GraalScriptRuntime.class.getClassLoader());
@@ -347,34 +521,132 @@ public final class GraalScriptRuntime implements ScriptRuntime {
             return runInLoader(job, what);
         } finally {
             thread.setContextClassLoader(old);
+            out.flushLine();
+            err.flushLine();
         }
     }
 
     private Value runInLoader(Job job, String what) throws ScriptException {
-        if (needsRebuild) rebuild();
+        if (needsRebuild) rebuild();                                           // 단계마다 자기 시간 한도 안에서(rebuild 참고)
         context.resetLimits();
-        ScheduledFuture<?> timer = WATCHDOG.schedule(() -> {
-            try {
-                context.interrupt(Duration.ofSeconds(1));                  // 실행 중인 호출만 끊고 컨텍스트는 계속 쓴다
-            } catch (java.util.concurrent.TimeoutException | RuntimeException ignored) {
-                // 이미 끝났거나 닫힘
-            }
-        }, timeLimit.toMillis(), TimeUnit.MILLISECONDS);
+        consoleLines = 0;
+        Watchdog timer = armWatchdog();
         try {
             return job.run();
         } catch (PolyglotException e) {
-            if (e.isResourceExhausted() || e.isCancelled() && !e.isInterrupted()) needsRebuild = true;   // 한도 초과면 컨텍스트가 닫힌다
-            throw new ScriptException(describe(e, what), e);
+            if (closesContext(e)) needsRebuild = true;                       // 문장 수 한도면 컨텍스트가 닫힌다(시간 한도는 상태를 그대로 둔다)
+            throw new ScriptException(describe(e, what), e, location(e), guestStack(e));
         } finally {
-            timer.cancel(false);
+            timer.cancel();
         }
     }
 
+    private Watchdog armWatchdog() { return new Watchdog(); }
+
+    /** 지금 호출의 시간 한도(ms): 첫 init 이 끝나기 전에는 {@link #STARTUP_TIME_LIMIT} 이상. */
+    private long currentLimitMillis() { return started ? timeLimit.toMillis() : Math.max(timeLimit.toMillis(), STARTUP_TIME_LIMIT.toMillis()); }
+
+    /**
+     * 시간 한도가 지나면 그때의 컨텍스트에서 실행 중인 호출을 끊는다. 컨텍스트를 아직 만드는 중(null)이면 다 만들어질 때까지 조금씩 다시 본다.
+     * {@link #cancel} 은 이미 돌기 시작한 끊기가 끝날 때까지 기다리므로, 끝난 단계의 타이머가 다음 호출을 끊지 않는다.
+     */
+    private final class Watchdog implements Runnable {
+        private boolean cancelled;
+        private ScheduledFuture<?> future;
+
+        Watchdog() {
+            synchronized (this) {
+                future = WATCHDOG.schedule(this, currentLimitMillis(), TimeUnit.MILLISECONDS);
+            }
+        }
+
+        @Override
+        public synchronized void run() {
+            if (cancelled) return;
+            Context c = context;
+            if (c == null) {
+                future = WATCHDOG.schedule(this, 5, TimeUnit.MILLISECONDS);
+                return;
+            }
+            try {
+                c.interrupt(Duration.ofSeconds(1));
+            } catch (java.util.concurrent.TimeoutException | RuntimeException ignored) {
+                // 이미 끝났거나 닫힘
+            }
+        }
+
+        synchronized void cancel() {
+            cancelled = true;
+            future.cancel(false);
+        }
+    }
+
+    /** 오류가 난 스크립트 위치(모르면 null). */
+    private static dev.magyul.betteruiux.core.diag.SourcePos location(PolyglotException e) {
+        org.graalvm.polyglot.SourceSection ss = e.getSourceLocation();
+        if (ss == null || !ss.isAvailable()) return null;
+        return new dev.magyul.betteruiux.core.diag.SourcePos(ss.getSource().getName(), ss.getStartLine(), ss.getStartColumn());
+    }
+
+    /** 스크립트 쪽 스택 프레임만("at fn (file:line:col)"). */
+    private static List<String> guestStack(PolyglotException e) {
+        List<String> out = new ArrayList<>();
+        for (PolyglotException.StackFrame f : e.getPolyglotStackTrace()) {
+            if (!f.isGuestFrame()) continue;
+            org.graalvm.polyglot.SourceSection ss = f.getSourceLocation();
+            String fn = f.getRootName() == null || f.getRootName().isEmpty() ? "<anonymous>" : f.getRootName();
+            out.add(ss == null || !ss.isAvailable() ? "at " + fn
+                    : "at " + fn + " (" + ss.getSource().getName() + ":" + ss.getStartLine() + ":" + ss.getStartColumn() + ")");
+            if (out.size() >= 40) break;
+        }
+        return out;
+    }
+
     private String describe(PolyglotException e, String what) {
-        if (e.isResourceExhausted()) return "실행 한도를 넘었습니다(문장 수 " + statementLimit + ")";
-        if (e.isCancelled() || e.isInterrupted()) return "실행 시간 한도를 넘었습니다(" + timeLimit.toMillis() + "ms)";
-        if (e.isSyntaxError()) return "문법 오류: " + e.getMessage();
+        if (e.isResourceExhausted()) return I18n.tr("better_uiux.script.statement_limit", statementLimit);
+        if (e.isCancelled() || e.isInterrupted()) return I18n.tr("better_uiux.script.time_limit", currentLimitMillis());
+        if (e.isSyntaxError()) return I18n.tr("better_uiux.script.syntax_error", e.getMessage());
+        if (e.isHostException()) {
+            Throwable h = e.asHostException();
+            return h.getMessage() == null ? h.toString() : h.getMessage();
+        }
         return e.getMessage();
+    }
+
+    /** 콘솔 출력(out/err) → 줄 단위로 콘솔 싱크에. 호출 하나에 줄 수 상한을 둔다. */
+    private final class ConsoleStream extends OutputStream {
+        private final String level;
+        private final ByteArrayOutputStream buf = new ByteArrayOutputStream();
+
+        ConsoleStream(String level) { this.level = level; }
+
+        @Override
+        public synchronized void write(int b) {
+            if (b == '\n') {
+                flushLine();
+                return;
+            }
+            if (buf.size() < MAX_CONSOLE_LINE * 4) buf.write(b);
+        }
+
+        @Override
+        public synchronized void write(byte[] b, int off, int len) {
+            for (int i = off; i < off + len; i++) write(b[i]);
+        }
+
+        synchronized void flushLine() {
+            if (buf.size() == 0) return;
+            String line = buf.toString(StandardCharsets.UTF_8);
+            buf.reset();
+            if (line.endsWith("\r")) line = line.substring(0, line.length() - 1);
+            if (line.length() > MAX_CONSOLE_LINE) line = line.substring(0, MAX_CONSOLE_LINE) + "…";
+            int n = ++consoleLines;
+            if (n > MAX_CONSOLE_LINES) {
+                if (n == MAX_CONSOLE_LINES + 1) console.accept("warn", I18n.tr("better_uiux.script.console_flood", MAX_CONSOLE_LINES));
+                return;
+            }
+            console.accept(level, line);
+        }
     }
 
     @Override

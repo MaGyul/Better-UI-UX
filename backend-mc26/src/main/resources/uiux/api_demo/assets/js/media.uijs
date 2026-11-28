@@ -1,0 +1,50 @@
+// <audio>, <video> — HTMLMediaElement 처럼 play()/pause()/currentTime/이벤트. 모듈(require)이 필요 없다.
+const demo = require('./lib/demo.js');   // 이 파일(assets/js/) 기준
+
+function onInit() {
+  demo.ready();
+  const body = document.getElementById('body');
+  const bgm = document.getElementById('bgm');
+  const clip = document.getElementById('clip');
+
+  // 받은 이벤트(최근 8개). 파일이 스크립트보다 먼저 열려도 loadedmetadata/canplay 는 여기서 받는다.
+  const log = [];
+  const events = document.getElementById('events');
+  for (const type of ['loadedmetadata', 'canplay', 'play', 'pause', 'ended', 'seeked', 'volumechange', 'ratechange', 'error']) {
+    bgm.addEventListener(type, () => {
+      log.push(type);
+      if (log.length > 8) log.shift();
+      events.setAttribute('text', 'bgm: ' + log.join(' → '));
+    });
+  }
+
+  demo.section(body, '<audio id="bgm">', 'demo.media.audio_note');
+  const time = demo.live(body, 'currentTime');
+  bgm.addEventListener('timeupdate', () => time.set(bgm.currentTime.toFixed(2) + ' / ' + bgm.duration.toFixed(2) + ' s'));
+  demo.call(body, 'bgm.play()', () => bgm.play());
+  demo.call(body, 'bgm.pause()', () => bgm.pause());
+  demo.call(body, 'bgm.currentTime = 60', () => (bgm.currentTime = 60));
+  demo.call(body, 'bgm.loop = !bgm.loop', () => (bgm.loop = !bgm.loop));
+  demo.call(body, 'bgm.volume = bgm.volume < 1 ? 1 : 0.3', () => (bgm.volume = bgm.volume < 1 ? 1 : 0.3));
+  demo.call(body, 'bgm.playbackRate = bgm.playbackRate === 1 ? 1.5 : 1', () => (bgm.playbackRate = bgm.playbackRate === 1 ? 1.5 : 1));
+  demo.call(body, 'bgm.preservesPitch = !bgm.preservesPitch', () => (bgm.preservesPitch = !bgm.preservesPitch));
+  demo.call(body, '[bgm.paused, bgm.ended, bgm.duration, bgm.readyState]', () => [bgm.paused, bgm.ended, bgm.duration, bgm.readyState]);
+
+  demo.section(body, '<video id="clip">', 'demo.media.video_note');
+  demo.call(body, 'clip.play()', () => clip.play());
+  demo.call(body, 'clip.muted = !clip.muted', () => (clip.muted = !clip.muted));
+  demo.call(body, 'clip.playbackRate = 2', () => (clip.playbackRate = 2));
+  demo.call(body, 'clip.playbackRate = 0.5', () => (clip.playbackRate = 0.5));
+  demo.call(body, 'clip.playbackRate = 1', () => (clip.playbackRate = 1));
+  demo.call(body, "clip.canPlayType('video/webm')", () => clip.canPlayType('video/webm'));
+
+  demo.section(body, 'webm (FFmpeg)', 'demo.media.webm_note');
+  demo.call(body, "new <video src=\"file:av-sync-test.webm\">", () => {
+    const v = demo.el('video', {src: 'file:av-sync-test.webm', width: '96', height: '54', controls: '', muted: 'false', loop: 'false'});
+    body.append(v);
+    return new Promise((resolve, reject) => {
+      v.addEventListener('canplay', () => resolve('canplay, ' + v.duration.toFixed(1) + ' s'));
+      v.addEventListener('error', () => reject(new Error(v.error.message)));
+    });
+  });
+}

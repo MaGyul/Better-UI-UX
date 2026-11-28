@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.net;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
@@ -25,11 +26,11 @@ import java.util.stream.Stream;
  * https 로 이미지/영상을 받아 디스크 캐시에 둔다(마인크래프트 비의존). 이 클래스를 부르는 쪽은 백그라운드 스레드여야 한다(네트워크를 기다린다).
  *
  * <p>안전 규칙: https 와 기본 포트만, 도메인 이름만(IP 직접 입력 금지), 이름이 풀린 주소가 하나라도 사설/루프백/링크로컬이면 거부,
- * 리다이렉트는 직접 따라가며 매번 같은 검사(최대 {@value #MAX_REDIRECTS}회), 응답 형식(image/*, video/*)과 크기 상한, 핀(sha256) 확인.
+ * 리다이렉트는 직접 따라가며 매번 같은 검사(최대 {@value #MAX_REDIRECTS}회), 응답 형식(image/*, video/*, audio/*)과 크기 상한, 핀(sha256) 확인.
  * 핀이 있으면 받은 내용이 그 해시와 다를 때 버리고, 캐시된 내용도 읽을 때 다시 확인한다.
  */
 public final class RemoteMedia {
-    public enum Kind { IMAGE, VIDEO }
+    public enum Kind { IMAGE, VIDEO, AUDIO }
 
     /** 한 번의 GET(리다이렉트를 따라가지 않는다). */
     public interface Transport {
@@ -71,14 +72,14 @@ public final class RemoteMedia {
      */
     public byte[] fetch(String src, Kind kind, boolean allowUnpinned, long maxBytes) throws RemoteException {
         RemoteUrl.Parsed p = RemoteUrl.parse(src);
-        if (p.pin() == null && !allowUnpinned) throw new RemoteException("이 설정에서는 #sha256= 핀이 있는 주소만 쓸 수 있습니다");
+        if (p.pin() == null && !allowUnpinned) throw new RemoteException(I18n.tr("better_uiux.net.pin_required"));
         String key = HexFormat.of().formatHex(sha256((p.uri() + "#" + (p.pin() == null ? "" : HexFormat.of().formatHex(p.pin()))).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         Path file = cacheDir.resolve(key);
         byte[] cached = readCache(file, p.pin());
         if (cached != null) return cached;
 
         byte[] data = download(p.uri(), kind, maxBytes);
-        if (p.pin() != null && !Arrays.equals(sha256(data), p.pin())) throw new RemoteException("받은 파일의 sha256 이 핀과 다릅니다(변조되었거나 파일이 바뀌었습니다)");
+        if (p.pin() != null && !Arrays.equals(sha256(data), p.pin())) throw new RemoteException(I18n.tr("better_uiux.net.pin_mismatch"));
         store(file, data);
         return data;
     }
@@ -94,25 +95,34 @@ public final class RemoteMedia {
             try {
                 r = transport.get(u, TIMEOUT_MS, maxBytes);
             } catch (IOException e) {
-                throw new RemoteException("받지 못했습니다: " + e.getMessage(), e);
+                throw new RemoteException(I18n.tr("better_uiux.net.download_failed", e.getMessage()), e);
             }
             if (r.status() >= 300 && r.status() < 400 && r.location() != null) {
                 try {
                     u = u.resolve(r.location());
                 } catch (IllegalArgumentException e) {
-                    throw new RemoteException("리다이렉트 주소가 올바르지 않습니다");
+                    throw new RemoteException(I18n.tr("better_uiux.net.bad_redirect"));
                 }
                 continue;
             }
-            if (r.status() != 200) throw new RemoteException("서버 응답 " + r.status());
+            if (r.status() != 200) throw new RemoteException(I18n.tr("better_uiux.net.status", r.status()));
             String type = r.contentType() == null ? "" : r.contentType().toLowerCase(Locale.ROOT);
-            String want = kind == Kind.IMAGE ? "image/" : "video/";
-            if (!type.startsWith(want)) throw new RemoteException("응답 형식이 " + want + "* 가 아닙니다(" + (type.isEmpty() ? "없음" : type) + ")");
-            if (r.body() == null || r.body().length == 0) throw new RemoteException("빈 응답");
-            if (r.body().length > maxBytes) throw new RemoteException("파일이 너무 큽니다");
+            String want = kind == Kind.IMAGE ? "image/" : kind == Kind.AUDIO ? "audio/" : "video/";
+            if (!typeOk(kind, type)) throw new RemoteException(type.isEmpty() ? I18n.tr("better_uiux.net.wrong_type_none", want) : I18n.tr("better_uiux.net.wrong_type", want, type));
+            if (r.body() == null || r.body().length == 0) throw new RemoteException(I18n.tr("better_uiux.net.empty_response"));
+            if (r.body().length > maxBytes) throw new RemoteException(I18n.tr("better_uiux.net.too_large"));
             return r.body();
         }
-        throw new RemoteException("리다이렉트가 너무 많습니다");
+        throw new RemoteException(I18n.tr("better_uiux.net.too_many_redirects"));
+    }
+
+    /**
+     * 응답 형식 확인. 영상·소리는 서버마다 다르게 붙이므로(ogg 를 {@code application/ogg}, 소리만 든 webm 을 {@code video/webm} 등)
+     * {@code audio/*}·{@code video/*}·{@code application/ogg} 를 서로 받는다. 실제 형식은 해독기가 확인한다.
+     */
+    static boolean typeOk(Kind kind, String type) {
+        if (kind == Kind.IMAGE) return type.startsWith("image/");
+        return type.startsWith("audio/") || type.startsWith("video/") || type.startsWith("application/ogg");
     }
 
     private void guardAddresses(String host) throws RemoteException {
@@ -120,11 +130,11 @@ public final class RemoteMedia {
         try {
             all = resolver.resolve(host);
         } catch (UnknownHostException e) {
-            throw new RemoteException("호스트를 찾을 수 없습니다: " + host);
+            throw new RemoteException(I18n.tr("better_uiux.net.host_not_found", host));
         }
-        if (all == null || all.length == 0) throw new RemoteException("호스트를 찾을 수 없습니다: " + host);
+        if (all == null || all.length == 0) throw new RemoteException(I18n.tr("better_uiux.net.host_not_found", host));
         for (InetAddress a : all) {
-            if (!RemoteUrl.isPublic(a)) throw new RemoteException("내부 네트워크 주소로 풀리는 호스트는 쓸 수 없습니다: " + host);
+            if (!RemoteUrl.isPublic(a)) throw new RemoteException(I18n.tr("better_uiux.net.internal_host", host));
         }
     }
 
@@ -205,16 +215,16 @@ public final class RemoteMedia {
                 }
                 if (declared > maxBytes) {
                     r.body().close();
-                    throw new IOException("파일이 너무 큽니다");
+                    throw new IOException(I18n.tr("better_uiux.net.too_large"));
                 }
                 try (InputStream in = r.body()) {
                     byte[] data = in.readNBytes((int) Math.min(Integer.MAX_VALUE - 8, maxBytes + 1));
-                    if (data.length > maxBytes) throw new IOException("파일이 너무 큽니다");
+                    if (data.length > maxBytes) throw new IOException(I18n.tr("better_uiux.net.too_large"));
                     return new Response(200, type, loc, data);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new IOException("중단되었습니다");
+                throw new IOException(I18n.tr("better_uiux.net.interrupted"));
             }
         }
     }

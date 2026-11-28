@@ -52,7 +52,7 @@ class SyncIntegrationTest {
         public void onState(Map<String, Object> v) { state = v; }
         public void onDisabled(String r) { disabled++; disabledReason = r; }
         final List<String> publishResults = new ArrayList<>();
-        public void onPublishResult(int stage, boolean ok, String message) { publishResults.add(stage + ":" + ok); }
+        public void onPublishResult(int stage, boolean ok, dev.magyul.betteruiux.core.i18n.Msg message) { publishResults.add(stage + ":" + ok); }
     }
 
     /** 한 연결: 양쪽 메시지를 인코딩→디코딩해서 큐로 전달한다. */
@@ -158,7 +158,7 @@ class SyncIntegrationTest {
         ServerSyncCore s = new ServerSyncCore(0);
         List<Object> got = new ArrayList<>();
         s.registerAction("buy", ActionSchema.none().with("item", ActionSchema.Arg.string(32)).with("n", ActionSchema.Arg.integer(1, 64)),
-            (p, args) -> got.add(p + ":" + args.get("item") + "x" + args.get("n")));
+            (p, ui, args) -> got.add(p + ":" + ui + ":" + args.get("item") + "x" + args.get("n")));
         Link l = new Link(s);
         l.client.connected();
         l.pump();
@@ -171,7 +171,7 @@ class SyncIntegrationTest {
 
         assertTrue(l.client.sendAction("shop", "buy", Map.of("item", "sword", "n", 2L)));
         l.pump();
-        assertEquals(List.of("p1:swordx2"), got);
+        assertEquals(List.of("p1:shop:swordx2"), got);
 
         // 서버가 닫으면 이후 동작은 거부
         l.ss.close("shop");
@@ -186,11 +186,14 @@ class SyncIntegrationTest {
     void lateStateSnapshotOnReconnect() throws Exception {
         ServerSyncCore s = new ServerSyncCore(0);
         Link l = new Link(s);
-        l.ss.set("k", "v");                  // 아직 인사 전: 보내지 않고 저장만
+        assertFalse(l.ss.set("k", "v"));     // 아직 인사 전: 보내지 않고 저장만(보내지 않았음을 돌려준다)
         assertTrue(l.toClient.isEmpty());
         l.client.connected();
         l.pump();
         assertEquals("v", l.rec.state.get("k"));
+        assertTrue(l.ss.set("k", "w"));      // 인사 뒤: 보냈다
+        l.pump();
+        assertEquals("w", l.rec.state.get("k"));
     }
 
     @Test
@@ -198,7 +201,7 @@ class SyncIntegrationTest {
         ServerSyncCore s = new ServerSyncCore(0);
         Link l = new Link(s);                // 클라이언트가 인사를 안 함 = 모드 없음
         assertFalse(l.ss.open("shop", Map.of()));
-        l.ss.set("k", 1L);
+        assertFalse(l.ss.set("k", 1L));
         assertTrue(l.toClient.isEmpty());
     }
 
@@ -266,7 +269,7 @@ class SyncIntegrationTest {
     void buttonMashingIsDroppedButNotPunished() throws Exception {
         ServerSyncCore s = new ServerSyncCore(0);
         List<Object> got = new ArrayList<>();
-        s.registerAction("ping", ActionSchema.none(), (p, a) -> got.add(1));
+        s.registerAction("ping", ActionSchema.none(), (p, ui, a) -> got.add(1));
         Link l = new Link(s);
         l.client.connected();
         l.pump();
@@ -304,7 +307,7 @@ class SyncIntegrationTest {
     void invalidActionsAreNotDispatched() throws Exception {
         ServerSyncCore s = new ServerSyncCore(0);
         List<Object> got = new ArrayList<>();
-        s.registerAction("buy", ActionSchema.none().with("n", ActionSchema.Arg.integer(1, 5)), (p, a) -> got.add(a));
+        s.registerAction("buy", ActionSchema.none().with("n", ActionSchema.Arg.integer(1, 5)), (p, ui, a) -> got.add(a));
         Link l = new Link(s);
         l.client.connected();
         l.pump();
@@ -320,6 +323,114 @@ class SyncIntegrationTest {
         assertEquals(1, got.size());
         assertNotNull(l.ss.openUis());
         assertNull(null);
+    }
+
+    @Test
+    void actionLimitedToUisIsRefusedFromOtherUis() throws Exception {
+        ServerSyncCore s = new ServerSyncCore(0);
+        List<String> got = new ArrayList<>();
+        s.registerAction("shop:buy", ActionSchema.none(), List.of("shop"), (p, ui, a) -> got.add("buy@" + ui));
+        s.registerAction("any:ping", ActionSchema.none(), (p, ui, a) -> got.add("ping@" + ui));
+        Link l = new Link(s);
+        l.client.connected();
+        l.pump();
+        l.ss.open("shop", Map.of());
+        l.ss.open("other", Map.of());
+        l.pump();
+
+        l.ss.onMessage(new SyncMessage.Action("other", "shop:buy", Map.of()));   // 열린 다른 화면에서 shop 전용 동작: 거절
+        assertTrue(got.isEmpty());
+        l.ss.onMessage(new SyncMessage.Action("shop", "shop:buy", Map.of()));
+        l.ss.onMessage(new SyncMessage.Action("other", "any:ping", Map.of()));   // 제한 없는 동작은 열린 화면 어디서든, 처리기는 보낸 화면을 안다
+        assertEquals(List.of("buy@shop", "ping@other"), got);
+        // 거절은 위반으로 센다: 계속하면 꺼진다
+        for (int i = 0; i < ServerSyncCore.MAX_VIOLATIONS + 1; i++) {
+            l.ss.onMessage(new SyncMessage.Action("other", "shop:buy", Map.of()));
+            l.now += 1_000_000_000L;                                              // 연타 한도에 걸리지 않게
+        }
+        assertTrue(l.ss.disabled());
+        assertEquals(2, got.size());
+    }
+
+    @Test
+    void registerActionRejectsBadUiIds() {
+        ServerSyncCore s = new ServerSyncCore(0);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> s.registerAction("a", ActionSchema.none(), List.of("bad id"), (p, ui, a) -> { }));
+    }
+
+    @Test
+    void repeatedBundleRequestsAreQueuedOnlyOnce() throws Exception {
+        ServerSyncCore s = new ServerSyncCore(0);
+        s.setBundle(files("a.uiml", "<ui/>", "b.uiml", "<ui id='b'/>"));
+        Link l = new Link(s);
+        l.client.connected();
+        l.ss.onMessage(l.toServer.remove(0));                      // hello
+        l.client.onMessage(l.toClient.remove(0));                  // server hello
+        l.client.onMessage(l.toClient.remove(0));                  // manifest → need
+        SyncMessage.BundleNeed need = (SyncMessage.BundleNeed) l.toServer.remove(0);
+        l.ss.onMessage(need);
+        int queued = l.ss.pendingChunks();
+        assertEquals(2, queued);
+
+        // 같은 요청을 반복해도 다시 쌓이지 않는다(조각을 이미 보낸 뒤에도)
+        for (int i = 0; i < 50; i++) l.ss.onMessage(need);
+        assertEquals(queued, l.ss.pendingChunks());
+        l.ss.tick();
+        l.ss.onMessage(need);
+        assertEquals(0, l.ss.pendingChunks());
+        assertFalse(l.ss.disabled());
+        l.pump();
+        assertEquals(1, l.rec.ready);
+
+        // 한 요청 안의 중복 경로는 위반: 계속하면 동기화가 꺼지고 쌓인 조각도 버린다
+        Link m = new Link(s);
+        m.client.connected();
+        m.ss.onMessage(m.toServer.remove(0));
+        m.ss.onMessage(new SyncMessage.BundleNeed(List.of("a.uiml")));
+        assertEquals(1, m.ss.pendingChunks());
+        for (int i = 0; i <= ServerSyncCore.MAX_VIOLATIONS; i++) m.ss.onMessage(new SyncMessage.BundleNeed(List.of("b.uiml", "b.uiml")));
+        assertTrue(m.ss.disabled());
+        assertEquals(0, m.ss.pendingChunks());
+    }
+
+    @Test
+    void repeatedHelloIsAViolation() throws Exception {
+        ServerSyncCore s = new ServerSyncCore(0);
+        s.setBundle(files("a.uiml", "<ui/>"));
+        Link l = new Link(s);
+        l.client.connected();
+        l.pump();
+        assertEquals(1, l.rec.ready);
+
+        // 인사를 다시 해도 매니페스트를 다시 보내지 않는다(그러면 같은 파일을 또 요청할 수 있다)
+        l.ss.onMessage(new SyncMessage.ClientHello(SyncLimits.PROTOCOL, ""));
+        assertTrue(l.toClient.isEmpty());
+        for (int i = 0; i < ServerSyncCore.MAX_VIOLATIONS; i++) l.ss.onMessage(new SyncMessage.ClientHello(SyncLimits.PROTOCOL, ""));
+        assertTrue(l.ss.disabled());
+        assertTrue(l.toClient.isEmpty());
+    }
+
+    @Test
+    void emptyBundleClearsTheOldClientCache() throws Exception {
+        ServerSyncCore s = new ServerSyncCore(0);
+        s.setBundle(files("shop.uiml", "<ui/>"));
+        Link a = new Link(s);
+        a.client.connected();
+        a.pump();
+        assertTrue(a.cache.files.containsKey("shop.uiml"));
+
+        // 서버 번들이 비었다(server-ui 를 지웠거나 번들이 거절됐다): 지난 접속의 캐시 화면을 열면 안 된다
+        s.setBundle(Map.of());
+        Link b = new Link(s);
+        b.cache.hash = a.cache.hash;
+        b.cache.files.putAll(a.cache.files);
+        b.client.connected();
+        b.pump();
+        assertTrue(b.client.active());
+        assertTrue(b.cache.files.isEmpty());
+        assertEquals(ServerSyncCore.ServerBundle.EMPTY.manifest().hash(), b.cache.hash);
+        assertEquals(1, b.rec.ready);
     }
 
     /** 테스트용 발행 처리기: 권한 여부를 바꿀 수 있고, 받은 파일을 서버 번들에 합친다. */
@@ -345,7 +456,7 @@ class SyncIntegrationTest {
     void clientClosingScreenStopsServerActions() throws Exception {
         ServerSyncCore s = new ServerSyncCore(0);
         List<Object> got = new ArrayList<>();
-        s.registerAction("ping", ActionSchema.none(), (p, a) -> got.add(1));
+        s.registerAction("ping", ActionSchema.none(), (p, ui, a) -> got.add(1));
         Link l = new Link(s);
         l.client.connected();
         l.pump();

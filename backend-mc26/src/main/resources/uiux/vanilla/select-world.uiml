@@ -1,0 +1,27 @@
+<screen use="vanilla">
+  <!--
+    월드 선택(minecraft:select_world 대체), 바닐라와 1대1. 검색 칸·목록·버튼은 원래 화면의 위젯에 묶여 있다(vanilla="...").
+    월드 줄(아이콘, 이름, 폴더와 날짜, 정보, 마우스를 올리면 들어가기 표시)은 vanilla-list.uijs 가 원래 목록의 줄마다 만든다.
+  -->
+  <script src="assets/js/vanilla-list.uijs" />
+  <stack class="screen-title" vanilla="selectWorld.title"><label vanilla-message="" /></stack>
+  <stack id="search" vanilla="kind:edit" vanilla-render="true" />
+
+  <stack class="list-frame" vanilla="kind:list">
+    <image vanilla-list-background="" />
+    <image class="sep-top" vanilla-separator="top" />
+    <image class="sep-bottom" vanilla-separator="bottom" />
+  </stack>
+  <stack id="rows" class="list-rows" vanilla="kind:list" />
+  <stack class="list-scroll" vanilla="kind:list">
+    <image class="track" vanilla-scroll-track="" />
+    <image class="scroller" vanilla-scroller="" />
+  </stack>
+
+  <stack id="play" class="mc-btn" vanilla="selectWorld.select"><image /><label vanilla-message="" /></stack>
+  <stack id="create" class="mc-btn" vanilla="selectWorld.create"><image /><label vanilla-message="" /></stack>
+  <stack id="edit" class="mc-btn" vanilla="selectWorld.edit"><image /><label vanilla-message="" /></stack>
+  <stack id="delete" class="mc-btn" vanilla="selectWorld.delete"><image /><label vanilla-message="" /></stack>
+  <stack id="recreate" class="mc-btn" vanilla="selectWorld.recreate"><image /><label vanilla-message="" /></stack>
+  <stack id="back" class="mc-btn" vanilla="gui.back"><image /><label vanilla-message="" /></stack>
+</screen>

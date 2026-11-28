@@ -1,0 +1,99 @@
+<screen use="dim">
+  <!-- 모드 설정 화면(모드 팩 better_uiux:config, ConfigScreen 이 연다: ModMenu / NeoForge 모드 목록의 설정 버튼).
+       입력 요소의 id 는 config.toml 의 키에서 점을 - 로 바꾼 것이다(hotReload.enabled → hotReload-enabled). 값은 Java 가 채우고 저장한다. -->
+  <link rel="style" href="assets/css/main.uicss" />
+  <panel class="config" anchor="center" width="340" height="230">
+    <column gap="4" width="fill" height="fill">
+      <label class="title" text="{t:better_uiux.config.title}" />
+      <tabs width="fill" height="fill">
+        <tab title="{t:better_uiux.config.tab.general}">
+          <scroll width="fill" height="fill" gap="4">
+            <checkbox id="hotReload-enabled" text="{t:better_uiux.config.hot_reload.enabled}" tooltip="{t:better_uiux.config.hot_reload.enabled.tip}" />
+            <checkbox id="editor-enabled" text="{t:better_uiux.config.editor.enabled}" tooltip="{t:better_uiux.config.editor.enabled.tip}" />
+            <row gap="6" width="fill" align="center">
+              <label class="name" width="fill" text="{t:better_uiux.config.errors.overlay}" tooltip="{t:better_uiux.config.errors.overlay.tip}" />
+              <select id="errors-overlay" width="130" values="auto,on,off"
+                      options="{t:better_uiux.config.errors.overlay.auto},{t:better_uiux.config.errors.overlay.on},{t:better_uiux.config.errors.overlay.off}" />
+            </row>
+          </scroll>
+        </tab>
+        <tab title="{t:better_uiux.config.tab.screens}">
+          <scroll width="fill" height="fill" gap="4">
+            <checkbox id="screens-enabled" text="{t:better_uiux.config.screens.enabled}" tooltip="{t:better_uiux.config.screens.enabled.tip}"
+                      onChange="better_uiux:config_screens" />
+            <label id="screens-warning" class="warn" width="fill" text="{t:better_uiux.config.screens.enabled.warning}" />
+            <label class="name" text="{t:better_uiux.config.screens.packs}" tooltip="{t:better_uiux.config.screens.packs.tip}" />
+            <textfield id="screens-packs" width="fill" placeholder="{t:better_uiux.config.screens.packs.placeholder}" />
+            <row gap="6" width="fill" align="center">
+              <label class="name" width="fill" text="{t:better_uiux.config.screens.foreign_widgets}" tooltip="{t:better_uiux.config.screens.foreign_widgets.tip}" />
+              <select id="screens-foreignWidgets" width="130" values="overlay,vanilla,hide"
+                      options="{t:better_uiux.config.screens.foreign_widgets.overlay},{t:better_uiux.config.screens.foreign_widgets.vanilla},{t:better_uiux.config.screens.foreign_widgets.hide}" />
+            </row>
+            <label class="name" text="{t:better_uiux.config.hud.ids}" tooltip="{t:better_uiux.config.hud.ids.tip}" />
+            <textfield id="hud-ids" width="fill" placeholder="hud_demo" />
+          </scroll>
+        </tab>
+        <tab title="{t:better_uiux.config.tab.scripting}">
+          <scroll width="fill" height="fill" gap="4">
+            <checkbox id="scripting-enabled" text="{t:better_uiux.config.scripting.enabled}" tooltip="{t:better_uiux.config.scripting.enabled.tip}" />
+            <label class="name" text="{t:better_uiux.config.scripting.commands}" tooltip="{t:better_uiux.config.scripting.commands.tip}" />
+            <textfield id="scripting-commands" width="fill" placeholder="say, give" />
+            <label class="name" text="{t:better_uiux.config.scripting.modules}" tooltip="{t:better_uiux.config.scripting.modules.tip}" />
+            <textfield id="scripting-modules" width="fill" placeholder="*" />
+          </scroll>
+        </tab>
+        <tab title="{t:better_uiux.config.tab.media}">
+          <scroll width="fill" height="fill" gap="4">
+            <row gap="6" width="fill" align="center">
+              <label class="name" width="fill" text="{t:better_uiux.config.media.remote}" tooltip="{t:better_uiux.config.media.remote.tip}" />
+              <select id="media-remote" width="130" values="pinned,on,off"
+                      options="{t:better_uiux.config.media.remote.pinned},{t:better_uiux.config.media.remote.on},{t:better_uiux.config.media.remote.off}" />
+            </row>
+            <row gap="6" width="fill" align="center">
+              <label class="name" width="fill" text="{t:better_uiux.config.media.ffmpeg}" tooltip="{t:better_uiux.config.media.ffmpeg.tip}" />
+              <select id="media-ffmpeg" width="130" values="auto,off"
+                      options="{t:better_uiux.config.media.ffmpeg.auto},{t:better_uiux.config.media.ffmpeg.off}" />
+            </row>
+            <label class="dim" width="fill" text="{t:better_uiux.config.media.ffmpeg.restart}" />
+          </scroll>
+        </tab>
+        <tab title="{t:better_uiux.config.tab.server}">
+          <scroll width="fill" height="fill" gap="4">
+            <label class="heading" text="{t:better_uiux.config.server.client_heading}" />
+            <row gap="6" width="fill" align="center">
+              <label class="name" width="fill" text="{t:better_uiux.config.server.allow_scripts}" tooltip="{t:better_uiux.config.server.allow_scripts.tip}" />
+              <select id="server-allowScripts" width="130" values="ask,true,false"
+                      options="{t:better_uiux.config.server.allow_scripts.ask},{t:better_uiux.config.server.allow_scripts.true},{t:better_uiux.config.server.allow_scripts.false}" />
+            </row>
+            <checkbox id="server-allowOverride" text="{t:better_uiux.config.server.allow_override}" tooltip="{t:better_uiux.config.server.allow_override.tip}" />
+            <separator />
+            <label class="heading" text="{t:better_uiux.config.server.host_heading}" />
+            <label class="dim" width="fill" text="{t:better_uiux.config.server.host_note}" />
+            <row gap="6" width="fill" align="center">
+              <label class="name" width="fill" text="{t:better_uiux.config.server.scripts}" tooltip="{t:better_uiux.config.server.scripts.tip}" />
+              <select id="server-scripts" width="130" values="off,optional,required"
+                      options="{t:better_uiux.config.server.scripts.off},{t:better_uiux.config.server.scripts.optional},{t:better_uiux.config.server.scripts.required}" />
+            </row>
+            <label class="name" text="{t:better_uiux.config.server.scripts_message}" tooltip="{t:better_uiux.config.server.scripts_message.tip}" />
+            <textfield id="server-scriptsMessage" width="fill" maxlength="256" />
+            <checkbox id="server-requireMod" text="{t:better_uiux.config.server.require_mod}" tooltip="{t:better_uiux.config.server.require_mod.tip}" />
+            <label class="name" text="{t:better_uiux.config.server.require_mod_message}" tooltip="{t:better_uiux.config.server.require_mod_message.tip}" />
+            <textfield id="server-requireModMessage" width="fill" maxlength="256" />
+            <checkbox id="server-sharePacks" text="{t:better_uiux.config.server.share_packs}" tooltip="{t:better_uiux.config.server.share_packs.tip}" />
+            <row gap="6" width="fill" align="center">
+              <label class="name" width="fill" text="{t:better_uiux.config.server.policy}" tooltip="{t:better_uiux.config.server.policy.tip}" />
+              <select id="server-policy" width="130" values="server-first,local-first"
+                      options="{t:better_uiux.config.server.policy.server_first},{t:better_uiux.config.server.policy.local_first}" />
+            </row>
+          </scroll>
+        </tab>
+      </tabs>
+      <label id="status" width="fill" text="" />
+      <row gap="6" width="fill" justify="end">
+        <button id="folder" text="{t:better_uiux.config.folder}" onClick="better_uiux:config_folder" />
+        <button id="cancel" text="{t:better_uiux.config.cancel}" onClick="better_uiux:config_cancel" />
+        <button id="save" class="primary" text="{t:better_uiux.config.save}" onClick="better_uiux:config_save" />
+      </row>
+    </column>
+  </panel>
+</screen>

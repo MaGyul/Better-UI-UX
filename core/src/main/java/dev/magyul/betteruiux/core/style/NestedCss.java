@@ -28,15 +28,10 @@ public final class NestedCss {
         StringBuilder decls = new StringBuilder();
         List<Nested> nested = new ArrayList<>();
         int segStart = 0, paren = 0;
-        char quote = 0;
         int n = body.length();
         for (int i = 0; i < n; i++) {
             char c = body.charAt(i);
-            if (quote != 0) {
-                if (c == quote) quote = 0;
-                continue;
-            }
-            if (c == '"' || c == '\'') quote = c;
+            if (c == '"' || c == '\'') i = Stylesheet.stringEnd(body, i) - 1;      // 따옴표 문자열(이스케이프 포함)은 통째로 건너뛴다
             else if (c == '(') paren++;
             else if (c == ')' && paren > 0) paren--;
             else if (c == ';' && paren == 0) {
@@ -59,12 +54,9 @@ public final class NestedCss {
 
     private static int matching(String s, int open) {
         int depth = 0;
-        char quote = 0;
         for (int i = open; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (quote != 0) {
-                if (c == quote) quote = 0;
-            } else if (c == '"' || c == '\'') quote = c;
+            if (c == '"' || c == '\'') i = Stylesheet.stringEnd(s, i) - 1;
             else if (c == '{') depth++;
             else if (c == '}' && --depth == 0) return i;
         }

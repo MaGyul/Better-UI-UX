@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "name": "Better UI/UX GameTest",
   "environment": "client",
+  "mixins": ["better_uiux_test.mixins.json"],
   "entrypoints": {
     "fabric-client-gametest": [
       "dev.magyul.betteruiux.fabric.test.EditorClientGameTest",
@@ -11,7 +12,27 @@
       "dev.magyul.betteruiux.fabric.test.Css3AdvancedClientGameTest",
       "dev.magyul.betteruiux.fabric.test.Css3VisualClientGameTest",
       "dev.magyul.betteruiux.fabric.test.Css3BehaviorClientGameTest",
-      "dev.magyul.betteruiux.fabric.test.McViewerClientGameTest"
+      "dev.magyul.betteruiux.fabric.test.McViewerClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.UiPacksClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ScriptDomClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ScreenReplaceClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ContainerPlacementClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ScreenCloseClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ContainerGuardClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ShadowLifecycleClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ScreenRepositionClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.InventoryAccessClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ApiDemoClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ChatModuleClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.MediaClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ErrorOverlayClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.AtlasTexturesClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.ConfigScreenClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.UimlBindingClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.UimlExtrasClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.HudInputClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.InventoryWidgetsClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.DedicatedServerClientGameTest"
     ]
   },
   "depends": {

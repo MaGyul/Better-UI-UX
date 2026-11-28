@@ -1,0 +1,11 @@
+Media used by the Video / Audio page (media.uiml)
+
+assets/better_uiux/images/Aurea-Carmina.mp3
+  "Aurea Carmina" by Kevin MacLeod (https://incompetech.com)
+  Licensed under Creative Commons: By Attribution 4.0 License
+  https://creativecommons.org/licenses/by/4.0/
+  Unmodified.
+
+assets/better_uiux/images/av-sync-test.mp4, av-sync-test.webm
+  Audio/video sync test made for Better UI/UX with FFmpeg (art/media/make_sync_test.py).
+  Same license as the mod (Apache License 2.0).

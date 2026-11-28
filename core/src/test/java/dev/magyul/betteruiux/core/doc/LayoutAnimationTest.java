@@ -102,6 +102,41 @@ class LayoutAnimationTest {
         assertEquals(110, d.findById("a").w);
     }
 
+    private int hoverFrames(UiDocument d, long from, long to, boolean hovered) {
+        for (long t = from; t <= to; t += 50) {
+            now = t;
+            d.paint(new DrawList(), hovered ? 2 : -1, hovered ? 2 : -1);
+        }
+        return d.findById("b").w;
+    }
+
+    private static final String PULSE = "@keyframes pulse { from { width: 20 } to { width: 120 } } "
+            + "@keyframes fade { from { opacity: 1 } to { opacity: 0.5 } } "
+            + "#b { width: 20; height: 10; animation: pulse 1000ms linear infinite } ";
+
+    /** 상태 규칙이 레이아웃을 움직이는 기본 애니메이션을 멈추거나 바꾸면, 벗어날 때 다시 배치해 그 애니메이션이 다시 돈다(F5e 최종 검토 1). */
+    @Test
+    void stateRuleThatStopsALayoutAnimationRelayoutsOnLeave() throws Exception {
+        for (String hover : new String[] {"animation: none", "animation: fade 1000ms linear"}) {
+            now = 0;
+            UiDocument d = doc("<screen><style>" + PULSE + "#b:hover { " + hover + " }</style>"
+                    + "<panel id='b' x='0' y='0'/></screen>");
+            assertTrue(hoverFrames(d, 0, 500, false) > 60, hover + ": 기본 애니메이션이 돈다");
+            assertEquals(20, hoverFrames(d, 550, 800, true), hover + ": :hover 가 그 애니메이션을 멈춘다");
+            assertTrue(hoverFrames(d, 850, 1100, false) > 20, hover + ": 벗어나면 다시 배치되어 기본 애니메이션이 다시 돈다");
+        }
+    }
+
+    @Test
+    void pausedLayoutAnimationResumesWhenTheStateRuleStopsMatching() throws Exception {
+        UiDocument d = doc("<screen><style>" + PULSE + "#b:hover { animation-play-state: paused }</style>"
+                + "<panel id='b' x='0' y='0'/></screen>");
+        hoverFrames(d, 0, 500, false);
+        int paused = hoverFrames(d, 550, 600, true);
+        assertEquals(paused, hoverFrames(d, 650, 800, true), ":hover 동안 멈춰 있다");
+        assertTrue(hoverFrames(d, 850, 1000, false) > paused, "벗어나면 이어서 돈다");
+    }
+
     @Test
     void imperativeAnimationOfWidth() throws Exception {
         UiDocument d = doc("<screen><panel id='a' width='20' height='10'/></screen>");

@@ -1,0 +1,9 @@
+<screen use="none" vanilla-input="true">
+  <!--
+    채팅(minecraft:chat 대체), 바닐라와 1대1. 입력·기록 이동·자동 완성·보내기·기록의 링크 누르기는 원래 채팅 화면이 그대로 받고(vanilla-input),
+    문서는 그리는 순서만 정한다: 입력 줄 바탕과 채팅 기록 → 입력 칸 → 명령어 자동 완성.
+  -->
+  <stack vanilla="screen" vanilla-paint="chat" />
+  <stack id="input" vanilla="kind:edit" vanilla-render="true" />
+  <stack vanilla="screen" vanilla-paint="commandSuggestions.extractRenderState" />
+</screen>

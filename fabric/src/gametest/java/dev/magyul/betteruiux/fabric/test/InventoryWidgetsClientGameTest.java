@@ -1,0 +1,474 @@
+package dev.magyul.betteruiux.fabric.test;
+
+import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.magyul.betteruiux.core.diag.UiDiagnostic;
+import dev.magyul.betteruiux.core.doc.UiConfig;
+import dev.magyul.betteruiux.core.doc.UiDocument;
+import dev.magyul.betteruiux.core.doc.UiElement;
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.layout.SlotCells;
+import dev.magyul.betteruiux.mc26.UiApi;
+import dev.magyul.betteruiux.mc26.UiOpener;
+import dev.magyul.betteruiux.mc26.hud.HudManager;
+import dev.magyul.betteruiux.mc26.screen.UiHostScreen;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
+import dev.magyul.betteruiux.mc26.widget.ContainerWidgets;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+/**
+ * 컨테이너 대체 밖의 {@code <item-slot>}·{@code <item-grid>}(screen-replace-plan 8 의 1단계, 8.11): 팩 화면·HUD 에서 위젯이 플레이어 자신의
+ * 인벤토리({@code player.inventoryMenu})를 읽어 실제 스택·빈 칸 아이콘·바닐라 툴팁을 그리고, {@code numbering="inventory"} 를 받고, 값을 번호 체계로
+ * 자른다(code-issues 8.14-7). 컨테이너 대체 화면 안의 {@code numbering="inventory"} 는 {@code ContainerPlacementClientGameTest}. 팩 {@code gt_inv} 를
+ * 실행 중에 쓴다. 클릭(2단계)은 없다.
+ */
+@SuppressWarnings("UnstableApiUsage")
+public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
+    private static final String HUD_ID = "packs:gt_inv/hud";
+    private Path base, packs;
+
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        base = FabricLoader.getInstance().getConfigDir().resolve("better-uiux");
+        packs = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks");
+        write(packs.resolve("gt_inv/manifest.json"), "{\"format\": 1}");
+        write(packs.resolve("gt_inv/limits.uiml"), """
+                <screen>
+                  <column>
+                    <item-slot id="neg" slot="-1"/>
+                    <item-slot id="big" slot="99"/>
+                    <item-grid id="huge" count="2000000000"/>
+                    <item-slot id="i41" numbering="inventory" slot="41"/>
+                  </column>
+                </screen>
+                """);
+        // 메뉴 번호(m*)와 플레이어 인벤토리 번호(i*)가 같은 칸을 가리킨다. 드롭다운은 맨 아래에 둔다(펼친 목록이 칸을 덮지 않게)
+        write(packs.resolve("gt_inv/display.uiml"), """
+                <screen>
+                  <column anchor="center">
+                    <row>
+                      <item-slot id="m36" slot="36"/><item-slot id="i0" numbering="inventory" slot="0"/>
+                      <item-slot id="i39" numbering="inventory" slot="39"/><item-slot id="m5" slot="5"/>
+                      <item-slot id="i40" numbering="inventory" slot="40"/><item-slot id="m45" slot="45"/>
+                      <item-slot id="chest" numbering="inventory" slot="38"/>
+                      <item-slot id="quiet" numbering="inventory" slot="0" tooltip=""/>
+                    </row>
+                    <item-grid id="hot" numbering="inventory" from="0" count="9"/>
+                    <item-slot id="wide" numbering="inventory" slot="0" width="120"/>
+                    <select id="sel" width="80" options="a,b,c" value="a"/>
+                  </column>
+                </screen>
+                """);
+        write(packs.resolve("gt_inv/hud.uiml"), """
+                <hud>
+                  <column x="4" y="40">
+                    <item-grid id="hot" numbering="inventory" from="0" count="9"/>
+                    <item-slot id="sel" numbering="inventory" slot="{player.slot - 1}"/>
+                    <player-model id="pm"/>
+                  </column>
+                </hud>
+                """);
+        // <player-model>: 변환 없음, 이동, 회전, 범위 밖 scale(code-issues 8.5-44), 0 으로 줄인 상자(등장 애니메이션의 시작)
+        write(packs.resolve("gt_inv/models.uiml"), """
+                <screen>
+                  <row anchor="center" gap="4">
+                    <player-model id="plain"/>
+                    <player-model id="moved" style="translate: 10px 4px"/>
+                    <player-model id="turned" style="rotate: 20deg"/>
+                    <player-model id="big" scale="500"/>
+                    <player-model id="huge" style="scale: 100"/>
+                    <player-model id="zero" style="scale: 0"/>
+                  </row>
+                </screen>
+                """);
+        config(Map.of("screens.packs", "\"\"", "screens.enabled", "false"));
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        try {
+            limitsWithoutWorld(ctx);
+            try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
+                world.getConnection().waitForChunksRender();
+                prepare(ctx, world);
+                stacksPainted(ctx);
+                tooltips(ctx);
+                editorSelectionNoTooltip(ctx);
+                overVanillaChest(ctx, world);
+                models(ctx);
+                hud(ctx, world);
+            }
+        } finally {
+            config(Map.of("hud.ids", "\"\""));
+            ctx.runOnClient(mc -> {
+                UiApi.reloadPacks();
+                mc.gui.setScreen(new TitleScreen());
+            });
+        }
+    }
+
+    /**
+     * 8.11-1: 월드 없이(타이틀) 값 자르기. 화면이 열려 있고, 실행 오류가 없고, 큰 격자는 {@code inventoryMenu} 크기(46칸, 9열 = 162x108)로 잘리고,
+     * 문서 경고는 정확히 넷이다: slot -1, slot 99(메뉴 46칸 밖), 자른 count, 인벤토리 번호 41. 전에는 격자가 256칸이었고 칸 경고는 없었다.
+     */
+    private void limitsWithoutWorld(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> UiApi.open("packs:gt_inv/limits"));
+        waitReady(ctx);
+        ctx.waitTicks(5);
+        String bad = ctx.computeOnClient(mc -> {
+            if (!(mc.gui.screen() instanceof UiScreen u)) return "screen=" + mc.gui.screen();
+            UiDocument d = u.document();
+            StringBuilder out = new StringBuilder();
+            UiElement huge = d.query("#huge");
+            if (huge.width() != 162 || huge.height() != 108) out.append(" huge ").append(huge.width()).append('x').append(huge.height());
+            for (var e : d.diagnostics()) if (e.diagnostic().severity() == UiDiagnostic.Severity.ERROR) out.append(" error ").append(e.diagnostic().message());
+            Set<String> want = Set.of(
+                    I18n.tr("better_uiux.doc.slot_not_in_menu", "item-slot", -1L, 46),
+                    I18n.tr("better_uiux.doc.slot_not_in_menu", "item-slot", 99L, 46),
+                    I18n.tr("better_uiux.widget.grid_clamped", 2000000000, 9, 46, SlotCells.MAX_COLUMNS),
+                    I18n.tr("better_uiux.doc.slot_not_in_inventory", "item-slot", 41L));
+            List<String> got = d.warnings();
+            if (!Set.copyOf(got).equals(want) || got.size() != want.size()) out.append(" warnings ").append(got).append(" want ").append(want);
+            for (String id : List.of("#neg", "#big", "#i41")) {
+                ItemStack p = ContainerWidgets.paintedStack(d.query(id));
+                if (p != null) out.append(' ').append(id).append(" painted ").append(p);
+            }
+            return out.toString();
+        });
+        check(bad.isEmpty(), "타이틀의 칸 값 자르기:" + bad);
+        ctx.runOnClient(mc -> mc.gui.setScreen(new TitleScreen()));
+    }
+
+    /** 8.11-2: 다이아몬드 3개(핫바 첫 칸), 철 투구, 방패. 가슴 칸은 비워 둔다. */
+    private void prepare(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("gamemode survival @a");
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:diamond 3");
+        world.getServer().runCommand("item replace entity @a armor.head with minecraft:iron_helmet");
+        world.getServer().runCommand("item replace entity @a weapon.offhand with minecraft:shield");
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getSlot(36).getItem().is(Items.DIAMOND) && mc.player.inventoryMenu.getSlot(5).getItem().is(Items.IRON_HELMET)
+                && mc.player.inventoryMenu.getSlot(45).getItem().is(Items.SHIELD), "인벤토리 준비");
+    }
+
+    /**
+     * 8.11-3: 메뉴 번호와 {@code numbering="inventory"} 가 같은 실제 스택을 그린다(다이아몬드 3 = 개수 장식과 함께, 철 투구, 방패),
+     * 빈 가슴 칸은 바닐라 빈 칸 아이콘을 그린다, 문서 경고가 없다. 전에는 빈 틀만 그렸다.
+     */
+    private void stacksPainted(ClientGameTestContext ctx) {
+        openDisplay(ctx);
+        String bad = ctx.computeOnClient(mc -> {
+            UiDocument d = doc(mc);
+            StringBuilder out = new StringBuilder();
+            expect(out, d, "#m36", Items.DIAMOND, 3);
+            expect(out, d, "#i0", Items.DIAMOND, 3);
+            expect(out, d, "#i39", Items.IRON_HELMET, 1);
+            expect(out, d, "#m5", Items.IRON_HELMET, 1);
+            expect(out, d, "#i40", Items.SHIELD, 1);
+            expect(out, d, "#m45", Items.SHIELD, 1);
+            var hot = ContainerWidgets.painted(d.query("#hot"));
+            if (hot.length != 9 || hot[0] == null || !hot[0].stack().is(Items.DIAMOND)) out.append(" hot ").append(java.util.Arrays.toString(hot));
+            var chest = ContainerWidgets.painted(d.query("#chest"));
+            if (chest.length != 1 || chest[0] == null || !chest[0].stack().isEmpty() || !InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE.equals(chest[0].icon())) {
+                out.append(" chest ").append(java.util.Arrays.toString(chest));
+            }
+            if (!d.warnings().isEmpty()) out.append(" warnings ").append(d.warnings());
+            return out.toString();
+        });
+        check(bad.isEmpty(), "팩 화면의 칸이 실제 스택을 그려야 한다:" + bad);
+        ctx.takeScreenshot("inv-widgets-display");
+    }
+
+    /**
+     * 8.11-4: 칸 위에 커서를 두면 바닐라 아이템 툴팁을 건다(item-slot, 격자 칸). {@code tooltip=""} 칸 위와 드롭다운이 열린 동안에는 걸지 않는다.
+     * 전에는 툴팁이 없었다.
+     */
+    private void tooltips(ClientGameTestContext ctx) {
+        hover(ctx, center(ctx, "#i0"));
+        int before = ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(ContainerWidgets.tooltipRequests() > before, "item-slot 위에서 툴팁을 걸어야 한다");
+        int[] cell = ctx.computeOnClient(mc -> {
+            UiElement g = doc(mc).query("#hot");
+            return new int[] {g.x() + 9, g.y() + 9};                              // 첫 칸(다이아몬드)
+        });
+        hover(ctx, cell);
+        before = ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(ContainerWidgets.tooltipRequests() > before, "item-grid 칸 위에서 툴팁을 걸어야 한다");
+        int[] empty = ctx.computeOnClient(mc -> {
+            UiElement g = doc(mc).query("#hot");
+            return new int[] {g.x() + 18 * 4 + 9, g.y() + 9};                     // 빈 칸
+        });
+        hover(ctx, empty);
+        before = ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(ContainerWidgets.tooltipRequests() == before, "빈 칸 위에서는 툴팁을 걸지 않는다");
+        hover(ctx, center(ctx, "#quiet"));
+        before = ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(ContainerWidgets.tooltipRequests() == before, "tooltip=\"\" 칸은 바닐라 툴팁을 끈다");
+        // 넓은 <item-slot> 은 18x18 틀을 가운데 그린다: 툴팁은 요소 상자가 아니라 틀 위에서만 건다(F8 리뷰). 전에는 틀에서 50px 떨어진 곳에서도 걸었다
+        int[] wideEdge = ctx.computeOnClient(mc -> {
+            UiElement e = doc(mc).query("#wide");
+            return new int[] {e.x() + 5, e.y() + 9, e.width()};
+        });
+        check(wideEdge[2] == 120, "#wide 가 120 너비여야 이 시험이 뜻이 있다: " + wideEdge[2]);
+        hover(ctx, wideEdge);
+        before = ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(ContainerWidgets.tooltipRequests() == before, "넓은 item-slot 의 틀 밖(요소 상자 안)에서는 툴팁을 걸지 않는다");
+        hover(ctx, center(ctx, "#wide"));
+        before = ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(ContainerWidgets.tooltipRequests() > before, "넓은 item-slot 의 가운데 틀 위에서는 툴팁을 건다");
+        // 드롭다운을 펼치면 칸 위여도 걸지 않는다
+        int[] sel = center(ctx, "#sel");
+        hover(ctx, sel);
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> doc(mc).capturesPointer()), "드롭다운이 펼쳐져야 한다");
+        hover(ctx, center(ctx, "#i0"));
+        before = ContainerWidgets.tooltipRequests();
+        ctx.waitTicks(3);
+        check(ContainerWidgets.tooltipRequests() == before, "드롭다운이 열린 동안에는 툴팁을 걸지 않는다");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    /**
+     * 8.11-4(F8b1): F8 편집기에서 칸을 고르고 :hover 상태 미리보기를 켜도 툴팁을 걸지 않는다. 편집기는 고른 요소에 호버를 강제하고({@code forcePseudo})
+     * 마우스를 -1 로 넘기므로 {@code tooltipAllowed} 의 마우스 검사만 막는다. 미리보기의 칸은 실제 스택(다이아몬드)을 그린다.
+     */
+    private void editorSelectionNoTooltip(ClientGameTestContext ctx) {
+        String before = UiConfig.load(base.resolve("config.toml")).get("editor.enabled");
+        config(Map.of("editor.enabled", "true"));
+        try {
+            ctx.runOnClient(mc -> UiOpener.open("packs:gt_inv/display", base, true));
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen s && s.editor() != null, "편집기가 열려야 한다");
+            ctx.waitTicks(3);
+            ctx.runOnClient(mc -> {
+                var ed = ((UiScreen) mc.gui.screen()).editor();
+                ed.select(ed.document().query("#i0").node().sourceIndex());
+                try {
+                    Field f = dev.magyul.betteruiux.core.edit.EditorController.class.getDeclaredField("previewState");
+                    f.setAccessible(true);
+                    f.setInt(ed, 1);                                                  // View → :hover 상태 미리보기
+                } catch (ReflectiveOperationException e) {
+                    throw new AssertionError(e);
+                }
+            });
+            hover(ctx, center(ctx, "#i0"));                                           // 실제 마우스도 미리보기의 칸 쪽에(편집기는 -1 로 넘긴다)
+            ctx.waitTicks(2);
+            ItemStack shown = ctx.computeOnClient(mc -> ContainerWidgets.paintedStack(doc(mc).query("#i0")));
+            check(shown != null && shown.is(Items.DIAMOND), "편집기 미리보기의 칸도 실제 스택을 그려야 이 시험이 뜻이 있다: " + shown);
+            int requests = ContainerWidgets.tooltipRequests();
+            ctx.waitTicks(3);
+            check(ContainerWidgets.tooltipRequests() == requests, "편집기에서 고른(:hover 를 강제한) 칸은 툴팁을 걸지 않는다");
+        } finally {
+            ctx.runOnClient(mc -> mc.gui.setScreen(null));
+            ctx.waitTicks(2);
+            config(Map.of("editor.enabled", before == null ? "false" : before));
+        }
+    }
+
+    /**
+     * 8.11-5: 서버가 연 바닐라 상자 위의 자식 팩 화면도 {@code containerMenu}(상자) 가 아니라 {@code inventoryMenu} 를 읽는다.
+     * 상자 메뉴의 36번은 주 인벤토리(비었다)이고 인벤토리 메뉴의 36번은 핫바 첫 칸(다이아몬드)이다.
+     */
+    private void overVanillaChest(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new SimpleMenuProvider(
+                (id, inv, p) -> ChestMenu.threeRows(id, inv), Component.literal("GT Chest"))));
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof ContainerScreen && mc.player.containerMenu instanceof ChestMenu, "바닐라 상자가 열려야 한다");
+        ctx.runOnClient(mc -> UiOpener.openChild("packs:gt_inv/display", mc.gui.screen()));
+        waitReady(ctx);
+        ctx.waitTicks(3);
+        String bad = ctx.computeOnClient(mc -> {
+            StringBuilder out = new StringBuilder();
+            if (!(mc.player.containerMenu instanceof ChestMenu)) out.append(" menu ").append(mc.player.containerMenu);
+            expect(out, doc(mc), "#m36", Items.DIAMOND, 3);
+            expect(out, doc(mc), "#i0", Items.DIAMOND, 3);
+            return out.toString();
+        });
+        check(bad.isEmpty(), "상자 위의 팩 화면은 플레이어 인벤토리 메뉴를 읽어야 한다:" + bad);
+        ctx.runOnClient(mc -> mc.player.closeContainer());
+        waitUntil(ctx, mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu, "상자를 닫아야 한다");
+        ctx.waitTicks(2);
+    }
+
+    /**
+     * screen-replace-plan 5.15(code-issues 8.5-44): 팩 화면의 {@code <player-model>} 은 실제 마우스를 보고, 조상·자기 이동을 따르고(바닐라 그리기는
+     * 그림 속 그림이라 pose 를 따르지 않으므로 상자를 직접 옮긴다), 회전은 그리지 않고 한 번 경고하고, {@code scale} 을 200 으로 자르고 경고한다.
+     * 화면보다 커진 상자({@code style="scale: 100"})는 그리지 않고 경고한다(바닐라 PiP 가 그만한 텍스처를 만들다 멈춘다). 전에는 이동한 모델도 원래 자리에 그렸고 scale 에 상한이 없었다.
+     */
+    private void models(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> UiApi.open("packs:gt_inv/models"));
+        waitReady(ctx);
+        hover(ctx, new int[] {5, 7});
+        ctx.waitTicks(3);
+        String bad = ctx.computeOnClient(mc -> {
+            UiDocument d = doc(mc);
+            StringBuilder out = new StringBuilder();
+            UiElement plain = d.query("#plain"), moved = d.query("#moved");
+            var p = ContainerWidgets.paintedModel(plain);
+            if (p == null || p.box().x0() != plain.x() || p.box().y0() != plain.y() || p.box().scale() != 30 || p.lookX() != 5f || p.lookY() != 7f) {
+                out.append(" plain ").append(p).append(" at ").append(plain.x()).append(',').append(plain.y());
+            }
+            var m = ContainerWidgets.paintedModel(moved);
+            if (m == null || m.box().x0() != moved.x() + 10 || m.box().y0() != moved.y() + 4 || m.box().x1() != moved.x() + moved.width() + 10) {
+                out.append(" moved ").append(m).append(" at ").append(moved.x()).append(',').append(moved.y());
+            }
+            if (ContainerWidgets.paintedModel(d.query("#turned")) != null) out.append(" turned drawn");
+            var big = ContainerWidgets.paintedModel(d.query("#big"));
+            if (big == null || big.box().scale() != 200) out.append(" big ").append(big);
+            // 화면보다 큰 상자는 그리지 않는다: 바닐라 PiP 가 상자 x GUI 배율 크기의 텍스처(여기선 수만 화소)를 만들다 멈춘다
+            if (ContainerWidgets.paintedModel(d.query("#huge")) != null) out.append(" huge drawn");
+            // scale 0 은 그리지 않지만 경고하지 않는다(F8 리뷰): 전에는 "회전·기울임·한쪽만 확대" 경고를 냈다. 아래 경고 집합이 정확히 셋이어야 한다
+            if (ContainerWidgets.paintedModel(d.query("#zero")) != null) out.append(" zero drawn");
+            Set<String> want = Set.of(I18n.tr("better_uiux.widget.player_model_transform"), I18n.tr("better_uiux.widget.player_model_scale", 500, 1, 200),
+                    I18n.tr("better_uiux.widget.player_model_too_large"));
+            if (!Set.copyOf(d.warnings()).equals(want) || d.warnings().size() != want.size()) out.append(" warnings ").append(d.warnings());
+            if (out.length() > 0) for (String id : List.of("#plain", "#moved", "#turned", "#big", "#huge", "#zero")) out.append(' ').append(id).append(' ').append(d.query(id).box());
+            return out.toString();
+        });
+        check(bad.isEmpty(), "팩 화면의 player-model:" + bad);
+        ctx.takeScreenshot("inv-widgets-models");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    /**
+     * 8.11-6: HUD 의 칸은 표시만 한다. 화면이 없을 때 툴팁을 걸지 않고, 진단이 없고, {@code {player.slot - 1}} 칸은 선택 칸을 따라간다.
+     */
+    private void hud(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("give @a minecraft:dirt 2");                 // 핫바 둘째 칸
+        waitUntil(ctx, mc -> mc.player.getInventory().getItem(1).is(Items.DIRT), "흙이 핫바 둘째 칸에 있어야 한다");
+        config(Map.of("hud.ids", "\"" + HUD_ID + "\""));
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        ctx.waitTicks(5);
+        ctx.getInput().pressKey(InputConstants.KEY_1);
+        waitUntil(ctx, mc -> mc.player.getInventory().getSelectedSlot() == 0, "첫 칸 선택");
+        ctx.waitTicks(3);
+        int before = ContainerWidgets.tooltipRequests();
+        String bad = ctx.computeOnClient(mc -> {
+            StringBuilder out = new StringBuilder();
+            UiDocument d = hudDoc();
+            if (d == null) return " no hud document";
+            if (mc.gui.screen() != null) out.append(" screen ").append(mc.gui.screen());
+            ItemStack sel = ContainerWidgets.paintedStack(d.query("#sel"));
+            if (sel == null || !sel.is(Items.DIAMOND)) out.append(" sel ").append(sel);
+            var hot = ContainerWidgets.painted(d.query("#hot"));
+            if (hot.length != 9 || hot[1] == null || !hot[1].stack().is(Items.DIRT)) out.append(" hot ").append(java.util.Arrays.toString(hot));
+            if (!HudManager.diagnosticItems().isEmpty()) out.append(" diagnostics ").append(HudManager.diagnosticItems());
+            // 마우스가 없는 HUD 의 모델은 상자 가운데를 보아 정면을 본다(전에는 -1,-1 을 넘겨 왼쪽 위를 봤다, code-issues 8.5-44)
+            UiElement pm = d.query("#pm");
+            var model = ContainerWidgets.paintedModel(pm);
+            if (model == null || model.lookX() != pm.x() + pm.width() / 2f || model.lookY() != pm.y() + pm.height() / 2f) {
+                out.append(" model ").append(model).append(" box ").append(pm.x()).append(',').append(pm.y()).append(' ').append(pm.width()).append('x').append(pm.height());
+            }
+            return out.toString();
+        });
+        check(bad.isEmpty(), "HUD 의 칸:" + bad);
+        ctx.takeScreenshot("hud-player-model");
+        ctx.getInput().pressKey(InputConstants.KEY_2);
+        waitUntil(ctx, mc -> mc.player.getInventory().getSelectedSlot() == 1, "둘째 칸 선택");
+        waitUntil(ctx, mc -> {
+            ItemStack s = ContainerWidgets.paintedStack(hudDoc().query("#sel"));
+            return s != null && s.is(Items.DIRT);
+        }, "선택 칸을 바꾸면 {player.slot - 1} 칸이 따라가야 한다");
+        check(ContainerWidgets.tooltipRequests() == before, "HUD 는 툴팁을 걸지 않는다: " + before + " -> " + ContainerWidgets.tooltipRequests());
+        ctx.getInput().pressKey(InputConstants.KEY_1);
+        config(Map.of("hud.ids", "\"\""));
+        ctx.runOnClient(mc -> UiApi.reloadPacks());
+        ctx.waitTicks(3);
+    }
+
+    // ---- 도우미 ----
+
+    private static void expect(StringBuilder out, UiDocument d, String id, Item item, int count) {
+        ItemStack s = ContainerWidgets.paintedStack(d.query(id));
+        if (s == null || !s.is(item) || s.getCount() != count) out.append(' ').append(id).append('=').append(s).append(" want ").append(count).append(' ').append(item);
+    }
+
+    private void openDisplay(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> UiApi.open("packs:gt_inv/display"));
+        waitReady(ctx);
+        ctx.waitTicks(3);
+    }
+
+    private static void waitReady(ClientGameTestContext ctx) {
+        waitUntil(ctx, mc -> doc(mc) != null && !doc(mc).layoutPending() && !doc(mc).scriptBusy(), "문서가 열리고 배치돼야 한다: " + ctx.computeOnClient(mc -> String.valueOf(mc.gui.screen())));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static UiDocument hudDoc() {
+        try {
+            Field f = HudManager.class.getDeclaredField("DOCS");
+            f.setAccessible(true);
+            return ((Map<String, UiDocument>) f.get(null)).get(HUD_ID);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static UiDocument doc(Minecraft mc) { return mc.gui.screen() instanceof UiHostScreen h ? h.document() : null; }
+
+    private static int[] center(ClientGameTestContext ctx, String selector) {
+        return ctx.computeOnClient(mc -> {
+            var e = doc(mc).query(selector);
+            return new int[] {e.x() + e.width() / 2, e.y() + e.height() / 2};
+        });
+    }
+
+    private static void hover(ClientGameTestContext ctx, int[] at) {
+        double gs = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        ctx.getInput().setCursorPos(at[0] * gs, at[1] * gs);
+        ctx.waitTicks(2);
+    }
+
+    private static void waitUntil(ClientGameTestContext ctx, java.util.function.Predicate<Minecraft> cond, String what) {
+        for (int i = 0; i < 200; i++) {
+            if (ctx.computeOnClient(cond::test)) return;
+            ctx.waitTick();
+        }
+        throw new AssertionError(what);
+    }
+
+    private void config(Map<String, String> changes) {
+        try {
+            UiConfig.update(base.resolve("config.toml"), changes);
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static void write(Path p, String text) {
+        try {
+            Files.createDirectories(p.getParent());
+            Files.writeString(p, text);
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+}

@@ -6,6 +6,7 @@ import static dev.magyul.betteruiux.core.edit.EditorColors.C_TEXT;
 import dev.magyul.betteruiux.api.TextMetrics;
 import dev.magyul.betteruiux.api.UiGfx;
 import dev.magyul.betteruiux.core.edit.Geometry.Rect;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,26 +19,16 @@ final class HelpOverlay {
 
     boolean open;
 
-    private static final String[] HELP = {
-        "[ 만들기 ]  왼쪽 블록을 끌어다 놓기 / 클릭하면 선택한 컨테이너에 추가",
-        "[ 선택 ]  요소 클릭 · 구조 트리 행 클릭 · Esc 선택 해제(한 번 더 누르면 에디터 닫기)",
-        "[ 이동·크기 ]  끌어서 이동 · 손잡이로 크기 · 방향키 1px / Shift+방향키 8px",
-        "[ 복제·복사 ]  Ctrl+D 복제 · Ctrl+C / Ctrl+X / Ctrl+V 복사·잘라내기·붙여넣기",
-        "[ 구조 ]  Ctrl+G 컨테이너로 감싸기(Wrap) · Ctrl+Shift+G 풀기(Unwrap) · Delete 삭제",
-        "[ 순서 ]  [ 뒤로 / ] 앞으로(같은 부모 안) · Align 으로 부모 안에서 정렬",
-        "[ 실행 취소 ]  Ctrl+Z / Ctrl+Y · 저장 Ctrl+S",
-        "[ 속성 ]  값 클릭 후 입력(Enter 확정 · Esc 취소) · -/+ 로 숫자 조절 · 목록·체크 칸은 클릭",
-        "[ 화면 ]  휠/가운데 버튼으로 화면 이동 · Home/Fit 원위치 · Tab 패널 숨기기",
-        "[ 패널 ]  가장자리 탭으로 접기 · 접힌 패널/툴바는 가장자리에 마우스를 올려 두면 나타남",
-        "[ 기타 ]  F1 또는 ? 이 도움말 · F8 / Exit 에디터 닫기",
-    };
+    /** 도움말 줄 수: 줄마다 번역 키 {@code better_uiux.editor.help.line1} … 를 쓴다(그릴 때 지금 언어로 읽는다). */
+    private static final int HELP_LINES = 11;
 
     private int scroll;
 
     /** 도움말 줄을 상자 너비에 맞춰 줄바꿈한다(이어지는 줄은 들여쓴다). */
     private List<String> wrapHelp(int maxW) {
         List<String> out = new ArrayList<>();
-        for (String line : HELP) {
+        for (int n = 1; n <= HELP_LINES; n++) {
+            String line = I18n.tr("better_uiux.editor.help.line" + n);
             StringBuilder cur = new StringBuilder();
             boolean first = true;
             for (int i = 0; i < line.length(); i++) {
@@ -70,7 +61,7 @@ final class HelpOverlay {
         int x = (viewW - w) / 2, y = Math.max(4, (viewH - h) / 2);
         g.fillRect(x - 1, y - 1, w + 2, h + 2, C_SEL);
         g.fillRect(x, y, w, h, 0xFF161820);
-        String title = "에디터 도움말  (아무 곳이나 누르면 닫힘" + (lines.size() > rows ? " · 휠로 스크롤" : "") + ")";
+        String title = I18n.tr(lines.size() > rows ? "better_uiux.editor.help.title_scroll" : "better_uiux.editor.help.title");
         g.drawText(title, x + 6, y + 5, C_SEL, false);
         g.pushClip(x + 4, y + 16, w - 8, h - 18);
         for (int i = 0; i < rows; i++) g.drawText(lines.get(scroll + i), x + 6, y + 18 + i * lh, C_TEXT, false);

@@ -38,6 +38,7 @@ public final class DrawList implements UiGfx {
                 case DrawCommand.PushTransform t ->
                         target.pushTransform(t.tx(), t.ty(), t.scale(), t.rotateDeg(), t.originX(), t.originY());
                 case DrawCommand.PopTransform t -> target.popTransform();
+                case DrawCommand.PushMatrix m -> target.pushMatrix(m.a(), m.b(), m.c(), m.d(), m.e(), m.f());
                 case DrawCommand.BlurBackground b -> target.blurBackground();
                 case DrawCommand.RequestCursor rc -> target.requestCursor(rc.cursor());
                 case DrawCommand.DrawItem di -> target.drawItem(di.itemId(), di.x(), di.y(), di.count());
@@ -119,6 +120,10 @@ public final class DrawList implements UiGfx {
     }
 
     @Override public void popTransform() { commands.add(new DrawCommand.PopTransform()); }
+
+    @Override public void pushMatrix(float a, float b, float c, float d, float e, float f) {
+        commands.add(new DrawCommand.PushMatrix(a, b, c, d, e, f));
+    }
 
     @Override public void drawItem(String itemId, int x, int y, int count) {
         commands.add(new DrawCommand.DrawItem(itemId, x, y, count));

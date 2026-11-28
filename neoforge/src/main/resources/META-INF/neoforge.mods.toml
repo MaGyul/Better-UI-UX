@@ -1,11 +1,13 @@
 modLoader="javafml"
 loaderVersion="[1,)"
-license="All Rights Reserved"
+license="Apache-2.0"
 
 [[mods]]
 modId="better_uiux"
 version="${mod_version}"
 displayName="Better UI/UX"
+logoFile="assets/better_uiux/icon.png"
+iconFile="assets/better_uiux/icon.png"
 description='''
 XML/CSS-style declarative UI system with in-game live editor.
 '''
@@ -23,3 +25,6 @@ XML/CSS-style declarative UI system with in-game live editor.
     versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"
+
+[[mixins]]
+    config="better_uiux.neoforge.mixins.json"

@@ -70,6 +70,17 @@ class StyleTextTest {
     }
 
     @Test
+    void customPropertyNamesMatchCaseSensitively() {
+        String xml = "<screen><style>:root { --maincolor: blue; --mainColor: red; COLOR: white }</style></screen>";
+        assertEquals(xml.replace("--mainColor: red", "--mainColor: green"), StyleText.setDecl(src(xml), 0, "--mainColor", "green"));
+        assertEquals(xml.replace("--maincolor: blue", "--maincolor: navy"), StyleText.setDecl(src(xml), 0, "--maincolor", "navy"));
+        String removed = StyleText.setDecl(src(xml), 0, "--mainColor", "");
+        assertEquals(List.of("--maincolor", "COLOR"), StyleText.rules(src(removed)).get(0).decls().stream().map(StyleText.Decl::prop).toList(),
+                "지우기도 철자가 같은 것만");
+        assertEquals(xml.replace("COLOR: white", "COLOR: black"), StyleText.setDecl(src(xml), 0, "color", "black"), "일반 속성은 대소문자 무시");
+    }
+
+    @Test
     void panelKeysApplyAndValidate() {
         String out = StyleText.apply(src(XML), "css:0:background", "#000000FF");
         assertTrue(out.contains("background: #000000FF;"));
@@ -111,6 +122,35 @@ class StyleTextTest {
         assertEquals("#new { opacity: 0.5; }\n", StyleText.applyExternal("", "xcss*:t.uicss:#new", "opacity: 0.5"));
         assertEquals("t.uicss", StyleText.externalHref("xcss:t.uicss:0:padding"));
         assertThrows(IllegalArgumentException.class, () -> StyleText.applyExternal(css, "xcss+:t.uicss:0", "엉터리"));
+    }
+
+    private static List<String> props(StyleText.Rule r) { return r.decls().stream().map(StyleText.Decl::prop).toList(); }
+
+    @Test
+    void bracesAndCommentMarksInsideStringsAreText() {
+        // 엔진(Stylesheet)과 같이 따옴표 안의 '}' / '/*' 는 글자다: 규칙 목록이 실제로 그려지는 것과 같아야 한다(code-issues 8.4-12)
+        String xml = "<screen><style>.a::before { content: \"}\"; color: red } .b { color: blue }</style></screen>";
+        List<StyleText.Rule> rules = StyleText.rules(src(xml));
+        assertEquals(List.of(".a::before", ".b"), rules.stream().map(StyleText.Rule::selector).toList());
+        assertEquals(List.of("content", "color"), props(rules.get(0)));
+        assertEquals(xml.replace("color: red", "color: green"), StyleText.setDecl(src(xml), 0, "color", "green"));
+
+        String css = ".a::before { content: '/*'; color: red }\n.b { color: blue } /* 진짜 주석 */\n.c { width: 1 }\n";
+        List<StyleText.Rule> ext = StyleText.cssRules(css);
+        assertEquals(List.of(".a::before", ".b", ".c"), ext.stream().map(StyleText.Rule::selector).toList());
+        assertEquals(List.of("content", "color"), props(ext.get(0)));
+        assertEquals("'/*'", css.substring(ext.get(0).decls().get(0).valueStart(), ext.get(0).decls().get(0).valueEnd()));
+    }
+
+    @Test
+    void escapedQuoteKeepsTheParentDeclarationBesideANestedRule() {
+        String css = ".a { content: \"a\\\"b\"; &:hover { color: red } }";
+        List<StyleText.Rule> rules = StyleText.cssRules(css);
+        assertEquals(List.of(".a", ".a:hover"), rules.stream().map(StyleText.Rule::selector).toList());
+        assertEquals(List.of("content"), props(rules.get(0)));
+        StyleText.Decl d = rules.get(0).decls().get(0);
+        assertEquals("\"a\\\"b\"", css.substring(d.valueStart(), d.valueEnd()));
+        assertEquals(List.of("color"), props(rules.get(1)));
     }
 
     @Test

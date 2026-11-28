@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "dev.magyul.betteruiux.fabric.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "ChatComponentMixin",
+    "GameRendererMixin",
+    "GuiScreenMixin",
+    "MouseHandlerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,7 @@
+.card {
+  --accent: #FF000080;
+  padding: 8;
+  colr: red;
+  background: var(--accent);
+  overflow: hidden;
+}

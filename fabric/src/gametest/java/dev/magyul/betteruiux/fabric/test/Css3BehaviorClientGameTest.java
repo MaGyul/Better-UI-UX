@@ -4,7 +4,7 @@ import dev.magyul.betteruiux.api.DrawCommand;
 import dev.magyul.betteruiux.api.DrawList;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.mc26.UiOpener;
-import dev.magyul.betteruiux.mc26.UiScreen;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -112,10 +112,13 @@ public class Css3BehaviorClientGameTest implements FabricClientGameTest {
     private float translateX(ClientGameTestContext ctx) {
         LayoutBox m = box(ctx, "mover");
         List<DrawCommand> cmds = paint(ctx);
-        // mover 의 배경 사각형 바로 앞의 PushTransform 의 tx
+        // mover 의 배경 사각형 바로 앞의 변환 행렬의 x 이동(e). 상자 변환은 클릭 판정과 같은 행렬(PushMatrix)로 그린다(code-issues 8.4-5)
         for (int i = 0; i < cmds.size(); i++) {
             if (cmds.get(i) instanceof DrawCommand.FillRect r && r.argb() == 0xFF3366CC && r.w() == m.w) {
-                for (int k = i - 1; k >= 0; k--) if (cmds.get(k) instanceof DrawCommand.PushTransform t) return t.tx();
+                for (int k = i - 1; k >= 0; k--) {
+                    if (cmds.get(k) instanceof DrawCommand.PushMatrix t) return t.e();
+                    if (cmds.get(k) instanceof DrawCommand.PushTransform t) return t.tx();
+                }
             }
         }
         return 0f;

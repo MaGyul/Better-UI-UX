@@ -1,0 +1,20 @@
+<screen vanilla-slots="true" use="none">
+  <!--
+    화로류(minecraft:container/furnace, blast_furnace, smoker 대체), 바닐라와 1대1. 배경과 진행도 스프라이트는 원래 화면의 것(화로 종류마다 다르다),
+    불꽃 높이와 화살표 폭은 메뉴의 진행도(menu.getLitProgress, menu.getBurnProgress)를 따른다. 레시피 책 버튼과 레시피 책은 원래 화면의 것이다.
+  -->
+  <stack class="gui" vanilla="screen">
+    <image class="bg" vanilla-field="texture" />
+    <stack class="lit" vanilla-field="menu.isLit">
+      <stack class="lit-clip" vanilla-field="menu.getLitProgress" vanilla-scale="height 13 1">
+        <image class="lit-sprite" vanilla-field="litProgressSprite" vanilla-sprite="" />
+      </stack>
+    </stack>
+    <stack class="burn-clip" vanilla-field="menu.getBurnProgress" vanilla-scale="width 24">
+      <image class="burn-sprite" vanilla-field="burnProgressSprite" vanilla-sprite="" />
+    </stack>
+    <label class="mc-label" vanilla-field="title" vanilla-left="titleLabelX" vanilla-top="titleLabelY" />
+    <label class="mc-label" vanilla-field="playerInventoryTitle" vanilla-left="inventoryLabelX" vanilla-top="inventoryLabelY" />
+  </stack>
+  <stack id="recipe-book" vanilla="type:ImageButton" vanilla-render="true" />
+</screen>

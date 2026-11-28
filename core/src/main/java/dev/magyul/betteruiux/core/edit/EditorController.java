@@ -13,6 +13,7 @@ import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.edit.Geometry.Handle;
 import dev.magyul.betteruiux.core.edit.Geometry.Rect;
 import dev.magyul.betteruiux.core.edit.XmlSource.Element;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.Colors;
 import dev.magyul.betteruiux.core.layout.Insets;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
@@ -49,17 +50,17 @@ public final class EditorController {
     /** 속성 패널에서 값 칸이 시작하는 x 오프셋(패널 왼쪽 기준). */
     static final int FIELD_OFFSET = 60;
     static final int TAB_W = 10, TAB_H = 26;
-    static final List<String> PALETTE_TAGS = List.of("label", "button", "panel", "column", "row", "image", "spacer", "separator", "item",
-            "checkbox", "radio", "slider", "textfield", "select", "progress",
-            "grid", "scroll", "tabs", "dialog", "video", "stack", "mc-viewer");
-    /** 팔레트 탭: {이름, 시작 번호, 끝 번호(미포함)}. */
-    static final Object[][] PALETTE_TABS = {{"기본", 0, 9}, {"입력", 9, 15}, {"구조", 15, 19}, {"기타", 19, 22}};
-    static final Map<String, String> PALETTE_LABELS = Map.ofEntries(Map.entry("label", "라벨"), Map.entry("button", "버튼"),
-            Map.entry("panel", "패널"), Map.entry("column", "세로"), Map.entry("row", "가로"), Map.entry("image", "이미지"),
-            Map.entry("spacer", "여백"), Map.entry("separator", "구분선"), Map.entry("item", "아이템"), Map.entry("checkbox", "체크"),
-            Map.entry("radio", "라디오"), Map.entry("slider", "슬라이더"), Map.entry("textfield", "입력칸"), Map.entry("select", "선택"),
-            Map.entry("progress", "진행바"), Map.entry("grid", "격자"), Map.entry("scroll", "스크롤"), Map.entry("tabs", "탭"),
-            Map.entry("dialog", "대화상자"), Map.entry("video", "영상"), Map.entry("stack", "겹침"), Map.entry("mc-viewer", "월드뷰"));
+    static final List<String> PALETTE_TAGS = List.of("label", "button", "panel", "column", "row", "image", "spacer", "separator", "item", "icon",
+            "checkbox", "radio", "slider", "textfield", "select", "progress", "toggle", "number", "textarea", "color-input", "keybind",
+            "grid", "scroll", "tabs", "dialog", "video", "audio", "stack", "mc-viewer");
+    /** 팔레트 탭: {이름의 번역 키, 시작 번호, 끝 번호(미포함)}. */
+    static final Object[][] PALETTE_TABS = {{"better_uiux.editor.palette.tab.basic", 0, 10}, {"better_uiux.editor.palette.tab.input", 10, 21},
+            {"better_uiux.editor.palette.tab.layout", 21, 25}, {"better_uiux.editor.palette.tab.misc", 25, 29}};
+
+    /** 팔레트 블록에 보이는 이름(지금 언어). 팔레트에 없는 태그는 태그 이름 그대로. */
+    static String paletteLabel(String tag) {
+        return PALETTE_TAGS.contains(tag) ? I18n.tr("better_uiux.editor.palette.block." + tag.replace('-', '_')) : tag;
+    }
     private static final int SUGGEST_MAX = 6;
     private static final int HANDLE_R = 3, MIN_SIZE = 4, SNAP_THRESHOLD = 4, DRAG_START = 3, GRID = 8, WHEEL_STEP = 16;
     /** 기준점 자동 추론 임계값: 끌어 놓았을 때 / 팔레트에서 놓았을 때(가운데는 놓을 때 추론하지 않는다). */
@@ -169,7 +170,7 @@ public final class EditorController {
     private void applyExternalEdit(String href, String key, String raw) {
         String before = sheetText(href);
         if (before == null) {
-            setStatus("스타일시트 '" + href + "' 를 읽을 수 없어요", true);
+            setStatus(I18n.tr("better_uiux.editor.status.sheet_unreadable", href), true);
             return;
         }
         String next;
@@ -180,13 +181,14 @@ public final class EditorController {
             return;
         }
         if (next.equals(before)) {
-            setStatus("바뀐 것이 없어요", false);
+            setStatus(I18n.tr("better_uiux.editor.status.no_change"), false);
             return;
         }
         try {
             host.writeFile(href, next);
+            linkedSig = linkedSignature();
         } catch (IOException e) {
-            setStatus("스타일시트를 저장하지 못했어요: " + e.getMessage(), true);
+            setStatus(I18n.tr("better_uiux.editor.status.sheet_save_failed", e.getMessage()), true);
             return;
         }
         hist.push(true);
@@ -196,15 +198,34 @@ public final class EditorController {
         session.clearRedo();
         reload();
         String warn = StyleText.lint(key, raw);
-        setStatus(warn != null ? href + " 에 저장했어요. 주의: " + warn : href + " 에 바로 저장했어요", warn != null);
+        setStatus(warn != null ? I18n.tr("better_uiux.editor.status.sheet_saved_warning", href, warn) : I18n.tr("better_uiux.editor.status.sheet_saved", href), warn != null);
     }
 
-    private boolean writeExt(ExtEdit e, String text) {
+    /** 바깥에서 바뀐 것을 알고도 한 번 더 눌러 덮어쓰기로 한 외부 편집과 그때 본 디스크 글. */
+    private ExtEdit extArmed;
+    private String extArmedDisk;
+
+    /**
+     * 외부 스타일시트를 되돌리기/다시 실행으로 다시 쓴다. 파일 전체를 쓰므로, 디스크 글이 {@code expected}(그 편집이 남긴 글)와
+     * 다르면(VS Code 등에서 그 뒤에 고쳤다) 쓰지 않고 알린다. 같은 디스크 글에서 한 번 더 누르면 덮어쓴다(저장의 "밖에서 바뀜" 확인과 같다).
+     */
+    private boolean writeExt(ExtEdit e, String expected, String text) {
+        String disk = host.readFile(e.href());
+        if (!java.util.Objects.equals(disk, expected)
+                && !(e == extArmed && java.util.Objects.equals(disk, extArmedDisk))) {
+            extArmed = e;
+            extArmedDisk = disk;
+            setStatus(I18n.tr("better_uiux.editor.status.sheet_changed_on_disk", e.href()), true);
+            return false;
+        }
+        extArmed = null;
+        extArmedDisk = null;
         try {
             host.writeFile(e.href(), text);
+            linkedSig = linkedSignature();
             return true;
         } catch (IOException ex) {
-            setStatus("스타일시트를 저장하지 못했어요: " + ex.getMessage(), true);
+            setStatus(I18n.tr("better_uiux.editor.status.sheet_save_failed", ex.getMessage()), true);
             return false;
         }
     }
@@ -236,7 +257,10 @@ public final class EditorController {
         this.animatePan = host.panAnimation();
         this.tm = tm;
         this.help = new HelpOverlay(tm);
+        this.code = new CodeEditorOverlay(tm, host, () -> clock.getAsLong());
         this.session = new EditSession(text);
+        // 세션이 200단계를 넘어 가장 오래된 문서 편집을 버리면 순서 기록에서도 가장 오래된 문서 편집을 지운다(외부 편집은 남는다)
+        this.session.onDrop(() -> hist.removeLastOccurrence(Boolean.FALSE));
         this.viewW = viewW;
         this.viewH = viewH;
         this.doc = host.load(text);
@@ -248,6 +272,7 @@ public final class EditorController {
         toolbarHidden = "true".equalsIgnoreCase(prefs.get("toolbarHidden"));
         lastPrefs = currentPrefs();
         diskBase = host.diskText();
+        linkedSig = linkedSignature();
         String rec = host.readAutosave();
         if (rec != null && !rec.equals(text)) {                      // 지난번에 저장하지 못하고 끝난 편집이 있다
             recovery = rec;
@@ -287,8 +312,8 @@ public final class EditorController {
         recovery = null;
         dialogRecover = false;
         exitDialog = false;
-        if (r != null && applyEdit(src -> r)) setStatus("자동 저장본을 복구했습니다 — 저장하면 적용됩니다", false);
-        else setStatus("복구할 변경이 없습니다", false);
+        if (r != null && applyEdit(src -> r)) setStatus(I18n.tr("better_uiux.editor.status.recovered"), false);
+        else setStatus(I18n.tr("better_uiux.editor.status.nothing_to_recover"), false);
     }
 
     // ---- 해상도(GUI 크기) 미리보기 ----
@@ -296,23 +321,24 @@ public final class EditorController {
     /** 0 이면 창 크기 그대로, 아니면 이 크기(GUI 단위)로 화면을 배치해 본다. */
     private int previewW, previewH;
 
-    private static final List<String> SIZE_ITEMS = List.of("크기: 창 그대로", "크기: 960x540 (1080p·2x)", "크기: 640x360 (1080p·3x)",
-            "크기: 480x270 (1080p·4x)", "크기: 427x240 (480p·2x)", "크기: 320x180");
+    /** 미리보기 크기 목록: {너비, 높이, 덧붙이는 설명}. 너비 0 은 "창 그대로". */
+    private static final Object[][] SIZE_PRESETS = {{0, 0, ""}, {960, 540, " (1080p·2x)"}, {640, 360, " (1080p·3x)"},
+            {480, 270, " (1080p·4x)"}, {427, 240, " (480p·2x)"}, {320, 180, ""}};
 
     int docW() { return previewW > 0 ? previewW : viewW; }
 
     int docH() { return previewW > 0 ? previewH : viewH; }
 
-    /** "크기: 960x540 (…)" 형태의 항목을 적용한다(창 그대로는 해제). */
-    private void applySizeItem(String item) {
+    /** 미리보기 크기를 적용한다(0 이면 창 그대로). */
+    private void applySize(int w, int h) {
         previewW = previewH = 0;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9]+)x([0-9]+)").matcher(item);
-        if (m.find()) {
-            previewW = Integer.parseInt(m.group(1));
-            previewH = Integer.parseInt(m.group(2));
+        if (w > 0 && h > 0) {
+            previewW = w;
+            previewH = h;
         }
         reload();
-        setStatus(previewW > 0 ? "배치 크기: " + previewW + "x" + previewH : "배치 크기: 창 그대로", false);
+        setStatus(previewW > 0 ? I18n.tr("better_uiux.editor.status.layout_size", previewW, previewH)
+                : I18n.tr("better_uiux.editor.status.layout_size_window"), false);
     }
 
     /** 외부(테스트/백엔드)에서 미리보기 크기를 정한다. 0,0 이면 해제. */
@@ -359,10 +385,11 @@ public final class EditorController {
 
     public String status() { return status; }
 
-    public boolean isEditingField() { return editKey != null; }
+    public boolean isEditingField() { return editKey != null || code.isOpen(); }
 
     /** 편집 중인 칸의 글자 커서 화면 위치 {x, 칸 위쪽 y, 칸 높이}. 편집 중이 아니면 null. IME 조합창을 띄울 위치. */
     public int[] caretScreen() {
+        if (code.isOpen()) return code.caretScreen();
         if (editKey == null || editRect == null) return null;
         int start = Math.min(editViewStart, fieldText.buf.length()), cur = Math.min(fieldText.cursor, fieldText.buf.length());
         return new int[] {editTextX + tm.width(fieldText.buf.substring(Math.min(start, cur), cur)), editRect.y(), editRect.h()};
@@ -518,6 +545,10 @@ public final class EditorController {
 
     /** 에디터를 닫는다. 저장하지 않은 변경이 있으면 먼저 물어본다. */
     public void requestExit() {
+        if (code.isOpen()) {                                     // F8/Exit: 먼저 코드 편집기를 닫는다(저장하지 않았으면 한 번 묻는다)
+            code.keyPressed(EditorKey.ESCAPE, false, false);
+            return;
+        }
         if (!session.isDirty()) {
             host.clearAutosave();
             host.requestExit();
@@ -553,8 +584,8 @@ public final class EditorController {
             paintRecoverDialog(g);
             return;
         }
-        paintChoiceDialog(g, "저장하지 않은 변경이 있습니다.", "저장하고 닫을까요?",
-                new String[] {"저장 후 닫기", "저장 안 함", "취소"},
+        paintChoiceDialog(g, I18n.tr("better_uiux.editor.dialog.exit.line1"), I18n.tr("better_uiux.editor.dialog.exit.line2"),
+                new String[] {I18n.tr("better_uiux.editor.dialog.exit.save"), I18n.tr("better_uiux.editor.dialog.exit.discard"), I18n.tr("better_uiux.editor.dialog.exit.cancel")},
                 new int[] {0xFF2A6A3A, 0xFF7A2A2A, C_BTN},
                 new Runnable[] {this::saveAndExit, () -> {
                     exitDialog = false;
@@ -564,8 +595,8 @@ public final class EditorController {
     }
 
     private void paintRecoverDialog(UiGfx g) {
-        paintChoiceDialog(g, "저장하지 못하고 끝난 편집 내용이 남아 있습니다.", "복구할까요?",
-                new String[] {"복구", "버리기", "나중에"},
+        paintChoiceDialog(g, I18n.tr("better_uiux.editor.dialog.recover.line1"), I18n.tr("better_uiux.editor.dialog.recover.line2"),
+                new String[] {I18n.tr("better_uiux.editor.dialog.recover.recover"), I18n.tr("better_uiux.editor.dialog.recover.discard"), I18n.tr("better_uiux.editor.dialog.recover.later")},
                 new int[] {0xFF2A6A3A, 0xFF7A2A2A, C_BTN},
                 new Runnable[] {this::recoverNow, this::discardRecovery, () -> {   // 자동 저장본은 그대로 두고 지금 파일로 계속한다(이번엔 덮어쓰지 않음)
                     dialogRecover = false;
@@ -659,7 +690,7 @@ public final class EditorController {
             if (selected >= count) selected = -1;
             return true;
         } catch (UiParseException e) {
-            setStatus("XML 오류 (줄 " + e.line() + "): " + e.getMessage() + " — 되돌렸어요", true);
+            setStatus(I18n.tr("better_uiux.editor.status.xml_error_reverted", e.line(), e.getMessage()), true);
             return false;
         }
     }
@@ -759,8 +790,7 @@ public final class EditorController {
         if (!session.edit(patch)) return false;
         if (XmlSource.parse(session.text()).all().size() != countBefore) multi.clear();   // 요소가 늘거나 줄면 번호가 밀린다
         if (!reload()) {
-            session.undo();
-            reload();
+            rollbackFailedEdit();
             return false;
         }
         hist.push(false);
@@ -768,6 +798,19 @@ public final class EditorController {
         extRedo.clear();
         setStatus("", false);
         return true;
+    }
+
+    /**
+     * 방금 한 문서 편집이 문서를 만들지 못했다: 되돌리고 다시 실행 목록을 비운다. {@code session.undo()} 가 깨진 글을
+     * 다시 실행 목록에 넣으므로, 비우지 않으면 Ctrl+Y 가 그 글을 돌려놓고 저장하면 깨진 문서가 쓰인다. 편집이 이미
+     * 세션의 다시 실행 목록을 비웠으므로 순서 기록에서도 문서 단계만 지운다. 실패한 편집은 스타일시트 파일을 건드리지
+     * 않았으니 외부 스타일시트 다시 실행은 그대로 둔다(파일이 바뀌었는지는 다시 실행할 때 {@link #writeExt} 가 본다).
+     */
+    private void rollbackFailedEdit() {
+        session.undo();
+        session.clearRedo();
+        redoHist.removeIf(Boolean.FALSE::equals);
+        reload();
     }
 
     // ---- 박스 조회 (문서 좌표) ----
@@ -830,6 +873,7 @@ public final class EditorController {
     // ================= 입력: 마우스 =================
 
     public boolean mouseMoved(int x, int y) {
+        if (code.isOpen()) return code.mouseMoved(x, y);
         mouseX = x;
         mouseY = y;
         return true;
@@ -892,7 +936,7 @@ public final class EditorController {
             if (selected < 0) selected = b.node.sourceIndex();
             else multi.add(b.node.sourceIndex());
         }
-        if (!top.isEmpty()) setStatus(top.size() + "개 선택", false);
+        if (!top.isEmpty()) setStatus(I18n.tr("better_uiux.editor.status.selected_count", top.size()), false);
     }
 
     private void collectInside(LayoutBox b, Rect m, List<LayoutBox> out) {
@@ -903,6 +947,7 @@ public final class EditorController {
     }
 
     public boolean mousePressed(int x, int y, int button) {
+        if (code.isOpen()) return code.mousePressed(x, y, button);
         mouseX = x;
         mouseY = y;
         if (button == 1) {                                  // 가운데 버튼: 화면 이동
@@ -1003,6 +1048,7 @@ public final class EditorController {
     }
 
     public boolean mouseDragged(int x, int y) {
+        if (code.isOpen()) return code.mouseDragged(x, y);
         mouseX = x;
         mouseY = y;
         if (panning) {
@@ -1041,6 +1087,7 @@ public final class EditorController {
     }
 
     public boolean mouseReleased(int x, int y, int button) {
+        if (code.isOpen()) return code.mouseReleased(x, y, button);
         mouseX = x;
         mouseY = y;
         mouseDown = false;
@@ -1085,10 +1132,11 @@ public final class EditorController {
                 deleteIndex(d.index);
                 return true;
             }
-            session.commitTransient();
-            hist.push(false);
-            redoHist.clear();
-            extRedo.clear();
+            if (session.commitTransient()) {                        // 제자리로 끌어 놓았으면 세션 단계가 없다: 순서 기록도 남기지 않는다
+                hist.push(false);
+                redoHist.clear();
+                extRedo.clear();
+            }
             selected = d.resultIndex;
             reload();
             setStatus("", false);
@@ -1100,6 +1148,7 @@ public final class EditorController {
 
     /** 휠: 왼쪽 구조 트리 위에서는 목록 스크롤, 캔버스에서는 화면 이동. */
     public boolean mouseScrolled(int x, int y, double amount) {
+        if (code.isOpen()) return code.mouseScrolled(x, y, amount);
         if (itemPicker.isOpen()) {
             itemPicker.scroll(amount);
             return true;
@@ -1404,7 +1453,7 @@ public final class EditorController {
             return;
         }
         if (!drop.valid()) {
-            setStatus("여기에는 놓을 수 없습니다", true);
+            setStatus(I18n.tr("better_uiux.editor.status.cannot_drop"), true);
             return;
         }
         XmlSource src = session.source();
@@ -1429,7 +1478,7 @@ public final class EditorController {
             String grown = growToFit(text, r.index());
             if (applyEdit(s -> grown)) selected = r.index();
         } catch (IllegalArgumentException e) {
-            setStatus("여기에는 놓을 수 없습니다", true);
+            setStatus(I18n.tr("better_uiux.editor.status.cannot_drop"), true);
         }
     }
 
@@ -1484,6 +1533,7 @@ public final class EditorController {
     // ================= 입력: 키보드 =================
 
     public boolean charTyped(char c) {
+        if (code.isOpen()) return code.charTyped(c);
         if (itemPicker.isOpen()) {
             itemPicker.type(c);
             return true;
@@ -1503,6 +1553,7 @@ public final class EditorController {
     }
 
     public boolean keyPressed(EditorKey key, boolean ctrl, boolean shift) {
+        if (code.isOpen()) return code.keyPressed(key, ctrl, shift);
         if (exitDialog) {
             if (dialogRecover) {
                 if (key == EditorKey.ESCAPE) {
@@ -1562,6 +1613,11 @@ public final class EditorController {
                 }
                 case S -> {
                     save();
+                    return true;
+                }
+                case E -> {                                       // Ctrl+E 문서, Ctrl+Shift+E 첫 스크립트를 바깥 편집기로
+                    String script = shift ? CodeRefs.firstScript(session.text()) : null;
+                    openExternal(script, 1);
                     return true;
                 }
                 case D -> {
@@ -1745,20 +1801,24 @@ public final class EditorController {
         multi.clear();
         if (Boolean.TRUE.equals(hist.peek())) {                    // 가장 최근이 외부 스타일시트 편집이면 그 파일을 되돌린다
             ExtEdit e = extUndo.peek();
-            if (!writeExt(e, e.before())) return;
+            if (!writeExt(e, e.after(), e.before())) return;
             extUndo.pop();
             hist.pop();
             extRedo.push(e);
             redoHist.push(true);
             reload();
-            setStatus("실행 취소 (" + e.href() + ")", false);
+            setStatus(I18n.tr("better_uiux.editor.status.undo_sheet", e.href()), false);
             return;
         }
         if (session.undo()) {
+            if (!reload()) {                                        // 그 단계의 글로 문서를 만들 수 없다: 제자리로(reload 가 오류를 알린다)
+                session.redo();
+                reload();
+                return;
+            }
             if (!hist.isEmpty()) hist.pop();
             redoHist.push(false);
-            reload();
-            setStatus("실행 취소", false);
+            setStatus(I18n.tr("better_uiux.editor.status.undo"), false);
         }
     }
 
@@ -1766,33 +1826,37 @@ public final class EditorController {
         multi.clear();
         if (Boolean.TRUE.equals(redoHist.peek())) {
             ExtEdit e = extRedo.peek();
-            if (!writeExt(e, e.after())) return;
+            if (!writeExt(e, e.before(), e.after())) return;
             extRedo.pop();
             redoHist.pop();
             extUndo.push(e);
             hist.push(true);
             reload();
-            setStatus("다시 실행 (" + e.href() + ")", false);
+            setStatus(I18n.tr("better_uiux.editor.status.redo_sheet", e.href()), false);
             return;
         }
         if (session.redo()) {
+            if (!reload()) {                                        // 다시 실행할 글로 문서를 만들 수 없다: 제자리로(reload 가 오류를 알린다)
+                session.undo();
+                reload();
+                return;
+            }
             if (!redoHist.isEmpty()) redoHist.pop();
             hist.push(false);
-            reload();
-            setStatus("다시 실행", false);
+            setStatus(I18n.tr("better_uiux.editor.status.redo"), false);
         }
     }
 
     public boolean save() {
         if (blank) {
-            setStatus("저장할 화면이 없어요 — File 메뉴에서 화면을 고르세요", true);
+            setStatus(I18n.tr("better_uiux.editor.status.no_screen_to_save", I18n.tr(TB + "file")), true);
             return false;
         }
         commitFieldQuietly();
         String disk = host.diskText();
         if (!overwriteArmed && !java.util.Objects.equals(disk, diskBase)) {       // 에디터 밖에서 파일이 바뀌었다
             overwriteArmed = true;
-            setStatus("파일이 에디터 밖에서 바뀌었어요 — 한 번 더 저장하면 덮어씁니다", true);
+            setStatus(I18n.tr("better_uiux.editor.status.changed_on_disk"), true);
             return false;
         }
         try {
@@ -1802,12 +1866,225 @@ public final class EditorController {
             session.markSaved();
             host.clearAutosave();
             autosavedText = null;
-            setStatus("저장됨: " + host.title(), false);
+            setStatus(I18n.tr("better_uiux.editor.status.saved", host.title()), false);
             return true;
         } catch (IOException e) {
-            setStatus("저장 실패: " + e.getMessage(), true);
+            setStatus(I18n.tr("better_uiux.editor.status.save_failed", e.getMessage()), true);
             return false;
         }
+    }
+
+    // ---- 외부 편집기 ----
+
+    /**
+     * 감시 폴더의 파일이 에디터 밖에서 바뀌었다(외부 편집기 저장 등). 문서 파일이 바뀌었고 저장하지 않은 변경이 없으면 그 내용을 받아들인다
+     * (되돌리기 한 단계). 변경이 있으면 받아들이지 않고 알린다(저장할 때 덮어쓸지 다시 묻는다). 스타일시트·스크립트만 바뀌었으면 지금 글로 다시 그린다.
+     */
+    public void externalChanged() {
+        if (blank) return;
+        if (code.isOpen() && code.ref() != null) {                // 코드 편집기로 연 연결 파일
+            String now = host.readFile(code.ref());
+            codeExternalChanged(now);
+        }
+        String disk = host.diskText();
+        boolean docChanged = disk != null && !java.util.Objects.equals(disk, diskBase);
+        boolean docCode = code.isOpen() && code.ref() == null;      // 코드 편집기로 연 문서 자신
+        if (docChanged && (session.isDirty() || session.inTransient() || editKey != null)) {
+            sheetCache.clear();
+            setStatus(I18n.tr("better_uiux.editor.status.external_conflict"), true);
+            if (docCode) code.externalConflict();                   // 코드 창 글에도 저장하지 않은 변경이 있다: codeBase 는 그대로(저장할 때 묻는다)
+            return;
+        }
+        if (docChanged) {
+            String before = session.text();
+            if (session.adopt(disk)) {
+                if (!reload()) {                                    // 밖에서 깨진 XML 을 저장했다: 지금 화면을 유지하고 reload 가 오류를 알린다
+                    session.undo();
+                    session.clearRedo();
+                    redoHist.removeIf(Boolean.FALSE::equals);       // rollbackFailedEdit 과 같다: 지운 세션 다시 실행의 순서 표시만 뺀다
+                    session.markSaved();
+                    reload();
+                    if (docCode) codeExternalChanged(disk);         // 코드 창에서는 깨진 글을 보고 고칠 수 있다
+                    return;                                         // diskBase 는 그대로: 저장하면 "밖에서 바뀜" 확인을 거친다
+                }
+                if (XmlSource.parse(before).all().size() != XmlSource.parse(disk).all().size()) multi.clear();
+                hist.push(false);
+                redoHist.clear();
+                extRedo.clear();
+            }
+            diskBase = disk;
+            overwriteArmed = false;
+            setStatus(I18n.tr("better_uiux.editor.status.external_reloaded", host.title()), false);
+            if (docCode) codeExternalChanged(disk);             // 코드 창도 새 글로(저장하지 않은 변경이 있으면 알리기만)
+            return;
+        }
+        if (docCode && disk != null && !disk.equals(codeBase) && !session.isDirty() && !session.inTransient() && editKey == null) {
+            // 비주얼 세션은 그대로인데 코드 창의 바탕만 다르다: 깨진 XML 을 코드 창에 불러온 뒤 파일이 diskBase 로 돌아온 경우 등
+            codeExternalChanged(disk);
+        }
+        String sig = linkedSignature();
+        if (sig.equals(linkedSig)) return;                          // 에디터가 직접 쓴 파일이거나 상관없는 파일: 알릴 것이 없다
+        linkedSig = sig;
+        if (reload()) setStatus(I18n.tr("better_uiux.editor.status.external_files"), false);
+    }
+
+    /**
+     * 코드 창에 바깥 변경을 알린다(저장하지 않은 변경이 없으면 새 글로 바뀐다). 그 뒤 코드 창 글이 디스크 글 그대로면
+     * 그것을 바탕으로 삼는다(줄바꿈만 바뀐 경우 포함). 아니면 {@link #codeBase} 는 그대로라 저장할 때 한 번 묻는다.
+     */
+    private void codeExternalChanged(String disk) {
+        code.externalChanged(disk);
+        if (disk != null && !code.isDirty()) codeBase = disk;
+    }
+
+    /** 연결된 파일들의 내용 지문(바뀌었는지만 본다). */
+    private String linkedSig = "";
+
+    private String linkedSignature() {
+        if (blank) return "";
+        StringBuilder sb = new StringBuilder();
+        for (String f : codeFiles()) {
+            String t = host.readFile(f);
+            sb.append(f).append('|').append(t == null ? -1 : t.length()).append(':').append(t == null ? 0 : t.hashCode()).append(';');
+        }
+        return sb.toString();
+    }
+
+    /** 문서가 불러오는 파일들(문서에 적힌 참조 그대로). File 메뉴의 "외부 편집기로 열기" 항목이 된다. */
+    public List<String> codeFiles() { return blank ? List.of() : CodeRefs.files(session.text()); }
+
+    /** 파일을 바깥 편집기로 연다({@code ref} 가 null 이면 문서). 결과는 알림 줄에 보인다. */
+    public void openExternal(String ref, int line) {
+        if (blank) return;
+        if (host.preferInGameCode()) {                            // [editor] externalEditor = "ingame"
+            openCode(ref, line);
+            return;
+        }
+        String name = ref == null ? host.title() : ref;
+        try {
+            boolean copied = host.openExternal(ref, line);
+            if (copied && ref == null) diskBase = host.diskText();   // 복사본은 원래 내용과 같다: 밖에서 바뀐 것으로 보지 않는다
+            setStatus(I18n.tr(copied ? "better_uiux.editor.status.external_opened_copy" : "better_uiux.editor.status.external_opened", name), false);
+        } catch (IOException e) {
+            setStatus(I18n.tr("better_uiux.editor.status.external_failed", name, e.getMessage()), true);
+        }
+    }
+
+    // ---- 인게임 코드 편집기 ----
+
+    private CodeEditorOverlay code;
+    /** 코드 편집기 글의 바탕이 된 디스크 내용(연결 파일이든 문서든, 밖에서 바뀌었는지 저장할 때 본다). */
+    private String codeBase;
+    /** 바깥 변경을 한 번 물었다(그때의 디스크 글이 {@link #codeArmedDisk}). 디스크가 그 뒤 또 바뀌면 다시 묻는다. */
+    private boolean codeOverwriteArmed;
+    private String codeArmedDisk;
+
+    /** 코드 편집기가 열려 있는가. */
+    public boolean isCodeOpen() { return code.isOpen(); }
+
+    /** 코드 편집기의 글(열려 있지 않으면 빈 글). */
+    public String codeText() { return code.text(); }
+
+    /** 코드 편집기의 알림 줄. */
+    public String codeMessage() { return code.message(); }
+
+    /**
+     * 파일을 게임 안의 코드 편집기로 연다. {@code ref} 가 null 이면 문서(지금 편집 중인 글, 저장하지 않은 변경 포함)이고,
+     * 저장하면 비주얼 에디터의 글이 된다(되돌리기 한 단계) — XML 이 깨졌으면 저장하지 않고 오류 줄을 보인다.
+     * 연결 파일은 저장하면 그 파일에 바로 쓰고 화면을 다시 그린다.
+     */
+    public void openCode(String ref, int line) {
+        if (blank) return;
+        commitFieldQuietly();
+        String content = ref == null ? session.text() : host.readFile(ref);
+        if (content == null) {
+            setStatus(I18n.tr("better_uiux.editor.code.unreadable", ref), true);
+            return;
+        }
+        codeBase = ref == null ? diskBase : content;               // 문서는 비주얼 세션이 바탕으로 삼은 디스크 글
+        codeOverwriteArmed = false;
+        codeArmedDisk = null;
+        menu.close();
+        code.open(ref == null ? host.title() : ref, ref, content, ref == null ? CodeLang.XML : CodeLang.of(ref), line,
+                ref == null ? this::saveDocFromCode : t -> saveLinkedFromCode(ref, t));
+    }
+
+    private CodeEditorOverlay.SaveResult saveDocFromCode(String t) {
+        String disk = host.diskText();
+        if (codeAskOverwrite(disk)) {                                // 코드 창이 보지 못한 바깥 변경: 한 번 묻는다
+            return CodeEditorOverlay.SaveResult.fail(I18n.tr("better_uiux.editor.status.changed_on_disk"), 0);
+        }
+        try {
+            host.load(t);
+        } catch (UiParseException e) {
+            return CodeEditorOverlay.SaveResult.fail(I18n.tr("better_uiux.editor.code.xml_error", e.line(), e.getMessage()), e.line());
+        }
+        if (!t.equals(session.text())) {
+            int before = XmlSource.parse(session.text()).all().size();
+            if (session.edit(s -> t)) {
+                if (XmlSource.parse(t).all().size() != before) {
+                    multi.clear();
+                    selected = -1;
+                }
+                if (!reload()) {
+                    rollbackFailedEdit();
+                    return CodeEditorOverlay.SaveResult.fail(status, 0);
+                }
+                hist.push(false);
+                redoHist.clear();
+                extRedo.clear();
+            }
+        }
+        boolean armed = overwriteArmed;
+        overwriteArmed = true;                                      // 바깥 변경은 위에서 코드 창 기준으로 이미 물었다: save() 가 다시 묻지 않는다
+        boolean ok = save();
+        if (ok) {
+            codeBase = host.diskText();
+            codeOverwriteArmed = false;
+        } else {
+            overwriteArmed = armed;
+        }
+        return ok ? CodeEditorOverlay.SaveResult.ok(status) : CodeEditorOverlay.SaveResult.fail(status, 0);
+    }
+
+    /**
+     * 코드 창 저장 전 확인. 디스크 글이 {@link #codeBase} 와 다르면 처음에는 거절하고(true) 그 디스크 글을 기억한다.
+     * 다음 저장은 디스크가 그대로일 때만 지나간다 — 물은 뒤 밖에서 또 바뀌었으면 그 변경도 다시 묻는다.
+     */
+    private boolean codeAskOverwrite(String disk) {
+        if (java.util.Objects.equals(disk, codeBase)) return false;
+        if (codeOverwriteArmed && java.util.Objects.equals(disk, codeArmedDisk)) return false;
+        codeOverwriteArmed = true;
+        codeArmedDisk = disk;
+        return true;
+    }
+
+    private CodeEditorOverlay.SaveResult saveLinkedFromCode(String ref, String t) {
+        String disk = host.readFile(ref);
+        if (disk != null && codeBase != null && codeAskOverwrite(disk)) {
+            return CodeEditorOverlay.SaveResult.fail(I18n.tr("better_uiux.editor.status.changed_on_disk"), 0);
+        }
+        try {
+            host.writeFile(ref, t);
+        } catch (IOException e) {
+            return CodeEditorOverlay.SaveResult.fail(I18n.tr("better_uiux.editor.status.sheet_save_failed", e.getMessage()), 0);
+        }
+        codeBase = t;
+        codeOverwriteArmed = false;
+        linkedSig = linkedSignature();
+        reload();
+        return CodeEditorOverlay.SaveResult.ok(I18n.tr("better_uiux.editor.code.saved", ref));
+    }
+
+    /** {@code script:이름} 함수가 정의된 곳을 바깥 편집기로 연다. 못 찾으면 첫 스크립트 파일(없으면 문서)을 연다. */
+    public void openFunction(String fn) {
+        CodeRefs.Spot spot = CodeRefs.function(session.text(), fn, host::readFile);
+        if (spot != null) {
+            openExternal(spot.ref(), spot.line());
+            return;
+        }
+        openExternal(CodeRefs.firstScript(session.text()), 1);
+        if (!status.isEmpty() && !statusError) setStatus(I18n.tr("better_uiux.editor.status.function_not_found", fn), true);
     }
 
     /** 선택한 컨테이너(리프면 그 부모) 맨 뒤에 요소를 추가한다. 팔레트 블록을 끌지 않고 클릭했을 때도 이 경로. */
@@ -1883,7 +2160,7 @@ public final class EditorController {
             if (applyEdit(src -> result)) {
                 multi.clear();
                 selected = -1;
-                setStatus(sel.size() + "개 복제됨", false);
+                setStatus(I18n.tr("better_uiux.editor.status.duplicated_count", sel.size()), false);
             }
             return;
         }
@@ -1906,7 +2183,7 @@ public final class EditorController {
             if (applyEdit(src -> result)) {
                 multi.clear();
                 selected = -1;
-                setStatus(sel.size() + "개 삭제됨 (Ctrl+Z 로 되돌릴 수 있어요)", false);
+                setStatus(I18n.tr("better_uiux.editor.status.deleted_count", sel.size()), false);
             }
             return;
         }
@@ -1918,7 +2195,7 @@ public final class EditorController {
         EditorOps.Added r = EditorOps.delete(session.text(), index);
         if (applyEdit(src -> r.text())) {
             selected = r.index();
-            setStatus("삭제됨 (Ctrl+Z 로 되돌릴 수 있어요)", false);
+            setStatus(I18n.tr("better_uiux.editor.status.deleted"), false);
         }
     }
 
@@ -2038,11 +2315,11 @@ public final class EditorController {
             try {
                 String next = StyleText.apply(session.source(), key, raw);
                 int before = session.source().all().size();
-                if (!applyEdit(src -> next)) setStatus("바뀐 것이 없어요", false);
+                if (!applyEdit(src -> next)) setStatus(I18n.tr("better_uiux.editor.status.no_change"), false);
                 else {
                     if (selected > 0 && session.source().all().size() > before) selected += session.source().all().size() - before;   // <style> 블록이 새로 생기면 뒤 요소 번호가 밀린다
                     String warn = StyleText.lint(key, raw);
-                    if (warn != null) setStatus("주의: " + warn, true);                  // 적용은 됐지만 속성 이름/값이 이상하면 바로 알려 준다
+                    if (warn != null) setStatus(I18n.tr("better_uiux.editor.status.warning", warn), true);                  // 적용은 됐지만 속성 이름/값이 이상하면 바로 알려 준다
                 }
             } catch (IllegalArgumentException e) {
                 setStatus(e.getMessage(), true);
@@ -2086,7 +2363,7 @@ public final class EditorController {
         int[] mn = doc.minimumSize(box);
         int min = key.equals("width") ? mn[0] : mn[1];
         if (px >= min) return value;
-        setStatus("안의 요소보다 작게는 줄일 수 없어서 " + min + " 으로 맞췄어요", true);
+        setStatus(I18n.tr("better_uiux.editor.status.min_size_clamped", min), true);
         return Integer.toString(min);
     }
 
@@ -2309,11 +2586,16 @@ public final class EditorController {
     public void paintDocument(UiGfx g) {
         doc.forcePseudo(selected, previewState == 1, previewState == 2, previewState == 3);   // 상태 미리보기(선택한 요소만)
         g.pushTransform(panX, panY, 1f, 0f, 0f, 0f);
-        doc.paint(g, -1, -1);
+        doc.paint(g, -1, -1, -panX, -panY, viewW, viewH);      // 화면을 옮긴 만큼 보이는 영역도 옮긴다(문서 좌표)
         g.popTransform();
     }
 
     public void paint(UiGfx g) {
+        if (code.isOpen()) {                                     // 코드 편집기는 화면 전체를 덮는다
+            regions.clear();
+            code.paint(g, viewW, viewH);
+            return;
+        }
         regions.clear();
         revealSelectedTab();
         revealSelectedInScroll();
@@ -2397,7 +2679,7 @@ public final class EditorController {
             case "screen", "panel", "row", "column", "stack", "fragment" -> 0xFFD08A2E;
             case "label" -> 0xFF4C8DDB;
             case "button" -> 0xFF8A5CD6;
-            case "image", "video", "mc-viewer" -> 0xFF45A86B;
+            case "image", "video", "audio", "mc-viewer" -> 0xFF45A86B;
             case "spacer", "separator" -> 0xFF7A7F8F;
             case "item" -> 0xFF45A86B;
             case "checkbox", "radio", "slider", "textfield", "select", "progress" -> 0xFFC2547A;
@@ -2436,7 +2718,8 @@ public final class EditorController {
                 }
             }
             // 크기/위치 표시는 요소 위쪽(자리가 없으면 아래쪽)의 불투명한 띠에 그려 뒤의 글자와 섞이지 않게 한다.
-            String label = r.w() + "x" + r.h() + "  @" + r.x() + "," + r.y() + (multi.isEmpty() ? "" : "  외 " + multi.size() + "개");
+            String label = multi.isEmpty() ? r.w() + "x" + r.h() + "  @" + r.x() + "," + r.y()
+                    : I18n.tr("better_uiux.editor.canvas.size_more", r.w(), r.h(), r.x(), r.y(), multi.size());
             int ly = r.y() >= tm.lineHeight() + 8 ? r.y() - tm.lineHeight() - 6 : r.bottom() + 6;
             g.fillRect(r.x(), ly - 2, tm.width(label) + 6, tm.lineHeight() + 4, 0xFF000000);
             g.drawText(label, r.x() + 3, ly, C_SEL, false);
@@ -2482,9 +2765,14 @@ public final class EditorController {
     }
 
     private int button(UiGfx g, int x, int y, String label, boolean enabled, Runnable action, int bg) {
+        return button(g, x, y, label, null, enabled, action, bg);
+    }
+
+    /** {@code tipKey}: 마우스를 올렸을 때 보일 설명의 번역 키(없으면 null). */
+    private int button(UiGfx g, int x, int y, String label, String tipKey, boolean enabled, Runnable action, int bg) {
         int w = tm.width(label) + 8, h = TOOLBAR_H - 4;
         boolean over = enabled && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
-        if (over) tipNow = tipFor(label);
+        if (over) tipNow = tipKey == null ? null : I18n.tr(tipKey);
         boolean pressed = over && mouseDown;
         g.fillRect(x, y, w, h, !enabled ? C_BTN_OFF : pressed ? shade(bg, -28) : over ? shade(bg, 32) : bg);
         if (over) outline(g, new Rect(x, y, w, h), pressed ? C_SEL : 0x80FFFFFF);
@@ -2493,30 +2781,18 @@ public final class EditorController {
         return w + 2;
     }
 
-    private static final Map<String, String> TIPS = Map.ofEntries(
-            Map.entry("File", "다른 UI 열기 / 새 UI 만들기"), Map.entry("Save", "저장 (Ctrl+S)"), Map.entry("Pub", "서버로 발행 (저장 후, 서버 권한 레벨 4 필요)"), Map.entry("Undo", "실행 취소 (Ctrl+Z)"), Map.entry("Redo", "다시 실행 (Ctrl+Y)"),
-            Map.entry("Dup", "선택한 요소 복제 (Ctrl+D)"), Map.entry("Del", "선택한 요소 삭제 (Delete)"),
-            Map.entry("Wrap", "선택을 컨테이너로 감싸기 / 풀기 (Ctrl+G)"), Map.entry("Align", "부모 안에서 정렬(기준점 지정)"),
-            Map.entry("View", "XML 보기, 상태 미리보기, 도움말"), Map.entry("Grid", "8px 격자에 맞추기 켜고 끄기"),
-            Map.entry("Anchor", "끌어 놓을 때 기준점(anchor) 자동 지정 켜고 끄기"), Map.entry("Fit", "화면 이동을 처음 위치로"),
-            Map.entry("Hide", "툴바 숨기기 (맨 위에 마우스를 올리면 나타남)"), Map.entry("Pin", "툴바를 항상 보이게"),
-            Map.entry("Exit", "에디터 닫기 (F8)"), Map.entry("?", "도움말 (F1)"), Map.entry("...", "창이 좁아 숨겨진 버튼 더 보기"));
+    private static final String TB = "better_uiux.editor.toolbar.", TIP = "better_uiux.editor.tip.";
 
     /** 속성 칸 위에서 보여 줄 "이 값이 어디서 왔나" 문장(스타일/속성 행만). */
     private String originTip(PropRow row) {
         String key = row.key();
         LayoutBox box = selectedBox();
         if (box == null || key.isEmpty() || row.kind() == Kind.HEADER || key.indexOf(':') >= 0 || key.startsWith("§")) return null;
-        return "출처: " + doc.explainStyle(box, key);
+        return I18n.tr("better_uiux.editor.tip.origin", doc.explainStyle(box, key));
     }
 
     private String tipNow, tipPrev;
     private long tipSince;
-
-    private static String tipFor(String label) {
-        for (Map.Entry<String, String> e : TIPS.entrySet()) if (label.startsWith(e.getKey())) return e.getValue();
-        return null;
-    }
 
     private void paintToolTip(UiGfx g) {
         if (!java.util.Objects.equals(tipNow, tipPrev)) {
@@ -2531,7 +2807,8 @@ public final class EditorController {
         g.drawText(tipNow, x + 4, y + 3, C_TEXT, false);
     }
 
-    private record ToolItem(String label, boolean enabled, java.util.function.Consumer<Rect> action, int bg, int gap) {}
+    /** 툴바 버튼: {@code label} 은 지금 언어로 보이는 글자, {@code tip} 은 설명의 번역 키. 그릴 때마다 새로 만든다. */
+    private record ToolItem(String label, String tip, boolean enabled, java.util.function.Consumer<Rect> action, int bg, int gap) {}
 
     private void paintToolbar(UiGfx g) {
         g.fillRect(0, 0, viewW, TOOLBAR_H, C_PANEL);
@@ -2539,64 +2816,58 @@ public final class EditorController {
         int y = 2, h = TOOLBAR_H - 4;
         boolean panned = panX != 0 || panY != 0 || targetPanX != 0 || targetPanY != 0;
         List<ToolItem> all = List.of(
-                new ToolItem("File", true, r -> openFileMenu(r), C_BTN, 0),
-                new ToolItem("Save" + (session.isDirty() ? "*" : ""), true, r -> save(), C_BTN, 0),
-                new ToolItem("Undo", canUndoAny(), r -> undo(), C_BTN, 0),
-                new ToolItem("Redo", canRedoAny(), r -> redo(), C_BTN, 0),
-                new ToolItem("Dup", selected > 0, r -> duplicate(), C_BTN, 4),
-                new ToolItem("Del", selected > 0, r -> deleteSelected(), C_BTN, 0),
-                new ToolItem("Wrap", selected > 0, r -> menu.open(r, List.of("row", "column", "panel", "stack", "풀기(Unwrap)"), item -> {
-                    if (item.startsWith("풀기")) unwrapSelected();
-                    else wrapSelected(item);
+                new ToolItem(I18n.tr(TB + "file"), TIP + "file", true, r -> openFileMenu(r), C_BTN, 0),
+                new ToolItem(I18n.tr(session.isDirty() ? TB + "save_dirty" : TB + "save"), TIP + "save", true, r -> save(), C_BTN, 0),
+                new ToolItem(I18n.tr(TB + "undo"), TIP + "undo", canUndoAny(), r -> undo(), C_BTN, 0),
+                new ToolItem(I18n.tr(TB + "redo"), TIP + "redo", canRedoAny(), r -> redo(), C_BTN, 0),
+                new ToolItem(I18n.tr(TB + "duplicate"), TIP + "duplicate", selected > 0, r -> duplicate(), C_BTN, 4),
+                new ToolItem(I18n.tr(TB + "delete"), TIP + "delete", selected > 0, r -> deleteSelected(), C_BTN, 0),
+                new ToolItem(I18n.tr(TB + "wrap"), TIP + "wrap", selected > 0, r -> menu.openItems(r, wrapItems(), id -> {
+                    if (id.equals(UNWRAP_ID)) unwrapSelected();
+                    else wrapSelected(id);
                 }), C_BTN, 0),
-                new ToolItem("Align", selected > 0, r -> menu.open(r, ALIGN_ITEMS, this::alignSelected), C_BTN, 0),
-                new ToolItem(grid ? "Grid:8" : "Grid:off", true, r -> grid = !grid, C_BTN, 4),
-                new ToolItem(autoAnchor ? "Anchor:auto" : "Anchor:keep", true, r -> autoAnchor = !autoAnchor, C_BTN, 0),
-                new ToolItem("View", true, r -> menu.open(r, viewItems(), item -> {
-                    if (item.startsWith("크기:")) applySizeItem(item);
-                    else if (item.startsWith("XML")) xmlView.open = true;
-                    else if (item.contains("없음")) previewState = 0;
-                    else if (item.contains("hover")) previewState = 1;
-                    else if (item.contains("active")) previewState = 2;
-                    else if (item.contains("focus")) previewState = 3;
-                    else help.open = true;
-                }), C_BTN, 0),
-                new ToolItem("Pub", host.canPublish(), r -> { if (!session.isDirty() || save()) host.publish(); }, C_BTN, 4),
-                new ToolItem(panned ? "Fit!" : "Fit", panned, r -> resetView(), C_BTN_HOT, 0));
+                new ToolItem(I18n.tr(TB + "align"), TIP + "align", selected > 0, r -> menu.open(r, ALIGN_ITEMS, this::alignSelected), C_BTN, 0),
+                new ToolItem(I18n.tr(grid ? TB + "grid_on" : TB + "grid_off"), TIP + "grid", true, r -> grid = !grid, C_BTN, 4),
+                new ToolItem(I18n.tr(autoAnchor ? TB + "anchor_auto" : TB + "anchor_keep"), TIP + "anchor", true, r -> autoAnchor = !autoAnchor, C_BTN, 0),
+                new ToolItem(I18n.tr(TB + "view"), TIP + "view", true, r -> menu.openItems(r, viewItems(), this::pickViewItem), C_BTN, 0),
+                new ToolItem(I18n.tr(TB + "publish"), TIP + "publish", host.canPublish(), r -> { if (!session.isDirty() || save()) host.publish(); }, C_BTN, 4),
+                new ToolItem(I18n.tr(panned ? TB + "fit_panned" : TB + "fit"), TIP + "fit", panned, r -> resetView(), C_BTN_HOT, 0));
         List<ToolItem> items = blank ? all.subList(0, 1) : all;                            // 빈 에디터는 File 만(저장/편집 도구는 화면이 있어야 쓴다)
-        int exitW = tm.width("Exit") + 8;
+        String exitLabel = I18n.tr(TB + "exit");
+        int exitW = tm.width(exitLabel) + 8;
         int exitX = viewW - exitW - 2, limit = exitX - 2;
         ToolbarLayout.Result lay = ToolbarLayout.layout(items.stream().map(it -> new ToolbarLayout.Item(it.label(), it.gap())).toList(), tm, limit);
         int x = lay.endX();
         for (ToolbarLayout.Placed pl : lay.placed()) {                                      // 들어가는 버튼
             ToolItem it = items.get(pl.index());
             Rect r = new Rect(pl.x(), y, pl.w(), h);
-            button(g, pl.x(), y, it.label(), it.enabled(), () -> it.action().accept(r), it.bg());
+            button(g, pl.x(), y, it.label(), it.tip(), it.enabled(), () -> it.action().accept(r), it.bg());
         }
         List<ToolItem> hidden = lay.hidden().stream().map(items::get).toList();            // 안 들어가는 버튼은 "..." 메뉴로
         if (!hidden.isEmpty()) {
             Rect r = new Rect(x, y, lay.overflowW(), h);
-            List<String> labels = new ArrayList<>();
-            for (ToolItem it : hidden) labels.add(it.label());
-            x += button(g, x, y, "...", true, () -> menu.open(r, labels, label -> {
-                for (ToolItem it : hidden) if (it.label().equals(label) && it.enabled()) it.action().accept(r);
-            }));
+            List<MenuOverlay.Item> more = new ArrayList<>();                            // id = 숨겨진 버튼의 번호
+            for (int i = 0; i < hidden.size(); i++) more.add(new MenuOverlay.Item(Integer.toString(i), hidden.get(i).label()));
+            x += button(g, x, y, "...", TIP + "more", true, () -> menu.openItems(r, more, id -> {
+                ToolItem it = hidden.get(Integer.parseInt(id));
+                if (it.enabled()) it.action().accept(r);
+            }), C_BTN);
         }
         int rx = exitX;
-        button(g, rx, y, "Exit", true, this::requestExit, 0xFF7A2A2A);                 // 에디터 닫기(F8 과 같다)
-        String hideLabel = toolbarHidden ? "Pin" : "Hide";
+        button(g, rx, y, exitLabel, TIP + "exit", true, this::requestExit, 0xFF7A2A2A);                 // 에디터 닫기(F8 과 같다)
+        String hideLabel = I18n.tr(toolbarHidden ? TB + "pin" : TB + "hide"), hideTip = toolbarHidden ? TIP + "pin" : TIP + "hide";
         int hideW = tm.width(hideLabel) + 8;
         if (rx - hideW - 2 > x + 2) {                                                  // 좁은 창에서는 겹치는 보조 버튼을 그리지 않는다
             rx -= hideW + 2;
-            button(g, rx, y, hideLabel, true, () -> {                                  // 툴바 숨기기: 숨기면 위쪽에 마우스를 올려 두어야 보인다
+            button(g, rx, y, hideLabel, hideTip, true, () -> {                                  // 툴바 숨기기: 숨기면 위쪽에 마우스를 올려 두어야 보인다
                 toolbarHidden = !toolbarHidden;
                 toolbarPeek = false;
                 topHoverSince = -1;
-            });
+            }, C_BTN);
             int helpW = tm.width("?") + 8;
             if (rx - helpW - 2 > x + 2) {
                 rx -= helpW + 2;
-                button(g, rx, y, "?", true, () -> help.open = true);
+                button(g, rx, y, "?", TIP + "help", true, () -> help.open = true, C_BTN);
             }
         }
         String title = host.title() + (session.isDirty() ? " *" : "");
@@ -2620,7 +2891,7 @@ public final class EditorController {
     private void paintStatus(UiGfx g) {
         hintRect = new Rect(0, 0, 0, 0);
         if (exitDialog) return;
-        paintHint(g, "블록을 끌어다 놓기 · 끌어서 왼쪽 블록 칸에 놓으면 삭제 · 휠/가운데 버튼으로 화면 이동 · F8: 에디터 끄기", 0xFFE0E0EC);
+        paintHint(g, I18n.tr("better_uiux.editor.hint.main"), 0xFFE0E0EC);
         paintToast(g);
     }
 
@@ -2632,14 +2903,14 @@ public final class EditorController {
         regions.add(new Region(new Rect(0, TOOLBAR_H, LEFT_W, viewH - TOOLBAR_H), null));
 
         // 팔레트
-        g.drawText("블록 (끌어다 놓기)", 4, TOOLBAR_H + 2, C_DIM, false);
+        g.drawText(I18n.tr("better_uiux.editor.palette.title"), 4, TOOLBAR_H + 2, C_DIM, false);
         int tabW = (LEFT_W - 8) / PALETTE_TABS.length;
         for (int t = 0; t < PALETTE_TABS.length; t++) {                       // 팔레트 탭
             Rect tr = new Rect(4 + t * tabW, TOOLBAR_H + 11, tabW - 1, 11);
             boolean on = t == paletteTab, over = tr.contains(mouseX, mouseY);
             g.fillRect(tr.x(), tr.y(), tr.w(), tr.h(), on ? 0xFF3A3F55 : over ? 0xFF2A2D3E : 0xFF1A1C28);
             if (on) g.fillRect(tr.x(), tr.y(), tr.w(), 1, C_SEL);
-            String name = (String) PALETTE_TABS[t][0];
+            String name = I18n.tr((String) PALETTE_TABS[t][0]);
             g.drawText(name, tr.x() + (tr.w() - tm.width(name)) / 2, tr.y() + 2, on ? C_TEXT : C_DIM, false);
             final int idx = t;
             regions.add(new Region(tr, () -> paletteTab = idx));
@@ -2649,7 +2920,7 @@ public final class EditorController {
             Rect r = paletteBlock(i);
             g.fillRect(r.x(), r.y(), r.w(), r.h(), tagColor(tag));
             g.fillRect(r.x(), r.bottom() - 1, r.w(), 1, 0x60000000);
-            String label = PALETTE_LABELS.get(tag);
+            String label = paletteLabel(tag);
             g.drawText(label, r.x() + (r.w() - tm.width(label)) / 2, r.y() + (r.h() - tm.lineHeight()) / 2 + 1, C_TEXT, false);
             regions.add(new Region(r, () -> dnd = new Dnd(true, tag, -1, mouseX, mouseY)));
         }
@@ -2657,7 +2928,7 @@ public final class EditorController {
         // 구조 트리 머리말
         int headerY = TOOLBAR_H + PALETTE_H;
         g.fillRect(0, headerY, LEFT_W - 1, 1, 0x40FFFFFF);
-        g.drawText("구조", 4, headerY + 3, C_DIM, false);
+        g.drawText(I18n.tr("better_uiux.editor.outline.title"), 4, headerY + 3, C_DIM, false);
         Rect filterField = new Rect(26, headerY + 2, LEFT_W - 26 - 30, 9);                 // 검색 칸
         g.fillRect(filterField.x(), filterField.y(), filterField.w(), filterField.h(), C_FIELD);
         if (Outliner.FILTER_KEY.equals(editKey)) {
@@ -2666,7 +2937,7 @@ public final class EditorController {
             paintEditText(g, filterField);
         } else {
             boolean has = !outliner.filter.isEmpty();
-            g.drawText(has ? fit(outliner.filter, filterField.w() - 4) : "검색", filterField.x() + 3, filterField.y() + 1, has ? C_SEL : C_DIM, false);
+            g.drawText(has ? fit(outliner.filter, filterField.w() - 4) : I18n.tr("better_uiux.editor.outline.search"), filterField.x() + 3, filterField.y() + 1, has ? C_SEL : C_DIM, false);
             regions.add(new Region(filterField, () -> startEdit(Outliner.FILTER_KEY, outliner.filter, filterField)));
         }
         Rect expand = new Rect(LEFT_W - 14, headerY + 2, 10, 9), collapse = new Rect(LEFT_W - 26, headerY + 2, 10, 9);
@@ -2685,7 +2956,7 @@ public final class EditorController {
             rows = treeRows();
         }
         int visible = visibleRows();
-        if (rows.isEmpty()) g.drawText("일치하는 요소가 없어요", 6, rowsTop() + 4, C_DIM, false);
+        if (rows.isEmpty()) g.drawText(I18n.tr("better_uiux.editor.outline.no_match"), 6, rowsTop() + 4, C_DIM, false);
         outliner.scroll = Math.max(0, Math.min(outliner.scroll, Math.max(0, rows.size() - visible)));
         int top = rowsTop();
         g.pushClip(0, top - 1, LEFT_W - 1, viewH - top + 1);
@@ -2752,7 +3023,7 @@ public final class EditorController {
         // 캔버스에서 끄는 동안에는 패널이 숨겨지므로 왼쪽 아래에 삭제 칸이 나타난다.
         if (canvasMove) {
             g.fillRect(trash.x(), trash.y(), trash.w(), trash.h(), overTrash ? 0xD0C03030 : 0xA0402020);
-            String msg = overTrash ? "놓으면 삭제" : "삭제 칸";
+            String msg = overTrash ? I18n.tr("better_uiux.editor.trash.release") : I18n.tr("better_uiux.editor.trash.zone");
             g.drawText(msg, trash.x() + (trash.w() - tm.width(msg)) / 2, trash.y() + (trash.h() - tm.lineHeight()) / 2, C_TEXT, true);
         }
 
@@ -2761,7 +3032,7 @@ public final class EditorController {
                 if (drop.valid() && (canvasMove || treeMove)) {
                     Rect p = paletteRect();
                     g.fillRect(p.x(), p.y(), p.w(), p.h(), C_TRASH);
-                    String msg = "여기에 놓으면 삭제";
+                    String msg = I18n.tr("better_uiux.editor.trash.drop_here");
                     g.drawText(msg, p.x() + (p.w() - tm.width(msg)) / 2, p.y() + p.h() / 2 - 4, C_TEXT, true);
                 }
             } else {
@@ -2776,7 +3047,7 @@ public final class EditorController {
 
         // 마우스를 따라다니는 블록
         String tag = palette ? dnd.tag : tagOfIndex(moving);
-        String label = palette ? PALETTE_LABELS.getOrDefault(tag, tag) : tag;
+        String label = palette ? paletteLabel(tag) : tag;
         if (!canvasMove) {
             int w = tm.width(label) + 10, h = 13, x = mouseX + 6, y = mouseY + 6;
             g.fillRect(x, y, w, h, (tagColor(tag) & 0x00FFFFFF) | 0xD0000000);
@@ -2802,7 +3073,7 @@ public final class EditorController {
         regions.add(new Region(new Rect(x0, top, RIGHT_W, viewH - top), null));
         LayoutBox sel = selectedBox();
         if (sel == null) {
-            g.drawText("요소를 선택하세요", x0 + 6, top + 6, C_DIM, false);
+            g.drawText(I18n.tr("better_uiux.editor.props.none_selected"), x0 + 6, top + 6, C_DIM, false);
             return;
         }
         int fieldX = x0 + FIELD_OFFSET, fieldW = RIGHT_W - FIELD_OFFSET - 7;
@@ -2851,6 +3122,12 @@ public final class EditorController {
                     if (!collapsedSections.remove(key)) collapsedSections.add(key);
                 }));
             }
+            String file = headerFile(row.key());
+            if (file != null) {                                    // 외부 파일 구역: 오른쪽 끝 » 로 바깥 편집기 열기
+                Rect open = new Rect(r.right() - 13, r.y(), 12, r.h());
+                g.drawText(EXTERNAL_MARK, open.x() + 2, y + 1, open.contains(mouseX, mouseY) ? C_TEXT : C_DIM, false);
+                if (sees(panel, r)) regions.add(new Region(open, () -> openExternal(file.isEmpty() ? null : file, 1)));
+            }
             return;
         }
         g.drawText(row.label(), x0 + 5, y + 1, C_DIM, false);
@@ -2879,17 +3156,16 @@ public final class EditorController {
         }
         switch (row.kind()) {
             case BOOL -> {
-                boolean def = BOOLS.getOrDefault(key, false);
-                boolean on = value.isBlank() ? def : Boolean.parseBoolean(value.trim());
+                boolean on = boolOn(key, value);
                 Rect box = new Rect(field.x() + 2, field.y() + 2, ROW_H - 4, ROW_H - 4);
                 g.fillRect(box.x(), box.y(), box.w(), box.h(), 0xFF8A8FA8);
                 g.fillRect(box.x() + 1, box.y() + 1, box.w() - 2, box.h() - 2, 0xFF0A0B10);
                 if (on) g.fillRect(box.x() + 2, box.y() + 2, box.w() - 4, box.h() - 4, C_OK);
-                g.drawText(on ? "예" : "아니오", field.x() + ROW_H + 2, y + 1, C_TEXT, false);
+                g.drawText(on ? I18n.tr("better_uiux.editor.props.yes") : I18n.tr("better_uiux.editor.props.no"), field.x() + ROW_H + 2, y + 1, C_TEXT, false);
                 if (sees(panel, field)) regions.add(new Region(field, () -> toggleBool(key, value)));
             }
             case ENUM -> {
-                g.drawText(fit(value.isBlank() ? "(기본)" : value, fieldW - 14), fieldX + 2, y + 1, value.isBlank() ? C_DIM : C_TEXT, false);
+                g.drawText(fit(value.isBlank() ? I18n.tr("better_uiux.editor.props.default") : value, fieldW - 14), fieldX + 2, y + 1, value.isBlank() ? C_DIM : C_TEXT, false);
                 g.drawText("v", field.right() - 8, y + 1, C_DIM, false);
                 if (sees(panel, field)) regions.add(new Region(field, () -> menu.open(field, row.options(), v -> applyValue(key, v))));
             }
@@ -2905,6 +3181,8 @@ public final class EditorController {
                 }
             }
             default -> {
+                String fn = scriptFunction(value);
+                if (fn != null) reserve = Math.max(reserve, 13);
                 g.drawText(fit(row.value(), fieldW - reserve), fieldX + 2, y + 1, row.editable() ? C_TEXT : C_DIM, false);
                 if (key.equals("item") || (key.equals("src") && isMediaTag())) {   // 아이템/이미지·영상 칸: 목록에서 고르기
                     g.drawText("▦", field.right() - 9, y + 1, C_DIM, false);
@@ -2912,8 +3190,41 @@ public final class EditorController {
                 } else if (row.editable() && sees(panel, field)) {
                     regions.add(new Region(field, () -> startEdit(key, value, field)));
                 }
+                if (fn != null) {                                   // script:함수 칸: » 로 함수가 있는 곳을 바깥 편집기로
+                    Rect open = new Rect(field.right() - 12, field.y(), 12, field.h());
+                    g.drawText(EXTERNAL_MARK, open.x() + 2, y + 1, open.contains(mouseX, mouseY) ? C_TEXT : C_DIM, false);
+                    if (sees(panel, field)) regions.add(new Region(open, () -> openFunction(fn)));
+                }
             }
         }
+    }
+
+    /** 이벤트 칸 값 {@code script:이름} 의 함수 이름(아니면 null). */
+    static String scriptFunction(String value) {
+        if (value == null) return null;
+        String v = value.trim();
+        if (!v.startsWith("script:")) return null;
+        String fn = v.substring("script:".length()).trim();
+        return fn.matches("[A-Za-z_$][A-Za-z0-9_$]*") ? fn : null;
+    }
+
+    /** 바깥 편집기로 여는 단추의 글자. */
+    public static final String EXTERNAL_MARK = "»";
+
+    /**
+     * 속성 패널 구역 머리말이 가리키는 파일: {@code §sheet:<href>} 는 그 파일, {@code §keyframes:<sheet>:<이름>} 은 그 시트
+     * (문서 안 {@code <style>} 이면 빈 문자열 = 문서). 파일 구역이 아니면 null.
+     */
+    static String headerFile(String key) {
+        if (key.startsWith("§sheet:")) return key.substring("§sheet:".length());
+        if (key.startsWith("§keyframes:")) {
+            String rest = key.substring("§keyframes:".length());
+            int cut = rest.lastIndexOf(':');                       // 이름에는 ':' 가 없고, 시트 참조(ns:pack/x)에는 있을 수 있다
+            if (cut < 0) return null;
+            String sheet = rest.substring(0, cut);
+            return StyleText.INLINE_SHEET.equals(sheet) ? "" : sheet;
+        }
+        return null;
     }
 
     private void stepper(UiGfx g, Rect r, String label) {
@@ -2922,9 +3233,18 @@ public final class EditorController {
         g.drawText(label, r.x() + (r.w() - tm.width(label)) / 2, r.y() + (r.h() - tm.lineHeight()) / 2 + 1, C_TEXT, false);
     }
 
+    /**
+     * 속성 칸의 참/거짓. HTML 식 플래그({@link dev.magyul.betteruiux.core.doc.TagSpecs#HTML_FLAGS}: {@code checked}·{@code readonly} …)는 엔진·검사기와
+     * 같은 집합으로 위젯처럼 읽는다({@code checked="checked"} 도 켜짐, 결정 D9). 전에는 {@code checked} 만 따로 적어 두어 집합이 늘면 어긋났다.
+     */
+    static boolean boolOn(String key, String value) {
+        if (value.isBlank()) return BOOLS.getOrDefault(key, false);
+        return dev.magyul.betteruiux.core.doc.TagSpecs.HTML_FLAGS.contains(key) ? dev.magyul.betteruiux.core.xml.UiNode.flagValue(value) : Boolean.parseBoolean(value.trim());
+    }
+
     private void toggleBool(String key, String current) {
         boolean def = BOOLS.getOrDefault(key, false);
-        boolean now = current.isBlank() ? def : Boolean.parseBoolean(current.trim());
+        boolean now = boolOn(key, current);
         boolean next = !now;
         applyValue(key, next == def ? "" : Boolean.toString(next));
     }
@@ -2964,52 +3284,115 @@ public final class EditorController {
 
     private final MenuOverlay menu = new MenuOverlay();
 
-    private static List<String> viewItems() {
-        List<String> l = new ArrayList<>(List.of("XML 보기", "상태 미리보기: 없음", "상태 미리보기: hover", "상태 미리보기: active", "상태 미리보기: focus", "도움말"));
-        l.addAll(SIZE_ITEMS);
+    /** 메뉴 항목의 id(문구와 무관): 분기는 이것으로 한다. */
+    private static final String UNWRAP_ID = "unwrap", XML_ID = "xml", HELP_ID = "help", STATE_ID = "state:", SIZE_ID = "size:";
+    private static final String[] STATE_NAMES = {"hover", "active", "focus"};
+
+    /** Wrap 메뉴: 감쌀 컨테이너 태그들(id = 태그)과 "풀기". */
+    private static List<MenuOverlay.Item> wrapItems() {
+        List<MenuOverlay.Item> l = new ArrayList<>();
+        for (String tag : List.of("row", "column", "panel", "stack")) l.add(new MenuOverlay.Item(tag, tag));
+        l.add(new MenuOverlay.Item(UNWRAP_ID, I18n.tr("better_uiux.editor.menu.unwrap")));
         return l;
     }
 
-    private static final String OPEN_PREFIX = "열기: ", NEW_PREFIX = "새 화면: ";
-    private static final List<String> NEW_KINDS = List.of("빈 화면", "대화상자");
+    private static List<MenuOverlay.Item> viewItems() {
+        List<MenuOverlay.Item> l = new ArrayList<>();
+        l.add(new MenuOverlay.Item(XML_ID, I18n.tr("better_uiux.editor.view.xml")));
+        l.add(new MenuOverlay.Item(STATE_ID + 0, I18n.tr("better_uiux.editor.view.state_none")));
+        for (int i = 0; i < STATE_NAMES.length; i++) {
+            l.add(new MenuOverlay.Item(STATE_ID + (i + 1), I18n.tr("better_uiux.editor.view.state", STATE_NAMES[i])));
+        }
+        l.add(new MenuOverlay.Item(HELP_ID, I18n.tr("better_uiux.editor.view.help")));
+        for (int i = 0; i < SIZE_PRESETS.length; i++) {
+            Object[] p = SIZE_PRESETS[i];
+            l.add(new MenuOverlay.Item(SIZE_ID + i, (int) p[0] == 0 ? I18n.tr("better_uiux.editor.view.size_window")
+                    : I18n.tr("better_uiux.editor.view.size", p[0] + "x" + p[1] + p[2])));
+        }
+        return l;
+    }
+
+    /** View 메뉴에서 고른 항목(id). */
+    private void pickViewItem(String id) {
+        if (id.startsWith(SIZE_ID)) {
+            Object[] p = SIZE_PRESETS[Integer.parseInt(id.substring(SIZE_ID.length()))];
+            applySize((int) p[0], (int) p[1]);
+        } else if (id.equals(XML_ID)) {
+            xmlView.open = true;
+        } else if (id.startsWith(STATE_ID)) {
+            previewState = Integer.parseInt(id.substring(STATE_ID.length()));
+        } else {
+            help.open = true;
+        }
+    }
+
+    /** File 메뉴 항목의 id: "open:" + 화면 id, "new:" + 새 화면 종류 번호({@link EditorHost#createScreen}). */
+    private static final String OPEN_ID = "open:", NEW_ID = "new:";
+    private static final String[] NEW_KIND_KEYS = {"better_uiux.editor.file.new_blank", "better_uiux.editor.file.new_dialog"};
 
     /** File 메뉴: 다른 UI 열기, 새 UI 만들기. 저장하지 않은 변경이 있으면 전환하지 않고 먼저 저장하라고 알린다. */
-    private void openFileMenu(Rect near) { menu.open(near, fileItems(), this::pickFileItem); }
+    private void openFileMenu(Rect near) { menu.openItems(near, fileItems(), this::pickFileItem); }
 
-    private List<String> fileItems() {
-        List<String> items = new ArrayList<>();
+    private List<MenuOverlay.Item> fileItems() {
+        List<MenuOverlay.Item> items = new ArrayList<>();
         List<String> screens = host.screens();
-        for (int i = 0; i < screens.size() && i < 24; i++) items.add(OPEN_PREFIX + screens.get(i));
-        for (String k : NEW_KINDS) items.add(NEW_PREFIX + k);
+        for (int i = 0; i < screens.size() && i < 24; i++) {
+            items.add(new MenuOverlay.Item(OPEN_ID + screens.get(i), I18n.tr("better_uiux.editor.file.open", screens.get(i))));
+        }
+        for (int k = 0; k < NEW_KIND_KEYS.length; k++) items.add(new MenuOverlay.Item(NEW_ID + k, I18n.tr(NEW_KIND_KEYS[k])));
+        if (!blank) {
+            items.add(new MenuOverlay.Item(CODE_ID, I18n.tr("better_uiux.editor.file.code", host.title())));
+            for (String f : codeFiles()) items.add(new MenuOverlay.Item(CODE_ID + f, I18n.tr("better_uiux.editor.file.code", f)));
+            items.add(new MenuOverlay.Item(EXT_ID, I18n.tr("better_uiux.editor.file.external", host.title())));
+            List<String> files = codeFiles();
+            for (int i = 0; i < files.size() && i < 16; i++) {
+                items.add(new MenuOverlay.Item(EXT_ID + files.get(i), I18n.tr("better_uiux.editor.file.external", files.get(i))));
+            }
+        }
         return items;
     }
 
-    /** File 메뉴(또는 빈 에디터의 목록)에서 고른 항목: 열기 / 새 화면. 새 화면은 저장하기 전에는 파일로 만들어지지 않는다. */
-    private void pickFileItem(String item) {
-        if (session.isDirty()) {
-            setStatus("저장하지 않은 변경이 있어요 — 저장(Ctrl+S)한 뒤 다른 화면으로 전환하세요", true);
+    /** File 메뉴 "외부 편집기로 열기" 항목의 id: "ext:" + 참조(문서 자신은 "ext:"). */
+    private static final String EXT_ID = "ext:";
+    /** File 메뉴 "게임 안에서 편집" 항목의 id: "code:" + 참조(문서 자신은 "code:"). */
+    private static final String CODE_ID = "code:";
+
+    /** File 메뉴(또는 빈 에디터의 목록)에서 고른 항목(id): 열기 / 새 화면 / 외부 편집기. 새 화면은 저장하기 전에는 파일로 만들어지지 않는다. */
+    private void pickFileItem(String id) {
+        if (id.startsWith(CODE_ID)) {
+            String ref = id.substring(CODE_ID.length());
+            openCode(ref.isEmpty() ? null : ref, 1);
             return;
         }
-        if (item.startsWith(OPEN_PREFIX)) {
-            host.switchTo(item.substring(OPEN_PREFIX.length()));
-        } else if (item.startsWith(NEW_PREFIX)) {
+        if (id.startsWith(EXT_ID)) {                               // 바깥 편집기로 열기는 저장하지 않은 변경과 상관없다
+            String ref = id.substring(EXT_ID.length());
+            openExternal(ref.isEmpty() ? null : ref, 1);
+            return;
+        }
+        if (session.isDirty()) {
+            setStatus(I18n.tr("better_uiux.editor.status.unsaved_switch"), true);
+            return;
+        }
+        if (id.startsWith(OPEN_ID)) {
+            host.switchTo(id.substring(OPEN_ID.length()));
+        } else if (id.startsWith(NEW_ID)) {
             try {
-                String id = host.createScreen(NEW_KINDS.indexOf(item.substring(NEW_PREFIX.length())));
-                if (id != null) host.switchTo(id);
+                String created = host.createScreen(Integer.parseInt(id.substring(NEW_ID.length())));
+                if (created != null) host.switchTo(created);
             } catch (IOException e) {
-                setStatus("새 화면을 만들지 못했습니다: " + e.getMessage(), true);
+                setStatus(I18n.tr("better_uiux.editor.status.create_failed", e.getMessage()), true);
             }
         }
     }
 
     /** 빈 에디터: 가운데에 편집할 화면 목록과 "새 화면" 항목을 보여 준다(누르면 File 메뉴와 같다). */
     private void paintBlankPicker(UiGfx g) {
-        List<String> items = fileItems();
+        List<MenuOverlay.Item> items = fileItems();
         List<String> screens = host.screens();
         int lineH = ROW_H + 2;
-        String title = "편집할 화면을 고르세요", none = "저장된 화면이 없어요 — 아래에서 새로 만드세요";
+        String title = I18n.tr("better_uiux.editor.blank.title"), none = I18n.tr("better_uiux.editor.blank.none");
         int w = tm.width(title) + 24;
-        for (String s : items) w = Math.max(w, tm.width(s) + 24);
+        for (MenuOverlay.Item s : items) w = Math.max(w, tm.width(s.label()) + 24);
         w = Math.max(w, Math.min(tm.width(none) + 24, viewW - 20));
         int rows = items.size() + (screens.isEmpty() ? 1 : 0);
         int h = 26 + rows * lineH + 8;
@@ -3023,11 +3406,11 @@ public final class EditorController {
             g.drawText(none, x + 12, ry + 1, C_DIM, false);
             ry += lineH;
         }
-        for (String item : items) {
+        for (MenuOverlay.Item item : items) {
             Rect row = new Rect(x + 6, ry, w - 12, lineH - 1);
             if (row.contains(mouseX, mouseY)) g.fillRect(row.x(), row.y(), row.w(), row.h(), C_ROW_SEL);
-            g.drawText(item, x + 12, row.y() + 2, item.startsWith(NEW_PREFIX) ? C_DIM : C_TEXT, false);
-            regions.add(new Region(row, () -> pickFileItem(item)));
+            g.drawText(item.label(), x + 12, row.y() + 2, item.id().startsWith(NEW_ID) ? C_DIM : C_TEXT, false);
+            regions.add(new Region(row, () -> pickFileItem(item.id())));
             ry += lineH;
         }
     }
@@ -3043,7 +3426,7 @@ public final class EditorController {
 
     private boolean isMediaTag() {
         LayoutBox b = selectedBox();
-        return b != null && (b.tag().equals("image") || b.tag().equals("video"));
+        return b != null && (b.tag().equals("image") || b.tag().equals("video") || b.tag().equals("audio"));
     }
 
     private void openItemPicker(Rect near, String key) {
@@ -3079,20 +3462,20 @@ public final class EditorController {
         elementClip = EditorOps.elementXml(session.text(), selected);
         host.setClipboard(elementClip);
         if (cut) deleteSelected();
-        else setStatus("복사했어요", false);
+        else setStatus(I18n.tr("better_uiux.editor.status.copied"), false);
     }
 
     private void pasteElement() {
         String clip = host.clipboard();
         String xml = clip != null && clip.strip().startsWith("<") ? clip.strip() : elementClip;
         if (xml.isBlank()) {
-            setStatus("붙여넣을 요소가 없어요", true);
+            setStatus(I18n.tr("better_uiux.editor.status.nothing_to_paste"), true);
             return;
         }
         try {
             XmlSource.parse(xml);
         } catch (RuntimeException e) {
-            setStatus("붙여넣을 수 없는 내용이에요", true);
+            setStatus(I18n.tr("better_uiux.editor.status.paste_invalid"), true);
             return;
         }
         LayoutBox sel = selectedBox();
@@ -3103,7 +3486,7 @@ public final class EditorController {
         try {
             r = EditorOps.insertXml(session.text(), parentIdx, Integer.MAX_VALUE, safe);
         } catch (RuntimeException e) {
-            setStatus("여기에는 붙여넣을 수 없어요", true);
+            setStatus(I18n.tr("better_uiux.editor.status.paste_not_here"), true);
             return;
         }
         int[] c = visibleCenterDoc();
@@ -3194,7 +3577,7 @@ public final class EditorController {
     public void unwrapSelected() {
         LayoutBox b = selectedBox();
         if (b == null || selected <= 0 || !CONTAINERS.contains(b.tag()) || displayChildren(b).isEmpty()) {
-            setStatus("풀 수 있는 컨테이너를 선택하세요", true);
+            setStatus(I18n.tr("better_uiux.editor.status.select_container"), true);
             return;
         }
         try {

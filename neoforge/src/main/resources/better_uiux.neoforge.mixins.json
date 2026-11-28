@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "package": "dev.magyul.betteruiux.neoforge.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "ServerConfigurationListenerMixin"
+  ],
+  "client": [
+    "ChatComponentMixin",
+    "ClientConfigurationListenerMixin",
+    "ClientLoginListenerMixin",
+    "MouseHandlerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

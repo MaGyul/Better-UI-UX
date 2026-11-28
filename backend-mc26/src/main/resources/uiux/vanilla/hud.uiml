@@ -1,0 +1,9 @@
+<hud hide="minecraft:health_bar, minecraft:food_bar, minecraft:armor_bar">
+  <!-- HUD 예시(근사): 바닐라 체력/배고픔/방어 막대를 숨기고 글자로 보여 준다. 켜기: config.toml [hud] ids = "better_uiux:vanilla/hud".
+       값은 바인딩({player.health} ...)이라 스크립트가 없어도 된다. -->
+  <row anchor="bottom" y="-26" gap="12">
+    <label class="hud-stat health" text="HP {player.health} / {player.maxHealth}" />
+    <label class="hud-stat armor" text="AR {player.armor}" />
+    <label class="hud-stat food" text="FD {player.food}" />
+  </row>
+</hud>

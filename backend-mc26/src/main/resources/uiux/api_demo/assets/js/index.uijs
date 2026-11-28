@@ -1,0 +1,11 @@
+// 데모 목록: 페이지를 누르면 그 페이지를 연다(uiux:screen.open, 닫으면 이 화면으로 돌아온다).
+const screen = require('uiux:screen');
+const sound = require('uiux:sound');
+const demo = require('./lib/demo.js');   // 이 파일(assets/js/) 기준
+
+function go() {
+  sound.click();
+  screen.open('./' + this.dataset.page + '.uiml');
+}
+
+function onInit() { demo.ready(); }

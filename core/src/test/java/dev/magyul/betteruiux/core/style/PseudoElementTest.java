@@ -112,7 +112,49 @@ class PseudoElementTest {
         assertEquals("a\nb", ContentValue.eval("\"a\\A b\"", owner));
         assertEquals("", ContentValue.eval("attr(missing)", owner));
         assertNull(ContentValue.eval("none", owner));
-        assertNull(ContentValue.eval("counter(x)", owner));
+        assertEquals("0", ContentValue.eval("counter(x)", owner));          // 카운터는 8F 에서 지원(세는 곳이 없으면 0)
+        assertNull(ContentValue.eval("element(x)", owner));
         assertEquals("\u201Cx\u201D", ContentValue.eval("open-quote 'x' close-quote", owner));
+    }
+
+    @Test
+    void hugeCounterValuesClampInsteadOfFailingLayout() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <style>
+                column { counter-reset: n 99999999999 m -99999999999999999999999 }
+                label::before { content: counter(n) '|' counter(m) ' ' }
+                #b { counter-set: n +5000000000 }
+                #c { counter-increment: n 2147483647 }
+              </style>
+              <column><label id='a' text='a'/><label id='b' text='b'/><label id='c' text='c'/></column>
+            </screen>""");
+        assertEquals(List.of("2147483647|-2147483648 a", "2147483647|-2147483648 b", "2147483647|-2147483648 c"), texts(d),
+                "int 범위를 넘는 값은 끝 값으로 자르고, 더해도 음수로 감기지 않는다");
+    }
+
+    @Test
+    void counterDecrementSaturatesAtIntMin() throws Exception {
+        UiDocument d = doc("""
+            <screen>
+              <style>
+                column { counter-reset: n -2147483648 }
+                label { counter-increment: n -1 }
+                label::before { content: counter(n) ' ' }
+              </style>
+              <column><label id='a' text='a'/><label id='b' text='b'/></column>
+            </screen>""");
+        assertEquals(List.of("-2147483648 a", "-2147483648 b"), texts(d),
+                "아래쪽으로 빼도 int 최솟값에서 멈추고 양수로 감기지 않는다");
+    }
+
+    @Test
+    void parseClampedNeverThrows() {
+        assertEquals(42, Counters.parseClamped("+42"));
+        assertEquals(-7, Counters.parseClamped("-7"));
+        assertEquals(Integer.MAX_VALUE, Counters.parseClamped("2147483648"));
+        assertEquals(Integer.MIN_VALUE, Counters.parseClamped("-2147483649"));
+        assertEquals(Integer.MAX_VALUE, Counters.parseClamped("9".repeat(40)));
+        assertEquals("-2147483648", Counters.format(Integer.MIN_VALUE, "decimal-leading-zero"));
     }
 }

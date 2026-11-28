@@ -46,6 +46,12 @@
 - [ ] 서버 동기화용 payload API (Fabric Networking / NeoForge payload) 26.x 시그니처
 - [ ] 26.4에서 `minecraft:mod_list` payload 등 신규 네트워크 변화가 우리 핸드셰이크에 영향 주는지
 
+## 6. GUI 수집기의 컬링 동작 (26.3 소스로 확인, 2026-11-13)
+- `GuiGraphicsExtractor` 의 가위(scissor) 스택 바닥은 화면 사각형이고, 요소의 `bounds` 는 (가위 ∩ 요소)다. 겹치지 않으면 `null` 이 되어 `GuiRenderState.findAppropriateNode` 가 요소를 버린다 → **화면/가위 밖 요소는 GPU 로 가지 않는다.**
+- 요소를 넣을 때마다 기존 요소들과 교차 검사를 한다(`navigateToAboveHighestElementWithIntersectingBounds`) → 요소 수가 많으면 제출 자체가 비싸다.
+- **가려진 요소는 걸러 주지 않는다**(불투명 요소 뒤의 것도 제출·그려진다).
+- 그래서 우리 쪽 `UiPainter` 가 명령을 내기 전에 걸러 낸다: 화면/클립 밖(잉크 경계 `InkBounds`), 나중에 그려지는 불투명 상자에 완전히 덮인 것. 자세한 내용과 수치는 `docs/render-culling-plan.md`.
+
 ## 출처
 - Fabric for 26.2: https://fabricmc.net/2026/06/15/262.html
 - NeoForged 26.2 primer: https://docs.neoforged.net/primer/docs/26.2/
