@@ -196,5 +196,5 @@ LGPL 라이브러리(FFmpeg, JOrbis, jFLAC)에 대해:
 
 - **"Aurea Carmina"** — Kevin MacLeod(<https://incompetech.com>),
   [크리에이티브 커먼즈 저작자표시 4.0](https://creativecommons.org/licenses/by/4.0/deed.ko). 고치지 않은 원본(`Aurea-Carmina.mp3`).
-- **`av-sync-test.mp4`** — 이 모드를 위해 FFmpeg 로 만든 소리·영상 맞춤 확인 영상(저장소의 `art/media/make_sync_test.py`). 매 초, 움직이는 네모가
+- **`av-sync-test.mp4`**, **`av-sync-test.webm`** — 이 모드를 위해 FFmpeg 로 만든 소리·영상 맞춤 확인 영상(저장소의 `art/media/make_sync_test.py`). 매 초, 움직이는 네모가
   가운데 선을 지나는 순간 화면이 번쩍이고 삑 소리가 난다. 모드와 같은 라이선스.

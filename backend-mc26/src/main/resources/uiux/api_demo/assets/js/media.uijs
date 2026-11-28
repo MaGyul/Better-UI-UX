@@ -34,8 +34,8 @@ function onInit() {
   demo.call(body, "clip.canPlayType('video/webm')", () => clip.canPlayType('video/webm'));
 
   demo.section(body, 'webm (FFmpeg)', 'demo.media.webm_note');
-  demo.call(body, "new <video src=\"file:demo.webm\">", () => {
-    const v = demo.el('video', {src: 'file:demo.webm', width: '96', height: '54', controls: '', muted: 'false', loop: 'false'});
+  demo.call(body, "new <video src=\"file:av-sync-test.webm\">", () => {
+    const v = demo.el('video', {src: 'file:av-sync-test.webm', width: '96', height: '54', controls: '', muted: 'false', loop: 'false'});
     body.append(v);
     return new Promise((resolve, reject) => {
       v.addEventListener('canplay', () => resolve('canplay, ' + v.duration.toFixed(1) + ' s'));

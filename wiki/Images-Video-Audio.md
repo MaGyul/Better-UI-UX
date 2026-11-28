@@ -201,5 +201,5 @@ The `better_uiux:api_demo` pack ships two media files for its Video · Audio pag
 
 - **"Aurea Carmina"** by Kevin MacLeod (<https://incompetech.com>), licensed under
   [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Unmodified (`Aurea-Carmina.mp3`).
-- **`av-sync-test.mp4`**, an audio/video sync test made for this mod with FFmpeg (`art/media/make_sync_test.py` in the repository). Every second the
+- **`av-sync-test.mp4`** and **`av-sync-test.webm`**, an audio/video sync test made for this mod with FFmpeg (`art/media/make_sync_test.py` in the repository). Every second the
   screen flashes and a beep sounds at the same moment, as the moving square crosses the centre line. Same license as the mod.
