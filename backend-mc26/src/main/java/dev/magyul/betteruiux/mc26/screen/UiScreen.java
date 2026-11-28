@@ -137,6 +137,28 @@ public final class UiScreen extends Screen implements UiHostScreen {
     /** 입력을 오류 화면이 막고 있는지. */
     private boolean blocked() { return editor == null && devErrors && errorView.blocksInput(); }
 
+    /** 입력을 받지 않는가: 오류 화면이 막거나 닫힘 애니메이션 중(docs/close-anim-plan.md). */
+    private boolean inputBlocked() { return blocked() || doc.isClosing(); }
+
+    /** 닫힘 애니메이션이 끝나 실제 닫기를 다음 프레임에 걸어 두었다. */
+    private boolean closeScheduled;
+
+    /**
+     * 게임으로 닫히려 할 때({@link ScreenClosing#deferToGame}): 문서가 닫힘 애니메이션을 쓰면 루트에 {@code closing} 을 붙이고 true(닫기를 미룬다).
+     * 편집 중이면 바로 닫는다.
+     */
+    boolean beginClosing() { return editor == null && doc.beginClosing(); }
+
+    /** 닫힘 애니메이션이 끝났으면 실제 닫기를 다음 프레임에 건다. 걸었으면(또는 이미 걸었으면) true. */
+    private boolean finishClosingIfDone() {
+        if (!doc.isClosing() || !doc.closingDone()) return false;
+        if (!closeScheduled) {
+            closeScheduled = true;
+            ScreenClosing.finishLater(this);
+        }
+        return true;
+    }
+
     /** 지금 보여주는 문서(핫리로드/편집 시 교체될 수 있으니 오래 들고 있지 말 것). */
     public UiDocument document() { return activeDoc(); }
 
@@ -251,6 +273,8 @@ public final class UiScreen extends Screen implements UiHostScreen {
     public void tick() {
         super.tick();
         if (shadow != null) shadow.tick();
+        if (finishClosingIfDone()) return;                 // 그리기가 멈춰도(창 최소화) 닫힘 상한 뒤에는 닫는다
+        if (doc.isClosing()) return;                       // 닫히는 동안은 다시 읽지 않는다(새 문서에는 닫힘 상태가 없다)
         if (watcher != null && watcher.pollChanged(RELOAD_QUIET_MS)) {
             if (editor == null) reload();
             else editor.externalChanged();        // 외부 편집기 저장: 저장하지 않은 변경이 없으면 받아들이고, 있으면 알리기만 한다
@@ -289,6 +313,8 @@ public final class UiScreen extends Screen implements UiHostScreen {
     public void removed() {
         super.removed();
         wasRemoved = true;
+        doc.cancelClosing();                               // 다른 화면으로 갔다: 돌아올 때 닫히는 모양이 남지 않게
+        closeScheduled = false;
         if (shadow != null) {
             shadow.removed();
             shadow.unbind(doc);
@@ -481,6 +507,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
                 runEditorSelfTest();
             }
         } else {
+            if (finishClosingIfDone()) return;                                 // 닫힘 애니메이션이 끝났다: 끝 모양이 풀린 한 프레임을 그리지 않는다
             if (devErrors) errorView.update(ErrorView.items(doc.diagnostics(), error));
             if (blocked()) {                                                   // 오류 화면 아래의 문서는 호버/클릭을 받지 않는다
                 mouseX = -1;
@@ -541,6 +568,10 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (editor == null && doc.isClosing()) {                                    // 닫히는 중: Esc 를 한 번 더 누르면 바로 닫고, 다른 키는 막는다
+            if (event.key() == InputConstants.KEY_ESCAPE) ScreenClosing.finishNow(this.minecraft);
+            return true;
+        }
         if (event.key() == InputConstants.KEY_F8) {
             if (editor != null) editor.requestExit();   // 저장하지 않은 변경이 있으면 먼저 물어본다
             else toggleEditor();
@@ -589,7 +620,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean keyReleased(KeyEvent event) {
-        if (blocked()) return true;
+        if (inputBlocked()) return true;
         if (vanillaInput() && shadow.original.keyReleased(event)) return true;
         if (editor == null && shadow != null && shadow.binding.keyReleased(event)) return true;
         if (editor == null && doc.keyReleased(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
@@ -598,7 +629,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
-        if (blocked()) return true;
+        if (inputBlocked()) return true;
         if (editor != null) {
             boolean used = event.codepoint() <= 0xFFFF && editor.charTyped((char) event.codepoint());
             if (DEBUG) LOG.info("[better-uiux] editor char U+{} used={} editing={}", Integer.toHexString(event.codepoint()), used, editor.isEditingField());
@@ -613,6 +644,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (editor == null && doc.isClosing()) return true;
         if (editor == null && devErrors && errorView.mouseClicked(event.x(), event.y())) return true;   // 오류 화면 또는 오류 배지
         if (editor != null) {
             editor.setModifiers(event.hasControlDown(), event.hasShiftDown());   // Ctrl/Shift+클릭으로 여러 개 선택
@@ -645,7 +677,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (blocked()) return true;
+        if (inputBlocked()) return true;
         if (editor != null) return editor.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
         if (vanillaPressed) {
             vanillaPressed = false;
@@ -660,7 +692,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (blocked()) return true;
+        if (inputBlocked()) return true;
         if (editor != null) return editor.mouseDragged((int) event.x(), (int) event.y());
         if (vanillaPressed && shadow.original.mouseDragged(event, dx, dy)) return true;   // 발전과제 나무 끌기
         if (shadow != null && (shadow.overlayDragged(event, dx, dy) || shadow.binding.mouseDragged(event, dx, dy))) return true;
@@ -669,6 +701,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        if (editor == null && doc.isClosing()) return true;
         if (editor == null && devErrors && errorView.mouseScrolled(scrollY)) return true;
         if (editor != null) return editor.mouseScrolled((int) x, (int) y, scrollY);
         if (vanillaInput() && shadow.original.mouseScrolled(x, y, scrollX, scrollY)) return true;

@@ -516,6 +516,114 @@ public final class UiDocument {
 
     public void close() { onClose.run(); }
 
+    // ---- 닫힘 애니메이션(docs/close-anim-plan.md) ----
+
+    /** 루트에 붙는 닫힘 표시 속성: {@code screen[closing] .panel { ... }}. */
+    public static final String CLOSING_ATTR = "closing";
+    /** 루트 속성: 기다릴 시간을 직접 정한다({@code 250ms}, {@code 0.3s}). {@code none}/{@code 0} 이면 닫힘 애니메이션을 끈다. */
+    public static final String CLOSE_DELAY_ATTR = "close-delay";
+    /** 자동으로 기다리는 시간의 상한(애니메이션이 아무리 길어도 이만큼 뒤에는 닫는다). */
+    public static final long CLOSE_AUTO_MAX_MS = 2000;
+    /** {@code close-delay} 의 상한. */
+    public static final long CLOSE_DELAY_MAX_MS = 5000;
+    /** 한 프레임도 못 그렸을 때(창 최소화) 상한에 더 기다리는 시간. */
+    static final long CLOSE_GRACE_MS = 250;
+
+    private Boolean closingRules;        // 스타일시트에 [closing 선택자가 있는가(처음 물을 때 계산)
+    private long closingSince = -1;      // 닫힘을 시작한 시각(-1 이면 닫히는 중이 아니다)
+    private long closingDeadline;        // 이 시각이 되면 닫는다(닫힘 상태로 그린 프레임마다 다시 계산)
+    private boolean closingPainted;      // 닫힘 상태로 한 프레임 이상 그렸는가
+
+    /**
+     * 이 문서가 닫힘 애니메이션을 쓰는가: 루트에 유효한 {@code close-delay}(0 보다 큼)가 있거나, {@code none}/{@code 0} 이 아니면서
+     * 어느 스타일시트 선택자에 {@code [closing} 이 있을 때.
+     */
+    public boolean wantsCloseAnimation() {
+        String delay = root.attr(CLOSE_DELAY_ATTR);
+        if (delay != null) {
+            String d = delay.trim();
+            if (d.equalsIgnoreCase("none") || d.equals("0")) return false;
+            if (AnimationEngine.parseTime(d) > 0) return true;
+            if (AnimationEngine.parseTime(d) == 0) return false;
+        }
+        if (closingRules == null) closingRules = hasClosingSelector();
+        return closingRules;
+    }
+
+    private boolean hasClosingSelector() {
+        for (Stylesheet s : sheets) {
+            for (Stylesheet.Rule r : s.rules()) {
+                if (r.selector().toString().contains("[" + CLOSING_ATTR)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code close-delay} 로 정한 시간(밀리초, 상한 적용). 없거나 잘못됐으면 -1. */
+    private long explicitCloseDelay() {
+        double ms = AnimationEngine.parseTime(root.attr(CLOSE_DELAY_ATTR));
+        return ms > 0 ? Math.min(CLOSE_DELAY_MAX_MS, (long) Math.ceil(ms)) : -1;
+    }
+
+    /**
+     * 닫힘 애니메이션을 시작한다: 루트에 {@link #CLOSING_ATTR} 를 붙인다. 이 문서가 닫힘 애니메이션을 쓰지 않으면 아무것도 하지 않고 false.
+     * 이미 닫히는 중이면 그대로 true.
+     */
+    public boolean beginClosing() {
+        lock.lock();
+        try {
+            if (closingSince >= 0) return true;
+            if (!wantsCloseAnimation()) return false;
+            closingSince = clock.nowMillis();
+            closingPainted = false;
+            long fixed = explicitCloseDelay();
+            closingDeadline = closingSince + (fixed > 0 ? fixed : CLOSE_AUTO_MAX_MS);
+            element(root).setAttr(CLOSING_ATTR, "");
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 닫힘을 멈추고 표시 속성을 뗀다(다른 화면으로 가서 화면이 지워졌다, 돌아올 때 닫히는 모양이 남지 않게). */
+    public void cancelClosing() {
+        lock.lock();
+        try {
+            if (closingSince < 0) return;
+            closingSince = -1;
+            closingPainted = false;
+            element(root).setAttr(CLOSING_ATTR, null);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public boolean isClosing() { return closingSince >= 0; }
+
+    /**
+     * 이제 실제로 닫아도 되는가. 닫힘 상태로 한 프레임 이상 그렸고 그때 정한 마감 시각이 지났으면 true. 한 프레임도 못 그렸으면
+     * 상한 + {@link #CLOSE_GRACE_MS} 뒤에 true(그리기가 멈춰도 화면이 남지 않게). 닫히는 중이 아니면 false.
+     */
+    public boolean closingDone() {
+        if (closingSince < 0) return false;
+        long now = clock.nowMillis();
+        if (closingPainted) return now >= closingDeadline;
+        long fixed = explicitCloseDelay();
+        return now >= closingSince + (fixed > 0 ? fixed : CLOSE_AUTO_MAX_MS) + CLOSE_GRACE_MS;
+    }
+
+    /** 닫힘 상태로 그린 프레임 뒤: 지금 도는 유한한 애니메이션이 끝나는 시각으로 마감을 다시 정한다(상한 적용). */
+    private void updateClosingDeadline() {
+        closingPainted = true;
+        long fixed = explicitCloseDelay();
+        if (fixed > 0) {
+            closingDeadline = closingSince + fixed;
+            return;
+        }
+        long end = animationsEnabled ? anim.latestEnd(frameNow) : Long.MIN_VALUE;
+        closingDeadline = Math.min(closingSince + CLOSE_AUTO_MAX_MS, Math.max(frameNow, end));
+    }
+
     void markDirty() { dirty = true; }
 
     /** 스타일/레이아웃을 다음 프레임(또는 다음 강제 레이아웃)에 다시 계산하게 한다. */
@@ -1570,6 +1678,7 @@ public final class UiDocument {
         if (culling) painter.paint(layout, gfx, state, visX, visY, visW, visH);
         else painter.paint(layout, gfx, state);
         if (animationsEnabled) anim.finishDue(frameNow);     // 건너뛴 가지의 애니메이션도 제때 끝낸다
+        if (closingSince >= 0 && !dirty) updateClosingDeadline();   // 닫힘 표시가 반영된 프레임(아직 다시 배치 전이면 다음 프레임에)
         if (!deferredOverlays) {                             // 미뤘으면 호스트가 paintOverlays 로 그린다
             paintPopupAndTooltip(gfx);
             paintToasts(gfx);

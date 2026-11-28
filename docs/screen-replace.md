@@ -179,6 +179,7 @@ foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 없
 ## 화면 동작
 
 - 닫기(Esc, `uiux:screen.back()`)는 원래 화면이 닫히던 대로 한다. 옵션이면 부모 화면으로, 일시정지면 게임으로 돌아간다.
+- 게임으로 닫힐 때 스타일에 `screen[closing]` 규칙(또는 루트 `close-delay`)이 있으면 퇴장 애니메이션이 끝난 뒤 닫힌다(일반 화면만, [uicss-reference.md](uicss-reference.md) "닫힘 애니메이션").
 - `<screen pause="true|false">` 로 싱글플레이에서 게임을 멈출지 정한다. 없으면 원래 화면을 따른다.
 - 하위 화면(옵션 등)을 열었다가 돌아오면 같은 대체 화면이 다시 열리고 스크립트가 처음부터 다시 시작된다.
 
