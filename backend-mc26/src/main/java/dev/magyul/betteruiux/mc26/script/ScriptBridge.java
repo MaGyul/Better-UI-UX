@@ -150,6 +150,9 @@ public final class ScriptBridge {
         }
     }
 
+    /** 이보다 오래 걸린 스크립트 시작만 로그에 남긴다(ms). */
+    private static final long SLOW_START_MILLIS = 300;
+
     private static final java.util.concurrent.ExecutorService LOADER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "better-uiux-script-loader");
         t.setDaemon(true);
@@ -191,6 +194,7 @@ public final class ScriptBridge {
 
             @Override public void callLatest(String fn, java.util.Map<String, Object> event, String... sumKeys) { handle.callLatest(fn, event, sumKeys); }
         });
+        final long t0 = System.nanoTime();
         LOADER.execute(() -> {
             ScriptRuntime runtime;
             try {
@@ -215,6 +219,7 @@ public final class ScriptBridge {
                 return;
             }
             ScriptRuntime rt = runtime;
+            final long tRuntime = System.nanoTime();
             mc.execute(() -> {
                 if (handle.closed) {                                   // 준비되기 전에 화면이 닫혔다
                     doc.setScriptsPending(false);
@@ -236,6 +241,12 @@ public final class ScriptBridge {
                 attachStorage(handle, host, loc);
                 host.loadScripts(loc, (name, e) -> LOG.warn("[better-uiux] cannot read script {}: {}", name, e.toString()));   // 팩 조각의 <script src> 는 그 조각의 팩에서도 찾는다
                 host.init();
+                // 스크립트 스레드는 차례대로 돈다: init 뒤에 붙인 이 일은 onInit 이 끝난 뒤 돈다. 느린 시작만 남겨 원인을 좁힌다(깨끗한 인스턴스 확인)
+                handle.scriptThread.execute(() -> {
+                    long total = (System.nanoTime() - t0) / 1_000_000;
+                    if (total >= SLOW_START_MILLIS) LOG.info("[better-uiux] scripts of {} ready after {} ms (runtime {} ms, then load and onInit {} ms)",
+                            loc.id(), total, (tRuntime - t0) / 1_000_000, (System.nanoTime() - tRuntime) / 1_000_000);
+                });
                 handle.host = host;
             });
         });
