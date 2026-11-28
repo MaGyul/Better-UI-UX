@@ -40,7 +40,7 @@
       <column class="tile" vanilla="menu.sendFeedback" vanilla-place="element"><icon class="tile-icon" src="assets/img/send-ins.png" size="20" /><label class="tile-label" text="{t:menu.sendFeedback}" /></column>
       <column class="tile" vanilla="menu.reportBugs" vanilla-place="element"><icon class="tile-icon" src="assets/img/bug.png" size="20" /><label class="tile-label" text="{t:menu.reportBugs}" /></column>
       <column class="tile" vanilla="menu.playerReporting" vanilla-place="element"><icon class="tile-icon" src="assets/img/alarm-warning.png" size="20" /><label class="tile-label" text="{t:menu.playerReporting}" /></column>
-      <column class="tile" vanilla="modmenu.title" vanilla-place="element"><icon class="tile-icon" src="assets/img/mods.png" size="20" /><label class="tile-label" text="{t:modmenu.title}" /></column>
+      <column class="tile" vanilla="modmenu.title|fml.menu.mods" vanilla-place="element"><icon class="tile-icon" src="assets/img/mods.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
     </grid>
     <!-- 다른 모드가 일시정지에 붙인 그 밖의 버튼(묶인 Mod Menu 는 빠진다) -->
     <mod-widgets class="mods" direction="column" gap="4" fill="true" />
