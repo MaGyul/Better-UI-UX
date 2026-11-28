@@ -50,7 +50,7 @@ Check `/uiux screens` while the screen is open, then:
 | Your pack is not in `[screens] packs`, or an earlier pack replaces the same id | List it, earlier packs win |
 | The id in `replaces` doesn't match. A mod screen that extends a vanilla screen does not get the vanilla id | Use the id `/uiux screens` prints, e.g. `class:com.example.FancyTitleScreen` ([Screen ids](Replacing-Vanilla-Screens#screen-ids)) |
 | The pack screen fails to load | No error screen appears here; the log has `screen replace failed: <screen id> -> <UI id>` with the location. It is logged once until `/uiux packs reload` |
-| The screen has a `<script>` and the script runtime is not installed | Install `script-graal-<version>-bundle.jar` ([Installation](Installation#download)) |
+| The screen has a `<script>` and the script runtime is not installed | Install `better-uiux-script-graal-<version>.jar` ([Installation](Installation#download)) |
 | `foreignWidgets = "vanilla"` and another mod added a button | Add `<mod-widgets>` to the screen or use `overlay` ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)) |
 | The pack came from a server | Server packs can never replace screens |
 | It is the creative inventory, or the player inventory in creative mode | Never replaced (`/uiux screens` shows "kept (creative)") |
@@ -108,7 +108,7 @@ On a replaced container screen, check the warnings in the dev error badge or the
 
 | Where | Check |
 |---|---|
-| Any screen | Is `script-graal-<version>-bundle.jar` in `mods/`? Without it `<script>` is ignored with a warning (`The script runtime … is not installed`) |
+| Any screen | Is `better-uiux-script-graal-<version>.jar` in `mods/`? Without it `<script>` is ignored with a warning (`The script runtime … is not installed`) |
 | Screens you open, HUDs | `[scripting] enabled = true` (off by default). The warning `Scripts are turned off` says the same |
 | Replaced vanilla screens | They run scripts regardless of `enabled`, but the runtime must be installed |
 | Screens a server opened | You must have allowed that server's scripts when joining; `[scripting] enabled` doesn't apply. The warning says why: `the server didn't ask to run scripts` (the server has scripts off), `they weren't allowed for this server` (run `/uiux consent reset` and join again to be asked again; `/uiux consent` lists remembered answers), or `Scripts in server screens are turned off` (`[server] allowScripts = false`; set it to `"ask"`) ([Script consent](Server-Sync#script-consent)) |

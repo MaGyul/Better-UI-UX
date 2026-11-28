@@ -8,9 +8,10 @@
 
 | 파일 | 내용 | 필요? |
 |---|---|---|
-| Better UI/UX jar (Fabric 또는 NeoForge) | 모드 | 필요 |
-| `script-graal-<버전>-bundle.jar` | JavaScript 런타임(GraalJS, 약 37MB, 모드 id `better_uiux_script`). 두 로더 모두에서 쓴다 | 스크립트를 쓰는 팩에만([스크립트](Scripting-ko)) |
+| `better-uiux-fabric-<버전>.jar` 또는 `better-uiux-neoforge-<버전>.jar` | 모드 | 필요 |
+| `better-uiux-script-graal-<버전>.jar` | JavaScript 런타임(GraalJS, 약 37MB, 모드 id `better_uiux_script`). 두 로더 모두에서 쓴다 | 스크립트를 쓰는 팩에만([스크립트](Scripting-ko)) |
 | `better-uiux-<버전>.vsix` | VS Code 확장([VS Code 확장](VS-Code-Extension-ko)) | 팩 제작자만 |
+| `better-uiux-core-<버전>.jar`, `better-uiux-api-<버전>.jar` | [Java API](Java-API-ko) 를 쓰는 모드의 컴파일용 jar | 모드 개발자만 |
 
 다른 모드처럼 게임의 `mods/` 폴더에 jar 를 넣는다. 스크립트 런타임이 없으면 문서의 `<script>` 는 경고만 남기고 무시된다.
 스크립트가 필요 없는 모드팩은 빼도 된다. 런타임은 스크립트의 메모리 사용을 제한할 수 없으므로, 믿을 수 있는 팩에서만 스크립트를 켜자.

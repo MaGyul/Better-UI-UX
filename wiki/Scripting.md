@@ -36,7 +36,7 @@ maxWaitMillis  = 5000     # but save at the latest this long after the first cha
 
 Only `enabled`, `commands` and `modules` are in the default file; add the others when you need them.
 
-**The runtime is a separate jar.** The JavaScript engine (GraalJS) ships as `script-graal-<version>-bundle.jar` (mod id `better_uiux_script`), next to the mod in `mods/`
+**The runtime is a separate jar.** The JavaScript engine (GraalJS) ships as `better-uiux-script-graal-<version>.jar` (mod id `better_uiux_script`), next to the mod in `mods/`
 ([Installation](Installation#download)). Without it, `<script>` is ignored with a warning, and a [replaced vanilla screen](Replacing-Vanilla-Screens) that needs scripts stays vanilla.
 
 Which screens run scripts:

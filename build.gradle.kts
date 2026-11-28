@@ -1,6 +1,6 @@
 allprojects {
     group = "dev.magyul.betteruiux"
-    version = "0.1.0-SNAPSHOT"
+    version = "1.0.0-beta"
 }
 
 // 배포 jar 검사(./gradlew build 에 묶임): 로더 jar 에 api·core 클래스가 실제로 들어갔는지 본다.

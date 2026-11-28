@@ -51,7 +51,7 @@ Apache License 2.0 이다. FFmpeg(LGPL)는 jar 에 들어 있지 않고 실행�
 보통 셋 중 하나다([스크립트 → 켜기](Scripting-ko#켜기)).
 
 - `[scripting] enabled` 가 `false`(기본값)다. 직접 연 화면과 HUD 에는 이 설정이 필요하다.
-- 스크립트 런타임 `script-graal-<버전>-bundle.jar` 가 `mods/` 에 없다. 그러면 `<script>` 는 경고만 내고 무시된다.
+- 스크립트 런타임 `better-uiux-script-graal-<버전>.jar` 가 `mods/` 에 없다. 그러면 `<script>` 는 경고만 내고 무시된다.
 - 서버가 연 화면에서 그 서버의 스크립트를 허용하지 않았다. 거기서는 `enabled` 와 상관없다.
 
 자세한 것은 [문제 해결 → 스크립트가 안 돈다](Troubleshooting-ko#스크립트가-안-돈다).

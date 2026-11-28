@@ -36,7 +36,7 @@ maxWaitMillis  = 5000     # 계속 바뀌어도 첫 변경 뒤 이만큼 지나�
 
 기본 파일에는 `enabled`, `commands`, `modules` 만 들어 있다. 나머지는 필요할 때 적는다.
 
-**런타임은 따로 된 jar 다.** JavaScript 엔진(GraalJS)은 `script-graal-<버전>-bundle.jar`(모드 id `better_uiux_script`)로 배포되고, 모드와 같이 `mods/` 에 넣는다
+**런타임은 따로 된 jar 다.** JavaScript 엔진(GraalJS)은 `better-uiux-script-graal-<버전>.jar`(모드 id `better_uiux_script`)로 배포되고, 모드와 같이 `mods/` 에 넣는다
 ([설치](Installation-ko#받기)). 없으면 `<script>` 는 경고만 내고 무시되며, 스크립트가 필요한 [바닐라 대체 화면](Replacing-Vanilla-Screens-ko)은 바닐라 화면 그대로 둔다.
 
 스크립트가 도는 화면:
