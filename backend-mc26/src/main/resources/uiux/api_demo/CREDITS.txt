@@ -6,6 +6,6 @@ assets/better_uiux/images/Aurea-Carmina.mp3
   https://creativecommons.org/licenses/by/4.0/
   Unmodified.
 
-assets/better_uiux/images/av-sync-test.mp4
+assets/better_uiux/images/av-sync-test.mp4, av-sync-test.webm
   Audio/video sync test made for Better UI/UX with FFmpeg (art/media/make_sync_test.py).
   Same license as the mod (Apache License 2.0).
