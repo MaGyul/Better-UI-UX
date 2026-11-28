@@ -91,7 +91,7 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 
 | 태그 | 속성 | 동작 |
 |---|---|---|
-| `video` | `src` `autoplay` `loop` `muted` `controls` `volume` `poster` `category` | 영상 파일을 재생한다. 속성이 없으면 자동·반복·무음으로 재생한다 |
+| `video` | `src` `autoplay` `loop` `muted` `controls` `volume` `poster` `category` `playbackrate` `preservespitch` | 영상 파일을 재생한다. 속성이 없으면 자동·반복·무음으로 재생한다 |
 | `audio` | `video` 와 같음 | 소리를 재생한다. `controls` 가 없으면 보이지 않고 자리도 차지하지 않는다 |
 | `mc-viewer` | `light`(`3d`, `flat`, `entity`) | 스크립트가 만든 가상 마인크래프트 월드를 등각 시점으로 보여 준다. 끌어서 회전, 휠로 확대. 스크립트가 `world.attach('#id')` 로 월드를 붙인다 |
 

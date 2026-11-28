@@ -14,6 +14,7 @@ public final class MediaClock {
     private boolean playing;
     private long baseMs;          // 마지막으로 시작/이동/정지한 때의 위치
     private long startNanos;      // 그때의 시각(재생 중일 때만 의미가 있다)
+    private double rate = 1;      // 배속(playbackRate): 흐른 벽시계 시간에 곱한다
 
     public MediaClock(LongSupplier nanos) { this.nanos = nanos; }
 
@@ -39,10 +40,20 @@ public final class MediaClock {
         startNanos = nanos.getAsLong();
     }
 
+    /** 배속을 바꾼다(지금 위치에서 이어서 새 빠르기로). */
+    public synchronized void setRate(double r) {
+        if (!(r > 0) || r == rate) return;
+        baseMs = position();
+        startNanos = nanos.getAsLong();
+        rate = r;
+    }
+
+    public synchronized double rate() { return rate; }
+
     /** 지금 위치(ms). */
     public synchronized long positionMs() { return position(); }
 
     private long position() {
-        return playing ? baseMs + (nanos.getAsLong() - startNanos) / 1_000_000L : baseMs;
+        return playing ? baseMs + (long) Math.floor((nanos.getAsLong() - startNanos) / 1_000_000.0 * rate) : baseMs;
     }
 }

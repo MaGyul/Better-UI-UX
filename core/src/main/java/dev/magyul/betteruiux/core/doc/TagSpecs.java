@@ -120,7 +120,8 @@ public final class TagSpecs {
         // 영상·소리
         for (String t : List.of("video", "audio")) {
             builtin(TagSpec.of(t, Kind.LEAF, src, AttrSpec.of("autoplay", Type.BOOL), AttrSpec.of("loop", Type.BOOL), AttrSpec.of("muted", Type.BOOL),
-                    AttrSpec.of("controls", Type.BOOL), AttrSpec.of("volume", Type.NUMBER), AttrSpec.of("poster", Type.SRC), AttrSpec.of("category", Type.STRING)));
+                    AttrSpec.of("controls", Type.BOOL), AttrSpec.of("volume", Type.NUMBER), AttrSpec.of("poster", Type.SRC), AttrSpec.of("category", Type.STRING),
+                    AttrSpec.of("playbackrate", Type.NUMBER), AttrSpec.of("preservespitch", Type.BOOL)));
         }
 
         // 백엔드가 그리는 내장 태그

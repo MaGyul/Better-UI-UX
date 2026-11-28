@@ -344,7 +344,13 @@ public final class UiDocument {
      * @param durationMs 길이(모르면 0), positionMs 미디어 안의 위치
      */
     public record MediaState(boolean ready, boolean failed, boolean playing, boolean started, boolean ended, boolean hasFrame,
-                             long positionMs, long durationMs, boolean muted, float volume, String error) {}
+                             long positionMs, long durationMs, boolean muted, float volume, String error, float playbackRate) {
+        /** 배속 1(예전 모양). */
+        public MediaState(boolean ready, boolean failed, boolean playing, boolean started, boolean ended, boolean hasFrame,
+                          long positionMs, long durationMs, boolean muted, float volume, String error) {
+            this(ready, failed, playing, started, ended, hasFrame, positionMs, durationMs, muted, volume, error, 1f);
+        }
+    }
 
     private MediaHost mediaHost;
 
@@ -666,7 +672,7 @@ public final class UiDocument {
     public void setDefaultHoldMillis(long ms) { this.defaultHoldMillis = Math.max(0, ms); }
 
     /**
-     * {@code <audio>}/{@code <video>} 의 재생 이벤트({@code play pause ended timeupdate loadedmetadata canplay seeked volumechange error})를
+     * {@code <audio>}/{@code <video>} 의 재생 이벤트({@code play pause ended timeupdate loadedmetadata canplay seeked volumechange ratechange error})를
      * 스크립트에 보낸다. HTML 처럼 버블링하지 않고 취소할 수 없다. 렌더 스레드에서(재생기가) 부른다. 리스너가 없으면 아무것도 하지 않는다.
      */
     public void fireMediaEvent(UiNode target, String type) {

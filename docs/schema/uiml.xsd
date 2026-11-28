@@ -937,6 +937,8 @@
       <xs:attribute name="volume" type="number"/>
       <xs:attribute name="poster" type="xs:string"/>
       <xs:attribute name="category" type="xs:string"/>
+      <xs:attribute name="playbackrate" type="number"/>
+      <xs:attribute name="preservespitch" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
         <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
@@ -965,6 +967,8 @@
       <xs:attribute name="volume" type="number"/>
       <xs:attribute name="poster" type="xs:string"/>
       <xs:attribute name="category" type="xs:string"/>
+      <xs:attribute name="playbackrate" type="number"/>
+      <xs:attribute name="preservespitch" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
         <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>

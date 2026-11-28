@@ -3,6 +3,7 @@ package dev.magyul.betteruiux.mc26.render;
 import dev.magyul.betteruiux.core.media.MediaDecoder;
 import dev.magyul.betteruiux.core.media.MediaDecoders;
 import dev.magyul.betteruiux.core.media.MediaFormats;
+import dev.magyul.betteruiux.core.media.TimeStretch;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -66,6 +67,7 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
         this.attenuation = SoundInstance.Attenuation.NONE;
         this.looping = false;                                          // 반복은 스트림이 직접 한다(끊김 없이)
         this.volume = (float) volume.getAsDouble();
+        this.pitch = stream.pitch;                                     // preservesPitch=false 의 배속: 엔진이 빠르기와 음높이를 함께 바꾼다(0.5~2)
     }
 
     /** 소리 이벤트를 찾지 않고 스트리밍 소리 하나로 정한다(등록된 소리 파일이 없어도 재생되게). */
@@ -114,6 +116,7 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
     /**
      * 해독기(소리만)에서 16비트 스테레오 PCM 을 읽어 엔진에 준다. 엔진은 1초짜리 버퍼 4개를 미리 채워 두고 하나씩 다시 채운다(소리 스레드에서 read).
      * 끝에 다다르면 반복(loop)이면 처음으로 돌아가고, 아니면 {@link #finished()}.
+     * 배속({@code playbackRate})은 둘 중 하나다: 음높이 유지면 {@code tempo} 로 {@link TimeStretch} 를 거치고, 아니면 {@code pitch} 를 엔진에 준다.
      */
     public static final class PcmStream implements AudioStream {
         private final Path file;
@@ -122,18 +125,27 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
         private volatile boolean loop;                                 // 재생 중에 바뀔 수 있다(el.loop): 다음에 끝에 닿을 때 본다
         private volatile int wraps;
         private final int sampleRate;
+        private final double tempo;
+        final float pitch;
         private final AudioFormat format;
+        private TimeStretch stretch;
         private MediaDecoder decoder;
         private short[] leftover;
         private int leftoverPos;
         private volatile boolean finished, cancelled;
 
-        PcmStream(Path file, String src, double startSec, boolean loop, int sampleRate) {
+        PcmStream(Path file, String src, double startSec, boolean loop, int sampleRate) { this(file, src, startSec, loop, sampleRate, 1, 1); }
+
+        /** @param tempo 음높이를 그대로 두고 바꿀 빠르기(1 = 그대로) @param pitch 엔진에 줄 빠르기·음높이(1 = 그대로) */
+        PcmStream(Path file, String src, double startSec, boolean loop, int sampleRate, double tempo, float pitch) {
             this.file = file;
             this.ext = MediaFormats.extension(src);
             this.startSec = startSec;
             this.loop = loop;
             this.sampleRate = sampleRate;
+            this.tempo = tempo;
+            this.pitch = pitch;
+            if (tempo != 1) stretch = new TimeStretch(sampleRate, MediaDecoder.Info.CHANNELS, tempo);
             this.format = new AudioFormat(sampleRate, 16, MediaDecoder.Info.CHANNELS, true, ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN);
         }
 
@@ -160,6 +172,60 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
 
         @Override
         public synchronized ByteBuffer read(int size) throws IOException {
+            return stretch == null ? readRaw(size) : readStretched(size);
+        }
+
+        /** 배속(음높이 유지): 해독한 소리를 {@link TimeStretch} 에 넣어 가며 꺼낸다. 반복이면 끝에서 이어 넣으므로 이음매도 늘이기를 거친다. */
+        private ByteBuffer readStretched(int size) {
+            if (decoder == null || finished || cancelled) {
+                finished = true;
+                return null;
+            }
+            int samples = Math.max(2, size / 2) & ~1;
+            short[] tmp = new short[samples];
+            int got = 0;
+            boolean rewound = false;
+            while (got < samples) {
+                int n = stretch.take(tmp, got, samples - got);
+                got += n;
+                if (got >= samples) break;
+                if (stretch.drained()) break;
+                MediaDecoder.Packet p;
+                try {
+                    p = decoder.next();
+                } catch (IOException | RuntimeException e) {
+                    p = null;
+                }
+                if (p == null) {
+                    if (loop && !rewound) {
+                        try {
+                            decoder.seek(0);
+                        } catch (IOException | RuntimeException e) {
+                            stretch.endOfInput();
+                            continue;
+                        }
+                        wraps++;
+                        rewound = true;                                // 빈 파일에서 끝없이 돌지 않게 한 번만
+                        continue;
+                    }
+                    stretch.endOfInput();
+                    continue;
+                }
+                if (!(p instanceof MediaDecoder.AudioChunk a)) continue;
+                stretch.put(a.pcm(), 0, a.pcm().length);
+                rewound = false;
+            }
+            if (got == 0) {
+                finished = true;
+                return null;
+            }
+            ByteBuffer out = org.lwjgl.BufferUtils.createByteBuffer(got * 2);
+            for (int i = 0; i < got; i++) out.putShort(tmp[i]);
+            out.flip();
+            return out;
+        }
+
+        private ByteBuffer readRaw(int size) throws IOException {
             if (decoder == null || finished || cancelled) {
                 finished = true;
                 return null;

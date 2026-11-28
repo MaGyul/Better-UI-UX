@@ -59,6 +59,10 @@ final class MediaPlayer {
 
     // 속성(렌더 스레드)
     boolean loop, muted, autoplay;
+    /** 배속(0.25~4, 기본 1)과 음높이 유지(기본 true). {@link #setPlaybackRate}, {@link #setPreservesPitch} 로 바꾼다. */
+    private double playbackRate = 1;
+    private boolean preservesPitch = true;
+    static final double MIN_RATE = 0.25, MAX_RATE = 4;
     float volume = 1;
     SoundSource category = SoundSource.UI;
 
@@ -168,7 +172,7 @@ final class MediaPlayer {
     dev.magyul.betteruiux.core.doc.UiDocument.MediaState mediaState() {
         State s = state;
         return new dev.magyul.betteruiux.core.doc.UiDocument.MediaState(s == State.READY, s == State.FAILED, !paused(), started, ended,
-                uploaded, currentMs(), durationMs(), muted, volume, error);
+                uploaded, currentMs(), durationMs(), muted, volume, error, (float) playbackRate);
     }
 
     double durationSec() {
@@ -248,6 +252,32 @@ final class MediaPlayer {
     /** 반복을 끈 때의 소리 스트림 회차(-1 = 해당 없음). 시계가 끝날 때 이보다 많이 돌았으면 미리 채운 다음 회차를 자른다. */
     private int wrapsAtLoopOff = -1;
 
+    /**
+     * 배속을 바꾼다(속성 {@code playbackrate}, 스크립트 {@code el.playbackRate}). 범위 밖은 0.25~4 로 자른다. 시계가 새 빠르기로 가고(영상은 시계를 따른다),
+     * 소리는 지금 위치에서 새 빠르기로 다시 만든다: 엔진이 미리 채운 몇 초는 옛 빠르기라 그대로 두면 소리가 화면과 어긋난다.
+     */
+    void setPlaybackRate(double r) {
+        double v = Double.isFinite(r) ? Math.max(MIN_RATE, Math.min(MAX_RATE, r)) : 1;
+        if (v == playbackRate) return;
+        playbackRate = v;
+        clock.setRate(v);
+        if (clock.playing()) restartSound();
+    }
+
+    double playbackRate() { return playbackRate; }
+
+    /** 음높이 유지(속성 {@code preservespitch}, 스크립트 {@code el.preservesPitch}). 끄면 배속에 따라 음높이도 바뀐다(테이프처럼). */
+    void setPreservesPitch(boolean p) {
+        if (p == preservesPitch) return;
+        preservesPitch = p;
+        if (clock.playing() && playbackRate != 1) restartSound();
+    }
+
+    /**
+     * 이 배속에서 소리를 내는가. 음높이 유지는 범위 전체(0.25~4), 끄면 엔진이 받는 0.5~2 만(브라우저도 범위를 넘으면 소리를 끈다).
+     */
+    private boolean audibleRate() { return preservesPitch || playbackRate >= 0.5 && playbackRate <= 2; }
+
     void setMuted(boolean m) {
         if (m == muted) return;
         muted = m;
@@ -315,7 +345,7 @@ final class MediaPlayer {
 
     private boolean wantsSound() {
         MediaDecoder.Info i = info;
-        return i != null && i.hasAudio() && !muted && volume > 0;
+        return i != null && i.hasAudio() && !muted && volume > 0 && audibleRate();
     }
 
     // ---- 영상 ----
@@ -467,7 +497,9 @@ final class MediaPlayer {
         if (!clock.playing() || !wantsSound() || file == null) return;
         if (SOUNDS.get() >= MAX_SOUNDS) return;                        // 동시에 너무 많이 내지 않는다(다음 프레임에 다시)
         MediaDecoder.Info i = info;
-        var stream = new MediaSoundInstance.PcmStream(file, src, currentMs() / 1000.0, loop, i.sampleRate());
+        double tempo = playbackRate != 1 && preservesPitch ? playbackRate : 1;
+        float pitch = playbackRate != 1 && !preservesPitch ? (float) playbackRate : 1f;
+        var stream = new MediaSoundInstance.PcmStream(file, src, currentMs() / 1000.0, loop, i.sampleRate(), tempo, pitch);
         MediaSoundInstance s = MediaSoundInstance.create(category, stream, () -> muted ? 0 : volume);
         if (s == null) return;
         sound = s;

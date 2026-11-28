@@ -376,6 +376,7 @@ interface ElementEventMap {
   canplay: Event;
   seeked: Event;
   volumechange: Event;
+  ratechange: Event;
 }
 
 interface DocumentEventMap extends ElementEventMap {
@@ -430,6 +431,7 @@ interface UiuxEventHandlers<T> {
   oncanplay: ((this: T, ev: Event) => any) | null;
   onseeked: ((this: T, ev: Event) => any) | null;
   onvolumechange: ((this: T, ev: Event) => any) | null;
+  onratechange: ((this: T, ev: Event) => any) | null;
 }
 
 // ---- 컬렉션 ----
@@ -748,6 +750,10 @@ declare abstract class Element extends Node {
   muted: boolean;
   /** 0~1. 벗어나면 `IndexSizeError`. */
   volume: number;
+  /** 배속(기본 1). 0.25~4 로 자른다. 0 이하는 `NotSupportedError`. 바뀌면 `ratechange`. */
+  playbackRate: number;
+  /** 배속에서 음높이를 그대로 둔다(기본 true). false 면 테이프처럼 음높이도 바뀌고, 0.5~2 밖에서는 소리를 내지 않는다. */
+  preservesPitch: boolean;
   loop: boolean;
   autoplay: boolean;
   controls: boolean;

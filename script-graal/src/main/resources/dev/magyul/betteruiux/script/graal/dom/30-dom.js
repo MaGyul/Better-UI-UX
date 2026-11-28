@@ -8,7 +8,7 @@
   const EVENT_PROPS = ['click', 'dblclick', 'contextmenu', 'mousedown', 'mouseup', 'mousemove', 'mouseover', 'mouseout', 'mouseenter',
     'mouseleave', 'pointerdown', 'pointerup', 'pointermove', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave', 'wheel',
     'keydown', 'keyup', 'beforeinput', 'focus', 'blur', 'focusin', 'focusout', 'input', 'change', 'submit', 'load', 'storage', 'message', 'error',
-    'play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'canplay', 'seeked', 'volumechange'];
+    'play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'canplay', 'seeked', 'volumechange', 'ratechange'];
 
   function uidOf(n) {
     if (n == null || n[UID] === undefined) throw new TypeError("parameter is not of type 'Node'.");
@@ -687,6 +687,23 @@
       if (!(n >= 0 && n <= 1)) throw new R.DOMException("The volume provided (" + v + ") is outside the range [0, 1].", 'IndexSizeError');
       this.setAttribute('volume', String(n));
     }
+  });
+  // 배속: 0.25~4 로 자른다(재생기와 같다). 음높이 유지는 기본 true(HTML 과 같다). 바뀌면 ratechange
+  defineMedia('playbackRate', {
+    get: function () {
+      const n = parseFloat(this.getAttribute('playbackrate'));
+      return isFinite(n) && n > 0 ? Math.max(0.25, Math.min(4, n)) : 1;
+    },
+    set: function (v) {
+      const n = Number(v);
+      if (!isFinite(n)) throw new TypeError("Failed to set the 'playbackRate' property: The provided double value is non-finite.");
+      if (n <= 0) throw new R.DOMException("The provided playback rate (" + v + ") is not in the supported playback range.", 'NotSupportedError');
+      this.setAttribute('playbackrate', String(Math.max(0.25, Math.min(4, n))));
+    }
+  });
+  defineMedia('preservesPitch', {
+    get: function () { return flagAttr(this, 'preservespitch', true); },
+    set: function (v) { this.setAttribute('preservespitch', v ? 'true' : 'false'); }
   });
   for (const [prop, attr, absent] of [['loop', 'loop', null], ['autoplay', 'autoplay', null], ['controls', 'controls', false]]) {
     defineMedia(prop, {

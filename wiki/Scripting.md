@@ -212,10 +212,10 @@ bgm.play().catch((e) => console.warn(e.name, e.message));   // NotSupportedError
 | Methods | `play()` (Promise; rejects with `NotSupportedError` if the file can't be opened) `pause()` `canPlayType(type)` (`'maybe'` or `''`) |
 | State (read-only) | `paused` `ended` `duration` (seconds, `NaN` if unknown) `readyState` (0 = not yet, 4 = playable) `error` (`{code: 4, message}` or `null`) |
 | Time | `currentTime` (seconds; writing seeks. `NaN`/infinity throws `TypeError`) |
-| Attribute-backed | `muted` `volume` (0–1, otherwise `IndexSizeError`) `loop` `autoplay` `controls` `src` `poster` — they read and write the element's attributes, so they match the control bar |
+| Attribute-backed | `muted` `volume` (0–1, otherwise `IndexSizeError`) `playbackRate` (default 1, clamped to 0.25–4; 0 or less is `NotSupportedError`) `preservesPitch` (default `true`) `loop` `autoplay` `controls` `src` `poster` — they read and write the element's attributes, so they match the control bar |
 
 - **Events** (they don't bubble): `loadedmetadata` → `canplay` (opened), `play`, `pause`, `ended`, `seeked` (followed by `timeupdate`), `timeupdate` (every 0.25 s while playing),
-  `volumechange`, `error`. Handler properties work too: `onplay onpause onended ontimeupdate onloadedmetadata oncanplay onseeked onvolumechange`.
+  `volumechange`, `ratechange`, `error`. Handler properties work too: `onplay onpause onended ontimeupdate onloadedmetadata oncanplay onseeked onvolumechange onratechange`.
 - No event is lost if the file opens before the script is ready: events are queued and delivered in order after the top-level code has run.
 - Playback runs on the render thread, but its state is visible at once: `el.play(); el.paused === false`, `el.currentTime = 5; el.currentTime === 5`.
 - Without the attributes, `<video>` is `muted`, `loop` and `autoplay`; `<audio>` is none of them.
