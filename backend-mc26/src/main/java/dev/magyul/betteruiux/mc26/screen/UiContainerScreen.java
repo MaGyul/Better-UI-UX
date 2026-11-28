@@ -564,6 +564,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (shadow != null) shadow.hostInitialized();                       // 이 원점에서 모드의 init 후 훅이 위젯을 놓는다(쌍둥이 짝짓기, 5.11)
         // 핫리로드 감시. 자식 화면에서 돌아오면 바닐라가 init 을 다시 부르므로(repositionElements → rebuildWidgets) 여기서 다시 시작한다(code-issues 8.5-5 의 함정)
         startWatcher();
+        ScriptBridge.awaitInit(scriptHost);                                // 스크립트가 onInit 에서 만드는 요소까지 첫 프레임에(UiScreen 과 같다)
     }
 
     /** 핫리로드 감시를 시작한다(이미 돌고 있으면 그대로). zip/jar 안의 팩은 감시할 수 없다. */
@@ -597,6 +598,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
                 swap(next);
                 error = null;
                 LOG.info("[better-uiux] reloaded '{}'", id);
+                ScriptBridge.awaitInit(scriptHost);
             }
         } catch (NoSuchFileException e) {
             error = UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.ui.file_missing", loc.path()));
