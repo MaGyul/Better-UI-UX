@@ -95,6 +95,12 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
 
     boolean finished() { return stream.finished(); }
 
+    /** 재생 중에 반복 여부를 바꾼다(스트림을 다시 만들지 않아 끊기지 않는다). */
+    void setLoop(boolean loop) { stream.setLoop(loop); }
+
+    /** 스트림이 처음으로 돌아간 횟수. */
+    int wraps() { return stream.wraps(); }
+
     /** 로더별 하위 클래스가 스트리밍 훅에서 돌려준다. 해독기는 백그라운드에서 연다(렌더 스레드를 막지 않게). */
     protected final CompletableFuture<AudioStream> openStream() {
         return CompletableFuture.supplyAsync(() -> {
@@ -113,7 +119,8 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
         private final Path file;
         private final String ext;
         private final double startSec;
-        private final boolean loop;
+        private volatile boolean loop;                                 // 재생 중에 바뀔 수 있다(el.loop): 다음에 끝에 닿을 때 본다
+        private volatile int wraps;
         private final int sampleRate;
         private final AudioFormat format;
         private MediaDecoder decoder;
@@ -143,6 +150,10 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
 
         boolean finished() { return finished; }
 
+        void setLoop(boolean loop) { this.loop = loop; }
+
+        int wraps() { return wraps; }
+
         void cancel() { cancelled = true; }
 
         @Override public AudioFormat getFormat() { return format; }
@@ -163,6 +174,7 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
                     if (p == null) {
                         if (loop && !rewound) {
                             decoder.seek(0);
+                            wraps++;
                             rewound = true;                            // 빈 파일에서 끝없이 돌지 않게 한 번만
                             continue;
                         }

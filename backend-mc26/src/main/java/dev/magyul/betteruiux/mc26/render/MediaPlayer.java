@@ -223,17 +223,30 @@ final class MediaPlayer {
     }
 
     /**
-     * 반복 여부를 바꾼다(속성·스크립트 {@code el.loop}). 소리 스트림은 만들 때의 반복 여부로 끝까지 읽으므로, 재생 중이면 지금 위치에서 다시 만든다.
-     * 전에는 재생 중에 반복을 켜면 시계는 처음으로 돌아가는데 반복하지 않는 스트림이 끝나 소리가 다시 나지 않았다(깨끗한 인스턴스 확인 2026-11-28).
-     * 끄면 시계를 미디어 안의 위치로 되돌린다(반복 중에는 시계가 길이를 넘어 계속 간다).
+     * 반복 여부를 바꾼다(속성·스크립트 {@code el.loop}). 전에는 재생 중에 반복을 켜면 시계는 처음으로 돌아가는데 반복하지 않는 스트림이 끝나
+     * 소리가 다시 나지 않았다(깨끗한 인스턴스 확인 2026-11-28).
+     * <ul>
+     *   <li>소리가 아직 끝까지 읽지 않았으면 스트림의 반복 여부만 바꾼다: 다시 만들지 않으므로 끊기지 않는다.</li>
+     *   <li>이미 끝까지 읽은 스트림(반복 아님)에 반복을 켜면 지금 위치에서 다시 만든다(끝 몇 초 안에서 켠 때만).</li>
+     *   <li>끄면 시계를 미디어 안의 위치로 되돌린다(반복 중에는 시계가 길이를 넘어 계속 간다). 엔진은 최대 4초를 미리 채우므로 스트림이 그 사이
+     *       처음으로 돌아갔을 수 있다: 시계가 끝날 때 그랬으면 소리를 멈춘다({@link #frame}).</li>
+     * </ul>
      */
     void setLoop(boolean l) {
         if (l == loop) return;
         long pos = currentMs();
         loop = l;
         if (!l) clock.seek(pos);
-        if (clock.playing()) restartSound();
+        if (sound != null && !sound.finished()) {
+            sound.setLoop(l);
+            wrapsAtLoopOff = l ? -1 : sound.wraps();
+        } else if (clock.playing()) {
+            restartSound();
+        }
     }
+
+    /** 반복을 끈 때의 소리 스트림 회차(-1 = 해당 없음). 시계가 끝날 때 이보다 많이 돌았으면 미리 채운 다음 회차를 자른다. */
+    private int wrapsAtLoopOff = -1;
 
     void setMuted(boolean m) {
         if (m == muted) return;
@@ -275,6 +288,7 @@ final class MediaPlayer {
                 if (d > 0) clock.seek(d);
                 clock.pause();
                 ended = true;
+                if (sound != null && wrapsAtLoopOff >= 0 && sound.wraps() > wrapsAtLoopOff) stopSound();   // 반복을 끄기 전에 미리 채운 다음 회차
                 // 소리는 멈추지 않는다: 엔진이 미리 채운 마지막 부분까지 들려주고 스스로 끝난다
             }
         }
@@ -449,6 +463,7 @@ final class MediaPlayer {
 
     private void restartSound() {
         stopSound();
+        wrapsAtLoopOff = -1;
         if (!clock.playing() || !wantsSound() || file == null) return;
         if (SOUNDS.get() >= MAX_SOUNDS) return;                        // 동시에 너무 많이 내지 않는다(다음 프레임에 다시)
         MediaDecoder.Info i = info;
@@ -456,6 +471,7 @@ final class MediaPlayer {
         MediaSoundInstance s = MediaSoundInstance.create(category, stream, () -> muted ? 0 : volume);
         if (s == null) return;
         sound = s;
+        soundStarts++;
         soundStartedMs = System.currentTimeMillis();
         soundFinishedMs = 0;
         SOUNDS.incrementAndGet();
@@ -483,6 +499,10 @@ final class MediaPlayer {
     long shownPtsMs() { return shownPtsMs; }
 
     int videoFailures() { return videoFailures.count(); }
+
+    private int soundStarts;
+
+    int soundStarts() { return soundStarts; }
 
     static int soundCount() { return SOUNDS.get(); }
 
