@@ -678,7 +678,9 @@ public final class VanillaBinding {
                 String key = c.getName();
                 java.util.Set<String> allowed = ALLOWED.get(key);
                 boolean ok = allowed != null && allowed.contains(name);
-                if (!ok && paintOwner && !last) ok = PAINT_OWNERS.getOrDefault(key, java.util.Set.of()).contains(name);
+                // 그리기 소유 경로: paintPart 는 메서드 이름을 뺀 소유 경로만 넘기므로 그 마지막 걸음(commandSuggestions)도 받는다.
+                // 전에는 "!last" 라 마지막 걸음이 늘 거절돼 대체한 채팅이 명령 자동 완성 목록·사용법 줄을 그리지 않았다(깨끗한 인스턴스 확인 2026-11-28)
+                if (!ok && paintOwner) ok = PAINT_OWNERS.getOrDefault(key, java.util.Set.of()).contains(name);
                 if (!ok) continue;
                 if (last && STEP_ONLY.contains(key + "#" + name)) return null;
                 Field f = field(c, name);

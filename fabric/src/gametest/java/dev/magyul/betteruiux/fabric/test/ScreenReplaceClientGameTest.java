@@ -990,6 +990,76 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         }
     }
 
+    /**
+     * 깨끗한 인스턴스 확인(2026-11-28): 대체한 채팅에서 명령을 치면 자동 완성 목록이 바닐라와 다르게 동작했다. 바닐라 채팅과 대체한 채팅에 같은 글자를
+     * 쳐서 자동 완성 목록이 열렸는지(CommandSuggestions.suggestions)와 입력 글을 비교한다.
+     */
+    private void chatSuggestionsLikeVanilla(ClientGameTestContext ctx) {
+        String vanilla = typeIntoChat(ctx, false);
+        Path vanillaShot = lastChatShot;
+        String replacedState = typeIntoChat(ctx, true);
+        check(vanilla.equals(replacedState), "대체한 채팅의 자동 완성이 바닐라와 같아야 한다: 바닐라 " + vanilla + " / 대체 " + replacedState);
+        // 자동 완성(여기서는 권한이 없어 "알 수 없는 명령" 사용법 줄)은 원래 채팅 화면의 CommandSuggestions 가 그린다(vanilla-paint).
+        // 입력 줄 바로 위 띠를 바닐라와 견준다. 전에는 대체한 채팅이 이 띠를 그리지 않았다(그리기 소유 경로가 거절됨)
+        double diff = bandDiff(vanillaShot, lastChatShot);
+        check(diff < 8, "대체한 채팅도 입력 줄 위에 자동 완성·사용법을 바닐라처럼 그려야 한다(평균 차이 " + diff + ")");
+    }
+
+    private Path lastChatShot;
+
+    /** 두 스크린샷의 입력 줄 바로 위 띠(왼쪽, 핫바 앞까지)의 평균 색 차이(0~255). */
+    private static double bandDiff(Path a, Path b) {
+        try {
+            java.awt.image.BufferedImage x = javax.imageio.ImageIO.read(a.toFile()), y = javax.imageio.ImageIO.read(b.toFile());
+            int h = x.getHeight(), w = x.getWidth();
+            int y0 = h - h * 95 / 1080, y1 = h - h * 55 / 1080, x0 = w * 30 / 1920, x1 = w * 560 / 1920;
+            long sum = 0, n = 0;
+            for (int yy = y0; yy < y1; yy++) {
+                for (int xx = x0; xx < x1; xx++) {
+                    int p = x.getRGB(xx, yy), q = y.getRGB(xx, yy);
+                    sum += Math.abs((p >> 16 & 255) - (q >> 16 & 255)) + Math.abs((p >> 8 & 255) - (q >> 8 & 255)) + Math.abs((p & 255) - (q & 255));
+                    n += 3;
+                }
+            }
+            return (double) sum / n;
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private String typeIntoChat(ClientGameTestContext ctx, boolean replace) {
+        ctx.runOnClient(mc -> {
+            var chat = new net.minecraft.client.gui.screens.ChatScreen("", false);
+            if (replace) mc.gui.setScreen(chat);
+            else dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(chat);
+        });
+        if (replace) waitUntil(ctx, mc -> "minecraft:chat".equals(replaced(mc)), "채팅이 대체돼야 한다");
+        else ctx.waitFor(mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen);
+        ctx.waitTicks(3);
+        ctx.getInput().typeChars("/a");
+        ctx.waitTicks(20);                                                        // 명령 자동 완성은 비동기로 온다
+        String state = ctx.computeOnClient(mc -> {
+            var screen = mc.gui.screen() instanceof UiScreen u ? u.shadow().original : mc.gui.screen();
+            try {
+                var fs = net.minecraft.client.gui.screens.ChatScreen.class.getDeclaredField("commandSuggestions");
+                fs.setAccessible(true);
+                Object cs = fs.get(screen);
+                var fl = net.minecraft.client.gui.components.CommandSuggestions.class.getDeclaredField("suggestions");
+                fl.setAccessible(true);
+                var fi = net.minecraft.client.gui.screens.ChatScreen.class.getDeclaredField("input");
+                fi.setAccessible(true);
+                var box = (net.minecraft.client.gui.components.EditBox) fi.get(screen);
+                return "list=" + (fl.get(cs) != null) + " text=" + box.getValue();
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+        lastChatShot = ctx.takeScreenshot(replace ? "screens-13-chat-suggest-replaced" : "screens-13-chat-suggest-vanilla");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        return state;
+    }
+
     private static String guiTitle(Minecraft mc) { return text(mc, ".gui > label[vanilla-field=title]"); }
 
     /** M5: HUD 문서의 hide 로 바닐라 레이어 숨기기, 채팅 화면(기록, 자동 완성, 보내기), 발전과제 화면. */
@@ -1025,6 +1095,8 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> "hi from uiml".equals(chatInput(mc)), "입력이 원래 채팅 화면으로 가야 한다(vanilla-input)");
         ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN);
         waitUntil(ctx, mc -> mc.gui.screen() == null && mc.gui.hud.getChat().getRecentChat().contains("hi from uiml"), "Enter 로 보내고 닫혀야 한다(바닐라 그대로)");
+
+        chatSuggestionsLikeVanilla(ctx);
 
         world.getServer().runCommand("advancement grant @a only minecraft:adventure/root");   // 탭이 둘 이상이어야 바닐라가 탭을 그린다
         world.getServer().runCommand("advancement grant @a only minecraft:husbandry/root");
