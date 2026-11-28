@@ -57,6 +57,12 @@ ids = "hud_demo,my_hud"      # config/better-uiux/ui/<id>.uiml (없으면 기본
 
 데모: `/uiux open images`.
 
+## 플레이어 얼굴 (`head:`)
+
+`<icon src="head:self" size="18"/>`, `<image src="head:Steve" width="16" height="16"/>` 처럼 이미지 주소에 `head:self`(자기), `head:<이름>`(다른 플레이어)를 쓰면
+그 플레이어의 얼굴(모자 층 포함, `head:self:nohat` 이면 빼고)을 그린다. 채팅의 머리 글자(/fetchprofile)와 같은 객체 글자로 그려서 `opacity`·`tint` 의 알파가 먹는다
+(아이템 `player_head` 는 반투명으로 그릴 수 없다). 스킨은 게임이 비동기로 받아 오고 그 전에는 기본 스킨이다. 이름은 마인크래프트 이름 글자(영문·숫자·`_`, 16자)만 받는다.
+
 ## 영상과 소리 (`<video>`, `<audio>`)
 
 ```xml

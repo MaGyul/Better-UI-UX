@@ -36,6 +36,13 @@ The same addresses work in UICSS `url(...)` (`background-image`, …).
 
 Demo: `/uiux open images`.
 
+### Player faces (`head:`)
+
+Use `head:self` (yourself) or `head:<name>` (another player) as an image address, e.g. `<icon src="head:self" size="18"/>`.
+It draws that player's face with the hat layer (`head:self:nohat` leaves it out). It is drawn the same way as the head in chat (/fetchprofile),
+so `opacity` and the alpha of `tint` apply. An item `player_head` cannot be drawn translucent. The skin is fetched by the game in the background;
+until then the default skin shows. Names must be Minecraft names (letters, digits, `_`, up to 16).
+
 ## <video> and <audio>
 
 ```xml

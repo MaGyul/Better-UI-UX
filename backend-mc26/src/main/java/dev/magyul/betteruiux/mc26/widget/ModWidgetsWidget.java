@@ -62,7 +62,9 @@ public final class ModWidgetsWidget implements UiWidget {
             String mod = f.mod().toLowerCase(Locale.ROOT), key = f.key().toLowerCase(Locale.ROOT);
             if (!only.isEmpty() && !only.contains(mod) && !only.contains(key)) continue;
             if (exclude.contains(mod) || (!key.isEmpty() && exclude.contains(key))) continue;
-            if (f.widget().visible) out.add(f);
+            // vanilla="..." 로 묶인 외래 위젯(타일에 묶은 Mod Menu 단추 등)은 그 요소가 맡는다. 여기서도 놓으면 위젯을 이 자리로 다시 옮겨
+            // 묶인 요소를 눌러도 반응하지 않았다(overlay 그리기는 이미 묶인 것을 뺀다)
+            if (f.widget().visible && !sh.binding.isBound(f.widget())) out.add(f);
         }
         return out;
     }

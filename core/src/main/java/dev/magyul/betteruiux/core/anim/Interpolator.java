@@ -133,6 +133,11 @@ public final class Interpolator {
             }
             Double nx = unitNumber(x), ny = unitNumber(y);
             String ux = unit(x), uy = unit(y);
+            // 0 은 단위가 없어도 된다(CSS 와 같다, functions() 와 같은 규칙): translate: 0 -8px → 0 0 이 전에는 중간에서 툭 바뀌었다
+            if (nx != null && ny != null && !ux.equals(uy)) {
+                if (nx == 0 && ux.isEmpty()) ux = uy;
+                else if (ny == 0 && uy.isEmpty()) uy = ux;
+            }
             if (nx == null || ny == null || !ux.equals(uy)) {
                 if (!x.equals(y)) return null;                       // 항목 하나라도 보간 불가면 전체를 이산으로
                 out.add(x);
