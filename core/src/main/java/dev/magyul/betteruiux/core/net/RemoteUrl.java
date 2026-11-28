@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.net;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -21,21 +22,21 @@ public final class RemoteUrl {
     public static boolean looksRemote(String src) { return src != null && src.regionMatches(true, 0, "https://", 0, 8); }
 
     public static Parsed parse(String src) throws RemoteException {
-        if (src == null || src.length() > MAX_LENGTH) throw new RemoteException("주소가 비었거나 너무 깁니다");
+        if (src == null || src.length() > MAX_LENGTH) throw new RemoteException(I18n.tr("better_uiux.net.url_empty_or_long"));
         URI u;
         try {
             u = new URI(src.trim());
         } catch (URISyntaxException e) {
-            throw new RemoteException("주소 형식이 올바르지 않습니다");
+            throw new RemoteException(I18n.tr("better_uiux.net.url_malformed"));
         }
         byte[] pin = null;
         String frag = u.getRawFragment();
         if (frag != null) {
-            if (!frag.toLowerCase(Locale.ROOT).startsWith("sha256=") || frag.length() != 7 + 64) throw new RemoteException("조각은 #sha256=<64자리 16진수> 형식이어야 합니다");
+            if (!frag.toLowerCase(Locale.ROOT).startsWith("sha256=") || frag.length() != 7 + 64) throw new RemoteException(I18n.tr("better_uiux.net.fragment_format"));
             try {
                 pin = HexFormat.of().parseHex(frag.substring(7));
             } catch (IllegalArgumentException e) {
-                throw new RemoteException("sha256 값이 16진수가 아닙니다");
+                throw new RemoteException(I18n.tr("better_uiux.net.sha256_not_hex"));
             }
         }
         URI request = check(strip(u));
@@ -46,20 +47,20 @@ public final class RemoteUrl {
         try {
             return new URI(u.getScheme(), u.getRawAuthority(), u.getPath(), u.getQuery(), null);
         } catch (URISyntaxException e) {
-            throw new RemoteException("주소 형식이 올바르지 않습니다");
+            throw new RemoteException(I18n.tr("better_uiux.net.url_malformed"));
         }
     }
 
     /** 요청(리다이렉트 포함)마다 부르는 검사: https, 기본 포트, 호스트 이름(IP 직접 입력 금지), 사용자 정보 없음. */
     public static URI check(URI u) throws RemoteException {
-        if (u.getScheme() == null || !u.getScheme().equalsIgnoreCase("https")) throw new RemoteException("https 주소만 쓸 수 있습니다");
-        if (u.getRawUserInfo() != null) throw new RemoteException("주소에 사용자 정보를 넣을 수 없습니다");
+        if (u.getScheme() == null || !u.getScheme().equalsIgnoreCase("https")) throw new RemoteException(I18n.tr("better_uiux.net.https_only"));
+        if (u.getRawUserInfo() != null) throw new RemoteException(I18n.tr("better_uiux.net.no_userinfo"));
         String host = u.getHost();
-        if (host == null || host.isEmpty()) throw new RemoteException("호스트가 없습니다");
-        if (u.getPort() != -1 && u.getPort() != 443) throw new RemoteException("포트는 443 만 쓸 수 있습니다");
-        if (host.indexOf(':') >= 0 || host.matches("[0-9.]+") || host.startsWith("[")) throw new RemoteException("IP 주소로는 접속할 수 없습니다(도메인 이름을 쓰세요)");
+        if (host == null || host.isEmpty()) throw new RemoteException(I18n.tr("better_uiux.net.no_host"));
+        if (u.getPort() != -1 && u.getPort() != 443) throw new RemoteException(I18n.tr("better_uiux.net.port_443_only"));
+        if (host.indexOf(':') >= 0 || host.matches("[0-9.]+") || host.startsWith("[")) throw new RemoteException(I18n.tr("better_uiux.net.no_ip"));
         String h = host.toLowerCase(Locale.ROOT);
-        if (h.equals("localhost") || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".lan")) throw new RemoteException("내부 주소는 쓸 수 없습니다");
+        if (h.equals("localhost") || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".lan")) throw new RemoteException(I18n.tr("better_uiux.net.internal_address"));
         return u;
     }
 

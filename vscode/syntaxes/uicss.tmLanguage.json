@@ -1,0 +1,6 @@
+{
+  "$comment": "Better UI/UX .uicss: CSS 문법 색칠을 그대로 쓴다(VS Code 기본 CSS 문법 source.css). 검사·자동 완성은 확장이 따로 한다.",
+  "name": "UICSS",
+  "scopeName": "source.uicss",
+  "patterns": [{ "include": "source.css" }]
+}

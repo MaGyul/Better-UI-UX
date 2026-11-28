@@ -1,0 +1,36 @@
+// uiux:hud, uiux:chat, uiux:advancements — HUD 레이어 숨기기(이 화면이 닫히면 저절로 돌아온다), 채팅 기록·보내기, 발전과제.
+const hud = require('uiux:hud');
+const chat = require('uiux:chat');
+const advancements = require('uiux:advancements');
+const demo = require('./lib/demo.js');   // 이 파일(assets/js/) 기준
+
+function onInit() {
+  demo.ready();
+  const body = document.getElementById('body');
+
+  demo.section(body, 'uiux:hud', 'demo.hud.note');
+  demo.call(body, 'hud.layers()', () => hud.layers());
+  demo.call(body, "hud.hide('minecraft:hotbar')", () => hud.hide('minecraft:hotbar'));
+  demo.call(body, "hud.show('minecraft:hotbar')", () => hud.show('minecraft:hotbar'));
+  demo.call(body, 'hud.hidden()', () => hud.hidden());
+  demo.call(body, 'hud.hotbar()', () => hud.hotbar());
+  demo.call(body, 'hud.bossbars()', () => hud.bossbars());
+  demo.call(body, 'hud.sidebar()', () => hud.sidebar());
+  demo.call(body, 'hud.tabList()', () => hud.tabList());
+
+  demo.section(body, 'uiux:chat', 'demo.chat.note');
+  const last = demo.el('rich-text', {class: 'live', text: '-', width: 'fill'});
+  body.append(last);
+  chat.on('message', (m) => last.setAttribute('json', m.json));   // 받은 메시지를 서식째(<rich-text json>)
+  demo.call(body, 'chat.history(3).map(m => m.text)', () => chat.history(3).map((m) => m.text));
+  demo.call(body, 'chat.sent()', () => chat.sent());
+  demo.call(body, "await chat.suggest('/gamem', 6)", () => chat.suggest('/gamem', 6));
+  demo.call(body, "chat.send('hello from the uiux API demo')", () => chat.send('hello from the uiux API demo'));
+
+  demo.section(body, 'uiux:advancements', 'demo.advancements.note');
+  demo.call(body, 'advancements.tabs().map(t => t.title)', () => advancements.tabs().map((t) => t.title));
+  demo.call(body, 'advancements.tree(tabs()[0].id).slice(0, 4)', () => {
+    const tabs = advancements.tabs();
+    return tabs.length ? advancements.tree(tabs[0].id).slice(0, 4).map((a) => ({title: a.title, frame: a.frame, done: a.done, progress: a.progressText})) : [];
+  });
+}

@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.core.edit;
 
 import dev.magyul.betteruiux.core.edit.XmlSource.Element;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.core.layout.LayoutEngine;
 import java.util.ArrayList;
@@ -12,30 +13,15 @@ import java.util.Set;
 final class PropertyModel {
     private PropertyModel() {}
 
-    /** 속성 이름 → 화면에 보이는 한글 이름. */
-    static final Map<String, String> PROP_LABELS = Map.ofEntries(
-            Map.entry("tag", "종류"), Map.entry("text", "글자"), Map.entry("onClick", "클릭 이벤트"), Map.entry("src", "이미지"),
-            Map.entry("width", "너비"), Map.entry("height", "높이"), Map.entry("margin", "바깥여백"),
-            Map.entry("padding", "안쪽여백"), Map.entry("anchor", "기준점"), Map.entry("gap", "간격"),
-            Map.entry("justify", "정렬"), Map.entry("align", "교차정렬"), Map.entry("background", "배경"),
-            Map.entry("color", "글자색"), Map.entry("border", "테두리"), Map.entry("border-color", "테두리색"),
-            Map.entry("opacity", "투명도"), Map.entry("use", "배경효과"), Map.entry("visible", "보임"),
-            Map.entry("enabled", "사용"), Map.entry("checked", "체크됨"), Map.entry("align-self", "자기정렬"),
-            Map.entry("onChange", "변경 이벤트"), Map.entry("onSubmit", "Enter 이벤트"), Map.entry("value", "값"), Map.entry("min", "최소"),
-            Map.entry("max", "최대"), Map.entry("step", "단계"), Map.entry("maxlength", "최대길이"), Map.entry("placeholder", "안내글"),
-            Map.entry("options", "선택지"), Map.entry("group", "그룹"), Map.entry("columns", "열 수"), Map.entry("title", "제목"),
-            Map.entry("item", "아이템 id"), Map.entry("count", "개수"), Map.entry("size", "크기"),
-            Map.entry("min-width", "최소 너비"), Map.entry("max-width", "최대 너비"), Map.entry("min-height", "최소 높이"),
-            Map.entry("max-height", "최대 높이"), Map.entry("box-sizing", "크기 기준"), Map.entry("position", "위치 방식"),
-            Map.entry("z-index", "겹침 순서"), Map.entry("grow", "늘어남"), Map.entry("flex-shrink", "줄어듦"), Map.entry("order", "순서"),
-            Map.entry("flex-wrap", "줄바꿈"), Map.entry("grid-template-columns", "열 정의"), Map.entry("grid-template-rows", "행 정의"),
-            Map.entry("grid-column", "열 위치"), Map.entry("grid-row", "행 위치"), Map.entry("font-size", "글자 크기"),
-            Map.entry("font-weight", "굵기"), Map.entry("line-height", "줄 간격"), Map.entry("letter-spacing", "자간"),
-            Map.entry("text-align", "가로 정렬"), Map.entry("vertical-align", "세로 정렬"), Map.entry("white-space", "공백 처리"),
-            Map.entry("text-transform", "대소문자"), Map.entry("text-overflow", "넘침 표시"), Map.entry("text-decoration", "글자 장식"),
-            Map.entry("border-style", "테두리 모양"), Map.entry("border-radius", "둥근 모서리"), Map.entry("box-shadow", "그림자"),
-            Map.entry("outline-width", "윤곽선 두께"), Map.entry("outline-color", "윤곽선 색"), Map.entry("outline-offset", "윤곽선 간격"),
-            Map.entry("bar-color", "채움색"), Map.entry("fill-color", "채움색"), Map.entry("check-color", "체크색"), Map.entry("tooltip", "툴팁"), Map.entry("modal", "모달"), Map.entry("light", "조명"));
+    /** 화면에 보이는 이름이 따로 있는 속성들. 이름은 번역 키 {@code better_uiux.editor.prop.<소문자, '-' 는 '_'>} 에서 읽는다. */
+    static final Set<String> LABELED = Set.of(
+            "tag", "text", "onClick", "src", "width", "height", "margin", "padding", "anchor", "gap", "justify", "align", "background", "color",
+            "border", "border-color", "opacity", "use", "visible", "enabled", "checked", "align-self", "onChange", "onSubmit", "value", "min", "max",
+            "step", "maxlength", "placeholder", "options", "group", "columns", "title", "item", "count", "size", "min-width", "max-width",
+            "min-height", "max-height", "box-sizing", "position", "z-index", "grow", "flex-shrink", "order", "flex-wrap", "grid-template-columns",
+            "grid-template-rows", "grid-column", "grid-row", "font-size", "font-weight", "line-height", "letter-spacing", "text-align",
+            "vertical-align", "white-space", "text-transform", "text-overflow", "text-decoration", "border-style", "border-radius", "box-shadow",
+            "outline-width", "outline-color", "outline-offset", "bar-color", "fill-color", "check-color", "tooltip", "modal", "light");
     static final Set<String> COLOR_KEYS = java.util.Set.of("background", "color", "border-color", "bar-color", "fill-color", "check-color", "outline-color");
 
     static final Set<String> ATTR_KEYS = Set.of("id", "class", "onClick", "src", "text", "onChange", "onSubmit", "value", "checked",
@@ -80,13 +66,16 @@ final class PropertyModel {
         return Kind.TEXT;
     }
 
-    /** 고급 속성 섹션 이름(헤더 키는 "§" + 이름). 처음에는 접혀 있다. */
-    static final String SEC_BOX = "크기·배치", SEC_TEXT = "글자", SEC_FX = "효과";
+    /** 고급 속성 섹션의 id(헤더 키는 "§" + id, 보이는 이름은 번역 키 {@code better_uiux.editor.section.<id>}). 처음에는 접혀 있다. */
+    static final String SEC_BOX = "box", SEC_TEXT = "text", SEC_FX = "fx";
     static final Set<String> DEFAULT_COLLAPSED = Set.of("§" + SEC_BOX, "§" + SEC_TEXT, "§" + SEC_FX);
 
-    static PropRow header(String name) {
-        return new PropRow(name, "§" + name, "", false, Kind.HEADER, List.of());
+    /** 구역 머리말: 키는 "§" + id(언어와 무관해서 접힘 상태를 기억하는 데 쓴다), 보이는 글자는 {@code label}. */
+    static PropRow header(String id, String label) {
+        return new PropRow(label, "§" + id, "", false, Kind.HEADER, List.of());
     }
+
+    private static PropRow section(String id) { return header(id, I18n.tr("better_uiux.editor.section." + id)); }
 
 
     /** 선택한 요소의 속성 행들. {@code srcEl}/{@code srcSource} 는 원본 XML 의 그 요소(없으면 null). */
@@ -100,13 +89,14 @@ final class PropertyModel {
         String tag = b.tag();
         boolean root = b.parent == null;
         rows.add(new PropRow(label("tag"), "", tag + "  #" + b.node.sourceIndex(), false));
+        if (b.node.generated()) rows.add(new PropRow(I18n.tr("better_uiux.editor.prop.generated"), "", I18n.tr("better_uiux.editor.prop.generated_hint"), false));
         rows.add(attr(b, "id"));
         rows.add(attr(b, "class"));
         if (tag.equals("label") || tag.equals("button")) rows.add(new PropRow(label("text"), "text", LayoutEngine.rawText(b), true));
         if (tag.equals("button")) rows.add(attr(b, "onClick"));
-        if (tag.equals("image") || tag.equals("video")) rows.add(attr(b, "src"));
+        if (tag.equals("image") || tag.equals("video") || tag.equals("audio")) rows.add(attr(b, "src"));
         widgetRows(b, tag, rows);
-        rows.add(header("레이아웃"));
+        rows.add(section("layout"));
         if (!root) {
             rows.add(style(b, "width"));
             rows.add(style(b, "height"));
@@ -124,7 +114,7 @@ final class PropertyModel {
             rows.add(style(b, "align"));
         }
         if (!root) rows.add(style(b, "visible"));
-        rows.add(header("모양"));
+        rows.add(section("look"));
         rows.add(style(b, "background"));
         if (tag.equals("label") || tag.equals("button")) rows.add(style(b, "color"));
         rows.add(style(b, "border"));
@@ -134,7 +124,7 @@ final class PropertyModel {
         else rows.add(attr(b, "tooltip"));
 
         // 고급 CSS 속성: 기본으로 접혀 있다(EditorController.collapsedSections)
-        rows.add(header(SEC_BOX));
+        rows.add(section(SEC_BOX));
         rows.add(style(b, "min-width"));
         rows.add(style(b, "max-width"));
         rows.add(style(b, "min-height"));
@@ -160,7 +150,7 @@ final class PropertyModel {
             rows.add(style(b, "grid-template-rows"));
         }
         if (tag.equals("label") || tag.equals("button")) {
-            rows.add(header(SEC_TEXT));
+            rows.add(section(SEC_TEXT));
             rows.add(style(b, "font-size"));
             rows.add(style(b, "font-weight"));
             rows.add(style(b, "line-height"));
@@ -172,20 +162,55 @@ final class PropertyModel {
             rows.add(style(b, "text-overflow"));
             rows.add(style(b, "text-decoration"));
         }
-        rows.add(header(SEC_FX));
+        rows.add(section(SEC_FX));
         rows.add(style(b, "border-style"));
         rows.add(style(b, "border-radius"));
         rows.add(style(b, "box-shadow"));
         rows.add(style(b, "outline-width"));
         rows.add(style(b, "outline-color"));
         rows.add(style(b, "outline-offset"));
-        return rows;
+        return b.node.generated() ? sourceValues(rows, srcEl, srcSource) : rows;
     }
 
     /** 새 입력/레이아웃 태그에 맞는 속성 행. */
     static void widgetRows(LayoutBox b, String tag, List<PropRow> rows) {
         switch (tag) {
-            case "checkbox", "radio" -> {
+            case "icon" -> {
+                rows.add(attr(b, "src"));
+                rows.add(attr(b, "item"));
+                rows.add(attr(b, "size"));
+            }
+            case "color-input" -> {
+                rows.add(attr(b, "value"));
+                rows.add(attr(b, "alpha"));
+                rows.add(attr(b, "enabled"));
+                rows.add(attr(b, "onChange"));
+            }
+            case "keybind" -> {
+                rows.add(attr(b, "value"));
+                rows.add(attr(b, "placeholder"));
+                rows.add(attr(b, "enabled"));
+                rows.add(attr(b, "onChange"));
+            }
+            case "textarea" -> {
+                rows.add(attr(b, "value"));
+                rows.add(attr(b, "placeholder"));
+                rows.add(numRow(b, "rows"));
+                rows.add(numRow(b, "maxlength"));
+                rows.add(attr(b, "enabled"));
+                rows.add(attr(b, "onChange"));
+                rows.add(attr(b, "onSubmit"));
+            }
+            case "number" -> {
+                rows.add(attr(b, "value"));
+                rows.add(numRow(b, "min"));
+                rows.add(numRow(b, "max"));
+                rows.add(numRow(b, "step"));
+                rows.add(attr(b, "enabled"));
+                rows.add(attr(b, "onChange"));
+                rows.add(attr(b, "onSubmit"));
+            }
+            case "checkbox", "radio", "toggle" -> {
                 rows.add(style(b, "check-color"));
                 rows.add(attr(b, "text"));
                 rows.add(attr(b, "checked"));
@@ -233,6 +258,17 @@ final class PropertyModel {
             case "tab" -> rows.add(attr(b, "title"));
             case "dialog" -> rows.add(attr(b, "modal"));
             case "mc-viewer" -> rows.add(attr(b, "light"));
+            case "video", "audio" -> {
+                rows.add(attr(b, "controls"));
+                rows.add(attr(b, "autoplay"));
+                rows.add(attr(b, "loop"));
+                rows.add(attr(b, "muted"));
+                rows.add(numRow(b, "volume"));
+                rows.add(numRow(b, "playbackrate"));
+                rows.add(attr(b, "preservespitch"));
+                rows.add(attr(b, "category"));
+                if (tag.equals("video")) rows.add(attr(b, "poster"));
+            }
             default -> { }
         }
     }
@@ -242,11 +278,47 @@ final class PropertyModel {
         return new PropRow(label(key), key, v == null ? "" : v, true, Kind.NUMBER, List.of());
     }
 
-    static String label(String key) { return PROP_LABELS.getOrDefault(key, key); }
+    /** 속성 행에 보이는 이름(지금 언어). 따로 이름이 없는 속성은 속성 이름 그대로. */
+    static String label(String key) {
+        if (!LABELED.contains(key)) return key;
+        return I18n.tr("better_uiux.editor.prop." + key.toLowerCase(java.util.Locale.ROOT).replace('-', '_'));
+    }
 
     static PropRow attr(LayoutBox b, String key) {
         String v = b.node.attr(key);
-        return new PropRow(label(key), key, v == null ? "" : v, true, kindOf(key), ENUMS.getOrDefault(key, List.of()));
+        Kind kind = kindOf(key);
+        List<String> options = ENUMS.getOrDefault(key, List.of());
+        if (kind == Kind.TEXT) {                                   // 표에 없는 속성은 태그 설명(TagSpecs)의 값 종류를 따른다
+            dev.magyul.betteruiux.core.doc.TagSpec spec = dev.magyul.betteruiux.core.doc.TagSpecs.get(b.tag());
+            dev.magyul.betteruiux.core.doc.TagSpec.AttrSpec a = spec == null ? null : spec.attr(key);
+            if (a != null) {
+                switch (a.type()) {
+                    case BOOL -> kind = Kind.BOOL;
+                    case NUMBER, INT -> kind = Kind.NUMBER;
+                    case ENUM -> {
+                        kind = Kind.ENUM;
+                        options = a.values();
+                    }
+                    default -> { }
+                }
+            }
+        }
+        return new PropRow(label(key), key, v == null ? "" : v, true, kind, options);
+    }
+
+    /** {@code <for>} 로 펼친 요소: 속성 값은 런타임 값(반복 변수가 내부 별칭으로 바뀐 것) 대신 틀의 원문 값을 보여 준다. */
+    static List<PropRow> sourceValues(List<PropRow> rows, Element srcEl, XmlSource srcSource) {
+        if (srcEl == null || srcSource == null) return rows;
+        List<PropRow> out = new ArrayList<>(rows.size());
+        for (PropRow r : rows) {
+            String key = r.key();
+            if (!key.isEmpty() && !key.startsWith("§") && r.editable() && srcEl.attr(key) != null) {
+                out.add(new PropRow(r.label(), key, srcSource.attrValue(srcEl, key), true, r.kind(), r.options()));
+            } else {
+                out.add(r);
+            }
+        }
+        return out;
     }
 
     static PropRow style(LayoutBox b, String key) {

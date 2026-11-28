@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.render;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import org.jcodec.api.FrameGrab;
@@ -34,8 +35,8 @@ public final class VideoSource implements AutoCloseable {
 
     /** @param maxSide 해독 결과의 가장 긴 변 상한(원본이 더 크면 정수 배율로 줄인다) */
     public static VideoSource open(byte[] data, int maxSide) throws IOException {
-        if (data == null || data.length == 0) throw new IOException("빈 파일");
-        if (data.length > MAX_BYTES) throw new IOException("영상 파일이 너무 큽니다(" + data.length / (1024 * 1024) + "MB > " + MAX_BYTES / (1024 * 1024) + "MB)");
+        if (data == null || data.length == 0) throw new IOException(I18n.tr("better_uiux.render.empty_file"));
+        if (data.length > MAX_BYTES) throw new IOException(I18n.tr("better_uiux.render.video.file_too_large", data.length / (1024 * 1024), MAX_BYTES / (1024 * 1024)));
         VideoSource v = new VideoSource(data, maxSide);
         v.rewind();
         return v;
@@ -49,9 +50,9 @@ public final class VideoSource implements AutoCloseable {
             grab = FrameGrab.createFrameGrab(ByteBufferSeekableByteChannel.readFromByteBuffer(ByteBuffer.wrap(data)));
             var meta = grab.getVideoTrack().getMeta();
             Picture first = grab.getNativeFrame();
-            if (first == null) throw new IOException("프레임이 없는 영상");
+            if (first == null) throw new IOException(I18n.tr("better_uiux.render.video.no_frames"));
             int w = first.getCroppedWidth(), h = first.getCroppedHeight();       // H.264 는 16 의 배수로 채워 저장하므로 잘라낸 크기를 쓴다
-            if (w <= 0 || h <= 0 || w > MAX_SIDE || h > MAX_SIDE) throw new IOException("영상 크기를 지원하지 않습니다(" + w + "x" + h + ")");
+            if (w <= 0 || h <= 0 || w > MAX_SIDE || h > MAX_SIDE) throw new IOException(I18n.tr("better_uiux.render.video.bad_size", w, h));
             step = Math.max(1, (int) Math.ceil(Math.max(w, h) / (double) maxSide));
             double duration = meta.getTotalDuration();
             int frames = meta.getTotalFrames();
@@ -61,7 +62,7 @@ public final class VideoSource implements AutoCloseable {
         } catch (IOException e) {
             throw e;
         } catch (Exception | LinkageError e) {
-            throw new IOException("영상을 열 수 없습니다(H.264 mp4 만 지원): " + e.getMessage(), e);
+            throw new IOException(I18n.tr("better_uiux.render.video.cannot_open", e.getMessage()), e);
         }
     }
 
@@ -76,7 +77,20 @@ public final class VideoSource implements AutoCloseable {
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
-            throw new IOException("영상 프레임을 해독하지 못했습니다: " + e.getMessage(), e);
+            throw new IOException(I18n.tr("better_uiux.render.video.decode_failed", e.getMessage()), e);
+        }
+    }
+
+    /** 다음 프레임을 해독만 하고 색 변환은 하지 않는다(앞으로 감기). 끝이면 false. */
+    public boolean skip() throws IOException {
+        try {
+            Picture p = pending != null ? pending : grab.getNativeFrame();
+            pending = null;
+            return p != null;
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException(I18n.tr("better_uiux.render.video.decode_failed", e.getMessage()), e);
         }
     }
 

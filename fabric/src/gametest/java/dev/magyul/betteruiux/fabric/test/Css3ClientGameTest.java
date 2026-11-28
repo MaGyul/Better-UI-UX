@@ -4,7 +4,7 @@ import dev.magyul.betteruiux.api.DrawCommand;
 import dev.magyul.betteruiux.api.DrawList;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.mc26.UiOpener;
-import dev.magyul.betteruiux.mc26.UiScreen;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

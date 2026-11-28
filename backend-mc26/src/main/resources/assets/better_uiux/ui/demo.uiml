@@ -10,17 +10,17 @@
 
   <panel class="card" anchor="center" width="210" height="130">
     <column gap="6" width="fill" height="fill" align="center">
-      <label class="title" text="Better UI/UX" />
+      <label class="title" text="{t:better_uiux.demo.demo.title}" />
       <row gap="6" align="center">
         <image src="minecraft:textures/item/diamond.png" tex="16 16" width="16" height="16" />
-        <label text="XML + CSS 로 만든 화면" />
+        <label text="{t:better_uiux.demo.demo.subtitle}" />
       </row>
       <!-- {clicks} 는 Java(UiApi/BackendBuiltins)가 공급하는 바인딩 값 -->
-      <label class="muted" text="Hello 클릭 수: {clicks}" />
+      <label class="muted" text="{t:better_uiux.demo.demo.clicks}" />
       <spacer height="fill" />
       <row gap="6" justify="center">
-        <use template="btn" text="Hello" action="hello" />
-        <use template="btn" text="Close" action="close" cls="danger" />
+        <use template="btn" text="{t:better_uiux.demo.demo.hello}" action="hello" />
+        <use template="btn" text="{t:better_uiux.demo.close_en}" action="close" cls="danger" />
       </row>
     </column>
   </panel>

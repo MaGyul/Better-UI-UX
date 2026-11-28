@@ -27,6 +27,8 @@ public final class TextStyle {
     private final boolean ellipsis;
     private final boolean italic;
     private final String fontId;
+    private final int indent;
+    private final boolean breakAll;
 
     private TextStyle(TextMetrics tm, StyleMap s) {
         this.tm = tm;
@@ -40,7 +42,7 @@ public final class TextStyle {
         this.lineHeight = lineHeightOf(s.get("line-height"), tm.lineHeight(), scale, fontPx);
         String w = s.get("font-weight", "normal").trim().toLowerCase(Locale.ROOT);
         boolean b = w.equals("bold") || w.equals("bolder");
-        if (!b) {
+        if (!b && !w.isEmpty() && Character.isDigit(w.charAt(0))) {      // normal/lighter 를 숫자로 읽으려다 예외를 던지면 글자마다 매 프레임 비싸다
             try {
                 b = Integer.parseInt(w) >= 600;
             } catch (NumberFormatException ignored) {
@@ -51,7 +53,12 @@ public final class TextStyle {
         this.whiteSpace = s.get("white-space", "pre").trim().toLowerCase(Locale.ROOT);
         this.transform = s.get("text-transform", "none").trim().toLowerCase(Locale.ROOT);
         this.ellipsis = s.get("text-overflow", "clip").trim().equalsIgnoreCase("ellipsis");
+        this.indent = Math.round(length(s.get("text-indent"), fontPx, 0f));
+        this.breakAll = s.get("word-break", "normal").trim().equalsIgnoreCase("break-all");
     }
+
+    /** 첫 줄 들여쓰기(px, {@code text-indent}). 왼쪽 정렬일 때 첫 줄의 시작 위치를 민다. */
+    public int indent() { return indent; }
 
     public static TextStyle of(StyleMap s, TextMetrics tm) { return new TextStyle(tm, s); }
 
@@ -200,16 +207,30 @@ public final class TextStyle {
         return out;
     }
 
+    /** 지금 채우는 줄의 폭 한도: 글 전체의 첫 줄은 들여쓰기만큼 좁다. */
+    private int limit(List<String> out, int maxWidth) { return out.isEmpty() ? Math.max(1, maxWidth - indent) : maxWidth; }
+
     private void wrap(String paragraph, int maxWidth, List<String> out) {
-        if (paragraph.isEmpty() || width(paragraph) <= maxWidth) {
+        if (paragraph.isEmpty() || width(paragraph) <= limit(out, maxWidth)) {
             out.add(paragraph);
+            return;
+        }
+        if (breakAll) {                                                     // word-break: break-all — 낱말을 따지지 않고 글자 단위로 채운다
+            String rest = paragraph;
+            while (rest.length() > 1 && width(rest) > limit(out, maxWidth)) {
+                int lim = limit(out, maxWidth), cut = 1;
+                while (cut < rest.length() && width(rest.substring(0, cut + 1)) <= lim) cut++;
+                out.add(rest.substring(0, cut).stripTrailing());
+                rest = rest.substring(cut).stripLeading();
+            }
+            if (!rest.isEmpty()) out.add(rest);
             return;
         }
         String cur = "";
         boolean started = false;
         for (String tok : paragraph.split(" ", -1)) {
             String candidate = started ? cur + " " + tok : tok;
-            if (width(candidate) <= maxWidth) {
+            if (width(candidate) <= limit(out, maxWidth)) {
                 cur = candidate;
                 started = true;
                 continue;
@@ -217,9 +238,9 @@ public final class TextStyle {
             if (started) out.add(cur);
             cur = tok;
             started = true;
-            while (width(cur) > maxWidth && cur.length() > 1) {            // 한 단어가 너무 길면 글자 단위로 자른다
-                int cut = 1;
-                while (cut < cur.length() && width(cur.substring(0, cut + 1)) <= maxWidth) cut++;
+            while (width(cur) > limit(out, maxWidth) && cur.length() > 1) {            // 한 단어가 너무 길면 글자 단위로 자른다
+                int lim = limit(out, maxWidth), cut = 1;
+                while (cut < cur.length() && width(cur.substring(0, cut + 1)) <= lim) cut++;
                 out.add(cur.substring(0, cut));
                 cur = cur.substring(cut);
             }
@@ -230,7 +251,11 @@ public final class TextStyle {
     /** 가장 긴 줄의 폭(줄바꿈 없이). */
     public int maxWidth(String raw) {
         int w = 0;
-        for (String line : lines(raw, 0)) w = Math.max(w, width(line));
+        boolean first = true;
+        for (String line : lines(raw, 0)) {
+            w = Math.max(w, width(line) + (first ? Math.max(0, indent) : 0));
+            first = false;
+        }
         return w;
     }
 
@@ -259,22 +284,25 @@ public final class TextStyle {
         }
         boolean scaled = scale != 1f;
         if (scaled) g.pushTransform(0, 0, scale, 0, x, y);
-        int dx = bold ? 1 : 0;
-        for (int pass = 0; pass <= dx; pass++) {
-            if (letterSpacing == 0) {
-                put(g, line, x + pass, y, argb, shadow && pass == 0);
-            } else {
-                int cx = x + pass;
-                for (int i = 0; i < line.length(); ) {
-                    int cp = line.codePointAt(i);
-                    String ch = new String(Character.toChars(cp));
-                    put(g, ch, cx, y, argb, shadow && pass == 0);
-                    cx += rawWidth(ch) + Math.round(letterSpacing / scale);
-                    i += ch.length();
+        try {
+            int dx = bold ? 1 : 0;
+            for (int pass = 0; pass <= dx; pass++) {
+                if (letterSpacing == 0) {
+                    put(g, line, x + pass, y, argb, shadow && pass == 0);
+                } else {
+                    int cx = x + pass;
+                    for (int i = 0; i < line.length(); ) {
+                        int cp = line.codePointAt(i);
+                        String ch = new String(Character.toChars(cp));
+                        put(g, ch, cx, y, argb, shadow && pass == 0);
+                        cx += rawWidth(ch) + Math.round(letterSpacing / scale);
+                        i += ch.length();
+                    }
                 }
             }
+        } finally {                                                  // 그리다 던져도 변환 스택을 되돌린다
+            if (scaled) g.popTransform();
         }
-        if (scaled) g.popTransform();
     }
 
     /** {@code text-decoration} 의 밑줄/취소선/윗줄 위치와 두께: {y 오프셋, 두께}. */

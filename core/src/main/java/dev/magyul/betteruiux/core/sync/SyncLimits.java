@@ -5,7 +5,7 @@ public final class SyncLimits {
     private SyncLimits() {}
 
     /** 프로토콜 버전. 다르면 서버 기능을 끈다(연결은 유지). */
-    public static final int PROTOCOL = 1;
+    public static final int PROTOCOL = 2;
 
     /** 메시지 하나의 최대 바이트. 청크(16KB)와 매니페스트가 들어갈 만큼. */
     public static final int MAX_MESSAGE = 128 * 1024;
@@ -21,9 +21,18 @@ public final class SyncLimits {
     public static final int MAX_PATH = 256;
     public static final int MAX_PARAMS = 32;
     public static final int MAX_ARGS = 16;
+    /** 번역할 문구(Msg)의 상한: 키 길이, 인자 수, 인자 하나의 길이(UTF-8 바이트). */
+    public static final int MAX_MSG_KEY = 128, MAX_MSG_ARGS = 8, MAX_MSG_ARG = 512;
     public static final int MAX_NEED = MAX_FILES;
 
-    /** 발행(클라이언트→서버)은 UI 파일 위주라 작게 제한한다. 이미지/영상은 https 로. 매니페스트가 32KB 패킷 안에 들어가도록 파일 수도 제한. */
-    public static final int MAX_PUBLISH_FILES = 64;
-    public static final long MAX_PUBLISH_BYTES = 2L * 1024 * 1024;
+    /**
+     * 발행(클라이언트→서버)의 상한: 서버가 배포하는 번들의 상한과 같다(UI 팩을 이미지까지 통째로 올릴 수 있게).
+     * 내용은 {@link #CHUNK} 조각으로 틱마다 {@link #PUBLISH_CHUNKS_PER_TICK}개씩 보내므로 크기가 커져도 걸리는 시간만 늘어난다.
+     */
+    public static final int MAX_PUBLISH_FILES = MAX_FILES;
+    public static final long MAX_PUBLISH_BYTES = MAX_BUNDLE_BYTES;
+    /** 틱당 보내는 발행 조각 수: 초당 80개로, 서버의 수신 제한(초당 100개)보다 적다. */
+    public static final int PUBLISH_CHUNKS_PER_TICK = 4;
+    /** 클라이언트→서버 패킷의 상한(로더/바닐라 32KB). 발행의 파일 목록은 패킷 하나에 들어가야 한다. */
+    public static final int MAX_C2S = 32_000;
 }

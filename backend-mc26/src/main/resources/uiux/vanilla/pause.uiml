@@ -1,0 +1,19 @@
+<screen use="blur, vanilla" pause="true">
+  <!--
+    일시정지 화면(minecraft:pause 대체), 바닐라와 1대1. 버튼은 vanilla="..." 로 원래 화면의 버튼에 묶여 자리·크기·활성·툴팁·입력이 바닐라 그대로다.
+    싱글플레이는 "저장하고 타이틀로", 서버는 "연결 끊기" 가 같은 자리에 나온다. 다른 모드가 붙인 버튼은 원래 자리에 그대로 나온다.
+  -->
+  <label class="pause-title" vanilla="menu.game|menu.paused" vanilla-message="" />
+  <stack class="mc-btn" vanilla="menu.returnToGame"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="gui.advancements"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="gui.stats"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="menu.reportBugs"><image /><image vanilla-icon="" /></stack>
+  <stack class="mc-btn" vanilla="menu.sendFeedback"><image /><image vanilla-icon="" /></stack>
+  <stack class="mc-btn" vanilla="gui.friends.open"><image /><image vanilla-icon="" /></stack>
+  <stack class="mc-btn" vanilla="menu.playerReporting"><image /><image vanilla-icon="" /></stack>
+  <stack class="mc-btn" vanilla="menu.feedback"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="menu.custom_options"><image /><label vanilla-message="" /></stack>
+  <stack id="options" class="mc-btn" vanilla="menu.options"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="options.worldOptions.button|menu.shareToLan"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="menu.returnToMenu|menu.disconnect"><image /><label id="disconnect-label" vanilla-message="" /></stack>
+</screen>

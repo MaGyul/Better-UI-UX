@@ -5,13 +5,24 @@ import dev.magyul.betteruiux.api.DrawList;
 import dev.magyul.betteruiux.core.edit.EditorController;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
 import dev.magyul.betteruiux.mc26.UiOpener;
-import dev.magyul.betteruiux.mc26.UiScreen;
+import dev.magyul.betteruiux.mc26.render.FilterPipelines;
+import dev.magyul.betteruiux.mc26.render.GradientTextures;
+import dev.magyul.betteruiux.mc26.render.RoundPipelines;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.awt.image.BufferedImage;
+import com.mojang.blaze3d.pipeline.PipelineCache;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import javax.imageio.ImageIO;
+import net.minecraft.resources.Identifier;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -44,7 +55,263 @@ public class Css3VisualClientGameTest implements FabricClientGameTest {
             });
             ctx.waitTicks(3);
             newFeatures(ctx);
+            phase8(ctx);
+            shaderCaches(ctx);
         }
+    }
+
+    /**
+     * code-issues 8.4-4 / 8.4-8: border-radius·그림자 흐림·그라디언트 각도·불투명도를 프레임마다 다른 값으로 움직여도
+     * (1) 둥근 모양 파이프라인 캐시가 차서 멈추지 않고 오래 안 쓴 것을 지우며, 그 뒤 처음 보는 정적인 둥근 모양·그라디언트도 근사가 아니라 셰이더로 정확히 그린다.
+     * (2) 불투명도는 색 띠에 굽지 않아 페이드가 띠 텍스처를 새로 만들지 않는다.
+     * (3) 한 프레임에 색 띠가 64개보다 많이 필요해도 그 프레임이 쓰는 띠를 중간에 해제하지 않는다(해제는 프레임 끝, 쓰지 않은 것만).
+     */
+    private void shaderCaches(ClientGameTestContext ctx) {
+        open(ctx, "gt_vis_bands", false);
+        ctx.waitTicks(5);
+        int held = ctx.computeOnClient(mc -> GradientTextures.cachedCount());
+        check(held >= 70, "한 프레임에 쓰는 색 띠(70개)는 그 프레임 동안 모두 남아 있어야 한다: " + held);
+        BufferedImage img = read(ctx.takeScreenshot("vis-gradient-bands"));
+        int s = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        double sx = img.getWidth() / (double) ctx.computeOnClient(mc -> mc.getWindow().getWidth());
+        int[] reds = new int[3];
+        int[] which = {0, 35, 69};
+        for (int n = 0; n < which.length; n++) {
+            LayoutBox b = box(ctx, "b" + which[n]);
+            int[] top = px(img, sx, b.x + b.w / 2, b.y + 3, s), bottom = px(img, sx, b.x + b.w / 2, b.y + b.h - 4, s);
+            check(top[0] > top[2] + 60 && bottom[2] > bottom[0] + 60, "띠 #" + which[n] + " 는 빨강 → 파랑으로 그려져야 한다: " + hex(top) + " / " + hex(bottom));
+            reds[n] = top[0];
+        }
+        // 첫 색의 빨강이 #0(FF) > #35(DC) > #69(BA) 로 줄어든다. 프레임 중간에 해제된 텍스처는 GL 이 이름을 다시 쓰므로 앞 상자가 뒤 상자의 띠로 그려진다
+        check(reds[0] > reds[1] + 15 && reds[1] > reds[2] + 15, "상자마다 자기 색 띠로 그려져야 한다(해제된 텍스처를 쓰지 않음): " + java.util.Arrays.toString(reds));
+
+        // 캐시가 차기 전에는 한 프레임 몫 없이 만든다: 처음 보는 반지름 20개·필터 10개를 연 첫 프레임부터 모두 정확히 그린다(근사·필터 없음으로 넘기지 않는다)
+        int rounds0 = ctx.computeOnClient(mc -> RoundPipelines.cachedCount()), filters0 = ctx.computeOnClient(mc -> FilterPipelines.cachedCount());
+        check(rounds0 + 20 <= 64 && filters0 + 10 <= 48, "앞 단계가 캐시를 너무 채웠다(테스트 전제): " + rounds0 + " / " + filters0);
+        int rDenied0 = ctx.computeOnClient(mc -> RoundPipelines.deniedCount()), fDenied0 = ctx.computeOnClient(mc -> FilterPipelines.deniedCount());
+        open(ctx, "gt_vis_burst", false);
+        int rDenied = ctx.computeOnClient(mc -> RoundPipelines.deniedCount()) - rDenied0, fDenied = ctx.computeOnClient(mc -> FilterPipelines.deniedCount()) - fDenied0;
+        check(rDenied == 0 && fDenied == 0, "캐시가 차기 전에는 새 조합을 미루지 않는다(둥근 모양 / 필터 거절 수): " + rDenied + " / " + fDenied);
+
+        open(ctx, "gt_vis_churn", false);
+        int created0 = ctx.computeOnClient(mc -> GradientTextures.createdCount());
+        int rClosed0 = ctx.computeOnClient(mc -> RoundPipelines.closedCount());
+        for (int i = 0; i < 120; i++) {
+            int k = i;
+            ctx.runOnClient(mc -> {
+                var el = ((UiScreen) mc.gui.screen()).document().query("#anim");
+                el.setStyle("border-radius", Integer.toString(1 + k % 60));
+                el.setStyle("box-shadow", "0 0 " + (1 + k % 47) + " #000000");
+                el.setStyle("background", "linear-gradient(" + (k * 3 % 360) + "deg, #FF0000, #0000FF)");
+                el.setStyle("opacity", String.format(java.util.Locale.ROOT, "%.2f", 0.2 + (k % 80) / 100.0));
+            });
+            ctx.waitTick();
+        }
+        ctx.waitTicks(3);
+        int pipelines = ctx.computeOnClient(mc -> RoundPipelines.cachedCount());
+        check(pipelines <= 64 + 8, "둥근 모양 파이프라인은 오래 안 쓴 것부터 지워져야 한다: " + pipelines);
+        // 지운 것은 게임의 파이프라인 캐시에서도 빠져 닫힌다(우리 캐시에서만 지우면 컴파일된 것이 게임 쪽에 끝없이 쌓인다)
+        int rClosed = ctx.computeOnClient(mc -> RoundPipelines.closedCount()) - rClosed0, rCompiled = ctx.computeOnClient(mc -> RoundPipelines.compiledCount());
+        check(rClosed >= 30, "지운 둥근 모양 파이프라인의 컴파일된 것을 닫아야 한다: " + rClosed);
+        check(rCompiled >= 0 && rCompiled <= 64 + 16, "게임 캐시에 남은 둥근 모양 파이프라인도 상한 안이어야 한다: " + rCompiled);
+        int created = ctx.computeOnClient(mc -> GradientTextures.createdCount()) - created0;
+        check(created <= 2, "불투명도·각도만 바뀌는 그라디언트는 색 띠를 새로 만들지 않아야 한다: " + created);
+        int after = ctx.computeOnClient(mc -> GradientTextures.cachedCount());
+        check(after <= 64, "쓰지 않는 색 띠는 프레임 끝에 64개까지 정리된다: " + after);
+
+        open(ctx, "gt_vis_static", false);
+        ctx.waitTicks(5);
+        img = read(ctx.takeScreenshot("vis-shader-caches"));
+        LayoutBox con = box(ctx, "scon"), solid = box(ctx, "ssolid");
+        int[] conBottom = px(img, sx, con.x + con.w / 2, con.y + con.h - 4, s), conTop = px(img, sx, con.x + con.w / 2 + 3, con.y + 3, s);
+        check(conBottom[1] > conBottom[0] + 60 && conBottom[1] > conBottom[2] + 60,
+                "애니메이션 뒤에 처음 보는 원뿔 그라디언트도 셰이더로 그린다(근사면 한 색): 아래쪽은 초록 쪽: " + hex(conBottom));
+        check(conTop[2] > conTop[1] + 40 || conTop[0] > conTop[1] + 40, "원뿔 그라디언트 위쪽은 초록이 아니다: " + hex(conTop));
+        int[] sc = px(img, sx, solid.x + solid.w / 2, solid.y + solid.h / 2, s), sk = px(img, sx, solid.x, solid.y, s);
+        check(isNear(sc, 0x00, 0xDD, 0x00, 30) && !isNear(sk, 0x00, 0xDD, 0x00, 60), "처음 보는 반지름(23)의 둥근 상자: " + hex(sc) + " / " + hex(sk));
+
+        quietBurst(ctx);
+        unrelatedPipelines(ctx);
+        filterCaches(ctx, s, sx);
+    }
+
+    /**
+     * 캐시가 한 번 찬 뒤에도 애니메이션이 멈추고 한동안(60 프레임) 지운 것이 없으면 한 프레임 몫(16)을 다시 풀어, 처음 보는 반지름 20개를 연 첫 프레임부터 모두 정확히 그린다.
+     */
+    private void quietBurst(ClientGameTestContext ctx) {
+        ctx.waitTicks(80);
+        int rounds = ctx.computeOnClient(mc -> RoundPipelines.cachedCount());
+        check(rounds >= 64, "애니메이션 뒤에는 둥근 모양 캐시가 차 있어야 한다(테스트 전제): " + rounds);
+        int denied0 = ctx.computeOnClient(mc -> RoundPipelines.deniedCount());
+        open(ctx, "gt_vis_burst2", false);
+        int denied = ctx.computeOnClient(mc -> RoundPipelines.deniedCount()) - denied0;
+        check(denied == 0, "애니메이션이 멈춘 뒤에는 캐시가 차 있어도 새 조합을 미루지 않는다(거절 수): " + denied);
+    }
+
+    /**
+     * 게임의 파이프라인 캐시에 이 모드와 상관없는 파이프라인이 1200 개 더 생겨도(큰 모드팩이 나중에 컴파일하는 것) 재활용이 꺼지지 않는다:
+     * 누수 감시는 이 모드의 파이프라인만 센다.
+     */
+    private void unrelatedPipelines(ClientGameTestContext ctx) {
+        List<RenderPipeline> added = new java.util.ArrayList<>();
+        ctx.runOnClient(mc -> {
+            Map<RenderPipeline, CompiledRenderPipeline> m = gamePipelineCache();
+            RenderPipeline vanilla = m.keySet().stream().filter(k -> "minecraft".equals(k.getLocation().getNamespace())).findFirst()
+                    .orElseThrow(() -> new AssertionError("게임 캐시에 바닐라 파이프라인이 없다"));
+            CompiledRenderPipeline compiled = m.get(vanilla);      // 맵의 항목 객체는 넣으면(재해시) 다른 칸을 가리키므로 값을 먼저 꺼내 둔다
+            for (int i = 0; i < 1200; i++) {
+                RenderPipeline p = RenderPipeline.builder().withLocation(Identifier.parse("minecraft:gt_unrelated_" + i))
+                        .withVertexShader(vanilla.getShaders().get(ShaderType.VERTEX))
+                        .withFragmentShader(vanilla.getShaders().get(ShaderType.FRAGMENT))
+                        .withPrimitiveTopology(vanilla.getPrimitiveTopology()).build();   // 컴파일하지 않는다: 값은 바닐라 것을 같이 쓴다
+                m.put(p, compiled);
+                added.add(p);
+            }
+        });
+        try {
+            open(ctx, "gt_vis_churn", false);
+            int closed0 = ctx.computeOnClient(mc -> RoundPipelines.closedCount()), denied0 = ctx.computeOnClient(mc -> RoundPipelines.deniedCount());
+            for (int i = 0; i < 40; i++) {
+                int k = i;
+                ctx.runOnClient(mc -> {
+                    var el = ((UiScreen) mc.gui.screen()).document().query("#anim");
+                    el.setStyle("border-radius", Integer.toString(2 + k));
+                    el.setStyle("box-shadow", "0 0 " + (3 + k) + " #000000");
+                });
+                ctx.waitTick();
+            }
+            ctx.waitTicks(3);
+            int closed = ctx.computeOnClient(mc -> RoundPipelines.closedCount()) - closed0, denied = ctx.computeOnClient(mc -> RoundPipelines.deniedCount()) - denied0;
+            check(closed >= 40, "상관없는 파이프라인이 늘어도 지운 둥근 모양 파이프라인을 계속 닫아야 한다: " + closed);
+            check(denied == 0, "상관없는 파이프라인이 늘어도 재활용이 꺼져 새 조합을 거절하면 안 된다: " + denied);
+        } finally {
+            ctx.runOnClient(mc -> {
+                Map<RenderPipeline, CompiledRenderPipeline> m = gamePipelineCache();
+                for (RenderPipeline p : added) m.remove(p);         // 값은 바닐라 것을 같이 쓰므로 닫지 않는다
+            });
+        }
+    }
+
+    /** 게임의 지금 파이프라인 캐시(없으면 대체 캐시)의 내용. 비공개 필드라 이름으로 읽는다(26.x 는 난독화가 없다). */
+    @SuppressWarnings("unchecked")
+    private static Map<RenderPipeline, CompiledRenderPipeline> gamePipelineCache() {
+        try {
+            Field cur = RenderSystem.class.getDeclaredField("currentPipelineCache"), fb = RenderSystem.class.getDeclaredField("fallbackPipelineCache");
+            Field map = PipelineCache.class.getDeclaredField("cache");
+            cur.setAccessible(true);
+            fb.setAccessible(true);
+            map.setAccessible(true);
+            Object pc = cur.get(null) != null ? cur.get(null) : fb.get(null);
+            return (Map<RenderPipeline, CompiledRenderPipeline>) map.get(pc);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("게임의 파이프라인 캐시를 읽지 못했다", e);
+        }
+    }
+
+    /**
+     * 색 필터 쪽(code-issues 8.4-4 / 8.4-8): {@code filter: hue-rotate()} 를 48개보다 많은 값으로 움직여도 필터 파이프라인은 오래 안 쓴 것을 지우고(게임 캐시에서도 닫는다),
+     * 그 뒤 처음 보는 필터를 건 이미지도 필터대로 그린다. 필터 아래 그라디언트는 색 행렬을 띠에 굽는데, 한 프레임에 그런 띠가 64개보다 많아도 그 프레임이 쓰는 띠를 해제하지 않는다.
+     */
+    private void filterCaches(ClientGameTestContext ctx, int s, double sx) {
+        open(ctx, "gt_vis_fchurn", false);
+        int fClosed0 = ctx.computeOnClient(mc -> FilterPipelines.closedCount());
+        for (int i = 0; i < 120; i++) {
+            int k = i;
+            ctx.runOnClient(mc -> {
+                var doc = ((UiScreen) mc.gui.screen()).document();
+                String f = "hue-rotate(" + (k * 3) + "deg)";
+                doc.query("#fimg").setStyle("filter", f);
+                doc.query("#fgrad").setStyle("filter", f);
+            });
+            ctx.waitTick();
+        }
+        ctx.waitTicks(3);
+        int filters = ctx.computeOnClient(mc -> FilterPipelines.cachedCount()), fCompiled = ctx.computeOnClient(mc -> FilterPipelines.compiledCount());
+        int fClosed = ctx.computeOnClient(mc -> FilterPipelines.closedCount()) - fClosed0;
+        check(filters <= 48 + 8, "색 필터 파이프라인은 오래 안 쓴 것부터 지워져야 한다: " + filters);
+        check(fClosed >= 10, "지운 색 필터 파이프라인의 컴파일된 것을 닫아야 한다: " + fClosed);
+        check(fCompiled >= 0 && fCompiled <= 48 + 8, "게임 캐시에 남은 색 필터 파이프라인도 상한 안이어야 한다: " + fCompiled);
+        int bands = ctx.computeOnClient(mc -> GradientTextures.cachedCount());
+        check(bands <= 64, "움직이는 필터가 만든 색 띠도 프레임 끝에 64개까지 정리된다: " + bands);
+
+        open(ctx, "gt_vis_fstatic", false);
+        BufferedImage img = read(ctx.takeScreenshot("vis-filter-caches"));
+        LayoutBox fs = box(ctx, "fs"), fsg = box(ctx, "fsg");
+        int[] dim = px(img, sx, fs.x + fs.w / 2, fs.y + fs.h / 2, s);
+        check(isNear(dim, 0x80, 0x00, 0x80, 30), "애니메이션 뒤에 처음 보는 필터(brightness(0.5))도 셰이더로 입힌다(마젠타의 절반): " + hex(dim));
+        int[] gTop = px(img, sx, fsg.x + fsg.w / 2, fsg.y + 3, s), gBottom = px(img, sx, fsg.x + fsg.w / 2, fsg.y + fsg.h - 4, s);
+        check(gTop[1] > gTop[0] + 60 && gTop[2] > gTop[0] + 60 && gBottom[0] > gBottom[2] + 60 && gBottom[1] > gBottom[2] + 60,
+                "invert(1) 를 건 빨강 → 파랑 그라디언트는 청록 → 노랑: " + hex(gTop) + " / " + hex(gBottom));
+
+        open(ctx, "gt_vis_fbands", false);
+        ctx.waitTicks(5);
+        int held = ctx.computeOnClient(mc -> GradientTextures.cachedCount());
+        check(held >= 70, "필터를 구운 색 띠(70개)는 그 프레임 동안 모두 남아 있어야 한다: " + held);
+        img = read(ctx.takeScreenshot("vis-filter-bands"));
+        int[] reds = new int[3];
+        int[] which = {0, 35, 69};
+        for (int n = 0; n < which.length; n++) {
+            LayoutBox b = box(ctx, "fb" + which[n]);
+            int[] top = px(img, sx, b.x + b.w / 2, b.y + 3, s);
+            reds[n] = top[0];
+        }
+        // brightness 1 → 0.825 → 0.655: 빨강 FF > D2 > A7. 해제된 띠를 쓰면 앞 상자가 뒤 상자의 띠로 그려진다
+        check(reds[0] > reds[1] + 15 && reds[1] > reds[2] + 15, "필터 상자마다 자기 색 띠로 그려져야 한다(해제된 텍스처를 쓰지 않음): " + java.util.Arrays.toString(reds));
+    }
+
+    /**
+     * CSS3 2차 계획(8A~8E)이 실제 화면에서 맞게 나온다(GUI 배율 2): 색 필터 셰이더(이미지), transform(이동·기울이기)과 그 자리의 히트 테스트,
+     * 배경 이미지(크기/위치), border-image, object-fit, visibility, grid 영역.
+     */
+    private void phase8(ClientGameTestContext ctx) {
+        open(ctx, "gt_vis_p8", false);
+        ctx.waitTicks(30);
+        Path shot = ctx.takeScreenshot("vis-phase8");
+        BufferedImage img = read(shot);
+        int s = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        double sx = img.getWidth() / (double) ctx.computeOnClient(mc -> mc.getWindow().getWidth());
+        java.util.List<String> warnings = ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).document().warnings());
+        check(warnings.isEmpty(), "경고 없이 읽혀야 한다: " + warnings);
+
+        LayoutBox inv = box(ctx, "inv"), gray = box(ctx, "gray"), plain = box(ctx, "plain");
+        int[] pInv = px(img, sx, inv.x + 20, inv.y + 20, s), pGray = px(img, sx, gray.x + 20, gray.y + 20, s), pPlain = px(img, sx, plain.x + 20, plain.y + 20, s);
+        check(isNear(pPlain, 0xFF, 0x00, 0xFF, 30), "필터 없는 이미지는 마젠타: " + hex(pPlain));
+        check(isNear(pInv, 0x00, 0xFF, 0x00, 40), "filter: invert(1) 인 이미지는 초록(마젠타의 반대)이어야 한다: " + hex(pInv));
+        check(Math.abs(pGray[0] - pGray[1]) < 12 && Math.abs(pGray[1] - pGray[2]) < 12 && pGray[0] > 40 && pGray[0] < 110,
+                "filter: grayscale(1) 인 이미지는 회색(밝기 0.28 근처)이어야 한다: " + hex(pGray));
+
+        LayoutBox mv = box(ctx, "mv"), sk = box(ctx, "sk");
+        int[] moved = px(img, sx, mv.x + 60 + 20, mv.y + 10, s), origin = px(img, sx, mv.x + 20, mv.y + 10, s);
+        check(isNear(moved, 0xFF, 0x00, 0x00, 40), "transform: translate(60px) 로 옮겨진 자리에 그려져야 한다: " + hex(moved));
+        check(!isNear(origin, 0xFF, 0x00, 0x00, 80), "원래 자리는 비어 있어야 한다: " + hex(origin));
+        String hitMoved = ctx.computeOnClient(mc -> {
+            LayoutBox h = ((UiScreen) mc.gui.screen()).document().hitTest(mv.x + 60 + 20, mv.y + 10);
+            return h == null ? null : h.id();
+        });
+        check("mv".equals(hitMoved), "옮겨진 자리에서 마우스가 맞아야 한다: " + hitMoved);
+        int[] skOut = px(img, sx, sk.x + sk.w + 10, sk.y + sk.h - 3, s), skIn = px(img, sx, sk.x + sk.w - 3, sk.y + 2, s);
+        check(isNear(skOut, 0x00, 0xFF, 0x00, 50), "skewX(45deg): 아래쪽은 오른쪽으로 밀려 상자 밖에 그려진다: " + hex(skOut));
+        check(!isNear(skIn, 0x00, 0xFF, 0x00, 80), "skewX(45deg): 위쪽 오른쪽 끝은 비어 있다: " + hex(skIn));
+
+        LayoutBox tile = box(ctx, "tile"), frame = box(ctx, "frame"), fit = box(ctx, "fit"), hid = box(ctx, "hid");
+        int[] tCorner = px(img, sx, tile.x + tile.w - 4, tile.y + tile.h - 4, s), tBack = px(img, sx, tile.x + 4, tile.y + 4, s);
+        check(isNear(tCorner, 0xFF, 0x00, 0xFF, 40), "배경 이미지(오른쪽 아래, 16px): " + hex(tCorner));
+        check(isNear(tBack, 0x00, 0x00, 0x80, 40), "배경색은 그대로: " + hex(tBack));
+        int[] fCorner = px(img, sx, frame.x + 1, frame.y + 1, s), fMid = px(img, sx, frame.x + frame.w / 2, frame.y + frame.h / 2, s),
+                fEdge = px(img, sx, frame.x + frame.w / 2, frame.y + 1, s);
+        check(isNear(fCorner, 0x00, 0xFF, 0x00, 40) && isNear(fEdge, 0x00, 0xFF, 0x00, 40), "border-image: 테두리 조각(초록): " + hex(fCorner) + " / " + hex(fEdge));
+        check(isNear(fMid, 0x00, 0x00, 0xFF, 40), "border-image fill: 가운데(파랑): " + hex(fMid));
+        int[] fitMid = px(img, sx, fit.x + fit.w / 2, fit.y + fit.h / 2, s), fitSide = px(img, sx, fit.x + 3, fit.y + fit.h / 2, s);
+        check(isNear(fitMid, 0xFF, 0x00, 0xFF, 40), "object-fit: contain - 가운데에 이미지: " + hex(fitMid));
+        check(isNear(fitSide, 0x10, 0x10, 0x10, 30), "object-fit: contain - 양옆은 비어 있다: " + hex(fitSide));
+        int[] hidden = px(img, sx, hid.x + 10, hid.y + 5, s);
+        check(isNear(hidden, 0x10, 0x10, 0x10, 30), "visibility: hidden 은 그리지 않는다: " + hex(hidden));
+        check(hid.w == 40 && hid.h == 10, "visibility: hidden 도 자리는 차지한다");
+
+        LayoutBox ga = box(ctx, "ga"), gb = box(ctx, "gb"), gc = box(ctx, "gc"), grid = box(ctx, "areas");
+        check(ga.w == grid.w && ga.y == grid.y, "grid-template-areas: head 는 윗줄 전체: " + ga.x + "," + ga.y + " " + ga.w + "x" + ga.h);
+        check(gb.x == grid.x && gb.y == grid.y + 10 && gb.w == 30, "side 는 둘째 줄 왼쪽 30px: " + gb.x + "," + gb.y + " " + gb.w);
+        check(gc.x == grid.x + 30 && gc.w == grid.w - 30, "main 은 둘째 줄 나머지: " + gc.x + " " + gc.w);
     }
 
     /** 이미지 둥근 모서리, 안쪽 그림자, :has(), row-reverse, 겹치는 애니메이션이 실제 화면에서 맞게 나온다(GUI 배율 2). */
@@ -242,6 +509,113 @@ public class Css3VisualClientGameTest implements FabricClientGameTest {
                       </column>
                     </screen>
                     """);
+            BufferedImage frameImg = new BufferedImage(12, 12, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 12; y++) {
+                for (int x = 0; x < 12; x++) frameImg.setRGB(x, y, x < 4 || x >= 8 || y < 4 || y >= 8 ? 0xFF00FF00 : 0xFF0000FF);
+            }
+            ImageIO.write(frameImg, "png", images.resolve("gt_frame.png").toFile());
+            Files.writeString(base.resolve("ui/gt_vis_p8.uiml"), """
+                    <screen>
+                      <style>
+                        screen { background: #101010; }
+                        image { width: 40; height: 40; }
+                        #inv { filter: invert(1); }
+                        #gray { filter: grayscale(1); }
+                        #mv { width: 40; height: 20; background: #FF0000; transform: translate(60px, 0); }
+                        #sk { width: 40; height: 40; background: #00FF00; transform: skewX(45deg); }
+                        #tile { width: 60; height: 40; background: #000080 url(gt_magenta.png) right bottom / 16px 16px no-repeat; }
+                        #frame { width: 60; height: 40; border: 4 solid #FF0000; border-image: url(gt_frame.png) 4 fill; }
+                        #fit { width: 80; height: 30; object-fit: contain; }
+                        #hid { width: 40; height: 10; background: #FFFF00; visibility: hidden; }
+                        #areas { width: 100; grid-template-columns: 30px 1fr; grid-template-rows: 10px 20px; grid-template-areas: "head head" "side main"; }
+                        #areas > panel { width: fill; height: fill; }
+                        #ga { grid-area: head; background: #884400; } #gb { grid-area: side; background: #448800; } #gc { grid-area: main; background: #004488; }
+                      </style>
+                      <column gap="8" anchor="top-left" x="20" y="20">
+                        <row gap="8"><image id="plain" src="file:gt_magenta.png"/><image id="inv" src="file:gt_magenta.png"/><image id="gray" src="file:gt_magenta.png"/></row>
+                        <panel id="mv"/>
+                        <panel id="sk"/>
+                        <panel id="hid"/>
+                      </column>
+                      <column gap="8" anchor="top-left" x="220" y="20">
+                        <panel id="tile"/>
+                        <panel id="frame"/>
+                        <image id="fit" src="file:gt_magenta.png"/>
+                        <grid id="areas"><panel id="gc"/><panel id="ga"/><panel id="gb"/></grid>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_vis_churn.uiml"), """
+                    <screen>
+                      <style>
+                        screen { background: #101010; }
+                        #anim { width: 80; height: 40; background: linear-gradient(0deg, #FF0000, #0000FF); border-radius: 1; box-shadow: 0 0 1 #000000; }
+                      </style>
+                      <panel id="anim" anchor="top-left" x="40" y="40"/>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_vis_static.uiml"), """
+                    <screen>
+                      <style>
+                        screen { background: #101010; }
+                        #scon { width: 50; height: 50; border-radius: 13; background: conic-gradient(from 17deg, #FF0000, #00FF00, #0000FF); }
+                        #ssolid { width: 60; height: 50; border-radius: 23; background: #00DD00; box-shadow: 0 0 7 #000000; }
+                      </style>
+                      <row gap="20" anchor="top-left" x="40" y="40"><panel id="scon"/><panel id="ssolid"/></row>
+                    </screen>
+                    """);
+            StringBuilder bands = new StringBuilder("<screen><style>screen { background: #101010; } .b { width: 40; height: 20; border-radius: 4; }</style>"
+                    + "<column gap=\"4\" anchor=\"top-left\" x=\"20\" y=\"20\">");
+            for (int i = 0; i < 70; i++) {                          // 70개 모두 정지점 색이 달라 색 띠가 70개 필요하다
+                if (i % 10 == 0) bands.append(i == 0 ? "" : "</row>").append("<row gap=\"4\">");
+                bands.append(String.format(java.util.Locale.ROOT, "<panel id=\"b%d\" class=\"b\" style=\"background: linear-gradient(#%02X0000, #0000FF)\"/>", i, 255 - i));
+            }
+            Files.writeString(base.resolve("ui/gt_vis_bands.uiml"), bands.append("</row></column></screen>").toString());
+            StringBuilder burst = new StringBuilder("<screen><style>screen { background: #101010; } .r { width: 42; height: 42; background: #00DD00; }"
+                    + " image { width: 16; height: 16; }</style><column gap=\"4\" anchor=\"top-left\" x=\"20\" y=\"20\"><row gap=\"2\">");
+            for (int i = 0; i < 20; i++) {                          // 처음 보는 반지름 조합 20개(한 프레임에 16개보다 많다). 상자가 42 라 줄어들지 않는다
+                if (i == 10) burst.append("</row><row gap=\"2\">");
+                burst.append(String.format(java.util.Locale.ROOT, "<panel id=\"r%d\" class=\"r\" style=\"border-radius: %d 1 %d 1\"/>", i, 20 + i, 20 + i));
+            }
+            burst.append("</row><row gap=\"2\">");
+            for (int i = 0; i < 10; i++) {                          // 처음 보는 색 필터 10개(한 프레임에 8개보다 많다)
+                burst.append(String.format(java.util.Locale.ROOT, "<image id=\"f%d\" src=\"file:gt_magenta.png\" style=\"filter: brightness(%.2f)\"/>", i, 0.30 + 0.02 * i));
+            }
+            Files.writeString(base.resolve("ui/gt_vis_burst.uiml"), burst.append("</row></column></screen>").toString());
+            StringBuilder burst2 = new StringBuilder("<screen><style>screen { background: #101010; } .r { width: 42; height: 42; background: #00DD00; }</style>"
+                    + "<column gap=\"4\" anchor=\"top-left\" x=\"20\" y=\"20\"><row gap=\"2\">");
+            for (int i = 0; i < 20; i++) {                          // 앞에서 쓰지 않은 반지름 조합 20개(한 프레임 몫 16개보다 많다)
+                if (i == 10) burst2.append("</row><row gap=\"2\">");
+                burst2.append(String.format(java.util.Locale.ROOT, "<panel id=\"q%d\" class=\"r\" style=\"border-radius: 2 %d 2 %d\"/>", i, 1 + i, 1 + i));
+            }
+            Files.writeString(base.resolve("ui/gt_vis_burst2.uiml"), burst2.append("</row></column></screen>").toString());
+            Files.writeString(base.resolve("ui/gt_vis_fchurn.uiml"), """
+                    <screen>
+                      <style>
+                        screen { background: #101010; }
+                        #fimg { width: 40; height: 40; }
+                        #fgrad { width: 80; height: 40; background: linear-gradient(#FF0000, #0000FF); }
+                      </style>
+                      <row gap="20" anchor="top-left" x="40" y="40"><image id="fimg" src="file:gt_magenta.png"/><panel id="fgrad"/></row>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_vis_fstatic.uiml"), """
+                    <screen>
+                      <style>
+                        screen { background: #101010; }
+                        #fs { width: 40; height: 40; filter: brightness(0.5); }
+                        #fsg { width: 80; height: 40; background: linear-gradient(#FF0000, #0000FF); filter: invert(1); }
+                      </style>
+                      <row gap="20" anchor="top-left" x="40" y="40"><image id="fs" src="file:gt_magenta.png"/><panel id="fsg"/></row>
+                    </screen>
+                    """);
+            StringBuilder fbands = new StringBuilder("<screen><style>screen { background: #101010; } .b { width: 40; height: 20; border-radius: 4;"
+                    + " background: linear-gradient(#FF0000, #0000FF); }</style><column gap=\"4\" anchor=\"top-left\" x=\"20\" y=\"20\">");
+            for (int i = 0; i < 70; i++) {                          // 정지점은 같고 필터만 달라 색 행렬을 구운 색 띠가 70개 필요하다
+                if (i % 10 == 0) fbands.append(i == 0 ? "" : "</row>").append("<row gap=\"4\">");
+                fbands.append(String.format(java.util.Locale.ROOT, "<panel id=\"fb%d\" class=\"b\" style=\"filter: brightness(%.3f)\"/>", i, 1 - 0.005 * i));
+            }
+            Files.writeString(base.resolve("ui/gt_vis_fbands.uiml"), fbands.append("</row></column></screen>").toString());
             Files.writeString(base.resolve("ui/gt_vis_editor.uiml"), """
                     <screen>
                       <style>

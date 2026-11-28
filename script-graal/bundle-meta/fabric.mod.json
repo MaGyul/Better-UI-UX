@@ -4,7 +4,8 @@
   "version": "${version}",
   "name": "Better UI/UX - Script runtime (GraalJS)",
   "description": "Optional JavaScript runtime for Better UI/UX documents. Sandboxed GraalJS (about 37 MB). Cannot limit memory use: only enable scripting for UI packs you trust.",
-  "license": "All-Rights-Reserved",
+  "license": "Apache-2.0",
+  "icon": "assets/better_uiux_script/icon.png",
   "environment": "client",
   "depends": {
     "better_uiux": "*",

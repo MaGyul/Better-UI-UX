@@ -3,12 +3,11 @@ package dev.magyul.betteruiux.neoforge;
 import dev.magyul.betteruiux.api.DrawCommand;
 import dev.magyul.betteruiux.api.DrawList;
 import dev.magyul.betteruiux.mc26.UiOpener;
-import dev.magyul.betteruiux.mc26.UiScreen;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.TitleScreen;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -28,7 +27,9 @@ final class NeoSmoke {
             Minecraft mc = Minecraft.getInstance();
             tick++;
             try {
-                if (openedAt < 0 && mc.gui.screen() instanceof TitleScreen && tick > 20) {
+                if (mcvOpenedAt >= 0) mcv(mc);
+                else if (cssPass != null) startMcv(mc, baseDir);
+                else if (openedAt < 0 && dev.magyul.betteruiux.mc26.screen.VanillaScreens.isTitle(mc.gui.screen()) && tick > 20) {
                     write(baseDir);
                     UiOpener.open("smoke_css", baseDir, false);
                     openedAt = tick;
@@ -91,7 +92,75 @@ final class NeoSmoke {
         else if (!cornerEmpty) fail(mc, "둥근 모서리 끝이 비어 있지 않다: " + java.util.Arrays.toString(corner));
         else if (diff < 200) fail(mc, "그라디언트 위/아래 색이 같다: " + java.util.Arrays.toString(top) + " / " + java.util.Arrays.toString(bottom));
         else {
-            System.out.println("[SMOKE] PASS rects=" + why + " pixels ok (scale " + sc + ")");
+            cssPass = "rects=" + why + " pixels ok (scale " + sc + ")";      // 이어서 <mc-viewer> 를 확인한다
+        }
+    }
+
+    // ---- <mc-viewer>: 타이틀 화면에서 가상 월드(블록 + 블록 엔티티 + 엔티티)를 그리고, 유체 흐름과 길찾기가 도는지 본다 ----
+
+    private static String cssPass;
+    private static Path mcvDir;
+    private static int mcvOpenedAt = -1, mcvShotAt = -1;
+    private static long mcvShotTime;
+
+    /** 개발용 설정(config.toml)을 건드리지 않도록 따로 둔 폴더에 스크립트를 켠 설정과 화면을 쓰고 연다. */
+    private static void startMcv(Minecraft mc, Path baseDir) throws IOException {
+        mcvDir = baseDir.resolveSibling("better-uiux-smoke");
+        Files.createDirectories(mcvDir.resolve("ui"));
+        Files.writeString(mcvDir.resolve("config.toml"), "[scripting]\nenabled = true\n");
+        Files.writeString(mcvDir.resolve("ui/smoke_mcv.uiml"), "<screen><script src=\"smoke_mcv.uijs\"/>"
+                + "<column anchor=\"top-left\" x=\"4\" y=\"4\" gap=\"2\"><label id=\"r\" text=\"r\"/><label id=\"a\" text=\"a\"/><label id=\"f\" text=\"f\"/></column>"
+                + "<mc-viewer id=\"view\" anchor=\"center\" width=\"300\" height=\"200\"/></screen>");
+        Files.writeString(mcvDir.resolve("ui/smoke_mcv.uijs"), "var w, cow;\nfunction onInit() {\n"
+                + "  w = mcv.createWorld(12, 4, 9);\n  w.fill(0, 0, 0, 11, 0, 8, 'white_concrete');\n"
+                + "  w.fill(5, 1, 0, 5, 2, 3, 'stone_bricks');\n  w.fill(8, 1, 0, 11, 1, 5, 'red_concrete');\n"
+                + "  w.fill(0, 1, 6, 11, 1, 6, 'stone_bricks');\n  w.setBlock(0, 1, 7, 'water');\n  w.setFluidFlow(true);\n  w.setSunAngle(-45, 60);\n"
+                + "  w.setBlock(3, 1, 0, 'chest[facing=south]');\n  w.spawnEntity(2.5, 1, 4.5, 'pig');\n"
+                + "  cow = w.spawnEntity(1.5, 1, 2.5, 'cow');\n  (document.querySelector('#r').textContent = 'path ' + cow.pathTo(9.5, 2, 2.5, 6));\n}\n"
+                + "function onTick() {\n  (document.querySelector('#a').textContent = (cow.navigating ? 'going ' : 'idle ') + Math.floor(cow.x) + ',' + cow.y + ',' + Math.floor(cow.z));\n"
+                + "  (document.querySelector('#f').textContent = w.getBlock(3, 1, 7).block);\n}\n");
+        UiOpener.open("smoke_mcv", mcvDir, false);
+        mcvOpenedAt = tick;
+    }
+
+    private static void mcv(Minecraft mc) {
+        if (tick - mcvOpenedAt < 300) return;                           // 스크립트 런타임·가상 레벨 준비 + 소가 걸어가는 시간
+        if (!(mc.gui.screen() instanceof UiScreen s) || !s.uiId().equals("smoke_mcv")) { fail(mc, "mc-viewer 화면이 열리지 않았다: " + mc.gui.screen()); return; }
+        if (mcvShotAt < 0) {
+            mcvShotAt = tick;
+            mcvShotTime = System.currentTimeMillis() - 1000;
+            net.minecraft.client.Screenshot.grab(mc, false);
+            return;
+        }
+        java.awt.image.BufferedImage img = null;
+        java.io.File[] files = new java.io.File(mc.gameDirectory, "screenshots").listFiles((d, n) -> n.endsWith(".png"));
+        if (files != null) for (java.io.File f : files) {
+            if (f.lastModified() >= mcvShotTime && f.length() > 0) {
+                try { img = javax.imageio.ImageIO.read(f); } catch (IOException | RuntimeException e) { img = null; }
+            }
+        }
+        if (img == null) {
+            if (tick - mcvShotAt > 200) fail(mc, "mc-viewer 스크린샷 파일을 읽지 못했다");
+            return;
+        }
+        int sc = (int) mc.getWindow().getGuiScale();
+        var view = s.document().findById("view");
+        int red = 0;
+        for (int gy = view.y; gy < view.y + view.h; gy++) {
+            for (int gx = view.x; gx < view.x + view.w; gx++) {
+                int p = img.getRGB(Math.min(img.getWidth() - 1, gx * sc), Math.min(img.getHeight() - 1, gy * sc));
+                int r = p >> 16 & 0xFF, g = p >> 8 & 0xFF, b = p & 0xFF;
+                if (r > 55 && r > g * 2.2 && r > b * 2.2) red++;
+            }
+        }
+        String path = s.document().query("#r").text(), at = s.document().query("#a").text(), fluid = s.document().query("#f").text();
+        String got = "red=" + red + " " + path + " / " + at + " / " + fluid;
+        if (!s.document().warnings().isEmpty()) fail(mc, "mc-viewer 경고: " + s.document().warnings());
+        else if (red < 100) fail(mc, "mc-viewer 의 빨간 블록이 그려지지 않았다: " + got);
+        else if (!path.equals("path true") || !at.equals("idle 9,2,2")) fail(mc, "길찾기가 도착하지 못했다: " + got);
+        else if (!fluid.equals("minecraft:water[level=3]")) fail(mc, "유체가 흐르지 않았다: " + got);
+        else {
+            System.out.println("[SMOKE] PASS " + cssPass + " | mc-viewer " + got);
             done = true;
             mc.stop();
         }

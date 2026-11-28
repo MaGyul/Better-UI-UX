@@ -46,9 +46,14 @@ final class TextEditModel {
         cursor = e;
     }
 
-    /** 선택 범위가 있으면 바꾸고 없으면 커서에 넣는다. 제어 문자/줄바꿈은 공백 하나로. 길이 제한을 넘으면 잘라 넣는다. */
+    /** 여러 줄 편집({@code textarea}): 줄바꿈을 남긴다(탭은 공백 넷). */
+    boolean multiline;
+
+    /** 선택 범위가 있으면 바꾸고 없으면 커서에 넣는다. 제어 문자/줄바꿈은 공백 하나로(여러 줄이면 줄바꿈은 남긴다). 길이 제한을 넘으면 잘라 넣는다. */
     boolean insert(String s, int maxLen) {
-        String clean = s.replaceAll("[\\r\\n\\t]+", " ").replaceAll("\\p{Cntrl}", "");
+        String clean = multiline
+                ? s.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ").replaceAll("[\\p{Cntrl}&&[^\\n]]", "")
+                : s.replaceAll("[\\r\\n\\t]+", " ").replaceAll("\\p{Cntrl}", "");
         if (clean.isEmpty()) return false;
         if (hasSelection()) deleteSelection();
         int room = maxLen - buf.length();

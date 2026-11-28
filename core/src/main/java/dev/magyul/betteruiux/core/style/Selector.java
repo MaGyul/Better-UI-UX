@@ -1,6 +1,8 @@
 package dev.magyul.betteruiux.core.style;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.LayoutBox;
+import dev.magyul.betteruiux.core.layout.StyleMap;
 import dev.magyul.betteruiux.core.xml.UiNode;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +40,7 @@ public final class Selector {
     /** {@code combinator}: 바로 왼쪽 단계와의 관계(첫 단계에서는 의미 없음). */
     public record Step(Compound compound, Combinator combinator) {}
 
-    private static final Set<String> DYNAMIC = Set.of("hover", "active", "focus", "focus-within");
+    private static final Set<String> DYNAMIC = Set.of("hover", "active", "focus", "focus-within", "focus-visible");
 
     /** 동적 의사 클래스({@code :hover :active :focus :focus-within})를 판정하는 상태. 요소(UiNode) 단위로 묻는다. */
     public interface DynState {
@@ -50,6 +52,15 @@ public final class Selector {
 
         /** 자신이나 자손이 포커스를 가졌는지(기본: 자신만). */
         default boolean focusWithin(UiNode n) { return focused(n); }
+
+        /** 포커스가 있고 그것을 눈에 보여야 하는지(키보드로 옮긴 포커스, 글자 입력 칸). 기본: 포커스가 있으면 그렇다. */
+        default boolean focusVisible(UiNode n) { return focused(n); }
+
+        /**
+         * 상태(호버/눌림/포커스 대상)가 바뀔 때마다 달라지는 번호. 같은 번호면 모든 요소의 상태가 그대로라는 뜻이라, 상태 규칙을 맞춰 본
+         * 결과를 다시 쓸 수 있다. 음수(기본)면 "알 수 없음" → 매번 다시 맞춘다.
+         */
+        default long stateVersion() { return -1; }
     }
 
     private static boolean dynTest(String name, UiNode n, DynState st) {
@@ -57,11 +68,13 @@ public final class Selector {
             case "hover" -> st.hovered(n);
             case "active" -> st.pressed(n);
             case "focus" -> st.focused(n);
+            case "focus-visible" -> st.focusVisible(n);
             default -> st.focusWithin(n);
         };
     }
     private static final Set<String> STATIC = Set.of("first-child", "last-child", "only-child", "root", "empty",
-            "disabled", "enabled", "checked", "first-of-type", "last-of-type", "only-of-type");
+            "disabled", "enabled", "checked", "first-of-type", "last-of-type", "only-of-type",
+            "placeholder-shown", "read-only", "read-write", "required", "optional", "invalid", "valid");
     private static final Set<String> NTH = Set.of("nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type");
     private static final Set<String> LISTS = Set.of("not", "is", "where", "matches", "has");
 
@@ -107,7 +120,7 @@ public final class Selector {
 
     private static Selector parse(String text, boolean nested) {
         String src = text.trim();
-        if (src.isEmpty()) throw new IllegalArgumentException("빈 선택자");
+        if (src.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.empty"));
         List<Step> steps = new ArrayList<>();
         Combinator comb = Combinator.DESCENDANT;
         boolean pendingExplicit = false;
@@ -117,8 +130,8 @@ public final class Selector {
             if (Character.isWhitespace(c)) {
                 i++;
             } else if (c == '>' || c == '+' || c == '~') {
-                if (steps.isEmpty()) throw new IllegalArgumentException("'" + c + "' 앞에 선택자가 없습니다: " + src);
-                if (pendingExplicit) throw new IllegalArgumentException("결합자가 연속됩니다: " + src);
+                if (steps.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.no_selector_before", c, src));
+                if (pendingExplicit) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.consecutive_combinators", src));
                 comb = c == '>' ? Combinator.CHILD : c == '+' ? Combinator.ADJACENT : Combinator.SIBLING;
                 pendingExplicit = true;
                 i++;
@@ -146,15 +159,15 @@ public final class Selector {
                 i = end;
             }
         }
-        if (steps.isEmpty() || pendingExplicit) throw new IllegalArgumentException("불완전한 선택자: " + src);
+        if (steps.isEmpty() || pendingExplicit) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.incomplete", src));
 
         for (int k = 0; k < steps.size() - 1; k++) {
             if (steps.get(k).compound().element() != null) {
-                throw new IllegalArgumentException("가상 요소는 선택자의 마지막에만 쓸 수 있습니다: " + src);
+                throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.pseudo_element_not_last", src));
             }
         }
         if (nested && steps.get(steps.size() - 1).compound().element() != null) {
-            throw new IllegalArgumentException("가상 요소는 :not()/:is() 안에서 쓸 수 없습니다: " + src);
+            throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.pseudo_element_in_not", src));
         }
         return new Selector(steps, src);
     }
@@ -183,7 +196,7 @@ public final class Selector {
                 int e = i + 1;
                 while (e < n && nameChar(s.charAt(e))) e++;
                 String name = s.substring(i + 1, e);
-                if (name.isEmpty()) throw new IllegalArgumentException("잘못된 선택자: " + whole);
+                if (name.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.invalid", whole));
                 if (c == '#') id = name;
                 else classes.add(name);
                 i = e;
@@ -199,31 +212,31 @@ public final class Selector {
                     continue;
                 }
                 if (doubleColon) {
-                    throw new IllegalArgumentException("지원하지 않는 가상 요소 '" + s.substring(i) + "' (" + whole + ")");
+                    throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.unsupported_pseudo_element", s.substring(i), whole));
                 }
                 e = i + 1;
                 while (e < n && nameChar(s.charAt(e))) e++;
                 String name = s.substring(i + 1, e).toLowerCase();
-                if (name.isEmpty()) throw new IllegalArgumentException("잘못된 선택자: " + whole);
+                if (name.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.invalid", whole));
                 if (e < n && s.charAt(e) == '(') {
                     int close = closingParen(s, e);
-                    if (close < 0) throw new IllegalArgumentException("')' 가 없습니다: " + whole);
+                    if (close < 0) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.missing_paren", whole));
                     pseudos.add(parseFunctional(name, s.substring(e + 1, close), whole));
                     i = close + 1;
                 } else {
                     if (!DYNAMIC.contains(name) && !STATIC.contains(name)) {
-                        throw new IllegalArgumentException("지원하지 않는 의사 클래스 ':" + name + "' (" + whole + ")");
+                        throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.unsupported_pseudo_class", name, whole));
                     }
                     pseudos.add(new Pseudo(name, 0, 0, List.of()));
                     i = e;
                 }
             } else if (c == '[') {
                 int e = s.indexOf(']', i);
-                if (e < 0) throw new IllegalArgumentException("']' 가 없습니다: " + whole);
+                if (e < 0) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.missing_bracket", whole));
                 attrs.add(parseAttr(s.substring(i + 1, e).trim(), whole));
                 i = e + 1;
             } else {
-                throw new IllegalArgumentException("잘못된 선택자: " + whole);
+                throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.invalid", whole));
             }
         }
         return new Compound(tag, id, classes, attrs, pseudos, element);
@@ -249,7 +262,7 @@ public final class Selector {
                 else if (t.startsWith("+")) comb = 2;
                 else if (t.startsWith("~")) comb = 3;
                 if (comb != 0) t = t.substring(1).trim();
-                if (t.isEmpty() || i >= 15) throw new IllegalArgumentException("잘못된 :has() 인자 (" + whole + ")");
+                if (t.isEmpty() || i >= 15) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.bad_has", whole));
                 list.add(parse(t, true));
                 packed |= comb << (2 * i++);
             }
@@ -261,11 +274,22 @@ public final class Selector {
             return new Pseudo(name.equals("matches") ? "is" : name, 0, 0, list);
         }
         if (NTH.contains(name)) {
-            int[] ab = parseNth(arg.trim().toLowerCase().replaceAll("\\s+", ""), whole);
-            return new Pseudo(name, ab[0], ab[1], List.of());
+            String formula = arg.trim();
+            List<Selector> of = List.of();
+            java.util.regex.Matcher m = OF.matcher(formula);
+            if (m.find() && (name.equals("nth-child") || name.equals("nth-last-child"))) {     // :nth-child(2n+1 of .item): 선택자에 맞는 형제만 센다
+                List<Selector> list = new ArrayList<>();
+                for (String one : splitList(formula.substring(m.end()))) list.add(parse(one, true));
+                of = list;
+                formula = formula.substring(0, m.start());
+            }
+            int[] ab = parseNth(formula.trim().toLowerCase().replaceAll("\\s+", ""), whole);
+            return new Pseudo(name, ab[0], ab[1], of);
         }
-        throw new IllegalArgumentException("지원하지 않는 의사 클래스 ':" + name + "()' (" + whole + ")");
+        throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.unsupported_pseudo_function", name, whole));
     }
+
+    private static final java.util.regex.Pattern OF = java.util.regex.Pattern.compile("\\s+of\\s+", java.util.regex.Pattern.CASE_INSENSITIVE);
 
     /** {@code odd even 3 2n 2n+1 -n+3 n} → {a, b}. */
     static int[] parseNth(String t, String whole) {
@@ -280,7 +304,7 @@ public final class Selector {
             int b = bs.isEmpty() ? 0 : Integer.parseInt(bs.startsWith("+") ? bs.substring(1) : bs);
             return new int[] {a, b};
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("잘못된 an+b 식 '" + t + "' (" + whole + ")");
+            throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.bad_nth", t, whole));
         }
     }
 
@@ -300,7 +324,7 @@ public final class Selector {
                 return new AttrSel(body.substring(0, k).trim(), op, v, ci);
             }
         }
-        if (body.isEmpty()) throw new IllegalArgumentException("빈 속성 선택자: " + whole);
+        if (body.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.selector.empty_attribute", whole));
         return new AttrSel(body, "", "", false);
     }
 
@@ -414,7 +438,10 @@ public final class Selector {
 
     /** 레이아웃 대상이 아닌 메타 요소(형제 순서 계산에서 제외). */
     private static boolean isMeta(UiNode n) {
-        return n.tag().equals("style") || n.tag().equals("link") || n.tag().equals("template");
+        return switch (n.tag()) {
+            case "style", "link", "template", "shortcut", "for", "for-empty", "if", "else-if", "else" -> true;   // 지시자 표시는 형제 순서에 넣지 않는다
+            default -> false;
+        };
     }
 
     /** 메타 요소를 뺀 형제 목록(자기 자신 포함). 부모가 없으면 자기 하나. */
@@ -437,26 +464,42 @@ public final class Selector {
         return null;
     }
 
+    /** {@code :enabled}/{@code :disabled}: 레이아웃({@link LayoutBox#enabled()})과 같은 읽기. */
     private static boolean enabledAttr(UiNode n) {
-        String v = n.attributes().getOrDefault("enabled", "true");
-        return v.equalsIgnoreCase("true") || v.equals("1");
+        return StyleMap.boolValue(n.attributes().get("enabled"), true);
     }
 
-    private static boolean checkedAttr(UiNode n) {
-        String v = n.attributes().get("checked");
-        return v != null && (v.isEmpty() || v.equalsIgnoreCase("true") || v.equals("1") || v.equalsIgnoreCase("checked"));
-    }
+    /**
+     * {@code :checked}: 위젯·폼·내레이터와 같은 HTML 식 읽기({@link UiNode#flagValue(String)}, 결정 D9). 전에는 {@code "yes"} 같은 값을 안 체크로 봤다.
+     * 바인딩이 바뀌어도 스타일 해석은 다시 하지 않으므로 선택자는 날것의 속성을 읽고, 한쪽 바인딩({@code checked="{x}"})은 꺼짐이다(양방향 {@code {=x}} 는 실제 속성을 쓴다).
+     */
+    private static boolean checkedAttr(UiNode n) { return UiNode.flagValue(n.attributes().get("checked")); }
+
+    /** {@code :required}·{@code :optional}: 폼 검사와 같은 HTML 식({@code required=""} 도 필수, 결정 D9). 전에는 {@code "true"} 만 필수로 봤다. */
+    private static boolean requiredAttr(UiNode n) { return UiNode.flagValue(n.attributes().get("required")); }
 
     private static List<String> classList(String cls) {
         return cls == null || cls.isBlank() ? List.of() : List.of(cls.trim().split("\\s+"));
+    }
+
+    /** 공백으로 나뉜 class 목록에 {@code want} 가 있는지(목록을 만들지 않는다: 상태 규칙은 그릴 때마다 상자마다 맞춰 본다). */
+    private static boolean hasClass(String cls, String want) {
+        if (cls == null || want.isEmpty()) return false;
+        int n = cls.length(), w = want.length();
+        for (int i = cls.indexOf(want); i >= 0; i = cls.indexOf(want, i + 1)) {
+            boolean left = i == 0 || Character.isWhitespace(cls.charAt(i - 1));
+            boolean right = i + w == n || Character.isWhitespace(cls.charAt(i + w));
+            if (left && right) return true;
+        }
+        return false;
     }
 
     private static boolean compoundMatches(Compound c, UiNode n, DynState dyn) {
         if (c.tag() != null && !c.tag().equals(n.tag())) return false;
         if (c.id() != null && !c.id().equals(n.attr("id"))) return false;
         if (!c.classes().isEmpty()) {
-            List<String> have = classList(n.attr("class"));
-            for (String want : c.classes()) if (!have.contains(want)) return false;
+            String have = n.attr("class");
+            for (String want : c.classes()) if (!hasClass(have, want)) return false;
         }
         for (AttrSel a : c.attrs()) if (!attrMatches(a, n.attr(a.name()))) return false;
         for (Pseudo p : c.pseudos()) if (!pseudoMatches(p, n, dyn)) return false;
@@ -476,8 +519,18 @@ public final class Selector {
             case "first-of-type": return nth(n, true, false, 0, 1);
             case "last-of-type": return nth(n, true, true, 0, 1);
             case "only-of-type": return nth(n, true, false, 0, 1) && nth(n, true, true, 0, 1);
-            case "nth-child": return nth(n, false, false, p.a(), p.b());
-            case "nth-last-child": return nth(n, false, true, p.a(), p.b());
+            case "nth-child": return p.list().isEmpty() ? nth(n, false, false, p.a(), p.b()) : nthOf(n, false, p, dyn);
+            case "nth-last-child": return p.list().isEmpty() ? nth(n, false, true, p.a(), p.b()) : nthOf(n, true, p, dyn);
+            case "placeholder-shown": {
+                String ph = n.attr("placeholder"), v = n.attr("value");
+                return ph != null && !ph.isEmpty() && (v == null || v.isEmpty());
+            }
+            case "read-write": return readWrite(n);
+            case "read-only": return !readWrite(n);
+            case "required": return requiredAttr(n);
+            case "invalid": return "true".equals(n.attr("aria-invalid"));                    // 폼 검사에서 틀린 입력(<form> 이 단다)
+            case "valid": return isInput(n) && !"true".equals(n.attr("aria-invalid"));
+            case "optional": return isInput(n) && !requiredAttr(n);
             case "nth-of-type": return nth(n, true, false, p.a(), p.b());
             case "nth-last-of-type": return nth(n, true, true, p.a(), p.b());
             case "not": {
@@ -532,6 +585,39 @@ public final class Selector {
     }
 
     /** 형제 중 (같은 타입만) 몇 번째인지(1부터, fromEnd 면 뒤에서)가 an+b (n>=0) 에 맞는지. */
+    private static boolean isInput(UiNode n) {
+        return switch (n.tag()) {
+            case "textfield", "checkbox", "radio", "slider", "select" -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * 사용자가 글자를 고칠 수 있는 요소인가: 켜져 있고 {@code readonly} 가 아닌 글자 입력 칸(textfield, textarea). {@code readonly} 는 위젯이
+     * 고치기를 막는 것과 같은 HTML 식으로 읽는다({@code readonly=""}, {@code readonly="readonly"} 도 참). 선택자는 실제 속성만 보므로 한쪽 바인딩
+     * ({@code readonly="{locked}"})은 풀리지 않은 값이라 거짓(고칠 수 있음)이다: 스타일이 값을 따라야 하면 양방향 {@code {=locked}} 로 실제 속성을 쓴다.
+     */
+    private static boolean readWrite(UiNode n) {
+        return (n.tag().equals("textfield") || n.tag().equals("textarea")) && enabledAttr(n) && !UiNode.flagValue(n.attr("readonly"));
+    }
+
+    /** {@code :nth-child(an+b of S)}: S 에 맞는 형제들 사이에서의 순서로 판정한다(자신도 S 에 맞아야 한다). */
+    private static boolean nthOf(UiNode n, boolean fromEnd, Pseudo p, DynState dyn) {
+        int pos = 0, count = 0;
+        for (UiNode s : siblings(n)) {
+            boolean ok = false;
+            for (Selector sel : p.list()) ok |= sel.matches(s, dyn);
+            if (!ok) continue;
+            count++;
+            if (s == n) pos = count;
+        }
+        if (pos == 0) return false;
+        int index = fromEnd ? count - pos + 1 : pos;
+        if (p.a() == 0) return index == p.b();
+        int diff = index - p.b();
+        return diff % p.a() == 0 && diff / p.a() >= 0;
+    }
+
     private static boolean nth(UiNode n, boolean sameType, boolean fromEnd, int a, int b) {
         List<UiNode> sibs = siblings(n);
         int pos = 0, count = 0;

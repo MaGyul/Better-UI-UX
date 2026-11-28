@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.style;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.layout.Colors;
 import dev.magyul.betteruiux.core.layout.TextStyle;
 import java.util.List;
@@ -17,14 +18,14 @@ final class PropValues {
 
     private enum Type { LENGTH, NUMBER, COLOR, ENUM, BOX, RADIUS, BORDER, SHADOW, BACKGROUND, WEIGHT, FLEX, TRACKS, TRANSITION, ANIMATION, FAMILY, CONTENT, DECORATION }
 
-    private static final Pattern LENGTH = Pattern.compile("-?([0-9]+[.]?[0-9]*|[.][0-9]+)(px|%|em|rem|vw|vh|vmin|vmax|pt|deg|s|ms)?");
+    private static final Pattern LENGTH = Pattern.compile("-?([0-9]+[.]?[0-9]*|[.][0-9]+)(px|%|em|rem|ch|ex|vw|vh|vmin|vmax|svw|svh|lvw|lvh|dvw|dvh|vi|vb|pt|pc|in|cm|mm|q|deg|s|ms)?");
     /** 단독 min()/max() 함수(minmax() 는 제외). */
     private static final Pattern MINMAX_FN = Pattern.compile("(^|[^a-z-])(min|max)[(]");
     private static final Set<String> GLOBAL = Set.of("inherit", "initial", "unset", "revert");
     private static final Set<String> LENGTH_WORDS = Set.of("auto", "fill", "none", "normal", "min-content", "max-content", "thin", "medium", "thick");
     private static final Set<String> GENERIC_FAMILIES = Set.of("serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-monospace");
     private static final Set<String> BORDER_STYLES = Set.of("solid", "dashed", "dotted", "double", "hidden", "groove", "ridge", "inset", "outset");
-    private static final Set<String> COLOR_WORDS = Set.of("none", "transparent", "currentcolor");
+    private static final Set<String> COLOR_WORDS = Set.of("none", "transparent", "currentcolor", "auto");
 
     private static final Map<String, Type> TYPES = new java.util.HashMap<>();
     private static final Map<String, Set<String>> ENUMS = new java.util.HashMap<>();
@@ -35,7 +36,7 @@ final class PropValues {
                 "outline-offset", "translate-x", "translate-y", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width"}) {
             TYPES.put(p, Type.LENGTH);
         }
-        for (String p : new String[] {"opacity", "z-index", "order", "grow", "flex-grow", "flex-shrink", "scale", "rotate", "aspect-ratio"}) {
+        for (String p : new String[] {"opacity", "z-index", "order", "grow", "flex-grow", "flex-shrink", "aspect-ratio"}) {
             TYPES.put(p, Type.NUMBER);
         }
         for (String p : new String[] {"color", "background-color", "border-color", "border-top-color", "border-right-color", "border-bottom-color",
@@ -64,6 +65,10 @@ final class PropValues {
         TYPES.put("flex", Type.FLEX);
         TYPES.put("grid-template-columns", Type.TRACKS);
         TYPES.put("grid-template-rows", Type.TRACKS);
+        TYPES.put("grid-auto-rows", Type.TRACKS);
+        TYPES.put("grid-auto-columns", Type.TRACKS);
+        enumOf("grid-auto-flow", "row", "column", "dense", "row dense", "column dense");
+        enumOf("justify-items", "start", "end", "center", "stretch", "flex-start", "flex-end", "normal", "auto");
         TYPES.put("transition", Type.TRANSITION);
         TYPES.put("animation", Type.ANIMATION);
         enumOf("position", "static", "relative", "absolute", "fixed", "sticky");
@@ -81,6 +86,20 @@ final class PropValues {
         enumOf("border-style", "none", "solid", "dashed", "dotted", "double", "hidden");
         enumOf("outline-style", "none", "solid", "dashed", "dotted", "double", "hidden");
         enumOf("text-overflow", "clip", "ellipsis");
+        enumOf("pointer-events", "auto", "none");
+        enumOf("object-fit", "fill", "contain", "cover", "none", "scale-down");
+        enumOf("background-origin", "border-box", "padding-box", "content-box");
+        enumOf("background-clip", "border-box", "padding-box", "content-box");
+        enumOf("word-break", "normal", "break-all", "keep-all", "break-word");
+        enumOf("overflow-wrap", "normal", "break-word", "anywhere");
+        enumOf("word-wrap", "normal", "break-word", "anywhere");
+        enumOf("text-decoration-style", "solid", "double", "dotted", "dashed", "wavy");
+        enumOf("animation-direction", "normal", "reverse", "alternate", "alternate-reverse");
+        enumOf("animation-fill-mode", "none", "forwards", "backwards", "both");
+        TYPES.put("text-decoration-color", Type.COLOR);
+        TYPES.put("text-indent", Type.LENGTH);
+        enumOf("visibility", "visible", "hidden", "collapse");
+        TYPES.put("accent-color", Type.COLOR);
         enumOf("align-content", "start", "end", "center", "flex-start", "flex-end", "stretch", "space-between", "space-around", "space-evenly", "normal");
     }
 
@@ -94,20 +113,22 @@ final class PropValues {
         for (String tok : CssMath.tokens(list)) {
             if (tok.startsWith("repeat(") && tok.endsWith(")")) {
                 List<String> parts = Selector.splitList(tok.substring(7, tok.length() - 1));
-                if (parts.size() != 2 || !parts.get(0).trim().matches("[0-9]+")) return "repeat(횟수, 트랙…) 형식이 아닙니다: " + tok;
+                if (parts.size() != 2 || !parts.get(0).trim().matches("[0-9]+|auto-fill|auto-fit")) return I18n.tr("better_uiux.style.value.repeat_format", tok);
                 String inner = badTrack(parts.get(1).trim());
                 if (inner != null) return inner;
             } else if (tok.startsWith("minmax(") && tok.endsWith(")")) {
                 List<String> parts = Selector.splitList(tok.substring(7, tok.length() - 1));
-                if (parts.size() != 2) return "minmax(최소, 최대) 형식이 아닙니다: " + tok;
+                if (parts.size() != 2) return I18n.tr("better_uiux.style.value.minmax_format", tok);
                 for (String p : parts) {
                     String bad = badTrack(p.trim());
                     if (bad != null) return bad;
                 }
             } else if (tok.endsWith("fr") && LENGTH.matcher(tok.substring(0, tok.length() - 2)).matches()) {
                 continue;
+            } else if (tok.startsWith("[") && tok.endsWith("]")) {
+                continue;                                      // 줄 이름
             } else if (!LENGTH.matcher(tok).matches() && !Set.of("auto", "min-content", "max-content").contains(tok) && !tok.startsWith("fit-content(")) {
-                return "트랙 크기(예: 100px, 1fr, 20%, auto, repeat(3, 1fr))가 아닙니다: " + tok;
+                return I18n.tr("better_uiux.style.value.not_a_track", tok);
             }
         }
         return null;
@@ -143,8 +164,29 @@ final class PropValues {
         return out;
     }
 
+    private static final Set<String> FILTER_FNS = Set.of("brightness", "contrast", "invert", "grayscale", "saturate", "sepia", "hue-rotate", "opacity", "drop-shadow");
+
+    /** {@code filter} 검사: 지원하는 함수만(blur 는 지원하지 않는다고 알려 준다). */
+    private static String checkFilter(String prop, String low) {
+        if (prop.equals("backdrop-filter")) return low.equals("none") ? null : I18n.tr("better_uiux.style.value.backdrop_filter_unsupported");
+        if (low.equals("none")) return null;
+        for (String tok : CssMath.tokens(low)) {
+            int open = tok.indexOf('(');
+            if (open <= 0 || !tok.endsWith(")")) return I18n.tr("better_uiux.style.value.not_a_filter", tok);
+            String name = tok.substring(0, open);
+            if (name.equals("blur")) return I18n.tr("better_uiux.style.value.blur_unsupported");
+            if (!FILTER_FNS.contains(name)) return I18n.tr("better_uiux.style.value.unknown_filter", name);
+        }
+        return null;
+    }
+
     /** 값이 명백히 잘못됐으면 사람이 읽을 사유, 아니면 null. */
     static String check(String prop, String rawValue) {
+        if ((prop.equals("filter") || prop.equals("backdrop-filter")) && rawValue != null) {
+            String f = rawValue.trim().toLowerCase(Locale.ROOT);
+            if (f.endsWith("!important")) f = f.substring(0, f.length() - 10).trim();
+            return f.isEmpty() || GLOBAL.contains(f) || f.contains("var(") ? null : checkFilter(prop, f);
+        }
         Type t = TYPES.get(prop);
         if (t == null || rawValue == null) return null;
         String v = rawValue.trim();
@@ -156,22 +198,22 @@ final class PropValues {
         switch (t) {
             case LENGTH -> {
                 for (String tok : low.split("[ \t]+")) {
-                    if (!LENGTH.matcher(tok).matches() && !LENGTH_WORDS.contains(tok)) return "길이(예: 12px, 50%, auto)가 아닙니다";
+                    if (!LENGTH.matcher(tok).matches() && !LENGTH_WORDS.contains(tok)) return I18n.tr("better_uiux.style.value.not_a_length");
                 }
             }
             case NUMBER -> {
-                if (!LENGTH.matcher(low).matches() || low.endsWith("%") && !prop.equals("opacity")) return "숫자가 아닙니다";
+                if (!LENGTH.matcher(low).matches() || low.endsWith("%") && !prop.equals("opacity")) return I18n.tr("better_uiux.style.value.not_a_number");
             }
             case COLOR -> {
-                if (!COLOR_WORDS.contains(low) && Colors.tryParse(v) == null) return "색(예: #RRGGBB, red, rgb(...))이 아닙니다";
+                if (!COLOR_WORDS.contains(low) && Colors.tryParse(v) == null) return I18n.tr("better_uiux.style.value.not_a_color");
             }
             case ENUM -> {
-                if (!ENUMS.get(prop).contains(low)) return "가능한 값: " + String.join(", ", new java.util.TreeSet<>(ENUMS.get(prop)));
+                if (!ENUMS.get(prop).contains(low)) return I18n.tr("better_uiux.style.value.allowed", String.join(", ", new java.util.TreeSet<>(ENUMS.get(prop))));
             }
             case BOX -> {
                 List<String> toks = CssMath.tokens(low);
-                if (toks.size() > 4) return "값은 1~4개(위 오른쪽 아래 왼쪽)입니다";
-                for (String tok : toks) if (!LENGTH.matcher(tok).matches() && !tok.equals("auto")) return "길이(예: 8, 4px, auto)가 아닙니다: " + tok;
+                if (toks.size() > 4) return I18n.tr("better_uiux.style.value.box_count");
+                for (String tok : toks) if (!LENGTH.matcher(tok).matches() && !tok.equals("auto")) return I18n.tr("better_uiux.style.value.not_a_box_length", tok);
             }
             case RADIUS -> {
                 List<String> toks = CssMath.tokens(low);
@@ -179,15 +221,15 @@ final class PropValues {
                 for (String tok : toks) {
                     if (tok.equals("/")) continue;
                     count++;
-                    if (!LENGTH.matcher(tok).matches()) return "길이(예: 4, 8px, 50%)가 아닙니다: " + tok;
+                    if (!LENGTH.matcher(tok).matches()) return I18n.tr("better_uiux.style.value.not_a_radius", tok);
                 }
-                if (count > 8) return "값이 너무 많습니다";
+                if (count > 8) return I18n.tr("better_uiux.style.value.too_many");
             }
             case BORDER -> {
                 for (String tok : CssMath.tokens(low)) {
                     boolean ok = LENGTH.matcher(tok).matches() || LENGTH_WORDS.contains(tok) || BORDER_STYLES.contains(tok)
                             || COLOR_WORDS.contains(tok) || Colors.tryParse(tok) != null;
-                    if (!ok) return "두께(4), 모양(solid dashed dotted), 색 중 하나가 아닙니다: " + tok;
+                    if (!ok) return I18n.tr("better_uiux.style.value.not_a_border", tok);
                 }
             }
             case SHADOW -> {
@@ -197,21 +239,32 @@ final class PropValues {
                     for (String tok : CssMath.tokens(one.trim())) {
                         if (tok.equals("inset")) continue;
                         if (LENGTH.matcher(tok).matches()) numbers++;
-                        else if (Colors.tryParse(tok) == null) return "그림자의 값이 아닙니다: " + tok + " (예: 0 2 4 #000000AA)";
+                        else if (Colors.tryParse(tok) == null) return I18n.tr("better_uiux.style.value.not_a_shadow", tok);
                     }
-                    if (numbers < 2 || numbers > 4) return "길이가 2~4개(가로 세로 [번짐 [퍼짐]])여야 합니다";
+                    if (numbers < 2 || numbers > 4) return I18n.tr("better_uiux.style.value.shadow_count");
                 }
             }
             case BACKGROUND -> {
                 List<String> toks = CssMath.tokens(low);
-                if (toks.size() == 1 && !COLOR_WORDS.contains(low) && Colors.tryParse(v) == null && !low.matches("(repeating-)?(linear|radial|conic)-gradient[(].*[)]") && !low.startsWith("url(")) {
-                    return "색이나 그라디언트(linear-gradient(...))가 아닙니다";
+                if (toks.size() == 1 && !COLOR_WORDS.contains(low) && Colors.tryParse(v) == null && !low.matches("(repeating-)?(linear|radial|conic)-gradient[(].*[)]") && !low.startsWith("url(") && !low.startsWith("minecraft(") && !low.startsWith("sprite(")) {
+                    return I18n.tr("better_uiux.style.value.not_a_background");
+                }
+                for (String layer : Selector.splitList(low)) {         // 여러 값: 이미지 위치 [/ 크기] 반복 상자 색
+                    List<String> lt = CssMath.tokens(Shorthands.spaceSlashes(layer.trim()));
+                    if (lt.size() <= 1) continue;
+                    for (String tok : lt) {
+                        boolean ok = tok.equals("/") || tok.startsWith("url(") || tok.startsWith("minecraft(") || tok.startsWith("sprite(") || tok.matches("(repeating-)?(linear|radial|conic)-gradient[(].*[)]")
+                                || Set.of("none", "repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round", "border-box", "padding-box", "content-box",
+                                        "left", "right", "top", "bottom", "center", "auto", "cover", "contain").contains(tok)
+                                || LENGTH.matcher(tok).matches() || COLOR_WORDS.contains(tok) || Colors.tryParse(tok) != null;
+                        if (!ok) return I18n.tr("better_uiux.style.value.bad_background_token", tok);
+                    }
                 }
             }
             case FLEX -> {
                 List<String> toks = CssMath.tokens(low);
-                if (toks.size() > 3) return "값은 1~3개(grow shrink basis)입니다";
-                for (String tok : toks) if (!LENGTH.matcher(tok).matches() && !Set.of("auto", "none", "initial", "fill", "content").contains(tok)) return "숫자나 길이가 아닙니다: " + tok;
+                if (toks.size() > 3) return I18n.tr("better_uiux.style.value.flex_count");
+                for (String tok : toks) if (!LENGTH.matcher(tok).matches() && !Set.of("auto", "none", "initial", "fill", "content").contains(tok)) return I18n.tr("better_uiux.style.value.not_a_flex", tok);
             }
             case TRACKS -> {
                 if (low.equals("none")) return null;
@@ -230,22 +283,24 @@ final class PropValues {
                     String name = part.trim().replace("\"", "").replace("'", "").toLowerCase(Locale.ROOT);
                     if (GENERIC_FAMILIES.contains(name) || TextStyle.fontId(name) != null || Set.of("default", "minecraft", "mc").contains(name)) known = true;
                 }
-                if (!known) return "알 수 없는 글꼴입니다(사용 가능: default, uniform, alt, illageralt, 네임스페이스:경로; serif 같은 일반 이름은 기본 글꼴로 대신합니다)";
+                if (!known) return I18n.tr("better_uiux.style.value.unknown_font");
             }
             case CONTENT -> {
                 if (low.equals("none") || low.equals("normal")) return null;
                 for (String tok : CssMath.tokens(v)) {
                     boolean quoted = tok.length() >= 2 && (tok.startsWith("\"") && tok.endsWith("\"") || tok.startsWith("'") && tok.endsWith("'"));
-                    if (!quoted && !tok.toLowerCase(Locale.ROOT).startsWith("attr(")) return "따옴표로 묶은 글자나 attr(이름)이 아닙니다: " + tok;
+                    if (!quoted && !tok.toLowerCase(Locale.ROOT).startsWith("attr(")) return I18n.tr("better_uiux.style.value.not_content", tok);
                 }
             }
             case DECORATION -> {
-                for (String tok : low.split("[ \t]+")) {
-                    if (!Set.of("none", "underline", "line-through", "overline").contains(tok)) return "가능한 값: none, underline, line-through, overline: " + tok;
+                for (String tok : CssMath.tokens(low)) {     // 줄 종류 + (선택) 모양 + (선택) 색
+                    if (Set.of("none", "underline", "line-through", "overline", "solid", "double", "dotted", "dashed", "wavy").contains(tok)) continue;
+                    if (prop.equals("text-decoration") && Colors.tryParse(tok) != null) continue;
+                    return I18n.tr("better_uiux.style.value.decoration_allowed", tok);
                 }
             }
             case WEIGHT -> {
-                if (!Set.of("normal", "bold", "bolder", "lighter").contains(low) && !LENGTH.matcher(low).matches()) return "normal, bold 또는 숫자(100~900)가 아닙니다";
+                if (!Set.of("normal", "bold", "bolder", "lighter").contains(low) && !LENGTH.matcher(low).matches()) return I18n.tr("better_uiux.style.value.not_a_weight");
             }
         }
         return null;

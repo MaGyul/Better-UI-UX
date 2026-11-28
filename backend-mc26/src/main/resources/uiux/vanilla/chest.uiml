@@ -1,0 +1,12 @@
+<screen vanilla-slots="true" use="none">
+  <!--
+    상자류(minecraft:container/generic_9x1~9x6 대체), 바닐라와 1대1. 슬롯은 바닐라 자리 그대로(vanilla-slots), GUI 영역은 원래 화면을 따른다(vanilla="screen").
+    배경은 상자 칸 수(containerRows)만큼 위쪽을 잘라 그리고 그 아래에 플레이어 인벤토리 부분을 붙인다(바닐라 ContainerScreen 과 같다).
+  -->
+  <stack class="gui" vanilla="screen">
+    <stack class="chest-top" vanilla-field="containerRows" vanilla-scale="height 18 17"><image /></stack>
+    <stack class="chest-bottom" vanilla-field="containerRows" vanilla-scale="top 18 17"><image /></stack>
+    <label class="mc-label" vanilla-field="title" vanilla-left="titleLabelX" vanilla-top="titleLabelY" />
+    <label class="mc-label" vanilla-field="playerInventoryTitle" vanilla-left="inventoryLabelX" vanilla-top="inventoryLabelY" />
+  </stack>
+</screen>

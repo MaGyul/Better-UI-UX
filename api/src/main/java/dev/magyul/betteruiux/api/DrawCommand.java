@@ -41,6 +41,9 @@ public sealed interface DrawCommand {
 
     record PopTransform() implements DrawCommand {}
 
+    /** 일반 아핀 변환({@link UiGfx#pushMatrix}). {@link PopTransform} 으로 복원한다. */
+    record PushMatrix(float a, float b, float c, float d, float e, float f) implements DrawCommand {}
+
     record BlurBackground() implements DrawCommand {}
 
     record RequestCursor(Cursor cursor) implements DrawCommand {}

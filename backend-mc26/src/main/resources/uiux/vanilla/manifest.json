@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "name": "{t:better_uiux.vanilla.pack.name}",
+  "description": "{t:better_uiux.vanilla.pack.description}",
+  "entry": "title.uiml",
+  "styles": [
+    "assets/css/vanilla.uicss"
+  ],
+  "replaces": {
+    "minecraft:title": "title.uiml",
+    "minecraft:pause": "pause.uiml",
+    "minecraft:options": "options.uiml",
+    "minecraft:video_settings": "option-list.uiml",
+    "minecraft:sound_options": "option-list.uiml",
+    "minecraft:chat_options": "option-list.uiml",
+    "minecraft:mouse_settings": "option-list.uiml",
+    "minecraft:accessibility": "option-list.uiml",
+    "minecraft:font_options": "option-list.uiml",
+    "minecraft:controls": "option-list.uiml",
+    "minecraft:keybinds": "option-list.uiml",
+    "minecraft:select_world": "select-world.uiml",
+    "minecraft:multiplayer": "multiplayer.uiml",
+    "minecraft:inventory": "inventory.uiml",
+    "minecraft:container/generic_9x1": "chest.uiml",
+    "minecraft:container/generic_9x2": "chest.uiml",
+    "minecraft:container/generic_9x3": "chest.uiml",
+    "minecraft:container/generic_9x4": "chest.uiml",
+    "minecraft:container/generic_9x5": "chest.uiml",
+    "minecraft:container/generic_9x6": "chest.uiml",
+    "minecraft:container/furnace": "furnace.uiml",
+    "minecraft:container/blast_furnace": "furnace.uiml",
+    "minecraft:container/smoker": "furnace.uiml",
+    "minecraft:chat": "chat.uiml",
+    "minecraft:advancements": "advancements.uiml"
+  },
+  "foreignWidgets": "overlay"
+}

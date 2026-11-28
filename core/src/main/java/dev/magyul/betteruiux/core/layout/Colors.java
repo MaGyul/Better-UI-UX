@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.core.layout;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -71,13 +72,37 @@ public final class Colors {
 
     public static int parse(String s, int fallback) {
         if (s == null) return fallback;
+        Object hit = MEMO.get(s);
+        if (hit == null) {
+            final int sentinel = 0x7E57ED01;
+            int a = parseText(s, sentinel);
+            hit = a != sentinel || parseText(s, ~sentinel) == sentinel ? (Object) a : INVALID;   // 두 번 다 예비값이 돌아오면 색이 아니다
+            if (MEMO.size() >= 2048) MEMO.clear();           // 애니메이션 중간색처럼 매번 다른 글자가 들어와도 끝없이 늘지 않게
+            MEMO.put(s, hit);
+        }
+        return hit == INVALID ? fallback : (Integer) hit;
+    }
+
+    /** 같은 색 글자를 프레임마다(상자마다 여러 번) 다시 해석하지 않게 결과를 기억한다. */
+    private static final Map<String, Object> MEMO = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Object INVALID = new Object();
+
+    private static int parseText(String s, int fallback) {
         s = s.trim().toLowerCase(Locale.ROOT);
         Integer named = NAMED.get(s);
         if (named != null) return named;
         try {
             if (s.startsWith("#")) return parseHex(s.substring(1), fallback);
             int open = s.indexOf('(');
-            if (open > 0 && s.endsWith(")")) return parseFunction(s.substring(0, open).trim(), s.substring(open + 1, s.length() - 1), fallback);
+            if (open > 0 && s.endsWith(")")) {
+                String name = s.substring(0, open).trim(), body = s.substring(open + 1, s.length() - 1);
+                if (name.equals("color-mix")) return colorMix(body, fallback);
+                if (name.equals("light-dark")) {                             // 게임 UI 는 어두운 바탕으로 본다 → 두 번째(어두운 테마) 색
+                    List<String> two = dev.magyul.betteruiux.core.style.Selector.splitList(body);
+                    return two.size() == 2 ? parseText(two.get(1), fallback) : fallback;
+                }
+                return parseFunction(name, body, fallback);
+            }
         } catch (NumberFormatException e) {
             return fallback;
         }
@@ -92,7 +117,18 @@ public final class Colors {
     }
 
     /** 0xAARRGGBB → 항상 {@code #RRGGBBAA}. */
-    public static String toCssFull(int argb) { return String.format("#%06X%02X", argb & 0xFFFFFF, argb >>> 24); }
+    public static String toCssFull(int argb) {
+        char[] c = new char[9];                          // 색 애니메이션이 프레임마다 부르므로 String.format 을 쓰지 않는다
+        c[0] = '#';
+        int v = (argb << 8) | (argb >>> 24);             // RRGGBBAA
+        for (int i = 8; i >= 1; i--) {
+            c[i] = HEX[v & 0xF];
+            v >>>= 4;
+        }
+        return new String(c);
+    }
+
+    private static final char[] HEX = "0123456789ABCDEF".toCharArray();
 
     private static int parseHex(String h, int fallback) {
         return switch (h.length()) {
@@ -146,9 +182,97 @@ public final class Colors {
                         clamp((int) Math.round(((base >> 8 & 255) / 255.0 * f + w) * 255)),
                         clamp((int) Math.round(((base & 255) / 255.0 * f + w) * 255)));
             }
+            case "lab": {
+                double l = t[0].endsWith("%") ? pct(t[0]) * 100 : Double.parseDouble(t[0]);
+                return fromLab(l, labAxis(t[1], 125), labAxis(t[2], 125), a8);
+            }
+            case "lch": {
+                double l = t[0].endsWith("%") ? pct(t[0]) * 100 : Double.parseDouble(t[0]);
+                double c = labAxis(t[1], 150), h = Math.toRadians(hue(t[2]));
+                return fromLab(l, c * Math.cos(h), c * Math.sin(h), a8);
+            }
+            case "oklab": {
+                double l = t[0].endsWith("%") ? pct(t[0]) : Double.parseDouble(t[0]);
+                return fromOklab(l, labAxis(t[1], 0.4), labAxis(t[2], 0.4), a8);
+            }
+            case "oklch": {
+                double l = t[0].endsWith("%") ? pct(t[0]) : Double.parseDouble(t[0]);
+                double c = labAxis(t[1], 0.4), h = Math.toRadians(hue(t[2]));
+                return fromOklab(l, c * Math.cos(h), c * Math.sin(h), a8);
+            }
             default:
                 return fallback;
         }
+    }
+
+    private static double pct(String s) { return Double.parseDouble(s.substring(0, s.length() - 1)) / 100; }
+
+    /** lab/lch/oklab/oklch 의 a·b·c 축 값: 숫자 그대로, 퍼센트면 {@code full} 을 100% 로 본다. */
+    private static double labAxis(String s, double full) { return s.endsWith("%") ? pct(s) * full : Double.parseDouble(s); }
+
+    /** CIE Lab(D50) → sRGB. 범위를 벗어난 색은 채널별로 자른다. */
+    private static int fromLab(double l, double a, double b, int a8) {
+        final double eps = 216.0 / 24389, kappa = 24389.0 / 27;
+        double fy = (l + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+        double x = fx * fx * fx > eps ? fx * fx * fx : (116 * fx - 16) / kappa;
+        double y = l > kappa * eps ? fy * fy * fy : l / kappa;
+        double z = fz * fz * fz > eps ? fz * fz * fz : (116 * fz - 16) / kappa;
+        x *= 0.96422;
+        z *= 0.82521;
+        return fromLinear(3.1338561 * x - 1.6168667 * y - 0.4906146 * z,
+                -0.9787684 * x + 1.9161415 * y + 0.0334540 * z,
+                0.0719453 * x - 0.2289914 * y + 1.4052427 * z, a8);
+    }
+
+    private static int fromOklab(double l, double a, double b, int a8) {
+        double l_ = l + 0.3963377774 * a + 0.2158037573 * b, m_ = l - 0.1055613458 * a - 0.0638541728 * b, s_ = l - 0.0894841775 * a - 1.2914855480 * b;
+        double lc = l_ * l_ * l_, mc = m_ * m_ * m_, sc = s_ * s_ * s_;
+        return fromLinear(4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc,
+                -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc,
+                -0.0041960863 * lc - 0.7034186147 * mc + 1.7076147010 * sc, a8);
+    }
+
+    private static int fromLinear(double r, double g, double b, int a8) { return argb(a8, gamma(r), gamma(g), gamma(b)); }
+
+    private static int gamma(double c) {
+        double v = c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+        return clamp((int) Math.round(v * 255));
+    }
+
+    /** {@code color-mix(in srgb, 색 [비율], 색 [비율])}: sRGB 에서 섞는다(다른 색 공간 이름을 써도 sRGB 로 섞는다). */
+    private static int colorMix(String body, int fallback) {
+        List<String> parts = dev.magyul.betteruiux.core.style.Selector.splitList(body);
+        if (parts.size() != 3 || !parts.get(0).trim().startsWith("in ")) return fallback;
+        int[] colors = new int[2];
+        double[] share = {-1, -1};
+        for (int i = 0; i < 2; i++) {
+            List<String> t = dev.magyul.betteruiux.core.style.CssMath.tokens(parts.get(i + 1).trim());
+            if (t.isEmpty() || t.size() > 2) return fallback;
+            String color = t.get(0);
+            if (t.size() == 2) {
+                String p = t.get(1).endsWith("%") ? t.get(1) : t.get(0);
+                if (!p.endsWith("%")) return fallback;
+                color = p == t.get(1) ? t.get(0) : t.get(1);
+                share[i] = Math.max(0, Math.min(100, Double.parseDouble(p.substring(0, p.length() - 1))));
+            }
+            final int sentinel = 0x7E57ED01;
+            int c = parseText(color, sentinel);
+            if (c == sentinel && parseText(color, ~sentinel) == ~sentinel) return fallback;
+            colors[i] = c;
+        }
+        if (share[0] < 0 && share[1] < 0) share[0] = share[1] = 50;
+        else if (share[0] < 0) share[0] = 100 - share[1];
+        else if (share[1] < 0) share[1] = 100 - share[0];
+        double sum = share[0] + share[1];
+        if (sum <= 0) return fallback;
+        double w0 = share[0] / sum, w1 = share[1] / sum, scale = Math.min(1, sum / 100);
+        double a0 = (colors[0] >>> 24) / 255.0, a1 = (colors[1] >>> 24) / 255.0, alpha = a0 * w0 + a1 * w1;
+        int out = clamp((int) Math.round(alpha * scale * 255)) << 24;
+        for (int shift = 16; shift >= 0; shift -= 8) {                       // 알파를 곱한 값으로 섞은 뒤 다시 나눈다
+            double c = ((colors[0] >> shift & 255) * a0 * w0 + (colors[1] >> shift & 255) * a1 * w1) / Math.max(alpha, 1e-9);
+            out |= clamp((int) Math.round(c)) << shift;
+        }
+        return out;
     }
 
     private static int channel(String s) {

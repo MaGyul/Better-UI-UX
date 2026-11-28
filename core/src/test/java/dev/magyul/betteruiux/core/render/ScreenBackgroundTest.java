@@ -35,6 +35,21 @@ class ScreenBackgroundTest {
     }
 
     @Test
+    void panoramaAndVanillaAddNoLayers() {
+        ScreenBackground p = ScreenBackground.parse("panorama");
+        assertEquals(List.of(), p.layers());
+        assertEquals(List.of(), p.warnings());
+        org.junit.jupiter.api.Assertions.assertFalse(p.isNone());
+        org.junit.jupiter.api.Assertions.assertFalse(p.vanilla());
+        ScreenBackground v = ScreenBackground.parse("vanilla, dim");
+        org.junit.jupiter.api.Assertions.assertTrue(v.vanilla());
+        assertEquals(0, v.vanillaAt());
+        assertEquals(1, ScreenBackground.parse("blur vanilla").vanillaAt());
+        assertEquals(1, v.layers().size());
+        org.junit.jupiter.api.Assertions.assertFalse(ScreenBackground.parse("vanilla none").isNone());
+    }
+
+    @Test
     void reversedOrderIsHonoured() throws Exception {
         List<DrawCommand> c = background("<screen use='blur, dim'/>");
         assertEquals(new DrawCommand.BlurBackground(), c.get(0));

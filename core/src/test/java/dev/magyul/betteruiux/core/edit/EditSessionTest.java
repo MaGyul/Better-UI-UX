@@ -76,7 +76,7 @@ class EditSessionTest {
         }
         assertTrue(s.text().contains("width=\"50\""));
         assertFalse(s.canUndo(), "확정 전에는 undo 기록이 없다");
-        s.commitTransient();
+        assertTrue(s.commitTransient());
         assertTrue(s.canUndo());
         s.undo();
         assertEquals(DOC, s.text(), "드래그 전체가 한 번에 취소된다");
@@ -91,10 +91,25 @@ class EditSessionTest {
         s.cancelTransient();
         assertEquals(DOC, s.text());
         s.beginTransient();
-        s.commitTransient();
+        assertFalse(s.commitTransient(), "바뀌지 않은 임시 편집은 단계를 기록하지 않았다고 알린다");
         assertFalse(s.canUndo());
         s.beginTransient();
         assertFalse(s.setTransient(src -> { throw new IllegalArgumentException("bad"); }));
         assertEquals(DOC, s.text(), "실패한 임시 편집은 기준 텍스트로 복귀");
+    }
+
+    @Test
+    void droppingTheOldestStepIsReported() {
+        EditSession s = new EditSession(DOC);
+        int[] dropped = {0};
+        s.onDrop(() -> dropped[0]++);
+        for (int i = 0; i < 200; i++) setText(s, "v" + i);
+        assertEquals(0, dropped[0], "200단계까지는 버리지 않는다");
+        setText(s, "x");
+        setText(s, "y");
+        assertEquals(2, dropped[0], "넘친 단계마다 한 번");
+        int undone = 0;
+        while (s.undo()) undone++;
+        assertEquals(200, undone);
     }
 }

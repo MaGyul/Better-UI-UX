@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "name": "{t:better_uiux.config.pack.name}",
+  "description": "{t:better_uiux.config.pack.description}",
+  "entry": "index.uiml"
+}

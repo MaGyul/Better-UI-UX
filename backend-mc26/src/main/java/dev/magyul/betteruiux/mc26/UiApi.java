@@ -1,10 +1,30 @@
 package dev.magyul.betteruiux.mc26;
 
+
+import dev.magyul.betteruiux.mc26.hud.HudManager;
+import dev.magyul.betteruiux.mc26.i18n.McI18nClient;
+import dev.magyul.betteruiux.mc26.render.ExternalImages;
+import dev.magyul.betteruiux.mc26.render.ExternalVideos;
+import dev.magyul.betteruiux.mc26.screen.ScreenReplacer;
+import dev.magyul.betteruiux.mc26.screen.UiScreen;
+import dev.magyul.betteruiux.mc26.script.ScriptBridge;
+import dev.magyul.betteruiux.mc26.script.ScriptConsentClient;
+import dev.magyul.betteruiux.mc26.script.module.BuiltinModules;
+import dev.magyul.betteruiux.mc26.sync.ClientSync;
+import dev.magyul.betteruiux.mc26.viewer.McViewerWidget;
+import dev.magyul.betteruiux.mc26.widget.ContainerWidgets;
+import dev.magyul.betteruiux.mc26.widget.ModWidgetsWidget;
+import dev.magyul.betteruiux.mc26.widget.RichTextWidget;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.doc.UiActions;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.doc.UiWidget;
 import dev.magyul.betteruiux.core.doc.UiWidgets;
+import dev.magyul.betteruiux.core.doc.source.UiPack;
+import dev.magyul.betteruiux.core.doc.source.UiPacks;
+import dev.magyul.betteruiux.core.script.api.ScriptModule;
+import dev.magyul.betteruiux.core.script.api.ScriptModules;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -34,19 +54,176 @@ public final class UiApi {
 
     private UiApi() {}
 
-    /** 로더 진입점이 설정 폴더({@code config/better-uiux})를 알려준다. */
-    public static void init(Path configBaseDir) {
+    /** 로더 진입점이 설정 폴더({@code config/better-uiux})를 알려준다. UI 팩 없이 기존 폴더만 쓴다. */
+    public static void init(Path configBaseDir) { init(configBaseDir, null, List.of()); }
+
+    /** 설정 폴더(초기화 전이면 null). */
+    public static Path baseDirOrNull() { return baseDir; }
+
+    /**
+     * @param packsDir UI 팩 폴더({@code <게임 폴더>/uiuxpacks}: 폴더/zip 팩 → {@code packs:<이름>})
+     * @param modRoots 모드들의 {@code uiux} 리소스 폴더(→ {@code <modid>:<폴더>})
+     */
+    public static void init(Path configBaseDir, Path packsDir, List<UiPacks.ModRoot> modRoots) {
         baseDir = configBaseDir;
+        dev.magyul.betteruiux.core.doc.UiConfig.setWarningSink(w -> LOG.warn("[better-uiux] {}", w));   // 잘못된 설정 값(예: enabled = maybe)
+        McI18nClient.install();
+        // 개발용(-Dbetteruiux.packsdir=경로): 팩 폴더를 바꾼다. 서버와 같은 실행 폴더를 쓰는 개발 클라이언트가 "서버에만 있는 팩" 을 받는지 볼 때 쓴다.
+        String override = System.getProperty("betteruiux.packsdir");
+        if (override != null && !override.isBlank()) packsDir = Path.of(override);
+        logPacks(UiPacks.rescan(packsDir, modRoots));
         HudManager.init(configBaseDir);
         RemoteAccess.init(configBaseDir);
         ExternalImages.init(configBaseDir);
         ExternalVideos.init(configBaseDir);
-        BackendBuiltins.register();
-        UiWidgets.register("mc-viewer", McViewerWidget::new);        // 가상 마인크래프트 월드 뷰어(스크립트의 mcv 로 만든 월드)
+        dev.magyul.betteruiux.mc26.render.MediaSources.init(configBaseDir);
+        dev.magyul.betteruiux.mc26.render.MediaNatives.init(configBaseDir);   // FFmpeg 네이티브(필요하면 백그라운드에서 내려받는다)
+        ScriptConsentClient.init(configBaseDir);
+        dev.magyul.betteruiux.mc26.config.ConfigScreen.init(configBaseDir);   // 설정 화면(ModMenu / NeoForge 모드 목록)
+        // 내장 액션(close 밖: hello, report, better_uiux:...)과 데이터 소스: 한 번에 붙이고 나면 그 길이 닫힌다(모드가 먼저 차지할 수 없다)
+        java.util.Map<String, Consumer<UiActions.Context>> actions = new java.util.HashMap<>();
+        ScriptConsentClient.addActions(actions);
+        dev.magyul.betteruiux.mc26.config.ConfigScreen.addActions(actions);
+        BackendBuiltins.register(actions);
+        UiActions.registerBuiltins(actions);
+        DataSources.registerBuiltins();
+        // @media (min-gui-scale: N): 게임의 GUI 배율
+        dev.magyul.betteruiux.core.style.MediaQuery.setGuiScale(() -> net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
+        // 백엔드가 그리는 내장 태그: 한 번에 붙이고 나면 그 길이 닫힌다(모드가 바꾸거나 먼저 차지할 수 없다)
+        java.util.Map<String, Function<UiElement, UiWidget>> widgets = new java.util.HashMap<>();
+        widgets.put("mc-viewer", McViewerWidget::new);               // 가상 마인크래프트 월드 뷰어(스크립트의 mcv 로 만든 월드)
+        widgets.put("mod-widgets", ModWidgetsWidget::new);           // 대체한 화면에 다른 모드가 붙인 위젯을 놓을 자리
+        widgets.put("rich-text", RichTextWidget::new);               // 게임 서식 글자(§ 코드, JSON 텍스트 컴포넌트)
+        ContainerWidgets.addTo(widgets);                             // <item-slot> <item-grid> <player-model>(컨테이너 화면)
+        UiWidgets.registerBuiltins(widgets);
+        ScreenReplacer.init(configBaseDir);                          // 바닐라 화면 대체([screens] packs + 팩 manifest 의 replaces)
+        BuiltinModules.register();                                   // require('uiux:...') 내장 모듈
         ScriptBridge.prewarm(configBaseDir);
     }
 
-    /** 화면을 연다(렌더 스레드로 넘겨 실행). id 는 {@code config/better-uiux/ui/<id>.uiml} 또는 기본 제공 파일. */
+    private static void logPacks(List<String> problems) {
+        for (String p : problems) LOG.warn("[better-uiux] ui pack: {}", p);
+        LOG.info("[better-uiux] ui packs: {}", UiPacks.all().stream().map(UiPack::id).toList());
+    }
+
+    /** {@code /uiux errors}: 최근 오류(HUD, 열기 실패)를 오류 화면으로 보인다. */
+    public static int errorsCommand() {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> mc.gui.setScreen(dev.magyul.betteruiux.mc26.screen.UiErrorScreen.hub(mc.gui.screen())));
+        return 1;
+    }
+
+    /** {@code /uiux bridge}: 편집기 브리지 상태. 꺼져 있으면 이 명령으로 연다({@code [editor] bridge} 가 off 여도). */
+    public static int bridgeCommand() {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            // 설정에서 분명히 끈 브리지는 명령으로도 켜지 않는다(모드팩이 끈 것을 사용자가 우회하지 못하게. auto 로 꺼져 있으면 켤 수 있다)
+            if (dev.magyul.betteruiux.mc26.bridge.GameBridge.server() == null && dev.magyul.betteruiux.mc26.bridge.GameBridge.disabledByConfig()) {
+                mc.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal("[better-uiux] "
+                        + I18n.tr("better_uiux.bridge.cmd.disabled", "config/better-uiux/config.toml", "[editor] bridge")));
+                return;
+            }
+            if (dev.magyul.betteruiux.mc26.bridge.GameBridge.server() == null) dev.magyul.betteruiux.mc26.bridge.GameBridge.start();
+            var s = dev.magyul.betteruiux.mc26.bridge.GameBridge.server();
+            String msg = s == null ? I18n.tr("better_uiux.bridge.cmd.off")
+                    : I18n.tr("better_uiux.bridge.cmd.on", s.port(), s.clients(), String.valueOf(dev.magyul.betteruiux.mc26.bridge.GameBridge.discoveryFile()));
+            mc.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal("[better-uiux] " + msg));
+        });
+        return 1;
+    }
+
+    /** {@code /uiux types}: 스크립트 타입 정의와 jsconfig.json 을 지금 다시 만든다({@code [editor] types} 설정과 상관없이). */
+    public static int typesCommand() {
+        Minecraft mc = Minecraft.getInstance();
+        dev.magyul.betteruiux.mc26.script.TypesWriter.Snapshot snap;
+        try {
+            snap = dev.magyul.betteruiux.mc26.script.TypesWriter.snapshot();       // 게임 상태는 렌더 스레드(명령)에서 읽고, 파일은 따로 쓴다(code-issues 8.6-12)
+        } catch (RuntimeException e) {
+            mc.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "[better-uiux] " + I18n.tr("better_uiux.types.cmd.failed", e.getMessage())));
+            return 1;
+        }
+        Thread t = new Thread(() -> {
+            String msg;
+            try {
+                var r = dev.magyul.betteruiux.mc26.script.TypesWriter.write(snap);
+                msg = I18n.tr("better_uiux.types.cmd.done", r.dir().toAbsolutePath(), r.changed(), r.jsconfigs().size());
+            } catch (java.io.IOException | RuntimeException e) {
+                msg = I18n.tr("better_uiux.types.cmd.failed", e.getMessage());
+            }
+            String line = "[better-uiux] " + msg;
+            mc.execute(() -> mc.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal(line)));
+        }, "better-uiux-types");
+        t.setDaemon(true);
+        t.start();
+        return 1;
+    }
+
+    /** UI 팩을 다시 찾는다({@code /uiux packs reload}). @return 건너뛴 팩과 manifest 경고 */
+    public static List<String> reloadPacks() {
+        List<String> problems = UiPacks.rescan();
+        logPacks(problems);
+        screenIdCacheAt = 0;
+        HudManager.reset();                                            // 팩의 HUD 목록이 바뀌었을 수 있다
+        dev.magyul.betteruiux.mc26.screen.ScreenReplacer.clearReported();
+        return problems;
+    }
+
+    /** {@link PackRoots#fromContentRoots} 와 같다(이전 이름). */
+    public static List<UiPacks.ModRoot> modRoots(String modId, java.util.Collection<Path> contentRoots) {
+        return PackRoots.fromContentRoots(modId, contentRoots);
+    }
+
+    /** {@code /uiux packs [reload]}: 불러온 팩을 채팅창에 보여 준다(reload 면 먼저 다시 찾는다). */
+    public static int packsCommand(boolean reload) {
+        Minecraft mc = Minecraft.getInstance();
+        mc.execute(() -> {
+            List<String> problems = reload ? reloadPacks() : List.of();
+            var chat = mc.gui.hud.getChat();
+            java.util.function.Consumer<String> say = line -> chat.addClientSystemMessage(net.minecraft.network.chat.Component.literal(line));
+            say.accept("[better-uiux] " + I18n.tr(reload ? "better_uiux.packs.cmd.count_reloaded" : "better_uiux.packs.cmd.count", UiPacks.all().size()));
+            for (UiPack p : UiPacks.all()) {
+                String kind = I18n.tr(switch (p.kind()) {
+                    case FOLDER -> "better_uiux.packs.kind.folder";
+                    case ZIP -> "better_uiux.packs.kind.zip";
+                    case MOD -> "better_uiux.packs.kind.mod";
+                    case SERVER -> "better_uiux.packs.kind.server";
+                });
+                String name = p.manifest().name().isEmpty() ? "" : " \"" + p.localized(p.manifest().name()) + "\"";
+                String version = p.manifest().version().isEmpty() ? "" : " " + p.manifest().version();
+                say.accept("  " + p.id() + name + version + " [" + (p.writable() ? kind : I18n.tr("better_uiux.packs.cmd.kind_readonly", kind)) + "] → " + p.manifest().entry());
+            }
+            for (String problem : problems) say.accept("  ! " + problem);
+        });
+        return 1;
+    }
+
+    private static volatile List<String> screenIdCache = List.of();
+    private static volatile long screenIdCacheAt;
+
+    /** 불러온 UI 팩들. */
+    public static java.util.Collection<UiPack> packs() { return UiPacks.all(); }
+
+    /** {@code /uiux open} 자동 완성 후보: 기존 폴더의 화면 id 와 팩 화면 id. */
+    public static List<String> screenIds() {
+        long now = System.currentTimeMillis();
+        if (now - screenIdCacheAt < 2000) return screenIdCache;        // 글자를 칠 때마다 폴더를 훑지 않는다
+        List<String> out = new java.util.ArrayList<>();
+        if (baseDir != null) out.addAll(new dev.magyul.betteruiux.core.doc.source.LegacyDirSource(baseDir.resolve("ui")).screenIds());
+        for (UiPack p : UiPacks.all()) {
+            if (p.kind() == UiPack.Kind.SERVER) continue;              // 서버가 보낸 팩은 서버만 열 수 있다
+            out.add(p.id());
+            out.addAll(p.source().screenIds());
+        }
+        screenIdCache = List.copyOf(out);
+        screenIdCacheAt = now;
+        return out;
+    }
+
+    /**
+     * 화면을 연다(렌더 스레드로 넘겨 실행). id 는 {@code config/better-uiux/ui/<id>.uiml} 또는 기본 제공 파일,
+     * 또는 UI 팩의 화면 {@code <ns>:<pack>[/<path>]}({@code packs:shop}, {@code mymod:shop/pages/buy.uiml}).
+     */
     public static void open(String id) {
         requireInit();
         UiOpener.open(id, baseDir);
@@ -64,29 +241,114 @@ public final class UiApi {
         UiOpener.openBlankEditor(baseDir);
     }
 
+    /**
+     * 클라이언트 액션을 등록한다({@code onClick="mymod:buy"}). 서버가 연 화면에서는 부르지 않는다({@link #registerAction(String, Consumer, boolean)}).
+     *
+     * @throws IllegalArgumentException id 가 내장 id({@code close} 등)·{@code script:}·{@code server:} 이거나 이미 등록됐을 때
+     */
     public static void registerAction(String id, Consumer<UiActions.Context> handler) { UiActions.register(id, handler); }
 
+    /**
+     * {@link #registerAction(String, Consumer)} 와 같고, {@code allowFromServer} 가 true 면 서버가 연 화면에서도 부른다.
+     * 서버는 화면에 아무 {@code onClick} 이나 쓸 수 있으니 서버가 불러도 되는 액션만 허락한다. 처리기는 {@link UiActions.Context#serverUi()} 로 구별한다.
+     */
+    public static void registerAction(String id, Consumer<UiActions.Context> handler, boolean allowFromServer) { UiActions.register(id, handler, allowFromServer); }
+
+    /**
+     * 커스텀 위젯 태그를 등록한다.
+     *
+     * @throws IllegalArgumentException 태그가 내장 태그(백엔드가 그리는 {@code rich-text item-slot} 등 포함)이거나, 이미 등록됐거나, 형식이 올바르지 않을 때
+     */
     public static void registerWidget(String tag, Function<UiElement, UiWidget> factory) { UiWidgets.register(tag, factory); }
+
+    /**
+     * 바인딩 필터를 더한다: {@code {mymod.mana | bars:10}}. 인자는 {@code :} 뒤의 값들이다. 내장 필터 이름은 쓸 수 없다.
+     * <pre>{@code UiApi.registerFilter("bars", (v, args) -> "|".repeat((int) Math.round(((Number) v).doubleValue())));}</pre>
+     */
+    public static void registerFilter(String name, dev.magyul.betteruiux.core.doc.BindFilters.Filter filter) {
+        dev.magyul.betteruiux.core.doc.BindFilters.register(name, filter);
+    }
+
+    /**
+     * 위젯과 함께 받는 속성의 설명을 등록한다. 작성 검사가 이 태그의 모르는 속성·잘못된 값을 알려 준다(설명이 없으면 속성을 검사하지 않는다).
+     * 거절하는 태그는 {@link #registerWidget(String, Function)} 과 같다.
+     * <pre>{@code UiApi.registerWidget("minimap", el -> new MinimapWidget(),
+     *     TagSpec.of("minimap", TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("zoom", TagSpec.Type.NUMBER)));}</pre>
+     */
+    public static void registerWidget(String tag, Function<UiElement, UiWidget> factory, dev.magyul.betteruiux.core.doc.TagSpec spec) {
+        UiWidgets.register(tag, factory, spec);
+    }
+
+    /**
+     * 스크립트가 {@code require('모드id:이름')} 으로 불러 쓸 모듈을 등록한다. 모듈은 문서가 처음 불러올 때 세션을 열고 문서가 닫히면 닫는다.
+     * {@code uiux:} 이름공간은 Better UI/UX 전용이라 쓸 수 없다. 서버가 연 화면은 {@link ScriptModule.Access#READ} 모듈과 함수만 쓴다.
+     *
+     * @throws IllegalArgumentException 이름이 규칙({@code 이름공간:이름})에 맞지 않거나, uiux: 이거나, 이미 등록됐을 때
+     */
+    public static void registerScriptModule(ScriptModule module) {
+        ScriptModules.global().register(module);   // uiux: 예약은 global() 이 검사한다
+    }
 
     /** 문서가 만들어질 때마다(처음 열 때와 핫리로드 때) 호출된다. 바인딩/이벤트 핸들러 설정에 쓴다. */
     public static void onDocumentOpened(BiConsumer<String, UiDocument> listener) { OPENED.add(listener); }
 
-    /** 지금 열려 있는 UI 문서(없으면 null). */
+    /**
+     * 화면 대체 팩이 {@code vanilla-field}·{@code screen.vanillaValue} 로 모드 화면의 이 필드(또는 인자 없는 getter)를 읽게 허락한다.
+     * 팩이 따라갈 수 있는 경로는 닫힌 목록이라(계정 토큰 같은 게임 내부를 읽지 못하게) 모드 화면의 값은 여기서 하나씩 연다.
+     * 값을 돌려주기만 하고 상태를 바꾸지 않는 멤버만 넣는다. 정적 멤버는 받지 않는다.
+     */
+    public static void allowVanillaPath(Class<?> owner, String member) { dev.magyul.betteruiux.mc26.screen.VanillaBinding.allow(owner, member); }
+
+    /** 지금 열려 있는 UI 문서(없으면 null). 대체된 컨테이너 화면(상자, 화로 ...)의 문서도 포함한다. */
     public static UiDocument current() {
-        return Minecraft.getInstance().gui.screen() instanceof UiScreen s ? s.document() : null;
+        return Minecraft.getInstance().gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiHostScreen h ? h.document() : null;
     }
 
     /**
      * 모든 문서에서 {@code {이름}} 으로 쓸 수 있는 읽기 전용 값을 추가한다(내장: fps, player.health, world.day ...).
-     * 값은 문서가 그려질 때마다 {@code value} 를 읽는다. 이름은 {@code [A-Za-z0-9_.-]} 만 가능하다.
+     * 값은 문서가 그려질 때마다 {@code value} 를 읽는다. 이름은 {@code [A-Za-z0-9_.-]} 만 가능하다. 이미 열린 문서(HUD 포함)에도 바로 붙는다.
+     *
+     * @throws IllegalArgumentException 이름이 올바르지 않거나, 내장 이름({@code player.health}, {@code server.*} 등)이거나, 이미 등록됐을 때
      */
-    public static void registerDataSource(String name, java.util.function.Supplier<?> value) { DataSources.register(name, value); }
+    public static void registerDataSource(String name, java.util.function.Supplier<?> value) { dev.magyul.betteruiux.core.doc.UiDataSources.register(name, value); }
 
-    static void fireOpened(String id, UiDocument doc) {
-        DataSources.bindTo(doc);
+    private static final java.util.Map<String, int[]> TEXTURE_SIZES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 게임 텍스처({@code namespace:path})의 크기 {w, h}. 읽을 수 없으면 null(그 이미지는 그리지 않는다). */
+    private static int[] gameTextureSize(String src) {
+        // 아틀라스 스프라이트는 캐시하지 않는다(리소스를 다시 불러오면 바뀐다; 찾기는 해시 조회 몇 번이라 싸다)
+        var gui = dev.magyul.betteruiux.mc26.render.AtlasTextures.gui(src);                 // sprite:<id>: GUI 스프라이트 한 장의 크기
+        if (gui != null) return dev.magyul.betteruiux.mc26.render.AtlasTextures.size(gui);
+        if (src.startsWith("sprite:")) return null;
+        var anim = dev.magyul.betteruiux.mc26.render.AtlasTextures.animated(src);          // 애니메이션 텍스처: 띠 전체가 아니라 한 프레임의 크기
+        if (anim != null) return dev.magyul.betteruiux.mc26.render.AtlasTextures.size(anim);
+        int[] hit = TEXTURE_SIZES.get(src);
+        if (hit != null) return hit.length == 0 ? null : hit;
+        int[] size = new int[0];
+        try {
+            net.minecraft.resources.Identifier id = net.minecraft.resources.Identifier.tryParse(src);
+            if (id != null) {
+                var gpu = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(id).getTexture();
+                size = new int[] {gpu.getWidth(0), gpu.getHeight(0)};
+            }
+        } catch (RuntimeException e) {
+            size = new int[0];                                 // 없는 텍스처 등: 다시 묻지 않는다
+        }
+        TEXTURE_SIZES.put(src, size);
+        return size.length == 0 ? null : size;
+    }
+
+    public static void fireOpened(String id, UiDocument doc) {
+        dev.magyul.betteruiux.core.doc.UiDataSources.bindTo(doc);                          // 나중에 등록되는 소스도 이 문서에 붙는다
         ClientSync.bindState(doc);                                                         // {server.키}
-        doc.setImageSizer(src -> ExternalVideos.handles(src) ? ExternalVideos.size(src, doc::requestRelayout)
-                : ExternalImages.size(src, doc::requestRelayout));                        // file: 이미지/영상은 원래 크기로 놓는다                                     // 내장/등록된 데이터 소스 먼저(모드의 훅이 같은 이름을 덮어쓸 수 있다)
+        dev.magyul.betteruiux.mc26.render.MediaPlayers.attach(doc);                         // <video>/<audio> 재생(요소마다)
+        doc.setImageSizer(src -> dev.magyul.betteruiux.mc26.render.MediaSources.handles(src)
+                ? dev.magyul.betteruiux.mc26.render.MediaSources.size(src, doc::requestRelayout)
+                : ExternalImages.size(src, doc::requestRelayout));
+        // 그리기 전용 크기(배경 이미지/object-fit/border-image): 파일 이미지는 위와 같고, 게임 텍스처는 올라가 있는 텍스처에서 읽는다
+        doc.setTextureSizer(src -> dev.magyul.betteruiux.mc26.render.MediaSources.handles(src)
+                ? dev.magyul.betteruiux.mc26.render.MediaSources.size(src, doc::requestRelayout)
+                : ExternalImages.handles(src) ? ExternalImages.size(src, doc::requestRelayout) : gameTextureSize(src));                        // file: 이미지/영상은 원래 크기로 놓는다                                     // 내장/등록된 데이터 소스 먼저(모드의 훅이 같은 이름을 덮어쓸 수 있다)
         for (BiConsumer<String, UiDocument> l : OPENED) {
             try {
                 l.accept(id, doc);

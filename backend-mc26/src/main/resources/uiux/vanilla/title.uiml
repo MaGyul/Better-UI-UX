@@ -1,0 +1,22 @@
+<screen use="panorama">
+  <!--
+    타이틀 화면(minecraft:title 대체), 바닐라와 1대1. 버튼은 vanilla="..." 로 원래 화면의 버튼에 묶여 자리·크기·활성·툴팁·입력이 바닐라 그대로이고,
+    이 문서는 모양만 정한다. 다른 모드가 붙인 버튼은 원래 자리에 그대로 나온다(foreignWidgets: overlay).
+  -->
+  <script src="assets/js/title.uijs" />
+  <image class="logo" src="minecraft:textures/gui/title/minecraft.png" />
+  <image class="edition" src="minecraft:textures/gui/title/edition.png" />
+
+  <stack id="singleplayer" class="mc-btn" vanilla="menu.singleplayer|menu.playdemo"><image /><label vanilla-message="" /></stack>
+  <stack id="multiplayer" class="mc-btn" vanilla="menu.multiplayer|menu.resetdemo"><image /><label vanilla-message="" /></stack>
+  <stack id="realms" class="mc-btn" vanilla="menu.online"><image /><label vanilla-message="" /></stack>
+  <stack class="mc-btn" vanilla="gui.friends.open"><image /><image vanilla-icon="" /></stack>
+  <stack class="mc-btn" vanilla="options.language"><image /><image vanilla-icon="" /></stack>
+  <stack class="mc-btn" vanilla="options.accessibility"><image /><image vanilla-icon="" /></stack>
+  <stack id="options" class="mc-btn" vanilla="menu.options"><image /><label vanilla-message="" /></stack>
+  <stack id="quit" class="mc-btn" vanilla="menu.quit"><image /><label vanilla-message="" /></stack>
+  <label class="credits" vanilla="title.credits" vanilla-message="" />
+
+  <label id="splash" class="splash" text="" />
+  <label id="version" class="version" text="" />
+</screen>

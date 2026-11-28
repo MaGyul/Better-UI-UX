@@ -1,5 +1,8 @@
 package dev.magyul.betteruiux.core.sync;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.i18n.Msg;
+
 import dev.magyul.betteruiux.core.sync.SyncMessage.Action;
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleChunk;
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleManifest;
@@ -37,19 +40,25 @@ public final class ServerSyncCore {
         public static final ServerBundle EMPTY = new ServerBundle(Map.of(), new BundleManifest(Bundle.bundleHash(List.of()), List.of()));
     }
 
-    /** 서버 액션 처리기. {@code args} 는 스키마를 통과한 값이다. */
+    /**
+     * 서버 액션 처리기. {@code uiId} 는 그 동작을 보낸 화면(그 플레이어에게 열려 있음을 확인한 것)이고, {@code args} 는 스키마를 통과한 값이다.
+     * 처리기는 {@code uiId} 로 자기 화면에서 온 동작인지 스스로 확인할 수도 있다.
+     */
     @FunctionalInterface
     public interface ActionHandler {
-        void handle(String playerId, Map<String, Object> args);
+        void handle(String playerId, String uiId, Map<String, Object> args);
     }
 
-    private record ActionEntry(ActionSchema schema, ActionHandler handler) {}
+    /** @param uiIds 이 동작을 보낼 수 있는 화면(비어 있으면 열린 화면 어디서든) */
+    private record ActionEntry(ActionSchema schema, Set<String> uiIds, ActionHandler handler) {}
 
     /** 위반이 이 횟수를 넘으면 그 클라이언트의 동기화를 끈다(연결은 끊지 않는다). */
     public static final int MAX_VIOLATIONS = 10;
     /** 이 시간 동안 위반이 없으면 위반 횟수를 0 으로 되돌린다(실수로 몇 번 틀린 것과 계속되는 공격을 구분한다). */
     private static final long VIOLATION_DECAY_NANOS = 60_000_000_000L;
     private static final int CHUNKS_PER_TICK = 8;
+    /** 세션 하나가 보낼 차례를 기다리는 조각 내용의 상한(바이트). 정상 클라이언트는 번들 하나 크기를 넘지 않는다. */
+    static final long MAX_PENDING_BYTES = SyncLimits.MAX_BUNDLE_BYTES;
 
     private volatile ServerBundle bundle = ServerBundle.EMPTY;
     private volatile int policy;
@@ -66,6 +75,12 @@ public final class ServerSyncCore {
         /** 이 플레이어가 발행할 권한이 있는가(예: 권한 레벨 4). 호출 시점의 권한을 본다. */
         boolean mayPublish(String playerId);
 
+        /**
+         * 발행을 받기 전에 파일 목록만 보고 거절할 이유가 있는지 본다(예: 받고 나면 번들 상한을 넘는다). 다 올린 뒤에 실패하지 않게 한다.
+         * @return 거절 사유(받아도 되면 null)
+         */
+        default Msg checkPublish(String playerId, BundleManifest manifest) { return null; }
+
         /** 검증과 조립이 끝난 파일을 저장하고 번들에 적용한다. 실패하면 {@link SyncException}. */
         void publish(String playerId, Map<String, byte[]> files) throws SyncException;
     }
@@ -79,10 +94,25 @@ public final class ServerSyncCore {
 
     public ServerBundle bundle() { return bundle; }
 
-    /** 서버 액션을 등록한다. XML 의 {@code onClick="server:<id>"} 가 이 id 를 부른다. */
+    /** 서버 액션을 등록한다. XML 의 {@code onClick="server:<id>"} 가 이 id 를 부른다. 이 서버가 연 화면이면 어느 화면에서든 받는다. */
     public void registerAction(String id, ActionSchema schema, ActionHandler handler) {
+        registerAction(id, schema, Set.of(), handler);
+    }
+
+    /**
+     * 서버 액션을 등록한다. {@code uiIds} 가 비어 있지 않으면 그 화면에서 보낸 동작만 받고, 다른 화면에서 온 것은 거절한다(위반으로 센다).
+     * 다른 모드의 화면을 연 클라이언트가 이 동작을 부르지 못하게 한다.
+     *
+     * @param uiIds 이 동작을 보낼 수 있는 화면 id(비면 제한 없음)
+     */
+    public void registerAction(String id, ActionSchema schema, java.util.Collection<String> uiIds, ActionHandler handler) {
         if (!UiIds.valid(id)) throw new IllegalArgumentException("액션 id 가 올바르지 않습니다: " + id);
-        actions.put(id, new ActionEntry(schema, handler));
+        java.util.Objects.requireNonNull(schema, "schema");
+        java.util.Objects.requireNonNull(handler, "handler");
+        for (String ui : uiIds) {
+            if (!UiIds.valid(ui)) throw new IllegalArgumentException("UI id 가 올바르지 않습니다: " + ui);
+        }
+        actions.put(id, new ActionEntry(schema, Set.copyOf(uiIds), handler));
     }
 
     public ServerSession connect(String playerId, Outbox out, LongSupplier nanos) { return new ServerSession(playerId, out, nanos); }
@@ -92,16 +122,19 @@ public final class ServerSyncCore {
         private final String playerId;
         private final Outbox out;
         private final RateLimiter messages, actionLimiter;
-        private boolean active, disabled;
+        private boolean active, disabled, helloSeen;
         private int violations;
         private long lastViolation;
         private final LongSupplier nanos;
         private final Set<String> openUis = new HashSet<>();
         private final Map<String, Object> state = new LinkedHashMap<>();
         private final Deque<BundleChunk> pending = new ArrayDeque<>();
+        private long pendingBytes;
         private BundleManifest sentManifest;
         private BundleAssembler publishAssembler;
         private Set<String> allowedNeed = Set.of();
+        /** 지금 매니페스트에서 이미 요청받은(보냈거나 대기 중인) 경로. 같은 파일을 거듭 요청해 메모리를 채우지 못하게 한다. */
+        private final Set<String> requested = new HashSet<>();
 
         private ServerSession(String playerId, Outbox out, LongSupplier nanos) {
             this.playerId = playerId;
@@ -124,7 +157,25 @@ public final class ServerSyncCore {
             long now = nanos.getAsLong();
             if (violations > 0 && now - lastViolation > VIOLATION_DECAY_NANOS) violations = 0;
             lastViolation = now;
-            if (++violations > MAX_VIOLATIONS) disabled = true;
+            if (++violations > MAX_VIOLATIONS) {
+                disabled = true;
+                clearPending();                                                 // 꺼진 세션은 더 보내지 않으므로 쌓인 조각을 들고 있지 않는다
+                publishAssembler = null;
+            }
+        }
+
+        private void clearPending() {
+            pending.clear();
+            pendingBytes = 0;
+        }
+
+        /** 새 매니페스트를 보낸다: 그 목록의 파일만, 파일마다 한 번씩 요청할 수 있다. */
+        private void sendManifest(BundleManifest m) {
+            sentManifest = m;
+            allowedNeed = new HashSet<>();
+            for (var f : m.files()) allowedNeed.add(f.path());
+            requested.clear();
+            out.send(m);
         }
 
         /** 패킷 해독에 실패했을 때(잘못된 메시지) 글루가 부른다. */
@@ -149,28 +200,25 @@ public final class ServerSyncCore {
         }
 
         private void hello(ClientHello h) {
+            if (helloSeen) {                                                    // 인사는 접속마다 한 번: 반복하면 매니페스트를 다시 받아 같은 파일을 또 요청할 수 있다
+                violation("인사를 반복했습니다");
+                return;
+            }
+            helloSeen = true;
             out.send(new ServerHello(SyncLimits.PROTOCOL, bundle.manifest().hash(), policy));
             if (h.protocol() != SyncLimits.PROTOCOL) return;                  // 버전이 다르면 서버 기능을 켜지 않는다
             active = true;
             ServerBundle b = bundle;
-            if (!b.files().isEmpty() && !b.manifest().hash().equals(h.bundleHash())) {
-                sentManifest = b.manifest();
-                allowedNeed = new HashSet<>();
-                for (var f : b.manifest().files()) allowedNeed.add(f.path());
-                out.send(b.manifest());
-            }
+            // 빈 번들도 보낸다: 클라이언트가 지난 접속의 캐시(옛 화면)를 지우게 한다
+            if (!b.manifest().hash().equals(h.bundleHash())) sendManifest(b.manifest());
             if (!state.isEmpty()) out.send(new StateSnapshot(new LinkedHashMap<>(state)));
         }
 
         /** 번들이 바뀌었다: 클라이언트가 가진 것과 비교하도록 새 매니페스트를 다시 보낸다. */
         public void resync() {
             if (!active()) return;
-            ServerBundle b = bundle;
-            pending.clear();
-            sentManifest = b.manifest();
-            allowedNeed = new HashSet<>();
-            for (var f : b.manifest().files()) allowedNeed.add(f.path());
-            out.send(b.manifest());
+            clearPending();
+            sendManifest(bundle.manifest());
         }
 
         private void publishBegin(BundleManifest m) {
@@ -182,22 +230,24 @@ public final class ServerSyncCore {
             publishAssembler = null;
             if (p == null || !p.mayPublish(playerId)) {
                 violation("발행 권한이 없습니다");
-                out.send(new SyncMessage.PublishResult(0, false, "발행 권한이 없습니다"));
+                out.send(new SyncMessage.PublishResult(0, false, I18n.msg("better_uiux.sync.publish.no_permission")));
                 return;
             }
             try {
-                if (m.files().isEmpty() || m.files().size() > SyncLimits.MAX_PUBLISH_FILES) throw new SyncException("발행 파일 수가 올바르지 않습니다");
+                if (m.files().isEmpty() || m.files().size() > SyncLimits.MAX_PUBLISH_FILES) throw new SyncException(I18n.msg("better_uiux.sync.publish.bad_file_count"));
                 Bundle.validate(m);
                 long total = 0;
                 for (var f : m.files()) total += f.size();
-                if (total > SyncLimits.MAX_PUBLISH_BYTES) throw new SyncException("발행 크기가 너무 큽니다(최대 " + SyncLimits.MAX_PUBLISH_BYTES / 1024 + "KB)");
+                if (total > SyncLimits.MAX_PUBLISH_BYTES) throw new SyncException(I18n.msg("better_uiux.sync.publish.too_large", SyncLimits.MAX_PUBLISH_BYTES / 1024));
+                Msg why = p.checkPublish(playerId, m);
+                if (why != null) throw new SyncException(why);
                 List<String> all = new java.util.ArrayList<>();
                 for (var f : m.files()) all.add(f.path());
                 publishAssembler = new BundleAssembler(m, all);
-                out.send(new SyncMessage.PublishResult(0, true, ""));
+                out.send(new SyncMessage.PublishResult(0, true, new Msg("", List.of())));
             } catch (SyncException e) {
                 violation("발행 목록 오류: " + e.getMessage());
-                out.send(new SyncMessage.PublishResult(0, false, e.getMessage()));
+                out.send(new SyncMessage.PublishResult(0, false, e.msg()));
             }
         }
 
@@ -212,13 +262,13 @@ public final class ServerSyncCore {
                 if (!publishAssembler.complete()) return;
                 Map<String, byte[]> files = publishAssembler.files();
                 publishAssembler = null;
-                if (p == null || !p.mayPublish(playerId)) throw new SyncException("발행 권한이 없습니다");   // 전송 중 권한이 바뀐 경우
+                if (p == null || !p.mayPublish(playerId)) throw new SyncException(I18n.msg("better_uiux.sync.publish.no_permission"));   // 전송 중 권한이 바뀐 경우
                 p.publish(playerId, files);
-                out.send(new SyncMessage.PublishResult(1, true, files.size() + "개 파일을 발행했습니다"));
+                out.send(new SyncMessage.PublishResult(1, true, I18n.msg("better_uiux.sync.publish.done", files.size())));
             } catch (SyncException e) {
                 publishAssembler = null;
                 violation("발행 실패: " + e.getMessage());
-                out.send(new SyncMessage.PublishResult(1, false, e.getMessage()));
+                out.send(new SyncMessage.PublishResult(1, false, e.msg()));
             }
         }
 
@@ -227,21 +277,41 @@ public final class ServerSyncCore {
                 violation("요청하지 않은 번들 요청");
                 return;
             }
+            Set<String> paths = new java.util.LinkedHashSet<>();
             for (String p : n.paths()) {
                 if (!allowedNeed.contains(p)) {
                     violation("매니페스트에 없는 파일 요청: " + p);
                     return;
                 }
+                if (!paths.add(p)) {                                            // 정상 클라이언트는 한 요청에 같은 경로를 두 번 넣지 않는다
+                    violation("같은 파일을 두 번 요청했습니다: " + p);
+                    return;
+                }
             }
+            // 이번 매니페스트에서 이미 보냈거나 대기 중인 파일은 다시 쌓지 않는다. 위반으로는 세지 않는다: 매니페스트를 다시 보낸 직후(resync)
+            // 옛 목록의 요청이 늦게 도착해 새 목록 아래에서 먼저 처리되면, 정상 클라이언트의 새 요청에도 같은 경로가 들어 있다.
+            paths.removeAll(requested);
             ServerBundle b = bundle;
             if (!b.manifest().hash().equals(sentManifest.hash())) return;       // 그 사이 번들이 바뀌었다: 클라이언트는 새 매니페스트를 받는다
-            for (String p : n.paths()) pending.addAll(Bundle.chunks(p, b.files().get(p)));
+            long bytes = 0;
+            for (String p : paths) bytes += b.files().get(p).length;
+            if (pendingBytes + bytes > MAX_PENDING_BYTES) {
+                violation("보낼 조각이 너무 많이 쌓였습니다");
+                return;
+            }
+            requested.addAll(paths);
+            pendingBytes += bytes;
+            for (String p : paths) pending.addAll(Bundle.chunks(p, b.files().get(p)));
         }
 
         /** 서버 틱마다 불러 쌓인 조각을 조금씩 보낸다(한 번에 16MB 를 쏟아내지 않도록). */
         public void tick() {
             if (disabled) return;
-            for (int i = 0; i < CHUNKS_PER_TICK && !pending.isEmpty(); i++) out.send(pending.poll());
+            for (int i = 0; i < CHUNKS_PER_TICK && !pending.isEmpty(); i++) {
+                BundleChunk c = pending.poll();
+                pendingBytes -= c.data().length;
+                out.send(c);
+            }
         }
 
         /** 보낼 조각이 남았는가(테스트/진행 표시용). */
@@ -262,6 +332,10 @@ public final class ServerSyncCore {
                 violation("등록되지 않은 동작: " + a.actionId());
                 return;
             }
+            if (!e.uiIds().isEmpty() && !e.uiIds().contains(a.uiId())) {         // 그 동작을 등록한 모드가 허락한 화면에서만
+                violation("이 화면에서 부를 수 없는 동작: " + a.actionId() + " (" + a.uiId() + ")");
+                return;
+            }
             Map<String, Object> args = e.schema().coerce(a.args());
             String why = e.schema().validate(args);
             if (why != null) {
@@ -269,7 +343,7 @@ public final class ServerSyncCore {
                 return;
             }
             try {
-                e.handler().handle(playerId, args);
+                e.handler().handle(playerId, a.uiId(), args);
             } catch (RuntimeException ex) {
                 violation("동작 처리 중 오류: " + ex);
             }
@@ -279,7 +353,7 @@ public final class ServerSyncCore {
 
         /** 화면을 연다(클라이언트가 서버 기능을 켠 경우에만). */
         public boolean open(String id, Map<String, Object> params) throws SyncException {
-            if (!UiIds.valid(id)) throw new SyncException("UI id 가 올바르지 않습니다: " + id);
+            if (!UiIds.valid(id)) throw new SyncException(I18n.msg("better_uiux.sync.ui_id_invalid", id));
             if (!active()) return false;
             openUis.add(id);
             out.send(new OpenUi(id, params));
@@ -296,13 +370,18 @@ public final class ServerSyncCore {
         /** 클라이언트가 화면을 닫았음을 서버가 알게 되었을 때(예: 접속 종료) 열림 표시를 지운다. */
         public void forgetUi(String id) { openUis.remove(id); }
 
-        /** 값을 설정한다. 키 수/값 크기 상한은 인코딩에서 강제된다. */
-        public void set(String key, Object value) throws SyncException {
-            if (!state.containsKey(key) && state.size() >= SyncLimits.MAX_STATE_KEYS) throw new SyncException("상태 키가 너무 많습니다");
+        /**
+         * 값을 설정한다. 키 수/값 크기 상한은 인코딩에서 강제된다. 인사 전이면 값만 남겨 두고 인사가 끝날 때 한꺼번에 보낸다.
+         * @return 지금 클라이언트에 보냈으면 true(서버 기능이 켜지지 않았거나 꺼졌으면 false)
+         */
+        public boolean set(String key, Object value) throws SyncException {
+            if (!state.containsKey(key) && state.size() >= SyncLimits.MAX_STATE_KEYS) throw new SyncException(I18n.msg("better_uiux.sync.too_many_state_keys"));
             StateSet msg = new StateSet(key, value);
             SyncCodec.encode(msg);                                              // 형식/길이 검증(예외면 상태를 바꾸지 않는다)
             state.put(key, value);
-            if (active()) out.send(msg);
+            if (!active()) return false;
+            out.send(msg);
+            return true;
         }
 
         public void clear(String key) {

@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.render;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -50,11 +51,11 @@ public final class ImageDecoder {
     }
 
     public static Decoded decode(byte[] data) throws IOException {
-        if (data == null || data.length == 0) throw new IOException("빈 파일");
-        if (data.length > MAX_BYTES) throw new IOException("파일이 너무 큽니다(" + data.length / 1024 + "KB > " + MAX_BYTES / 1024 + "KB)");
+        if (data == null || data.length == 0) throw new IOException(I18n.tr("better_uiux.render.empty_file"));
+        if (data.length > MAX_BYTES) throw new IOException(I18n.tr("better_uiux.render.image.file_too_large", data.length / 1024, MAX_BYTES / 1024));
         try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
-            if (!readers.hasNext()) throw new IOException("지원하지 않는 이미지 형식(png, jpg, bmp, gif 만 지원)");
+            if (!readers.hasNext()) throw new IOException(I18n.tr("better_uiux.render.image.unsupported_format"));
             ImageReader reader = readers.next();
             reader.setInput(in, false, false);
             try {
@@ -66,9 +67,9 @@ public final class ImageDecoder {
     }
 
     private static void checkSize(int w, int h, int frames) throws IOException {
-        if (w <= 0 || h <= 0) throw new IOException("이미지 크기가 올바르지 않습니다");
-        if (w > MAX_SIDE || h > MAX_SIDE) throw new IOException("이미지가 너무 큽니다(" + w + "x" + h + " > " + MAX_SIDE + ")");
-        if ((long) w * h * frames > MAX_PIXEL_FRAMES) throw new IOException("이미지(프레임 포함)가 너무 큽니다");
+        if (w <= 0 || h <= 0) throw new IOException(I18n.tr("better_uiux.render.image.bad_size"));
+        if (w > MAX_SIDE || h > MAX_SIDE) throw new IOException(I18n.tr("better_uiux.render.image.too_large", w, h, MAX_SIDE));
+        if ((long) w * h * frames > MAX_PIXEL_FRAMES) throw new IOException(I18n.tr("better_uiux.render.image.too_many_pixels"));
     }
 
     private static Decoded decodeStill(ImageReader reader) throws IOException {
@@ -86,8 +87,8 @@ public final class ImageDecoder {
 
     private static Decoded decodeGif(ImageReader reader) throws IOException {
         int count = reader.getNumImages(true);
-        if (count <= 0) throw new IOException("프레임이 없는 GIF");
-        if (count > MAX_FRAMES) throw new IOException("GIF 프레임이 너무 많습니다(" + count + " > " + MAX_FRAMES + ")");
+        if (count <= 0) throw new IOException(I18n.tr("better_uiux.render.image.gif_no_frames"));
+        if (count > MAX_FRAMES) throw new IOException(I18n.tr("better_uiux.render.image.gif_too_many_frames", count, MAX_FRAMES));
         int w = 0, h = 0;
         try {
             IIOMetadata sm = reader.getStreamMetadata();
