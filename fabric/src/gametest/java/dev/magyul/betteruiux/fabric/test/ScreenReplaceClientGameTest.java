@@ -344,7 +344,43 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)), "옵션으로 돌아와야 한다");
         settled(ctx);
         hoverCheck(ctx, "options.language", "screens-hover-options-back");
+        // 목록 화면(비디오 설정)의 줄 안 버튼: 사용자 환경에서 이것들만 강조되지 않았다(완료 버튼은 된다)
+        clickVanilla(ctx, "options.video");
+        waitUntil(ctx, mc -> "minecraft:video_settings".equals(replaced(mc)) && doc(mc).query("#rows").children().size() > 5, "비디오 설정이 대체 화면으로 열려야 한다");
+        settled(ctx);
+        int[] row = ctx.computeOnClient(mc -> {
+            UiDocument d = doc(mc);
+            var widgets = dev.magyul.betteruiux.mc26.screen.VanillaBinding.widgets(((UiScreen) mc.gui.screen()).shadow().original);
+            for (UiElement e : d.queryAll("#rows .mc-btn")) {
+                String v = e.attr("vanilla");
+                if (v == null || !v.startsWith("index:")) continue;
+                var w = widgets.get(Integer.parseInt(v.substring(6)));
+                if (w.visible && w.active) return new int[] {w.getX() + w.getWidth() / 2, w.getY() + w.getHeight() / 2, Integer.parseInt(v.substring(6))};
+            }
+            throw new AssertionError("비디오 설정 목록에 버튼이 없다");
+        });
+        double gs = ctx.computeOnClient(mc -> (double) mc.getWindow().getGuiScale());
+        ctx.getInput().setCursorPos(row[0] * gs, row[1] * gs);
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("screens-hover-video-row");
+        String got = ctx.computeOnClient(mc -> hoverPath(doc(mc)));
+        check(got.contains("mc-btn") && got.contains("index:" + row[2]), "목록 줄의 버튼(index:" + row[2] + ") 위의 커서가 그 버튼을 가리켜야 한다(" + row[0] + "," + row[1] + "): " + got);
         ctx.getInput().setCursorPos(1, 1);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)), "옵션으로 돌아와야 한다");
+    }
+
+    private static String hoverPath(UiDocument d) {
+        try {
+            var f = UiDocument.class.getDeclaredField("hoverNode");
+            f.setAccessible(true);
+            var n = (dev.magyul.betteruiux.core.xml.UiNode) f.get(d);
+            StringBuilder path = new StringBuilder();
+            for (var p = n; p != null; p = p.parent()) path.insert(0, "/" + p.tag() + (p.attr("class") == null ? "" : "." + p.attr("class")) + (p.attr("vanilla") == null ? "" : "[" + p.attr("vanilla") + "]"));
+            return path.length() == 0 ? "(none)" : path.toString();
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** 월드 안: 대체한 일시정지 메뉴의 옵션 버튼으로 연 옵션에서도 hover 가 된다(사용자는 월드에서 옵션을 열었다). */
