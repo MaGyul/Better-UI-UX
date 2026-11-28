@@ -711,12 +711,17 @@ public class MediaClientGameTest implements FabricClientGameTest {
     private void loopTurnedOnWhilePlaying(ClientGameTestContext ctx) {
         open(ctx, "gt_media_loopon");
         ctx.waitFor(mc -> byId(mc).containsKey("lo") && byId(mc).get("lo").playing() && byId(mc).get("lo").soundActive(), 400);
+        int starts = ctx.computeOnClient(mc -> byId(mc).get("lo").soundStarts());
         ctx.runOnClient(mc -> doc(mc).query("#lo").setAttr("loop", "true"));
         ctx.waitTicks(100);                                                     // 5초: 3초짜리 소리의 끝을 지난다
         MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("lo");
         check(d.playing() && d.soundActive(), "재생 중에 반복을 켜면 끝을 지나도 소리가 계속 나야 한다: " + d);
+        check(d.soundStarts() == starts, "반복을 켜도 소리를 그 자리에서 다시 시작하지 않는다(끊김 없음): " + starts + " -> " + d.soundStarts());
         ctx.runOnClient(mc -> doc(mc).query("#lo").setAttr("loop", null));
         ctx.waitFor(mc -> !byId(mc).get("lo").playing(), 120);                 // 반복을 끄면 그 회차 끝에서 멈춘다
+        check(ctx.computeOnClient(mc -> byId(mc).get("lo").soundStarts()) == starts, "반복을 꺼도 소리를 다시 시작하지 않는다");
+        ctx.waitTicks(100);                                                     // 미리 채운 다음 회차가 남아 소리를 내면 안 된다
+        check(!ctx.computeOnClient(mc -> byId(mc).get("lo").soundActive()), "반복을 끈 뒤 끝나면 소리도 멈춘다");
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
     }
