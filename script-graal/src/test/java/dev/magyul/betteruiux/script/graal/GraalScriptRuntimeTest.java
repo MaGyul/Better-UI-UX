@@ -25,6 +25,22 @@ class GraalScriptRuntimeTest {
 
     private Object call(String fn) throws Exception { return rt.invoke("call", fn); }
 
+    /**
+     * 예열은 버리는 문서에서 DOM 스크립트를 돌린다(첫 화면의 DOM 첫 실행 비용을 미리 낸다). 예열 스크립트가 고장 나면(이름 바뀐 DOM API 등)
+     * 조용히 효과가 없어지므로, 예열 스크립트를 진짜 호스트에 돌려 오류 로그가 없는지 본다. 그 뒤의 런타임도 평소처럼 돈다.
+     */
+    @Test
+    void prewarmScriptRunsCleanly() throws Exception {
+        GraalScriptRuntime.prewarm();
+        try (Harness h = new Harness(GraalScriptRuntime.prewarmXml())) {
+            h.load(GraalScriptRuntime.prewarmScript());
+            h.host.init();
+            assertTrue(h.logs.isEmpty(), "예열 스크립트가 오류 없이 돌아야 한다: " + h.logs);
+            assertEquals("x" + "xx", h.doc.query("#title").attr("text"));
+            assertEquals(29, h.doc.query("#rows").children().size());
+        }
+    }
+
     @Test
     void consoleGoesToTheSinkWithItsLevel() throws Exception {
         rt.load("t.uijs", "function hi() { console.log('a', 1); console.info('i'); console.warn('w'); console.error('e'); print('p'); }");

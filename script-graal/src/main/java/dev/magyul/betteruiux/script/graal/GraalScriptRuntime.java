@@ -136,20 +136,77 @@ public final class GraalScriptRuntime implements ScriptRuntime {
      * 실패해도 조용히 넘어가고 실제로 쓸 때 다시 시도한다.
      */
     public static void prewarm() {
-        try {
-            GraalScriptRuntime rt = new GraalScriptRuntime();
+        // 엔진만 켜 두면 첫 화면의 스크립트가 DOM 다리(createElement, setAttribute, append …)를 처음 지나며 200ms 쯤 쓴다(해석 모드의 첫 실행 비용).
+        // 엔진을 같이 쓰는 컨텍스트끼리는 그 준비가 나뉘므로, 버리는 문서에서 화면 스크립트가 흔히 쓰는 DOM 길을 몇 번 돌려 둔다.
+        // 측정(2026-11-28): 요소 280개를 만드는 새 화면 스크립트가 207ms → 21ms. 리스너·호스트 없이 이 문서 안에서만 돈다.
+        for (int round = 0; round < PREWARM_ROUNDS; round++) {
             try {
-                rt.load("prewarm", "function __warm() { return 1; }");
-                rt.invoke("call", "__warm");
-            } catch (ScriptException ignored) {
-                // 예열이 목적이라 결과는 상관없다
-            } finally {
-                rt.close();
+                GraalScriptRuntime rt = new GraalScriptRuntime();
+                try {
+                    dev.magyul.betteruiux.core.doc.UiDocument doc = dev.magyul.betteruiux.core.doc.UiDocument.parse(PREWARM_XML, PREWARM_METRICS);
+                    doc.layout(320, 240);
+                    dev.magyul.betteruiux.core.script.ScriptHost host = new dev.magyul.betteruiux.core.script.ScriptHost(doc, rt,
+                            dev.magyul.betteruiux.core.script.CommandPolicy.allowing(java.util.Set.of()), cmd -> { });
+                    host.setLogSink(line -> { });
+                    rt.load("prewarm.uijs", PREWARM_SCRIPT);
+                    host.init();
+                    host.close();
+                } catch (ScriptException | dev.magyul.betteruiux.core.xml.UiParseException | RuntimeException ignored) {
+                    // 예열이 목적이라 결과는 상관없다
+                } finally {
+                    rt.close();
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+                return;                                                    // 실제 사용할 때 다시 시도된다
             }
-        } catch (RuntimeException | LinkageError ignored) {
-            // 실제 사용할 때 다시 시도된다
         }
     }
+
+    private static final int PREWARM_ROUNDS = 4;
+
+    /** 테스트용: 예열 문서와 스크립트. */
+    static String prewarmXml() { return PREWARM_XML; }
+
+    static String prewarmScript() { return PREWARM_SCRIPT; }
+    private static final dev.magyul.betteruiux.api.TextMetrics PREWARM_METRICS = new dev.magyul.betteruiux.api.TextMetrics() {
+        @Override public int width(String text) { return text.length() * 6; }
+
+        @Override public int lineHeight() { return 9; }
+    };
+    private static final String PREWARM_XML = "<screen><column id=\"rows\" class=\"list\"/><label id=\"title\" text=\"t\"/><button id=\"b\"/></screen>";
+    /** 화면 스크립트가 흔히 쓰는 DOM 길(만들기·속성·자식·찾기·클래스·글·스타일·이벤트·JSON). */
+    private static final String PREWARM_SCRIPT = """
+            function make(tag, attrs, children) {
+              const e = document.createElement(tag);
+              for (const k in attrs) e.setAttribute(k, attrs[k]);
+              for (const c of children || []) e.append(c);
+              return e;
+            }
+            function onInit() {
+              const rows = document.getElementById('rows');
+              for (let pass = 0; pass < 2; pass++) {
+                rows.replaceChildren();
+                for (let i = 0; i < 30; i++) {
+                  const row = make('stack', {class: 'row', 'data-i': String(i)}, [
+                    make('image', {class: 'icon'}),
+                    make('label', {class: 'name', text: 'row ' + i}),
+                    make('stack', {class: 'hover'}, [make('stack', {class: 'shade'})])
+                  ]);
+                  row.classList.add('ready');
+                  row.classList.toggle('odd', i % 2 === 1);
+                  row.style.setProperty('opacity', '0.9');
+                  row.addEventListener('click', () => row.setAttribute('data-hit', '1'));
+                  rows.appendChild(row);
+                }
+              }
+              for (const e of document.querySelectorAll('.row')) { e.getAttribute('data-i'); e.hasAttribute('data-hit'); }
+              const t = document.querySelector('#title');
+              t.textContent = JSON.stringify({n: rows.children.length, s: 'x'.repeat(3)});
+              t.setAttribute('text', JSON.parse(t.textContent).s);
+              document.getElementById('b').dispatchEvent(new Event('click'));
+              rows.lastElementChild.remove();
+            }
+            """;
 
     private final long statementLimit;
     private final Duration timeLimit;
