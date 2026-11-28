@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.core.style;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.layout.FixedMetrics;
@@ -129,5 +130,23 @@ class StyleCascadeTest {
         assertEquals("#fff", b.effective(true, false).get("background"));
         assertEquals("#000", b.effective(true, true).get("background"));
         assertNull(b.effective(false, false).get("background"));
+    }
+
+    /** {@code animation} 값(var() 를 푼 값)마다 쌓이는 캐시는 상한을 넘지 않는다(F5e 최종 검토 3). */
+    @Test
+    void animatesLayoutCacheIsBounded() {
+        StyleResolver r = new StyleResolver(java.util.List.of(Stylesheet.parse(
+                "@keyframes grow { to { width: 40 } } panel:hover { animation: grow var(--d) linear }")));
+        dev.magyul.betteruiux.core.xml.UiNode root = new dev.magyul.betteruiux.core.xml.UiNode("screen");
+        int n = StyleResolver.MAX_ANIMATES_LAYOUT_CACHE + 50;
+        for (int i = 0; i < n; i++) {
+            dev.magyul.betteruiux.core.xml.UiNode p = new dev.magyul.betteruiux.core.xml.UiNode("panel");
+            p.attributes().put("style", "--d: " + (i + 1) + "ms");
+            root.append(p);
+        }
+        LayoutBox box = new dev.magyul.betteruiux.core.layout.LayoutEngine(new FixedMetrics(), r).layout(root, 320, 240);
+        assertEquals(n, box.children.size());
+        assertTrue(r.animatesLayoutCacheSize() > 0);
+        assertTrue(r.animatesLayoutCacheSize() <= StyleResolver.MAX_ANIMATES_LAYOUT_CACHE, "값마다 끝없이 쌓이지 않는다");
     }
 }

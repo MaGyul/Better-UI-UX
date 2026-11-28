@@ -1,0 +1,1238 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- UIML 스키마. 손으로 고치지 말 것: ./gradlew :core:generateUimlSchema 로 TagSpecs 에서 만든다. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <!-- 바인딩·매개변수가 든 값: {이름}, {식}, ${매개변수} -->
+  <xs:simpleType name="binding"><xs:restriction base="xs:string"><xs:pattern value=".*\{.*\}.*"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="bool"><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="true"/><xs:enumeration value="false"/><xs:enumeration value=""/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([tT][rR][uU][eE]|[fF][aA][lL][sS][eE])?\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+  <xs:simpleType name="number"><xs:union memberTypes="xs:double binding"/></xs:simpleType>
+  <xs:simpleType name="int"><xs:union memberTypes="xs:integer binding"/></xs:simpleType>
+  <xs:simpleType name="flag-checked"><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="checked"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*[cC][hH][eE][cC][kK][eE][dD]\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+  <xs:simpleType name="flag-container-area"><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="container-area"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*[cC][oO][nN][tT][aA][iI][nN][eE][rR]-[aA][rR][eE][aA]\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+  <xs:simpleType name="flag-readonly"><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="readonly"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*[rR][eE][aA][dD][oO][nN][lL][yY]\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+  <xs:simpleType name="flag-required"><xs:union memberTypes="bool"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="required"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*[rR][eE][qQ][uU][iI][rR][eE][dD]\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+
+  <!-- 모든 화면 태그가 XML 속성으로 받는 CSS 속성 -->
+  <xs:attributeGroup name="css">
+    <xs:attribute name="accent-color" type="xs:string"/>
+    <xs:attribute name="align" type="xs:string"/>
+    <xs:attribute name="align-content" type="xs:string"/>
+    <xs:attribute name="align-items" type="xs:string"/>
+    <xs:attribute name="align-self" type="xs:string"/>
+    <xs:attribute name="anchor" type="xs:string"/>
+    <xs:attribute name="animation" type="xs:string"/>
+    <xs:attribute name="animation-delay" type="xs:string"/>
+    <xs:attribute name="animation-direction" type="xs:string"/>
+    <xs:attribute name="animation-duration" type="xs:string"/>
+    <xs:attribute name="animation-fill-mode" type="xs:string"/>
+    <xs:attribute name="animation-iteration-count" type="xs:string"/>
+    <xs:attribute name="animation-name" type="xs:string"/>
+    <xs:attribute name="animation-play-state" type="xs:string"/>
+    <xs:attribute name="animation-timing-function" type="xs:string"/>
+    <xs:attribute name="aspect-ratio" type="xs:string"/>
+    <xs:attribute name="backdrop" type="xs:string"/>
+    <xs:attribute name="backdrop-filter" type="xs:string"/>
+    <xs:attribute name="background" type="xs:string"/>
+    <xs:attribute name="background-clip" type="xs:string"/>
+    <xs:attribute name="background-color" type="xs:string"/>
+    <xs:attribute name="background-image" type="xs:string"/>
+    <xs:attribute name="background-origin" type="xs:string"/>
+    <xs:attribute name="background-position" type="xs:string"/>
+    <xs:attribute name="background-repeat" type="xs:string"/>
+    <xs:attribute name="background-size" type="xs:string"/>
+    <xs:attribute name="bar-color" type="xs:string"/>
+    <xs:attribute name="block-size" type="xs:string"/>
+    <xs:attribute name="block-tint" type="xs:string"/>
+    <xs:attribute name="border" type="xs:string"/>
+    <xs:attribute name="border-bottom" type="xs:string"/>
+    <xs:attribute name="border-bottom-color" type="xs:string"/>
+    <xs:attribute name="border-bottom-left-radius" type="xs:string"/>
+    <xs:attribute name="border-bottom-right-radius" type="xs:string"/>
+    <xs:attribute name="border-bottom-width" type="xs:string"/>
+    <xs:attribute name="border-color" type="xs:string"/>
+    <xs:attribute name="border-image" type="xs:string"/>
+    <xs:attribute name="border-image-outset" type="xs:string"/>
+    <xs:attribute name="border-image-repeat" type="xs:string"/>
+    <xs:attribute name="border-image-slice" type="xs:string"/>
+    <xs:attribute name="border-image-source" type="xs:string"/>
+    <xs:attribute name="border-image-width" type="xs:string"/>
+    <xs:attribute name="border-left" type="xs:string"/>
+    <xs:attribute name="border-left-color" type="xs:string"/>
+    <xs:attribute name="border-left-width" type="xs:string"/>
+    <xs:attribute name="border-radius" type="xs:string"/>
+    <xs:attribute name="border-right" type="xs:string"/>
+    <xs:attribute name="border-right-color" type="xs:string"/>
+    <xs:attribute name="border-right-width" type="xs:string"/>
+    <xs:attribute name="border-style" type="xs:string"/>
+    <xs:attribute name="border-top" type="xs:string"/>
+    <xs:attribute name="border-top-color" type="xs:string"/>
+    <xs:attribute name="border-top-left-radius" type="xs:string"/>
+    <xs:attribute name="border-top-right-radius" type="xs:string"/>
+    <xs:attribute name="border-top-width" type="xs:string"/>
+    <xs:attribute name="border-width" type="xs:string"/>
+    <xs:attribute name="bottom" type="xs:string"/>
+    <xs:attribute name="box-shadow" type="xs:string"/>
+    <xs:attribute name="box-sizing" type="xs:string"/>
+    <xs:attribute name="check-color" type="xs:string"/>
+    <xs:attribute name="clip-path" type="xs:string"/>
+    <xs:attribute name="color" type="xs:string"/>
+    <xs:attribute name="column-gap" type="xs:string"/>
+    <xs:attribute name="content" type="xs:string"/>
+    <xs:attribute name="counter-increment" type="xs:string"/>
+    <xs:attribute name="counter-reset" type="xs:string"/>
+    <xs:attribute name="counter-set" type="xs:string"/>
+    <xs:attribute name="cursor" type="xs:string"/>
+    <xs:attribute name="disabled-background" type="xs:string"/>
+    <xs:attribute name="display" type="xs:string"/>
+    <xs:attribute name="fill-color" type="xs:string"/>
+    <xs:attribute name="filter" type="xs:string"/>
+    <xs:attribute name="flex" type="xs:string"/>
+    <xs:attribute name="flex-basis" type="xs:string"/>
+    <xs:attribute name="flex-direction" type="xs:string"/>
+    <xs:attribute name="flex-grow" type="xs:string"/>
+    <xs:attribute name="flex-shrink" type="xs:string"/>
+    <xs:attribute name="flex-wrap" type="xs:string"/>
+    <xs:attribute name="font" type="xs:string"/>
+    <xs:attribute name="font-family" type="xs:string"/>
+    <xs:attribute name="font-size" type="xs:string"/>
+    <xs:attribute name="font-style" type="xs:string"/>
+    <xs:attribute name="font-weight" type="xs:string"/>
+    <xs:attribute name="gap" type="xs:string"/>
+    <xs:attribute name="grid-area" type="xs:string"/>
+    <xs:attribute name="grid-auto-columns" type="xs:string"/>
+    <xs:attribute name="grid-auto-flow" type="xs:string"/>
+    <xs:attribute name="grid-auto-rows" type="xs:string"/>
+    <xs:attribute name="grid-column" type="xs:string"/>
+    <xs:attribute name="grid-column-end" type="xs:string"/>
+    <xs:attribute name="grid-column-start" type="xs:string"/>
+    <xs:attribute name="grid-gap" type="xs:string"/>
+    <xs:attribute name="grid-row" type="xs:string"/>
+    <xs:attribute name="grid-row-end" type="xs:string"/>
+    <xs:attribute name="grid-row-start" type="xs:string"/>
+    <xs:attribute name="grid-template-areas" type="xs:string"/>
+    <xs:attribute name="grid-template-columns" type="xs:string"/>
+    <xs:attribute name="grid-template-rows" type="xs:string"/>
+    <xs:attribute name="grow" type="xs:string"/>
+    <xs:attribute name="height" type="xs:string"/>
+    <xs:attribute name="hover-background" type="xs:string"/>
+    <xs:attribute name="justify" type="xs:string"/>
+    <xs:attribute name="justify-content" type="xs:string"/>
+    <xs:attribute name="justify-items" type="xs:string"/>
+    <xs:attribute name="justify-self" type="xs:string"/>
+    <xs:attribute name="left" type="xs:string"/>
+    <xs:attribute name="letter-spacing" type="xs:string"/>
+    <xs:attribute name="line-height" type="xs:string"/>
+    <xs:attribute name="margin" type="xs:string"/>
+    <xs:attribute name="margin-bottom" type="xs:string"/>
+    <xs:attribute name="margin-left" type="xs:string"/>
+    <xs:attribute name="margin-right" type="xs:string"/>
+    <xs:attribute name="margin-top" type="xs:string"/>
+    <xs:attribute name="max-height" type="xs:string"/>
+    <xs:attribute name="max-width" type="xs:string"/>
+    <xs:attribute name="min-height" type="xs:string"/>
+    <xs:attribute name="min-width" type="xs:string"/>
+    <xs:attribute name="object-fit" type="xs:string"/>
+    <xs:attribute name="object-position" type="xs:string"/>
+    <xs:attribute name="opacity" type="xs:string"/>
+    <xs:attribute name="order" type="xs:string"/>
+    <xs:attribute name="outline" type="xs:string"/>
+    <xs:attribute name="outline-color" type="xs:string"/>
+    <xs:attribute name="outline-offset" type="xs:string"/>
+    <xs:attribute name="outline-style" type="xs:string"/>
+    <xs:attribute name="outline-width" type="xs:string"/>
+    <xs:attribute name="overflow" type="xs:string"/>
+    <xs:attribute name="overflow-wrap" type="xs:string"/>
+    <xs:attribute name="padding" type="xs:string"/>
+    <xs:attribute name="padding-bottom" type="xs:string"/>
+    <xs:attribute name="padding-left" type="xs:string"/>
+    <xs:attribute name="padding-right" type="xs:string"/>
+    <xs:attribute name="padding-top" type="xs:string"/>
+    <xs:attribute name="place-content" type="xs:string"/>
+    <xs:attribute name="place-items" type="xs:string"/>
+    <xs:attribute name="place-self" type="xs:string"/>
+    <xs:attribute name="pointer-events" type="xs:string"/>
+    <xs:attribute name="position" type="xs:string"/>
+    <xs:attribute name="pressed-background" type="xs:string"/>
+    <xs:attribute name="right" type="xs:string"/>
+    <xs:attribute name="rotate" type="xs:string"/>
+    <xs:attribute name="row-gap" type="xs:string"/>
+    <xs:attribute name="scrollbar-color" type="xs:string"/>
+    <xs:attribute name="scrollbar-width" type="xs:string"/>
+    <xs:attribute name="text-align" type="xs:string"/>
+    <xs:attribute name="text-decoration" type="xs:string"/>
+    <xs:attribute name="text-decoration-color" type="xs:string"/>
+    <xs:attribute name="text-decoration-line" type="xs:string"/>
+    <xs:attribute name="text-decoration-style" type="xs:string"/>
+    <xs:attribute name="text-indent" type="xs:string"/>
+    <xs:attribute name="text-overflow" type="xs:string"/>
+    <xs:attribute name="text-shadow" type="xs:string"/>
+    <xs:attribute name="text-transform" type="xs:string"/>
+    <xs:attribute name="tint" type="xs:string"/>
+    <xs:attribute name="top" type="xs:string"/>
+    <xs:attribute name="transform" type="xs:string"/>
+    <xs:attribute name="transform-origin" type="xs:string"/>
+    <xs:attribute name="transition" type="xs:string"/>
+    <xs:attribute name="transition-delay" type="xs:string"/>
+    <xs:attribute name="transition-duration" type="xs:string"/>
+    <xs:attribute name="transition-property" type="xs:string"/>
+    <xs:attribute name="transition-timing-function" type="xs:string"/>
+    <xs:attribute name="translate" type="xs:string"/>
+    <xs:attribute name="translate-x" type="xs:string"/>
+    <xs:attribute name="translate-y" type="xs:string"/>
+    <xs:attribute name="vertical-align" type="xs:string"/>
+    <xs:attribute name="visibility" type="xs:string"/>
+    <xs:attribute name="white-space" type="xs:string"/>
+    <xs:attribute name="width" type="xs:string"/>
+    <xs:attribute name="word-break" type="xs:string"/>
+    <xs:attribute name="word-wrap" type="xs:string"/>
+    <xs:attribute name="x" type="xs:string"/>
+    <xs:attribute name="y" type="xs:string"/>
+    <xs:attribute name="z-index" type="xs:string"/>
+  </xs:attributeGroup>
+
+  <xs:element name="screen">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="pause" type="bool"/>
+      <xs:attribute name="use" type="xs:string"/>
+      <xs:attribute name="title" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="hud">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="hide" type="xs:string"/>
+      <xs:attribute name="use" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="panel">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="row">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="column">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="stack">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="tabs">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="scroll">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="direction">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="vertical"/><xs:enumeration value="horizontal"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="list">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="each" type="xs:string"/>
+      <xs:attribute name="as" type="xs:string"/>
+      <xs:attribute name="index" type="xs:string"/>
+      <xs:attribute name="key" type="xs:string"/>
+      <xs:attribute name="item-height" type="int"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="grid">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="columns" type="int"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="tab">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="title" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="dialog">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="modal" type="bool"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="popover">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="for" type="xs:string"/>
+      <xs:attribute name="open" type="bool"/>
+      <xs:attribute name="placement">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="bottom"/><xs:enumeration value="top"/><xs:enumeration value="left"/><xs:enumeration value="right"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="form">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="onSubmit" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="label">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="text" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="button">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="text" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="image">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="src" type="xs:string"/>
+      <xs:attribute name="uv" type="xs:string"/>
+      <xs:attribute name="tex" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="spacer">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="separator">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="item">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="item" type="xs:string"/>
+      <xs:attribute name="count" type="int"/>
+      <xs:attribute name="size" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="icon">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="src" type="xs:string"/>
+      <xs:attribute name="item" type="xs:string"/>
+      <xs:attribute name="size" type="xs:string"/>
+      <xs:attribute name="uv" type="xs:string"/>
+      <xs:attribute name="tex" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="progress">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="value" type="number"/>
+      <xs:attribute name="min" type="number"/>
+      <xs:attribute name="max" type="number"/>
+      <xs:attribute name="text" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="checkbox">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="text" type="xs:string"/>
+      <xs:attribute name="checked" type="flag-checked"/>
+      <xs:attribute name="required" type="flag-required"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="toggle">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="text" type="xs:string"/>
+      <xs:attribute name="checked" type="flag-checked"/>
+      <xs:attribute name="required" type="flag-required"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="number">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="value" type="number"/>
+      <xs:attribute name="min" type="number"/>
+      <xs:attribute name="max" type="number"/>
+      <xs:attribute name="step" type="number"/>
+      <xs:attribute name="required" type="flag-required"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="onSubmit" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="radio">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="text" type="xs:string"/>
+      <xs:attribute name="checked" type="flag-checked"/>
+      <xs:attribute name="group" type="xs:string"/>
+      <xs:attribute name="required" type="flag-required"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="slider">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="min" type="number"/>
+      <xs:attribute name="max" type="number"/>
+      <xs:attribute name="step" type="number"/>
+      <xs:attribute name="value" type="number"/>
+      <xs:attribute name="text" type="xs:string"/>
+      <xs:attribute name="show-value" type="bool"/>
+      <xs:attribute name="required" type="flag-required"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="textfield">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="value" type="xs:string"/>
+      <xs:attribute name="placeholder" type="xs:string"/>
+      <xs:attribute name="maxlength" type="int"/>
+      <xs:attribute name="readonly" type="flag-readonly"/>
+      <xs:attribute name="required" type="flag-required"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="onSubmit" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="textarea">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="value" type="xs:string"/>
+      <xs:attribute name="placeholder" type="xs:string"/>
+      <xs:attribute name="rows" type="int"/>
+      <xs:attribute name="maxlength" type="int"/>
+      <xs:attribute name="readonly" type="flag-readonly"/>
+      <xs:attribute name="required" type="flag-required"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="onSubmit" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="color-input">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="value" type="xs:string"/>
+      <xs:attribute name="alpha" type="bool"/>
+      <xs:attribute name="required" type="flag-required"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="keybind">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="value" type="xs:string"/>
+      <xs:attribute name="placeholder" type="xs:string"/>
+      <xs:attribute name="required" type="flag-required"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="select">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="options" type="xs:string"/>
+      <xs:attribute name="values" type="xs:string"/>
+      <xs:attribute name="value" type="xs:string"/>
+      <xs:attribute name="placeholder" type="xs:string"/>
+      <xs:attribute name="required" type="flag-required"/>
+      <xs:attribute name="onChange" type="xs:string"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="video">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="src" type="xs:string"/>
+      <xs:attribute name="autoplay" type="bool"/>
+      <xs:attribute name="loop" type="bool"/>
+      <xs:attribute name="muted" type="bool"/>
+      <xs:attribute name="controls" type="bool"/>
+      <xs:attribute name="volume" type="number"/>
+      <xs:attribute name="poster" type="xs:string"/>
+      <xs:attribute name="category" type="xs:string"/>
+      <xs:attribute name="playbackrate" type="number"/>
+      <xs:attribute name="preservespitch" type="bool"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="audio">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="src" type="xs:string"/>
+      <xs:attribute name="autoplay" type="bool"/>
+      <xs:attribute name="loop" type="bool"/>
+      <xs:attribute name="muted" type="bool"/>
+      <xs:attribute name="controls" type="bool"/>
+      <xs:attribute name="volume" type="number"/>
+      <xs:attribute name="poster" type="xs:string"/>
+      <xs:attribute name="category" type="xs:string"/>
+      <xs:attribute name="playbackrate" type="number"/>
+      <xs:attribute name="preservespitch" type="bool"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="rich-text">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="text" type="xs:string"/>
+      <xs:attribute name="json" type="xs:string"/>
+      <xs:attribute name="max-lines" type="int"/>
+      <xs:attribute name="shadow" type="bool"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="mc-viewer">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="light">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="3d"/><xs:enumeration value="flat"/><xs:enumeration value="entity"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="mod-widgets">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="mod" type="xs:string"/>
+      <xs:attribute name="exclude" type="xs:string"/>
+      <xs:attribute name="direction">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="column"/><xs:enumeration value="row"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="fill" type="bool"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="item-slot">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="slot" type="int"/>
+      <xs:attribute name="numbering">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="menu"/><xs:enumeration value="inventory"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="frame" type="bool"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="item-grid">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="from" type="int"/>
+      <xs:attribute name="count" type="int"/>
+      <xs:attribute name="columns" type="int"/>
+      <xs:attribute name="numbering">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="menu"/><xs:enumeration value="inventory"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="frame" type="bool"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="player-model">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="scale" type="int"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="type">
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="id" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string"/>
+      <xs:attribute name="style" type="xs:string"/>
+      <xs:attribute name="tooltip" type="xs:string"/>
+      <xs:attribute name="context-menu" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+      <xs:attribute name="visible" type="bool"/>
+      <xs:attribute name="onClick" type="xs:string"/>
+      <xs:attribute name="container-area" type="flag-container-area"/>
+      <xs:attributeGroup ref="css"/>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="style">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="type" type="xs:string"/>
+      <xs:attribute name="scoped" type="bool"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="link">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="rel" type="xs:string"/>
+      <xs:attribute name="href" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="script">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="src" type="xs:string"/>
+      <xs:attribute name="type" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="slot">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="name" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="template">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="use">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="include">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="fragment">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="component">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:anyAttribute processContents="skip"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="import">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="src" type="xs:string"/>
+      <xs:attribute name="as" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="for">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="each" type="xs:string"/>
+      <xs:attribute name="as" type="xs:string"/>
+      <xs:attribute name="index" type="xs:string"/>
+      <xs:attribute name="key" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="for-empty">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="if">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="test" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="else-if">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="test" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="else">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="shortcut">
+    <xs:complexType mixed="true">
+      <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+      <xs:attribute name="key" type="xs:string"/>
+      <xs:attribute name="onPress" type="xs:string"/>
+      <xs:attribute name="enabled" type="bool"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

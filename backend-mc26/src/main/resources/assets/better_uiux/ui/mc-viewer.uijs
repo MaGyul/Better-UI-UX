@@ -1,6 +1,7 @@
 // mc-viewer 데모: 체커 바닥 위의 집(구조물 파일)과 돌아다니는 돼지. 월드는 Java 에 있고 여기서는 mcv 로 조작만 한다.
-// 필요: config.toml 의 [scripting] enabled = true. 소(엔티티)는 월드에 접속한 상태에서만 보인다.
+// 필요: config.toml 의 [scripting] enabled = true.
 var world, pig;
+var NEIGHBOR = {up: [0, 1, 0], down: [0, -1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0]};
 
 function onInit() {
   world = mcv.createWorld(11, 6, 11, '#view');      // 만들면서 id 가 view 인 <mc-viewer> 에 연결한다(world.attach('#view') 와 같다)
@@ -23,31 +24,34 @@ function onInit() {
   var cam = world.getCamera();
   cam.setYaw(225);
   cam.setPitch(30);
-}
 
-// 돼지가 집 옆을 한 바퀴 돈다(틱마다 호출된다).
-function onTick(tick) {
-  var a = tick * 0.04;
-  pig.setPosition(7.5 + Math.cos(a) * 2.5, 1, 7.5 + Math.sin(a) * 2.5);
-  pig.setRotation(a * 180 / Math.PI + 90, 0);
-}
+  // 이벤트는 브라우저처럼 리스너로 받는다: world.on(이름, 함수) / world.off(이름, 함수) / world.removeAllEventListener(이름)
 
-function onBlockHover(e) {
-  ui.setText('#info', e.block ? e.id + '  (' + e.x + ', ' + e.y + ', ' + e.z + ') ' + e.face : '블록 위에 마우스를 올려 보세요');
-}
+  // 돼지가 집 옆을 한 바퀴 돈다(틱마다).
+  world.on('tick', function (e) {
+    var a = e.tick * 0.04;
+    pig.setPosition(7.5 + Math.cos(a) * 2.5, 1, 7.5 + Math.sin(a) * 2.5);
+    pig.setRotation(a * 180 / Math.PI + 90, 0);
+  });
 
-var NEIGHBOR = {up: [0, 1, 0], down: [0, -1, 0], north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0]};
+  world.on('blockhover', function (e) {
+    (document.querySelector('#info').textContent = e.block ? e.id + '  (' + e.x + ', ' + e.y + ', ' + e.z + ') ' + e.face : i18n.t('better_uiux.demo.mcviewer.hover_hint'));
+  });
 
-function onBlockClick(e) {
-  if (!e.block) return;
-  try {
-    if (e.button === 0) {                              // 좌클릭: 맞힌 면 쪽에 블록 놓기
-      var n = NEIGHBOR[e.face];
-      world.setBlock(e.x + n[0], e.y + n[1], e.z + n[2], 'oak_planks');
-    } else if (e.button === 2 && e.y > 0) {            // 우클릭: 부수기(바닥은 남긴다)
-      world.setBlock(e.x, e.y, e.z, 'air');
+  world.on('blockclick', function (e) {
+    if (!e.block) return;
+    try {
+      if (e.button === 0) {                              // 좌클릭: 맞힌 면 쪽에 블록 놓기
+        var n = NEIGHBOR[e.face];
+        world.setBlock(e.x + n[0], e.y + n[1], e.z + n[2], 'oak_planks');
+      } else if (e.button === 2 && e.y > 0) {            // 우클릭: 부수기(바닥은 남긴다)
+        world.setBlock(e.x, e.y, e.z, 'air');
+      }
+    } catch (err) {
+      (document.querySelector('#info').textContent = String(err.message));          // 월드 밖 같은 오류는 JS 예외로 온다
     }
-  } catch (err) {
-    ui.setText('#info', String(err.message));          // 월드 밖 같은 오류는 JS 예외로 온다
-  }
+  });
+
+  // 엔티티에도 직접 건다(엔티티 → 월드 → mcv 순서로 전달된다).
+  pig.on('click', function () { (document.querySelector('#info').textContent = i18n.t('better_uiux.demo.mcviewer.oink')); });
 }

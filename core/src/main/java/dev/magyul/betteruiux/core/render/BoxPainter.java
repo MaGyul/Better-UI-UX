@@ -177,6 +177,13 @@ final class BoxPainter {
 
         Gradient(boolean vertical, int[] colors, float[] pos, boolean radial, boolean conic) { this(vertical, colors, pos, radial, conic, null); }
 
+        /** 모든 정지점이 완전히 불투명한가(그러면 어느 방식으로 그려도 칠한 자리는 전부 불투명하다). */
+        boolean opaque() {
+            for (int c : colors) if ((c >>> 24) != 0xFF) return false;
+            if (ext != null) for (int c : ext.rawColors()) if ((c >>> 24) != 0xFF) return false;
+            return colors.length > 0;
+        }
+
         /** 셰이더 모드: 0 위→아래, 1 왼쪽→오른쪽, 2 방사형, 3 원뿔. */
         int mode() { return conic ? 3 : radial ? 2 : vertical ? 0 : 1; }
 
@@ -224,6 +231,24 @@ final class BoxPainter {
      */
     static Gradient parseGradient(String v) {
         if (v == null) return null;
+        java.util.Optional<Gradient> hit = GRADIENTS.get(v);
+        if (hit == null) {
+            hit = java.util.Optional.ofNullable(parseGradientText(v));
+            if (GRADIENTS.size() >= MEMO_MAX) GRADIENTS.clear();
+            GRADIENTS.put(v, hit);
+        }
+        return hit.orElse(null);
+    }
+
+    /**
+     * 같은 값 글자를 프레임마다 다시 해석하지 않게 결과를 기억해 둔다(결과는 고쳐 쓰지 않는 값이다). 애니메이션 중간값처럼 매번 다른 글자가
+     * 들어오면 끝없이 늘 수 있으므로 상한을 넘으면 비운다.
+     */
+    private static final int MEMO_MAX = 512;
+    private static final java.util.Map<String, java.util.Optional<Gradient>> GRADIENTS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, List<Shadow>> SHADOWS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static Gradient parseGradientText(String v) {
         String s = v.trim();
         String low = s.toLowerCase(Locale.ROOT);
         int open = s.indexOf('(');
@@ -379,7 +404,7 @@ final class BoxPainter {
         boolean plainVertical = r.none() && o.mode() == 0 && !angled && (gr.ext() == null || !gr.ext().repeating());
         if (!plainVertical) {                               // 모서리 없는 세로 그라디언트는 fillGradient 가 가장 싸다. 그 밖에는 지원하면 셰이더로 한 번에
             Radii f = r.fit(w, h);
-            if (g.fillRoundGradient(x, y, w, h, f.tl(), f.tr(), f.br(), f.bl(), spec(gr, cs, w, h, opacity))) return;
+            if (g.fillRoundGradient(x, y, w, h, f.tl(), f.tr(), f.br(), f.bl(), spec(gr, w, h, opacity))) return;
         }
         if (o.conic()) {                                    // 셰이더가 없으면 원뿔은 첫 색 단색으로 근사
             fillShape(g, x, y, w, h, r, o.colors()[0]);
@@ -430,17 +455,20 @@ final class BoxPainter {
         }
     }
 
-    /** 셰이더에 넘길 그라디언트 매개변수(상자 크기에 따라 정해지는 모서리 방향·{@code at} 위치를 이 시점에 푼다). */
-    static GradientSpec spec(Gradient gr, int[] scaledColors, int w, int h, float opacity) {
+    /**
+     * 셰이더에 넘길 그라디언트 매개변수(상자 크기에 따라 정해지는 모서리 방향·{@code at} 위치를 이 시점에 푼다).
+     * 불투명도는 색에 곱하지 않고 {@link GradientSpec#opacity()} 로 따로 넘긴다: 백엔드가 같은 색 띠를 두고 정점 색으로 곱하므로 페이드가 색 띠를 새로 만들지 않는다.
+     */
+    static GradientSpec spec(Gradient gr, int w, int h, float opacity) {
         Ext e = gr.ext();
         boolean angled = e != null && !gr.radial() && !gr.conic() && (!Double.isNaN(e.angle()) || e.corner() != null);
-        int[] colors = scaledColors;
+        int[] colors = gr.colors();
         float[] stops = gr.pos();
         if (angled || e != null && e.repeating() || gr.radial() || gr.conic()) {         // 방향이 각도에 들어 있으니 원래 순서의 정지점을 쓴다
-            colors = new int[e.rawColors().length];
-            for (int i = 0; i < colors.length; i++) colors[i] = scaleAlpha(e.rawColors()[i], opacity);
+            colors = e.rawColors();
             stops = e.rawPos();
         }
+        opacity = Math.max(0f, Math.min(1f, opacity));
         float repStart = 0f, repLen = 1f;
         if (e != null && e.repeating() && stops.length > 1) {
             repStart = stops[0];
@@ -450,18 +478,18 @@ final class BoxPainter {
             stops = norm;
         }
         if (gr.conic()) return new GradientSpec(3, colors, stops, 0, e.repeating(), repStart, repLen, 0, 0,
-                position(e.at(), w, h, true), position(e.at(), w, h, false), (float) e.from());
+                position(e.at(), w, h, true), position(e.at(), w, h, false), (float) e.from(), opacity);
         if (gr.radial()) return new GradientSpec(2, colors, stops, 0, e.repeating(), repStart, repLen, e.shape(), e.size(),
-                position(e.at(), w, h, true), position(e.at(), w, h, false), 0f);
+                position(e.at(), w, h, true), position(e.at(), w, h, false), 0f, opacity);
         if (angled) {
             double deg = e.angle();
             if (e.corner() != null) {                       // to top right: 반대쪽 두 모서리를 잇는 선에 수직으로
                 double dx = e.corner().contains("right") ? 1 : -1, dy = e.corner().contains("bottom") ? 1 : -1;
                 deg = Math.toDegrees(Math.atan2(dx * h, -dy * w));
             }
-            return new GradientSpec(4, colors, stops, (int) Math.round(((deg % 360) + 360) % 360), e.repeating(), repStart, repLen, 0, 0, 0.5f, 0.5f, 0f);
+            return new GradientSpec(4, colors, stops, (int) Math.round(((deg % 360) + 360) % 360), e.repeating(), repStart, repLen, 0, 0, 0.5f, 0.5f, 0f, opacity);
         }
-        return new GradientSpec(gr.mode(), colors, stops, 0, e != null && e.repeating(), repStart, repLen, 0, 0, 0.5f, 0.5f, 0f);
+        return new GradientSpec(gr.mode(), colors, stops, 0, e != null && e.repeating(), repStart, repLen, 0, 0, 0.5f, 0.5f, 0f, opacity);
     }
 
     /** {@code at 30% 40%} / {@code at left top} / {@code at 10px 20px} 같은 위치 → 0..1 (가로 또는 세로). 없거나 읽을 수 없으면 0.5. */
@@ -613,8 +641,19 @@ final class BoxPainter {
 
     /** {@code box-shadow: ox oy [blur [spread]] color [, ...]} (inset 은 무시). */
     static List<Shadow> parseShadows(String v) {
+        if (v == null) return List.of();
+        List<Shadow> hit = SHADOWS.get(v);
+        if (hit == null) {
+            hit = List.copyOf(parseShadowsText(v));
+            if (SHADOWS.size() >= MEMO_MAX) SHADOWS.clear();
+            SHADOWS.put(v, hit);
+        }
+        return hit;
+    }
+
+    private static List<Shadow> parseShadowsText(String v) {
         List<Shadow> out = new ArrayList<>();
-        if (v == null || v.isBlank() || v.trim().equalsIgnoreCase("none")) return out;
+        if (v.isBlank() || v.trim().equalsIgnoreCase("none")) return out;
         for (String one : Selector.splitList(v)) {
             List<String> t = CssMath.tokens(one);
             boolean inset = false;
@@ -721,8 +760,13 @@ final class BoxPainter {
         int[] r = new int[4];
         String v = s.get("border-radius");
         if (v != null) {
-            int slash = v.indexOf('/');
-            List<String> t = CssMath.tokens(slash >= 0 ? v.substring(0, slash) : v);
+            List<String> t = RADIUS_TOKENS.get(v);
+            if (t == null) {
+                int slash = v.indexOf('/');
+                t = List.copyOf(CssMath.tokens(slash >= 0 ? v.substring(0, slash) : v));
+                if (RADIUS_TOKENS.size() >= MEMO_MAX) RADIUS_TOKENS.clear();
+                RADIUS_TOKENS.put(v, t);
+            }
             if (!t.isEmpty() && t.size() <= 4) {
                 int[] a = new int[t.size()];
                 for (int i = 0; i < a.length; i++) a[i] = radius(t.get(i), w, h);
@@ -745,13 +789,28 @@ final class BoxPainter {
         return new Radii(r[0], r[1], r[2], r[3]);
     }
 
+    private static final java.util.Map<String, List<String>> RADIUS_TOKENS = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 반지름 토큰 → {값, 퍼센트면 1}. */
+    private static final java.util.Map<String, float[]> RADIUS_VALUES = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static int radius(String tok, int w, int h) {
+        float[] hit = RADIUS_VALUES.get(tok);
+        if (hit == null) {
+            hit = radiusValue(tok);
+            if (RADIUS_VALUES.size() >= MEMO_MAX) RADIUS_VALUES.clear();
+            RADIUS_VALUES.put(tok, hit);
+        }
+        return Math.max(0, Math.round(hit[1] != 0 ? hit[0] / 100f * Math.min(w, h) : hit[0]));
+    }
+
+    private static float[] radiusValue(String tok) {
         String t = tok.trim().toLowerCase(Locale.ROOT);
         try {
-            if (t.endsWith("%")) return Math.max(0, Math.round(Float.parseFloat(t.substring(0, t.length() - 1)) / 100f * Math.min(w, h)));
-            return Math.max(0, Math.round(Float.parseFloat(t.endsWith("px") ? t.substring(0, t.length() - 2) : t)));
+            if (t.endsWith("%")) return new float[] {Float.parseFloat(t.substring(0, t.length() - 1)), 1};
+            return new float[] {Float.parseFloat(t.endsWith("px") ? t.substring(0, t.length() - 2) : t), 0};
         } catch (NumberFormatException e) {
-            return 0;
+            return new float[] {0, 0};
         }
     }
+
 }

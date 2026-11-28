@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.core.edit;
 
 import dev.magyul.betteruiux.core.edit.XmlSource.Attr;
 import dev.magyul.betteruiux.core.edit.XmlSource.Element;
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -41,7 +42,7 @@ public final class XmlPatcher {
 
     /** 자식 요소가 없는 요소의 텍스트 내용을 바꾼다. */
     public static String setContent(XmlSource s, Element e, String content) {
-        if (!e.children.isEmpty()) throw new IllegalArgumentException("자식 요소가 있는 요소의 내용은 바꿀 수 없습니다");
+        if (!e.children.isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.content_has_children"));
         String t = s.text();
         String body = content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
         if (e.selfClosing) {
@@ -55,7 +56,7 @@ public final class XmlPatcher {
 
     /** 요소를 지운다. 그 요소가 한 줄을 혼자 차지하면 줄 전체를 지운다. */
     public static String removeElement(XmlSource s, Element e) {
-        if (e.parent == null) throw new IllegalArgumentException("루트 요소는 삭제할 수 없습니다");
+        if (e.parent == null) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.delete_root"));
         String t = s.text();
         int start = e.start, end = e.end;
         int ls = lineStart(t, start);
@@ -106,7 +107,7 @@ public final class XmlPatcher {
 
     /** 요소를 바로 뒤에 복제한다. id 가 있으면 문서 안에서 겹치지 않게 {@code _copy} 를 붙인다. */
     public static String duplicate(XmlSource s, Element e) {
-        if (e.parent == null) throw new IllegalArgumentException("루트 요소는 복제할 수 없습니다");
+        if (e.parent == null) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.duplicate_root"));
         String block = dedentBlock(s.text(), e);
         XmlSource copy = XmlSource.parse(block);
         String id = copy.attrValue(copy.root(), "id");
@@ -130,8 +131,8 @@ public final class XmlPatcher {
 
     /** e 를 newParent 의 pos 번째 자식 자리(제거 전 기준)로 옮긴다. */
     public static String move(XmlSource s, Element e, Element newParent, int pos) {
-        if (e.parent == null) throw new IllegalArgumentException("루트 요소는 옮길 수 없습니다");
-        if (isInside(e, newParent)) throw new IllegalArgumentException("요소를 자기 자신 안으로 옮길 수 없습니다");
+        if (e.parent == null) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.move_root"));
+        if (isInside(e, newParent)) throw new IllegalArgumentException(I18n.tr("better_uiux.editor.error.move_into_self"));
         String block = dedentBlock(s.text(), e);
         int adjusted = pos;
         if (newParent == e.parent && e.parent.children.indexOf(e) < pos) adjusted = pos - 1;

@@ -1,5 +1,6 @@
 package dev.magyul.betteruiux.core.script;
 
+import dev.magyul.betteruiux.core.i18n.I18n;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,25 +21,49 @@ public final class Json {
 
     /** @throws IllegalArgumentException 형식이 틀리거나 상한을 넘을 때 */
     public static Object parse(String text) {
-        if (text == null) throw new IllegalArgumentException("JSON 이 비어 있습니다");
-        if (text.length() > MAX_LENGTH) throw new IllegalArgumentException("JSON 이 너무 깁니다(" + text.length() + ")");
+        if (text == null) throw new JsonError(-1, "better_uiux.json.empty");
+        if (text.length() > MAX_LENGTH) throw new JsonError(-1, "better_uiux.json.too_long", text.length());
         Json p = new Json(text);
         p.ws();
         Object v = p.value(0);
         p.ws();
-        if (p.i != text.length()) throw p.error("끝에 남는 글자가 있습니다");
+        if (p.i != text.length()) throw p.error("better_uiux.json.trailing");
         return v;
     }
 
-    private IllegalArgumentException error(String msg) { return new IllegalArgumentException("JSON 오류(" + i + "번째 글자): " + msg); }
+    private IllegalArgumentException error(String key, Object... args) { return new JsonError(i, key, args); }
+
+    /**
+     * 문구를 읽을 때 번역하는 예외: 언어 파일을 읽는 도중에 난 오류가 번역 테이블을 다시 부르지 않게 하고,
+     * 나중에 언어가 바뀌어도 그 언어로 보인다.
+     */
+    private static final class JsonError extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        private final int pos;
+        private final String key;
+        private final String[] args;
+
+        /** @param pos 오류가 난 글자 위치(위치가 없는 오류는 음수) */
+        JsonError(int pos, String key, Object... args) {
+            this.pos = pos;
+            this.key = key;
+            this.args = new String[args.length];
+            for (int k = 0; k < args.length; k++) this.args[k] = String.valueOf(args[k]);
+        }
+
+        @Override public String getMessage() {
+            String reason = I18n.tr(key, (Object[]) args);
+            return pos < 0 ? reason : I18n.tr("better_uiux.json.error_at", pos, reason);
+        }
+    }
 
     private void ws() {
         while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++;
     }
 
     private Object value(int depth) {
-        if (depth > MAX_DEPTH) throw error("너무 깊게 중첩됨");
-        if (i >= s.length()) throw error("값이 필요합니다");
+        if (depth > MAX_DEPTH) throw error("better_uiux.json.too_deep");
+        if (i >= s.length()) throw error("better_uiux.json.value_expected");
         char c = s.charAt(i);
         switch (c) {
             case '{': return object(depth);
@@ -49,12 +74,12 @@ public final class Json {
             case 'n': return literal("null", null);
             default:
                 if (c == '-' || (c >= '0' && c <= '9')) return number();
-                throw error("알 수 없는 글자 '" + c + "'");
+                throw error("better_uiux.json.unknown_char", c);
         }
     }
 
     private Object literal(String word, Object v) {
-        if (!s.startsWith(word, i)) throw error("'" + word + "' 이어야 합니다");
+        if (!s.startsWith(word, i)) throw error("better_uiux.json.expected_word", word);
         i += word.length();
         return v;
     }
@@ -65,10 +90,10 @@ public final class Json {
         while (i < s.length() && "0123456789.eE+-".indexOf(s.charAt(i)) >= 0) i++;
         try {
             double d = Double.parseDouble(s.substring(start, i));
-            if (Double.isNaN(d) || Double.isInfinite(d)) throw error("숫자가 올바르지 않습니다");
+            if (Double.isNaN(d) || Double.isInfinite(d)) throw error("better_uiux.json.bad_number");
             return d;
         } catch (NumberFormatException e) {
-            throw error("숫자가 올바르지 않습니다");
+            throw error("better_uiux.json.bad_number");
         }
     }
 
@@ -76,15 +101,15 @@ public final class Json {
         i++;
         StringBuilder sb = new StringBuilder();
         while (true) {
-            if (i >= s.length()) throw error("문자열이 닫히지 않았습니다");
+            if (i >= s.length()) throw error("better_uiux.json.unterminated_string");
             char c = s.charAt(i++);
             if (c == '"') return sb.toString();
-            if (c < 0x20) throw error("문자열 안의 제어 문자");
+            if (c < 0x20) throw error("better_uiux.json.control_char");
             if (c != '\\') {
                 sb.append(c);
                 continue;
             }
-            if (i >= s.length()) throw error("잘못된 이스케이프");
+            if (i >= s.length()) throw error("better_uiux.json.bad_escape");
             char e = s.charAt(i++);
             switch (e) {
                 case '"', '\\', '/' -> sb.append(e);
@@ -94,15 +119,15 @@ public final class Json {
                 case 'r' -> sb.append('\r');
                 case 't' -> sb.append('\t');
                 case 'u' -> {
-                    if (i + 4 > s.length()) throw error("잘못된 \\u 이스케이프");
+                    if (i + 4 > s.length()) throw error("better_uiux.json.bad_unicode_escape");
                     try {
                         sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
                     } catch (NumberFormatException ex) {
-                        throw error("잘못된 \\u 이스케이프");
+                        throw error("better_uiux.json.bad_unicode_escape");
                     }
                     i += 4;
                 }
-                default -> throw error("잘못된 이스케이프 \\" + e);
+                default -> throw error("better_uiux.json.bad_escape_char", e);
             }
         }
     }
@@ -119,10 +144,10 @@ public final class Json {
             ws();
             out.add(value(depth + 1));
             ws();
-            if (i >= s.length()) throw error("배열이 닫히지 않았습니다");
+            if (i >= s.length()) throw error("better_uiux.json.unterminated_array");
             char c = s.charAt(i++);
             if (c == ']') return out;
-            if (c != ',') throw error("',' 또는 ']' 이어야 합니다");
+            if (c != ',') throw error("better_uiux.json.expected_comma_or_bracket");
         }
     }
 
@@ -136,17 +161,17 @@ public final class Json {
         }
         while (true) {
             ws();
-            if (i >= s.length() || s.charAt(i) != '"') throw error("키는 문자열이어야 합니다");
+            if (i >= s.length() || s.charAt(i) != '"') throw error("better_uiux.json.key_not_string");
             String key = string();
             ws();
-            if (i >= s.length() || s.charAt(i++) != ':') throw error("':' 이어야 합니다");
+            if (i >= s.length() || s.charAt(i++) != ':') throw error("better_uiux.json.expected_colon");
             ws();
             out.put(key, value(depth + 1));
             ws();
-            if (i >= s.length()) throw error("객체가 닫히지 않았습니다");
+            if (i >= s.length()) throw error("better_uiux.json.unterminated_object");
             char c = s.charAt(i++);
             if (c == '}') return out;
-            if (c != ',') throw error("',' 또는 '}' 이어야 합니다");
+            if (c != ',') throw error("better_uiux.json.expected_comma_or_brace");
         }
     }
 
@@ -160,7 +185,7 @@ public final class Json {
     }
 
     private static void write(StringBuilder sb, Object v, int depth) {
-        if (depth > MAX_DEPTH) throw new IllegalArgumentException("너무 깊게 중첩됨");
+        if (depth > MAX_DEPTH) throw new JsonError(-1, "better_uiux.json.too_deep");
         if (v == null) {
             sb.append("null");
         } else if (v instanceof Boolean b) {

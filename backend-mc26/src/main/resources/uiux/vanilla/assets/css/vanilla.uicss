@@ -1,0 +1,154 @@
+/* better_uiux:vanilla — 바닐라 화면을 uiml 로 다시 만든 예시 팩의 공통 스타일. 버튼은 게임의 GUI 스프라이트(sprite:)를 그대로 쓴다. */
+
+.mc-btn { width: 200; height: 20; cursor: pointer; }
+.mc-btn.half { width: 98; }
+/* 버튼 바탕(첫 image). vanilla="..." 로 묶인 버튼은 바닐라 버튼의 활성 상태가 :disabled 로 온다. */
+.mc-btn > image:not([vanilla-icon]) { width: fill; height: fill; src: "sprite:minecraft:widget/button"; }
+.mc-btn:hover > image:not([vanilla-icon]), .mc-btn[vanilla-focused=true] > image:not([vanilla-icon]) { src: "sprite:minecraft:widget/button_highlighted"; }
+.mc-btn.disabled > image:not([vanilla-icon]), .mc-btn:disabled > image:not([vanilla-icon]) { src: "sprite:minecraft:widget/button_disabled"; }
+.mc-btn.disabled, .mc-btn:disabled { cursor: default; }
+.mc-btn > label { anchor: center; translate: 0 1px; color: #FFFFFFFF; }   /* 바닐라 버튼 글자는 가운데보다 1px 아래 */
+.mc-btn.disabled > label, .mc-btn:disabled > label { color: #A0A0A0FF; }
+/* 아이콘 버튼의 아이콘: 스프라이트와 크기는 바닐라 버튼을 따른다(vanilla-icon) */
+.mc-btn > image[vanilla-icon] { anchor: center; }
+
+/* 타이틀 화면: 로고와 판(바닐라 LogoRenderer 와 같은 자리), 스플래시, 버전, 저작권 */
+.logo { position: fixed; left: calc(50% - 128px); top: 30px; width: 256; height: 44; uv: 0 0 256 44; tex: 256 64; }
+.edition { position: fixed; left: calc(50% - 64px); top: 67px; width: 128; height: 14; uv: 0 0 128 14; tex: 128 16; }
+.splash { position: fixed; color: #FFFF00FF; rotate: -20deg; animation: splash-pulse 250ms ease-out infinite alternate; }
+@keyframes splash-pulse { from { scale: 1; } to { scale: 0.94444; } }
+.version { position: fixed; left: 2px; top: calc(100% - 10px); color: #FFFFFFFF; }
+.credits { color: #FFFFFFFF; cursor: pointer; }
+.credits:hover { text-decoration: underline; }
+.pause-title { color: #FFFFFFFF; }
+.corner { color: #FFFFFFFF; }
+
+/* 바닐라 위젯에 묶인 화면의 공통 모양(옵션, 옵션 목록, 키 설정) */
+.screen-title > label { anchor: top-left; color: #FFFFFFFF; }
+.mc-btn > rich-text { anchor: center; translate: 0 1px; color: #FFFFFFFF; }
+.mc-btn:disabled > rich-text { color: #A0A0A0FF; }
+.mc-slider { cursor: pointer; }
+.mc-slider > image.track { width: fill; height: fill; src: "sprite:minecraft:widget/slider"; }
+.mc-slider > image.handle { src: "sprite:minecraft:widget/slider_handle"; }
+.mc-slider:hover > image.handle, .mc-slider[vanilla-editing=true] > image.handle { src: "sprite:minecraft:widget/slider_handle_highlighted"; }
+/* 바닐라와 같이: Tab 으로 포커스된 슬라이더는 막대가 강조되고, Enter 로 값 바꾸기에 들어가면 손잡이가 강조된다 */
+.mc-slider[vanilla-focused=true]:not([vanilla-editing=true]) > image.track { src: "sprite:minecraft:widget/slider_highlighted"; }
+.mc-slider > label { anchor: center; translate: 0 1px; color: #FFFFFFFF; }
+.mc-slider:disabled > label { color: #A0A0A0FF; }
+/* 목록: 배경 타일과 구분선(월드 안/밖 텍스처가 다르다), 줄은 목록 사각형으로 잘린다, 스크롤바 */
+.list-frame > image[vanilla-list-background] { src: "minecraft:textures/gui/menu_list_background.png"; }
+.list-frame[vanilla-in-world=true] > image[vanilla-list-background] { src: "minecraft:textures/gui/inworld_menu_list_background.png"; }
+.list-frame > image.sep-top { src: "minecraft:textures/gui/header_separator.png"; }
+.list-frame[vanilla-in-world=true] > image.sep-top { src: "minecraft:textures/gui/inworld_header_separator.png"; }
+.list-frame > image.sep-bottom { src: "minecraft:textures/gui/footer_separator.png"; }
+.list-frame[vanilla-in-world=true] > image.sep-bottom { src: "minecraft:textures/gui/inworld_footer_separator.png"; }
+.list-rows { overflow: hidden; }
+/* 목록 배경·스크롤바 겹은 목록 사각형 전체를 덮는다: 마우스를 받지 않게 해야 그 아래 줄의 버튼이 hover 된다(스크롤 끌기는 바닐라가 받는다) */
+.list-frame, .list-scroll { pointer-events: none; }
+.list-scroll > image.track { src: "sprite:minecraft:widget/scroller_background"; }
+.list-scroll > image.scroller { src: "sprite:minecraft:widget/scroller"; }
+.list-text > rich-text { anchor: center; color: #FFFFFFFF; }
+/* 키 설정: 동작 이름(줄 왼쪽), 키가 겹치면 키 버튼 왼쪽의 노란 줄 */
+.entry-name > label { position: absolute; left: 0px; top: 4px; color: #FFFFFFFF; }
+.collision { position: absolute; left: -6px; top: 1px; width: 3; height: 17; background: #FFFF00FF; visible: false; }
+.mc-btn[data-has-collision=true] > .collision { visible: true; }
+
+/* 월드·서버 목록 줄(줄 요소 = 줄의 안쪽 사각형). 고른 줄: 바깥 2px 까지 검은 바탕 + 테두리(목록에 포커스면 흰색, 아니면 회색) */
+.world-row > .sel, .server-row > .sel { position: absolute; left: -2px; top: -2px; width: calc(100% + 4px); height: calc(100% + 4px);
+  background: #000000FF; border: 1; border-color: #808080FF; visible: false; }
+.world-row[vanilla-selected=true] > .sel, .server-row[vanilla-selected=true] > .sel { visible: true; }
+.world-row[vanilla-focused=true] > .sel, .server-row[vanilla-focused=true] > .sel { border-color: #FFFFFFFF; }
+.world-row > .icon, .server-row > .icon { position: absolute; left: 0px; top: 0px; width: 32; height: 32; }
+.world-row > .flag { visible: false; }
+.world-row > .hover, .server-row > .hover { position: absolute; left: 0px; top: 0px; width: 32; height: 32; visible: false; }
+.world-row:hover > .hover, .server-row:hover > .hover { visible: true; }
+.hover > .shade { position: absolute; left: 0px; top: 0px; width: 32; height: 32; background: #909090A0; }
+.hover > image { position: absolute; left: 0px; top: 0px; width: 32; height: 32; }
+/* 월드: 들어가기(아이콘 위면 밝게). 백업이 필요한 월드는 표시가 붙은 들어가기, 열 수 없는 월드는 오류 표시 */
+.world-row > .hover > .join { src: "sprite:minecraft:world_list/join"; }
+.world-row > .hover:hover > .join { src: "sprite:minecraft:world_list/join_highlighted"; }
+.world-row > .hover > .mark { visible: false; }
+.world-row:has(> .backup[vanilla-value=true]) > .hover > .join { src: "sprite:minecraft:world_list/marked_join"; }
+.world-row:has(> .backup[vanilla-value=true]) > .hover:hover > .join { src: "sprite:minecraft:world_list/marked_join_highlighted"; }
+.world-row:has(> .downgrade[vanilla-value=true]) > .hover > .mark { visible: true; src: "sprite:minecraft:world_list/error"; }
+.world-row:has(> .downgrade[vanilla-value=true]) > .hover:hover > .mark { src: "sprite:minecraft:world_list/error_highlighted"; }
+.world-row:has(> .locked[vanilla-value=true]) > .hover > .join, .world-row:has(> .compatible[vanilla-value=false]) > .hover > .join,
+.world-row:has(> .convert[vanilla-value=true]) > .hover > .join { src: "sprite:minecraft:world_list/error"; }
+.world-row:has(> .locked[vanilla-value=true]) > .hover:hover > .join, .world-row:has(> .compatible[vanilla-value=false]) > .hover:hover > .join,
+.world-row:has(> .convert[vanilla-value=true]) > .hover:hover > .join { src: "sprite:minecraft:world_list/error_highlighted"; }
+/* 서버: 이름, MOTD 두 줄(회색), 오른쪽에 인원과 핑. 마우스를 올리면 오른쪽 반 = 들어가기, 왼쪽 위·아래 = 옮기기 */
+.server-row > .name { position: absolute; left: 35px; top: 1px; color: #FFFFFFFF; }
+.server-row > .motd { position: absolute; left: 35px; top: 12px; width: calc(100% - 34px); height: 18; overflow: hidden; color: #808080FF; }
+.server-row > .status { position: absolute; right: 20px; top: 1px; color: #808080FF; }
+.server-row > .ping { position: absolute; right: 5px; top: 0px; width: 10; height: 8; }
+.server-row > .hover > .join { src: "sprite:minecraft:server_list/join"; }
+.server-row > .hover > .up { src: "sprite:minecraft:server_list/move_up"; }
+.server-row > .hover > .down { src: "sprite:minecraft:server_list/move_down"; }
+.server-row.first > .hover > .up, .server-row.last > .hover > .down { visible: false; }
+.server-row > .hover:has(> .hot-right:hover) > .join { src: "sprite:minecraft:server_list/join_highlighted"; }
+.server-row > .hover:has(> .hot-up:hover) > .up { src: "sprite:minecraft:server_list/move_up_highlighted"; }
+.server-row > .hover:has(> .hot-down:hover) > .down { src: "sprite:minecraft:server_list/move_down_highlighted"; }
+.hover > .hot-right { position: absolute; left: 16px; top: 0px; width: 16; height: 32; }
+.hover > .hot-up { position: absolute; left: 0px; top: 0px; width: 16; height: 16; }
+.hover > .hot-down { position: absolute; left: 0px; top: 16px; width: 16; height: 16; }
+
+/* 근사 재현 화면(컨테이너 등)이 쓰는 것 */
+.mc-btn.quarter { width: 48; }
+.dim { color: #808080FF; }
+.section { color: #A0A0A0FF; }
+
+/* 컨테이너 화면(1대1): .gui = 원래 화면의 GUI 영역(vanilla="screen"). 안의 것은 그 영역 기준 자리. 글자는 #404040, 그림자 없음 */
+.gui > * { position: absolute; }
+.mc-label { color: #404040FF; text-shadow: none; }
+.chest-top { left: 0px; top: 0px; width: 176; overflow: hidden; }
+.chest-top > image { position: absolute; left: 0px; top: 0px; width: 176; height: 222; src: "minecraft:textures/gui/container/generic_54.png"; uv: 0 0 176 222; tex: 256 256; }
+.chest-bottom { left: 0px; width: 176; height: 96; }
+.chest-bottom > image { width: 176; height: 96; src: "minecraft:textures/gui/container/generic_54.png"; uv: 0 126 176 96; tex: 256 256; }
+.gui > .bg, .gui > .inv-bg { left: 0px; top: 0px; width: 176; height: 166; uv: 0 0 176 166; tex: 256 256; }
+.gui > .inv-bg { src: "minecraft:textures/gui/container/inventory.png"; }
+.gui > .inv-player { left: 26px; top: 8px; width: 49; height: 70; }
+.gui > .lit { left: 56px; top: 36px; width: 14; height: 14; }
+.gui > .lit[vanilla-value=false] { visible: false; }
+.lit-clip { position: absolute; left: 0px; bottom: 0px; width: 14; overflow: hidden; }
+.lit-sprite { position: absolute; left: 0px; bottom: 0px; width: 14; height: 14; }
+.gui > .burn-clip { left: 79px; top: 34px; height: 16; overflow: hidden; }
+.burn-sprite { position: absolute; left: 0px; top: 0px; width: 24; height: 16; }
+
+/* HUD(근사 재현) */
+.hud-stat { color: #FFFFFFFF; }
+.hud-stat.health { color: #FF5555FF; }
+.hud-stat.food { color: #FFAA00FF; }
+
+/* 발전과제(1대1): 창 틀(252x140)은 원래 화면의 leftPos/topPos 에, 제목은 #404040 그림자 없이. 탭은 바닐라 탭 스프라이트(고른 탭은 _selected) */
+.adv > .adv-window { position: absolute; width: 252; height: 140; }
+.adv-window > .frame { position: absolute; left: 0px; top: 0px; width: 252; height: 140; src: "minecraft:textures/gui/advancements/window.png"; uv: 0 0 252 140; tex: 256 256; }
+.adv-window > .adv-tabs { position: absolute; left: 0px; top: 0px; width: 252; height: 140; }
+.adv-window > .adv-title { position: absolute; left: 8px; top: 6px; color: #404040FF; text-shadow: none; }
+.adv-tab { position: absolute; cursor: pointer; }
+.adv-tab[vanilla-selected=true] { cursor: default; }
+.adv-tab > .bg { position: absolute; left: 0px; top: 0px; width: fill; height: fill; }
+.adv-tab > item { position: absolute; width: 16; height: 16; }
+.adv-tab.s-above_left > .bg { src: "sprite:minecraft:advancements/tab_above_left"; }
+.adv-tab.s-above_left[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_above_left_selected"; }
+.adv-tab.s-above_middle > .bg { src: "sprite:minecraft:advancements/tab_above_middle"; }
+.adv-tab.s-above_middle[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_above_middle_selected"; }
+.adv-tab.s-above_right > .bg { src: "sprite:minecraft:advancements/tab_above_right"; }
+.adv-tab.s-above_right[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_above_right_selected"; }
+.adv-tab.s-below_left > .bg { src: "sprite:minecraft:advancements/tab_below_left"; }
+.adv-tab.s-below_left[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_below_left_selected"; }
+.adv-tab.s-below_middle > .bg { src: "sprite:minecraft:advancements/tab_below_middle"; }
+.adv-tab.s-below_middle[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_below_middle_selected"; }
+.adv-tab.s-below_right > .bg { src: "sprite:minecraft:advancements/tab_below_right"; }
+.adv-tab.s-below_right[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_below_right_selected"; }
+.adv-tab.s-left_top > .bg { src: "sprite:minecraft:advancements/tab_left_top"; }
+.adv-tab.s-left_top[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_left_top_selected"; }
+.adv-tab.s-left_middle > .bg { src: "sprite:minecraft:advancements/tab_left_middle"; }
+.adv-tab.s-left_middle[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_left_middle_selected"; }
+.adv-tab.s-left_bottom > .bg { src: "sprite:minecraft:advancements/tab_left_bottom"; }
+.adv-tab.s-left_bottom[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_left_bottom_selected"; }
+.adv-tab.s-right_top > .bg { src: "sprite:minecraft:advancements/tab_right_top"; }
+.adv-tab.s-right_top[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_right_top_selected"; }
+.adv-tab.s-right_middle > .bg { src: "sprite:minecraft:advancements/tab_right_middle"; }
+.adv-tab.s-right_middle[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_right_middle_selected"; }
+.adv-tab.s-right_bottom > .bg { src: "sprite:minecraft:advancements/tab_right_bottom"; }
+.adv-tab.s-right_bottom[vanilla-selected=true] > .bg { src: "sprite:minecraft:advancements/tab_right_bottom_selected"; }

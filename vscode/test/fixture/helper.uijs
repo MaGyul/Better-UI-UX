@@ -1,0 +1,2 @@
+// 확장자 없이 require('./helper') 로 불린다(게임은 .js → .cjs → .uijs 순으로 찾는다).
+exports.hello = function () { return 'hello'; };

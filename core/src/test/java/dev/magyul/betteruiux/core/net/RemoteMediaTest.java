@@ -114,6 +114,12 @@ class RemoteMediaTest {
         assertThrows(RemoteException.class, () -> m.fetch("https://cdn.example.com/big.png", Kind.IMAGE, true, 1000));
         assertThrows(RemoteException.class, () -> m.fetch("https://cdn.example.com/v.mp4", Kind.IMAGE, true, 1 << 20));   // 영상을 이미지로
         assertArrayEquals(PNG, m.fetch("https://cdn.example.com/v.mp4", Kind.VIDEO, true, 1 << 20));
+        assertTrue(RemoteMedia.typeOk(Kind.AUDIO, "application/ogg"));
+        assertTrue(RemoteMedia.typeOk(Kind.AUDIO, "video/webm"));
+        assertTrue(RemoteMedia.typeOk(Kind.VIDEO, "audio/mp4"));
+        assertFalse(RemoteMedia.typeOk(Kind.AUDIO, "text/html"));
+        assertFalse(RemoteMedia.typeOk(Kind.AUDIO, "image/png"));
+        assertFalse(RemoteMedia.typeOk(Kind.IMAGE, "video/mp4"));
         assertThrows(RemoteException.class, () -> m.fetch("https://cdn.example.com/missing.png", Kind.IMAGE, true, 1 << 20));   // 404
 
         // 이름은 정상인데 사설 주소로 풀리는 호스트(DNS 로 내부망을 가리키는 경우)

@@ -19,10 +19,13 @@ class BuiltinWidgetsTest {
     private final List<String> actions = new ArrayList<>();
 
     @AfterEach
-    void cleanup() { UiActions.unregister("changed"); }
+    void cleanup() { UiActions.unregister("changed", onChanged); }
+
+    private final java.util.function.Consumer<UiActions.Context> onChanged =
+            ctx -> actions.add(ctx.source().id() + ":" + ctx.source().attr("value") + ":" + ctx.source().attr("checked"));
 
     private UiDocument doc(String body) throws Exception {
-        UiActions.register("changed", ctx -> actions.add(ctx.source().id() + ":" + ctx.source().attr("value") + ":" + ctx.source().attr("checked")));
+        if (!UiActions.isRegistered("changed")) UiActions.register("changed", onChanged);   // 이미 등록된 id 는 거절된다(D7)
         UiDocument d = UiDocument.parse("<screen>" + body + "</screen>", new FixedMetrics());
         d.layout(400, 300);
         return d;
@@ -82,6 +85,29 @@ class BuiltinWidgetsTest {
         assertNull(d.query("#a").attr("checked"));
         click(d, b.x() + 3, b.y() + 3);
         assertEquals("true", b.attr("checked"), "이미 켜진 라디오는 꺼지지 않는다");
+    }
+
+    /**
+     * {@code checked} 는 HTML 식(있고 {@code "false"} 가 아니면 참)으로, 위젯 그림·클릭·{@code :checked}·폼 값·내레이터가 모두 같게 읽는다(code-issues 8.3-5, 결정 D9).
+     * 전에는 위젯만 {@code "true"} 를 받아 {@code checked="checked"} 가 안 체크로 그려지면서 다른 곳은 체크로 셌고, 첫 클릭이 그대로 "true" 를 썼다.
+     */
+    @Test
+    void checkedIsReadHtmlStyleByEveryReader() throws Exception {
+        String[][] cases = {{"", "true"}, {"checked", "true"}, {"1", "true"}, {"TRUE", "true"}, {"yes", "true"}, {" False ", "false"}, {"false", "false"}};
+        for (String[] c : cases) {
+            boolean on = Boolean.parseBoolean(c[1]);
+            String what = "checked=\"" + c[0] + "\"";
+            UiDocument d = doc("<form id=\"f\"><checkbox id=\"c\" name=\"c\" text=\"S\" checked=\"" + c[0] + "\"/></form>");
+            UiElement box = d.query("#c");
+            boolean painted = paint(d, -1, -1).commands().stream()
+                    .anyMatch(cmd -> cmd instanceof DrawCommand.FillRect r && r.argb() == BuiltinWidgets.C_ACCENT);
+            assertEquals(on, painted, what + ": 위젯 그림");
+            assertEquals(on, d.query("checkbox:checked") != null, what + ": :checked");
+            assertEquals(on, d.formValues(d.query("#f")).get("c"), what + ": 폼 값");
+            assertEquals("S, 체크 상자, " + (on ? "켜짐" : "꺼짐"), d.narration(box), what + ": 내레이터");
+            click(d, box.x() + 3, box.y() + 3);
+            assertEquals(on ? null : "true", box.attr("checked"), what + ": 클릭은 읽은 상태를 뒤집는다");
+        }
     }
 
     // ---- slider ----
@@ -148,6 +174,23 @@ class BuiltinWidgetsTest {
     }
 
     @Test
+    void focusedTextfieldTakesValuesSetFromOutside() throws Exception {
+        UiDocument d = doc("<textfield id=\"t\" x=\"20\" y=\"20\" width=\"100\"/>");
+        UiElement t = d.query("#t");
+        paint(d, -1, -1);
+        click(d, t.x() + 5, t.y() + 5);
+        for (char c : "hello".toCharArray()) d.charTyped(c);
+        paint(d, -1, -1);
+        t.setAttr("value", "");                                         // Enter 로 보낸 뒤 스크립트가 칸을 비운다(포커스는 그대로)
+        paint(d, -1, -1);
+        d.charTyped('a');
+        assertEquals("a", t.attr("value"), "비운 칸에 이어서 쳐야 한다(옛 글자 'hello' 가 되살아나면 안 된다)");
+        paint(d, -1, -1);
+        d.charTyped('b');
+        assertEquals("ab", t.attr("value"), "사용자가 친 글자는 그대로 남는다");
+    }
+
+    @Test
     void textfieldClipboardAndMaxLength() throws Exception {
         UiDocument d = doc("<textfield id=\"t\" x=\"20\" y=\"20\" width=\"100\" maxlength=\"4\" value=\"ab\"/>");
         String[] clip = {""};
@@ -162,6 +205,105 @@ class BuiltinWidgetsTest {
         clip[0] = "WXYZ";
         d.keyPressed(UiKey.V, true, false);
         assertEquals("abWX", t.attr("value"), "최대 길이에서 잘린다");
+    }
+
+    /**
+     * {@code readonly}: 캐럿·선택·복사·Enter 는 되고 글자·붙여넣기·잘라내기·지우기는 글을 바꾸지 않으며 IME(글 입력)도 켜지 않는다(code-issues {@code 3.1-readonly}).
+     * 글자 키는 칸이 받지 않아 호스트가 게임 키로 쓴다(바닐라 {@code EditBox} 가 고칠 수 없을 때와 같다). 전에는 {@code :read-only} 만 바뀌고 입력은 그대로 됐다.
+     */
+    @Test
+    void readonlyTextfieldBlocksEditingButKeepsCaretSelectionAndCopy() throws Exception {
+        UiDocument d = doc("<textfield id=\"t\" x=\"20\" y=\"20\" width=\"100\" readonly=\"readonly\" value=\"abc\" onChange=\"changed\" onSubmit=\"changed\"/>");
+        String[] clip = {"zz"};
+        d.setClipboardHandler(() -> clip[0], s -> clip[0] = s);
+        List<Boolean> typing = new ArrayList<>();
+        d.setTextInputHandler((on, x, y, w, h) -> typing.add(on));
+        UiElement t = d.query("#t");
+        paint(d, -1, -1);
+        click(d, t.x() + 5, t.y() + 5);
+        assertEquals(t, d.focusedElement(), "readonly 칸도 포커스를 받는다(선택·복사)");
+        assertEquals(List.of(false), typing, "IME 는 켜지 않는다");
+        assertFalse(d.textEntryFocused(), "글자 키는 칸의 것이 아니다");
+        assertFalse(d.charTyped('x'), "글자를 받지 않는다");
+        assertTrue(d.keyPressed(UiKey.BACKSPACE, false, false));
+        d.keyPressed(UiKey.DELETE, false, false);
+        d.keyPressed(UiKey.HOME, false, false);
+        d.keyPressed(UiKey.DELETE, false, false);
+        d.keyPressed(UiKey.V, true, false);
+        assertEquals("abc", t.attr("value"), "지우기·붙여넣기는 글을 바꾸지 않는다");
+        d.keyPressed(UiKey.A, true, false);
+        d.keyPressed(UiKey.X, true, false);
+        assertEquals("abc", t.attr("value"), "잘라내기도 글을 바꾸지 않는다");
+        assertEquals("zz", clip[0], "HTML 처럼 readonly 의 잘라내기는 복사도 하지 않는다");
+        d.keyPressed(UiKey.C, true, false);
+        assertEquals("abc", clip[0], "선택과 복사는 된다");
+        assertEquals(List.of(), actions, "바뀐 것이 없으니 onChange 도 없다");
+        d.keyPressed(UiKey.ENTER, false, false);
+        assertEquals(1, actions.size(), "Enter 는 보낸다(HTML 의 암묵적 보내기처럼)");
+        assertNotNull(d.query("textfield:read-only"));
+    }
+
+    /**
+     * 포커스를 가진 칸의 {@code readonly} 가 바뀌면(스크립트·단축키 처리기, 바인딩) 다음 그리기에서 글 입력(SDL, IME)을 다시 맞춘다.
+     * 전에는 포커스가 바뀔 때만 정해, readonly 를 뗀 칸은 글자 키를 받는데 글자(charTyped·IME)가 오지 않았고, 붙인 칸에는 조합창이 남았다.
+     */
+    @Test
+    void readonlyChangeWhileFocusedResyncsTextInput() throws Exception {
+        boolean[] locked = {true};
+        UiDocument d = doc("<textfield id=\"t\" x=\"20\" y=\"20\" width=\"100\" readonly=\"true\" value=\"ab\"/>"
+                + "<textarea id=\"a\" x=\"20\" y=\"60\" width=\"100\" height=\"40\" readonly=\"{locked}\"/>");
+        d.bind("locked", () -> locked[0]);
+        List<Boolean> typing = new ArrayList<>();
+        d.setTextInputHandler((on, x, y, w, h) -> typing.add(on));
+        paint(d, -1, -1);
+        UiElement t = d.query("#t");
+        click(d, t.x() + 5, t.y() + 5);
+        assertEquals(List.of(false), typing);
+        paint(d, -1, -1);
+        assertEquals(List.of(false), typing, "바뀐 것이 없으면 다시 알리지 않는다");
+        t.setAttr("readonly", null);
+        paint(d, -1, -1);
+        assertEquals(List.of(false, true), typing, "readonly 를 떼면 글 입력을 켠다");
+        assertTrue(d.textEntryFocused());
+        d.keyPressed(UiKey.END, false, false);
+        assertTrue(d.charTyped('x'));
+        assertEquals("abx", t.attr("value"));
+        t.setAttr("readonly", "readonly");
+        paint(d, -1, -1);
+        assertEquals(List.of(false, true, false), typing, "readonly 를 붙이면 끈다(조합창이 남지 않게)");
+
+        UiElement a = d.query("#a");
+        click(d, a.x() + 5, a.y() + 5);
+        assertEquals(a, d.focusedElement());
+        typing.clear();
+        paint(d, -1, -1);
+        assertEquals(List.of(), typing, "바인딩으로 readonly 인 textarea: 글 입력은 꺼진 그대로");
+        locked[0] = false;
+        paint(d, -1, -1);
+        assertEquals(List.of(true), typing, "바인딩 값이 바뀌어도 맞춘다");
+        assertTrue(d.charTyped('y'));
+        assertEquals("y", a.attr("value"));
+    }
+
+    /**
+     * 한쪽 바인딩 {@code checked="{opt.on}"} 은 위젯처럼 값을 푼 뒤 같은 HTML 식으로 읽는다: 폼·내레이터·스크립트가 위젯 그림과 같다(결정 D9).
+     * 선택자는 실제 속성만 보므로(바인딩이 바뀌어도 스타일을 다시 풀지 않는다) 풀리지 않은 값으로 꺼짐이다. 값이 없는 바인딩은 어디서나 꺼짐(D11).
+     * 전에는 위젯은 꺼짐으로 그리는데 {@code :checked}·폼·내레이터는 날것의 {@code "{opt.on}"} 을 켜짐으로 셌다.
+     */
+    @Test
+    void boundCheckedIsReadAfterInterpolationByEveryReader() throws Exception {
+        for (Boolean on : new Boolean[] {false, true, null}) {
+            String what = "opt.on=" + on;
+            UiDocument d = doc("<form id=\"f\"><checkbox id=\"c\" name=\"c\" text=\"S\" checked=\"{opt.on}\"/></form>");
+            if (on != null) d.set("opt", java.util.Map.of("on", on));
+            boolean painted = paint(d, -1, -1).commands().stream()
+                    .anyMatch(cmd -> cmd instanceof DrawCommand.FillRect r && r.argb() == BuiltinWidgets.C_ACCENT);
+            boolean want = Boolean.TRUE.equals(on);
+            assertEquals(want, painted, what + ": 위젯 그림");
+            assertNull(d.query("checkbox:checked"), what + ": 선택자는 한쪽 바인딩을 켜짐으로 세지 않는다");
+            assertEquals(want, d.formValues(d.query("#f")).get("c"), what + ": 폼 값");
+            assertEquals("S, 체크 상자, " + (want ? "켜짐" : "꺼짐"), d.narration(d.query("#c")), what + ": 내레이터");
+        }
     }
 
     @Test
@@ -196,6 +338,22 @@ class BuiltinWidgetsTest {
         assertEquals(30, y0 - d.query("#l1").y(), "내용 80 - 보이는 50 = 30 까지만");
         for (int i = 0; i < 20; i++) d.mouseScrolled(40, 30, 1.0);
         assertEquals(y0, d.query("#l1").y());
+    }
+
+    @Test
+    void tabScrollsTheFocusedButtonIntoView() throws Exception {
+        StringBuilder rows = new StringBuilder();
+        for (int i = 1; i <= 6; i++) rows.append("<button id=\"b").append(i).append("\" text=\"").append(i).append("\" height=\"20\"/>");
+        UiDocument d = doc("<scroll id=\"s\" x=\"20\" y=\"20\" width=\"100\" height=\"50\">" + rows + "</scroll>");
+        UiElement s = d.query("#s");
+        for (int i = 1; i <= 6; i++) {
+            d.keyPressed(UiKey.TAB, false, false);
+            UiElement b = d.query("#b" + i);
+            assertEquals(b, d.focusedElement());
+            assertTrue(b.y() >= s.y() && b.y() + b.height() <= s.y() + s.height(), "Tab 으로 고른 b" + i + " 가 스크롤 안에 다 보여야 한다: y=" + b.y());
+        }
+        d.keyPressed(UiKey.TAB, false, false);                           // 처음으로 돌아가면 위로 민다
+        assertEquals(s.y(), d.query("#b1").y());
     }
 
     @Test
@@ -293,7 +451,8 @@ class BuiltinWidgetsTest {
     @Test
     void modalDialogBlocksClicksOutsideAndDimsTheScreen() throws Exception {
         List<String> clicks = new ArrayList<>();
-        UiActions.register("hit", ctx -> clicks.add(ctx.source().id()));
+        java.util.function.Consumer<UiActions.Context> hit = ctx -> clicks.add(ctx.source().id());
+        UiActions.register("hit", hit);
         try {
             UiDocument d = UiDocument.parse("<screen><button id=\"under\" x=\"10\" y=\"10\" text=\"under\" onClick=\"hit\"/>"
                     + "<dialog id=\"dlg\" width=\"120\" height=\"60\"><button id=\"ok\" text=\"OK\" onClick=\"hit\"/></dialog></screen>", new FixedMetrics());
@@ -306,7 +465,7 @@ class BuiltinWidgetsTest {
             DrawList l = paint(d, -1, -1);
             assertTrue(l.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.w() == 400 && f.h() == 300 && f.argb() == 0x90000000));
         } finally {
-            UiActions.unregister("hit");
+            UiActions.unregister("hit", hit);
         }
     }
 
@@ -331,6 +490,17 @@ class BuiltinWidgetsTest {
         assertEquals("true", d.query("#c").attr("checked"));
         d.keyPressed(UiKey.SPACE, false, false);
         assertNull(d.query("#c").attr("checked"));
+    }
+
+    @Test
+    void spaceKeyAndItsCharacterToggleACheckboxOnce() throws Exception {
+        // SDL 글 입력이 켜져 있으면 Space 누름 뒤에 ' ' 글자가 따라온다: 한 번만 바뀌고 글자는 삼킨다(screen-replace-plan 4.7, code-issues 8.5-27)
+        UiDocument d = doc("<checkbox id=\"c\" x=\"20\" y=\"20\" text=\"S\"/>");
+        d.focus(d.query("#c"));
+        assertTrue(d.keyPressed(UiKey.SPACE, false, false));
+        assertTrue(d.charTyped(' '), "같은 누름의 글자는 다른 칸으로 가지 않는다");
+        assertEquals("true", d.query("#c").attr("checked"));
+        assertFalse(d.charTyped('a'));
     }
 
     @Test

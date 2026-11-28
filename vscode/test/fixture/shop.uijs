@@ -1,0 +1,20 @@
+// 시험용 스크립트: 일부러 틀린 줄(ERR)은 편집기가 오류로 보여야 하고, 나머지는 오류가 없어야 한다.
+const util = require('./util.uijs');
+const helper = require('./helper');
+const demo = require('./lib/demo.js');
+const player = require('uiux:player');
+
+function buy(event) {
+  mc.command('say hi');
+  util.add(1, 2).toFixed();
+  helper.hello().toUpperCase();
+  demo.hi();
+  document.getElementById('buy').textContent = 'ok';
+  return player.info;
+}
+
+mc.nope();             // ERR: 없는 메서드
+undefinedVar + 1;      // ERR: 없는 변수
+util.missing();        // ERR: util.uijs 가 내보내지 않는 함수
+player.nope();         // ERR: 모듈에 없는 함수
+document.getElementById('nosuch');   // WARN: 화면에 없는 id

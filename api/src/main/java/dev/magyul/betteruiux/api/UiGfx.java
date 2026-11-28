@@ -15,6 +15,25 @@ public interface UiGfx {
     void drawTexture(String texture, int x, int y, int w, int h,
                      float u, float v, int regionW, int regionH, int texW, int texH, int argb);
 
+    /**
+     * 텍스처를 그리되 픽셀마다 색 행렬을 적용한다({@code filter: grayscale(1)} 등). {@code colorMatrix} 는 12칸: 행마다 {r, g, b, 상수}
+     * ({@code r' = m0·r + m1·g + m2·b + m3} …, 색은 0..1). 지원하지 않는 구현은 밝기만 줄이는 행렬이면 틴트로 흉내 내고, 그 밖에는 필터 없이 그린다.
+     */
+    default void drawTextureFiltered(String texture, int x, int y, int w, int h, float u, float v, int regionW, int regionH, int texW, int texH,
+                                     int argb, float[] colorMatrix) {
+        float[] m = colorMatrix;
+        boolean scalar = m != null && m.length == 12 && m[0] == m[5] && m[0] == m[10] && m[0] >= 0 && m[0] <= 1
+                && m[1] == 0 && m[2] == 0 && m[3] == 0 && m[4] == 0 && m[6] == 0 && m[7] == 0 && m[8] == 0 && m[9] == 0 && m[11] == 0;
+        if (scalar) {
+            int r = Math.round((argb >> 16 & 255) * m[0]), g = Math.round((argb >> 8 & 255) * m[0]), b = Math.round((argb & 255) * m[0]);
+            argb = argb & 0xFF000000 | r << 16 | g << 8 | b;
+        }
+        drawTexture(texture, x, y, w, h, u, v, regionW, regionH, texW, texH, argb);
+    }
+
+    /** 이 구현이 다른 {@link UiGfx} 를 감싼 것이면 맨 안쪽의 실제 구현(백엔드 전용 기능을 쓰려는 위젯용). 보통은 자기 자신. */
+    default UiGfx unwrapped() { return this; }
+
     void drawText(String text, int x, int y, int argb, boolean shadow);
 
     /**
@@ -69,6 +88,16 @@ public interface UiGfx {
     void pushTransform(float tx, float ty, float scale, float rotateDeg, float originX, float originY);
 
     void popTransform();
+
+    /**
+     * 이후 그리기에 일반 2D 아핀 변환을 적용한다: {@code x' = a·x + c·y + e}, {@code y' = b·x + d·y + f} (CSS {@code matrix()} 와 같은 순서).
+     * 기울이기(skew)나 가로세로가 다른 확대처럼 {@link #pushTransform} 으로 표현할 수 없는 변환에 쓴다. {@link #popTransform()} 으로 복원한다.
+     * 지원하지 않는 구현은 이동·균일 확대·회전으로 근사한다(기울이기와 축별 확대는 사라진다).
+     */
+    default void pushMatrix(float a, float b, float c, float d, float e, float f) {
+        float scale = (float) Math.sqrt(Math.abs(a * d - b * c));
+        pushTransform(e, f, scale, (float) Math.toDegrees(Math.atan2(b, a)), 0f, 0f);
+    }
 
     /**
      * 지금까지 그려진 것(월드, 앞서 그린 배경 레이어 등)을 블러 처리한다. 이후에 그리는 것은 블러되지 않는다.

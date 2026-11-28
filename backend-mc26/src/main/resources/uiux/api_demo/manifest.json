@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "name": "{t:demo.pack.name}",
+  "description": "{t:demo.pack.description}",
+  "entry": "index.uiml",
+  "styles": [
+    "assets/css/demo.uicss"
+  ]
+}
