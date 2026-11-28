@@ -74,7 +74,7 @@
   "demo.advancements.note": "Advancements the server has sent",
   "demo.media.title": "Video · Audio",
   "demo.media.desc": "<audio>, <video> — play(), currentTime, media events",
-  "demo.media.audio_note": "ogg (Vorbis): plays without FFmpeg",
-  "demo.media.video_note": "mp4 (H.264 + AAC) video with sound",
+  "demo.media.audio_note": "mp3 \"Aurea Carmina\" by Kevin MacLeod (CC BY 4.0), no FFmpeg needed",
+  "demo.media.video_note": "A/V sync test: the beep sounds as the square crosses the line (mp4, plays without FFmpeg)",
   "demo.media.webm_note": "VP9 + Opus: plays once FFmpeg is downloaded (error when offline)"
 }
