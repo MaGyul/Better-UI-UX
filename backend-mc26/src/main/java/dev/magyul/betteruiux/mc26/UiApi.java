@@ -96,6 +96,9 @@ public final class UiApi {
         widgets.put("rich-text", RichTextWidget::new);               // 게임 서식 글자(§ 코드, JSON 텍스트 컴포넌트)
         ContainerWidgets.addTo(widgets);                             // <item-slot> <item-grid> <player-model>(컨테이너 화면)
         UiWidgets.registerBuiltins(widgets);
+        // 애니메이션 시계: 그린 프레임 사이를 최대 34ms(약 30fps 한 프레임)까지만 센다. 일시정지 때 바닐라에서도 생기는 프레임 멈춤 뒤에
+        // 열림 애니메이션이 앞부분을 건너뛰지 않고 이어서 돈다(UiDocument 의 애니메이션 시계)
+        dev.magyul.betteruiux.core.doc.UiDocument.setDefaultMaxFrameStep(34);
         ScreenReplacer.init(configBaseDir);                          // 바닐라 화면 대체([screens] packs + 팩 manifest 의 replaces)
         BuiltinModules.register();                                   // require('uiux:...') 내장 모듈
         ScriptBridge.prewarm(configBaseDir);
@@ -342,11 +345,13 @@ public final class UiApi {
         dev.magyul.betteruiux.core.doc.UiDataSources.bindTo(doc);                          // 나중에 등록되는 소스도 이 문서에 붙는다
         ClientSync.bindState(doc);                                                         // {server.키}
         dev.magyul.betteruiux.mc26.render.MediaPlayers.attach(doc);                         // <video>/<audio> 재생(요소마다)
-        doc.setImageSizer(src -> dev.magyul.betteruiux.mc26.render.MediaSources.handles(src)
+        doc.setImageSizer(src -> dev.magyul.betteruiux.mc26.render.PlayerHeads.handles(src) ? dev.magyul.betteruiux.mc26.render.PlayerHeads.size()
+                : dev.magyul.betteruiux.mc26.render.MediaSources.handles(src)
                 ? dev.magyul.betteruiux.mc26.render.MediaSources.size(src, doc::requestRelayout)
                 : ExternalImages.size(src, doc::requestRelayout));
         // 그리기 전용 크기(배경 이미지/object-fit/border-image): 파일 이미지는 위와 같고, 게임 텍스처는 올라가 있는 텍스처에서 읽는다
-        doc.setTextureSizer(src -> dev.magyul.betteruiux.mc26.render.MediaSources.handles(src)
+        doc.setTextureSizer(src -> dev.magyul.betteruiux.mc26.render.PlayerHeads.handles(src) ? dev.magyul.betteruiux.mc26.render.PlayerHeads.size()
+                : dev.magyul.betteruiux.mc26.render.MediaSources.handles(src)
                 ? dev.magyul.betteruiux.mc26.render.MediaSources.size(src, doc::requestRelayout)
                 : ExternalImages.handles(src) ? ExternalImages.size(src, doc::requestRelayout) : gameTextureSize(src));                        // file: 이미지/영상은 원래 크기로 놓는다                                     // 내장/등록된 데이터 소스 먼저(모드의 훅이 같은 이름을 덮어쓸 수 있다)
         for (BiConsumer<String, UiDocument> l : OPENED) {

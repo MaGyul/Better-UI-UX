@@ -988,8 +988,8 @@ public final class VanillaBinding {
         }
     }
 
-    /** 이 위젯이 묶여 있는가(외래 위젯 목록에서 뺀다). 목록 안의 위젯은 그 목록이 묶여 있으면 묶인 것으로 본다. */
-    boolean isBound(AbstractWidget w) {
+    /** 이 위젯이 묶여 있는가(외래 위젯 목록·{@code <mod-widgets>} 에서 뺀다). 목록 안의 위젯은 그 목록이 묶여 있으면 묶인 것으로 본다. */
+    public boolean isBound(AbstractWidget w) {
         AbstractWidget owner = owners.get(w);
         for (Bound b : bound) if (b.target() == w || (owner != null && b.target() == owner)) return true;
         return false;

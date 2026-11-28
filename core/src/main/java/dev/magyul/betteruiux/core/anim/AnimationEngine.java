@@ -175,6 +175,19 @@ public final class AnimationEngine {
     }
 
     /**
+     * 문서를 처음 그리는 프레임에 부른다: 그 전에 시작한 {@code @keyframes} 와 명령형 애니메이션(화면 init 의 레이아웃, 스크립트 onInit)의 시계를
+     * 이 프레임에서 시작한 것으로 맞춘다. 화면을 여는 비용(문서 읽기·레이아웃·첫 그리기의 텍스처 올리기, 십수 ms)이 애니메이션 시간을 먹어
+     * 열림 애니메이션이 처음 몇 프레임을 건너뛰고 끊겨 보였다. 이제 그 비용은 화면이 보이기 전에 끝나고 애니메이션은 0 부터 매끄럽게 돈다.
+     */
+    public void anchorToFirstFrame(long now) {
+        for (KeyframeRun run : runs.values()) {
+            if (run.start < now) run.start = now;
+            if (run.pausedAt >= 0 && run.pausedAt < now) run.pausedAt = now;
+        }
+        for (Imperative a : imperatives) if (a.start < now) a.start = now;
+    }
+
+    /**
      * 지금 진행 중인(아직 끝나지 않은) 유한한 전환·{@code @keyframes}·명령형 애니메이션 중 가장 늦게 끝나는 시각. 없으면 {@link Long#MIN_VALUE}.
      * 무한 반복과 멈춘({@code paused}) 애니메이션은 끝나지 않으므로 세지 않는다. 화면 닫힘 애니메이션이 언제 닫을지 정할 때 쓴다.
      */
