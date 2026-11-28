@@ -437,6 +437,22 @@ public final class VanillaBinding {
 
     private boolean failed;
 
+    private static String signature(List<AbstractWidget> all, List<LayoutElement> entries) {
+        StringBuilder sig = new StringBuilder();
+        for (AbstractWidget w : all) sig.append(w.getClass().getSimpleName()).append(',');
+        for (LayoutElement en : entries) sig.append(en.getClass().getSimpleName()).append(';');
+        return sig.toString();
+    }
+
+    /**
+     * 스크립트가 원래 화면의 구성을 읽었을 때({@code screen.vanilla()}, 렌더 스레드): 그때의 구성을 기준으로 삼는다. 그래야 그 뒤에 바뀐 것(늦게
+     * 읽힌 월드 목록 등)이 첫 그리기 전이라도 'vanilla' 이벤트로 간다. 전에는 첫 그리기 때의 구성을 기준으로 삼아, 스크립트가 첫 그리기 전에
+     * 빈 목록을 읽고(onInit 기다리기) 그 사이 목록이 채워지면 이벤트가 오지 않아 줄이 비어 있었다.
+     */
+    public void rememberStructure() {
+        structure = signature(widgets(shadow.original), entries(shadow.original));
+    }
+
     /** 문서의 묶인 요소를 바닐라 위젯에 맞춘다(그리기 직전, 렌더 스레드에서). 바뀐 것만 고친다. 실패해도 게임을 멈추지 않는다(한 번 기록). */
     void apply(UiDocument doc, int mouseX, int mouseY, float delta) {
         try {
@@ -473,12 +489,10 @@ public final class VanillaBinding {
             if (entry != null && l != entry) rowOf.put(l, entry);
         });
         owners = own;
-        StringBuilder sig = new StringBuilder();
-        for (AbstractWidget w : all) sig.append(w.getClass().getSimpleName()).append(',');
-        for (LayoutElement en : entries) sig.append(en.getClass().getSimpleName()).append(';');
-        if (!sig.toString().equals(structure)) {
+        String sig = signature(all, entries);
+        if (!sig.equals(structure)) {
             boolean first = structure.isEmpty();
-            structure = sig.toString();
+            structure = sig;
             if (!first) onStructureChanged.run();
         }
         boolean inWorld = Minecraft.getInstance().level != null;
