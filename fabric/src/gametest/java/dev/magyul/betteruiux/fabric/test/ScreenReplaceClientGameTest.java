@@ -719,13 +719,15 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             check(self.startsWith("same class:"), "대체 화면은 다시 가로채지 않고 메뉴 id 도 받지 않아야 한다: " + self);
 
             // 옵션(내장 팩이 대체) → Esc: OptionsScreen.onClose 가 같은 호스트로 setScreen 한다
+            ctx.runOnClient(mc -> returnHost.document().query("#runs").setAttr("text", "stale"));   // 옛 문서가 남으면 "stale" 그대로다
             ctx.runOnClient(mc -> mc.gui.setScreen(new OptionsScreen(returnHost, mc.options)));
             waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)), "옵션이 (대체한) 화면으로 열려야 한다");
             ctx.getInput().pressKey(KEY_ESCAPE);
             waitUntil(ctx, mc -> mc.gui.screen() == returnHost, "옵션에서 Esc 로 같은 호스트에 돌아와야 한다");
             check(ctx.computeOnClient(mc -> returnHost.shadow().original instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen),
                     "그림자의 원래 화면은 여전히 InventoryScreen 이어야 한다(겹친 호스트가 아니어야 한다)");
-            waitUntil(ctx, mc -> "2".equals(text(mc, "#runs")), "같은 문서에 스크립트가 다시 붙어야 한다(새로 읽은 문서면 1)");
+            // 스크립트가 있는 문서는 돌아올 때 새로 읽어 처음부터 시작한다(같은 문서에 다시 붙이면 onInit 이 만든 요소가 겹쳤다, 2026-11-28)
+            waitUntil(ctx, mc -> "1".equals(text(mc, "#runs")), "돌아오면 문서를 새로 읽어 스크립트가 한 번만 돌아야 한다");
             settled(ctx);
             int left = ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.screen.UiContainerScreen.origin(returnHost)[0]);
             clickElement(ctx, "#recipe-book");
@@ -734,16 +736,18 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             waitUntil(ctx, mc -> dev.magyul.betteruiux.mc26.screen.UiContainerScreen.origin(returnHost)[0] == left, "레시피 책을 닫는다");
 
             // 팩 자식 화면(screen.open 과 같은 경로) → Esc
+            ctx.runOnClient(mc -> returnHost.document().query("#runs").setAttr("text", "stale"));   // 돌아오면 새로 읽은 문서는 다시 1
             ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiOpener.openChild("packs:gt_screens/title", returnHost));
             waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen u && "packs:gt_screens/title".equals(u.uiId()), "팩 자식 화면이 열려야 한다");
             ctx.getInput().pressKey(KEY_ESCAPE);
-            waitUntil(ctx, mc -> mc.gui.screen() == returnHost && "3".equals(text(mc, "#runs")), "자식 화면에서 Esc 로 같은 호스트에 돌아와야 한다");
+            waitUntil(ctx, mc -> mc.gui.screen() == returnHost && "1".equals(text(mc, "#runs")), "자식 화면에서 Esc 로 같은 호스트에 돌아와야 한다");
 
             // 오류 화면(DevErrors.openFailed 의 부모 경로) → 닫기
+            ctx.runOnClient(mc -> returnHost.document().query("#runs").setAttr("text", "stale"));
             ctx.runOnClient(mc -> mc.gui.setScreen(new dev.magyul.betteruiux.mc26.screen.UiErrorScreen(returnHost, java.util.List.of())));
             ctx.waitFor(mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiErrorScreen);
             ctx.runOnClient(mc -> mc.gui.screen().onClose());
-            waitUntil(ctx, mc -> mc.gui.screen() == returnHost && "4".equals(text(mc, "#runs")), "오류 화면을 닫으면 같은 호스트에 돌아와야 한다");
+            waitUntil(ctx, mc -> mc.gui.screen() == returnHost && "1".equals(text(mc, "#runs")), "오류 화면을 닫으면 같은 호스트에 돌아와야 한다");
             settled(ctx);
 
             // 4.7: 다이아몬드를 든 채 문서 단추를 누르고(떼지 않음) 다른 화면에 갔다 온다. 돌아와 빈 칸을 누르면 놓여야 한다

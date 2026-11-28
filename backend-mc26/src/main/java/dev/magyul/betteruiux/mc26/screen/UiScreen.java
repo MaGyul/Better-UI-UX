@@ -268,7 +268,16 @@ public final class UiScreen extends Screen implements UiHostScreen {
             shadow.bind(doc);
             shadow.added();
         }
-        if (editor == null) bind(doc);
+        // 스크립트는 removed() 에서 닫혔다. 같은 문서에 다시 붙이면 onInit 이 한 번 더 돌아 스크립트가 만든 요소가 겹친다
+        // (api_demo 에서 openVanilla 로 갔다 오면 버튼이 늘었다): 스크립트가 있는 문서는 파일에서 새로 읽어 처음부터 시작한다
+        if (editor == null) {
+            if (!doc.queryAll("script").isEmpty()) {
+                reload();
+                if (error != null) bind(doc);                              // 다시 읽지 못하면 옛 문서라도 다시 잇는다
+            } else {
+                bind(doc);
+            }
+        }
         // removed() 가 감시를 닫는다. 돌아올 때 마인크래프트는 init() 이 아니라 repositionElements() 를 부르므로(이 화면은 init 을 다시 부르지 않게
         // 재정의했다) 여기서 다시 시작한다. 전에는 자식 화면에서 돌아오면 핫리로드가 멈췄다(code-issues 8.5-5)
         startWatcher();

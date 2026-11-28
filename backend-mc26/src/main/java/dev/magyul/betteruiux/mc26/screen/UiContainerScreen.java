@@ -652,7 +652,14 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             shadow.bind(doc);
             shadow.added();
         }
-        bind();
+        // UiScreen 과 같다: 닫힌 스크립트를 같은 문서에 다시 붙이면 onInit 이 또 돌아 스크립트가 만든 요소가 겹친다. 새로 읽어 처음부터
+        if (!doc.queryAll("script").isEmpty()) {
+            UiDocument before = doc;
+            reload();
+            if (doc == before) bind();                                     // 다시 읽지 못했으면(오류·런타임 없음) 옛 문서라도 다시 잇는다
+        } else {
+            bind();
+        }
     }
 
     @Override
