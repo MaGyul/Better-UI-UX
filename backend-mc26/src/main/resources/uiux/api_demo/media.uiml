@@ -8,9 +8,9 @@
     </row>
     <label id="noscript" class="warn" text="{t:demo.noscript}" />
     <row gap="8" align="center">
-      <video id="clip" src="file:demo_av.mp4" width="128" height="72" muted="false" loop="false" autoplay="false" controls="" poster="file:demo.png" />
+      <video id="clip" src="file:av-sync-test.mp4" width="128" height="72" muted="false" loop="true" autoplay="false" controls="" poster="file:demo.png" />
       <column gap="3" width="fill">
-        <audio id="chime" src="file:demo_chime.ogg" controls="" width="fill" />
+        <audio id="bgm" src="file:Aurea-Carmina.mp3" controls="" width="fill" />
         <label id="events" class="result" width="fill" text="" />
       </column>
     </row>

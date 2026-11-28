@@ -194,3 +194,12 @@ About the LGPL libraries (FFmpeg, JOrbis, jFLAC):
 - The full license texts are available from each project: JOrbis <http://www.jcraft.com/jorbis/>, jFLAC <https://github.com/nguillaumin/jflac>,
   Concentus <https://github.com/jaredmdobson/concentus> (original <https://github.com/lostromb/concentus>), JCodec <https://github.com/jcodec/jcodec>,
   JAAD fork <https://github.com/Tianscar/jaadec>, bytedeco <https://github.com/bytedeco>.
+
+### Demo media
+
+The `better_uiux:api_demo` pack ships two media files for its Video · Audio page:
+
+- **"Aurea Carmina"** by Kevin MacLeod (<https://incompetech.com>), licensed under
+  [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Unmodified (`Aurea-Carmina.mp3`).
+- **`av-sync-test.mp4`**, an audio/video sync test made for this mod with FFmpeg (`art/media/make_sync_test.py` in the repository). Every second the
+  screen flashes and a beep sounds at the same moment, as the moving square crosses the centre line. Same license as the mod.
