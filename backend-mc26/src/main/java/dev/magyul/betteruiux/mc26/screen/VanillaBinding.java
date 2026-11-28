@@ -783,6 +783,7 @@ public final class VanillaBinding {
         visible(e, w.visible);
         attr(e, "enabled", w.active ? null : "false");
         attr(e, "tooltip", tooltipText(w));
+        attr(e, "vanilla-focused", w.isFocused() ? "true" : null);        // Tab 으로 원래 화면이 준 포커스: 바닐라는 강조 모양으로 그린다(isHoveredOrFocused)
         message(e, w.getMessage());
         Object[] icon = iconOf(w);
         for (UiElement ic : e.queryAll("[vanilla-icon]")) {
@@ -797,6 +798,7 @@ public final class VanillaBinding {
         if (w instanceof AbstractSliderButton) {
             double v = sliderValue(w);
             attr(e, "vanilla-value", String.valueOf(Math.round(v * 1000) / 1000.0));
+            attr(e, "vanilla-editing", Boolean.TRUE.equals(get(field(AbstractSliderButton.class, "canChangeValue"), w)) ? "true" : null);   // Enter 로 값 바꾸기 중
             for (UiElement h : e.queryAll("[vanilla-handle]")) {
                 style(h, "position", "absolute");
                 style(h, "left", (int) (v * (w.getWidth() - 8)) + "px");
@@ -892,6 +894,18 @@ public final class VanillaBinding {
         mc.gui.hud.getChat().extractRenderState(g, mc.font, mc.gui.hud.getGuiTicks(), mouseX, mouseY,
                 mode instanceof net.minecraft.client.gui.components.ChatComponent.DisplayMode d ? d : net.minecraft.client.gui.components.ChatComponent.DisplayMode.FOREGROUND,
                 mc.hasShiftDown());
+    }
+
+    /**
+     * 원래 채팅 화면이 키를 받은 뒤: Enter 로 보내 닫기로 했는데({@code exitReason = DONE}) 대체 화면이 아직 열려 있으면 닫는다.
+     * NeoForge 는 {@code ChatScreen.keyPressed} 에 "지금 화면이 나일 때만 닫는다" 패치가 있어, 지금 화면이 대체 화면이면 원래 채팅 화면이 닫지 못한다
+     * (깨끗한 인스턴스 확인 2026-11-28: 보낸 뒤에도 채팅이 열려 있음). Fabric 은 바닐라가 이미 닫았으므로 아무것도 하지 않는다.
+     */
+    public static void closeIfChatSubmitted(net.minecraft.client.gui.screens.Screen host, net.minecraft.client.gui.screens.Screen original) {
+        if (!(original instanceof net.minecraft.client.gui.screens.ChatScreen chat)) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.gui.screen() != host) return;
+        if (get(field(net.minecraft.client.gui.screens.ChatScreen.class, "exitReason"), chat) instanceof Enum<?> r && r.name().equals("DONE")) mc.gui.setScreen(null);
     }
 
     /** 대체한 채팅 화면이 열려 있는가(채팅 기록이 "채팅 중" 모양이 되게: ChatComponent.isChatFocused 훅). */

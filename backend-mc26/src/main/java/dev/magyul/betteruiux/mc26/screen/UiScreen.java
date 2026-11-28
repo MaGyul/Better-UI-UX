@@ -557,10 +557,25 @@ public final class UiScreen extends Screen implements UiHostScreen {
         // 문서 입력 칸이 먼저(UiContainerScreen 의 5단계와 같다, screen-replace-plan 4.2): 연결 칸은 누른 칸이 아니어도 원래 화면이 포커스를 준 칸이면
         // 키를 받으므로(textTarget), 풀리지 않는 칸(채팅 입력, 크기를 바꾼 뒤 새로 만든 칸)이 문서 칸의 키와 글자를 가져갔다
         if (doc.textEntryFocused()) return doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event)) || super.keyPressed(event);
-        if (vanillaInput() && shadow.original.keyPressed(event)) return true;   // <screen vanilla-input>: 원래 화면이 먼저(채팅, 발전과제)
+        if (vanillaInput() && shadow.original.keyPressed(event)) {               // <screen vanilla-input>: 원래 화면이 먼저(채팅, 발전과제)
+            VanillaBinding.closeIfChatSubmitted(this, shadow.original);           // NeoForge 의 채팅은 지금 화면이 자기일 때만 닫는다
+            return true;
+        }
         if (shadow != null && shadow.binding.wantsKey(event) && shadow.binding.keyPressed(event)) return true;   // 묶인 입력 칸, 키 설정의 키 기다리기
         if (doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
+        if (shadow != null && !vanillaInput() && navigationKey(event) && shadow.original.keyPressed(event)) return true;
         return super.keyPressed(event);
+    }
+
+    /**
+     * 대체 화면에서 문서가 쓰지 않은 Tab·화살표·Enter·Space 는 원래 화면이 받는다: 묶인 위젯은 원래 화면의 것이라 포커스 이동(목록이면 그 줄로 스크롤)과
+     * 포커스 위젯 누르기를 바닐라가 한다. 그리는 쪽은 위젯의 포커스 모양을 그대로 따른다(깨끗한 인스턴스 확인 2026-11-28: 대체한 옵션에서 Tab 이 반응 없음).
+     * Esc 는 넘기지 않는다(닫기는 이 화면의 onClose 가 한다).
+     */
+    private static boolean navigationKey(KeyEvent e) {
+        int k = e.key();
+        return k == InputConstants.KEY_TAB || k == InputConstants.KEY_UP || k == InputConstants.KEY_DOWN || k == InputConstants.KEY_LEFT
+                || k == InputConstants.KEY_RIGHT || k == InputConstants.KEY_RETURN || k == InputConstants.KEY_NUMPADENTER || k == InputConstants.KEY_SPACE;
     }
 
     private boolean vanillaPressed;
