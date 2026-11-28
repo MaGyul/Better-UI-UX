@@ -49,6 +49,11 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     public static final long STATEMENT_LIMIT = 500_000;
     /** 한 번의 호출/로드의 최대 실행 시간. */
     public static final Duration TIME_LIMIT = Duration.ofMillis(300);
+    /**
+     * 스크립트를 불러오고 처음 {@code init} 을 부를 때까지의 시간 한도. 해석 모드의 GraalJS 는 처음 지나는 코드에 시간이 더 든다:
+     * 게임을 켜고 처음 연 타이틀 화면의 onInit 이 300ms 를 넘어 끊기는 일이 있었다(깨끗한 인스턴스 확인 2026-11-28). 그 뒤의 호출은 TIME_LIMIT.
+     */
+    public static final Duration STARTUP_TIME_LIMIT = Duration.ofMillis(1500);
     private static final int STRING_LIMIT = 1_000_000;
     /** 호출 하나에서 콘솔로 보낼 수 있는 줄 수와 줄 길이. */
     static final int MAX_CONSOLE_LINES = 500, MAX_CONSOLE_LINE = 4096;
@@ -210,6 +215,8 @@ public final class GraalScriptRuntime implements ScriptRuntime {
 
     private final long statementLimit;
     private final Duration timeLimit;
+    /** 첫 {@code init} 이 끝났는가: 그 전(불러오기와 onInit)은 {@link #STARTUP_TIME_LIMIT} 을 쓴다. */
+    private volatile boolean started;
     private volatile Runnable mcvBegin;
 
     public GraalScriptRuntime() {
@@ -455,7 +462,12 @@ public final class GraalScriptRuntime implements ScriptRuntime {
         Object[] guest = new Object[args.length + 1];
         guest[0] = name;
         for (int i = 0; i < args.length; i++) guest[i + 1] = toGuest(args[i], 0);
-        Value result = run(() -> entry.execute(guest), name);
+        Value result;
+        try {
+            result = run(() -> entry.execute(guest), name);
+        } finally {
+            if ("init".equals(name)) started = true;                            // 첫 init 이 끝나면 보통 한도로
+        }
         return toJava(result);
     }
 
@@ -531,6 +543,9 @@ public final class GraalScriptRuntime implements ScriptRuntime {
 
     private Watchdog armWatchdog() { return new Watchdog(); }
 
+    /** 지금 호출의 시간 한도(ms): 첫 init 이 끝나기 전에는 {@link #STARTUP_TIME_LIMIT} 이상. */
+    private long currentLimitMillis() { return started ? timeLimit.toMillis() : Math.max(timeLimit.toMillis(), STARTUP_TIME_LIMIT.toMillis()); }
+
     /**
      * 시간 한도가 지나면 그때의 컨텍스트에서 실행 중인 호출을 끊는다. 컨텍스트를 아직 만드는 중(null)이면 다 만들어질 때까지 조금씩 다시 본다.
      * {@link #cancel} 은 이미 돌기 시작한 끊기가 끝날 때까지 기다리므로, 끝난 단계의 타이머가 다음 호출을 끊지 않는다.
@@ -541,7 +556,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
 
         Watchdog() {
             synchronized (this) {
-                future = WATCHDOG.schedule(this, timeLimit.toMillis(), TimeUnit.MILLISECONDS);
+                future = WATCHDOG.schedule(this, currentLimitMillis(), TimeUnit.MILLISECONDS);
             }
         }
 
@@ -589,7 +604,7 @@ public final class GraalScriptRuntime implements ScriptRuntime {
 
     private String describe(PolyglotException e, String what) {
         if (e.isResourceExhausted()) return I18n.tr("better_uiux.script.statement_limit", statementLimit);
-        if (e.isCancelled() || e.isInterrupted()) return I18n.tr("better_uiux.script.time_limit", timeLimit.toMillis());
+        if (e.isCancelled() || e.isInterrupted()) return I18n.tr("better_uiux.script.time_limit", currentLimitMillis());
         if (e.isSyntaxError()) return I18n.tr("better_uiux.script.syntax_error", e.getMessage());
         if (e.isHostException()) {
             Throwable h = e.asHostException();

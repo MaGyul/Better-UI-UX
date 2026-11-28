@@ -143,12 +143,29 @@ class GraalScriptRuntimeTest {
         }
     }
 
+    /** 해석 모드는 처음 지나는 코드가 느리다: 불러오기와 첫 init 은 {@link GraalScriptRuntime#STARTUP_TIME_LIMIT}, 그 뒤는 보통 한도다. */
+    @Test
+    void firstInitGetsTheStartupBudget() throws Exception {
+        GraalScriptRuntime t = timeOnly();                                          // 보통 한도 200ms
+        try {
+            t.load("s.uijs", "function busy(ms) { const end = Date.now() + ms; while (Date.now() < end) {} }"
+                    + " function onInit() { busy(400); globalThis.done = true; } function get() { return String(globalThis.done); }");
+            t.invoke("init");                                                       // 400ms: 시작 한도(1.5초) 안이라 끊기지 않는다
+            assertEquals("true", t.invoke("call", "get"));
+            ScriptRuntime.ScriptException e = assertThrows(ScriptRuntime.ScriptException.class, () -> t.invoke("call", "busy", 400));
+            assertEquals(I18n.tr("better_uiux.script.time_limit", 200L), e.getMessage(), "첫 init 뒤에는 보통 한도");
+        } finally {
+            t.close();
+        }
+    }
+
     @Test
     void rebuildIsBoundedByTheTimeLimit() throws Exception {
         GraalScriptRuntime t = timeOnly();
         List<String> lines = new ArrayList<>();
         t.setConsole((level, line) -> lines.add(level + ":" + line));
         t.load("a.uijs", "function arm() { globalThis.ok = true; } function fine() { return 'alive'; }");
+        t.invoke("init");                                                           // 시작이 끝났다: 그 뒤의 다시 만들기는 보통 한도
         t.invoke("call", "arm");
         t.load("b.uijs", "if (!globalThis.ok) { for (;;) {} }");                   // 처음엔 바로 끝나고, 다시 만들 때만 멈춘다
         t.setModules(rel -> null, "sub");                                           // cwd 가 바뀌어 다음 호출에서 다시 만든다
