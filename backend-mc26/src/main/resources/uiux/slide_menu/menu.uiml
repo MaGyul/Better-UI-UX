@@ -1,4 +1,4 @@
-<screen use="none" pause="true">
+<screen use="blur" pause="true">
   <!--
     슬라이드 메뉴: 일시정지(minecraft:pause) 대신 왼쪽에서 미끄러져 나오는 사이드 패널. 월드는 흐리게 하지 않는다.
     타일은 vanilla="..." 로 원래 일시정지 화면의 버튼에 묶고 vanilla-place="element" 로 버튼을 타일 자리로 옮긴다:
@@ -9,16 +9,16 @@
 
   <!-- 왼쪽 얇은 줄: 위는 게임으로 돌아가기, 아래는 저장하고 나가기 / 연결 끊기 -->
   <column class="rail">
-    <stack class="rail-btn" vanilla="menu.returnToGame" vanilla-place="element"><icon item="minecraft:compass" size="14" /></stack>
+    <stack class="rail-btn back" vanilla="menu.returnToGame" vanilla-place="element"><icon class="rail-icon" src="assets/img/arrow-go-back.png" size="12" /></stack>
     <stack class="rail-gap" />
-    <stack class="rail-btn exit" vanilla="menu.returnToMenu|menu.disconnect" vanilla-place="element"><icon item="minecraft:oak_door" size="14" /></stack>
+    <stack class="rail-btn exit" vanilla="menu.returnToMenu|menu.disconnect" vanilla-place="element"><icon class="rail-icon" src="assets/img/logout-box.png" size="12" /></stack>
   </column>
 
   <column class="panel">
     <!-- 프로필 카드 -->
     <column class="card">
       <row class="card-head">
-        <stack class="avatar"><icon item="minecraft:player_head" size="20" /></stack>
+        <stack class="avatar"><image class="face" src="head:self" width="24" height="24" /></stack>
         <column class="who">
           <label class="name" text="{player.name}" />
           <label class="level" text="{t:slide_menu.level}" />
@@ -30,16 +30,21 @@
 
     <!-- 메뉴 타일: 바닐라 일시정지 버튼에 묶인다 -->
     <grid class="tiles" columns="3">
-      <column class="tile" vanilla="gui.advancements" vanilla-place="element"><stack class="tile-box"><icon item="minecraft:knowledge_book" size="18" /></stack><label class="tile-label" vanilla-message="" /></column>
-      <column class="tile" vanilla="gui.stats" vanilla-place="element"><stack class="tile-box"><icon item="minecraft:writable_book" size="18" /></stack><label class="tile-label" vanilla-message="" /></column>
-      <column class="tile" vanilla="menu.options" vanilla-place="element"><stack class="tile-box"><icon item="minecraft:comparator" size="18" /></stack><label class="tile-label" vanilla-message="" /></column>
-      <column class="tile" vanilla="options.worldOptions.button|menu.shareToLan" vanilla-place="element"><stack class="tile-box"><icon item="minecraft:ender_eye" size="18" /></stack><label class="tile-label" vanilla-message="" /></column>
-      <column class="tile" vanilla="gui.friends.open" vanilla-place="element"><stack class="tile-box"><icon item="minecraft:cake" size="18" /></stack><label class="tile-label" text="{t:gui.friends.open}" /></column>
-      <column class="tile" vanilla="menu.custom_options" vanilla-place="element"><stack class="tile-box"><icon item="minecraft:name_tag" size="18" /></stack><label class="tile-label" vanilla-message="" /></column>
-      <column class="tile" vanilla="menu.feedback" vanilla-place="element"><stack class="tile-box"><icon item="minecraft:feather" size="18" /></stack><label class="tile-label" vanilla-message="" /></column>
-      <column class="tile" vanilla="menu.sendFeedback" vanilla-place="element"><stack class="tile-box"><icon item="minecraft:paper" size="18" /></stack><label class="tile-label" text="{t:menu.sendFeedback}" /></column>
-      <column class="tile" vanilla="menu.reportBugs" vanilla-place="element"><stack class="tile-box"><icon item="minecraft:spider_eye" size="18" /></stack><label class="tile-label" text="{t:menu.reportBugs}" /></column>
-      <column class="tile" vanilla="menu.playerReporting" vanilla-place="element"><stack class="tile-box"><icon item="minecraft:bell" size="18" /></stack><label class="tile-label" text="{t:menu.playerReporting}" /></column>
+      <column class="tile" vanilla="gui.advancements" vanilla-place="element"><icon class="tile-icon" src="assets/img/task.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="gui.stats" vanilla-place="element"><icon class="tile-icon" src="assets/img/bar-chart-grouped.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="menu.options" vanilla-place="element"><icon class="tile-icon" src="assets/img/settings-4.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="options.worldOptions.button|menu.shareToLan" vanilla-place="element"><icon class="tile-icon" src="assets/img/global.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="gui.friends.open" vanilla-place="element"><icon class="tile-icon" src="assets/img/user-settings.png" size="20" /><label class="tile-label" text="{t:gui.friends.open}" /></column>
+      <column class="tile" vanilla="menu.custom_options" vanilla-place="element"><icon class="tile-icon" src="assets/img/settings-4.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="menu.feedback" vanilla-place="element"><icon class="tile-icon" src="assets/img/send-ins.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="menu.sendFeedback" vanilla-place="element"><icon class="tile-icon" src="assets/img/send-ins.png" size="20" /><label class="tile-label" text="{t:menu.sendFeedback}" /></column>
+      <column class="tile" vanilla="menu.reportBugs" vanilla-place="element"><icon class="tile-icon" src="assets/img/bug.png" size="20" /><label class="tile-label" text="{t:menu.reportBugs}" /></column>
+      <column class="tile" vanilla="menu.playerReporting" vanilla-place="element"><icon class="tile-icon" src="assets/img/alarm-warning.png" size="20" /><label class="tile-label" text="{t:menu.playerReporting}" /></column>
+      <column class="tile" vanilla="modmenu.title" vanilla-place="element"><icon class="tile-icon" src="assets/img/mods.png" size="20" /><label class="tile-label" text="{t:modmenu.title}" /></column>
     </grid>
+    <!-- 다른 모드가 일시정지에 붙인 그 밖의 버튼(묶인 Mod Menu 는 빠진다) -->
+    <mod-widgets class="mods" direction="column" gap="4" fill="true" />
   </column>
+  
+  <panel class="close-panel" width="100%" height="100%" onclick="close"></panel>
 </screen>
