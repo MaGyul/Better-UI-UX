@@ -41,6 +41,8 @@
 .list-frame > image.sep-bottom { src: "minecraft:textures/gui/footer_separator.png"; }
 .list-frame[vanilla-in-world=true] > image.sep-bottom { src: "minecraft:textures/gui/inworld_footer_separator.png"; }
 .list-rows { overflow: hidden; }
+/* 목록 배경·스크롤바 겹은 목록 사각형 전체를 덮는다: 마우스를 받지 않게 해야 그 아래 줄의 버튼이 hover 된다(스크롤 끌기는 바닐라가 받는다) */
+.list-frame, .list-scroll { pointer-events: none; }
 .list-scroll > image.track { src: "sprite:minecraft:widget/scroller_background"; }
 .list-scroll > image.scroller { src: "sprite:minecraft:widget/scroller"; }
 .list-text > rich-text { anchor: center; color: #FFFFFFFF; }
