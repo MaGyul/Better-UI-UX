@@ -4,7 +4,7 @@
 .mc-btn.half { width: 98; }
 /* 버튼 바탕(첫 image). vanilla="..." 로 묶인 버튼은 바닐라 버튼의 활성 상태가 :disabled 로 온다. */
 .mc-btn > image:not([vanilla-icon]) { width: fill; height: fill; src: "sprite:minecraft:widget/button"; }
-.mc-btn:hover > image:not([vanilla-icon]) { src: "sprite:minecraft:widget/button_highlighted"; }
+.mc-btn:hover > image:not([vanilla-icon]), .mc-btn[vanilla-focused=true] > image:not([vanilla-icon]) { src: "sprite:minecraft:widget/button_highlighted"; }
 .mc-btn.disabled > image:not([vanilla-icon]), .mc-btn:disabled > image:not([vanilla-icon]) { src: "sprite:minecraft:widget/button_disabled"; }
 .mc-btn.disabled, .mc-btn:disabled { cursor: default; }
 .mc-btn > label { anchor: center; translate: 0 1px; color: #FFFFFFFF; }   /* 바닐라 버튼 글자는 가운데보다 1px 아래 */
@@ -30,7 +30,9 @@
 .mc-slider { cursor: pointer; }
 .mc-slider > image.track { width: fill; height: fill; src: "sprite:minecraft:widget/slider"; }
 .mc-slider > image.handle { src: "sprite:minecraft:widget/slider_handle"; }
-.mc-slider:hover > image.handle { src: "sprite:minecraft:widget/slider_handle_highlighted"; }
+.mc-slider:hover > image.handle, .mc-slider[vanilla-editing=true] > image.handle { src: "sprite:minecraft:widget/slider_handle_highlighted"; }
+/* 바닐라와 같이: Tab 으로 포커스된 슬라이더는 막대가 강조되고, Enter 로 값 바꾸기에 들어가면 손잡이가 강조된다 */
+.mc-slider[vanilla-focused=true]:not([vanilla-editing=true]) > image.track { src: "sprite:minecraft:widget/slider_highlighted"; }
 .mc-slider > label { anchor: center; translate: 0 1px; color: #FFFFFFFF; }
 .mc-slider:disabled > label { color: #A0A0A0FF; }
 /* 목록: 배경 타일과 구분선(월드 안/밖 텍스처가 다르다), 줄은 목록 사각형으로 잘린다, 스크롤바 */

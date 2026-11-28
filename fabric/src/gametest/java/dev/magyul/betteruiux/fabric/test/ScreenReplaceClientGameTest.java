@@ -366,6 +366,22 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         String got = ctx.computeOnClient(mc -> hoverPath(doc(mc)));
         check(got.contains("mc-btn") && got.contains("index:" + row[2]), "목록 줄의 버튼(index:" + row[2] + ") 위의 커서가 그 버튼을 가리켜야 한다(" + row[0] + "," + row[1] + "): " + got);
         ctx.getInput().setCursorPos(1, 1);
+        // 깨끗한 인스턴스 확인(2026-11-28): 대체한 옵션 화면에서 Tab 이 반응하지 않았다. 문서가 쓰지 않은 Tab 은 원래 화면이 받아 포커스를 옮기고,
+        // 목록은 바닐라처럼 포커스 줄로 스크롤한다
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_TAB);
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).shadow().original.getFocused() != null), "Tab 으로 원래 화면의 위젯에 포커스가 가야 한다");
+        for (int i = 0; i < 20; i++) ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_TAB);
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("screens-tab-video-list");
+        double scrolled = ctx.computeOnClient(mc -> {
+            for (var c : ((UiScreen) mc.gui.screen()).shadow().original.children())
+                if (c instanceof net.minecraft.client.gui.components.AbstractScrollArea a) return a.scrollAmount();
+            return -1.0;
+        });
+        check(scrolled > 0, "Tab 을 여러 번 누르면 목록이 포커스 줄을 따라 스크롤해야 한다(scrollAmount=" + scrolled + ")");
+        check(ctx.computeOnClient(mc -> doc(mc).queryAll(".mc-btn[vanilla-focused=true]").size() + doc(mc).queryAll(".mc-slider[vanilla-focused=true]").size()) == 1,
+                "포커스된 원래 위젯 하나가 문서에서 강조 모양(vanilla-focused)이어야 한다");
         ctx.getInput().pressKey(KEY_ESCAPE);
         waitUntil(ctx, mc -> "minecraft:options".equals(replaced(mc)), "옵션으로 돌아와야 한다");
     }
