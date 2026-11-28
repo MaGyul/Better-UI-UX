@@ -41,7 +41,7 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 선택자는 한쪽 바인딩 `readonly="{locked}"` 를 꺼짐으로 본다(위 참고). 그래서 그 칸은 `:read-write` 에 맞는다. 스타일도 따라야 하면 `readonly="{=locked}"` 로 쓴다.
 포커스가 있는 칸에 `readonly` 를 붙이거나 떼면 다음 프레임부터 적용된다. 다시 누르지 않아도 글자 입력과 IME 가 켜지거나 꺼진다.
 
-**키보드**: Tab / Shift+Tab 으로 포커스를 옮긴다(단추도 된다. Enter 나 Space 로 누른다). Esc 는 포커스를 푼다.
+**키보드**: Tab / Shift+Tab 으로 포커스를 옮긴다(단추도 된다. Enter 나 Space 로 누른다). Esc 는 포커스를 푼다. Tab 으로 옮긴 요소가 다 보이게 감싸는 `<scroll>`/`<list>` 가 스크롤한다.
 
 **색**은 스타일 속성으로 바꾼다: `fill-color`(slider), `bar-color`(progress), `check-color`(checkbox, radio, toggle — toggle 은 `accent-color` 도 된다),
 `border-color`, `background-color`, `color`. [UICSS 레퍼런스](UICSS-Reference-ko) 참고.

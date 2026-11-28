@@ -341,6 +341,22 @@ class BuiltinWidgetsTest {
     }
 
     @Test
+    void tabScrollsTheFocusedButtonIntoView() throws Exception {
+        StringBuilder rows = new StringBuilder();
+        for (int i = 1; i <= 6; i++) rows.append("<button id=\"b").append(i).append("\" text=\"").append(i).append("\" height=\"20\"/>");
+        UiDocument d = doc("<scroll id=\"s\" x=\"20\" y=\"20\" width=\"100\" height=\"50\">" + rows + "</scroll>");
+        UiElement s = d.query("#s");
+        for (int i = 1; i <= 6; i++) {
+            d.keyPressed(UiKey.TAB, false, false);
+            UiElement b = d.query("#b" + i);
+            assertEquals(b, d.focusedElement());
+            assertTrue(b.y() >= s.y() && b.y() + b.height() <= s.y() + s.height(), "Tab 으로 고른 b" + i + " 가 스크롤 안에 다 보여야 한다: y=" + b.y());
+        }
+        d.keyPressed(UiKey.TAB, false, false);                           // 처음으로 돌아가면 위로 민다
+        assertEquals(s.y(), d.query("#b1").y());
+    }
+
+    @Test
     void scrollOnlyHitsContentInsideItsViewport() throws Exception {
         UiDocument d = doc(LIST + "<button id=\"b\" x=\"200\" y=\"200\" text=\"x\"/>");
         assertEquals("s", d.hitTest(40, 30).parent.id() == null ? d.hitTest(40, 30).id() : d.hitTest(40, 30).parent.id());

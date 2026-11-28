@@ -41,7 +41,7 @@ but typing, pasting, cutting, deleting, new lines and IME input don't change the
 Selectors read a one-way bound `readonly="{locked}"` as off (see above), so that field matches `:read-write`. Write `readonly="{=locked}"` if styles should follow.
 Adding or removing `readonly` while the field has focus takes effect from the next frame: typing and IME switch on or off without refocusing.
 
-**Keyboard**: Tab / Shift+Tab move focus (buttons too — Enter or Space presses them), Esc releases focus.
+**Keyboard**: Tab / Shift+Tab move focus (buttons too — Enter or Space presses them), Esc releases focus. A `<scroll>`/`<list>` scrolls so that the element Tab moves to is fully visible.
 
 **Colours** of the built-in widgets are set with style properties: `fill-color` (slider), `bar-color` (progress), `check-color` (checkbox, radio, toggle — `accent-color` also works for toggle),
 `border-color`, `background-color`, `color`. See [UICSS Reference](UICSS-Reference).

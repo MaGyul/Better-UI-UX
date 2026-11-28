@@ -2705,7 +2705,29 @@ public final class UiDocument {
         int next = cur < 0 ? (dir > 0 ? 0 : order.size() - 1) : (cur + dir + order.size()) % order.size();
         focusByKeyboard = true;
         focus(element(order.get(next).node));
+        reveal(order.get(next));
         return true;
+    }
+
+    /**
+     * Tab 으로 옮긴 포커스가 보이게 감싸는 {@code <scroll>}/{@code <list>} 를 민다(브라우저의 포커스 스크롤과 같다; 깨끗한 인스턴스 확인 2026-11-28:
+     * 스크롤이 따라오지 않음). 안쪽 스크롤부터: 안쪽을 d 만큼 밀면 요소도 -d 만큼 옮겨진 것으로 보고 바깥을 계산한다.
+     */
+    private void reveal(LayoutBox target) {
+        int x0 = target.x, y0 = target.y, x1 = target.x + target.w, y1 = target.y + target.h;
+        for (LayoutBox p = target.parent; p != null; p = p.parent) {
+            if (!(p.widget instanceof BuiltinWidgets.Scroll s) || !s.canScroll()) continue;
+            boolean hz = s.horizontal();
+            int lo = hz ? p.x : p.y, hi = hz ? p.x + p.w : p.y + p.h;
+            int a = hz ? x0 : y0, b = hz ? x1 : y1;
+            int d = a < lo ? a - lo : b > hi ? Math.min(b - hi, a - lo) : 0;    // 아래로 넘치면 아래끝을 맞추되 위끝이 잘리지 않게
+            if (d == 0) continue;
+            int before = s.scrollY();
+            s.scrollBy(d);
+            int moved = s.scrollY() - before;
+            if (hz) { x0 -= moved; x1 -= moved; } else { y0 -= moved; y1 -= moved; }
+        }
+        applyDirty();                                                         // Tab 은 다른 입력처럼 끝에 반영하지 않으므로 여기서
     }
 
     private void collectFocusable(LayoutBox b, List<LayoutBox> out) {
