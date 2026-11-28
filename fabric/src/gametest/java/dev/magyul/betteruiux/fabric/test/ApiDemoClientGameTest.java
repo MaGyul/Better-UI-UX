@@ -49,6 +49,7 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
                 world.getConnection().waitForChunksRender();
                 world.getServer().runCommand("give @a minecraft:diamond 3");
                 for (String page : PAGES) runPage(ctx, page);
+                childScreenRoundTripKeepsOneSetOfButtons(ctx);
                 worldsRejectPathsOutsideTheList(ctx);
                 hudLayersFromScripts(ctx);
                 ctx.runOnClient(mc -> mc.gui.setScreen(null));
@@ -89,6 +90,32 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
         check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), page + ": 경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
         if (page.equals("player")) playerPageSlots(ctx);
         ctx.takeScreenshot("api-demo-" + page);
+    }
+
+    /**
+     * 깨끗한 인스턴스 확인(2026-11-28): game 페이지에서 {@code game.openVanilla('minecraft:options')} 로 옵션에 갔다가 돌아오면 데모 버튼이
+     * 한 벌 더 생겼다. 돌아올 때 닫았던 스크립트를 같은 문서에 다시 붙여 {@code onInit} 이 또 돌았기 때문이다. 이제 문서를 새로 읽어 처음부터 시작한다.
+     */
+    private void childScreenRoundTripKeepsOneSetOfButtons(ClientGameTestContext ctx) {
+        open(ctx, "better_uiux:api_demo/game");
+        int before = ctx.computeOnClient(mc -> doc(mc).queryAll("button.code").size());
+        Object page = ctx.computeOnClient(mc -> mc.gui.screen());
+        for (int round = 0; round < 2; round++) {
+            ctx.runOnClient(mc -> {
+                UiDocument d = doc(mc);
+                for (UiElement b : d.queryAll("button.code")) {
+                    if (b.attr("text").startsWith("game.openVanilla(")) { d.activate(b); break; }
+                }
+            });
+            ctx.waitFor(mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.options.OptionsScreen);
+            ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == page);
+            ctx.waitFor(mc -> doc(mc).queryAll("button.code").size() >= before, 200);
+            ctx.waitTicks(5);
+            int after = ctx.computeOnClient(mc -> doc(mc).queryAll("button.code").size());
+            check(after == before, "옵션에서 돌아온 뒤(" + (round + 1) + "번째) 데모 버튼 수가 같아야 한다: " + before + " → " + after);
+        }
+        check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), "돌아온 뒤 경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
     }
 
     /**

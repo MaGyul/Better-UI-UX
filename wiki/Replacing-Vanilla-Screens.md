@@ -271,7 +271,7 @@ following vanilla across game versions. This is the built-in chat screen:
 
 - Closing (Esc, `uiux:screen.back()`) works the way the original screen closes: options go back to their parent, pause goes back to the game.
 - `<screen pause="true|false">` decides whether the game pauses in singleplayer. Without it, the original screen decides.
-- After opening a sub-screen (options, a pack screen, ...) and coming back, the same replacement opens again, container screens (inventory, chests, ...) included: same document, recipe book and slots. Its scripts start over on that document.
+- After opening a sub-screen (options, a pack screen, ...) and coming back, the same replacement opens again, container screens (inventory, chests, ...) included: same recipe book and slots. A document with scripts is read again from its file and its scripts start over, so what they built is not doubled (typed text and scroll position start fresh too); a document without scripts keeps its state.
 - `uiux:screen.openVanilla(id)` opens a vanilla screen without replacing it ([uiux:screen](Script-Modules#uiuxscreen)). It also stays vanilla when its sub-screens return to it (for example Options -> Video Settings -> Done).
 
 ## Container screens
