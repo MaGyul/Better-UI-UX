@@ -51,4 +51,4 @@ screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }
 
 ## 진행
 - [x] 1 core  - [x] 2 backend  - [x] 3 loader  - [x] 4 테스트(`CloseAnimationTest` 11개, `ScreenCloseAnimClientGameTest`)  - [x] 5 문서
-- [ ] NeoForge 실제 게임에서 일시정지 닫힘 확인(스모크는 믹스인 적용·기동만 본다)
+- [x] NeoForge 실제 게임에서 일시정지 열림·닫힘 애니메이션 확인(2026-11-30, 사용자)
