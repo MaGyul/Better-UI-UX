@@ -61,6 +61,7 @@ declare var onloadedmetadata: ((this: typeof globalThis, ev: Event) => any) | nu
 declare var oncanplay: ((this: typeof globalThis, ev: Event) => any) | null;
 declare var onseeked: ((this: typeof globalThis, ev: Event) => any) | null;
 declare var onvolumechange: ((this: typeof globalThis, ev: Event) => any) | null;
+declare var onratechange: ((this: typeof globalThis, ev: Event) => any) | null;
 
 // ---- 스크립트가 정의하면 불리는 전역 함수 ----
 // 전역으로 선언하지 않는다: 여러 문서 스크립트가 각자 `function onInit()` 을 두면 선언과 겹쳐 "Duplicate function implementation" 이 된다.

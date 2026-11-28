@@ -46,7 +46,7 @@ Demo: `/uiux open images`.
 ```
 
 `src` and `poster` work as for images: `file:<name>` (also in `config/better-uiux/images/`), a path relative to the document in its pack, or `https://`.
-The attributes (`autoplay`, `loop`, `muted`, `volume`, `controls`, `poster`, `category`) are listed in [Built-in Tags](Built-in-Tags#media-and-3d).
+The attributes (`autoplay`, `loop`, `muted`, `volume`, `controls`, `poster`, `category`, `playbackrate`, `preservespitch`) are listed in [Built-in Tags](Built-in-Tags#media-and-3d).
 
 ### Formats
 
@@ -67,6 +67,9 @@ How FFmpeg gets there, and what happens without it: [Decoders](#decoders). The f
 - On/off attributes are on when present with no value or `true` (`autoplay=""`), and off with `false`, `0`, `off` or `no`.
 - Loudness is `volume` (0–1) × Minecraft's volume slider for the `category` (default `ui`; also `master`, `music`, `record`, `weather`, `block`,
   `hostile`, `neutral`, `player`, `ambient`, `voice`). Like vanilla music and UI sounds, the `ui` category keeps playing while the game is paused.
+- **Playback speed** is `playbackrate` (default `1`, clamped to 0.25–4). Video follows it, and the sound keeps its pitch (like a video site's speed setting;
+  the sound is time-stretched). With `preservespitch="false"` the pitch changes with the speed, like a tape, and the sound is silent outside 0.5–2
+  (Minecraft's sound engine range) while the video keeps playing. Changing the speed restarts the sound at the current position, so there can be a short gap.
 - **Every element plays on its own**, even with the same file — each has its own position and play state. A video used elsewhere,
   such as `background-image: url(intro.webm)`, is shared per `src`, silent and looped. If it can't be opened (missing file, a format that needs FFmpeg),
   it is tried again every 5 seconds while it is drawn, and at once when FFmpeg becomes ready (https videos back off, see [Loading from https](#loading-from-https)).
@@ -92,7 +95,7 @@ How FFmpeg gets there, and what happens without it: [Decoders](#decoders). The f
 ### Scripts
 
 Media elements follow HTML's `HTMLMediaElement`: `el.play()`, `el.pause()`, `el.currentTime`, `el.duration`, `el.paused` and the events
-`loadedmetadata`, `canplay`, `play`, `pause`, `seeked`, `timeupdate`, `volumechange`, `ended` and `error`. See [Scripting](Scripting).
+`loadedmetadata`, `canplay`, `play`, `pause`, `seeked`, `timeupdate`, `volumechange`, `ratechange`, `ended` and `error`, plus `el.playbackRate` and `el.preservesPitch`. See [Scripting](Scripting).
 
 Demo: `/uiux open video`.
 

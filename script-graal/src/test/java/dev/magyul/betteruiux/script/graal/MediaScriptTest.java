@@ -137,4 +137,17 @@ class MediaScriptTest {
         assertEquals("maybe||maybe", h.eval("[document.getElementById('a').canPlayType('audio/ogg; codecs=vorbis'),"
                 + " document.getElementById('a').canPlayType('image/png'), document.getElementById('v').canPlayType('video/webm')].join('|')"));
     }
+
+    /** 배속: 속성으로 저장되고(재생기가 다음 찾기 때 따른다) 0.25~4 로 잘린다. 0 이하·NaN 은 오류. 음높이 유지는 기본 true. ratechange 핸들러 속성도 된다. */
+    @Test void playbackRateAndPreservesPitch() throws Exception {
+        assertEquals("1|true|2|2|0.25|4|NotSupportedError|TypeError|false|false|true", h.eval("(function () {"
+                + " var a = document.getElementById('a'), r = [a.playbackRate, a.preservesPitch];"
+                + " a.playbackRate = 2; r.push(a.playbackRate, a.getAttribute('playbackrate'));"
+                + " a.playbackRate = 0.1; r.push(a.playbackRate); a.playbackRate = 9; r.push(a.playbackRate);"
+                + " try { a.playbackRate = 0; } catch (e) { r.push(e.name); }"
+                + " try { a.playbackRate = NaN; } catch (e) { r.push(e.name); }"
+                + " a.preservesPitch = false; r.push(a.preservesPitch, a.getAttribute('preservespitch'));"
+                + " a.onratechange = function () {}; r.push(typeof a.onratechange === 'function');"
+                + " return r.join('|'); })()"));
+    }
 }

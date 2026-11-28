@@ -44,7 +44,7 @@ UICSS 의 `url(...)`(`background-image` 등)에도 같은 주소를 쓴다.
 ```
 
 `src` 와 `poster` 는 이미지와 같다: `file:<이름>`(이것도 `config/better-uiux/images/`), 문서 기준 팩 경로, `https://`.
-속성(`autoplay`, `loop`, `muted`, `volume`, `controls`, `poster`, `category`) 목록은 [내장 태그](Built-in-Tags-ko#미디어와-3d)에 있다.
+속성(`autoplay`, `loop`, `muted`, `volume`, `controls`, `poster`, `category`, `playbackrate`, `preservespitch`) 목록은 [내장 태그](Built-in-Tags-ko#미디어와-3d)에 있다.
 
 ### 형식
 
@@ -65,6 +65,9 @@ FFmpeg 를 어떻게 받고 없으면 어떻게 되는지는 [해독기](#해독
 - 켜고 끄는 속성은 값 없이 쓰거나(`autoplay=""`) `true` 면 켬, `false`, `0`, `off`, `no` 면 끔이다.
 - 소리 크기는 `volume`(0~1) × 그 `category` 의 MC 볼륨 슬라이더다(기본 `ui`. 그 밖에 `master`, `music`, `record`, `weather`, `block`,
   `hostile`, `neutral`, `player`, `ambient`, `voice`). 바닐라 음악·UI 소리처럼 `ui` 분류는 게임을 일시정지해도 계속 난다.
+- **배속**은 `playbackrate`(기본 `1`, 0.25~4 로 자른다)다. 영상은 그 빠르기를 따르고, 소리는 음높이를 그대로 둔 채 빨라지거나 느려진다(영상 사이트의 배속처럼
+  소리를 늘이거나 줄인다). `preservespitch="false"` 면 테이프처럼 음높이도 함께 바뀌고, 0.5~2 밖에서는(마인크래프트 소리 엔진의 범위) 영상만 재생하고
+  소리는 내지 않는다. 배속을 바꾸면 소리를 지금 위치에서 다시 시작하므로 잠깐 끊길 수 있다.
 - 같은 파일이라도 **요소마다 따로** 재생한다. 위치와 재생 여부가 요소마다 다르다. `background-image: url(intro.webm)` 처럼 요소가 아닌 곳의
   영상은 `src` 끼리 공유하고 소리 없이 반복한다. 열지 못하면(파일 없음, FFmpeg 가 필요한 형식) 그리는 동안 5초마다, 그리고 FFmpeg 가 준비되면
   바로 다시 연다(https 영상은 간격을 늘려 간다. [https 로 받기](#https-로-받기) 참고).
@@ -88,7 +91,7 @@ FFmpeg 를 어떻게 받고 없으면 어떻게 되는지는 [해독기](#해독
 ### 스크립트
 
 미디어 요소는 HTML 의 `HTMLMediaElement` 를 따른다: `el.play()`, `el.pause()`, `el.currentTime`, `el.duration`, `el.paused` 와 이벤트
-`loadedmetadata`, `canplay`, `play`, `pause`, `seeked`, `timeupdate`, `volumechange`, `ended`, `error`. [스크립트](Scripting-ko) 참고.
+`loadedmetadata`, `canplay`, `play`, `pause`, `seeked`, `timeupdate`, `volumechange`, `ratechange`, `ended`, `error`, 그리고 `el.playbackRate`, `el.preservesPitch`. [스크립트](Scripting-ko) 참고.
 
 데모: `/uiux open video`.
 

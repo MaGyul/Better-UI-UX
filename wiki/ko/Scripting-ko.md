@@ -209,10 +209,10 @@ bgm.play().catch((e) => console.warn(e.name, e.message));   // NotSupportedError
 | 메서드 | `play()`(Promise. 열 수 없으면 `NotSupportedError` 로 거부) `pause()` `canPlayType(형식)`(`'maybe'` 또는 `''`) |
 | 상태(읽기) | `paused` `ended` `duration`(초, 모르면 `NaN`) `readyState`(0 = 아직, 4 = 재생 가능) `error`(`{code: 4, message}` 또는 `null`) |
 | 시간 | `currentTime`(초, 쓰면 그 위치로 이동. `NaN`·무한대는 `TypeError`) |
-| 속성 반영 | `muted` `volume`(0~1, 벗어나면 `IndexSizeError`) `loop` `autoplay` `controls` `src` `poster` — 요소 속성을 읽고 써서 컨트롤 바와 같은 값을 본다 |
+| 속성 반영 | `muted` `volume`(0~1, 벗어나면 `IndexSizeError`) `playbackRate`(기본 1, 0.25~4 로 자름. 0 이하는 `NotSupportedError`) `preservesPitch`(기본 `true`) `loop` `autoplay` `controls` `src` `poster` — 요소 속성을 읽고 써서 컨트롤 바와 같은 값을 본다 |
 
 - **이벤트**(버블하지 않는다): `loadedmetadata` → `canplay`(열림), `play`, `pause`, `ended`, `seeked`(이어서 `timeupdate`), `timeupdate`(재생 중 0.25초마다),
-  `volumechange`, `error`. 핸들러 속성도 된다: `onplay onpause onended ontimeupdate onloadedmetadata oncanplay onseeked onvolumechange`.
+  `volumechange`, `ratechange`, `error`. 핸들러 속성도 된다: `onplay onpause onended ontimeupdate onloadedmetadata oncanplay onseeked onvolumechange onratechange`.
 - 파일이 스크립트보다 먼저 열려도 이벤트를 놓치지 않는다. 모아 두었다가 맨 위 코드가 실행된 뒤 순서대로 보낸다.
 - 재생은 렌더 스레드가 처리하지만 상태는 바로 보인다: `el.play(); el.paused === false`, `el.currentTime = 5; el.currentTime === 5`.
 - 속성이 없으면 `<video>` 는 `muted`, `loop`, `autoplay` 가 켜져 있고 `<audio>` 는 모두 꺼져 있다.

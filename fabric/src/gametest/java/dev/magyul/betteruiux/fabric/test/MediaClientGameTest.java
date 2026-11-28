@@ -38,6 +38,7 @@ public class MediaClientGameTest implements FabricClientGameTest {
         perElementPlaybackAndSound(ctx);
         closingStopsSoundAtOnce(ctx);
         loopTurnedOnWhilePlaying(ctx);
+        playbackRate(ctx);
         controlsAndPoster(ctx);
         seekBackShowsNewFrames(ctx);
         failingDecodeBacksOff(ctx);
@@ -708,6 +709,39 @@ public class MediaClientGameTest implements FabricClientGameTest {
      * 소리 스트림은 만들 때의 반복 여부로 읽으므로 반복을 바꾸면 지금 위치에서 다시 만든다. 3초짜리 소리가 끝을 지나도 소리가 나야 하고,
      * 반복을 끄면 그 회차 끝에서 멈춰야 한다.
      */
+    /**
+     * 배속(playbackrate): 시계가 그 빠르기로 가고, 소리는 새 빠르기로 한 번 다시 만들어 계속 난다(음높이 유지). 음높이 유지를 끄면 엔진이 받는
+     * 0.5~2 밖에서는 소리를 내지 않고 재생만 한다. 다시 범위 안으로 오면 소리가 돌아온다.
+     */
+    private void playbackRate(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_rate");
+        ctx.waitFor(mc -> byId(mc).containsKey("pr") && byId(mc).get("pr").playing() && byId(mc).get("pr").soundActive(), 400);
+        int starts = ctx.computeOnClient(mc -> byId(mc).get("pr").soundStarts());
+        ctx.runOnClient(mc -> doc(mc).query("#pr").setAttr("playbackrate", "2"));
+        ctx.waitTicks(5);
+        long p0 = ctx.computeOnClient(mc -> byId(mc).get("pr").positionMs()), t0 = System.nanoTime();
+        ctx.waitTicks(40);
+        long p1 = ctx.computeOnClient(mc -> byId(mc).get("pr").positionMs()), t1 = System.nanoTime();
+        double ratio = (p1 - p0) / ((t1 - t0) / 1_000_000.0);
+        MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("pr");
+        LOG.info("[gt-media] rate 2: ratio={} {}", ratio, d);
+        check(Math.abs(ratio - 2) < 0.15, "2배속이면 재생 위치가 벽시계의 2배로 간다: " + ratio);
+        check(d.soundActive() && d.soundStarts() == starts + 1, "배속을 바꾸면 소리를 새 빠르기로 한 번 다시 만들고 계속 낸다: " + starts + " -> " + d);
+        ctx.runOnClient(mc -> doc(mc).query("#pr").setAttr("preservespitch", "false"));
+        ctx.runOnClient(mc -> doc(mc).query("#pr").setAttr("playbackrate", "3"));
+        ctx.waitTicks(30);
+        d = ctx.computeOnClient(MediaClientGameTest::byId).get("pr");
+        check(d.playing() && !d.soundActive(), "음높이 유지를 끄면 0.5~2 밖에서는 소리 없이 재생만: " + d);
+        ctx.runOnClient(mc -> doc(mc).query("#pr").setAttr("playbackrate", "1.5"));
+        ctx.waitFor(mc -> byId(mc).get("pr").soundActive(), 100);              // 범위 안(음높이도 바뀌는 엔진 배속)
+        ctx.runOnClient(mc -> doc(mc).query("#pr").setAttr("preservespitch", null));
+        ctx.runOnClient(mc -> doc(mc).query("#pr").setAttr("playbackrate", "0.5"));
+        ctx.waitTicks(5);
+        ctx.waitFor(mc -> byId(mc).get("pr").soundActive(), 100);              // 0.5배속, 음높이 유지
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
     private void loopTurnedOnWhilePlaying(ClientGameTestContext ctx) {
         open(ctx, "gt_media_loopon");
         ctx.waitFor(mc -> byId(mc).containsKey("lo") && byId(mc).get("lo").playing() && byId(mc).get("lo").soundActive(), 400);
@@ -800,6 +834,13 @@ public class MediaClientGameTest implements FabricClientGameTest {
                     <screen>
                       <column gap="4" anchor="top-left" x="10" y="10">
                         <video id="bv" src="file:gt_break.mp4" width="160" height="90"/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_rate.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <audio id="pr" src="file:Aurea-Carmina.mp3" autoplay="" controls="" width="220"/>
                       </column>
                     </screen>
                     """);

@@ -231,10 +231,10 @@ public final class MediaPlayers {
         /**
          * 상태 변화 → 스크립트 이벤트(리스너가 있을 때만 실제로 나간다). 순서는 HTML 과 같게:
          * 준비 {@code loadedmetadata → canplay}, 실패 {@code error}, 재생 {@code play}, 멈춤 {@code pause}(끝이면 이어서 {@code ended}),
-         * 시간 이동 {@code seeked → timeupdate}, 재생 중 {@code timeupdate}(250ms 마다), 음소거/볼륨 {@code volumechange}.
+         * 시간 이동 {@code seeked → timeupdate}, 재생 중 {@code timeupdate}(250ms 마다), 음소거/볼륨 {@code volumechange}, 배속 {@code ratechange}.
          */
         private static void events(UiDocument doc, UiNode n, MediaPlayer p, UiDocument.MediaState a, UiDocument.MediaState b, long now) {
-            if (a == null) a = new UiDocument.MediaState(false, false, false, false, false, false, 0, 0, b.muted(), b.volume(), null);
+            if (a == null) a = new UiDocument.MediaState(false, false, false, false, false, false, 0, 0, b.muted(), b.volume(), null, b.playbackRate());
             if (!a.ready() && b.ready()) {
                 doc.fireMediaEvent(n, "loadedmetadata");
                 doc.fireMediaEvent(n, "canplay");
@@ -252,6 +252,7 @@ public final class MediaPlayers {
                 p.lastTimeupdateMs = now;
             }
             if (a.muted() != b.muted() || a.volume() != b.volume()) doc.fireMediaEvent(n, "volumechange");
+            if (a.playbackRate() != b.playbackRate()) doc.fireMediaEvent(n, "ratechange");
         }
     }
 
@@ -261,6 +262,8 @@ public final class MediaPlayers {
         p.autoplay = flag(n.attr("autoplay"), v);
         p.setLoop(flag(n.attr("loop"), v));
         p.setMuted(flag(n.attr("muted"), v));
+        p.setPlaybackRate(rate(n.attr("playbackrate")));
+        p.setPreservesPitch(flag(n.attr("preservespitch"), true));
         p.volume = volume(n.attr("volume"));
         p.category = MediaPlayer.category(n.attr("category"));
     }
@@ -268,4 +271,15 @@ public final class MediaPlayers {
     static boolean flag(String value, boolean absentDefault) { return BuiltinWidgets.MediaAttrs.flag(value, absentDefault); }   // 컨트롤 바와 같은 규칙
 
     static float volume(String value) { return BuiltinWidgets.MediaAttrs.volume(value); }
+
+    /** {@code playbackrate} 속성: 숫자가 아니면 1(재생기가 0.25~4 로 자른다). */
+    static double rate(String value) {
+        if (value == null || value.isBlank()) return 1;
+        try {
+            double d = Double.parseDouble(value.trim());
+            return Double.isFinite(d) && d > 0 ? d : 1;
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
 }

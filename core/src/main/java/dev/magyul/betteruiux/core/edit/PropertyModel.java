@@ -264,6 +264,8 @@ final class PropertyModel {
                 rows.add(attr(b, "loop"));
                 rows.add(attr(b, "muted"));
                 rows.add(numRow(b, "volume"));
+                rows.add(numRow(b, "playbackrate"));
+                rows.add(attr(b, "preservespitch"));
                 rows.add(attr(b, "category"));
                 if (tag.equals("video")) rows.add(attr(b, "poster"));
             }

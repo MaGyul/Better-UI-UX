@@ -51,4 +51,24 @@ class MediaDecodersTest {
         c.seek(-5);
         assertEquals(0, c.positionMs());
     }
+
+    @Test void clockFollowsThePlaybackRate() {
+        AtomicLong t = new AtomicLong();
+        MediaClock c = new MediaClock(t::get);
+        c.play();
+        t.addAndGet(1_000_000_000L);
+        c.setRate(2);
+        assertEquals(1000, c.positionMs(), "배속을 바꿔도 위치는 이어진다");
+        t.addAndGet(500_000_000L);
+        assertEquals(2000, c.positionMs(), "2배속: 0.5초에 1초");
+        c.pause();
+        c.setRate(0.5);
+        t.addAndGet(1_000_000_000L);
+        assertEquals(2000, c.positionMs(), "멈춘 동안은 배속과 상관없이 그대로");
+        c.play();
+        t.addAndGet(1_000_000_000L);
+        assertEquals(2500, c.positionMs(), "0.5배속: 1초에 0.5초");
+        c.setRate(0);
+        assertEquals(0.5, c.rate(), "0 이하는 받지 않는다");
+    }
 }

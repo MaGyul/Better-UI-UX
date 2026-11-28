@@ -91,7 +91,7 @@ The root tags `<screen>` and `<hud>` and their attributes are in [UIML Reference
 
 | Tag | Attributes | Behaviour |
 |---|---|---|
-| `video` | `src` `autoplay` `loop` `muted` `controls` `volume` `poster` `category` | Plays a video file. Without attributes it plays automatically, looped and muted |
+| `video` | `src` `autoplay` `loop` `muted` `controls` `volume` `poster` `category` `playbackrate` `preservespitch` | Plays a video file. Without attributes it plays automatically, looped and muted |
 | `audio` | the same as `video` | Plays sound. Without `controls` it is invisible and takes no space |
 | `mc-viewer` | `light` (`3d`, `flat`, `entity`) | Shows a virtual Minecraft world a script built, in an isometric view; drag to rotate, wheel to zoom. Scripts attach a world with `world.attach('#id')` |
 
