@@ -252,7 +252,7 @@ Widgets (`checkbox radio slider progress tabs`) use `font-size font-weight lette
 
 | Property | Values | Notes |
 |---|---|---|
-| `opacity` | `0`–`1` or `0%`–`100%` | whole subtree |
+| `opacity` | `0`–`1` or `0%`–`100%` | whole subtree, widgets (progress bars …) included. Items can't be drawn translucent: they are hidden below 50% |
 | `transform` | `translate() translateX() translateY() scale() scaleX() scaleY() rotate() rotateZ() skew() skewX() skewY() matrix()` | composed left to right |
 | `transform-origin` | keywords, px, `%` | default centre |
 | `translate` | `x [y]` | |
@@ -331,11 +331,14 @@ for it keep working; layout properties are always written. To hand a property ba
   This stops when an animation has finished, also with `forwards`.
 
 Multi-value margins (`4 8`), `%`, and `box-shadow` lists are interpolated item by item. `transform` lists interpolate function by function when names and counts match (`none` counts as the same list with no effect).
-Pairs that cannot be interpolated (`auto`/`fill` ↔ a number) switch halfway.
+Pairs that cannot be interpolated (`auto`/`fill` ↔ a number) switch halfway. A unitless `0` takes the other value's unit (`translate: 0 -8px` → `0 0` moves smoothly).
 
 A transition does not start from the very first style an element gets, so put `transition` in the base rule (`button { transition: … }`), not only in `:hover`.
 A `transition` or `animation` set in a state rule (`.b:hover { animation: pulse 1s infinite; }`) keeps its progress when the screen is laid out again
 (a binding or class change); it starts over only when the state itself changes.
+
+**Timing.** A screen's animations start on its first painted frame, so the work of opening it doesn't use up the first stages.
+In game the animation clock moves at most 34 ms per frame: a slow frame (for example the stall when singleplayer pauses) slows the animation down instead of skipping part of it.
 
 ### Close animation
 
