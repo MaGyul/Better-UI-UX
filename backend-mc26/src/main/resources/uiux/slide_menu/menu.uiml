@@ -1,0 +1,50 @@
+<screen use="blur" pause="true">
+  <!--
+    슬라이드 메뉴: 일시정지(minecraft:pause) 대신 왼쪽에서 미끄러져 나오는 사이드 패널. 월드는 흐리게 하지 않는다.
+    타일은 vanilla="..." 로 원래 일시정지 화면의 버튼에 묶고 vanilla-place="element" 로 버튼을 타일 자리로 옮긴다:
+    누르기·활성 상태·글자는 바닐라 그대로(싱글/멀티, 다른 모드의 버튼 변화도 따른다). 원래 화면에 없는 버튼의 타일은 숨는다.
+    닫을 때는 screen[closing] 규칙으로 패널이 다시 왼쪽으로 들어간다(Esc 한 번 더 = 바로 닫기).
+  -->
+  <stack class="shade" />
+
+  <!-- 왼쪽 얇은 줄: 위는 게임으로 돌아가기, 아래는 저장하고 나가기 / 연결 끊기 -->
+  <column class="rail">
+    <stack class="rail-btn back" vanilla="menu.returnToGame" vanilla-place="element"><icon class="rail-icon" src="assets/img/arrow-go-back.png" size="12" /></stack>
+    <stack class="rail-gap" />
+    <stack class="rail-btn exit" vanilla="menu.returnToMenu|menu.disconnect" vanilla-place="element"><icon class="rail-icon" src="assets/img/logout-box.png" size="12" /></stack>
+  </column>
+
+  <column class="panel">
+    <!-- 프로필 카드 -->
+    <column class="card">
+      <row class="card-head">
+        <stack class="avatar"><image class="face" src="head:self" width="24" height="24" /></stack>
+        <column class="who">
+          <label class="name" text="{player.name}" />
+          <label class="level" text="{t:slide_menu.level}" />
+        </column>
+      </row>
+      <progress class="xp" value="{player.xpProgress}" max="100" />
+      <label class="pos" text="{t:slide_menu.position}" />
+    </column>
+
+    <!-- 메뉴 타일: 바닐라 일시정지 버튼에 묶인다 -->
+    <grid class="tiles" columns="3">
+      <column class="tile" vanilla="gui.advancements" vanilla-place="element"><icon class="tile-icon" src="assets/img/task.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="gui.stats" vanilla-place="element"><icon class="tile-icon" src="assets/img/bar-chart-grouped.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="menu.options" vanilla-place="element"><icon class="tile-icon" src="assets/img/settings-4.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="options.worldOptions.button|menu.shareToLan" vanilla-place="element"><icon class="tile-icon" src="assets/img/global.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="gui.friends.open" vanilla-place="element"><icon class="tile-icon" src="assets/img/user-settings.png" size="20" /><label class="tile-label" text="{t:gui.friends.open}" /></column>
+      <column class="tile" vanilla="menu.custom_options" vanilla-place="element"><icon class="tile-icon" src="assets/img/settings-4.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="menu.feedback" vanilla-place="element"><icon class="tile-icon" src="assets/img/send-ins.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+      <column class="tile" vanilla="menu.sendFeedback" vanilla-place="element"><icon class="tile-icon" src="assets/img/send-ins.png" size="20" /><label class="tile-label" text="{t:menu.sendFeedback}" /></column>
+      <column class="tile" vanilla="menu.reportBugs" vanilla-place="element"><icon class="tile-icon" src="assets/img/bug.png" size="20" /><label class="tile-label" text="{t:menu.reportBugs}" /></column>
+      <column class="tile" vanilla="menu.playerReporting" vanilla-place="element"><icon class="tile-icon" src="assets/img/alarm-warning.png" size="20" /><label class="tile-label" text="{t:menu.playerReporting}" /></column>
+      <column class="tile" vanilla="modmenu.title|fml.menu.mods" vanilla-place="element"><icon class="tile-icon" src="assets/img/mods.png" size="20" /><label class="tile-label" vanilla-message="" /></column>
+    </grid>
+    <!-- 다른 모드가 일시정지에 붙인 그 밖의 버튼(묶인 Mod Menu 는 빠진다) -->
+    <mod-widgets class="mods" direction="column" gap="4" fill="true" />
+  </column>
+  
+  <panel class="close-panel" width="100%" height="100%" onclick="close"></panel>
+</screen>

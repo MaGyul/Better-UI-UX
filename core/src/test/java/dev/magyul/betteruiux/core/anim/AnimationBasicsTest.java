@@ -43,6 +43,15 @@ class AnimationBasicsTest {
         assertEquals("100", Interpolator.lerp("0", "100", 5), "범위를 벗어난 t 는 0..1 로 제한");
     }
 
+    /** 여러 값에서 단위 없는 0 은 상대 단위를 따른다: 전에는 0 -8px → 0 0 이 보간되지 않고 절반에서 툭 바뀌었다(사이드 메뉴 drop-in, nudge-in). */
+    @Test
+    void unitlessZeroInterpolatesInLists() {
+        assertEquals("0 -4px", Interpolator.lerp("0 -8px", "0 0", 0.5));
+        assertEquals("-16px 0", Interpolator.lerp("-32px 0", "0 0", 0.5));
+        assertEquals("5px 0", Interpolator.lerp("0 0", "10px 0", 0.5));
+        assertEquals("a", Interpolator.lerp("a", "10px 0", 0.4), "단위가 정말 다른 값(이름)은 그대로 이산");
+    }
+
     // ---- 파싱 ----
 
     @Test

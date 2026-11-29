@@ -1,0 +1,105 @@
+/* better_uiux:slide_menu — 왼쪽에서 미끄러져 나오는 사이드 메뉴(일시정지 대체). 열림/닫힘 애니메이션 예시. */
+
+:root {
+  --cream: #ECE5D8FF;
+  --rail-w: 22px;
+  --panel-w: 178px;
+  --ink: #2F3542FF;
+  --ink-soft: #6B7280FF;
+  --tile: #4A5468FF;
+  --tile-hover: #5B6782FF;
+  --gold: #E9C46AFF;
+}
+
+/* ---- 열림 / 닫힘 ----
+   원신 녹화본에서 본 순서:
+   1. 왼쪽 줄(사이드 바)이 먼저 페이드인한다. 줄은 패널보다 위에 있다(z-index): 패널은 줄 밑에서 나온다.
+   2. 줄의 버튼은 한꺼번에 페이드인: 나가기는 제자리에서, 게임으로 돌아가기는 위에서 아래로 내려오며 조금 더 길게.
+      두 버튼 모두 다 나타나도 불투명도 약 80% 에서 멈춘다.
+   3. 그 뒤 패널이 32px 왼쪽 자리에서 나타나고, 카드·타일이 한꺼번에 서서히 보이면서 패널이 제자리로 미끄러진다.
+   닫힘은 같은 애니메이션을 거꾸로(reverse), 기다림 없이 짧게 재생한다. both: 지연 중에는 열린 모양, 끝나면 닫힌 모양 */
+@keyframes fade-in      { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-in-soft { from { opacity: 0; } to { opacity: 0.8; } }
+@keyframes drop-in      { from { translate: 0 -8px; opacity: 0; } to { translate: 0 0; opacity: 0.8; } }
+@keyframes nudge-in     { from { translate: -32px 0; } to { translate: 0 0; } }
+
+.shade { animation: fade-in 145ms ease-out; }
+.rail  { animation: fade-in 90ms linear; }
+.rail-btn { opacity: 0.8; animation: fade-in-soft 120ms ease-out 60ms backwards; }
+.rail-btn.back { animation: drop-in 300ms ease-out 90ms backwards; }
+.panel { animation: fade-in 240ms ease-out 120ms backwards, nudge-in 225ms cubic-bezier(0.25, 0.8, 0.25, 1) 100ms backwards; }
+.panel > .card, .panel > .tiles { animation: fade-in 300ms ease-out 180ms backwards; }
+
+screen[closing] .panel > .card, screen[closing] .panel > .tiles { animation: fade-in 120ms ease-out reverse both; }
+screen[closing] .panel { animation: fade-in 120ms ease-out 60ms reverse both, nudge-in 225ms cubic-bezier(0.25, 0.8, 0.25, 1) reverse both; }
+screen[closing] .shade { animation: fade-in 150ms ease-out 30ms reverse both; }
+screen[closing] .rail-btn { animation: fade-in-soft 100ms ease-out 90ms reverse both; }
+screen[closing] .rail-btn.back { animation: drop-in 100ms ease-out 40ms reverse both; }
+screen[closing] .rail  { animation: fade-in 60ms linear 180ms reverse both; }
+
+/* ---- 배치 ---- */
+.shade {
+  position: fixed; left: 0; top: 0; width: 60%; height: 100%;
+  background: linear-gradient(to right, #00000070, #00000000);
+  pointer-events: none;
+}
+
+.rail {
+  position: fixed; left: 0; top: 0; z-index: 2; width: var(--rail-w); height: 100%;
+  padding: 6px 3px; gap: 6px; align: center;
+  background: #1E2433D8;
+}
+.rail-gap { grow: 1; }
+.rail-btn {
+  width: 16; height: 16; border-radius: 8px; cursor: pointer;
+  background: #FFFFFF18; transition: background 120ms ease, scale 120ms ease;
+}
+.rail-btn > icon { anchor: center; tint: var(--cream); }
+.rail-btn:hover { background: #FFFFFF40; scale: 1.1; opacity: 1; }
+.rail-btn.exit:hover { background: #E0525280; }
+
+.panel {
+  position: fixed; z-index: 1; left: var(--rail-w); top: 0; width: var(--panel-w); height: 100%;
+  padding: 8px; gap: 10px;
+  background: rgba(244, 241, 234, 0.85);
+  box-shadow: 2px 0 6px #00000050;
+}
+
+/* ---- 프로필 카드 ---- */
+.card {
+  width: fill; padding: 6px; gap: 5px; border-radius: 6px;
+  background: linear-gradient(to bottom, #9CD3F4FF, #F6D7A7FF);
+}
+.card-head { gap: 6px; align: center; }
+/* 얼굴을 원에 꽉 채우고 둥글게 자른다(overflow: hidden + border-radius = 둥근 클립). 흰 테두리는 그 위에 그려진다 */
+.avatar {
+  position: relative; width: 24; height: 24; border-radius: 12px; overflow: hidden;
+  background: #FFFFFFCC; border: 1; border-color: #FFFFFFFF;
+}
+.avatar > .face { position: absolute; left: 0; top: 0; }   /* 크기는 요소의 width/height: 원 전체(24px)를 덮어야 가운데에 온다(absolute 는 테두리 바깥 상자 기준) */
+.who { gap: 2px; }
+.name  { color: #FFFFFFFF; shadow: true; }
+.level { color: #FFF6DDFF; font-size: 7px; shadow: true; }
+.xp { width: fill; height: 4; background: #00000040; color: var(--gold); border-radius: 2px; }
+.pos { color: #5A4A35FF; font-size: 6px; }
+
+/* ---- 타일: 어두운 정사각 칸 안에 크림색 선 아이콘과 이름(원신 메뉴처럼) ---- */
+.tiles { gap: 5; width: fill; }
+.tile {
+  width: 50; height: 46; padding: 7px 2px 4px 2px; gap: 5px; align: center; cursor: pointer;
+  border-radius: 4px; background: var(--tile); border: 1; border-color: #00000000;
+  transition: background 120ms ease, border-color 120ms ease, scale 120ms ease;
+}
+.tile-icon { tint: var(--cream); }
+.tile-label { width: fill; color: var(--cream); font-size: 8px; text-align: center; text-overflow: ellipsis; }
+.tile:hover, .tile[vanilla-focused=true] { background: var(--tile-hover); border-color: var(--gold); scale: 1.05; }
+.tile:hover > .tile-label { color: #FFFFFFFF; }
+.tile:disabled { cursor: default; opacity: 0.45; }
+.tile:disabled:hover { background: var(--tile); border-color: #00000000; scale: 1; }
+
+/* 다른 모드의 버튼 자리: 타일 아래, 패널 폭에 맞춘다 */
+.mods { width: fill; }
+
+.close-panel {
+	cursor: auto;
+}

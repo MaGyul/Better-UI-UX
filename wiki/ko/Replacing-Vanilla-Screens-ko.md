@@ -25,6 +25,12 @@ foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 화
   - 화면에 `<script>` 가 있는데 스크립트 런타임(script-graal)이 없다.
   - `foreignWidgets` 가 `vanilla` 인데 다른 모드가 위젯을 붙였다(아래 참고).
 
+### 슬라이드 메뉴 팩
+
+`better_uiux:slide_menu` 는 일시정지 메뉴를 왼쪽에서 미끄러져 나오고 닫힐 때 다시 들어가는 사이드 패널로 바꾼다
+([UICSS 레퍼런스](UICSS-Reference-ko)의 "닫힘 애니메이션"). 타일은 `vanilla-place="element"` 로 바닐라 일시정지 버튼에 묶인다.
+`packs = "better_uiux:slide_menu"` 로 켠다(다른 다시 만든 화면도 쓰려면 `better_uiux:vanilla` 앞에 둔다).
+
 ### 내장 바닐라 팩
 
 모드에는 다음 화면을 다시 만든 팩 `better_uiux:vanilla` 가 들어 있다. `packs` 를 비워 두면 이 팩을 쓴다.
@@ -194,6 +200,7 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
 | `vanilla-icon` | `<image>` 에: 아이콘 버튼의 스프라이트(활성, 비활성, 호버)와 크기를 따른다 |
 | `vanilla-handle` | 슬라이더에 묶인 요소 안에서: 값에 맞춰 `left` 가 바뀐다(손잡이 폭 8). 슬라이더 요소에는 `vanilla-value` 가 붙는다 |
 | `vanilla-list-background`, `vanilla-separator="top\|bottom"`, `vanilla-scroll-track`, `vanilla-scroller` | 목록에 묶인 요소 안에서: 바닐라 목록의 배경 타일(목록과 함께 스크롤), 구분선, 스크롤 막대와 같은 자리·크기가 된다. 목록 요소에는 `vanilla-in-world`, `vanilla-scroll`, `vanilla-scroll-max` 가 붙는다 |
+| `vanilla-place="element"` | 반대로 바닐라 위젯을 문서가 배치한 요소 자리로 옮긴다. 누르기·툴팁·활성 상태는 그대로 바닐라가 맡으므로 자유 배치(사이드 메뉴의 타일 격자)에서도 동작은 원래 화면에 맡긴다. `translate` 이동은 따르지 않는다(배치된 자리 기준) |
 | `vanilla-render="true"` | 요소는 그리지 않고 바닐라 위젯(또는 목록 줄) 자체를 그 자리에 그린다. 입력 칸, 체크박스, 다른 모드가 넣은 줄에 쓴다 |
 | `vanilla-field="serverData.motd"` | 묶인 줄·위젯의 값을 필드나 인자 없는 메서드를 점으로 따라가 보여 준다(아래) |
 | `vanilla-same="selectedTab"` | `vanilla-field` 와 함께: 값이 이 경로의 값과 같은 객체면 `vanilla-selected="true"` |
