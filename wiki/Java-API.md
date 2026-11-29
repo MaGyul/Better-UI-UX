@@ -34,9 +34,9 @@ There is **no Maven artifact** yet. Compile against local jars:
 // build.gradle.kts
 dependencies {
     compileOnly(files(
-        "libs/better-uiux-fabric-1.0.0-beta.jar",   // or the NeoForge jar
-        "libs/better-uiux-core-1.0.0-beta.jar",
-        "libs/better-uiux-api-1.0.0-beta.jar",
+        "libs/better-uiux-fabric-1.0.0-beta.2.jar",   // or the NeoForge jar
+        "libs/better-uiux-core-1.0.0-beta.2.jar",
+        "libs/better-uiux-api-1.0.0-beta.2.jar",
     ))
 }
 ```
