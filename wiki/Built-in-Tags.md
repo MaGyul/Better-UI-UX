@@ -211,7 +211,7 @@ The tag finds the menu slot that holds that inventory slot, so one "player inven
 
 The vanilla slot follows the cell where the document draws it, every frame. Slot cells follow ancestor translations; scale and rotation are
 approximated at the transformed cell centre (with one warning). A cell cannot be used (its slot goes off-screen) when it is hidden (`display: none`, `visible="false"`,
-an inactive tab or closed dialog, `visibility: hidden`, or `opacity: 0` on it or an ancestor, including values set by animations, transitions and `:hover`/`:focus` rules),
+an inactive tab or closed dialog, `visibility: hidden`, or `opacity` below 50% on it and its ancestors together, including values set by animations, transitions and `:hover`/`:focus` rules),
 when it is clipped by a `<scroll>`, `<list>` or `overflow: hidden` ancestor (a half-visible cell counts as clipped), or when a box drawn above it at the cell centre
 takes the pointer and paints something there (a background, a button, text, an image or a widget). A covered cell adds one warning per element.
 Layout boxes without a background, such as an overlay row that only positions a button, do not hide the cells under them. To put a decoration over slots, give it `pointer-events: none`.

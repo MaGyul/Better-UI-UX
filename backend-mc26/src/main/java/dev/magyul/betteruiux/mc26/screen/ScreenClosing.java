@@ -9,7 +9,7 @@ import net.minecraft.client.gui.screens.Screen;
  * {@link #finish} 가 다음 프레임 처음에 우회 표시와 함께 {@code setScreen(null)} 을 다시 부른다.
  *
  * <p>Esc, 문서의 close 동작, {@code screen.close()/back()}, {@code game.resume()}, 바닐라 버튼에 묶인 "게임으로 돌아가기" 가 모두
- * 결국 {@code setScreen(null)} 로 오므로 길목 하나에서 잡는다. 다른 화면으로 가기, 컨테이너 화면, 월드 밖, 사망은 건드리지 않는다.
+ * 결국 {@code setScreen(null)} 로 오므로 길목 하나에서 잡는다. 다른 화면으로 가기, 월드 밖, 사망은 건드리지 않는다. 컨테이너 화면은 서버에 닫기가 이미 간 뒤에만 미룬다(계획 2단계).
  */
 public final class ScreenClosing {
     private ScreenClosing() {}
@@ -24,8 +24,9 @@ public final class ScreenClosing {
         if (next != null || bypass) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || mc.player.isDeadOrDying()) return false;   // 월드 밖이면 타이틀, 죽었으면 사망 화면으로 간다
-        if (!(mc.gui.screen() instanceof UiScreen s)) return false;                              // 컨테이너 화면은 바로 닫는다(계획 "범위")
-        return s.beginClosing();
+        if (mc.gui.screen() instanceof UiScreen s) return s.beginClosing();
+        if (mc.gui.screen() instanceof UiContainerScreen c) return c.beginClosing();             // 서버에 닫기가 이미 갔을 때만(계획 2단계)
+        return false;
     }
 
     /** 다음 프레임 처음에(그리기 중에 화면을 바꾸지 않게) {@code screen} 을 닫는다. 그사이 다른 화면이 됐으면 아무것도 하지 않는다. */
