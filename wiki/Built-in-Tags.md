@@ -237,7 +237,7 @@ vanilla would build a picture of that size.
 ### Limits
 
 - Outside a replaced container screen the slots can't be clicked yet. For full inventory input, replace the container screen instead.
-- Items and the model ignore `opacity` and `filter`.
+- Items can't be drawn translucent: below 50% `opacity` they are hidden. The model ignores `opacity`; both ignore `filter`.
 - There is no hotbar "pop" animation when an item is picked up.
 - In an `<item-grid>` click handler, the cell is `from + floor(offsetY / 18) * columns + floor(offsetX / 18)`; `offsetX`/`offsetY` don't account for CSS transforms.
 - Other mods (recipe viewers, sorting mods) don't know about slots on a pack screen.

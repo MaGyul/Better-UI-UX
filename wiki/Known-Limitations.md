@@ -23,7 +23,7 @@ For fixes to things that should work, see [Troubleshooting](Troubleshooting).
 
 - `<for-empty>` does not work after a `<list>`, and scripts cannot create `<list>` elements ([Built-in Tags → Not supported yet](Built-in-Tags#not-supported-yet)).
 - `<item-slot>` and `<item-grid>` on pack screens, server screens and replaced menu screens show only the player's own inventory, not the open chest, and can't be clicked yet.
-  On a HUD they only show items, with no tooltip. Items and `<player-model>` ignore `opacity` and `filter`, and there is no hotbar "pop" animation on pickup.
+  On a HUD they only show items, with no tooltip. Items can't be drawn translucent (they are hidden below 50% `opacity`), `<player-model>` ignores `opacity`, both ignore `filter`, and there is no hotbar "pop" animation on pickup.
   Other mods (recipe viewers, sorting mods) don't know these slots ([Inventory slots](Built-in-Tags#inventory-slots)).
 - `<player-model>` follows only moves and even scaling of its ancestors; while rotated, flipped, skewed or scaled unevenly, or when its box grows larger than the screen, it is not drawn ([player-model](Built-in-Tags#player-model)).
 - In an `<item-grid>` event handler, `offsetX`/`offsetY` don't account for CSS transforms, so the cell computed from them is wrong under a transform.
