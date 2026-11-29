@@ -144,6 +144,7 @@ Foreign widgets are placed where the document has a `<mod-widgets>` element ([at
 ```
 
 - The widgets keep their own look, and mouse input goes to the original widget.
+- A foreign widget that an element already binds with `vanilla="..."` (a tile bound to Mod Menu's button, for example) is left out of `<mod-widgets>`, so the element gets its clicks.
 - Without `<mod-widgets>`, the `foreignWidgets` policy decides:
   - `overlay` (default): drawn at the position the original screen gave them, and they receive input there;
   - `vanilla`: if there is at least one foreign widget, the screen is not replaced and the vanilla screen opens;
