@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -88,6 +89,26 @@ public final class UiDocumentLoader {
 
     private static final int MAX_IMPORT_DEPTH = 8;
 
+    /** 파싱한 시트를 글자째로 기억하는 개수. 화면을 열 때마다(일시정지 대체 등) 같은 시트를 다시 파싱하지 않게 한다. */
+    private static final int SHEET_CACHE_SIZE = 64;
+
+    /**
+     * 같은 글자(주소를 바꾼 뒤)와 같은 미디어 조건의 시트는 파싱 결과를 다시 쓴다. 시트는 파싱이 끝나면 바뀌지 않아 여러 문서가 나눠 써도 된다
+     * (규칙·키프레임·경고는 파싱 중에만 채운다). 글자가 바뀌면(핫리로드·편집) 키가 달라 새로 파싱한다. 화면을 열 때 문서 읽기의 큰 몫이었다.
+     */
+    private static final Map<String, Stylesheet> SHEET_CACHE = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Stylesheet> e) { return size() > SHEET_CACHE_SIZE; }
+    });
+
+    static Stylesheet parseCached(String css, List<MediaQuery> media) {
+        String key = media.isEmpty() ? css : media + "\n@media-end\n" + css;
+        Stylesheet hit = SHEET_CACHE.get(key);
+        if (hit != null) return hit;
+        Stylesheet sheet = Stylesheet.parse(css, media);
+        SHEET_CACHE.put(key, sheet);
+        return sheet;
+    }
+
     /**
      * 시트 글자와 그 위치.
      *
@@ -112,7 +133,7 @@ public final class UiDocumentLoader {
      */
     private static void addSheet(SheetText t, List<MediaQuery> media, UiLocation at, UiNode from, List<Stylesheet> sheets,
                                  List<UiDiagnostic> diags, int depth, Set<String> chain) throws IOException {
-        Stylesheet sheet = Stylesheet.parse(PackAssets.rewriteCss(t.css(), at), media);
+        Stylesheet sheet = parseCached(PackAssets.rewriteCss(t.css(), at), media);
         diags.addAll(sheet.diagnostics(t.file(), t.lineOffset(), t.frameSource()));
         for (Stylesheet.Import imp : sheet.imports()) {
             UiLocation target = PackAssets.resolveRef(from, at, imp.href());

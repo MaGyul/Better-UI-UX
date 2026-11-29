@@ -335,6 +335,25 @@ button:hover { background: #7777AA; width: 120; }
 상태 규칙에 둔 `transition`·`animation`(`.b:hover { animation: pulse 1s infinite; }`)은 화면을 다시 배치해도(바인딩·클래스 변경) 진행이 이어진다.
 상태 자체가 바뀔 때만 처음부터 다시 시작한다.
 
+### 닫힘 애니메이션
+
+화면은 열릴 때뿐 아니라 닫힐 때도 움직일 수 있다. 팩 화면이 게임으로 닫히려 하면 루트 `<screen>` 에 `closing` 속성이 붙고,
+그때 시작한 애니메이션이 끝날 때까지 화면이 남아 있다.
+
+```css
+@keyframes slide-in  { from { translate: -40 0; opacity: 0 } to { translate: 0 0; opacity: 1 } }
+@keyframes slide-out { from { translate: 0 0; opacity: 1 } to { translate: -40 0; opacity: 0 } }
+.panel { animation: slide-in 220ms ease-out; }
+screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }
+```
+
+- 화면의 스타일 어느 선택자에 `[closing` 이 있거나, 루트에 `close-delay="250ms"`(정해진 시간만큼 기다림)가 있을 때만 켜진다. `close-delay="none"`(또는 `0`)이면 끈다.
+- 도는 중인 유한한 전환·`@keyframes`·스크립트 애니메이션을 기다린다. `infinite` 와 `paused` 는 기다리지 않는다. 최대 2초(`close-delay` 는 5초).
+- 열린 모양으로 튀어 돌아가지 않게 `forwards` 를 쓴다. 닫히기 직전 한 프레임은 문서를 그리지 않는다.
+- 닫히는 동안 입력은 막힌다. Esc 를 한 번 더 누르면 바로 닫힌다.
+- 일반 화면이 게임으로 닫힐 때만 해당한다: Esc, `close` 동작, `screen.close()/back()`, `game.resume()`, 바닐라 "게임으로 돌아가기" 에 묶인 버튼.
+  다른 화면으로 가기(부모·자식 화면, 서버·다른 모드가 연 화면), 컨테이너 화면, 월드에서 나가기는 바로 닫힌다.
+
 ## 중첩
 
 규칙 안에 규칙을 쓸 수 있다(CSS Nesting).

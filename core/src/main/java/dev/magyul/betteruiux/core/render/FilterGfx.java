@@ -96,7 +96,10 @@ final class FilterGfx implements UiGfx {
 
     @Override public void blurBackground() { g.blurBackground(); }
 
-    @Override public void drawItem(String itemId, int x, int y, int count) { g.drawItem(itemId, x, y, count); }
+    /** 아이템은 반투명으로 그릴 수 없어 불투명도가 절반 아래면 그리지 않는다({@link UiPainter#ITEM_MIN_OPACITY}). */
+    @Override public void drawItem(String itemId, int x, int y, int count) {
+        if (alpha >= UiPainter.ITEM_MIN_OPACITY) g.drawItem(itemId, x, y, count);
+    }
 
     @Override public void requestCursor(Cursor cursor) { g.requestCursor(cursor); }
 }

@@ -438,7 +438,7 @@ public final class UiPainter {
         if (drawSelf) paintSelf(b, s, g, state, opacity, hovered, pressed, button, shadows);
         UiWidget.Frame frame = b.widget == null ? null : new UiWidget.Frame(
                 state.mouseX(), state.mouseY(), hovered, state.nowMillis(), state.element(b));
-        if (drawSelf && b.widget != null) b.widget.paint(g, b.x, b.y, b.w, b.h, frame);
+        if (drawSelf && b.widget != null) b.widget.paint(faded(g, opacity), b.x, b.y, b.w, b.h, frame);   // 위젯(진행 막대 등)도 조상의 opacity 를 따른다
 
         boolean clip = InkBounds.clips(s, b.tag());
         boolean clipVisible = cull == null || cull.hits(b.x, b.y, b.x + b.w, b.y + b.h);
@@ -540,17 +540,26 @@ public final class UiPainter {
             case "image", "video" -> paintImage(b, s, g, opacity);
             case "icon" -> {                                              // 정사각 아이콘: item 이 있으면 아이템, 아니면 image 와 같은 src
                 if (s.get("item") == null || s.get("item").isBlank()) paintImage(b, s, g, opacity);
-                else paintItem(b, s, g);
+                else paintItem(b, s, g, opacity);
             }
-            case "item" -> paintItem(b, s, g);
+            case "item" -> paintItem(b, s, g, opacity);
             default -> { }
         }
     }
 
-    /** 아이템 아이콘: 상자 크기에 맞춰 키우고 가운데에 놓는다(아이콘 기본 크기 16). */
-    private void paintItem(LayoutBox b, StyleMap s, UiGfx g) {
+    /**
+     * 위젯은 자기 색으로 직접 그리므로 조상의 불투명도를 모른다: 1 보다 작으면 지나가는 색에 곱하는 {@link FilterGfx} 로 감싸 넘긴다
+     * (전에는 반투명하게 사라지는 패널 안의 진행 막대가 그대로 진하게 남았다).
+     */
+    private static UiGfx faded(UiGfx g, float opacity) { return opacity < 1f ? new FilterGfx(g, null, opacity) : g; }
+
+    /**
+     * 아이템 아이콘: 상자 크기에 맞춰 키우고 가운데에 놓는다(아이콘 기본 크기 16). 게임의 아이템 그리기는 반투명을 받지 않으므로
+     * 불투명도가 절반 아래면 그리지 않는다(사라지는 패널 위에 아이템만 진하게 떠 있지 않게, {@link FilterGfx#drawItem} 과 같은 규칙).
+     */
+    private void paintItem(LayoutBox b, StyleMap s, UiGfx g, float opacity) {
         String item = s.get("item");
-        if (item == null || item.isBlank()) return;
+        if (item == null || item.isBlank() || opacity < ITEM_MIN_OPACITY) return;
         float iconScale = Math.max(0.1f, Math.min(b.w, b.h) / 16f);
         boolean scaled = Math.abs(iconScale - 1f) > 0.01f;
         if (!scaled) {
@@ -565,12 +574,15 @@ public final class UiPainter {
         }
     }
 
+    /** 이보다 흐리면 아이템을 그리지 않는다(아이템은 반투명으로 그릴 수 없다). */
+    static final float ITEM_MIN_OPACITY = 0.5f;
+
     private void paintChildren(LayoutBox b, UiGfx g, PaintState state, float opacity, UiWidget.Frame frame, Cull cull, boolean over, boolean occl) {
         for (LayoutBox c : b.paintOrder()) {
             if (layer == 0 && !deferred.isEmpty() && deferred.contains(c)) continue;  // 나중 층에 따로 그린다(paintLayer). 그 층 안에서는 그대로
             paintBox(c, g, state, opacity, cull, occl);
         }
-        if (over && b.widget != null) b.widget.paintOver(g, b.x, b.y, b.w, b.h, frame);
+        if (over && b.widget != null) b.widget.paintOver(faded(g, opacity), b.x, b.y, b.w, b.h, frame);
     }
 
     private record TextCache(StyleMap style, String text, int boxW, TextStyle ts, List<String> lines) {}

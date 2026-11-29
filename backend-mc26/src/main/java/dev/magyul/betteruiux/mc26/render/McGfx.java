@@ -119,6 +119,10 @@ public final class McGfx implements UiGfx {
     @Override
     public void drawTexture(String texture, int x, int y, int w, int h,
                             float u, float v, int regionW, int regionH, int texW, int texH, int argb) {
+        if (PlayerHeads.handles(texture)) {                          // head:self — 플레이어 얼굴(객체 글자, 알파가 먹는다)
+            PlayerHeads.draw(g, font, texture, x, y, w, h, argb);
+            return;
+        }
         if (isSprite(texture)) {
             drawSprite(RenderPipelines.GUI_TEXTURED, texture, x, y, w, h, u, v, regionW, regionH, texW, texH, argb);
             return;
@@ -154,6 +158,10 @@ public final class McGfx implements UiGfx {
     @Override
     public void drawTextureFiltered(String texture, int x, int y, int w, int h, float u, float v, int regionW, int regionH, int texW, int texH,
                                     int argb, float[] colorMatrix) {
+        if (PlayerHeads.handles(texture)) {                          // 색 행렬은 입힐 수 없다(틴트·불투명도만)
+            PlayerHeads.draw(g, font, texture, x, y, w, h, argb);
+            return;
+        }
         if (isSprite(texture)) {                                     // 스프라이트는 아틀라스 좌표가 따로라 필터 파이프라인을 쓰지 않는다(틴트만)
             drawSprite(texture, x, y, w, h, argb);
             return;
@@ -183,6 +191,10 @@ public final class McGfx implements UiGfx {
 
     @Override
     public boolean drawRoundTexture(String texture, int x, int y, int w, int h, int tl, int tr, int br, int bl, int argb) {
+        if (PlayerHeads.handles(texture)) {                          // 얼굴은 모서리를 깎지 않고 그린다
+            PlayerHeads.draw(g, font, texture, x, y, w, h, argb);
+            return true;
+        }
         if (isSprite(texture)) {                                     // 스프라이트는 모서리를 깎지 않고 통째로 그린다
             drawSprite(texture, x, y, w, h, argb);
             return true;

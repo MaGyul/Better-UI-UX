@@ -337,6 +337,25 @@ A transition does not start from the very first style an element gets, so put `t
 A `transition` or `animation` set in a state rule (`.b:hover { animation: pulse 1s infinite; }`) keeps its progress when the screen is laid out again
 (a binding or class change); it starts over only when the state itself changes.
 
+### Close animation
+
+A screen can animate out, not only in. When a pack screen is about to close back to the game, the mod adds a `closing` attribute to the root
+`<screen>` and keeps the screen up until the animations it starts have finished:
+
+```css
+@keyframes slide-in  { from { translate: -40 0; opacity: 0 } to { translate: 0 0; opacity: 1 } }
+@keyframes slide-out { from { translate: 0 0; opacity: 1 } to { translate: -40 0; opacity: 0 } }
+.panel { animation: slide-in 220ms ease-out; }
+screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }
+```
+
+- It is on only when a selector in the screen's styles contains `[closing`, or the root has `close-delay="250ms"` (a fixed wait). `close-delay="none"` (or `0`) turns it off.
+- The screen waits for the finite transitions, `@keyframes` and script animations that are running. `infinite` and `paused` ones are not waited for. The wait is capped at 2 s (5 s for `close-delay`).
+- Use `forwards`, so the panel does not jump back to its open look. The document is not drawn in the frame just before the screen closes.
+- Input is blocked while it closes. Pressing Esc again closes at once.
+- It covers ordinary screens closing to the game: Esc, the `close` action, `screen.close()/back()`, `game.resume()`, and a bound vanilla "Back to Game" button.
+  Going to another screen (a parent, a child, a screen the server or another mod opens), container screens, and leaving the world close at once.
+
 ## Nesting
 
 Rules can contain rules (CSS Nesting):
