@@ -77,6 +77,15 @@ public final class AnimationEngine {
 
     public AnimationEngine(Function<String, Keyframes> keyframeLookup) { this.keyframeLookup = keyframeLookup; }
 
+    /** CSS 시간 값({@code 200ms}, {@code 0.2s}) → 밀리초. 시간 값이 아니거나 음수면 -1. */
+    public static double parseTime(String value) {
+        if (value == null) return -1;
+        String t = value.trim();
+        if (!Timing.isTime(t)) return -1;
+        double ms = Timing.millis(t);
+        return ms >= 0 && Double.isFinite(ms) ? ms : -1;
+    }
+
     /** 진행 중인 애니메이션/전환이 하나라도 있는지(가장 최근 {@link #apply} 기준이 아니라 현재 등록 상태). */
     public boolean hasActiveImperative() { return !imperatives.isEmpty(); }
 
@@ -163,6 +172,50 @@ public final class AnimationEngine {
         all.addAll(transitions.keySet());
         all.addAll(runs.keySet());
         return all.size();
+    }
+
+    /**
+     * 문서를 처음 그리는 프레임에 부른다: 그 전에 시작한 {@code @keyframes} 와 명령형 애니메이션(화면 init 의 레이아웃, 스크립트 onInit)의 시계를
+     * 이 프레임에서 시작한 것으로 맞춘다. 화면을 여는 비용(문서 읽기·레이아웃·첫 그리기의 텍스처 올리기, 십수 ms)이 애니메이션 시간을 먹어
+     * 열림 애니메이션이 처음 몇 프레임을 건너뛰고 끊겨 보였다. 이제 그 비용은 화면이 보이기 전에 끝나고 애니메이션은 0 부터 매끄럽게 돈다.
+     */
+    public void anchorToFirstFrame(long now) {
+        for (KeyframeRun run : runs.values()) {
+            if (run.start < now) run.start = now;
+            if (run.pausedAt >= 0 && run.pausedAt < now) run.pausedAt = now;
+        }
+        for (Imperative a : imperatives) if (a.start < now) a.start = now;
+    }
+
+    /**
+     * 지금 진행 중인(아직 끝나지 않은) 유한한 전환·{@code @keyframes}·명령형 애니메이션 중 가장 늦게 끝나는 시각. 없으면 {@link Long#MIN_VALUE}.
+     * 무한 반복과 멈춘({@code paused}) 애니메이션은 끝나지 않으므로 세지 않는다. 화면 닫힘 애니메이션이 언제 닫을지 정할 때 쓴다.
+     */
+    public long latestEnd(long now) {
+        long end = Long.MIN_VALUE;
+        for (Map<String, Transition> states : transitions.values()) {
+            for (Transition t : states.values()) {
+                if (t.spec == null || t.from == null) continue;
+                long e = t.start + (long) Math.ceil(t.spec.durationMs());
+                if (e > now) end = Math.max(end, e);
+            }
+        }
+        for (KeyframeRun run : runs.values()) {
+            if (run.pausedAt >= 0) continue;
+            List<AnimationSpec> specs = animationCache.get(run.signature);
+            if (specs == null) continue;
+            for (AnimationSpec s : specs) {
+                if (!Double.isFinite(s.iterations()) || keyframeLookup.apply(s.name()) == null) continue;
+                long e = run.start + (long) Math.ceil(s.delayMs() + s.durationMs() * s.iterations());
+                if (e > now) end = Math.max(end, e);
+            }
+        }
+        for (Imperative a : imperatives) {
+            if (a.cancelled || a.finished) continue;
+            long e = a.start + (long) Math.ceil(a.delayMs + a.durationMs);
+            if (e > now) end = Math.max(end, e);
+        }
+        return end;
     }
 
     /** 마지막 레이아웃 패스에서 레이아웃 속성이 아직 움직이는 중이었는지 → 다음 프레임에도 다시 배치해야 한다. */

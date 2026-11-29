@@ -26,6 +26,12 @@ foreignWidgets = "overlay"        # where other mods' buttons go when the screen
   - the screen has a `<script>` but the script runtime (script-graal) is not installed;
   - `foreignWidgets` is `vanilla` and another mod added a widget (see below).
 
+### The slide menu pack
+
+`better_uiux:slide_menu` replaces the pause menu with a side panel that slides in from the left and slides back out when it closes
+(see "Close animation" in [UICSS Reference](UICSS-Reference)). Its tiles are bound to the vanilla pause buttons with `vanilla-place="element"`.
+Turn it on with `packs = "better_uiux:slide_menu"` (or put it before `better_uiux:vanilla` to keep the other rebuilt screens).
+
 ### The built-in vanilla pack
 
 The mod ships a pack, `better_uiux:vanilla`, that rebuilds these screens. It is what `packs` falls back to when empty.
@@ -138,6 +144,7 @@ Foreign widgets are placed where the document has a `<mod-widgets>` element ([at
 ```
 
 - The widgets keep their own look, and mouse input goes to the original widget.
+- A foreign widget that an element already binds with `vanilla="..."` (a tile bound to Mod Menu's button, for example) is left out of `<mod-widgets>`, so the element gets its clicks.
 - Without `<mod-widgets>`, the `foreignWidgets` policy decides:
   - `overlay` (default): drawn at the position the original screen gave them, and they receive input there;
   - `vanilla`: if there is at least one foreign widget, the screen is not replaced and the vanilla screen opens;
@@ -196,6 +203,7 @@ A 1:1 screen usually has no `<mod-widgets>`, so other mods' buttons show up in t
 | `vanilla-icon` | On `<image>`: the icon button's sprite (active, inactive, hover) and size |
 | `vanilla-handle` | In an element bound to a slider: its `left` follows the value (handle width 8). The slider element gets `vanilla-value` |
 | `vanilla-list-background`, `vanilla-separator="top\|bottom"`, `vanilla-scroll-track`, `vanilla-scroller` | In an element bound to a list: placed exactly like the vanilla list's background tile (scrolls with the list), separators and scroll bar. The list element gets `vanilla-in-world`, `vanilla-scroll`, `vanilla-scroll-max` |
+| `vanilla-place="element"` | The other way round: the vanilla widget is moved to where the document laid the element out. Clicks, tooltip and enabled state still come from vanilla, so a free layout (a side menu's tile grid) can leave the actions to the original screen. Moves from `translate` are not followed (the laid-out position is used) |
 | `vanilla-render="true"` | The element draws nothing; the vanilla widget (or list row) itself is drawn in its place — for text fields, checkboxes, rows other mods added |
 | `vanilla-field="serverData.motd"` | Shows a value of the bound row/widget, by a dotted path of fields or no-argument methods (see below) |
 | `vanilla-same="selectedTab"` | With `vanilla-field`: sets `vanilla-selected="true"` when the value is the same object as this path's value |

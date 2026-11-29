@@ -9,6 +9,7 @@
     "ChatComponentMixin",
     "ClientConfigurationListenerMixin",
     "ClientLoginListenerMixin",
+    "GuiScreenMixin",
     "MouseHandlerMixin"
   ],
   "injectors": {

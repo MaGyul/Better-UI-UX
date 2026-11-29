@@ -251,7 +251,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 
 | 속성 | 값 | 참고 |
 |---|---|---|
-| `opacity` | `0`~`1` 또는 `0%`~`100%` | 서브트리 전체 |
+| `opacity` | `0`~`1` 또는 `0%`~`100%` | 서브트리 전체(진행 바 같은 위젯 포함). 아이템은 반투명하게 그릴 수 없어 50% 아래에서는 숨긴다 |
 | `transform` | `translate() translateX() translateY() scale() scaleX() scaleY() rotate() rotateZ() skew() skewX() skewY() matrix()` | 왼쪽부터 합성 |
 | `transform-origin` | 키워드, px, `%` | 기본은 가운데 |
 | `translate` | `x [y]` | |
@@ -329,11 +329,33 @@ button:hover { background: #7777AA; width: 120; }
   애니메이션이 끝나면(`forwards` 여도) 더는 매 프레임 다시 배치하지 않는다.
 
 여러 값의 margin(`4 8`), `%`, `box-shadow` 목록은 항목별로 보간한다. `transform` 목록은 함수 이름과 개수가 같으면 함수별로 보간한다(`none` 은 같은 모양의 "변환 없음"으로 본다).
-보간할 수 없는 쌍(`auto`/`fill` ↔ 숫자)은 중간에서 값이 바뀐다.
+보간할 수 없는 쌍(`auto`/`fill` ↔ 숫자)은 중간에서 값이 바뀐다. 단위 없는 `0` 은 상대 값의 단위를 따른다(`translate: 0 -8px` → `0 0` 이 부드럽게 움직인다).
 
 전환은 요소가 처음 받은 스타일에서는 시작하지 않는다. 그러니 `transition` 은 `:hover` 에만 두지 말고 기본 규칙(`button { transition: … }`)에 둔다.
 상태 규칙에 둔 `transition`·`animation`(`.b:hover { animation: pulse 1s infinite; }`)은 화면을 다시 배치해도(바인딩·클래스 변경) 진행이 이어진다.
 상태 자체가 바뀔 때만 처음부터 다시 시작한다.
+
+**시간.** 화면의 애니메이션은 그 화면을 처음 그린 프레임에 시작한다. 그래서 화면을 여는 작업이 첫 단계를 잡아먹지 않는다.
+게임 안에서 애니메이션 시계는 한 프레임에 최대 34ms 만 간다: 느린 프레임(싱글플레이가 멈출 때의 끊김 등)이 오면 일부를 건너뛰지 않고 애니메이션이 그만큼 느려진다.
+
+### 닫힘 애니메이션
+
+화면은 열릴 때뿐 아니라 닫힐 때도 움직일 수 있다. 팩 화면이 게임으로 닫히려 하면 루트 `<screen>` 에 `closing` 속성이 붙고,
+그때 시작한 애니메이션이 끝날 때까지 화면이 남아 있다.
+
+```css
+@keyframes slide-in  { from { translate: -40 0; opacity: 0 } to { translate: 0 0; opacity: 1 } }
+@keyframes slide-out { from { translate: 0 0; opacity: 1 } to { translate: -40 0; opacity: 0 } }
+.panel { animation: slide-in 220ms ease-out; }
+screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }
+```
+
+- 화면의 스타일 어느 선택자에 `[closing` 이 있거나, 루트에 `close-delay="250ms"`(정해진 시간만큼 기다림)가 있을 때만 켜진다. `close-delay="none"`(또는 `0`)이면 끈다.
+- 도는 중인 유한한 전환·`@keyframes`·스크립트 애니메이션을 기다린다. `infinite` 와 `paused` 는 기다리지 않는다. 최대 2초(`close-delay` 는 5초).
+- 열린 모양으로 튀어 돌아가지 않게 `forwards` 를 쓴다. 닫히기 직전 한 프레임은 문서를 그리지 않는다.
+- 닫히는 동안 입력은 막힌다. Esc 를 한 번 더 누르면 바로 닫힌다.
+- 일반 화면이 게임으로 닫힐 때만 해당한다: Esc, `close` 동작, `screen.close()/back()`, `game.resume()`, 바닐라 "게임으로 돌아가기" 에 묶인 버튼.
+  다른 화면으로 가기(부모·자식 화면, 서버·다른 모드가 연 화면), 컨테이너 화면, 월드에서 나가기는 바로 닫힌다.
 
 ## 중첩
 
