@@ -84,6 +84,13 @@ IDE 는 `class:low` 를 "선언되지 않은 접두어"로 표시하므로, IDE 
   `auto`/`fill` ↔ 숫자처럼 보간할 수 없는 쌍은 중간에서 값이 바뀐다.
 - 전환은 "처음 본 스타일"에서는 시작하지 않는다 → `transition` 선언은 기본 규칙(`button { transition: ... }`)에 둔다.
 
+### 닫힘 애니메이션
+- 팩 화면이 게임으로 닫히려 하면 루트에 `closing` 속성이 붙고, 그때 도는 유한한 전환·`@keyframes`·명령형 애니메이션이 끝날 때까지 화면이 남는다:
+  `screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }`. 끝 모양을 유지하려면 `forwards`.
+- 켜지는 조건: 선택자에 `[closing` 이 있거나 루트 `close-delay="250ms"`(고정 대기). `close-delay="none"`/`0` 이면 끈다. 상한 2초(`close-delay` 5초).
+  `infinite`·`paused` 는 기다리지 않는다. 닫히는 동안 입력은 막히고 Esc 를 다시 누르면 바로 닫힌다.
+- 일반 화면(`UiScreen`)이 게임으로 갈 때만. 컨테이너 화면·다른 화면으로 가기·월드 밖은 바로 닫힌다. 자세한 것은 [close-anim-plan.md](close-anim-plan.md).
+
 ## 경고와 진단
 
 - 시트의 **알 수 없는 속성**은 경고로 남는다(`스타일: 알 수 없는 속성 'colour' (혹시 'color'?)`). 값은 그대로 저장되므로 동작은 막지 않는다.

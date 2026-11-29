@@ -34,6 +34,13 @@ UICSS 의 `url(...)`(`background-image` 등)에도 같은 주소를 쓴다.
 
 데모: `/uiux open images`.
 
+### 플레이어 얼굴 (`head:`)
+
+이미지 주소에 `head:self`(자기) 또는 `head:<이름>`(다른 플레이어)을 쓴다. 예: `<icon src="head:self" size="18"/>`.
+그 플레이어의 얼굴을 모자 층과 함께 그린다(`head:self:nohat` 이면 뺀다). 채팅의 머리(/fetchprofile)와 같은 방식으로 그려서
+`opacity` 와 `tint` 의 알파가 먹는다. 아이템 `player_head` 는 반투명으로 그릴 수 없다. 스킨은 게임이 뒤에서 받아 오고, 그 전에는 기본 스킨이 보인다.
+이름은 마인크래프트 이름(영문·숫자·`_`, 16자까지)만 받는다.
+
 ## <video> 와 <audio>
 
 ```xml
