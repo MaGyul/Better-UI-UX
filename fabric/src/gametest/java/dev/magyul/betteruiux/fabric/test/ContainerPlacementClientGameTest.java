@@ -678,6 +678,18 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
 
+        // 대체된 상자의 interactive 칸: 효과가 없으니 알린다(메뉴 칸은 바닐라가 받는다)
+        reopenWith(ctx, world, "<screen><column anchor=\"center\" container-area=\"true\"><item-grid from=\"0\" count=\"63\" interactive=\"true\"/></column></screen>");
+        ctx.waitTicks(5);
+        String inter = ctx.computeOnClient(mc -> {
+            var got = runtimeWarnings(doc(mc));
+            String want = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.widget.interactive_on_container", "item-grid");
+            return got.equals(Map.of(want, 1)) ? "" : " warnings " + got + " want " + want;
+        });
+        check(inter.isEmpty(), "대체된 상자의 interactive 를 한 번 알려야 한다:" + inter);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
         // container-area 없음: 작성 검사 안내만(위쪽 띠·실행 경고에는 없다)
         reopenWith(ctx, world, "<screen><column anchor=\"center\"><item-grid from=\"0\" count=\"63\"/></column></screen>");
         ctx.waitTicks(5);

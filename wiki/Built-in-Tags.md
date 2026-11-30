@@ -248,7 +248,8 @@ and the cell under the mouse is highlighted.
 - Clicks only go through when the screen on top is this pack screen, the in-game editor is closed, the open menu is the player's inventory
   (not over an open chest), the player is alive, not a spectator and not in creative mode, and a singleplayer game is not paused. Otherwise the cell only shows the item.
 - Replaced menu screens (pause, options, …) allow clicks only when the pack is named in `[screens] packs` or comes from a mod jar, not when it is only enabled through `"*"` ([Turning it on](Replacing-Vanilla-Screens#turning-it-on)).
-  On a replaced container screen the attribute is not needed: vanilla handles its slots.
+  On a replaced container screen the attribute has no effect (one warning): vanilla already handles clicks on its slots.
+- On slots filled with `items` the attribute has no effect either (one warning): their clicks are `slotclick` events ([below](#slots-filled-by-a-script-or-java)).
 - The crafting result and the 2×2 crafting grid (menu numbers 0-4) can't be clicked. Dragging, Q, number keys, double click and the middle button are not supported.
 - A script can stop a click with `preventDefault()` in `pointerdown`. A script can't click a cell itself.
 - When the screen closes on its own (Esc with no parent screen, `screen.close()`), the carried item goes back into the inventory.

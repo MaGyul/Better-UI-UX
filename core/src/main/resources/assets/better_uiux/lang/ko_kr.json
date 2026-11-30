@@ -192,6 +192,8 @@
   "better_uiux.demo.widgets.tab.input": "입력",
   "better_uiux.demo.widgets.tab.list": "목록",
   "better_uiux.demo.widgets.title": "내장 입력 위젯 데모",
+  "better_uiux.widget.interactive_with_items": "<%s interactive=\"true\"> 는 items 로 채운 칸에서 효과가 없다: 누름은 slotclick 이벤트로 간다(addEventListener('slotclick', …) 로 받고, Shift 는 e.shift)",
+  "better_uiux.widget.interactive_on_container": "<%s interactive=\"true\"> 는 대체된 컨테이너 화면에서 효과가 없다: 메뉴 칸의 누름(좌·우, Shift, 끌기)은 이미 바닐라가 받는다",
   "better_uiux.widget.items_not_binding": "items=\"%s\" 는 문서의 값이 아니다. items=\"{이름}\" 으로 쓰고 스크립트에서 document.data.이름 = [...] 로 넣는다(스크립트 변수는 문서가 볼 수 없다)",
   "better_uiux.widget.unknown_item": "items 에 모르는 아이템 id: %s",
   "better_uiux.widget.grid_clamped": "<item-grid>: count %s / columns %s 가 너무 크다. 칸은 %s 개(그 번호 체계의 칸 수), 열은 %s 개까지 쓴다",

@@ -96,6 +96,7 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                     <item-grid id="look" numbering="inventory" from="0" count="9"/>
                     <item-grid id="hot" numbering="inventory" from="0" count="9" interactive="true"/>
                     <item-slot id="craft" slot="1" interactive="true"/>
+                    <item-grid id="data" items="{none}" count="1" interactive="true"/>
                   </column>
                 </screen>
                 """);
@@ -494,6 +495,11 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
             var e = doc(mc).query(sel);
             return new int[] {e.x() + k * 18 + 9, e.y() + 9};
         });
+        String warn = ctx.computeOnClient(mc -> {
+            String want = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.widget.interactive_with_items", "item-grid");
+            return doc(mc).warnings().contains(want) ? "" : " warnings " + doc(mc).warnings() + " want " + want;
+        });
+        check(warn.isEmpty(), "items 칸의 interactive 는 효과가 없다고 알린다:" + warn);
         java.util.function.IntFunction<ItemStack> server = i -> world.getServer().computeOnServer(s -> s.getPlayerList().getPlayers().get(0).getInventory().getItem(i).copy());
 
         hover(ctx, cell.apply("#look", 0));
