@@ -267,7 +267,8 @@ public final class UiPainter {
             return paintsBackground(s, false) || (text != null && !text.isBlank());
         }
         switch (b.tag()) {
-            case "button", "label", "image", "video", "icon", "item", "dialog" -> { return true; }
+            case "button", "label", "image", "video", "icon", "item" -> { return true; }
+            case "dialog" -> { return modalDialog(b) || paintsBackground(s, false); }
             case "scroll", "list", "tabs" -> { return paintsBackground(s, false); }
             default -> { return b.widget != null || paintsBackground(s, false); }
         }
@@ -415,7 +416,7 @@ public final class UiPainter {
         // 자기 장식이 보이는가: 상자가 걸치면 그리고, 아니면 그림자·아웃라인·넘친 글자까지 따져 본다. 자식은 따로 판정한다.
         // 덮개 층의 조상은 본 패스가 이미 그렸다: 장식·위젯·덧그림 없이 자식(미룬 상자로 가는 길)만
         boolean selfVisible = layer != 1;
-        if (cull != null && !b.tag().equals("dialog") && !(b.widget != null && b.widget.paintOutset() < 0)
+        if (cull != null && !modalDialog(b) && !(b.widget != null && b.widget.paintOutset() < 0)
                 && !cull.hits(b.x, b.y, b.x + b.w, b.y + b.h)) {
             int[] ink = InkBounds.self(b, s, shadows, text, interpolator);
             selfVisible = cull.hits(ink[0], ink[1], ink[2], ink[3]);
@@ -424,7 +425,7 @@ public final class UiPainter {
         if (hidden(s)) selfVisible = false;                // visibility: hidden — 자리는 차지하지만 그리지 않는다(자식은 visible 로 되돌릴 수 있다)
         // 나중에 그려지는 불투명 상자(자손 포함)가 자기 장식을 완전히 덮으면 장식은 그리지 않는다(자식은 따로 판정).
         boolean drawSelf = selfVisible;
-        if (drawSelf && occl && b.paintStamp == stamp && !b.tag().equals("dialog") && !(b.widget != null && b.widget.paintOutset() < 0)
+        if (drawSelf && occl && b.paintStamp == stamp && !modalDialog(b) && !(b.widget != null && b.widget.paintOutset() < 0)
                 && occluded(b.paintSeq, b.x, b.y, b.x + b.w, b.y + b.h, cull)) {
             int[] ink = InkBounds.self(b, s, shadows, text, interpolator);
             if (occluded(b.paintSeq, ink[0], ink[1], ink[2], ink[3], cull)) {
@@ -479,10 +480,15 @@ public final class UiPainter {
         }
     }
 
+    /** {@code <dialog>} 이고 {@code modal="false"} 가 아니다: 뒤를 어둡게 하고 바깥 클릭을 막는다. */
+    public static boolean modalDialog(LayoutBox b) {
+        return b.tag().equals("dialog") && !"false".equalsIgnoreCase(b.node.attr("modal"));
+    }
+
     /** 상자 자신의 장식: 그림자, 배경, 테두리, 아웃라인, 글자/이미지/아이템. */
     private void paintSelf(LayoutBox b, StyleMap s, UiGfx g, PaintState state, float opacity, boolean hovered, boolean pressed,
                            boolean button, List<BoxPainter.Shadow> shadows) {
-        if (b.tag().equals("dialog")) {                      // 대화상자 뒤를 화면 전체에 걸쳐 어둡게
+        if (modalDialog(b)) {                                // 모달 대화상자 뒤를 화면 전체에 걸쳐 어둡게(modal="false" 는 HTML 비모달 dialog 처럼 어둡게 하지 않는다, D16)
             LayoutBox r = b;
             while (r.parent != null) r = r.parent;
             fill(g, r.x, r.y, r.w, r.h, s.color("backdrop", 0x90000000), opacity);
@@ -592,7 +598,9 @@ public final class UiPainter {
         if (t.isEmpty()) return;
         boolean button = b.tag().equals("button");
         int color = withOpacity(s.color("color", dim ? 0xFF888888 : 0xFFFFFFFF), opacity);
-        boolean shadow = s.bool("shadow", true) && !"none".equalsIgnoreCase(s.get("text-shadow", ""));
+        String shadowValue = s.get("text-shadow", "");
+        List<int[]> shadows = textShadows(shadowValue, color, opacity);     // 색·오프셋을 적은 그림자(3.2-text-shadow). 비면 게임 기본 그림자
+        boolean shadow = shadows.isEmpty() && s.bool("shadow", true) && !"none".equalsIgnoreCase(shadowValue.trim());
         String align = s.get("text-align", button ? "center" : "left").toLowerCase();
         // 글자 스타일 해석과 줄 나누기는 스타일·글자·상자 폭이 그대로면 다시 하지 않는다(정적인 화면에서는 한 번만 한다).
         TextStyle ts;
@@ -635,12 +643,12 @@ public final class UiPainter {
                 for (String word : words) sum += ts.width(word);
                 float gap = (room - sum) / (float) (words.length - 1), wx = x;
                 for (String word : words) {
-                    ts.draw(g, word, Math.round(wx), y, color, shadow);
+                    drawShadowed(ts, g, word, Math.round(wx), y, color, shadow, shadows);
                     wx += ts.width(word) + gap;
                 }
                 w = room;
             } else {
-                ts.draw(g, line, x, y, color, shadow);
+                drawShadowed(ts, g, line, x, y, color, shadow, shadows);
             }
             if (!line.isEmpty() && !deco.equals("none")) {
                 int th = ts.thickness();
@@ -650,6 +658,47 @@ public final class UiPainter {
             }
             y += lineH;
         }
+    }
+
+    /** 글자 한 조각: 적은 그림자들(뒤의 것부터)을 먼저, 그 위에 글자. */
+    private static void drawShadowed(TextStyle ts, UiGfx g, String text, int x, int y, int color, boolean shadow, List<int[]> shadows) {
+        for (int i = shadows.size() - 1; i >= 0; i--) {
+            int[] sh = shadows.get(i);
+            ts.draw(g, text, x + sh[0], y + sh[1], sh[2], false);
+        }
+        ts.draw(g, text, x, y, color, shadow);
+    }
+
+    /**
+     * {@code text-shadow: 1px 1px #000, -1px 0 red}: 그림자마다 {x, y, 색}. 흐림(세 번째 길이)은 그리지 않는다(검사기가 알린다).
+     * 색이 없으면 글자 색. {@code none}·빈 값·읽을 수 없는 값이면 빈 목록(게임 기본 그림자 규칙을 따른다).
+     */
+    static List<int[]> textShadows(String value, int textColor, float opacity) {
+        String v = value == null ? "" : value.trim();
+        if (v.isEmpty() || v.equalsIgnoreCase("none")) return List.of();
+        List<int[]> out = new java.util.ArrayList<>();
+        for (String one : dev.magyul.betteruiux.core.style.Selector.splitList(v)) {
+            List<Float> lens = new java.util.ArrayList<>();
+            Integer col = null;
+            for (String tok : dev.magyul.betteruiux.core.style.CssMath.tokens(one.trim())) {
+                String r = dev.magyul.betteruiux.core.style.CssMath.resolve(tok, new dev.magyul.betteruiux.core.style.CssMath.Env(0, 0));
+                if (r.endsWith("px")) r = r.substring(0, r.length() - 2);
+                try {
+                    lens.add(Float.parseFloat(r));
+                    continue;
+                } catch (NumberFormatException ignored) {
+                    // 색일 수 있다
+                }
+                Integer c = dev.magyul.betteruiux.core.layout.Colors.tryParse(tok);
+                if (c == null) return List.of();
+                col = c;
+            }
+            if (lens.size() < 2 || lens.size() > 3) return List.of();
+            int c = withOpacity(col != null ? col : textColor, opacity);
+            if ((c >>> 24) == 0) continue;
+            out.add(new int[] {Math.round(lens.get(0)), Math.round(lens.get(1)), c});
+        }
+        return out;
     }
 
     /** 글자 장식선 한 줄: solid, double(두 줄), dashed(3칸 긋고 2칸 띄움), dotted(한 칸씩), wavy(한 칸씩 위아래로 엇갈림). */

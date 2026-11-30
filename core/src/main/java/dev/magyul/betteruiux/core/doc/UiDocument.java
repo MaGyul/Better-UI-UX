@@ -1617,6 +1617,33 @@ public final class UiDocument {
 
     // ---- 그리기 ----
 
+    /**
+     * {@code <hud use="dim">}: HUD 루트에 {@code use} 를 적었을 때만 그 배경을 HUD 아래에 그린다(3.1-hud-use). {@code blur} 는 그리지 않는다
+     * (게임은 한 프레임에 블러를 한 번만 허락해 위에 열린 화면의 블러와 부딪친다). {@link #paint} 보다 먼저 부른다.
+     */
+    public void paintHudBackground(UiGfx gfx) {
+        lock.lock();
+        try {
+            if (layout == null || root.attr("use") == null) return;
+            background.withoutBlur().paint(gfx, viewW, viewH,
+                    layout.style.integer("block-size", ScreenBackground.DEFAULT_BLOCK_SIZE),
+                    layout.style.color("block-tint", ScreenBackground.DEFAULT_BLOCK_TINT));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** {@code <screen title="...">}({@code {t:키}}·바인딩을 푼 값). 없으면 null: 화면 제목(내레이터가 읽는다)으로 쓴다(3.1-screen-title). */
+    public String screenTitle() {
+        lock.lock();
+        try {
+            String t = root.attr("title");
+            return t == null || t.isBlank() ? null : interpolate(t);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public void paintBackground(UiGfx gfx) {
         lock.lock();
         try {

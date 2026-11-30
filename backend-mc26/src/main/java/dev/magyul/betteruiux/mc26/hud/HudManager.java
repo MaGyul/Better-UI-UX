@@ -179,7 +179,10 @@ public final class HudManager {
         McGfx gfx = new McGfx(graphics, mc.font);
         int[] mouse = HudInput.frame(mc);                // HUD 마우스 키를 누른 동안만 마우스 위치(hover)와 끌기가 있다
         int mx = mouse == null ? -1 : mouse[0], my = mouse == null ? -1 : mouse[1];
-        for (UiDocument d : DOCS.values()) d.paint(gfx, mx, my);
+        for (UiDocument d : DOCS.values()) {
+            d.paintHudBackground(gfx);                   // <hud use="dim">(3.1-hud-use)
+            d.paint(gfx, mx, my);
+        }
         if (devErrors) paintBadge(gfx, new McTextMetrics(mc.font), w, h);
     }
 

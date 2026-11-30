@@ -136,8 +136,10 @@ public final class TextStyle {
 
     public boolean ellipsis() { return ellipsis; }
 
-    /** 폭에 맞춰 줄바꿈하는 white-space 값인가(normal, pre-wrap, pre-line). */
-    public boolean wraps() { return whiteSpace.equals("normal") || whiteSpace.equals("pre-wrap") || whiteSpace.equals("pre-line"); }
+    /** 폭에 맞춰 줄바꿈하는 white-space 값인가(normal, pre-wrap, pre-line, break-spaces). */
+    public boolean wraps() {
+        return whiteSpace.equals("normal") || whiteSpace.equals("pre-wrap") || whiteSpace.equals("pre-line") || whiteSpace.equals("break-spaces");
+    }
 
     private boolean plain() { return scale == 1f && letterSpacing == 0 && !bold && !italic && fontId == null; }
 
@@ -187,7 +189,8 @@ public final class TextStyle {
     /**
      * 표시할 줄들. {@code maxWidth <= 0} 이거나 wrap 하지 않는 white-space 면 줄바꿈 없이(개행/공백 처리만) 나눈다.
      * white-space: pre(기본) = 개행 유지·공백 유지·줄바꿈 없음, nowrap = 공백 접기·줄바꿈 없음, normal = 공백 접기·줄바꿈,
-     * pre-wrap = 개행·공백 유지·줄바꿈, pre-line = 개행 유지·공백 접기·줄바꿈.
+     * pre-wrap = 개행·공백 유지·줄바꿈, pre-line = 개행 유지·공백 접기·줄바꿈,
+     * break-spaces = pre-wrap 과 같되 줄 끝 공백도 자리를 차지해 넘치면 다음 줄로 간다(3.2-break-spaces).
      */
     public List<String> lines(String raw, int maxWidth) {
         String text = transform(raw);

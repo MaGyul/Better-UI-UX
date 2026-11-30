@@ -245,6 +245,14 @@ public final class UiScreen extends Screen implements UiHostScreen {
         if (editor == null) ScriptBridge.awaitInit(scriptHost);
     }
 
+    /** {@code <screen title="...">} 가 있으면 그 제목(내레이터가 화면을 열 때 읽는다), 없으면 원래 제목(3.1-screen-title). */
+    @Override
+    public net.minecraft.network.chat.Component getTitle() {
+        UiDocument d = doc;
+        String t = d == null ? null : d.screenTitle();
+        return t == null ? super.getTitle() : net.minecraft.network.chat.Component.literal(t);
+    }
+
     /** 지금 감시하는 폴더(다시 읽은 문서가 다른 팩을 include 하게 되면 감시를 다시 시작한다). */
     private java.util.Map<Path, Boolean> watchedRoots = java.util.Map.of();
 

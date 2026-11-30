@@ -61,11 +61,13 @@ public final class InkBounds {
     }
 
     /** 이 상자가 자식을 자기 사각형으로 자르는가(그리기와 컨테이너 슬롯의 보임 검사가 같이 쓴다, screen-replace-plan 5.4). */
-    public static boolean clips(StyleMap s, String tag) { return "hidden".equals(s.get("overflow")) || tag.equals("scroll") || tag.equals("list"); }
+    public static boolean clips(StyleMap s, String tag) {
+        String o = s.get("overflow");                                                // clip 도 hidden 처럼 자른다(이 엔진에는 스크롤 상자가 따로 있다, 3.2-overflow)
+        return o != null && (o.trim().equalsIgnoreCase("hidden") || o.trim().equalsIgnoreCase("clip")) || tag.equals("scroll") || tag.equals("list"); }
 
     /** 그릴 때 칠하는 영역이 레이아웃 때와 달라질 수 있는 상자인가. */
     private static boolean dynamic(LayoutBox b) {
-        if (b.tag().equals("dialog")) return true;                                  // 화면 전체를 어둡게 칠한다
+        if (UiPainter.modalDialog(b)) return true;                                  // 화면 전체를 어둡게 칠한다(모달일 때만, D16)
         if (b.widget != null && b.widget.paintOutset() < 0) return true;
         StyleMap s = b.style;
         if (s.has("transition") || s.has("animation")) return true;
