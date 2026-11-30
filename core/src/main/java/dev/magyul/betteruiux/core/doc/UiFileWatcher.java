@@ -24,16 +24,19 @@ public final class UiFileWatcher implements AutoCloseable {
 
     /** 하위 폴더까지 감시할 때의 깊이/폴더 수 상한(팩 하나를 감시하는 데는 충분하다). */
     private static final int MAX_DEPTH = 8, MAX_DIRS = 256;
-    private final boolean recursive;
     /** 감시 중인 폴더(하위 폴더 감시에서 새로 생긴 폴더를 등록할 때 쓴다). 감시 스레드와 생성자만 만진다. */
     private final Map<WatchKey, Path> dirs = new HashMap<>();
+    /** 하위 폴더까지 보는 폴더(그 안에 새로 생긴 폴더도 등록한다). */
+    private final java.util.Set<WatchKey> recursiveKeys = new java.util.HashSet<>();
 
-    private UiFileWatcher(Path dir, boolean recursive) throws IOException {
+    /** @param roots 감시할 폴더 → 하위 폴더까지 보는가 */
+    private UiFileWatcher(Map<Path, Boolean> roots) throws IOException {
         this.service = FileSystems.getDefault().newWatchService();
-        this.recursive = recursive;
         try {
-            if (recursive) registerTree(dir);
-            else register(dir);
+            for (Map.Entry<Path, Boolean> r : roots.entrySet()) {
+                if (r.getValue()) registerTree(r.getKey());
+                else register(r.getKey(), false);
+            }
         } catch (IOException | RuntimeException e) {
             service.close();
             throw e instanceof IOException io ? io : new IOException(e);
@@ -43,15 +46,17 @@ public final class UiFileWatcher implements AutoCloseable {
         this.thread.start();
     }
 
-    private void register(Path dir) throws IOException {
+    private void register(Path dir, boolean recursive) throws IOException {
         if (dirs.size() >= MAX_DIRS) return;
-        dirs.put(dir.register(service, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY,
-                StandardWatchEventKinds.ENTRY_DELETE), dir);
+        WatchKey key = dir.register(service, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY,
+                StandardWatchEventKinds.ENTRY_DELETE);
+        dirs.put(key, dir);
+        if (recursive) recursiveKeys.add(key);
     }
 
     private void registerTree(Path dir) throws IOException {
         try (var s = Files.walk(dir, MAX_DEPTH)) {
-            for (Path p : (Iterable<Path>) s.filter(Files::isDirectory)::iterator) register(p);
+            for (Path p : (Iterable<Path>) s.filter(Files::isDirectory)::iterator) register(p, true);
         }
     }
 
@@ -61,7 +66,38 @@ public final class UiFileWatcher implements AutoCloseable {
     /** @param recursive 하위 폴더까지 감시한다(UI 팩: 화면/스타일/스크립트가 폴더로 나뉘어 있다) */
     public static UiFileWatcher start(Path dir, boolean recursive) throws IOException {
         Files.createDirectories(dir);
-        return new UiFileWatcher(dir, recursive);
+        return new UiFileWatcher(Map.of(dir, recursive));
+    }
+
+    /**
+     * 여러 폴더를 한 감시기로 본다(문서가 다른 팩·의존 팩의 파일을 include 했을 때, 8.3-9). 첫 폴더는 없으면 만들고, 나머지는 있는 것만 본다.
+     *
+     * @param roots 폴더 → 하위 폴더까지 보는가(순서대로)
+     */
+    public static UiFileWatcher start(Map<Path, Boolean> roots) throws IOException {
+        Map<Path, Boolean> ok = new java.util.LinkedHashMap<>();
+        boolean first = true;
+        for (Map.Entry<Path, Boolean> r : roots.entrySet()) {
+            if (first) Files.createDirectories(r.getKey());
+            first = false;
+            if (Files.isDirectory(r.getKey())) ok.put(r.getKey(), r.getValue());
+        }
+        return new UiFileWatcher(ok);
+    }
+
+    /**
+     * 문서를 다시 읽어야 하는 폴더: 문서가 있는 소스의 폴더 다음에 문서를 읽으며 파일을 읽은 다른 소스(include·컴포넌트·스타일시트의 다른 팩)의 폴더.
+     * zip/jar 안의 팩처럼 감시할 수 없는 소스는 빠진다.
+     */
+    public static Map<Path, Boolean> rootsOf(dev.magyul.betteruiux.core.doc.source.UiLocation loc, UiDocument doc) {
+        Map<Path, Boolean> roots = new java.util.LinkedHashMap<>();
+        loc.source().watchRoot().ifPresent(p -> roots.put(p, loc.source().watchRecursive()));
+        if (doc != null) {
+            for (dev.magyul.betteruiux.core.doc.source.UiSource s : doc.readSources()) {
+                s.watchRoot().ifPresent(p -> roots.putIfAbsent(p, s.watchRecursive()));
+            }
+        }
+        return roots;
     }
 
     private void run() {
@@ -76,6 +112,7 @@ public final class UiFileWatcher implements AutoCloseable {
                 }
                 if (!key.reset()) {
                     dirs.remove(key);
+                    recursiveKeys.remove(key);
                     if (dirs.isEmpty()) break;                         // 하위 폴더 하나가 지워진 것은 감시를 끝낼 이유가 아니다
                 }
             }
@@ -86,7 +123,7 @@ public final class UiFileWatcher implements AutoCloseable {
 
     /** 하위 폴더 감시: 새로 생긴 폴더도 등록한다(그 안에 이미 파일이 있을 수 있으니 변경으로 친다). */
     private boolean newFolder(WatchKey key, WatchEvent<?> ev) {
-        if (!recursive || ev.kind() != StandardWatchEventKinds.ENTRY_CREATE || !(ev.context() instanceof Path name)) return false;
+        if (!recursiveKeys.contains(key) || ev.kind() != StandardWatchEventKinds.ENTRY_CREATE || !(ev.context() instanceof Path name)) return false;
         Path parent = dirs.get(key);
         if (parent == null) return false;
         Path created = parent.resolve(name);

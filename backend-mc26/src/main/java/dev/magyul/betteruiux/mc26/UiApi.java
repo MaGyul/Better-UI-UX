@@ -89,6 +89,9 @@ public final class UiApi {
         DataSources.registerBuiltins();
         // @media (min-gui-scale: N): 게임의 GUI 배율
         dev.magyul.betteruiux.core.style.MediaQuery.setGuiScale(() -> net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
+        // @media (prefers-reduced-motion: reduce): 마인크래프트에 그런 옵션이 없어 설정 [screens] reducedMotion 을 쓴다(D17)
+        dev.magyul.betteruiux.core.style.MediaQuery.setReducedMotion(() -> reducedMotion);
+        reloadReducedMotion();
         // 백엔드가 그리는 내장 태그: 한 번에 붙이고 나면 그 길이 닫힌다(모드가 바꾸거나 먼저 차지할 수 없다)
         java.util.Map<String, Function<UiElement, UiWidget>> widgets = new java.util.HashMap<>();
         widgets.put("mc-viewer", McViewerWidget::new);               // 가상 마인크래프트 월드 뷰어(스크립트의 mcv 로 만든 월드)
@@ -177,9 +180,18 @@ public final class UiApi {
      * 다시 평가한다(code-issues {@code 4-apply-timing}, 결정 D14). 렌더 스레드에서.
      */
     public static void configChanged() {
+        reloadReducedMotion();
         dev.magyul.betteruiux.mc26.bridge.GameBridge.reevaluate();
         dev.magyul.betteruiux.mc26.script.TypesWriter.reevaluate();
         dev.magyul.betteruiux.mc26.render.MediaPlayers.reloadConfig();   // [media] maxVideos(F10v)
+    }
+
+    private static volatile boolean reducedMotion;
+
+    /** 설정 {@code [screens] reducedMotion}(기본 false)을 다시 읽는다. 열린 화면은 다음 스타일 계산(창 크기 바뀜, 다시 읽기)부터 따른다. */
+    private static void reloadReducedMotion() {
+        Path base = baseDir;
+        reducedMotion = base != null && dev.magyul.betteruiux.core.doc.UiConfig.load(base.resolve("config.toml")).bool("screens.reducedMotion", false);
     }
 
     /** {@link PackRoots#fromContentRoots} 와 같다(이전 이름). */

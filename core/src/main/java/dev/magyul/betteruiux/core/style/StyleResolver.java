@@ -242,6 +242,18 @@ public final class StyleResolver {
         }
     }
 
+    /** 이 요소의 글꼴 크기(px): 자기 값, 없으면 부모 값, 그것도 없으면 8. */
+    private static double emOf(String own, LayoutBox parent) {
+        String v = own != null ? own : parent != null ? parent.style.get("font-size") : null;
+        if (v == null) return CssMath.EM;
+        try {
+            double d = Double.parseDouble(v.trim());
+            return d > 0 ? d : CssMath.EM;
+        } catch (NumberFormatException e) {
+            return CssMath.EM;
+        }
+    }
+
     private boolean mediaOk(List<MediaQuery> media) {
         for (MediaQuery q : media) if (!q.matches(viewW, viewH)) return false;
         return true;
@@ -290,6 +302,8 @@ public final class StyleResolver {
             if (px != null) m.put("font-size", px);
             else m.entries().remove("font-size");
         }
+        double em = emOf(m.get("font-size"), parent);
+        if (em != CssMath.EM) env = new CssMath.Env(viewW, viewH, em);   // 1em = 이 요소의 글꼴 크기(8.4-13)
         for (String key : LENGTH_PROPS) {
             String v = m.get(key);
             if (v != null) m.put(key, CssMath.resolve(v, env));
