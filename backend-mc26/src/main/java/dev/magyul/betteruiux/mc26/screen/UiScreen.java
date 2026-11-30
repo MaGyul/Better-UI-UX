@@ -715,7 +715,10 @@ public final class UiScreen extends Screen implements UiHostScreen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (inputBlocked()) return true;
-        if (editor != null) return editor.mouseDragged((int) event.x(), (int) event.y());
+        if (editor != null) {
+            editor.setModifiers(event.hasControlDown(), event.hasShiftDown());   // 끄는 동안 Shift 를 누르면 비율 유지(F10g-5)
+            return editor.mouseDragged((int) event.x(), (int) event.y());
+        }
         if (vanillaPressed && shadow.original.mouseDragged(event, dx, dy)) return true;   // 발전과제 나무 끌기
         if (shadow != null && (shadow.overlayDragged(event, dx, dy) || shadow.binding.mouseDragged(event, dx, dy))) return true;
         return doc.mouseDragged((int) event.x(), (int) event.y()) || super.mouseDragged(event, dx, dy);

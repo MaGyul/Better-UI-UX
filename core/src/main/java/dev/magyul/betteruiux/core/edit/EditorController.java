@@ -981,6 +981,14 @@ public final class EditorController {
         int cx = x - panX, cy = y - panY;                   // 이후는 문서 좌표
         boolean underToolbar = toolbarVisible() && y < TOOLBAR_H;
         marqPending = false;
+        if (shiftDown && !ctrlDown) {                                                   // Shift+손잡이: 여러 개 선택보다 크기 조절이 먼저(비율 유지, F10g-5)
+            LayoutBox sel0 = selectedBox();
+            Handle h0 = sel0 != null && sel0.parent != null ? handleAt(sel0, cx, cy) : null;
+            if (h0 != null && h0 != Handle.BODY) {
+                prepareDrag(sel0, h0, cx, cy);
+                return true;
+            }
+        }
         if (ctrlDown || shiftDown) {                                                    // Ctrl/Shift+클릭: 선택에 넣고 빼기(끌기보다 우선)
             LayoutBox mh = hitSource(cx, cy);
             if (mh != null && mh.parent != null) {
@@ -1269,6 +1277,7 @@ public final class EditorController {
             ok = applyReorderDrag(d, mx, my);
         } else {
             Rect target = snapped(d, Geometry.drag(d.startRect, d.handle, dx, dy, d.minW, d.minH));
+            if (shiftDown && d.handle != Handle.BODY) target = Geometry.keepAspect(d.startRect, d.handle, target, d.minW, d.minH);   // Shift: 처음 비율 유지(F10g-5)
             // 가장자리/중심선에 붙인 요소는 그쪽을 기준점으로 삼는다(창 크기가 바뀌어도 그 끝에 붙어 있도록).
             String anchor = Geometry.normalizeAnchor(d.anchor);
             if (autoAnchor && !d.parentFlow) anchor = Geometry.inferAnchor(target, d.parentContent, d.anchor, ANCHOR_T, true);
