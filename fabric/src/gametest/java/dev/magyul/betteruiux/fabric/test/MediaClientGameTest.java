@@ -40,6 +40,8 @@ public class MediaClientGameTest implements FabricClientGameTest {
         loopTurnedOnWhilePlaying(ctx);
         playbackRate(ctx);
         loopToggleOnLongTrack(ctx);
+        decodesAtTheDrawnSize(ctx);
+        slotsGoToPlayingLargeVideos(ctx);
         seekStormKeepsDecodersBounded(ctx);
         controlsAndPoster(ctx);
         seekBackShowsNewFrames(ctx);
@@ -818,6 +820,46 @@ public class MediaClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(2);
     }
 
+    /** F10v: 작게 그린 영상은 작은 크기로, 크게 그린 영상은 큰 크기로 해독한다(전에는 모두 최대 960px). */
+    private void decodesAtTheDrawnSize(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_sizes");
+        ctx.waitFor(mc -> byId(mc).containsKey("small") && byId(mc).get("small").textureReady() && byId(mc).get("big").textureReady(), 400);
+        ctx.waitTicks(20);
+        MediaPlayers.Debug small = ctx.computeOnClient(MediaClientGameTest::byId).get("small"), big = ctx.computeOnClient(MediaClientGameTest::byId).get("big");
+        double scale = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        LOG.info("[gt-media] decode sizes: small {} big {} (gui scale {})", small.decodeSide(), big.decodeSide(), scale);
+        check(small.decodeSide() <= 240 && small.decodeSide() >= 40 * scale, "작게(40px) 그린 영상은 작은 크기로 해독한다: " + small.decodeSide());
+        check(big.decodeSide() > small.decodeSide(), "크게 그린 영상은 더 큰 크기로 해독한다: " + big.decodeSide());
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    /**
+     * F10v: 해독 자리는 상한까지만(여기서는 maxVideos = 2). 넘는 영상도 빈칸이 아니라 첫 프레임을 보여 주고, 자리는 재생 중인 큰 영상이 먼저 받는다.
+     * 전에는 먼저 시작한 3개만 해독하고 나머지는 빈칸이었다.
+     */
+    private void slotsGoToPlayingLargeVideos(ClientGameTestContext ctx) {
+        config(Map.of("media.maxVideos", "2"));
+        ctx.runOnClient(mc -> MediaPlayers.reloadConfig());
+        try {
+            open(ctx, "gt_media_many");
+            for (int i = 0; i < 600 && !ctx.computeOnClient(mc -> byId(mc).size() == 6 && byId(mc).values().stream().allMatch(MediaPlayers.Debug::textureReady)); i++) ctx.waitTick();
+            ctx.waitTicks(20);
+            Map<String, MediaPlayers.Debug> m = ctx.computeOnClient(MediaClientGameTest::byId);
+            int decoding = ctx.computeOnClient(mc -> MediaPlayers.decodingCount());
+            ctx.takeScreenshot("media-slots");
+            LOG.info("[gt-media] slots: decoding {} {}", decoding, m.values());
+            check(decoding <= 2, "상한(2)보다 많이 해독하지 않는다: " + decoding);
+            check(m.values().stream().allMatch(MediaPlayers.Debug::textureReady), "자리가 없는 영상도 첫 프레임을 보여 준다: " + m.values());
+            check(m.get("big").decoding(), "가장 크게 그린 재생 중 영상이 자리를 받는다: " + m.get("big"));
+        } finally {
+            config(Map.of("media.maxVideos", "0"));
+            ctx.runOnClient(mc -> MediaPlayers.reloadConfig());
+            ctx.runOnClient(mc -> mc.gui.setScreen(null));
+            ctx.waitTicks(2);
+        }
+    }
+
     /** 아직 끝까지 읽지 않은 긴 소리는 반복을 켜고 꺼도 소리를 다시 만들지 않는다(그 자리에서 다시 재생되는 끊김이 없다). */
     private void loopToggleOnLongTrack(ClientGameTestContext ctx) {
         open(ctx, "gt_media_rate");
@@ -909,6 +951,26 @@ public class MediaClientGameTest implements FabricClientGameTest {
                       <column gap="4" anchor="top-left" x="10" y="10">
                         <video id="bv" src="file:gt_break.mp4" width="160" height="90"/>
                       </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_sizes.uiml"), """
+                    <screen>
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <video id="small" src="file:gt_av.mp4" width="40" height="22"/>
+                        <video id="big" src="file:gt_av.mp4" width="300" height="168"/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_many.uiml"), """
+                    <screen>
+                      <row gap="4" anchor="top-left" x="10" y="10">
+                        <video id="v1" src="file:gt_av.mp4" width="40" height="22"/>
+                        <video id="v2" src="file:gt_av.mp4" width="40" height="22"/>
+                        <video id="v3" src="file:gt_av.mp4" width="40" height="22"/>
+                        <video id="v4" src="file:gt_av.mp4" width="40" height="22"/>
+                        <video id="v5" src="file:gt_av.mp4" width="40" height="22"/>
+                        <video id="big" src="file:gt_av.mp4" width="160" height="90"/>
+                      </row>
                     </screen>
                     """);
             Files.writeString(base.resolve("ui/gt_media_ambient.uiml"), """
@@ -1098,6 +1160,14 @@ public class MediaClientGameTest implements FabricClientGameTest {
                     """);
         } catch (IOException e) {
             throw new AssertionError("테스트 파일을 만들지 못했다: " + e, e);
+        }
+    }
+
+    private void config(Map<String, String> changes) {
+        try {
+            dev.magyul.betteruiux.core.doc.UiConfig.update(base.resolve("config.toml"), changes);
+        } catch (IOException e) {
+            throw new AssertionError(e);
         }
     }
 

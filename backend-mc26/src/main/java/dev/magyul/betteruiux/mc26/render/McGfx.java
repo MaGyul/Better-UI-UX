@@ -111,8 +111,8 @@ public final class McGfx implements UiGfx {
     /** 외부 이미지/영상(file:, UI 팩, https) 또는 요소별 재생기({@code media:번호})의 동적 텍스처인가. */
     private static boolean isExternal(String texture) { return MediaPlayers.handles(texture) || ExternalImages.handles(texture); }
 
-    private static ExternalImages.Frame externalFrame(String texture) {
-        if (MediaPlayers.handles(texture)) return MediaPlayers.frame(texture);       // <video> 요소(요소마다 따로 재생)
+    private static ExternalImages.Frame externalFrame(String texture, int w, int h) {
+        if (MediaPlayers.handles(texture)) return MediaPlayers.frame(texture, w, h);   // <video> 요소(요소마다 따로 재생). 그린 크기로 해독 크기를 고른다(F10v)
         return ExternalVideos.handles(texture) ? ExternalVideos.texture(texture) : ExternalImages.texture(texture);   // 배경 영상 등(src 공유, 무음)
     }
 
@@ -133,7 +133,7 @@ public final class McGfx implements UiGfx {
             return;
         }
         if (isExternal(texture)) {                       // file:이름.png / .gif / .mp4 — 외부 이미지·영상(동적 텍스처)
-            ExternalImages.Frame f = externalFrame(texture);
+            ExternalImages.Frame f = externalFrame(texture, w, h);
             if (f == null) {                                         // 아직 불러오는 중이거나 실패: 그 자리는 비워 둔다
                 reportExternalFailure(texture);
                 return;
@@ -177,7 +177,7 @@ public final class McGfx implements UiGfx {
             return;
         }
         if (isExternal(texture)) {
-            ExternalImages.Frame f = externalFrame(texture);
+            ExternalImages.Frame f = externalFrame(texture, w, h);
             if (f == null) return;
             boolean fitWhole = u == 0 && v == 0 && regionW == w && regionH == h && texW == w && texH == h;
             if (fitWhole) g.blit(p, f.id(), x, y, 0, 0, w, h, f.width(), f.height(), f.width(), f.height(), argb);
@@ -204,7 +204,7 @@ public final class McGfx implements UiGfx {
         if (p == null || w <= 0 || h <= 0) return false;
         Identifier id;
         if (isExternal(texture)) {
-            ExternalImages.Frame f = externalFrame(texture);
+            ExternalImages.Frame f = externalFrame(texture, w, h);
             if (f == null) return true;                              // 아직 불러오는 중: 그 자리는 비워 둔다(근사로 그려도 비어 있다)
             id = f.id();
         } else {

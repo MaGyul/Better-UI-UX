@@ -287,11 +287,18 @@ F0 에서 code-issues 에 반영한다.
 |---|---|---|---|---|
 | F10a | 미디어 소리 | 8.7-6 → 8.7-5 → 8.7-8 | M~L | GT `Media`, 손(Prism) |
 | F10b | 설정·메시지·확장 | `4-apply-timing`(D14), `5-ffmpeg-log`(D20), `5-link-timeout`, `5-unlink` → `5-vscode-l10n` | M | 단위, vscode `npm test` |
+| F10v | 영상 해독(2026-11-30 추가, 사용자 보고) | 그려지는 크기로 해독, 상한을 넘으면 빈칸 대신 첫 프레임·poster 와 우선순위, 상한을 코어 수로·`[media] maxVideos`(아래) | M | GT `Media`, 손(Prism) |
 | F10c | CSS·UIML | D16·D17·D18 의 효과 없는 것, 8.4-13, 8.4-14, 8.3-9, **새로: `@property`**, **반투명 아이템**(아래) | M+L | core 단위, XSD·lint·위키, GT 스크린샷 |
 | F10d | Java API·서버 | `5.5-open-params`(D26), `5.5-close-hook`, `5.5-i18n-fallback`, `2.6-collect-refs`, `2.6-reload`(D27) | M | GT `DedicatedServer`, 서버 스모크 |
 | F10e | 구조·미래 대비 | 8.1-16(계획 3.6), 8.5-39(계획 5.13, JDK 26+ 전에), 8.5-40(5.14), 계획 8 의 2단계·2.3/6.4 꾸미기 모드(하기로 정함) | L | 항목마다 |
 | F10f | 새 기능: 팩 GLSL 셰이더 | 배경·이미지 셰이더 `shader(경로, 값…)`, 텍스트 에디터(게임 안 코드 에디터·VS Code) 지원, GUI 에디터는 지원하지 않음. 선행: F10c 의 `@property`. [shader-plan.md](shader-plan.md) | L | GT 스크린샷, 단위 |
 
+- **영상 해독(F10v, 2026-11-30 추가, F10c 앞, beta.4 에 함께)**: 요소 영상은 모든 화면·HUD 를 합쳐 동시에 3개만 해독하고, 넘는 영상은 빈칸(소리는 남)이었다.
+  가상 스레드·코루틴은 도움이 안 된다(해독은 CPU 일이고 FFmpeg 는 네이티브 호출이라 캐리어 스레드에 묶인다). 대신:
+  1. **그려지는 크기로 해독**: 최대 960px 대신 그린 크기(GUI px × 배율)에 맞는 단계(160·240·320·480·640·960)로 연다. 커지면 바로, 작아지면 2초 뒤 다시 연다(마지막 그림은 그대로).
+  2. **상한을 넘으면**: 그 영상은 해독하지 않되 빈칸 대신 첫 프레임(작은 크기로 한 장, 따로 스레드 하나)이나 이미 올린 마지막 그림을 보여 준다. 자리는 재생 중 → 그린 넓이 순으로 준다(멈춘 영상은 자리를 내준다).
+  3. **상한**: 기본은 코어 수의 절반(3~8), 설정 `[media] maxVideos`(0 = 자동, 1~16). 설정 저장·`/uiux packs reload` 에서 다시 읽는다.
+  - 테스트: GT `Media`(작게 그린 영상의 해독 크기, 상한 2 에서 영상 6개가 모두 그림을 가짐·해독은 2개, 큰 영상이 자리를 얻음). 위키 영상·소리(상한·해독 크기)·설정 표.
 - **`@property`(F10c, 2026-11-30 추가, F10f 의 선행)**: 등록한 `--변수` 를 타입대로 전환·`@keyframes` 로 움직인다.
   - 등록: `@property --이름 { syntax; inherits; initial-value }`. 타입 `<number> <integer> <length> <percentage> <length-percentage> <color> <angle> <time>` 과 `*`. 타입이 맞지 않는 값은 무효(기본값).
   - 지금은 스타일 계산 끝에 `var()` 를 모두 풀어(`StyleResolver.substituteVars`) 애니메이션 엔진이 변수를 움직여도 그 변수를 쓰는 속성이 따라가지 않는다.
@@ -378,3 +385,4 @@ code-issues 의 항목은 모두 5절 어딘가에 한 번 나온다. 계획 몫
 | 2026-11-30 | F10a 미디어 소리 | (이 커밋) | 8.7-6 열기 실행기 두 스레드·취소된 스트림은 열지 않거나 실행기에서 닫음, 8.7-5 해독기를 연 순간의 시계 위치로 탐색하고 탐색에 걸린 만큼 버림, 8.7-8 게임이 그 범주를 멈춘 동안 시계를 세우고(재생 상태 유지) 볼륨을 채널에 바로 넣음. 테스트: 단위 `suspendedClockHoldsItsPositionButStaysPlaying`, GT `Media` 의 `seekStormKeepsDecodersBounded`(탐색 40번 뒤 해독기 1개)·`gamePauseHoldsTheCategory`·`loopToggleOnLongTrack`(3초짜리는 엔진이 미리 채우며 끝까지 읽어 반복을 켤 때 한 번 다시 만든다). 전체 GameTest 통과. 위키 영상·소리(일시 정지 규칙) |
 | 2026-11-30 | F10b 설정·메시지·확장 | (이 커밋) | `4-apply-timing`(설정 저장·`/uiux packs reload` 에서 브리지·linkedPacks·types 다시 평가, `/uiux bridge` 로 연 브리지는 off 일 때만 닫힘), `5-ffmpeg-log`(로그 58줄·서버 번들 경고 영어, 서버 스모크 검사 맞춤), `5-link-timeout`(우리 확인 창일 때만 전 화면으로), `5-unlink`(팩 목록에 linked, 연결 풀기는 연결된 팩에서 고름), `5-vscode-l10n`(`vscode.l10n`, 한국어 묶음 55개), 8.6-10(`npm run types` 를 cmd.exe 에 `.\gradlew.bat`). 함께: F10a 의 반복 끄기는 끈 스트림을 시계 끝에서 늘 멈춘다(짧은 소리는 끄기 전에 다음 회차를 미리 채움), 위키의 낡은 `playbackRate` 없음 문구. 테스트: GT `Editor` `bridgeFollowsConfigChanges`·`linkTimeoutReturnsToThePreviousScreen`, 전체 GameTest·서버 스모크·VS Code 시험 통과(script-graal 단위 시험 두 개가 부하 중 300ms 한도로 한 번 실패, 혼자 다시 돌리면 통과) |
 | 2026-11-30 | 1.0.0-beta.3 릴리스 | (이 커밋) | F10a(미디어 소리)·F10b(설정·메시지·확장)·순수 Java 해독기 파일 바이트 공유(영상을 많이 복제하면 OOM, 사용자 보고). 전체 GameTest(F10b 끝), Media GT·core 단위·서버 스모크(OOM 고침 뒤) 통과. 스크립트 애드온은 그대로 1.0.0-beta |
+| 2026-11-30 | F10v 영상 해독 | (이 커밋) | 그린 크기로 해독(160~960 단계, 커지면 바로·작아지면 2초 뒤 다시 열기), 해독 자리는 재생 중 → 넓은 순으로 상한까지, 나머지와 자리를 기다리는 영상은 첫 프레임 한 장(따로 스레드 하나), 상한은 코어 절반(3~8)·`[media] maxVideos`(설정 저장·packs reload 에서 다시 읽음). 고침 중 찾은 것: `frame()` 이 자리 허락 없이 해독 스레드를 열던 길. 테스트: GT `Media` 의 `decodesAtTheDrawnSize`(40px 영상 160, 큰 영상 960, 배율 4)·`slotsGoToPlayingLargeVideos`(상한 2, 영상 6개 모두 그림, 큰 영상이 자리). 전체 GameTest 통과. 위키 영상·소리·설정·알려진 한계 |

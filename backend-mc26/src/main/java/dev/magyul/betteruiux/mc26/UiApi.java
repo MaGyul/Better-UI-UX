@@ -179,6 +179,7 @@ public final class UiApi {
     public static void configChanged() {
         dev.magyul.betteruiux.mc26.bridge.GameBridge.reevaluate();
         dev.magyul.betteruiux.mc26.script.TypesWriter.reevaluate();
+        dev.magyul.betteruiux.mc26.render.MediaPlayers.reloadConfig();   // [media] maxVideos(F10v)
     }
 
     /** {@link PackRoots#fromContentRoots} 와 같다(이전 이름). */
