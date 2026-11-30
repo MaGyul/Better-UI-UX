@@ -1142,7 +1142,7 @@ code-issues 8.1-1 의 고칠 방향을 구체화한 것이다. 메뉴 대체와 
   - **0단계**(컨테이너 대체 수정과 함께): 컨테이너 쪽 태그 버그를 고친다. 값 자르기(5.7), 바인딩(5.8), 다시 놓기(5.3), `container-area` 명세와 진단(5.16).
   - **1단계**(같은 릴리스): 공용 해석기와 `numbering` 속성, 컨테이너 대체 밖의 표시(실제 `ItemStack`, 바닐라 툴팁, 빈 갑옷·방패 칸 아이콘). 패킷을 보내지 않는다.
   - **1b**(작은 버그 수정, 지금도 있는 문제): 팩 화면을 스스로 닫을 때 커서와 2x2 제작 칸에 남은 아이템을 돌려놓는다(code-issues 8.5-13, 3.1 의 `ScreenClose` 와 함께).
-  - **2단계**(선택, 낮은 우선): 팩 화면에서 `interactive="true"` 칸만 클릭을 받는다. 좌·우클릭은 PICKUP, Shift+클릭은 QUICK_MOVE 다. 바닐라 입력을 다 갖춘 인벤토리 꾸미기는 이제 컨테이너 대체로 할 수 있으므로 꼭 필요하지 않다.
+  - **2단계**(선택, 낮은 우선): 팩 화면에서 `interactive="true"` 칸만 클릭을 받는다. 좌·우클릭은 PICKUP, Shift+클릭은 QUICK_MOVE 다. 바닐라 입력을 다 갖춘 인벤토리 꾸미기는 이제 컨테이너 대체로 할 수 있으므로 꼭 필요하지 않다. **(F10e-6 에서 함, 2026-12-01.)**
   - **3단계**는 대부분 필요 없다. 숫자키, 더블클릭, 드래그, 제작 칸은 컨테이너 대체에서 바닐라가 처리한다. 크리에이티브 인벤토리는 대체하지 않으므로(1-2 A) 바닐라 화면이 그대로 처리한다. 남는 것은 고정 스택 `item=` 과 `player-model look` 정도다.
 - **바닐라 컨테이너 화면의 입력 처리를 옮겨 오지 않는다.** 컨테이너 대체가 이미 바닐라에 맡기고 있으므로 팩 화면에서 다시 짤 이유가 더 줄었다. 드래그 분배, Q 버리기, 바깥 클릭 버리기, 가운데 클릭 복제는 팩 화면에서 하지 않는다.
 - **쓰는 것은 바닐라 jar 의 공개 API 뿐이다(javap 로 확인).**
@@ -1293,6 +1293,8 @@ code-issues 8.1-1 의 고칠 방향을 구체화한 것이다. 메뉴 대체와 
    - 클라이언트는 `menu.clicked` 로 결과를 예측하고 패킷을 보낸다(`MultiPlayerGameMode.java:495-533`).
    - 서버는 id, 관전·죽음, `stillValid`(InventoryMenu 는 늘 참), 칸 범위만 보고 적용한 뒤 바뀐 것을 그 자리에서 보낸다(`ServerGamePacketListenerImpl.java:2042-2078`). stateId 가 어긋나도 거절하지 않고 전체를 다시 보낸다.
 - 보내지 않는 것: THROW, slot -999(바깥 버리기), QUICK_CRAFT, CLONE, SWAP, PICKUP_ALL.
+  - 2026-12-01 갱신: QUICK_CRAFT(끌어서 나누기)와 PICKUP_ALL(더블 클릭 모으기)은 F10e-6 에서 넣었다(158d462). THROW(Q), SWAP(숫자키·왼손 키), slot -999(바깥 버리기)는
+    code-fix-plan F10e-7 로 한다(바깥의 뜻은 D34). CLONE 은 크리에이티브 전용이라 넣지 않는다.
 - **스크립트는 칸을 누를 수 없다.** `el.click()` 은 `UiDocument.activate` → `widget.keyPressed(SPACE)` 로만 위젯에 닿는다(`UiDocument.java:2314-2325`). 칸 위젯은 `keyPressed` 와 `focusable` 을 구현하지 않는다. JS `dispatchEvent` 는 JS 리스너만 부른다(`script-graal/…/dom/10-events.js:221-227`).
 - **스크립트는 클릭을 막을 수 있다.** `pointerdown` 에서 `preventDefault()` 하면 아이템이 옮겨지지 않는다.
 
