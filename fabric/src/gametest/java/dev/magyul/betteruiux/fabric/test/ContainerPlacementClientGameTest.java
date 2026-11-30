@@ -39,6 +39,16 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext ctx) {
+        // F10e(5.13): access widener 가 슬롯·GUI 크기의 final 을 풀었다(앞으로의 JDK 가 final 필드 리플렉션 쓰기를 막아도 옮길 수 있다)
+        try {
+            for (var f : new java.lang.reflect.Field[] {net.minecraft.world.inventory.Slot.class.getDeclaredField("x"), net.minecraft.world.inventory.Slot.class.getDeclaredField("y"),
+                    net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class.getDeclaredField("imageWidth"),
+                    net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class.getDeclaredField("imageHeight")}) {
+                check(!java.lang.reflect.Modifier.isFinal(f.getModifiers()), f + " 는 final 이 아니어야 한다(access widener)");
+            }
+        } catch (NoSuchFieldException e) {
+            throw new AssertionError(e);
+        }
         base = FabricLoader.getInstance().getConfigDir().resolve("better-uiux");
         packs = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks");
         write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","

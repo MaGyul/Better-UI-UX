@@ -13,6 +13,7 @@
     "modmenu": ["dev.magyul.betteruiux.fabric.ModMenuIntegration"]
   },
   "mixins": ["better_uiux.mixins.json"],
+  "accessWidener": "better_uiux.accesswidener",
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "~26.3",

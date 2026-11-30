@@ -68,6 +68,7 @@ if (!providers.gradleProperty("scriptFromMods").isPresent) tasks.matching { it.n
 
 // 전용 서버 스모크(./gradlew :fabric:runServerSmoke): 진짜 전용 서버를 build/run/serverSmoke 에서 띄워 확인하고 끈다(../gradle/server-smoke.gradle.kts).
 loom {
+    accessWidenerPath = file("src/main/resources/better_uiux.accesswidener")   // Slot.x/y, imageWidth/Height 의 final 을 푼다(F10e)
     runs {
         register("serverSmoke") {
             server()

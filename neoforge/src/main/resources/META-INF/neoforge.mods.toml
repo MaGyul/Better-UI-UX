@@ -28,3 +28,7 @@ XML/CSS-style declarative UI system with in-game live editor.
 
 [[mixins]]
     config="better_uiux.neoforge.mixins.json"
+
+# 슬롯·GUI 크기의 final 을 푼다(F10e, screen-replace-plan 5.13)
+[[accessTransformers]]
+    file="META-INF/accesstransformer.cfg"

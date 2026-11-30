@@ -263,6 +263,7 @@
   "better_uiux.doc.slot_covered": "<%s>: a slot cell is covered by <%s>, so its vanilla slot is not placed (give decorations over slots pointer-events: none)",
   "better_uiux.doc.slot_transform_approx": "<%s>: under a scale or rotate transform; vanilla slots cannot be transformed, so each one is placed at the transformed cell center",
   "better_uiux.doc.slot_vanilla_slots": "<%s>: slot positions are ignored with <screen vanilla-slots=\"true\"> (vanilla keeps every slot in its own place); only the frame is drawn",
+  "better_uiux.doc.slots_cannot_move": "Container slots cannot be moved on this Java version (final fields): they stay where the vanilla screen puts them",
   "better_uiux.doc.slot_not_in_menu": "<%s>: slot %s is not in this menu (%s slots, numbered from 0), so that cell stays empty",
   "better_uiux.doc.slot_duplicate": "<%s>: slot %s is already placed by another <%s>; the first one keeps it, so this cell stays empty",
   "better_uiux.doc.slot_missing": "<item-slot>: slot \"%s\" is not a slot number, so it only draws an empty frame",

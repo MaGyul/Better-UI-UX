@@ -307,6 +307,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     private static Field slotX, slotY, imageW, imageH;
     private static boolean reflectFailed;
+    /** 슬롯을 옮기지 못한다는 문서 경고를 이 화면에서 냈는가. */
+    private boolean warnedReflect;
 
     /**
      * 옮기기 전 슬롯 자리 {x, y}(렌더 스레드 전용). 화면보다 오래 사는 슬롯은 공유 {@code player.inventoryMenu} 것뿐이라, 닫을 때 되돌리지 않으면
@@ -518,7 +520,14 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             return;
         }
         // 캐시(지난번 레이아웃)와 비교하지 않는다: restoreSlots·핫리로드·1대1 분기가 실제 Slot.x/y·leftPos 를 바꾼 뒤에도 다시 놓게(screen-replace-plan 5.0)
-        if (doc.layout() == null || !reflect()) return;
+        if (doc.layout() == null) return;
+        if (!reflect()) {
+            if (!warnedReflect) {                                          // 로그만으로는 팩 작성자가 모른다: 문서 진단으로도(5.13)
+                warnedReflect = true;
+                doc.warn(I18n.tr("better_uiux.doc.slots_cannot_move"));
+            }
+            return;
+        }
         List<UiElement> placers = new ArrayList<>();
         Map<Integer, int[]> pos = slotPositions(placers);
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
