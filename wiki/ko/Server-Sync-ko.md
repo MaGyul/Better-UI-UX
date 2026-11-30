@@ -60,9 +60,11 @@ Better UI/UX 가 있는 서버는 플레이어에게 화면과 UI 팩을 내려�
 /serverui open <플레이어> mymod:shop/pages/buy  # 팩 안의 화면(클라이언트가 가진 팩이든 서버가 보낸 팩이든)
 /serverui close <플레이어> <id>
 /serverui state <플레이어> <키> <값>            # 문서에서 {server.<키>} 로 읽는다
+/serverui reload                              # server-ui/, uiuxpacks/, 모드 팩과 [server] 설정을 다시 읽는다
 ```
 
 - `/serverui` 는 권한 `better_uiux:serverui` 가 있어야 한다(기본 권한 레벨 2, [권한 노드](#권한-노드)).
+- `reload` 는 `better_uiux:publish` 권한도 있어야 한다(발행과 같다). 접속 중인 클라이언트는 새 목록을 받고 바뀐 파일만 받는다.
 - `open`, `close`, `state` 는 결과를 답한다. 그 플레이어에게 서버 UI 기능이 없으면(모드가 없거나 서버 기능이 꺼짐) 그렇다고 알리고 아무것도 하지 않는다. `close` 는 그 화면이 그 플레이어에게 열려 있지 않았을 때도 알려 준다.
 - id 에는 영문, 숫자, `_ . : - /` 만 쓰고 128자까지다. 팩 화면 id 는 `<ns>:<팩>[/<경로>]` 형식이다([UI 팩](UI-Packs-ko#화면-열기)).
 - 클라이언트에 그 팩도 화면도 없으면 열리지 않고, 클라이언트는 화면이 닫혔다고 알린다. 아직 받는 중인 평면 화면은 다 받은 뒤에 열린다.
@@ -121,7 +123,8 @@ ServerSync.registerAction("shop:buy",
 ```
 
 인자 형식은 `Arg.string(최대 길이)`, `Arg.integer(최소, 최대)`, `Arg.number(최소, 최대)`, `Arg.bool()` 이고, 각각 `.optional()` 을 붙일 수 있다.
-Java 에서는 `ServerSync.open(player, id, params)`, `ServerSync.close(player, id)`, `ServerSync.set(player, key, value)` 로 화면을 열고 닫고 값을 줄 수도 있다. 자세한 것은 [Java API](Java-API-ko).
+Java 에서는 `ServerSync.open(player, id, params)`, `ServerSync.close(player, id)`, `ServerSync.set(player, key, value)` 로 화면을 열고 닫고 값을 줄 수도 있다.
+`open` 의 `params` 는 그 화면에서 `{params.키}`, 스크립트에서 `screen.params` 로 보인다. 자세한 것은 [Java API](Java-API-ko).
 
 ## 이미지·영상·소리
 
@@ -235,6 +238,7 @@ https 미디어는 클라이언트의 `[media] remote`(기본 `"pinned"`)가 정
 ## 알려진 한계
 
 - 발행은 파일을 추가하거나 덮어쓰기만 한다. 서버 파일 삭제는 직접 해야 한다. 팩에서 지운 파일도 서버에는 남는다.
-- `server-ui/` 의 파일을 손으로 고친 것(과 `[server]` 설정)은 서버를 다시 시작해야 적용된다. 에디터 발행만 번들을 바로 갱신한다.
+- `server-ui/` 의 파일을 손으로 고친 것(과 `[server]` 설정)은 `/serverui reload` 나 서버 재시작 뒤에 적용된다. 에디터 발행은 번들을 바로 갱신한다.
+- 낱개 화면을 발행하면 그 화면과, 그 화면이 include·link 하는 로컬 `ui/` 파일을 보낸다. 다른 팩 참조(`packs:…`)는 건너뛴다: 그 팩도 서버에 있어야 한다.
 - 번들 안의 미디어 파일은 UI 팩 안에서만 쓸 수 있다. 평면 서버 화면은 https 를 써야 한다.
 - 클라이언트에 같은 id 의 팩이 있으면 서버의 `uiuxpacks/`·모드 팩은 받지 않으므로, 버전이 다르면 화면이 서버의 의도와 다르게 보일 수 있다.

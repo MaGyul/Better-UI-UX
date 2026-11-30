@@ -126,7 +126,15 @@ UiApi.onDocumentOpened((id, doc) -> {
     doc.on("#amount", UiEvent.Type.CHANGE, ev -> System.out.println(ev.target().attr("value")));
     doc.query("#title").addClass("open");
 });
+
+UiApi.onDocumentClosed((id, doc) -> {                         // the document left the screen
+    if (id.equals("mymod:shop/index")) ShopTimers.stop(doc);
+});
 ```
+
+`onDocumentClosed` runs when a document leaves the screen: the screen closes or another screen replaces it, a hot reload swaps in a new document (for the old one),
+or a HUD document is reloaded or turned off. Use it to undo what `onDocumentOpened` set up. Opening a child screen (options …) and coming back shows the
+same document again; `onDocumentOpened` is not called again then.
 
 Ids are normalised: `mymod:shop` arrives as `mymod:shop/index`. A screen a server opened keeps the id the server sent.
 The listener runs on the client thread before the first layout; an exception in it is logged and the other listeners still run.
@@ -358,7 +366,7 @@ ServerSync.close(player, "mymod:shop");
 
 | Method | What it does |
 |---|---|
-| `ServerSync.open(player, id, params)` | Opens a screen: a file in the server's `server-ui/`, a pack the server sent, or a pack the client has. Returns `false` if the player has no server features. `params` are not used by the client yet — pass `Map.of()` |
+| `ServerSync.open(player, id, params)` | Opens a screen: a file in the server's `server-ui/`, a pack the server sent, or a pack the client has. Returns `false` if the player has no server features. `params` (strings, numbers, booleans) show in the document as `{params.key}` (a key not passed is empty) and in scripts as `screen.params` |
 | `ServerSync.close(player, id)` | Closes that screen if it is open |
 | `ServerSync.set(player, key, value)` | A per-player value, read as `{server.key}`. `String`, `Boolean` or a `Number`; use JSON text for lists and objects. At most 256 keys, values about 4 KB. Returns `true` if the value was sent and `false` if the player has no server features (no mod, or server features off) |
 | `ServerSync.session(player).clear(key)` | Removes a value (`session` is `null` before the player joined) |
@@ -389,6 +397,8 @@ Msg later = I18n.msg("mymod.shop.sold", item);              // key + arguments, 
 ```
 
 - On the client `I18n.tr` looks in the game's language table, so your mod's `assets/<modid>/lang/<language>.json` works. An unknown key returns the key.
+- Where there is no game language table (a dedicated server, the English fallback of a `Msg` sent to a player), keys are looked up in the mod's own
+  `assets/<modid>/lang/<language>.json`, then its `en_us.json`. The mod id is the key's first segment (`mymod.shop.title`), or the second (`item.mymod.gem`).
 - `UiDocument.translate` uses the same order as `{t:key}`: the document's pack (`lang/<language>.json`, then `en_us`), then the game ([Translations](Translations)).
 - Text you put into a document from Java with `setText` stays in the language of the moment. Prefer `{t:key}` in the document, which follows language changes.
 - On the server, send your own keys with `Component.translatable(...)`; values set with `ServerSync.set` are shown as is, not translated.
@@ -397,7 +407,7 @@ Msg later = I18n.msg("mymod.shop.sold", item);              // key + arguments, 
 
 | Code | Thread |
 |---|---|
-| Action handlers, `onDocumentOpened`, `UiEvent` handlers, data source and binding suppliers, widget methods | Client (render) thread |
+| Action handlers, `onDocumentOpened`, `onDocumentClosed`, `UiEvent` handlers, data source and binding suppliers, widget methods | Client (render) thread |
 | `UiApi.open`, `edit`, `editor` | Any thread (they hand over to the client thread) |
 | Other `UiDocument`/`UiElement` calls from your code | The client thread. From elsewhere, use `Minecraft.getInstance().execute(...)` |
 | `ScriptModule.open`, `Session.call` | The document's script thread; use `ctx.onRender` / `ctx.onRenderLater` for game objects |
@@ -406,7 +416,5 @@ Msg later = I18n.msg("mymod.shop.sold", item);              // key + arguments, 
 ## Known limits
 
 - No Maven artifact and no API stability promise yet (see [Depending on Better UI/UX](#depending-on-better-uiux)).
-- There is no hook for a document closing. A script module's `Session.close()` is the only Java callback tied to a document's end.
-- `params` of `ServerSync.open` are not used on the client.
 
 More in [Known Limitations](Known-Limitations), [FAQ](FAQ) and [Troubleshooting](Troubleshooting).

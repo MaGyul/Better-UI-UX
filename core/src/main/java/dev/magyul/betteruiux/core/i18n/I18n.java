@@ -7,7 +7,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 사용자에게 보이는 문구의 번역. core 는 마인크래프트를 모르므로 자기 언어 파일({@code assets/better_uiux/lang})을 직접 읽고,
  * 백엔드가 게임의 언어 테이블({@link #setTranslator})과 고른 언어({@link #setLocale})를 넣어 준다.
- * <p>찾는 순서: 넣어 준 테이블 → 내장 파일(지금 언어) → 내장 파일(en_us) → 키 그대로.
+ * <p>찾는 순서: 넣어 준 테이블 → 내장 파일(지금 언어) → 내장 파일(en_us) → 키의 모드 언어 파일({@code assets/<모드id>/lang}, 지금 언어 → en_us) → 키 그대로.
+ * 모드 id 는 키의 첫 마디({@code mymod.shop.title}), 없으면 둘째 마디({@code item.mymod.x})다(5.5-i18n-fallback).
  * 서식은 마인크래프트와 같다: {@code %s}(차례대로), {@code %1$s}(자리 지정), {@code %%}.
  * <p>언어를 넣지 않았으면 시스템 속성 {@code betteruiux.lang}, 그것도 없으면 {@code en_us}.
  */
@@ -66,7 +67,23 @@ public final class I18n {
             }
         }
         String v = builtin(locale).get(key);
-        return v != null ? v : builtin(FALLBACK).get(key);
+        if (v == null) v = builtin(FALLBACK).get(key);
+        if (v == null) v = modPattern(key, locale);
+        return v != null ? v : modPattern(key, FALLBACK);
+    }
+
+    private static final Map<String, Map<String, String>> MODS = new ConcurrentHashMap<>();
+
+    /** 키의 모드 언어 파일({@code assets/<모드id>/lang/<언어>.json}, 클래스 경로)에서 찾는다. 첫 마디, 그다음 둘째 마디를 모드 id 로 본다. */
+    private static String modPattern(String key, String lang) {
+        String[] parts = key.split("\\.", 3);
+        for (int i = 0; i < Math.min(2, parts.length - 1); i++) {
+            String ns = parts[i];
+            if (ns.equals("better_uiux") || !ns.matches("[a-z0-9_\\-]{1,64}")) continue;
+            String v = MODS.computeIfAbsent(ns + "/" + lang, k -> LangTable.mod(ns, lang)).get(key);
+            if (v != null) return v;
+        }
+        return null;
     }
 
     public static boolean has(String key) { return lookup(key) != null; }
@@ -79,13 +96,14 @@ public final class I18n {
 
     /** 영어(기준 언어) 문구: 번역 테이블이 없는 상대(모드가 없는 클라이언트, 서버 콘솔)에게 보일 문구. */
     public static String english(String key, Object... args) {
-        String p = builtin(FALLBACK).get(key);
-        return p == null ? key : format(p, args);
+        return format(englishPattern(key), args);
     }
 
-    /** 영어(기준 언어) 문구의 서식 적용 전 모양. 모르는 키면 키 그대로. */
+    /** 영어(기준 언어) 문구의 서식 적용 전 모양: 내장 파일, 없으면 키의 모드 en_us 파일. 모르는 키면 키 그대로. */
     public static String englishPattern(String key) {
+        if (key == null) return "";
         String p = builtin(FALLBACK).get(key);
+        if (p == null) p = modPattern(key, FALLBACK);
         return p == null ? key : p;
     }
 

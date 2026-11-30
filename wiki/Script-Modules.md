@@ -137,8 +137,9 @@ READ. The screen the script belongs to.
 
 | Member | Returns | Level | Notes |
 |---|---|---|---|
-| `info` (property) | `{id, replaces, title, width, height, pause, open}` | READ | `id` is the screen id (`packs:x/y`, `null` if not open); `replaces` is the vanilla screen id being replaced (`null` if not a replacement); `width`/`height` in GUI px; `pause` whether it pauses the game; `open` whether this document is on screen |
+| `info` (property) | `{id, replaces, title, width, height, pause, open, params}` | READ | `id` is the screen id (`packs:x/y`, `null` if not open); `replaces` is the vanilla screen id being replaced (`null` if not a replacement); `width`/`height` in GUI px; `pause` whether it pauses the game; `open` whether this document is on screen |
 | `id`, `replaces`, `width`, `height` (properties) | as in `info` | READ | Shortcuts for the `info` fields |
+| `params` (property) | object | READ | Values the server passed when it opened this screen (`ServerSync.open(player, id, params)`); `{}` otherwise |
 | `back()` | — | READ | Closes the way the original screen would (to its parent screen, or to the game). `InvalidStateError` if the screen is already closed |
 | `close()` | — | READ | Closes the screen (to the game; outside a world the title screen reopens). An open container (chest, furnace, player inventory) is also closed on the server, as Esc does; items on the cursor or in the 2x2 crafting grid go back to the inventory |
 | `open(ref: string)` | — | READ | Opens another screen: a pack screen id (`packs:x/y`) or a path relative to this document (`./other.uiml`). Closing it returns here. In a screen a server opened, a pack id throws `SecurityError`; relative paths still work |
