@@ -48,7 +48,8 @@ public final class ClientSync {
     private static volatile boolean serverFeaturesDisabled;
     private static volatile Path cacheFiles;
     private static volatile Map<String, Object> latestState = Map.of();
-    private static final java.util.List<String> PENDING_OPENS = new java.util.ArrayList<>();
+    /** 번들을 받는 중이라 미뤄 둔 열기: id → 서버가 넘긴 params(D26). */
+    private static final java.util.Map<String, Map<String, Object>> PENDING_OPENS = new java.util.LinkedHashMap<>();
     private static volatile DiskCache diskCache;
     private static int publishStep;
 
@@ -90,7 +91,7 @@ public final class ClientSync {
             public void onBundleReady(BundleManifest m, int policy) {
                 LOG.info("[better-uiux] server UI bundle ready: {} files, hash {}", m.files().size(), m.hash().substring(0, 8));
                 registerServerPacks();
-                for (String id : java.util.List.copyOf(PENDING_OPENS)) openServerUi(id);      // 받는 중이라 미뤄 둔 화면
+                for (var e : java.util.List.copyOf(PENDING_OPENS.entrySet())) openServerUi(e.getKey(), e.getValue());   // 받는 중이라 미뤄 둔 화면
                 PENDING_OPENS.clear();
             }
             public void onBundleCurrent() { registerServerPacks(); }               // 캐시가 최신이라 받을 것이 없다: 캐시의 팩을 바로 등록한다
@@ -101,7 +102,7 @@ public final class ClientSync {
                 publishStep = step;
                 if (step < 4) UiOpener.say(Minecraft.getInstance(), I18n.tr("better_uiux.client.publish.progress", step * 25, sent * 16 / 1024, total * 16 / 1024));
             }
-            public void onOpenUi(String id, Map<String, Object> params) { openServerUi(id); }
+            public void onOpenUi(String id, Map<String, Object> params) { openServerUi(id, params); }
             public void onCloseUi(String id) {
                 PENDING_OPENS.remove(id);                                            // 받는 중이라 미뤄 둔 열기도 닫는다
                 if (Minecraft.getInstance().gui.screen() instanceof UiScreen s && s.isServerUi() && s.uiId().equals(id)) Minecraft.getInstance().gui.setScreen(null);
@@ -226,6 +227,11 @@ public final class ClientSync {
         var m = REF.matcher(new String(data, StandardCharsets.UTF_8));
         while (m.find()) {
             String ref = m.group(1) != null ? m.group(1) + (m.group(1).endsWith(".uiml") ? "" : ".uiml") : m.group(2);
+            // 평범한 로컬 이름이 아닌 참조(packs:…, 게임 리소스, ${매개변수}·{바인딩})는 이 폴더의 파일이 아니다: 거절하지 않고 건너뛴다(2.6-collect-refs)
+            if (!UiSources.validName(ref)) {
+                LOG.info("[better-uiux] publish '{}': '{}' is not a file in ui/, not sent", file, ref);
+                continue;
+            }
             collect(ui, ref, out, depth + 1);
         }
     }
@@ -257,6 +263,35 @@ public final class ClientSync {
     }
 
     private static final java.util.regex.Pattern SERVER_REF = java.util.regex.Pattern.compile("\\{(server\\.[A-Za-z0-9_.\\-]+)\\}");
+    private static final java.util.regex.Pattern PARAMS_REF = java.util.regex.Pattern.compile("\\{(params\\.[A-Za-z0-9_.\\-]+)\\}");
+
+    /**
+     * 서버가 넘긴 params 를 {@code {params.키}} 로 묶고 스크립트 {@code screen.params} 에 둔다(D26). 문서가 쓰는데 서버가 넘기지 않은 키는
+     * 빈 값으로 둔다({@code {params.키}} 글자 그대로 보이지 않게).
+     */
+    static void bindParams(UiDocument doc, Map<String, Object> params) {
+        doc.setOpenParams(params);
+        for (Map.Entry<String, Object> e : params.entrySet()) {
+            if (!e.getKey().matches("[A-Za-z0-9_.\\-]+")) continue;
+            Object v = e.getValue() == null ? "" : e.getValue();
+            doc.bindJson("params." + e.getKey(), () -> v);
+        }
+        java.util.Set<String> used = new java.util.HashSet<>();
+        collectRefs(doc.root(), PARAMS_REF, "{params.", used);
+        for (String name : used) if (!params.containsKey(name.substring(7))) doc.bindJson(name, () -> "");
+    }
+
+    private static void collectRefs(dev.magyul.betteruiux.core.xml.UiNode n, java.util.regex.Pattern p, String marker, java.util.Set<String> out) {
+        for (String v : n.attributes().values()) scanRefs(v, p, marker, out);
+        scanRefs(n.text(), p, marker, out);
+        for (var c : n.children()) collectRefs(c, p, marker, out);
+    }
+
+    private static void scanRefs(String s, java.util.regex.Pattern p, String marker, java.util.Set<String> out) {
+        if (s == null || s.indexOf(marker) < 0) return;
+        var m = p.matcher(s);
+        while (m.find() && out.size() < 256) out.add(m.group(1));
+    }
 
     private static void collectServerKeys(dev.magyul.betteruiux.core.xml.UiNode n, java.util.Set<String> out) {
         for (String v : n.attributes().values()) scan(v, out);
@@ -275,7 +310,13 @@ public final class ClientSync {
      * 서버가 배포한 팩({@code server:<팩>}, 내게 없어서 받은 uiuxpacks/모드 팩)이거나 내가 이미 가진 팩이다.
      * 번들을 아직 받는 중이면 끝난 뒤에 연다.
      */
-    static void openServerUi(String id) {
+    static void openServerUi(String id) { openServerUi(id, Map.of()); }
+
+    /**
+     * @param params 서버가 {@code ServerSync.open(player, id, params)} 로 넘긴 값: 문서의 {@code {params.키}} 바인딩과 스크립트 {@code screen.params}(D26)
+     */
+    static void openServerUi(String id, Map<String, Object> params) {
+        Map<String, Object> openParams = params == null ? Map.of() : params;
         Minecraft mc = Minecraft.getInstance();
         Path dir = cacheFiles;
         ClientSyncCore c0 = core;
@@ -293,12 +334,12 @@ public final class ClientSync {
         if (packId) {
             loc = packLocation(id, serverWins);
             if (loc == null) {
-                missing(mc, c0, id);
+                missing(mc, c0, id, openParams);
                 return;
             }
         } else {
             if (!Files.isRegularFile(dir.resolve(id + ".uiml"))) {
-                missing(mc, c0, id);
+                missing(mc, c0, id, openParams);
                 return;
             }
             Path localUi = baseDir.resolve("ui");
@@ -314,6 +355,7 @@ public final class ClientSync {
         try {
             UiDocument doc = UiDocumentLoader.load(loc, metrics);
             doc.markServerUi();                                                   // onDocumentOpened 훅도 서버 화면인지 안다
+            bindParams(doc, openParams);
             UiApi.fireOpened(id, doc);
             // 문서 id 는 서버가 보낸 그대로 둔다(정규화하지 않는다): 서버는 그 id 로 동작과 닫힘을 추적한다
             mc.gui.setScreen(new UiScreen(Component.literal(id), id, loc, baseDir, metrics, doc, null, options));
@@ -329,19 +371,17 @@ public final class ClientSync {
      * 열 화면 파일이 없다. 번들을 받는 중이면 끝난 뒤에 열고({@link #pendOpen}), 아니면 받을 것이 없으므로 알리고
      * 서버에 닫혔다고 알린다: 서버가 이 화면을 열린 것으로 두고 동작을 계속 받거나, 나중의 재동기화 때 튀어나오지 않게.
      */
-    private static void missing(Minecraft mc, ClientSyncCore c0, String id) {
-        if (!c0.receivingBundle() || !pendOpen(id)) {
+    private static void missing(Minecraft mc, ClientSyncCore c0, String id, Map<String, Object> params) {
+        if (!c0.receivingBundle() || !pendOpen(id, params)) {
             UiOpener.say(mc, I18n.tr("better_uiux.client.server_screen_missing", id));
             c0.closedUi(id);
         }
     }
 
     /** @return 미뤘는지(미뤄 둔 화면이 이미 많으면 false: 서버가 이 화면을 열린 것으로 두지 않게 {@link #missing} 이 닫혔다고 알린다) */
-    private static boolean pendOpen(String id) {
-        if (!PENDING_OPENS.contains(id)) {
-            if (PENDING_OPENS.size() >= 8) return false;
-            PENDING_OPENS.add(id);
-        }
+    private static boolean pendOpen(String id, Map<String, Object> params) {
+        if (!PENDING_OPENS.containsKey(id) && PENDING_OPENS.size() >= 8) return false;
+        PENDING_OPENS.put(id, params);                                            // 다시 열기를 요청하면 새 params 로
         LOG.info("[better-uiux] '{}' opens shortly: the bundle is still downloading", id);
         return true;
     }

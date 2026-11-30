@@ -493,6 +493,15 @@ public final class UiDocument {
 
     public String sourcePath() { return sourcePath; }
 
+    private volatile Map<String, Object> openParams = Map.of();
+
+    /** 이 화면을 연 쪽이 넘긴 값(서버의 {@code ServerSync.open(player, id, params)}). 없으면 비어 있다. 스크립트 {@code screen.params}. */
+    public Map<String, Object> openParams() { return openParams; }
+
+    public void setOpenParams(Map<String, Object> params) {
+        this.openParams = params == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(params));
+    }
+
     private java.util.List<dev.magyul.betteruiux.core.doc.source.UiSource> readSources = java.util.List.of();
 
     /** 이 문서를 읽으며 파일을 읽은 소스(자기 팩, include·스타일시트를 가져온 다른 팩). 핫리로드 감시에 쓴다. */

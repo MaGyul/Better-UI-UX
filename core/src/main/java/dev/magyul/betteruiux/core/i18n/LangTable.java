@@ -28,6 +28,21 @@ public final class LangTable {
     }
 
     /** 이 모드에 든 언어 파일({@code assets/better_uiux/lang/<언어>.json}). 없거나 읽지 못하면 빈 표. */
+    /** 모드의 언어 파일({@code /assets/<ns>/lang/<locale>.json}): 스레드 문맥 클래스 로더, 그다음 이 클래스의 로더에서 찾는다. 없으면 빈 맵. */
+    static Map<String, String> mod(String ns, String locale) {
+        if (!validLocale(locale)) return Map.of();
+        String path = "assets/" + ns + "/lang/" + locale + ".json";
+        for (ClassLoader cl : new ClassLoader[] {Thread.currentThread().getContextClassLoader(), LangTable.class.getClassLoader()}) {
+            if (cl == null) continue;
+            try (InputStream in = cl.getResourceAsStream(path)) {
+                if (in != null) return Map.copyOf(parse(new String(in.readAllBytes(), StandardCharsets.UTF_8)));
+            } catch (IOException | RuntimeException e) {
+                return Map.of();
+            }
+        }
+        return Map.of();
+    }
+
     static Map<String, String> builtin(String locale) {
         if (!validLocale(locale)) return Map.of();
         try (InputStream in = LangTable.class.getResourceAsStream("/assets/better_uiux/lang/" + locale + ".json")) {

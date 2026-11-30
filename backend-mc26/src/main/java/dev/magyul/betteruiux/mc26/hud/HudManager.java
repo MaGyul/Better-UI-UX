@@ -65,6 +65,7 @@ public final class HudManager {
             for (UiFileWatcher w : WATCHERS) w.close();
             WATCHERS.clear();
             WATCHED.clear();
+            for (Map.Entry<String, UiDocument> e : DOCS.entrySet()) UiApi.fireClosed(e.getKey(), e.getValue());   // 모드의 닫힘 훅
             for (UiDocument d : DOCS.values()) {
                 HudLayers.release(d);
                 dev.magyul.betteruiux.mc26.render.MediaPlayers.release(d);
@@ -135,6 +136,7 @@ public final class HudManager {
                 doc.layout(lastW, lastH);
                 UiDocument old = DOCS.put(id, doc);
                 if (old != null) {
+                    UiApi.fireClosed(id, old);
                     HudLayers.release(old);
                     dev.magyul.betteruiux.mc26.render.MediaPlayers.release(old);                      // 옛 HUD 문서의 소리를 바로 멈춘다
                 }

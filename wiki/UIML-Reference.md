@@ -122,7 +122,7 @@ Where values come from:
 
 - Built-in values: `player.*`, `world.*`, `fps` and more ([HUD](HUD)).
 - Mods: data sources registered with the Java API ([Java API](Java-API)).
-- The server: `{server.key}` ([Server Sync](Server-Sync)).
+- The server: `{server.key}` ([Server Sync](Server-Sync)), and on a screen the server opened, the values it passed: `{params.key}`.
 - Scripts: `document.data` ([Scripting](Scripting)).
 
 If a built-in or mod value has the same name as a `document.data` key, the built-in or mod value wins.

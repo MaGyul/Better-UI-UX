@@ -124,7 +124,15 @@ UiApi.onDocumentOpened((id, doc) -> {
     doc.on("#amount", UiEvent.Type.CHANGE, ev -> System.out.println(ev.target().attr("value")));
     doc.query("#title").addClass("open");
 });
+
+UiApi.onDocumentClosed((id, doc) -> {                         // 문서가 화면에서 내려갔다
+    if (id.equals("mymod:shop/index")) ShopTimers.stop(doc);
+});
 ```
+
+`onDocumentClosed` 는 문서가 화면에서 내려갈 때 불린다: 화면이 닫히거나 다른 화면으로 바뀔 때, 핫리로드가 새 문서로 바꿀 때(옛 문서),
+HUD 문서를 다시 읽거나 끌 때. `onDocumentOpened` 에서 붙인 것을 풀 때 쓴다. 하위 화면(옵션 등)을 열었다가 돌아오면 같은 문서가 다시 보이고,
+이때 `onDocumentOpened` 는 다시 불리지 않는다.
 
 id 는 정규화되어 온다. `mymod:shop` 은 `mymod:shop/index` 로 온다. 서버가 연 화면은 서버가 보낸 id 그대로다.
 리스너는 클라이언트 스레드에서 첫 레이아웃 전에 불린다. 리스너에서 난 예외는 로그에 남고 다른 리스너는 그대로 불린다.
@@ -354,7 +362,7 @@ ServerSync.close(player, "mymod:shop");
 
 | 메서드 | 하는 일 |
 |---|---|
-| `ServerSync.open(player, id, params)` | 화면을 연다. 서버의 `server-ui/` 파일, 서버가 보낸 팩, 클라이언트가 가진 팩. 플레이어에게 서버 기능이 없으면 `false`. `params` 는 아직 클라이언트가 쓰지 않으니 `Map.of()` 를 넘긴다 |
+| `ServerSync.open(player, id, params)` | 화면을 연다. 서버의 `server-ui/` 파일, 서버가 보낸 팩, 클라이언트가 가진 팩. 플레이어에게 서버 기능이 없으면 `false`. `params`(글자·숫자·참거짓)는 문서에서 `{params.키}`(넘기지 않은 키는 빈 값), 스크립트에서 `screen.params` 로 보인다 |
 | `ServerSync.close(player, id)` | 그 화면이 열려 있으면 닫는다 |
 | `ServerSync.set(player, key, value)` | 플레이어별 값. 문서에서 `{server.key}` 로 읽는다. `String`, `Boolean`, `Number` 다. 목록과 객체는 JSON 글자로 보낸다. 키는 256개까지, 값은 4KB 정도까지. 보냈으면 `true`, 플레이어에게 서버 기능이 없으면(모드가 없거나 서버 기능이 꺼짐) `false` 를 돌려준다 |
 | `ServerSync.session(player).clear(key)` | 값을 지운다(플레이어가 접속하기 전에는 `session` 이 `null`) |
@@ -383,6 +391,8 @@ Msg later = I18n.msg("mymod.shop.sold", item);              // 키 + 인자. 보
 ```
 
 - 클라이언트에서 `I18n.tr` 은 게임의 언어 표를 보므로 모드의 `assets/<modid>/lang/<언어>.json` 이 그대로 쓰인다. 모르는 키면 키를 돌려준다.
+- 게임의 언어 표가 없는 곳(전용 서버, 플레이어에게 보내는 `Msg` 의 영어 대체 문구)에서는 그 모드의 `assets/<modid>/lang/<언어>.json`, 그다음 `en_us.json` 에서 찾는다.
+  모드 id 는 키의 첫 마디(`mymod.shop.title`), 없으면 둘째 마디(`item.mymod.gem`)다.
 - `UiDocument.translate` 는 `{t:키}` 와 같은 순서로 찾는다: 문서의 팩(`lang/<언어>.json`, 그다음 `en_us`), 그다음 게임([번역](Translations-ko)).
 - Java 에서 `setText` 로 넣은 글자는 그때의 언어로 남는다. 언어가 바뀌면 따라 바뀌는 문서의 `{t:키}` 를 쓰는 편이 낫다.
 - 서버에서는 자기 키를 `Component.translatable(...)` 로 보낸다. `ServerSync.set` 으로 보낸 값은 번역하지 않고 그대로 보인다.
@@ -391,7 +401,7 @@ Msg later = I18n.msg("mymod.shop.sold", item);              // 키 + 인자. 보
 
 | 코드 | 스레드 |
 |---|---|
-| 액션 처리기, `onDocumentOpened`, `UiEvent` 처리기, 데이터 소스와 바인딩 공급자, 위젯 메서드 | 클라이언트(렌더) 스레드 |
+| 액션 처리기, `onDocumentOpened`, `onDocumentClosed`, `UiEvent` 처리기, 데이터 소스와 바인딩 공급자, 위젯 메서드 | 클라이언트(렌더) 스레드 |
 | `UiApi.open`, `edit`, `editor` | 아무 스레드(클라이언트 스레드로 넘긴다) |
 | 그 밖에 모드 코드가 부르는 `UiDocument`/`UiElement` | 클라이언트 스레드. 다른 곳에서는 `Minecraft.getInstance().execute(...)` 로 넘긴다 |
 | `ScriptModule.open`, `Session.call` | 문서의 스크립트 스레드. 게임 객체는 `ctx.onRender` / `ctx.onRenderLater` 로 |
@@ -400,7 +410,5 @@ Msg later = I18n.msg("mymod.shop.sold", item);              // 키 + 인자. 보
 ## 알려진 한계
 
 - Maven 배포물이 없고 API 안정성도 아직 약속하지 않는다([Better UI/UX 에 의존하기](#better-uiux-에-의존하기)).
-- 문서가 닫힐 때의 훅이 없다. 문서의 끝에 묶인 Java 콜백은 스크립트 모듈의 `Session.close()` 뿐이다.
-- `ServerSync.open` 의 `params` 는 클라이언트에서 쓰이지 않는다.
 
 더 많은 내용은 [알려진 한계](Known-Limitations-ko), [FAQ](FAQ-ko), [문제 해결](Troubleshooting-ko)에 있다.

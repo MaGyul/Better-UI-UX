@@ -47,6 +47,8 @@ public final class ScreenModule implements ScriptModule {
                   get replaces() { return host.call('info').replaces; },
                   get width() { return host.call('info').width; },
                   get height() { return host.call('info').height; },
+                  /** 이 화면을 연 서버가 넘긴 값(ServerSync.open 의 params). 없으면 빈 객체. */
+                  get params() { return host.call('info').params; },
                   /** 원래 화면이 닫히던 대로 닫는다(부모 화면으로, 게임으로). */
                   back() { host.call('back'); },
                   /** 화면을 닫는다(게임으로, 월드 밖이면 타이틀 화면으로). 열린 컨테이너는 Esc 처럼 서버에서도 닫는다. */
@@ -141,6 +143,7 @@ public final class ScreenModule implements ScriptModule {
                     m.put("height", g == null ? 0 : g.height);
                     m.put("pause", s != null && s.isPauseScreen());
                     m.put("open", s != null);
+                    m.put("params", new LinkedHashMap<>(ctx.document().openParams()));   // 서버가 화면을 열며 넘긴 값(D26)
                     return m;
                 });
                 case "back" -> {
