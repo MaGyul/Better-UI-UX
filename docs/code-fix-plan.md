@@ -280,6 +280,21 @@ F0 에서 code-issues 에 반영한다.
 - 계획 12-10: 2.3 2단계 꾸미기 모드 → 6.4 2단계, 3.6 스크립트 붙이는 시점(= 8.1-16), 5.13(JDK 26+ 전에, = 8.5-39), 5.14(= 8.5-40), 4.7 Ctrl+B(D29, = 8.5-29). 계획 8 의 2단계(선택).
 - `5-vscode-l10n` 은 게임 릴리스와 따로, vsix 를 마켓에 올리기 전에 끝낸다(`5-unlink` 뒤).
 
+**F10 순서(2026-11-30)**: 위 목록을 묶어 이 순서로 한다. 작은 문서·주석 항목(`6-https-size`·`7-remote-media-javadoc`, `7-media-players-javadoc`·`7-wrapper-comments`,
+`6-editor-scripts`, `6-tooltip-newline`, 8.6-10, D29 를 알려진 한계로 적기)은 가까운 단계에 끼운다. 시작 전: 컨테이너 페이드(close-anim-plan 2단계)를 NeoForge 확인 뒤 develop 에.
+
+| 단계 | 묶음 | 항목 | 크기 | 테스트 |
+|---|---|---|---|---|
+| F10a | 미디어 소리 | 8.7-6 → 8.7-5 → 8.7-8 | M~L | GT `Media`, 손(Prism) |
+| F10b | 설정·메시지·확장 | `4-apply-timing`(D14), `5-ffmpeg-log`(D20), `5-link-timeout`, `5-unlink` → `5-vscode-l10n` | M | 단위, vscode `npm test` |
+| F10c | CSS·UIML | D16·D17·D18 의 효과 없는 것, 8.4-13, 8.4-14, 8.3-9 | M | core 단위, XSD·lint·위키 |
+| F10d | Java API·서버 | `5.5-open-params`(D26), `5.5-close-hook`, `5.5-i18n-fallback`, `2.6-collect-refs`, `2.6-reload`(D27) | M | GT `DedicatedServer`, 서버 스모크 |
+| F10e | 구조·미래 대비 | 8.1-16(계획 3.6), 8.5-39(계획 5.13, JDK 26+ 전에), 8.5-40(5.14), 계획 8 의 2단계·2.3/6.4 꾸미기 모드(선택) | L | 항목마다 |
+| F10f | 새 기능: 팩 GLSL 셰이더 | 배경·이미지 셰이더, 텍스트 에디터(게임 안 코드 에디터·VS Code) 지원, GUI 에디터는 지원하지 않음. [shader-plan.md](shader-plan.md) | L | GT 스크린샷, 단위 |
+
+- 릴리스(권장): F10a+b 뒤 1.0.0-beta.3, F10c+d 뒤 beta.4. F10e·F10f 는 각자 계획 문서를 먼저 고치고 따로 낸다.
+- 열린 결정: 릴리스 단위, D17 `reducedMotion` 의 섹션(권장 `[screens]`), F10e 선택 항목 포함 여부, shader-plan 의 S1~S3.
+
 ## 6. 크기 어림
 
 | 단계 | 묶음 수 | 대략 |
