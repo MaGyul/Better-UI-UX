@@ -89,7 +89,7 @@ IDE 는 `class:low` 를 "선언되지 않은 접두어"로 표시하므로, IDE 
   `screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }`. 끝 모양을 유지하려면 `forwards`.
 - 켜지는 조건: 선택자에 `[closing` 이 있거나 루트 `close-delay="250ms"`(고정 대기). `close-delay="none"`/`0` 이면 끈다. 상한 2초(`close-delay` 5초).
   `infinite`·`paused` 는 기다리지 않는다. 닫히는 동안 입력은 막히고 Esc 를 다시 누르면 바로 닫힌다.
-- 일반 화면(`UiScreen`)이 게임으로 갈 때만. 컨테이너 화면·다른 화면으로 가기·월드 밖은 바로 닫힌다. 자세한 것은 [close-anim-plan.md](close-anim-plan.md).
+- 화면이 게임으로 갈 때. 다른 화면으로 가기·월드 밖은 바로 닫힌다. 컨테이너 화면은 서버에 닫기가 간 뒤 문서만 남아 애니메이션하고(슬롯·아이템은 그리지 않음), 칸의 불투명도가 50% 아래인 슬롯은 숨긴다. 자세한 것은 [close-anim-plan.md](close-anim-plan.md).
 
 ## 경고와 진단
 
