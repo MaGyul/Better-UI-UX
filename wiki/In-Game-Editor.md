@@ -74,7 +74,7 @@ An element cannot be dropped inside itself (red outline). While you drag an elem
 |---|---|
 | Select | Click an element, or a tree row. **Ctrl/Shift+click** adds or removes; dragging on empty space selects everything fully inside the rectangle |
 | Move | Drag the selection. In a free-layout parent this changes `x`/`y`; in a `row`/`column` it changes the order |
-| Resize | Drag one of the eight handles (`width`/`height`) |
+| Resize | Drag one of the eight handles (`width`/`height`). Hold **Shift** to keep the width:height ratio the element had when you started; a corner follows the axis you moved more, a side handle keeps the other axis centred. Shift on a handle of the selected element resizes instead of adding to the selection |
 | Nudge | Arrow keys (1 px), **Shift**+arrows (8 px). Inside a `row`/`column` the arrows move the element one place in the order |
 | Snap | Elements snap to the edges and centres of siblings and the parent (pink guide lines). **Grid** toggles an 8 px grid |
 | Duplicate | **Ctrl+D** or **Dup**. The copy's `id` gets `_copy` so ids never clash |
