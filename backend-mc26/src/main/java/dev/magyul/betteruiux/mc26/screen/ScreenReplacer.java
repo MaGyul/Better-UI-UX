@@ -334,7 +334,9 @@ public final class ScreenReplacer {
         UiApi.fireOpened(docId, doc);
         // 규칙 C 로 허락된 대체 화면은 [scripting] enabled 와 상관없이 스크립트를 켠다(명령 허용 목록은 그대로).
         UiScreen.Options base = UiOpener.options(config, false);
-        UiScreen.Options options = new UiScreen.Options(base.hotReload(), base.editorEnabled(), false, scriptsAllowed, base.scriptCommands());
+        // interactive 칸의 인벤토리 클릭은 규칙 C 신뢰 비트가 켜진 대체만(screen-replace-plan 8.4 표, F10e-6)
+        UiScreen.Options options = new UiScreen.Options(base.hotReload(), base.editorEnabled(), false, scriptsAllowed, base.scriptCommands(), false, true,
+                r.trustedForScripts());
         if (original instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs && mc.player != null) {
             // 컨테이너는 같은 메뉴를 쓰는 컨테이너 화면으로 바꾼다(슬롯 클릭·동기화는 바닐라 그대로)
             UiContainerScreen screen = new UiContainerScreen(acs.getMenu(), mc.player.getInventory(), original.getTitle(), docId, r.location(), dir,
