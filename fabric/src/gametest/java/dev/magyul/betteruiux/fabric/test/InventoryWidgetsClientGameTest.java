@@ -550,6 +550,54 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
         check(world.getServer().computeOnServer(s -> s.getPlayerList().getPlayers().get(0).getInventory().countItem(Items.DIAMOND)) == 3
                 && ctx.computeOnClient(mc -> mc.player.inventoryMenu.getCarried().isEmpty()), "든 채 닫으면 커서 아이템이 인벤토리로 돌아간다");
 
+        // 바닐라식 끌기(QUICK_CRAFT)와 더블 클릭 모으기(PICKUP_ALL)
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:diamond 9");
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getSlot(36).getItem().getCount() == 9, "다이아몬드 9 준비");
+        ctx.runOnClient(mc -> UiApi.open("packs:gt_inv/interactive"));
+        waitReady(ctx);
+        ctx.waitTicks(3);
+        hover(ctx, cell.apply("#hot", 0));
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getCarried().getCount() == 9, "9개를 집는다");
+        hover(ctx, cell.apply("#hot", 1));
+        ctx.getInput().holdMouse(MOUSE_BUTTON_LEFT);
+        ctx.getInput().moveCursor(2, 2);                                   // 실제 마우스처럼 누른 칸 안에서도 끌기가 생긴다
+        ctx.waitTicks(1);
+        hover(ctx, cell.apply("#hot", 2));
+        hover(ctx, cell.apply("#hot", 3));
+        ctx.takeScreenshot("inv-widgets-drag");
+        ctx.getInput().releaseMouse(MOUSE_BUTTON_LEFT);
+        for (int i = 0; i < 40 && server.apply(3).getCount() != 3; i++) ctx.waitTick();
+        check(server.apply(1).getCount() == 3 && server.apply(2).getCount() == 3 && server.apply(3).getCount() == 3
+                && ctx.computeOnClient(mc -> mc.player.inventoryMenu.getCarried().isEmpty()),
+                "왼쪽으로 세 칸을 끌면 고르게 3개씩: " + server.apply(1) + " " + server.apply(2) + " " + server.apply(3));
+        hover(ctx, cell.apply("#hot", 1));
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getCarried().getCount() == 3, "3개를 집는다");
+        hover(ctx, cell.apply("#hot", 4));
+        ctx.getInput().holdMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
+        ctx.getInput().moveCursor(2, 2);
+        ctx.waitTicks(1);
+        hover(ctx, cell.apply("#hot", 5));
+        hover(ctx, cell.apply("#hot", 6));
+        ctx.getInput().releaseMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
+        for (int i = 0; i < 40 && server.apply(6).getCount() != 1; i++) ctx.waitTick();
+        check(server.apply(4).getCount() == 1 && server.apply(5).getCount() == 1 && server.apply(6).getCount() == 1
+                && ctx.computeOnClient(mc -> mc.player.inventoryMenu.getCarried().isEmpty()),
+                "오른쪽으로 끌면 한 칸에 하나씩: " + server.apply(4) + " " + server.apply(5) + " " + server.apply(6));
+        hover(ctx, cell.apply("#hot", 2));
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getCarried().getCount() == 9, "더블 클릭은 같은 아이템을 모은다: "
+                + ctx.computeOnClient(mc -> mc.player.inventoryMenu.getCarried()));
+        hover(ctx, cell.apply("#hot", 0));
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        for (int i = 0; i < 40 && server.apply(0).getCount() != 9; i++) ctx.waitTick();
+        check(server.apply(0).getCount() == 9, "모은 9개를 0번에 놓는다: " + server.apply(0));
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+        waitUntil(ctx, mc -> mc.gui.screen() == null, "닫힌다");
+
         world.getServer().runCommand("gamemode creative @a");
         waitUntil(ctx, mc -> mc.player.hasInfiniteMaterials(), "크리에이티브");
         ctx.runOnClient(mc -> UiApi.open("packs:gt_inv/interactive"));

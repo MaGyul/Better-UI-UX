@@ -334,14 +334,21 @@ public final class ContainerWidgets {
 
     /** {@code highlight}: 누를 수 있는 칸 위의 마우스(바닐라 슬롯 강조 스프라이트, 뒤는 아이템 아래·앞은 위). */
     private static Painted paintCell(UiGfx gfx, Target t, int fx, int fy, boolean framed, boolean tooltip, boolean highlight, UiWidget.Frame frame) {
+        return paintCell(gfx, t, fx, fy, framed, tooltip, highlight, false, frame);
+    }
+
+    /** {@code live}: 지금 누를 수 있는 칸(끄는 중이면 바닐라처럼 놓일 개수를 미리 보인다). */
+    private static Painted paintCell(UiGfx gfx, Target t, int fx, int fy, boolean framed, boolean tooltip, boolean highlight, boolean live, UiWidget.Frame frame) {
         if (framed) frame(gfx, fx, fy);
         if (t.vanilla() || !(gfx.unwrapped() instanceof McGfx mc)) return null;
         Slot s = t.slot();
         if (s == null || !s.isActive()) return null;
         var g = mc.graphics();
         int ix = fx + 1, iy = fy + 1;
-        if (highlight) g.blitSprite(RenderPipelines.GUI_TEXTURED, HIGHLIGHT_BACK, ix - 4, iy - 4, 24, 24);
-        ItemStack stack = s.getItem();
+        LocalPlayer pl = Minecraft.getInstance().player;
+        ItemStack preview = live && pl != null && t.menu() == pl.inventoryMenu ? INPUT.preview(INPUT.doc, t.index(), s) : null;
+        if (highlight || preview != null) g.blitSprite(RenderPipelines.GUI_TEXTURED, HIGHLIGHT_BACK, ix - 4, iy - 4, 24, 24);
+        ItemStack stack = preview != null ? preview : s.getItem();
         if (stack.isEmpty()) {
             Identifier icon = emptyIcon(s);
             if (icon != null) g.blitSprite(RenderPipelines.GUI_TEXTURED, icon, ix, iy, 16, 16);
@@ -534,16 +541,180 @@ public final class ContainerWidgets {
     private static boolean slotPress(UiElement el, int x, int y, int button) {
         if (!interactiveNow(el)) return false;
         int k = dataCellAt(el, x, y);
-        int btn = button == 0 ? 0 : button == 2 ? 1 : -1;
-        if (k < 0 || btn < 0) return false;
-        Minecraft mc = Minecraft.getInstance();
-        Target t = cells(el, null).target(k);
-        if (!t.found() || t.vanilla() || t.menu() != mc.player.inventoryMenu || t.index() < InventoryMenu.CRAFT_SLOT_END) return false;
-        boolean shift = el.document().pressShift();
-        mc.gameMode.handleContainerInput(InventoryMenu.CONTAINER_ID, t.index(), shift ? 0 : btn,
-                shift ? net.minecraft.world.inventory.ContainerInput.QUICK_MOVE : net.minecraft.world.inventory.ContainerInput.PICKUP, mc.player);
+        if (k < 0 || containerButton(button) < 0) return false;
+        int idx = menuIndex(el, k);
+        if (idx < 0) return false;
+        INPUT.press(el.document(), idx, button);
         return true;
     }
+
+    /** 코어 버튼(0 좌, 2 우) → 컨테이너 버튼(0, 1). 가운데는 -1. */
+    private static int containerButton(int button) { return button == 0 ? 0 : button == 2 ? 1 : -1; }
+
+    /** 칸 {@code k} 의 인벤토리 메뉴 번호. 칸이 없거나 바닐라가 그리는 칸이거나 제작 결과·2x2 칸(0-4)이면 -1. */
+    private static int menuIndex(UiElement el, int k) {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null) return -1;
+        Target t = cells(el, null).target(k);
+        return t.found() && !t.vanilla() && t.menu() == p.inventoryMenu && t.index() >= InventoryMenu.CRAFT_SLOT_END ? t.index() : -1;
+    }
+
+    /** 이번 프레임에 그린, 지금 누를 수 있는 칸 요소(문서마다). 끌기·떼기가 커서 아래 칸을 찾는다(누른 요소 밖, 다른 격자로 끌어도). */
+    private static final java.util.Map<UiDocument, java.util.List<UiElement>> DRAWING = new java.util.WeakHashMap<>();
+    private static final java.util.Map<UiDocument, java.util.List<UiElement>> DRAWN = new java.util.WeakHashMap<>();
+
+    /** 커서(화면 좌표) 아래 누를 수 있는 칸의 인벤토리 메뉴 번호(없으면 -1). 위에 그린 요소가 이긴다. */
+    private static int slotAtMouse(UiDocument doc) {
+        Minecraft mc = Minecraft.getInstance();
+        var window = mc.getWindow();
+        int mx = (int) mc.mouseHandler.getScaledXPos(window), my = (int) mc.mouseHandler.getScaledYPos(window);
+        java.util.List<UiElement> els = DRAWN.getOrDefault(doc, java.util.List.of());
+        for (int i = els.size() - 1; i >= 0; i--) {
+            UiElement el = els.get(i);
+            if (el.document() != doc || doc.overlayBlocks(el)) continue;
+            int[] p = doc.localPoint(el, mx, my);
+            int k = dataCellAt(el, p[0], p[1]);
+            if (k >= 0) return menuIndex(el, k);
+        }
+        return -1;
+    }
+
+    /**
+     * 팩 화면의 바닐라식 인벤토리 입력({@code AbstractContainerScreen} 의 mouseClicked·mouseDragged·mouseReleased 를 옮겼다, F10e-6 2차).
+     * 빈 손으로 누르면 바로 PICKUP(Shift 면 QUICK_MOVE). 들고 누르면 끌기를 시작하고, 끈 칸을 모아 떼면 QUICK_CRAFT 로 나눈다(좌 = 고르게, 우 = 하나씩).
+     * 끈 칸이 없으면 뗀 칸에 PICKUP. 같은 칸·같은 단추를 250ms 안에 다시 누르고 떼면 PICKUP_ALL(같은 아이템 모으기), Shift 면 같은 아이템을 모두 빠른 이동.
+     * 맨 위 화면 하나만 입력을 받으므로 상태도 하나다.
+     */
+    private static final class InventoryInput {
+        UiDocument doc;
+        boolean quickCrafting, skipNextRelease, doubleclick;
+        int qcButton, qcType;
+        final java.util.LinkedHashSet<Integer> qcSlots = new java.util.LinkedHashSet<>();
+        int lastSlot = -1, lastButton = -1;
+        long lastTime;
+        ItemStack lastQuickMoved = ItemStack.EMPTY;
+
+        private void reset(UiDocument d) {
+            doc = d;
+            quickCrafting = skipNextRelease = doubleclick = false;
+            qcSlots.clear();
+            lastSlot = lastButton = -1;
+            lastQuickMoved = ItemStack.EMPTY;
+        }
+
+        private static void send(int slot, int button, net.minecraft.world.inventory.ContainerInput input) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.gameMode == null || mc.player == null) return;
+            mc.gameMode.handleContainerInput(InventoryMenu.CONTAINER_ID, slot, button, input, mc.player);
+        }
+
+        void press(UiDocument d, int idx, int button) {
+            if (d != doc) reset(d);
+            if (quickCrafting && button != qcButton) return;                // 끄는 동안 다른 단추: 바닐라처럼 무시(그 단추를 떼면 끌기가 취소된다)
+            if (quickCrafting) quickCrafting = false;                       // 뗌을 받지 못한 낡은 끌기(스크립트가 click 을 취소했다)
+            var menu = Minecraft.getInstance().player.inventoryMenu;
+            long now = System.currentTimeMillis();
+            doubleclick = idx == lastSlot && button == lastButton && now - lastTime < 250;
+            skipNextRelease = false;
+            if (menu.getCarried().isEmpty()) {
+                if (d.pressShift()) {
+                    lastQuickMoved = menu.getSlot(idx).hasItem() ? menu.getSlot(idx).getItem().copy() : ItemStack.EMPTY;
+                    send(idx, 0, net.minecraft.world.inventory.ContainerInput.QUICK_MOVE);
+                } else {
+                    send(idx, containerButton(button), net.minecraft.world.inventory.ContainerInput.PICKUP);
+                }
+                skipNextRelease = true;
+            } else {
+                quickCrafting = true;
+                qcButton = button;
+                qcType = button == 0 ? AbstractContainerMenu.QUICKCRAFT_TYPE_CHARITABLE : AbstractContainerMenu.QUICKCRAFT_TYPE_GREEDY;
+                qcSlots.clear();
+            }
+            lastSlot = idx;
+            lastButton = button;
+            lastTime = doubleclick ? 0 : now;                               // 세 번째 누름은 다시 한 번 누름
+        }
+
+        void dragged(UiDocument d) {
+            if (d != doc || !quickCrafting) return;
+            var menu = Minecraft.getInstance().player.inventoryMenu;
+            int idx = slotAtMouse(d);
+            if (idx < 0) return;
+            Slot s = menu.getSlot(idx);
+            ItemStack carried = menu.getCarried();
+            if (!carried.isEmpty() && carried.getCount() > qcSlots.size() && AbstractContainerMenu.canItemQuickReplace(s, carried, true)
+                    && s.mayPlace(carried) && menu.canDragTo(s)) {
+                qcSlots.add(idx);
+            }
+        }
+
+        void released(UiDocument d, int button) {
+            if (d != doc) return;
+            var player = Minecraft.getInstance().player;
+            var menu = player.inventoryMenu;
+            int idx = slotAtMouse(d);
+            boolean shift = d.pressShift();
+            if (doubleclick && idx >= 0 && button == 0 && menu.canTakeItemForPickAll(ItemStack.EMPTY, menu.getSlot(idx))) {
+                if (shift) {
+                    if (!lastQuickMoved.isEmpty()) {
+                        Slot at = menu.getSlot(idx);
+                        for (Slot s : menu.slots) {
+                            if (s.mayPickup(player) && s.hasItem() && s.container == at.container && AbstractContainerMenu.canItemQuickReplace(s, lastQuickMoved, true)) {
+                                send(s.index, 0, net.minecraft.world.inventory.ContainerInput.QUICK_MOVE);
+                            }
+                        }
+                    }
+                } else {
+                    send(idx, 0, net.minecraft.world.inventory.ContainerInput.PICKUP_ALL);
+                }
+                doubleclick = false;
+            } else if (quickCrafting && qcButton != button) {
+                quickCrafting = false;
+                qcSlots.clear();
+                skipNextRelease = true;
+                return;
+            } else if (skipNextRelease) {
+                skipNextRelease = false;
+                return;
+            } else if (quickCrafting && !qcSlots.isEmpty()) {
+                send(-999, AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_START, qcType), net.minecraft.world.inventory.ContainerInput.QUICK_CRAFT);
+                for (int s : qcSlots) send(s, AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_CONTINUE, qcType), net.minecraft.world.inventory.ContainerInput.QUICK_CRAFT);
+                send(-999, AbstractContainerMenu.getQuickcraftMask(AbstractContainerMenu.QUICKCRAFT_HEADER_END, qcType), net.minecraft.world.inventory.ContainerInput.QUICK_CRAFT);
+            } else if (!menu.getCarried().isEmpty() && idx >= 0) {
+                if (shift) lastQuickMoved = menu.getSlot(idx).hasItem() ? menu.getSlot(idx).getItem().copy() : ItemStack.EMPTY;
+                send(idx, shift ? 0 : containerButton(button), shift ? net.minecraft.world.inventory.ContainerInput.QUICK_MOVE : net.minecraft.world.inventory.ContainerInput.PICKUP);
+            }
+            quickCrafting = false;
+            qcSlots.clear();
+        }
+
+        /** 끄는 중 이 칸에 보일 예측 스택(바닐라처럼 끈 칸이 둘 이상일 때만, 아니면 null). */
+        ItemStack preview(UiDocument d, int idx, Slot s) {
+            if (d != doc || !quickCrafting || qcSlots.size() < 2 || !qcSlots.contains(idx)) return null;
+            ItemStack carried = Minecraft.getInstance().player.inventoryMenu.getCarried();
+            if (carried.isEmpty()) return null;
+            int have = s.getItem().isEmpty() ? 0 : s.getItem().getCount();
+            int max = Math.min(carried.getMaxStackSize(), s.getMaxStackSize(carried));
+            return carried.copyWithCount(Math.min(AbstractContainerMenu.getQuickCraftPlaceCount(qcSlots.size(), qcType, carried) + have, max));
+        }
+
+        /** 끄는 중 커서에 남을 개수(끌지 않으면 -1). */
+        int remainder(UiDocument d) {
+            if (d != doc || !quickCrafting || qcSlots.size() < 2) return -1;
+            var menu = Minecraft.getInstance().player.inventoryMenu;
+            ItemStack carried = menu.getCarried();
+            int left = carried.getCount();
+            for (int idx : qcSlots) {
+                Slot s = menu.getSlot(idx);
+                int have = s.getItem().isEmpty() ? 0 : s.getItem().getCount();
+                int max = Math.min(carried.getMaxStackSize(), s.getMaxStackSize(carried));
+                left -= Math.min(AbstractContainerMenu.getQuickCraftPlaceCount(qcSlots.size(), qcType, carried) + have, max) - have;
+            }
+            return Math.max(0, left);
+        }
+    }
+
+    private static final InventoryInput INPUT = new InventoryInput();
 
     /** 누를 수 있는 칸이 이번 프레임에 그려진 문서(든 아이템을 커서에 그릴지 정한다). */
     private static volatile UiDocument interactiveFrame;
@@ -557,6 +728,7 @@ public final class ContainerWidgets {
             return -1;
         }
         interactiveFrame = el.document();
+        DRAWING.computeIfAbsent(el.document(), d -> new java.util.ArrayList<>()).add(el);
         if (frame.mouseX() < 0 || frame.mouseY() < 0 || !frame.hovered() || el.document().overlayBlocks(el)) return -1;
         int[] p = el.document().localPoint(el, frame.mouseX(), frame.mouseY());
         if (grid) return cells(el).cells().cellAt(p[0] - x, p[1] - y);
@@ -568,15 +740,23 @@ public final class ContainerWidgets {
      * (가운데 맞춤, 맨 위 층) 그린다.
      */
     public static void paintCarried(net.minecraft.client.gui.GuiGraphicsExtractor g, UiDocument doc, int mouseX, int mouseY) {
+        if (doc != null) {                                                  // 이번 프레임에 그린 누를 수 있는 칸 → 끌기·떼기가 찾는 목록
+            java.util.List<UiElement> drawn = DRAWING.remove(doc);
+            if (drawn == null) DRAWN.remove(doc);
+            else DRAWN.put(doc, drawn);
+        }
         if (interactiveFrame != doc || doc == null) return;
         interactiveFrame = null;
         LocalPlayer p = Minecraft.getInstance().player;
         if (p == null || p.containerMenu != p.inventoryMenu || mouseX < 0) return;
         ItemStack carried = p.inventoryMenu.getCarried();
         if (carried.isEmpty()) return;
+        int left = INPUT.remainder(doc);                                    // 끄는 중: 바닐라처럼 남을 개수(0 이면 노란 0)
+        ItemStack shown = left < 0 ? carried : carried.copyWithCount(Math.max(1, left));
+        String text = left == 0 ? net.minecraft.ChatFormatting.YELLOW + "0" : null;
         g.nextStratum();
-        g.item(carried, mouseX - 8, mouseY - 8);
-        g.itemDecorations(Minecraft.getInstance().font, carried, mouseX - 8, mouseY - 8);
+        g.item(shown, mouseX - 8, mouseY - 8);
+        g.itemDecorations(Minecraft.getInstance().font, shown, mouseX - 8, mouseY - 8, text);
     }
 
     static final class SlotWidget implements UiWidget {
@@ -591,6 +771,10 @@ public final class ContainerWidgets {
         @Override public boolean mousePressed(UiElement e, int x, int y, int button) {
             return dataBacked(el) ? dataPress(el, x, y, button) : slotPress(el, x, y, button);
         }
+
+        @Override public void mouseDragged(UiElement e, int x, int y) { if (!dataBacked(el)) INPUT.dragged(el.document()); }
+
+        @Override public void mouseReleased(UiElement e, int x, int y, int button) { if (!dataBacked(el)) INPUT.released(el.document(), button); }
 
         @Override public int intrinsicWidth() { return 18; }
 
@@ -607,8 +791,9 @@ public final class ContainerWidgets {
                 tooltip = m[0] >= fx && m[0] < fx + 18 && m[1] >= fy && m[1] < fy + 18;
             }
             boolean lit = !c.data() && interactiveHover(el, frame, x, y, false) == 0;
+            boolean live = !c.data() && interactiveNow(el);
             Painted p = c.data() ? paintDataCell(gfx, el, c.dataItem(0), fx, fy, framed(el), tooltip, frame)
-                    : paintCell(gfx, c.target(0), fx, fy, framed(el), tooltip, lit, frame);
+                    : paintCell(gfx, c.target(0), fx, fy, framed(el), tooltip, lit, live, frame);
             PAINTED.put(el.node(), new Painted[] {p});
         }
     }
@@ -626,6 +811,10 @@ public final class ContainerWidgets {
             return dataBacked(el) ? dataPress(el, x, y, button) : slotPress(el, x, y, button);
         }
 
+        @Override public void mouseDragged(UiElement e, int x, int y) { if (!dataBacked(el)) INPUT.dragged(el.document()); }
+
+        @Override public void mouseReleased(UiElement e, int x, int y, int button) { if (!dataBacked(el)) INPUT.released(el.document(), button); }
+
         @Override public int intrinsicWidth() { return cells(el).cells().width(); }
 
         @Override public int intrinsicHeight() { return cells(el).cells().height(); }
@@ -642,10 +831,11 @@ public final class ContainerWidgets {
             }
             boolean framed = framed(el);
             int lit = c.data() ? -1 : interactiveHover(el, frame, x, y, true);
+            boolean live = !c.data() && interactiveNow(el);
             Painted[] out = new Painted[sc.count()];
             for (int k = 0; k < sc.count(); k++) {
                 out[k] = c.data() ? paintDataCell(gfx, el, c.dataItem(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, frame)
-                        : paintCell(gfx, c.target(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, k == lit, frame);
+                        : paintCell(gfx, c.target(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, k == lit, live, frame);
             }
             PAINTED.put(el.node(), out);
         }

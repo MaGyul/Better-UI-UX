@@ -22,7 +22,7 @@ For fixes to things that should work, see [Troubleshooting](Troubleshooting).
 ### UIML and built-in tags
 
 - `<for-empty>` does not work after a `<list>`, and scripts cannot create `<list>` elements ([Built-in Tags → Not supported yet](Built-in-Tags#not-supported-yet)).
-- `<item-slot>` and `<item-grid>` on pack screens, server screens and replaced menu screens show only the player's own inventory, not the open chest. Only `interactive="true"` cells can be clicked, without dragging, Q or number keys, and not in creative mode ([Clicking inventory slots](Built-in-Tags#clicking-inventory-slots)).
+- `<item-slot>` and `<item-grid>` on pack screens, server screens and replaced menu screens show only the player's own inventory, not the open chest. Only `interactive="true"` cells can be clicked, without Q, number keys or dropping outside, and not in creative mode ([Clicking inventory slots](Built-in-Tags#clicking-inventory-slots)).
   On a HUD they only show items, with no tooltip. Items fade with `opacity`, but `<player-model>` ignores it, both ignore `filter`, and there is no hotbar "pop" animation on pickup.
   Other mods (recipe viewers, sorting mods) don't know these slots ([Inventory slots](Built-in-Tags#inventory-slots)).
 - `<player-model>` follows only moves and even scaling of its ancestors; while rotated, flipped, skewed or scaled unevenly, or when its box grows larger than the screen, it is not drawn ([player-model](Built-in-Tags#player-model)).
