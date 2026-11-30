@@ -142,6 +142,8 @@ public class ScreenCloseAnimClientGameTest implements FabricClientGameTest {
         world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
                 (id, inv, p) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inv), net.minecraft.network.chat.Component.literal("GT Chest"))));
         waitUntil(ctx, mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen, 200, "상자가 gt_canim 문서로 대체돼야 한다");
+        String names = ctx.computeOnClient(mc -> doc(mc).resolveText("{container.name}|{container.customName}"));
+        check(names.equals("GT Chest|GT Chest"), "이름을 붙인 컨테이너는 {container.name}·{container.customName} 이 그 이름이어야 한다(F10g-4): " + names);
         ctx.waitTicks(3);                                                       // 페이드 인 초반(1.5초 중 약 0.15초)
         float early = ctx.computeOnClient(mc -> ((dev.magyul.betteruiux.mc26.screen.UiContainerScreen) mc.gui.screen()).slotAlpha());
         check(ctx.computeOnClient(mc -> slot0X(mc) > -1000) && early > 0f && early < 0.6f,
