@@ -50,11 +50,16 @@
 
 ### `.uiml` 문서
 
-`.uiml` 은 XML 로 연다([UIML 레퍼런스](UIML-Reference-ko)). 여기에 더해:
+`.uiml` 은 **UIML** 로 연다([UIML 레퍼런스](UIML-Reference-ko)): XML 색칠에, 인라인 `<script>` 안은 JavaScript, 인라인 `<style>` 안은 UICSS 로 칠한다.
+확장이 게임과 같은 규칙으로 검사하므로 인라인 스크립트의 `if (a < b && c)`, 인라인 스타일의 `syntax: '<length>'`, `test="hp < 6"` 은 괜찮고,
+진짜 실수(닫히지 않은 태그, 보통 속성의 `&`)는 오류다. 여기에 더해:
 
 - `onClick="script:buy"`: 함수 정의로 이동, `script:` 다음 함수 이름 자동 완성, 없는 함수 경고.
 - `<script src="…">`: 그 파일로 이동, 파일이 없으면 경고.
 - 속성 값의 색 미리보기와 색 고르기.
+- **XML 도구가 받는 꼴로 바꾸기**(전구 또는 명령): 인라인 script·style 을 `<![CDATA[ … ]]>` 로 감싸고 `test`·`each`·`key` 의 `<`·`&` 를
+  `&lt;`·`&amp;` 로 쓴다. 그러면 XML 도구와 [XSD 스키마](UIML-Reference-ko#xsd-스키마)가 받는다. 게임은 두 꼴을 같게 읽는다.
+- 설정 `betterUiux.uimlAsXml`: `.uiml` 을 XML 로 연다(XML 확장의 XSD 자동 완성을 쓰려면). 그때는 XML 확장이 엄격하게 검사하므로 위 명령을 먼저 쓴다.
 
 ### `.uicss` 스타일시트
 
@@ -113,6 +118,7 @@
 | **Link this pack folder to the running game** | 아래 참고 |
 | **Unlink this pack folder from the game** | 연결한 폴더를 다시 푼다 |
 | **Evaluate in the game screen's script** | 열린 화면의 스크립트에서 코드를 돌린다(아래 참고) |
+| **Make this .uiml valid for XML tools** / **Make all .uiml files valid for XML tools** | 인라인 script·style 은 CDATA, 식의 `<`·`&` 는 `&lt;`·`&amp;`. 작업 영역 전체는 열린 편집기에서 바꾸고 저장하지 않는다 |
 
 ### 게임 밖 폴더 연결
 

@@ -138,6 +138,7 @@ F0 에서 code-issues 에 반영한다.
 | D30 | F4 리뷰 뒤(사용자, 2026-11-21) | HUD 가 입력을 받나 | **기본은 마우스·키보드 모두 받지 않는다. 키 바인드(조작 설정에서 바꿀 수 있음, 기본 왼쪽 Alt)를 누르고 있는 동안만 마우스(이동·누르기·끌기·휠)를 받는다. 키보드는 언제나 받지 않는다.** 누름을 실제로 받은 HUD 문서만 사용자 입력으로 친다 | F4 더함 |
 | D31 | F10g-2 | 영상 `muted`/`autoplay`/`loop` 기본값 | **(a) 패널이 기본값(켜짐)을 보여 준다**(동작 그대로). (b) 기본을 HTML 처럼 끔은 하지 않는다 | F10g |
 | D32 | F10g-3 | 스크립트·Java 가 채우는 칸의 속성 | **`items="{바인딩}"`**(`from="script:이름"` 은 쓰지 않는다) | F10g |
+| D33 | F10h | `.uiml` 을 VS Code 에서 어떤 언어로 | **자기 언어 `uiml`, 우리 확장이 게임과 같은 규칙으로 검사**(정함 2026-11-30, 사용자). `xml` 그대로 두고 LemMinX 필터만 안내하는 안은 하지 않는다 | F10h |
 
 ## 5. 단계
 
@@ -293,6 +294,7 @@ F0 에서 code-issues 에 반영한다.
 | F10c | CSS·UIML | D16·D17·D18 의 효과 없는 것, 8.4-13, 8.4-14, 8.3-9, **새로: `@property`**, **반투명 아이템**(아래) | M+L | core 단위, XSD·lint·위키, GT 스크린샷 |
 | F10d | Java API·서버 | `5.5-open-params`(D26), `5.5-close-hook`, `5.5-i18n-fallback`, `2.6-collect-refs`, `2.6-reload`(D27) | M | GT `DedicatedServer`, 서버 스모크 |
 | F10g | 사용자 요청(2026-11-30, beta.4 뒤) | 미디어 컨트롤(볼륨 게이지, 영상 전체 화면), 영상 `muted` 기본값 표시, 스크립트·Java 가 채우는 `<item-grid>`, `{container.name}`, 에디터 Shift 비율 유지 크기 조절(아래) | M+L | core 단위, GT `Media`·`InventoryWidgets`·`Editor`·`ContainerPlacement` |
+| F10h | XML 도구 호환(2026-11-30, 사용자 요청) | 게임이 받는 느슨한 UIML(CDATA 없는 인라인 script·style, `test`·`each`·`key` 의 `<`·`&`)을 VS Code·XSD·IDE 가 오류로 표시하지 않게(아래) | M | vscode `npm test`, core 단위 |
 | F10e | 구조·미래 대비 | 8.1-16(계획 3.6), 8.5-39(계획 5.13, JDK 26+ 전에), 8.5-40(5.14), 계획 8 의 2단계·2.3/6.4 꾸미기 모드(하기로 정함) | L | 항목마다 |
 | F10f | 새 기능: 팩 GLSL 셰이더 | 배경·이미지 셰이더 `shader(경로, 값…)`, 텍스트 에디터(게임 안 코드 에디터·VS Code) 지원, GUI 에디터는 지원하지 않음. 선행: F10c 의 `@property`. [shader-plan.md](shader-plan.md) | L | GT 스크린샷, 단위 |
 
@@ -343,6 +345,21 @@ F0 에서 code-issues 에 반영한다.
      - 끄는 동안 Shift 가 눌려 있으면 끌기 시작 때의 너비:높이 비율을 지킨다: 모서리 손잡이는 더 많이 움직인 축을 따르고, 변 손잡이는 다른 축을 가운데 기준으로 맞춘다(`Geometry.resize`).
        끄는 중에 Shift 를 누르고 떼면 바로 바뀐다. 상태 표시줄에 "비율 유지". 최소 크기·격자 맞춤과 함께.
   - 순서(정함, 2026-11-30, 사용자): 4 → 2 → 5 → 1 → 3, F10e·F10f 보다 먼저.
+- **XML 도구 호환(F10h, 2026-11-30 추가, 사용자 요청)**: 게임은 인라인 `<script>`·`<style>` 을 CDATA 로 감싼 것처럼 읽고(f07d910),
+  `test`·`each`·`key` 의 `<`·단독 `&` 도 받는다. 그런데 `.uiml` 을 XML 로 다루는 도구는 이것을 "잘 짜이지 않은 XML" 오류로 표시한다.
+  - 확인한 것: VS Code 자체에는 XML 검사가 없다. 오류는 Red Hat XML 확장(LemMinX)이 낸다. 우리 확장은 `.uiml` 을 언어 `xml` 로 등록해서(`vscode/package.json`)
+    그 확장이 검사를 맡는다. XSD 는 잘 짜임 다음 단계라 XSD 로는 고칠 수 없다(날것의 `<` 는 스키마를 보기 전에 거절된다). IntelliJ 등 다른 IDE 도 같다.
+  1. **VS Code: `.uiml` 을 자기 언어 `uiml` 로.** XML 문법 색칠에 인라인 `<script>` 본문은 JavaScript, `<style>` 본문은 UICSS 로 넣은 TextMate 문법(날것의 `<`·`&` 를
+     오류로 칠하지 않는다). 그러면 XML 확장이 기본으로 검사하지 않는다. 잘 짜임 검사는 우리 확장이 게임과 같은 규칙으로 한다: core 의 `UiParser.escapeLenientXml` 과 같은 전처리를
+     JS 로 옮기고(같은 입력·출력 표로 core 단위 시험과 vscode 시험을 함께 맞춘다) 그 뒤 XML 파싱 오류를 진단으로. 게임에 연결돼 있으면 게임의 lint(지금처럼)가 더 자세하다.
+  2. **XSD 기능 지키기**: 언어를 바꾸면 XML 확장의 XSD 자동완성·검사가 꺼진다. 우리 확장은 이미 태그·속성 완성과 검사를 주므로 기본은 `uiml` 로 하고, XSD 기능을 원하는
+     사용자를 위해 설정 `betterUiux.uimlAsXml`(기본 false)을 둔다. 켜면 예전처럼 언어 `xml` 로 두고, 아래 3 의 빠른 수정으로 도구가 받는 꼴로 바꿀 수 있게 한다.
+     (LemMinX 의 `xml.validation.filters` 로 `.uiml` 의 잘 짜임 검사만 끌 수 있는지 먼저 확인한다: 되면 그 설정을 안내하는 것이 더 싸다.)
+  3. **빠른 수정·명령 "XML 도구가 받는 꼴로"**: 인라인 script·style 을 `<![CDATA[ … ]]>` 로 감싸고, 식 속성의 `<`·`&` 를 `&lt;`·`&amp;` 로. 파일 하나·폴더 전체.
+     게임 안 에디터에도 같은 명령(선택). 게임 쪽 읽기는 이미 두 꼴을 같게 읽으므로 바꿔도 동작은 같다.
+  4. **XSD·위키**: XSD 머리말 주석과 위키(UIML 참조 XSD 절, VS Code 확장)에 "XML 도구는 엄격한 XML 만 받는다 → 3 의 명령 또는 설정" 을 적는다.
+  - 테스트: 같은 전처리 표(core 단위 + vscode `npm test`), vscode 진단(날것의 `<` 는 오류가 아니고 진짜 깨진 태그는 오류), 빠른 수정 결과를 게임 파서가 같게 읽는지.
+  - 순서: F10e 앞(작고 사용자가 매일 보는 것). 정함 D33(2026-11-30, 사용자): 1(`uiml` 언어). 2 의 설정 `betterUiux.uimlAsXml` 은 XSD 기능을 원하는 사람을 위한 선택으로 남긴다.
 - 릴리스(정함, 2026-11-30, 사용자: 두 단계씩): F10a+b 뒤 1.0.0-beta.3, F10c+d 뒤 beta.4, F10e+f 뒤 beta.5. F10e·F10f 는 각자 계획 문서를 먼저 고친다.
 - 정함(2026-11-30, 사용자): D17 `reducedMotion` 은 `[screens]` 섹션. shader-plan S1(`effect()` 하나, 표현력이 기준)·S2(허용한 서버만)·S3(`shader(경로, 값…)` 인자 → `uniform` 선언 순서. `@property` 를 F10c 에 더해 선행으로).
 - F10e 의 선택 항목(계획 8 의 2단계, 2.3/6.4 꾸미기 모드)도 한다(2026-11-30, 사용자). 열린 결정 없음.
@@ -420,3 +437,4 @@ code-issues 의 항목은 모두 5절 어딘가에 한 번 나온다. 계획 몫
 | 2026-11-30 | F10d Java API·서버 | 431ab25 | `ServerSync.open` 의 params 를 `{params.키}`(넘기지 않은 키는 빈 값)·스크립트 `screen.params`(D26), 받는 중 미룬 열기도 params 를 든다. `UiApi.onDocumentClosed`(화면이 닫히거나 바뀜, 핫리로드의 옛 문서, HUD 다시 읽기·끄기). 모드 키의 언어 대체: 키의 모드 `assets/<모드id>/lang`(지금 언어 → en_us), 첫 마디·둘째 마디. 낱개 화면 발행이 `packs:` 같은 다른 참조를 건너뜀(2.6-collect-refs). `/serverui reload`(발행 권한, D27): server-ui·공유 팩·[server] 설정을 다시 읽고 접속 중인 클라이언트에 새 목록. 테스트: core `ModLangFallbackTest`, GT `DedicatedServer`(params·닫힘 훅·reload·다른 팩 참조 발행), 두 로더 서버 스모크. 위키 Java API·서버 동기화·UIML·스크립트 모듈(영·한), VS Code 기준 타입 |
 | 2026-11-30 | 1.0.0-beta.4 릴리스 | dd4425d(main a2beab4) | F10v(영상 해독)·F10c(CSS·UIML, @property, 반투명 아이템)·F10d(Java API·서버). 전체 GameTest(F10d 끝), 전용 서버 GT, 두 로더 서버 스모크, core 단위 통과. NeoForge 반투명 아이템·컨테이너 페이드 손 확인(사용자). 스크립트 애드온은 그대로 1.0.0-beta |
 | 2026-11-30 | F10g 사용자 요청 | e394523, 92922d3, 6142a66, d298c65, 26f816d | ④ `{container.name}`·`{container.customName}`·`{menu.title}`. ② 요소 패널의 미디어 켬/끔을 체크 칸으로, 태그 기본값(영상은 켜짐)을 보임(D31=a). ⑤ 에디터 Shift 비율 유지 크기 조절(손잡이 위 Shift 는 선택 추가보다 크기 조절). ① 컨트롤 바: 스피커 옆 볼륨 게이지(올리면 펼침, 끌기·휠·↑↓), 영상 전체 화면(문서 맨 위, 비율 유지, 그 크기로 해독, Esc 는 전체 화면만, `fullscreenchange`). ③ `items="{바인딩}"` 칸(D32): 목록 원소 null·id·맵·ItemStack, 바닐라처럼 그림, `slotclick`/`SLOT_CLICK`, 게임 인벤토리는 그대로. 테스트: core `EditorWidgetsTest`·`GeometryAspectTest`·`MediaControlsTest`, GT `ContainerPlacement`·`ScreenCloseAnim`·`Media`(전체 화면 해독 크기·Esc)·`InventoryWidgets`(데이터 칸). 위키(영·한) |
+| 2026-12-01 | F10h XML 도구 호환 | (이 커밋) | VS Code 가 `.uiml` 을 언어 `uiml` 로 연다(XML 색칠 + 인라인 script 는 JS, style 은 UICSS). 잘 짜임 검사는 `uimlXml.check`(게임과 같은 규칙: 인라인 script·style 본문, test·each·key 의 `<`·`&` 를 받는다), `uimlXml.strictify` 와 코드 작업·명령 "XML 도구가 받는 꼴로"(파일·작업 영역, 엔티티·주석이 있는 본문은 글자만 엔티티로). 설정 `betterUiux.uimlAsXml`. 게임 쪽: 인라인 본문의 `]]>` 도 받는다. 같은 사례 표 `core/src/test/resources/uiml-xml-cases.json` 을 core `UiParserXmlCasesTest` 와 vscode 단위 시험이 함께 쓴다. 테스트: core 전체, vscode `npm test`(단위 21, 확장 F10h 4개 포함 전체 통과). XSD 머리말·위키(VS Code 확장, UIML 참조, 영·한) |

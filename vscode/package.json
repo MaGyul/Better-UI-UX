@@ -17,7 +17,8 @@
     "workspaceContains:**/*.uiml",
     "workspaceContains:**/*.uijs",
     "workspaceContains:**/manifest.json",
-    "onLanguage:uicss"
+    "onLanguage:uicss",
+    "onLanguage:uiml"
   ],
   "contributes": {
     "languages": [
@@ -28,10 +29,15 @@
         ]
       },
       {
-        "id": "xml",
+        "id": "uiml",
+        "aliases": [
+          "UIML",
+          "uiml"
+        ],
         "extensions": [
           ".uiml"
-        ]
+        ],
+        "configuration": "./uiml-language-configuration.json"
       },
       {
         "id": "uicss",
@@ -103,6 +109,16 @@
         "command": "betterUiux.revealElement",
         "title": "Highlight element in the game",
         "category": "Better UI/UX"
+      },
+      {
+        "command": "betterUiux.strictXml",
+        "title": "Make this .uiml valid for XML tools (CDATA, &lt;)",
+        "category": "Better UI/UX"
+      },
+      {
+        "command": "betterUiux.strictXmlAll",
+        "title": "Make all .uiml files valid for XML tools",
+        "category": "Better UI/UX"
       }
     ],
     "grammars": [
@@ -110,6 +126,15 @@
         "language": "uicss",
         "scopeName": "source.uicss",
         "path": "./syntaxes/uicss.tmLanguage.json"
+      },
+      {
+        "language": "uiml",
+        "scopeName": "text.uiml",
+        "path": "./syntaxes/uiml.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.javascript": "javascript",
+          "meta.embedded.block.uicss": "uicss"
+        }
       }
     ],
     "menus": {
@@ -147,6 +172,10 @@
         {
           "command": "betterUiux.unlinkFolder",
           "when": "betterUiux.connected"
+        },
+        {
+          "command": "betterUiux.strictXml",
+          "when": "resourceExtname == .uiml"
         }
       ],
       "view/title": [
@@ -165,6 +194,16 @@
           "when": "betterUiux.connected"
         }
       ]
+    },
+    "configuration": {
+      "title": "Better UI/UX",
+      "properties": {
+        "betterUiux.uimlAsXml": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Open `.uiml` files as XML (for XSD completion from an XML extension). XML tools then report inline `<script>`/`<style>` with raw `<` or `&&` as errors although the game reads them; use **Make this .uiml valid for XML tools**. Off: `.uiml` opens as UIML and is checked with the game's rules."
+        }
+      }
     }
   },
   "dependencies": {

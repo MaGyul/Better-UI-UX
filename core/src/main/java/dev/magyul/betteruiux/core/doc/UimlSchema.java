@@ -37,6 +37,8 @@ public final class UimlSchema {
         StringBuilder x = new StringBuilder();
         x.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         x.append("<!-- UIML 스키마. 손으로 고치지 말 것: ./gradlew :core:generateUimlSchema 로 TagSpecs 에서 만든다. -->\n");
+        x.append("<!-- XML tools need strict XML: wrap inline <script>/<style> in CDATA and write < and & in test/each/key as &lt; &amp;.\n"
+                + "     The game also reads the lenient form. VS Code: \"Make this .uiml valid for XML tools\". -->\n");
         x.append("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">\n\n");
         x.append("  <!-- 바인딩·매개변수가 든 값: {이름}, {식}, ${매개변수} -->\n");
         x.append("  <xs:simpleType name=\"binding\"><xs:restriction base=\"xs:string\"><xs:pattern value=\".*\\{.*\\}.*\"/></xs:restriction></xs:simpleType>\n");

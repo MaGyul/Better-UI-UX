@@ -365,5 +365,6 @@ template 의 속성(`id` 빼고)이 매개변수 기본값이다. template 은 �
 ```
 
 - 점 표기 `class.low`, `style.width` 를 쓴다. XML 도구는 `class:` 를 선언되지 않은 접두어라며 거부한다(게임은 둘 다 받는다).
-- 식에는 `test`/`each`/`key` 에서도 `&lt;`, `&amp;&amp;` 로 쓴다.
+- XML 도구는 엄격한 XML 만 받는다: 식에서는 `test`/`each`/`key` 에서도 `&lt;`, `&amp;&amp;` 로 쓰고, 인라인 script·style 은 CDATA 로 감싼다.
+  [VS Code 확장](VS-Code-Extension-ko#uiml-문서)의 **XML 도구가 받는 꼴로 바꾸기**가 해 준다. 게임은 두 꼴을 같게 읽는다.
 - [VS Code 확장](VS-Code-Extension-ko)은 스키마를 연결하지 않아도 자동 완성과 검사를 해 준다.

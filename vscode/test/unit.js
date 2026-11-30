@@ -15,6 +15,29 @@ function test(name, fn) {
   }
 }
 
+// F10h: 게임(core UiParserXmlCasesTest)과 같은 표. ok 는 오류가 없고 strictify 가 strict 를 만든다, bad 는 오류가 있다
+const xmlCases = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'core', 'src', 'test', 'resources', 'uiml-xml-cases.json'), 'utf8'));
+const uimlXml = require('../uimlXml');
+test('uimlXml: 게임과 같은 표(느슨한 꼴, 엄격한 꼴, 거절)', () => {
+  for (const c of xmlCases.ok) {
+    assert.deepStrictEqual(uimlXml.check(c.lenient), [], c.name + ' (lenient)');
+    assert.deepStrictEqual(uimlXml.check(c.strict), [], c.name + ' (strict)');
+    assert.strictEqual(uimlXml.strictify(c.lenient), c.strict, c.name);
+    assert.strictEqual(uimlXml.strictify(c.strict), c.strict, c.name + ': 두 번 바꿔도 같다');
+  }
+  for (const c of xmlCases.bad) assert.ok(uimlXml.check(c.xml).length > 0, c.name);
+});
+
+test('uimlXml.check: 문제 위치', () => {
+  const xml = '<screen>\n  <label text="a & b"/>\n</screen>';
+  const p = uimlXml.check(xml);
+  assert.strictEqual(p.length, 1);
+  assert.strictEqual(xml[p[0].offset], '&');
+  assert.deepStrictEqual(uimlXml.positionAt(xml, p[0].offset), { line: 1, character: 17 });
+  const mis = uimlXml.check('<screen><row></column></screen>');
+  assert.ok(mis.some((m) => m.message.includes('</column>')), JSON.stringify(mis));
+});
+
 test('parseUiml: script src, 인라인, script: 참조, id', () => {
   const xml = `<screen>
   <!-- <script src="commented.uijs"/> onClick="script:ghost" -->
