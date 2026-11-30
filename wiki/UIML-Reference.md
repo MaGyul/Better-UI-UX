@@ -146,7 +146,8 @@ Inside `{...}`, and in `test`, `each` and `key` of the directives:
 - An expression is evaluated only if at least one of its paths is a known value; otherwise the text is left as it is (`{1 + 2}` and `json='{"text":"Hi"}'` stay unchanged).
 - A name containing `-` cannot be used in an expression (it reads as minus).
 - XML does not allow `<` or a lone `&` in attribute values. In `test`, `each` and `key` you may write them as they are — they are escaped for you.
-  Only those attribute values are changed: text inside `<script>`, `<style>`, comments and CDATA is left exactly as written.
+  Inline `<script>` and `<style>` are read as if wrapped in `<![CDATA[ … ]]>`: write `a < b && c` or `syntax: '<length>'` as they are
+  (like HTML). Text already written as `&lt;` still reads as `<`, and an XML comment `<!-- -->` inside stays a comment. Comments and CDATA elsewhere are left as written.
   Everywhere else write `&lt;` and `&amp;&amp;`. Tools that check XML (the [schema](#xsd-schema), your IDE) still want the escaped form, so `&lt;` is the safe choice.
 
 ### Filters

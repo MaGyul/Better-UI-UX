@@ -21,7 +21,7 @@
 
 - `<link rel="style" href="x.uicss"/>`(`rel="stylesheet"` 도 된다)는 파일을 읽는다. 팩 안에서는 문서 기준 상대 경로다([UI 팩](UI-Packs-ko)).
   `manifest.json` 의 `styles` 는 팩의 모든 화면에 적용되고, 문서 자신의 시트보다 우선순위가 낮다.
-- `<style>` 은 문서 안에 시트를 둔다. 중첩용 `&` 를 그대로 써도 알아서 이스케이프된다. `<![CDATA[ ]]>` 도 된다.
+- `<style>` 은 문서 안에 시트를 둔다. 중첩용 `&` 와 `<`(`syntax: '<length>'`)를 그대로 써도 된다: `<![CDATA[ ]]>` 로 감싼 것처럼 읽는다(직접 감싸도 된다).
 - 모든 속성은 XML 속성(`font-size="12"`)이나 `style=""` 로도 쓸 수 있다.
 
 ### 캐스케이드
@@ -359,7 +359,6 @@ button:hover { background: #7777AA; width: 120; }
 - `syntax`: `<number>`, `<integer>`, `<length>`, `<percentage>`, `<length-percentage>`, `<color>`, `<angle>`, `<time>`, 낱말, `|` 로 고르기, 또는 `*`(아무 값). `inherits` 와(`syntax` 가 `*` 가 아니면) `initial-value` 가 있어야 한다. 빠지면 그 규칙은 경고와 함께 무시된다.
 - 타입이 맞지 않는 값은 `initial-value` 를 쓴다. `inherits: false` 면 자식이 물려받지 않는다. 부모가 물려주는 변수가 움직이면 그 변수를 쓰는 자식도 함께 움직인다.
 - 등록하지 않은 변수는 예전처럼 한 번에 바뀐다(브라우저와 같다).
-- `.uiml` 안의 인라인 `<style>` 에서는 `<length>` 가 XML 태그처럼 읽힌다: 블록을 `<![CDATA[ … ]]>` 로 감싸거나 규칙을 `.uicss` 파일에 둔다.
 
 ### 닫힘 애니메이션
 

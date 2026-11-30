@@ -1030,13 +1030,13 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
     private void dataCellInChest(ClientGameTestContext ctx, TestSingleplayerContext world) {
         reopenWith(ctx, world, """
                 <screen>
-                  <script><![CDATA[
+                  <script>
                     document.data.test = [{ id: 'minecraft:diamond', count: 64 }];
                     document.getElementById('dt').addEventListener('slotclick', (e) => {
                       const next = e.item && e.item.id === 'minecraft:diamond' ? 'minecraft:dirt' : 'minecraft:diamond';
                       document.data.test = [{ id: next, count: 64 }];
                     });
-                  ]]></script>
+                  </script>
                   <column container-area="true" anchor="center">
                     <row><item-grid from="0" count="27" columns="9"/><item-grid id="dt" items="{test}" count="1"/></row>
                     <item-grid from="27" count="36" columns="9"/>
