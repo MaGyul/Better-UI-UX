@@ -104,6 +104,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             recipeBookButtonInFreeLayout(ctx, world);
             recipeBookForegroundHook(ctx, world);
             inventoryNumberingInChest(ctx, world);
+            dataCellInChest(ctx, world);
         } finally {
             sortOn = false;
             iconsOn = false;
@@ -1020,6 +1021,39 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             if (want[i][0] != got[i][0] || want[i][1] != got[i][1])
                 out.append(' ').append(i).append('=').append(got[i][0]).append(',').append(got[i][1]).append(" want ").append(want[i][0]).append(',').append(want[i][1]);
         return out.toString();
+    }
+
+    /**
+     * F10g-3(사용자 보고): 대체된 상자 화면의 {@code items} 칸을 누르면 스크립트가 {@code slotclick} 을 받고, {@code document.data} 에 새 목록을
+     * 대입하면 칸이 바뀐다(읽은 값은 얼린 복사본이라 제자리 수정은 반영되지 않는다). 게임 메뉴의 칸은 그대로다.
+     */
+    private void dataCellInChest(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        reopenWith(ctx, world, """
+                <screen>
+                  <script><![CDATA[
+                    document.data.test = [{ id: 'minecraft:diamond', count: 64 }];
+                    document.getElementById('dt').addEventListener('slotclick', (e) => {
+                      const next = e.item && e.item.id === 'minecraft:diamond' ? 'minecraft:dirt' : 'minecraft:diamond';
+                      document.data.test = [{ id: next, count: 64 }];
+                    });
+                  ]]></script>
+                  <column container-area="true" anchor="center">
+                    <row><item-grid from="0" count="27" columns="9"/><item-grid id="dt" items="{test}" count="1"/></row>
+                    <item-grid from="27" count="36" columns="9"/>
+                  </column>
+                </screen>
+                """);
+        waitUntil(ctx, mc -> {
+            var s = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(doc(mc).query("#dt"));
+            return s != null && s.is(Items.DIAMOND);
+        }, "스크립트가 준 다이아몬드가 칸에 보여야 한다");
+        clickAt(ctx, center(ctx, "#dt"), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> {
+            var s = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(doc(mc).query("#dt"));
+            return s != null && s.is(Items.DIRT);
+        }, "상자 화면에서도 칸을 누르면 slotclick → 새 목록 대입으로 흙이 돼야 한다");
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
     }
 
     private void reopenWith(ClientGameTestContext ctx, TestSingleplayerContext world, String chestUiml) {
