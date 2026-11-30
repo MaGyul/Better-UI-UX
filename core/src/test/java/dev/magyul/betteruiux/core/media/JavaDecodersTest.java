@@ -124,6 +124,20 @@ class JavaDecodersTest {
         }
     }
 
+    /** 같은 파일을 여러 해독기가 열어도 파일 바이트는 한 벌만 올린다(영상을 많이 복제하면 OutOfMemoryError 가 났다). */
+    @Test void decodersOfTheSameFileShareOneCopy() throws Exception {
+        Path f = fixture("h264_aac.mp4");
+        java.util.List<MediaDecoder> open = new java.util.ArrayList<>();
+        try {
+            for (int i = 0; i < 6; i++) open.add(JavaDecoders.open(f, "mp4", MediaDecoder.Options.DEFAULT));
+            byte[] a = JavaDecoders.bytes(f, java.nio.file.Files.size(f)), b = JavaDecoders.bytes(f, java.nio.file.Files.size(f));
+            org.junit.jupiter.api.Assertions.assertSame(a, b, "열린 해독기가 있는 동안 같은 배열을 나눠 쓴다");
+            for (MediaDecoder d : open) org.junit.jupiter.api.Assertions.assertNotNull(d.next(), "나눠 쓴 바이트로도 각자 해독한다");
+        } finally {
+            for (MediaDecoder d : open) d.close();
+        }
+    }
+
     @Test void webmNeedsFfmpeg() {
         assertThrows(JavaDecoders.NeedsFfmpegException.class, () -> JavaDecoders.open(fixture("vp8_opus.webm"), "webm", MediaDecoder.Options.DEFAULT));
         assertFalse(JavaDecoders.supports("mkv"));
