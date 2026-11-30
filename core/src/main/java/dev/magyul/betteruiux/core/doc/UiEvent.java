@@ -2,7 +2,8 @@ package dev.magyul.betteruiux.core.doc;
 
 /** 요소에 발생한 입력 이벤트. 대상(target)에서 부모 방향으로 버블링한다. */
 public final class UiEvent {
-    public enum Type { CLICK, PRESS, RELEASE, HOVER_ENTER, HOVER_LEAVE, CHANGE }
+    /** {@code SLOT_CLICK}: {@code items} 로 채운 {@code <item-grid>}/{@code <item-slot>} 의 칸을 눌렀다({@link #slot()} 이 목록의 번호, F10g-3). */
+    public enum Type { CLICK, PRESS, RELEASE, HOVER_ENTER, HOVER_LEAVE, CHANGE, SLOT_CLICK }
 
     /** 이벤트 핸들러. */
     @FunctionalInterface
@@ -15,6 +16,8 @@ public final class UiEvent {
     private final int x, y, button;
     private UiElement current;
     private boolean stopped;
+    private int slot = -1;
+    private boolean shift;
 
     UiEvent(Type type, UiElement target, int x, int y, int button) {
         this.type = type;
@@ -40,6 +43,17 @@ public final class UiEvent {
 
     /** 마우스 버튼(0=좌, 1=가운데, 2=우). 마우스 이벤트가 아니면 0. */
     public int button() { return button; }
+
+    /** {@link Type#SLOT_CLICK} 의 칸: {@code items} 목록의 번호. 그 밖의 이벤트는 -1. */
+    public int slot() { return slot; }
+
+    /** Shift 를 누른 채였는가({@link Type#SLOT_CLICK}). */
+    public boolean shift() { return shift; }
+
+    void setSlot(int slot, boolean shift) {
+        this.slot = slot;
+        this.shift = shift;
+    }
 
     /** 이후 조상 요소로의 전달을 막는다. */
     public void stopPropagation() { stopped = true; }

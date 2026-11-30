@@ -130,7 +130,7 @@ These don't draw anything; they are covered in [UIML Reference](UIML-Reference).
 | Tag | Attributes | Behaviour |
 |---|---|---|
 | `item-slot` | `slot` `numbering` (`menu`, `inventory`) `frame` | One slot, by number, in an 18×18 cell. `frame="false"` hides the vanilla slot frame (for a background image that has its own) |
-| `item-grid` | `from` `count` `columns` (9) `numbering` `frame` | `count` slots in a row of numbers starting at `from`, in 18×18 cells, `columns` cells per line |
+| `item-grid` | `from` `count` `columns` (9) `numbering` `frame` `items` | `count` slots in a row of numbers starting at `from`, in 18×18 cells, `columns` cells per line. `items` fills them from a list ([below](#slots-filled-by-a-script-or-java)) |
 | `player-model` | `scale` (30) | The player model, drawn as in the vanilla inventory |
 
 ```xml
@@ -234,9 +234,37 @@ even scaling (`translate`, `scale`); while an ancestor is rotated, skewed, flipp
 A model whose box, after those moves and scaling, is larger than the screen (a large CSS `scale`, `width` or `height`) is not drawn either, with one warning:
 vanilla would build a picture of that size.
 
+### Slots filled by a script or Java
+
+With `items="{binding}"` the slots show a list from the document instead of an inventory. The game's inventory is not touched:
+clicks are reported, and your script or mod changes the list (moving, stacking, buying …).
+
+```xml
+<item-grid items="{shop.items}" count="9" columns="9"/>   <!-- from = first list index (0), count = cells (default: to the end of the list) -->
+<item-slot items="{shop.items}" slot="2"/>                <!-- slot = list index (0) -->
+```
+
+```js
+document.data.shop = { items: [
+  { id: 'minecraft:diamond_sword', name: 'Excalibur', enchanted: true },
+  null,                                      // an empty slot
+  'minecraft:apple',                         // an id alone: one item
+  { id: 'minecraft:emerald', count: 12, damage: 0 },
+] };
+document.querySelector('item-grid').addEventListener('slotclick', e => console.log(e.index, e.button, e.shift, e.item));
+```
+
+- Entries: `null` (empty), an item id, or `{id, count, name, enchanted, damage}`. From Java also an `ItemStack`: `doc.set("shop.items", List.of(...))`
+  or a binding/data source. An unknown id leaves the slot empty with one warning. At most 1024 entries.
+- Slots draw like inventory slots: count, durability bar, enchantment glint, the vanilla tooltip on hover, and they fade with `opacity`.
+- Clicking a slot sends `slotclick` to scripts (`index` in the list, `button`, `shift`, `item` as given; it bubbles) and `UiEvent.Type.SLOT_CLICK` to Java
+  (`ev.slot()`, `ev.button()`, `ev.shift()`). Clicks between slots go to the elements behind.
+- On a replaced container screen these elements are never used for the menu's slots.
+- Set `count` when the list length changes: the grid's size is measured at layout.
+
 ### Limits
 
-- Outside a replaced container screen the slots can't be clicked yet. For full inventory input, replace the container screen instead.
+- Outside a replaced container screen inventory slots can't be clicked yet (slots filled with `items` report clicks). For full inventory input, replace the container screen instead.
 - Items fade with `opacity` (count and durability bar too). The model ignores `opacity`; both ignore `filter`.
 - There is no hotbar "pop" animation when an item is picked up.
 - In an `<item-grid>` click handler, the cell is `from + floor(offsetY / 18) * columns + floor(offsetX / 18)`; `offsetX`/`offsetY` don't account for CSS transforms.
