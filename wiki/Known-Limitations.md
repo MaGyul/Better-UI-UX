@@ -85,7 +85,7 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - The code editor has no syntax checks for `.uijs`/`.uicss`, no completion and no autosave ([Code editor](In-Game-Editor#code-editor)).
 - Elements inside an `<include>` or `<use>` expansion can't be selected on their own; clicking selects the nearest element that is in the file ([Good to know](In-Game-Editor#good-to-know)).
 - Zip and jar packs open, but saving is refused. Files inside them can't be opened in an external editor ([External editor](In-Game-Editor#external-editor)).
-- Replaced container screens (inventory, chests, furnaces) have no in-place editor: F8 there only shows a hint to open the document with `/uiux edit <id>`. Screens a server opened, the config screen and the consent prompt can't be edited (F8 says so).
+- While the editor is open on a replaced container screen the slots are hidden, so you can't check item placement there until you leave the editor. Screens a server opened, the config screen and the consent prompt can't be edited (F8 says so).
 
 ### MC Viewer
 

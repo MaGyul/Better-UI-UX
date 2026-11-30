@@ -5,7 +5,8 @@
 With a UI screen open, press **F8** to edit it with the mouse. Edits are applied to the original XML text, so **comments,
 indentation and attribute order are kept** when you save.
 
-On a replaced container screen (inventory, chest, furnace) F8 doesn't open the editor; it tells you the `/uiux edit <id>` command that opens that document in the editor.
+On a replaced container screen (inventory, chest, furnace) F8 opens the editor in place. While you edit, the slots and items are not drawn and can't be clicked;
+F8 or **Exit** returns to the same container (it stays open), and Esc closes it after that.
 Screens a server opened, the config screen and the script consent prompt can't be edited: F8 says so.
 
 ## Opening the editor
