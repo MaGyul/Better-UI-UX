@@ -321,7 +321,7 @@ public final class ScreenReplacer {
         }
         String docId = r.location().id();
         // 컨테이너 대체 문서의 칸 번호·{menu.*} 를 모드의 열림 훅보다 먼저 붙인다(다시 불러올 때와 같다, UiContainerScreen.bindMenu)
-        if (original instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs && mc.player != null) UiContainerScreen.bindMenu(doc, acs.getMenu());
+        if (original instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> acs && mc.player != null) UiContainerScreen.bindMenu(doc, acs.getMenu(), acs.getTitle());
         UiApi.fireOpened(docId, doc);
         // 규칙 C 로 허락된 대체 화면은 [scripting] enabled 와 상관없이 스크립트를 켠다(명령 허용 목록은 그대로).
         UiScreen.Options base = UiOpener.options(config, false);

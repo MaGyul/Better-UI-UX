@@ -3147,6 +3147,12 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             var chest = d.query("#chest");
             if (chest.width() != 9 * 18 || chest.height() != 3 * 18) out.append(" chest grid ").append(chest.width()).append('x').append(chest.height());
             if (d.query("#sz").width() != 18) out.append(" menu.size grid ").append(d.query("#sz").width());
+            // F10g-4: 이 상자는 이름("GT Chest")이 붙어 있다. 이름 없는 상자(번역 키 제목)는 기본 이름, customName 은 비어 있다
+            String names = d.resolveText("{container.name}|{container.customName}|{menu.title}");
+            if (!names.equals("GT Chest|GT Chest|GT Chest")) out.append(" container names ").append(names);
+            String[] plain = UiContainerScreen.containerNames(net.minecraft.network.chat.Component.translatable("container.chest"));
+            String chestName = net.minecraft.network.chat.Component.translatable("container.chest").getString();
+            if (!plain[0].equals(chestName) || !plain[1].isEmpty()) out.append(" default names ").append(java.util.Arrays.toString(plain));
             var hotPainted = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.painted(hot);
             if (hotPainted.length != 9 || hotPainted[0] != null) out.append(" hot cell 0 must be left to vanilla: ").append(java.util.Arrays.toString(hotPainted));
             ItemStack head = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(d.query("#head"));
