@@ -151,24 +151,37 @@ final class Backgrounds {
         int[] tile = tileSize(size, natural[0], natural[1], area[2], area[3]);
         int tw = tile[0], th = tile[1];
         if (tw <= 0 || th <= 0) return;
-        double[] pos = position(position, area[2] - tw, area[3] - th);
-        int x0 = area[0] + (int) Math.round(pos[0]), y0 = area[1] + (int) Math.round(pos[1]);
         String rep = repeat.trim().toLowerCase(Locale.ROOT);
         List<String> rt = CssMath.tokens(rep);
-        boolean rx, ry;
+        String modeX, modeY;                                                   // 가로·세로 각각 repeat | no-repeat | space | round
         if (rt.size() >= 2) {
-            rx = !rt.get(0).equals("no-repeat");
-            ry = !rt.get(1).equals("no-repeat");
+            modeX = rt.get(0);
+            modeY = rt.get(1);
         } else {
-            rx = rep.equals("repeat") || rep.equals("repeat-x") || rep.equals("space") || rep.equals("round");
-            ry = rep.equals("repeat") || rep.equals("repeat-y") || rep.equals("space") || rep.equals("round");
+            modeX = rep.equals("repeat-y") ? "no-repeat" : rep.equals("repeat-x") ? "repeat" : rep;
+            modeY = rep.equals("repeat-x") ? "no-repeat" : rep.equals("repeat-y") ? "repeat" : rep;
         }
-        int nx = 1, ny = 1;
-        if (rx) {
+        // round: 상자에 정수 개가 꼭 맞게 타일 크기를 늘이거나 줄인다(3.2-background-repeat)
+        if (modeX.equals("round")) tw = Math.max(1, (int) Math.round(area[2] / (double) Math.max(1, Math.round(area[2] / (double) tw))));
+        if (modeY.equals("round")) th = Math.max(1, (int) Math.round(area[3] / (double) Math.max(1, Math.round(area[3] / (double) th))));
+        double[] pos = position(position, area[2] - tw, area[3] - th);
+        int x0 = area[0] + (int) Math.round(pos[0]), y0 = area[1] + (int) Math.round(pos[1]);
+        int nx = 1, ny = 1, sx = tw, sy = th;
+        // space: 잘리지 않는 만큼만 깔고 남는 자리를 사이에 고르게 나눈다(두 장도 안 들어가면 한 장을 위치대로)
+        int fitX = area[2] / tw, fitY = area[3] / th;
+        if (modeX.equals("space") && fitX >= 2) {
+            nx = fitX;
+            sx = tw + (area[2] - fitX * tw) / (fitX - 1);
+            x0 = area[0];
+        } else if (modeX.equals("repeat") || modeX.equals("round")) {
             x0 -= (int) Math.ceil((x0 - clip[0]) / (double) tw) * tw;          // 클립 왼쪽 끝 바로 앞(또는 그 자리)에서 시작
             nx = (int) Math.ceil((clip[0] + clip[2] - x0) / (double) tw);
         }
-        if (ry) {
+        if (modeY.equals("space") && fitY >= 2) {
+            ny = fitY;
+            sy = th + (area[3] - fitY * th) / (fitY - 1);
+            y0 = area[1];
+        } else if (modeY.equals("repeat") || modeY.equals("round")) {
             y0 -= (int) Math.ceil((y0 - clip[1]) / (double) th) * th;
             ny = (int) Math.ceil((clip[1] + clip[3] - y0) / (double) th);
         }
@@ -179,15 +192,15 @@ final class Backgrounds {
         }
         int tint = Math.round(255 * Math.max(0f, Math.min(1f, opacity))) << 24 | 0xFFFFFF;
         if ((tint >>> 24) == 0) return;
-        boolean inside = x0 >= clip[0] && y0 >= clip[1] && x0 + nx * tw <= clip[0] + clip[2] && y0 + ny * th <= clip[1] + clip[3];
+        boolean inside = x0 >= clip[0] && y0 >= clip[1] && x0 + (nx - 1) * sx + tw <= clip[0] + clip[2] && y0 + (ny - 1) * sy + th <= clip[1] + clip[3];
         if (radii.none()) {
             if (inside) {
-                drawTiles(g, src, natural, x0, y0, tw, th, nx, ny, tint, clip);
+                drawTiles(g, src, natural, x0, y0, tw, th, sx, sy, nx, ny, tint, clip);
                 return;
             }
             g.pushClip(clip[0], clip[1], clip[2], clip[3]);
             try {
-                drawTiles(g, src, natural, x0, y0, tw, th, nx, ny, tint, clip);
+                drawTiles(g, src, natural, x0, y0, tw, th, sx, sy, nx, ny, tint, clip);
             } finally {                                      // 그리다 던져도 클립 스택을 되돌린다
                 g.popClip();
             }
@@ -199,19 +212,20 @@ final class Backgrounds {
         for (int[] st : BoxPainter.clipStrips(clip[0], clip[1], clip[2], clip[3], radii)) {
             g.pushClip(st[0], st[1], st[2], st[3]);
             try {
-                drawTiles(g, src, natural, x0, y0, tw, th, nx, ny, tint, st);
+                drawTiles(g, src, natural, x0, y0, tw, th, sx, sy, nx, ny, tint, st);
             } finally {
                 g.popClip();
             }
         }
     }
 
-    private static void drawTiles(UiGfx g, String src, int[] natural, int x0, int y0, int tw, int th, int nx, int ny, int tint, int[] within) {
+    /** @param sx,sy 타일 사이 간격(보통 타일 크기, {@code space} 면 더 크다) */
+    private static void drawTiles(UiGfx g, String src, int[] natural, int x0, int y0, int tw, int th, int sx, int sy, int nx, int ny, int tint, int[] within) {
         for (int j = 0; j < ny; j++) {
-            int y = y0 + j * th;
+            int y = y0 + j * sy;
             if (y >= within[1] + within[3] || y + th <= within[1]) continue;
             for (int i = 0; i < nx; i++) {
-                int x = x0 + i * tw;
+                int x = x0 + i * sx;
                 if (x >= within[0] + within[2] || x + tw <= within[0]) continue;
                 g.drawTexture(src, x, y, tw, th, 0, 0, natural[0], natural[1], natural[0], natural[1], tint);
             }

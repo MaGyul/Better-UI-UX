@@ -67,6 +67,8 @@ public class DedicatedServerClientGameTest implements FabricClientGameTest {
                 startupBundle(ctx);
                 missingFlatScreen(ctx, server, name);
                 commandReplies(ctx, server, name);
+                paramsAndCloseHook(ctx, server, name);
+                reloadCommand(ctx, server);
                 publish(ctx, server, name);
             }
         } catch (IOException e) {
@@ -113,6 +115,48 @@ public class DedicatedServerClientGameTest implements FabricClientGameTest {
         server.waitFor(s -> ServerSync.session(player(s)).openUis().isEmpty());
     }
 
+    /**
+     * F10d(D26, 5.5-close-hook): {@code ServerSync.open} 의 params 가 {@code {params.키}} 로 보이고(넘기지 않은 키는 빈 값), 닫으면 모드의
+     * {@code onDocumentClosed} 훅이 그 화면 id 로 불린다.
+     */
+    private void paramsAndCloseHook(ClientGameTestContext ctx, TestDedicatedServerContext server, String name) {
+        List<String> closed = new java.util.concurrent.CopyOnWriteArrayList<>();
+        ctx.runOnClient(mc -> UiApi.onDocumentClosed((id, doc) -> closed.add(id)));
+        server.runOnServer(s -> {
+            try {
+                ServerSync.open(player(s), "server:gt_ded", Map.of("who", "Alex", "n", 3));
+            } catch (dev.magyul.betteruiux.core.sync.SyncException e) {
+                throw new AssertionError(e);
+            }
+        });
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.isServerUi() && s.uiId().equals("server:gt_ded"));
+        String shown = ctx.computeOnClient(mc -> {
+            var d = ((UiScreen) mc.gui.screen()).document();
+            return d.resolveText(d.query("#p").text());
+        });
+        check(shown.equals("Alex-3-"), "params 가 {params.키} 로 보여야 한다(넘기지 않은 키는 빈 값): " + shown);
+        check(ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).document().openParams().get("who")).equals("Alex"), "문서가 params 를 들고 있어야 한다(screen.params)");
+        command(server, "serverui close " + name + " server:gt_ded");
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+        check(closed.contains("server:gt_ded"), "닫힘 훅이 그 화면 id 로 불려야 한다: " + closed);
+    }
+
+    /** F10d(2.6-reload, D27): {@code /serverui reload} 가 새로 놓은 server-ui 팩을 다시 읽어 접속 중인 클라이언트에 보낸다. */
+    private void reloadCommand(ClientGameTestContext ctx, TestDedicatedServerContext server) {
+        try {
+            write(base.resolve("server-ui/gt_ded2/manifest.json"), "{\"format\": 1}");
+            write(base.resolve("server-ui/gt_ded2/index.uiml"), "<screen/>");
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        check(!ctx.computeOnClient(mc -> UiPacks.get("server:gt_ded2") != null), "다시 읽기 전에는 새 팩이 없다");
+        String said = command(server, "serverui reload");
+        String expected = reply(server, "better_uiux.server.cmd.reloaded", "X", "Y");
+        String prefix = expected.substring(0, expected.indexOf('X'));
+        check(said.startsWith(prefix), "다시 읽기 명령의 답: " + said);
+        ctx.waitFor(mc -> UiPacks.get("server:gt_ded2") != null);
+    }
+
     /** F9e(발행): zip 이 차지한 이름과 대소문자만 다른 경로는 거절하고, 팩이 아닌 zip 옆의 폴더로는 받는다. */
     private void publish(ClientGameTestContext ctx, TestDedicatedServerContext server, String name) {
         server.runCommand("op " + name);                                  // 발행 권한(OWNERS)
@@ -133,6 +177,16 @@ public class DedicatedServerClientGameTest implements FabricClientGameTest {
         ctx.waitFor(mc -> chat(mc).stream().anyMatch(m -> m.contains(done)));
         check(Files.isRegularFile(base.resolve("server-ui/gt_dedicons/index.uiml")), "팩이 아닌 zip 옆의 폴더로 발행한 파일이 저장돼야 한다");
         check(Files.isRegularFile(base.resolve("server-ui/gt_dedicons/coin.png")), "원래 그림은 그대로다");
+
+        // F10d(2.6-collect-refs): 낱개 화면이 다른 팩(packs:…)의 스타일·include 를 써도 그 참조는 건너뛰고 화면은 발행된다
+        try {
+            write(base.resolve("ui/gt_dedref.uiml"), "<screen><link rel=\"style\" href=\"packs:gt_dedicons/x.uicss\"/>"
+                    + "<include src=\"packs:gt_dedicons/part\"/><label text=\"ref\"/></screen>");
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        check(ctx.computeOnClient(mc -> ClientSync.publishUi("gt_dedref")), "다른 팩을 참조하는 낱개 화면도 발행을 시작해야 한다");
+        server.waitFor(s -> Files.isRegularFile(base.resolve("server-ui/gt_dedref.uiml")));
     }
 
     // ---- 도움 ----
@@ -184,7 +238,7 @@ public class DedicatedServerClientGameTest implements FabricClientGameTest {
         cleanup();
         Path ui = base.resolve("server-ui");
         write(ui.resolve("gt_ded/manifest.json"), "{\"format\": 1, \"name\": \"GameTest Dedicated\"}");
-        write(ui.resolve("gt_ded/index.uiml"), "<screen><label id=\"t\" text=\"dedicated\"/></screen>");
+        write(ui.resolve("gt_ded/index.uiml"), "<screen><label id=\"t\" text=\"dedicated\"/><label id=\"p\" text=\"{params.who}-{params.n}-{params.none}\"/></screen>");
         write(ui.resolve("gt_dedzip/logo.png"), "png");                    // 팩이 아닌 폴더: 같은 이름의 팩 zip 이 이긴다
         zip(ui.resolve("gt_dedzip.zip"), Map.of("manifest.json", "{\"format\": 1}", "index.uiml", "<screen/>"));
         write(ui.resolve("gt_dedicons/coin.png"), "png");                  // 그림 폴더 옆의 그냥 압축 파일(팩 아님)
@@ -200,7 +254,9 @@ public class DedicatedServerClientGameTest implements FabricClientGameTest {
 
     private void cleanup() {
         Path ui = base.resolve("server-ui");
-        for (String n : List.of("gt_ded", "GT_DED", "gt_dedzip", "gt_dedicons")) {
+        deleteTree(base.resolve("ui/gt_dedref.uiml"));
+        deleteTree(ui.resolve("gt_dedref.uiml"));
+        for (String n : List.of("gt_ded", "gt_ded2", "GT_DED", "gt_dedzip", "gt_dedicons")) {
             deleteTree(ui.resolve(n));
             deleteTree(packs.resolve(n));
         }

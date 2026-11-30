@@ -25,7 +25,7 @@ public record TransitionSpec(String property, double durationMs, double delayMs,
                 } else if (Easing.isEasingToken(tok)) {
                     easing = Easing.parse(tok);
                 } else if (prop == null) {
-                    prop = tok.toLowerCase();
+                    prop = tok.startsWith("--") ? tok : tok.toLowerCase();      // 사용자 정의 속성 이름은 대소문자를 가린다
                 }
             }
             if (prop != null && duration != null) {

@@ -35,7 +35,8 @@ Paths follow the pack rules ([UI Packs → Paths inside a pack](UI-Packs#paths-i
 
 | Attribute | On | Meaning |
 |---|---|---|
-| `use` | `<screen>` | Background layers, drawn in the order written, separated by commas or spaces (below). Default `blur` |
+| `use` | `<screen>`, `<hud>` | Background layers, drawn in the order written, separated by commas or spaces (below). Default `blur` on a screen; a `<hud>` draws only what you write, without `blur` |
+| `title` | `<screen>` | The screen title the narrator reads when it opens (`{t:key}` and bindings work). Without it, a replaced screen keeps the original title |
 | `pause` | `<screen>` | `true` pauses a single-player game while the screen is open. If left out, a replaced vanilla screen keeps the original's choice; otherwise the game is not paused |
 | `hide` | `<hud>` | Vanilla HUD layers to hide while this HUD is shown, e.g. `hide="minecraft:hotbar, minecraft:health_bar"` ([HUD](HUD)) |
 
@@ -121,7 +122,7 @@ Where values come from:
 
 - Built-in values: `player.*`, `world.*`, `fps` and more ([HUD](HUD)).
 - Mods: data sources registered with the Java API ([Java API](Java-API)).
-- The server: `{server.key}` ([Server Sync](Server-Sync)).
+- The server: `{server.key}` ([Server Sync](Server-Sync)), and on a screen the server opened, the values it passed: `{params.key}`.
 - Scripts: `document.data` ([Scripting](Scripting)).
 
 If a built-in or mod value has the same name as a `document.data` key, the built-in or mod value wins.

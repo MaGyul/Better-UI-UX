@@ -44,11 +44,12 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | `@media` | see below |
 | `@supports` | `(prop: value)` (true for every property on this page), `selector(...)`, `not` / `and` / `or` |
 | `@keyframes` | see [Animation](#animation) |
+| `@property` | registers a typed variable that can animate, see [Registered variables](#registered-variables-property) |
 | `@charset`, `@namespace` | accepted and ignored |
 | Other at-rules | skipped with a warning |
 
-`@media` features: `width`, `height`, `aspect-ratio`, `orientation` (with `min-`/`max-` or range syntax `(width >= 300px)`), `hover` / `any-hover` (always `hover`),
-`pointer` / `any-pointer` (always `fine`), `prefers-color-scheme` (always `dark`), `prefers-reduced-motion` (currently always false),
+`@media` features: `width`, `height`, `aspect-ratio`, `orientation` (with `min-`/`max-` or range syntax: `(width >= 300px)`, `(300px <= width)`, `(300px <= width < 800px)`), `hover` / `any-hover` (always `hover`),
+`pointer` / `any-pointer` (always `fine`), `prefers-color-scheme` (always `dark`), `prefers-reduced-motion` (`reduce` when the player turns on [`[screens] reducedMotion`](Configuration#screens); Minecraft has no such option),
 and the game-only `gui-scale` (`(min-gui-scale: 3)`, `(gui-scale >= 2)`). Combine with `and`, `not`, `only`, commas; media types `all` and `screen`.
 The viewport is the screen size in GUI pixels, so it changes with the GUI scale.
 
@@ -57,8 +58,8 @@ The viewport is the screen size in GUI pixels, so it changes with the GUI scale.
 | Kind | Accepted |
 |---|---|
 | Numbers | A bare number is GUI pixels: `padding: 4` = `padding: 4px` |
-| Length units | `px em rem ch ex pt pc in cm mm q vw vh vmin vmax svw svh lvw lvh dvw dvh vi vb %`. `1em = 1rem = 8px` (the Minecraft font height), `ch` = 6px, `ex` = 5px; all viewport variants equal `vw`/`vh` |
-| Math | `calc() min() max() clamp()`. Size properties (`width height min-/max-* flex-basis top right bottom left`) accept percentages mixed in (`calc(100% - 20px)`, linear only); elsewhere expressions must not contain `%` |
+| Length units | `px em rem ch ex pt pc in cm mm q vw vh vmin vmax svw svh lvw lvh dvw dvh vi vb %`. `1rem = 8px` (the Minecraft font height); `1em` is the element's `font-size` (8px unless changed), `ch` = 0.75em, `ex` = 0.625em; all viewport variants equal `vw`/`vh` |
+| Math | `calc() min() max() clamp()`. Size properties (`width height min-/max-* flex-basis top right bottom left`) accept percentages mixed in (`calc(100% - 20px)`, `calc(100% - 2vw)`, `calc(50% + 1em)`, linear only); elsewhere expressions must not contain `%` |
 | Keywords | `inherit initial unset revert`, `currentColor` |
 | Angles, times | `deg turn rad grad`; `s ms` |
 | Colours | `#RGB #RGBA #RRGGBB #RRGGBBAA` (alpha **last**), `rgb() rgba() hsl() hsla() hwb() lab() lch() oklab() oklch()`, the 148 CSS colour names, `transparent`, the Minecraft palette `mc-black mc-dark-blue mc-dark-green mc-dark-aqua mc-dark-red mc-dark-purple mc-gold mc-gray mc-dark-gray mc-blue mc-green mc-aqua mc-red mc-light-purple mc-yellow mc-white` |
@@ -144,7 +145,8 @@ A `<grid>` is a grid, as is any ordinary container with `display: grid` (or `inl
 | `gap` `row-gap` `column-gap` | length |
 | `columns` (attribute) | column count of a `<grid>` without a template |
 
-Cell alignment defaults to `stretch` for `display: grid`, but stays `start` on the `<grid>` tag. `min-content`, `max-content` and `fit-content()` tracks act as `auto`.
+Cell alignment defaults to `stretch` for `display: grid`, but stays `start` on the `<grid>` tag. `fit-content(L)` tracks take their content's size, at most `L` (px or %).
+`min-content` and `max-content` tracks act as `auto` (`min-content` gives a warning).
 
 ### Positioning and visibility
 
@@ -154,11 +156,11 @@ Cell alignment defaults to `stretch` for `display: grid`, but stays `start` on t
 | `top` `right` `bottom` `left` | length, `%` | |
 | `z-index` | integer | drawing and click order |
 | `anchor`, `x`, `y` | `top-left top top-right left center right bottom-left bottom bottom-right`; offsets | placement inside stack/panel containers |
-| `display` | `none`, `flex`, `inline-flex`, `grid`, `inline-grid` | `block`, `inline`, `inline-block` and `contents` are accepted but change nothing |
+| `display` | `none`, `flex`, `inline-flex`, `grid`, `inline-grid` | `block` keeps the default layout; `inline`, `inline-block` and `contents` change nothing and give a warning |
 | `visible` (attribute) | `true` / `false` | `false` removes the element and its space |
 | `visibility` | `visible hidden collapse` | keeps the space but draws nothing and takes no input; inherited |
 | `pointer-events` | `auto none` | `none` lets clicks pass through (decorations over buttons); inherited, a child can set `auto` again |
-| `overflow` | `visible`, `hidden` | `hidden` clips children (rounded when combined with `border-radius`). `scroll`, `auto` and `clip` change nothing — use the `<scroll>` tag |
+| `overflow` | `visible`, `hidden`, `clip` | `hidden` and `clip` clip children (rounded when combined with `border-radius`). `scroll` and `auto` change nothing and give a warning — use the `<scroll>` tag |
 
 ## Painting
 
@@ -170,7 +172,7 @@ Cell alignment defaults to `stretch` for `display: grid`, but stays `start` on t
 | `background-image` | `url(file.png)`, `url(namespace:path)`, `minecraft("path")`, `sprite("path")`, gradients; comma-separated layers (first on top) |
 | `background-size` | `auto cover contain`, `<w> [<h>]` |
 | `background-position` | keywords, length, `%`, `right 10px bottom 5px` |
-| `background-repeat` | `repeat repeat-x repeat-y no-repeat` (`space`/`round` act as `repeat`) |
+| `background-repeat` | `repeat repeat-x repeat-y no-repeat space round`, or one value per axis (`repeat no-repeat`). `space` spreads whole tiles with even gaps, `round` stretches tiles so a whole number fits |
 | `background-origin` `background-clip` | `border-box padding-box content-box` |
 | `background` | full shorthand: `#102030 url(a.png) center / cover no-repeat, linear-gradient(…)` |
 | `object-fit` | `fill contain cover none scale-down` (for `<image>`/`<video>`) |
@@ -199,7 +201,7 @@ radial becomes up to 6 centred bands, conic a single colour, repeating gradients
 | `border`, `border-top/-right/-bottom/-left` | `1px solid red`, or just a width | |
 | `border-width`, `border-*-width` | 1–4 values; `thin medium thick` = 1 2 3 | |
 | `border-color`, `border-*-color` | 1–4 colours | |
-| `border-style` | `solid dashed dotted double hidden none` | `double` draws solid; `dashed`/`dotted` only on square corners (solid when rounded) |
+| `border-style` | `solid dashed dotted double hidden none` | `double` draws two lines when the border is at least 3px (solid when thinner); `dashed`/`dotted` only on square corners (solid when rounded); `hidden` is like `none` |
 | `border-radius`, `border-top-left-radius` … | 1–4 values, px or `%` | with `/` only the first value is used |
 | `border-image`, `border-image-source/-slice/-width/-outset/-repeat` | `url(a.png) <slice> [fill] [/ <width> [/ <outset>]] [stretch \| repeat \| round \| space]` | nine-slice frames; `sprite()` and `minecraft()` work too |
 | `box-shadow` | `[inset] ox oy [blur [spread]] color`, comma list | drawn behind the box (shows through a translucent background) |
@@ -231,19 +233,19 @@ Applies to `label` and `button`; widgets follow some of these (see below).
 | `letter-spacing` | length | |
 | `text-align` | `left center right start end justify` | `justify` skips the last line |
 | `vertical-align` | `top middle bottom` (`center` = `middle`, `baseline` = `top`) | default `middle` on buttons, `top` elsewhere |
-| `white-space` | `pre` (default), `nowrap`, `normal`, `pre-wrap`, `pre-line` | `normal`/`pre-wrap`/`pre-line` wrap at the box width |
-| `word-break` | `normal`, `break-all` | `break-all` breaks anywhere; a single word wider than the box is always broken |
+| `white-space` | `pre` (default), `nowrap`, `normal`, `pre-wrap`, `pre-line`, `break-spaces` | `normal`/`pre-wrap`/`pre-line`/`break-spaces` wrap at the box width |
+| `word-break` | `normal`, `break-all`, `break-word` | `break-all` breaks anywhere; a single word wider than the box is always broken. `keep-all` gives a warning and acts as `normal` |
 | `text-indent` | length | first line |
 | `text-transform` | `none uppercase lowercase capitalize` | |
 | `text-overflow` | `clip`, `ellipsis` | |
 | `text-decoration`, `text-decoration-line` | `underline line-through overline` [style] [colour] | |
 | `text-decoration-style` | `solid double dashed dotted wavy` | |
 | `text-decoration-color` | colour | |
-| `text-shadow` | `none` | removes the Minecraft text shadow; other values keep the normal shadow |
+| `text-shadow` | `none`, `<x> <y> [blur] [colour]`, comma list | `none` removes the Minecraft text shadow. Offsets and colour (default: the text colour) draw that shadow instead; blur is not drawn (warning) |
 | `shadow` | `true` / `false` | same switch as an attribute |
 
 Wrapped text grows its box by the number of lines in stacks, flex rows/columns, grid cells, `scroll` and auto-height containers.
-`overflow-wrap` (and the old `word-wrap`) is accepted but has no effect of its own.
+`overflow-wrap` (and the old `word-wrap`) is accepted but has no effect of its own: a word wider than the box is always broken, as with `break-word`.
 
 Widgets (`checkbox radio slider progress tabs`) use `font-size font-weight letter-spacing text-transform color` for their text; this only changes drawing, not their default size.
 `textfield` and `select` follow `font-size font-weight letter-spacing color` (`select` also `text-transform`).
@@ -252,7 +254,7 @@ Widgets (`checkbox radio slider progress tabs`) use `font-size font-weight lette
 
 | Property | Values | Notes |
 |---|---|---|
-| `opacity` | `0`–`1` or `0%`–`100%` | whole subtree, widgets (progress bars …) included. Items can't be drawn translucent: they are hidden below 50% |
+| `opacity` | `0`–`1` or `0%`–`100%` | whole subtree, widgets (progress bars …) and items included (`<player-model>` stays opaque) |
 | `transform` | `translate() translateX() translateY() scale() scaleX() scaleY() rotate() rotateZ() skew() skewX() skewY() matrix()` | composed left to right |
 | `transform-origin` | keywords, px, `%` | default centre |
 | `translate` | `x [y]` | |
@@ -325,6 +327,7 @@ for it keep working; layout properties are always written. To hand a property ba
 
 **What can move:**
 
+- Registered variables (`@property`, below) and the properties that use them.
 - Painting properties (no re-layout): `opacity translate-x translate-y translate scale rotate transform transform-origin filter background color border-color border border-radius box-shadow outline-color outline-width outline-offset tint`.
 - Layout properties: `width height min-/max-width min-/max-height margin padding gap row-gap column-gap x y font-size letter-spacing line-height`.
   The screen is laid out every frame while they move, so neighbours are pushed along.
@@ -339,6 +342,26 @@ A `transition` or `animation` set in a state rule (`.b:hover { animation: pulse 
 
 **Timing.** A screen's animations start on its first painted frame, so the work of opening it doesn't use up the first stages.
 In game the animation clock moves at most 34 ms per frame: a slow frame (for example the stall when singleplayer pauses) slows the animation down instead of skipping part of it.
+
+### Registered variables (`@property`)
+
+A variable registered with `@property` has a type, so transitions and `@keyframes` can move it, and every property that uses it follows frame by frame
+(also through other variables and `calc()`). Layout properties that use it relayout the screen while it moves.
+
+```css
+@property --w { syntax: '<length>'; inherits: false; initial-value: 40px; }
+.bar { --w: 40px; width: calc(var(--w) + 4px); transition: --w 200ms ease; }
+.bar:hover { --w: 120px; }
+
+@property --glow { syntax: '<color>'; inherits: true; initial-value: #000000; }
+@keyframes pulse { 50% { --glow: #55FFFF; } }
+.card { animation: pulse 2s infinite; border-color: var(--glow); }
+```
+
+- `syntax`: `<number>`, `<integer>`, `<length>`, `<percentage>`, `<length-percentage>`, `<color>`, `<angle>`, `<time>`, keywords, alternatives with `|`, or `*` (any value). `inherits` and, unless `syntax` is `*`, `initial-value` are required; a rule missing one is skipped with a warning.
+- A value of the wrong type uses `initial-value`. `inherits: false` stops children inheriting it. When a parent's inherited variable moves, children using it move too.
+- Unregistered variables work as before: they change at once, like in browsers.
+- Inside an inline `<style>` in a `.uiml` file, `<length>` looks like an XML tag: wrap the block in `<![CDATA[ … ]]>` or put the rule in a `.uicss` file.
 
 ### Close animation
 
@@ -361,8 +384,8 @@ screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }
 - Replaced container screens (inventory, chests …) animate out too. The container is closed on the server at once (the carried item goes back, the chest closes),
   and only the document stays on screen: slots, items, the carried item and tooltips are no longer drawn while it closes.
   Container screens that some code closes without closing the container first still close at once.
-- Vanilla items can't be drawn translucent, so a slot whose cell is below 50% opacity is hidden (and can't be clicked) until the cell is at least half visible.
-  A container screen that fades in shows its items half-way through. On a 1:1 screen (`vanilla-slots`) the opacity of the `container-area` elements (or the root) decides.
+- Items in slots fade with their cells. A slot whose cell is fully transparent is hidden (and can't be clicked).
+  On a 1:1 screen (`vanilla-slots`) the opacity of the `container-area` elements (or the root) decides.
 
 ## Nesting
 
@@ -402,8 +425,9 @@ appear in the log, in the [Error Overlay](Error-Overlay) (dev mode) and in the [
 - 3D transforms (`rotateX`, `rotateY`, `perspective` …).
 - `mix-blend-mode`, `background-blend-mode`.
 - `clip-path: polygon()` and `path()`.
-- `@container`, `@layer`, `@property`, `@scope`, `@font-face` (use a resource pack font with `font-family: namespace:path`), `@page`.
+- `@container`, `@layer`, `@scope`, `@font-face` (use a resource pack font with `font-family: namespace:path`), `@page`.
 - Pseudo-elements other than `::before`/`::after` (`::first-line`, `::first-letter`, `::placeholder` …); pseudo-classes `:target`, `:lang()`, `:any-link`.
 - Document flow layout: `display: block/inline/inline-block` flow, `float`, tables, multi-column layout, `writing-mode`.
 - Logical properties (`margin-inline`, `inline-size` …; note that `block-size` here is the screen background tile size) and the `inset` shorthand.
 - `overflow: scroll|auto` on ordinary containers (use `<scroll>`), `scroll-snap`.
+- `text-shadow` blur, `word-break: keep-all`, `min-content`/`max-content` grid tracks.

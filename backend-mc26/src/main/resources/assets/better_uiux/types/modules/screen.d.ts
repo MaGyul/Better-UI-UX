@@ -12,6 +12,8 @@ export interface ScreenInfo {
     pause: boolean;
     /** 이 문서가 지금 화면에 열려 있는가. */
     open: boolean;
+    /** 이 화면을 연 서버가 넘긴 값(`ServerSync.open(player, id, params)`). 없으면 빈 객체. */
+    params: Record<string, string | number | boolean | null>;
 }
 
 /** 다른 모드가 원래 화면에 붙인 위젯(외래 위젯). */
@@ -88,6 +90,8 @@ export const replaces: string | null;
 export const width: number;
 /** 화면 높이(GUI 좌표 px). */
 export const height: number;
+/** 이 화면을 연 서버가 넘긴 값(`info.params`). 문서에서는 `{params.키}`. */
+export const params: Record<string, string | number | boolean | null>;
 
 /** 원래 화면이 닫히던 대로 닫는다(부모 화면으로, 게임으로). 화면이 닫혀 있으면 InvalidStateError. */
 export function back(): void;

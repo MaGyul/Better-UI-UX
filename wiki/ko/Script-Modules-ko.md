@@ -137,8 +137,9 @@ READ. 스크립트가 속한 화면 자신이다.
 
 | 멤버 | 반환 | 등급 | 설명 |
 |---|---|---|---|
-| `info`(속성) | `{id, replaces, title, width, height, pause, open}` | READ | `id` 는 화면 id(`packs:x/y`, 열려 있지 않으면 `null`), `replaces` 는 대신하고 있는 바닐라 화면 id(대체 화면이 아니면 `null`), `width`/`height` 는 GUI 좌표 px, `pause` 는 게임을 멈추는 화면인지, `open` 은 이 문서가 지금 화면에 열려 있는지 |
+| `info`(속성) | `{id, replaces, title, width, height, pause, open, params}` | READ | `id` 는 화면 id(`packs:x/y`, 열려 있지 않으면 `null`), `replaces` 는 대신하고 있는 바닐라 화면 id(대체 화면이 아니면 `null`), `width`/`height` 는 GUI 좌표 px, `pause` 는 게임을 멈추는 화면인지, `open` 은 이 문서가 지금 화면에 열려 있는지 |
 | `id`, `replaces`, `width`, `height`(속성) | `info` 와 같다 | READ | `info` 필드의 줄임 |
+| `params`(속성) | 객체 | READ | 서버가 이 화면을 열며 넘긴 값(`ServerSync.open(player, id, params)`). 없으면 `{}` |
 | `back()` | — | READ | 원래 화면이 닫히던 대로 닫는다(부모 화면으로, 또는 게임으로). 이미 닫혀 있으면 `InvalidStateError` |
 | `close()` | — | READ | 화면을 닫는다(게임으로. 월드 밖이면 타이틀 화면이 다시 열린다). 컨테이너(상자, 화로, 플레이어 인벤토리)가 열려 있으면 Esc 처럼 서버에서도 닫는다. 커서나 2x2 제작 칸의 아이템은 인벤토리로 돌아간다 |
 | `open(ref: string)` | — | READ | 다른 화면을 연다. 팩 화면 id(`packs:x/y`) 또는 이 문서 기준 상대 경로(`./other.uiml`). 닫으면 이 화면으로 돌아온다. 서버가 연 화면에서는 팩 id 가 `SecurityError` 다. 상대 경로는 그대로 된다 |

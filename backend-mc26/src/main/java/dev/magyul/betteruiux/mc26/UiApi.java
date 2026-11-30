@@ -50,6 +50,7 @@ import org.slf4j.LoggerFactory;
 public final class UiApi {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     private static final List<BiConsumer<String, UiDocument>> OPENED = new CopyOnWriteArrayList<>();
+    private static final List<BiConsumer<String, UiDocument>> CLOSED = new CopyOnWriteArrayList<>();
     private static volatile Path baseDir;
 
     private UiApi() {}
@@ -89,6 +90,9 @@ public final class UiApi {
         DataSources.registerBuiltins();
         // @media (min-gui-scale: N): 게임의 GUI 배율
         dev.magyul.betteruiux.core.style.MediaQuery.setGuiScale(() -> net.minecraft.client.Minecraft.getInstance().getWindow().getGuiScale());
+        // @media (prefers-reduced-motion: reduce): 마인크래프트에 그런 옵션이 없어 설정 [screens] reducedMotion 을 쓴다(D17)
+        dev.magyul.betteruiux.core.style.MediaQuery.setReducedMotion(() -> reducedMotion);
+        reloadReducedMotion();
         // 백엔드가 그리는 내장 태그: 한 번에 붙이고 나면 그 길이 닫힌다(모드가 바꾸거나 먼저 차지할 수 없다)
         java.util.Map<String, Function<UiElement, UiWidget>> widgets = new java.util.HashMap<>();
         widgets.put("mc-viewer", McViewerWidget::new);               // 가상 마인크래프트 월드 뷰어(스크립트의 mcv 로 만든 월드)
@@ -177,8 +181,18 @@ public final class UiApi {
      * 다시 평가한다(code-issues {@code 4-apply-timing}, 결정 D14). 렌더 스레드에서.
      */
     public static void configChanged() {
+        reloadReducedMotion();
         dev.magyul.betteruiux.mc26.bridge.GameBridge.reevaluate();
         dev.magyul.betteruiux.mc26.script.TypesWriter.reevaluate();
+        dev.magyul.betteruiux.mc26.render.MediaPlayers.reloadConfig();   // [media] maxVideos(F10v)
+    }
+
+    private static volatile boolean reducedMotion;
+
+    /** 설정 {@code [screens] reducedMotion}(기본 false)을 다시 읽는다. 열린 화면은 다음 스타일 계산(창 크기 바뀜, 다시 읽기)부터 따른다. */
+    private static void reloadReducedMotion() {
+        Path base = baseDir;
+        reducedMotion = base != null && dev.magyul.betteruiux.core.doc.UiConfig.load(base.resolve("config.toml")).bool("screens.reducedMotion", false);
     }
 
     /** {@link PackRoots#fromContentRoots} 와 같다(이전 이름). */
@@ -304,6 +318,25 @@ public final class UiApi {
 
     /** 문서가 만들어질 때마다(처음 열 때와 핫리로드 때) 호출된다. 바인딩/이벤트 핸들러 설정에 쓴다. */
     public static void onDocumentOpened(BiConsumer<String, UiDocument> listener) { OPENED.add(listener); }
+
+    /**
+     * 문서가 화면에서 내려갈 때 호출된다(5.5-close-hook): 화면이 닫히거나 다른 화면으로 바뀔 때, 핫리로드가 새 문서로 바꿀 때(옛 문서),
+     * HUD 문서를 다시 읽거나 끌 때. {@link #onDocumentOpened} 에서 붙인 타이머·구독을 풀 때 쓴다. 렌더 스레드에서 부른다.
+     * 하위 화면(옵션 등)을 열었다가 돌아오면 같은 문서가 다시 보인다(이때 {@code onDocumentOpened} 는 다시 부르지 않는다).
+     */
+    public static void onDocumentClosed(BiConsumer<String, UiDocument> listener) { CLOSED.add(listener); }
+
+    /** {@link #onDocumentClosed} 의 처리기들을 부른다(백엔드 내부용). */
+    public static void fireClosed(String id, UiDocument doc) {
+        if (doc == null) return;
+        for (BiConsumer<String, UiDocument> l : CLOSED) {
+            try {
+                l.accept(id, doc);
+            } catch (RuntimeException e) {
+                LOG.warn("[better-uiux] onDocumentClosed listener failed ('{}'): {}", id, e.toString());
+            }
+        }
+    }
 
     /**
      * 화면 대체 팩이 {@code vanilla-field}·{@code screen.vanillaValue} 로 모드 화면의 이 필드(또는 인자 없는 getter)를 읽게 허락한다.

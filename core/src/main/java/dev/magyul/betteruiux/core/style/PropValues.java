@@ -181,12 +181,43 @@ final class PropValues {
     }
 
     /** 값이 명백히 잘못됐으면 사람이 읽을 사유, 아니면 null. */
+    /** 받아들이지만 이 엔진에서 효과가 없거나 다르게 동작하는 값(D18 "경고만"). 없으면 null. */
+    private static String noEffect(String prop, String low) {
+        if (low.endsWith("!important")) low = low.substring(0, low.length() - 10).trim();
+        switch (prop) {
+            case "display":
+                if (low.equals("inline") || low.equals("inline-block") || low.equals("contents")) return I18n.tr("better_uiux.style.value.display_no_effect", low);
+                break;
+            case "overflow", "overflow-x", "overflow-y":
+                if (low.equals("scroll") || low.equals("auto")) return I18n.tr("better_uiux.style.value.overflow_scroll", low);
+                break;
+            case "word-break":
+                if (low.equals("keep-all")) return I18n.tr("better_uiux.style.value.keep_all");
+                break;
+            case "grid-template-columns", "grid-template-rows", "grid-auto-rows", "grid-auto-columns":
+                if (java.util.regex.Pattern.compile("(^|[^a-z-])min-content").matcher(low).find()) return I18n.tr("better_uiux.style.value.min_content");
+                break;
+            case "text-shadow":
+                for (String one : Selector.splitList(low)) {
+                    int n = 0;
+                    for (String tok : CssMath.tokens(one.trim())) if (LENGTH.matcher(tok).matches()) n++;
+                    if (n >= 3) return I18n.tr("better_uiux.style.value.text_shadow_blur");
+                }
+                break;
+            default:
+                break;
+        }
+        return null;
+    }
+
     static String check(String prop, String rawValue) {
         if ((prop.equals("filter") || prop.equals("backdrop-filter")) && rawValue != null) {
             String f = rawValue.trim().toLowerCase(Locale.ROOT);
             if (f.endsWith("!important")) f = f.substring(0, f.length() - 10).trim();
             return f.isEmpty() || GLOBAL.contains(f) || f.contains("var(") ? null : checkFilter(prop, f);
         }
+        String none = rawValue == null ? null : noEffect(prop, rawValue.trim().toLowerCase(Locale.ROOT));
+        if (none != null) return none;
         Type t = TYPES.get(prop);
         if (t == null || rawValue == null) return null;
         String v = rawValue.trim();

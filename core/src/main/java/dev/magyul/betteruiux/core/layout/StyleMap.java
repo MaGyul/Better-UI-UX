@@ -7,9 +7,28 @@ import java.util.Map;
 public final class StyleMap {
     private final Map<String, String> values = new HashMap<>();
 
+    /**
+     * {@code @property} 로 등록한 변수를 {@code var()} 로 쓰는 속성의 원래 글(키 → {@code var()} 가 남은 값). 그 변수가 움직이는 동안
+     * 애니메이션 엔진이 프레임마다 다시 푼다. 등록한 변수가 없으면 비어 있다(F10c).
+     */
+    private Map<String, String> templates = Map.of();
+    /** 스타일을 해석할 때의 등록 변수 값(이것과 다르면 "움직이는 중"). */
+    private Map<String, String> templateVars = Map.of();
+
+    public Map<String, String> templates() { return templates; }
+
+    public Map<String, String> templateVars() { return templateVars; }
+
+    public void setTemplates(Map<String, String> templates, Map<String, String> vars) {
+        this.templates = templates == null ? Map.of() : templates;
+        this.templateVars = vars == null ? Map.of() : vars;
+    }
+
     public StyleMap copy() {
         StyleMap m = new StyleMap();
         m.values.putAll(values);
+        m.templates = templates;
+        m.templateVars = templateVars;
         return m;
     }
 
