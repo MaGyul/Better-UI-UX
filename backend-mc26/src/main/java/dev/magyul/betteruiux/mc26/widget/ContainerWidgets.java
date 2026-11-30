@@ -505,15 +505,25 @@ public final class ContainerWidgets {
      * 컨테이너 대체 아님)이고 클릭을 허락한다(편집기 닫힘, 메뉴 대체는 규칙 C 신뢰), 플레이어·게임 모드·연결이 있다, 열린 메뉴가 인벤토리 메뉴다,
      * 관전자가 아니고 살아 있다, 크리에이티브가 아니다, 싱글플레이 일시정지가 아니다. 거짓이면 칸은 표시만 한다.
      */
-    public static boolean interactiveNow(UiElement el) {
-        if (!interactiveAttr(el)) return false;
+    public static boolean interactiveNow(UiElement el) { return interactiveAttr(el) && inactiveReason(el) == null; }
+
+    /**
+     * {@code interactive="true"} 칸이 지금 표시만 하는 이유(누를 수 있으면 null). {@code "-"} 는 알리지 않는 이유(맨 위 화면이 아니다, 컨테이너 대체,
+     * 월드 없음)이고, 그 밖은 언어 키 {@code better_uiux.widget.interactive_off.<이유>} 의 꼬리다.
+     */
+    static String inactiveReason(UiElement el) {
         UiDocument d = el.document();
         Minecraft mc = Minecraft.getInstance();
-        if (d == null || CONTAINER_DOCS.containsKey(d)) return false;
-        if (!(mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiScreen s) || s.document() != d || !s.allowsInventoryClicks()) return false;
+        if (d == null || CONTAINER_DOCS.containsKey(d)) return "-";
+        if (!(mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiScreen s) || s.document() != d) return "-";
         LocalPlayer p = mc.player;
-        if (p == null || mc.gameMode == null || mc.getConnection() == null) return false;
-        return p.containerMenu == p.inventoryMenu && !p.isSpectator() && p.isAlive() && !p.hasInfiniteMaterials() && !mc.isPaused();
+        if (p == null || mc.gameMode == null || mc.getConnection() == null) return "-";
+        if (!s.allowsInventoryClicks()) return "screen";
+        if (p.containerMenu != p.inventoryMenu) return "menu";
+        if (p.isSpectator() || !p.isAlive()) return "spectator";
+        if (p.hasInfiniteMaterials()) return "creative";
+        if (mc.isPaused()) return "paused";
+        return null;
     }
 
     /**
@@ -540,7 +550,12 @@ public final class ContainerWidgets {
 
     /** 마우스가 누를 수 있는 칸 위면 그 칸(없으면 -1). 그리면서 이 문서를 든 아이템을 그릴 문서로 적는다. */
     private static int interactiveHover(UiElement el, UiWidget.Frame frame, int x, int y, boolean grid) {
-        if (!interactiveNow(el)) return -1;
+        if (!interactiveAttr(el)) return -1;
+        String why = inactiveReason(el);
+        if (why != null) {                                                 // 표시만 한다: 왜인지 요소·이유마다 한 번 알린다(편집기 안은 마우스 -1 이라 알리지 않는다)
+            if (!"-".equals(why) && frame.mouseX() >= 0) warnOnce(el, "interactive-off:" + why, () -> I18n.tr("better_uiux.widget.interactive_off." + why, el.tag()));
+            return -1;
+        }
         interactiveFrame = el.document();
         if (frame.mouseX() < 0 || frame.mouseY() < 0 || !frame.hovered() || el.document().overlayBlocks(el)) return -1;
         int[] p = el.document().localPoint(el, frame.mouseX(), frame.mouseY());

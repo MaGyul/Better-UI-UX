@@ -559,6 +559,11 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
         ctx.waitTicks(3);
         check(ctx.computeOnClient(mc -> mc.player.inventoryMenu.getCarried().isEmpty()), "크리에이티브에서는 표시만 한다");
+        String why = ctx.computeOnClient(mc -> {
+            String want = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.widget.interactive_off.creative", "item-grid");
+            return doc(mc).warnings().contains(want) ? "" : " warnings " + doc(mc).warnings();
+        });
+        check(why.isEmpty(), "크리에이티브에서 표시만 하는 이유를 알린다:" + why);
         world.getServer().runCommand("gamemode survival @a");
         ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
         waitUntil(ctx, mc -> mc.gui.screen() == null, "닫힌다");
