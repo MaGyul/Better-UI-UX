@@ -482,6 +482,15 @@ public final class UiDocument {
 
     public String sourcePath() { return sourcePath; }
 
+    private java.util.List<dev.magyul.betteruiux.core.doc.source.UiSource> readSources = java.util.List.of();
+
+    /** 이 문서를 읽으며 파일을 읽은 소스(자기 팩, include·스타일시트를 가져온 다른 팩). 핫리로드 감시에 쓴다. */
+    public java.util.List<dev.magyul.betteruiux.core.doc.source.UiSource> readSources() { return readSources; }
+
+    public void setReadSources(java.util.List<dev.magyul.betteruiux.core.doc.source.UiSource> sources) {
+        this.readSources = sources == null ? java.util.List.of() : java.util.List.copyOf(sources);
+    }
+
     /** 읽은 XML 텍스트(모르면 null). */
     public String sourceText() { return sourceText; }
 

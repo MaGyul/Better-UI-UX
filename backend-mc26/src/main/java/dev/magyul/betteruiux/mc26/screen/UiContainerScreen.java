@@ -599,12 +599,22 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         ScriptBridge.awaitInit(scriptHost);                                // 스크립트가 onInit 에서 만드는 요소까지 첫 프레임에(UiScreen 과 같다)
     }
 
-    /** 핫리로드 감시를 시작한다(이미 돌고 있으면 그대로). zip/jar 안의 팩은 감시할 수 없다. */
+    /** 지금 감시하는 폴더(다시 읽은 문서가 다른 팩을 include 하게 되면 감시를 다시 시작한다). */
+    private java.util.Map<Path, Boolean> watchedRoots = java.util.Map.of();
+
+    /**
+     * 핫리로드 감시를 시작한다(이미 같은 폴더를 보고 있으면 그대로). 문서의 팩과, 문서가 include·스타일시트를 가져온 다른 팩(의존 팩)을 함께 본다(8.3-9).
+     * zip/jar 안의 팩은 감시할 수 없다.
+     */
     private void startWatcher() {
-        Path watchRoot = options.hotReload() && watcher == null ? loc.source().watchRoot().orElse(null) : null;
-        if (watchRoot == null) return;
+        if (!options.hotReload()) return;
+        java.util.Map<Path, Boolean> roots = UiFileWatcher.rootsOf(loc, doc);
+        if (roots.isEmpty() || watcher != null && roots.equals(watchedRoots)) return;
+        if (watcher != null) watcher.close();
+        watcher = null;
         try {
-            watcher = UiFileWatcher.start(watchRoot, loc.source().watchRecursive());
+            watcher = UiFileWatcher.start(roots);
+            watchedRoots = roots;
         } catch (IOException e) {
             LOG.warn("[better-uiux] hot reload disabled: {}", e.toString());
         }
@@ -630,6 +640,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
                 swap(next);
                 error = null;
                 LOG.info("[better-uiux] reloaded '{}'", id);
+                startWatcher();                                             // include 한 다른 팩이 바뀌었으면 그 폴더도 본다
                 ScriptBridge.awaitInit(scriptHost);
             }
         } catch (NoSuchFileException e) {
