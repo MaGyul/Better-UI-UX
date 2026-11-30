@@ -20,6 +20,12 @@ public final class ServerCommands {
 
     public static void register(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("serverui").requires(Perms.requires(Perms.Node.SERVERUI))
+                // server-ui/ 와 [server] 설정을 다시 읽어 접속 중인 클라이언트에 새 목록을 알린다. 발행과 같은 권한(D27, 2.6-reload)
+                .then(Commands.literal("reload").requires(Perms.requires(Perms.Node.PUBLISH)).executes(c -> {
+                    var r = ServerSync.reload();
+                    reply(c.getSource(), r);
+                    return ServerSync.bundleLoaded() ? 1 : 0;
+                }))
                 .then(Commands.literal("open").then(Commands.argument("player", EntityArgument.player())
                         .then(Commands.argument("id", StringArgumentType.greedyString()).executes(c -> {
                             ServerPlayer p = EntityArgument.getPlayer(c, "player");

@@ -50,6 +50,7 @@ import org.slf4j.LoggerFactory;
 public final class UiApi {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     private static final List<BiConsumer<String, UiDocument>> OPENED = new CopyOnWriteArrayList<>();
+    private static final List<BiConsumer<String, UiDocument>> CLOSED = new CopyOnWriteArrayList<>();
     private static volatile Path baseDir;
 
     private UiApi() {}
@@ -317,6 +318,25 @@ public final class UiApi {
 
     /** 문서가 만들어질 때마다(처음 열 때와 핫리로드 때) 호출된다. 바인딩/이벤트 핸들러 설정에 쓴다. */
     public static void onDocumentOpened(BiConsumer<String, UiDocument> listener) { OPENED.add(listener); }
+
+    /**
+     * 문서가 화면에서 내려갈 때 호출된다(5.5-close-hook): 화면이 닫히거나 다른 화면으로 바뀔 때, 핫리로드가 새 문서로 바꿀 때(옛 문서),
+     * HUD 문서를 다시 읽거나 끌 때. {@link #onDocumentOpened} 에서 붙인 타이머·구독을 풀 때 쓴다. 렌더 스레드에서 부른다.
+     * 하위 화면(옵션 등)을 열었다가 돌아오면 같은 문서가 다시 보인다(이때 {@code onDocumentOpened} 는 다시 부르지 않는다).
+     */
+    public static void onDocumentClosed(BiConsumer<String, UiDocument> listener) { CLOSED.add(listener); }
+
+    /** {@link #onDocumentClosed} 의 처리기들을 부른다(백엔드 내부용). */
+    public static void fireClosed(String id, UiDocument doc) {
+        if (doc == null) return;
+        for (BiConsumer<String, UiDocument> l : CLOSED) {
+            try {
+                l.accept(id, doc);
+            } catch (RuntimeException e) {
+                LOG.warn("[better-uiux] onDocumentClosed listener failed ('{}'): {}", id, e.toString());
+            }
+        }
+    }
 
     /**
      * 화면 대체 팩이 {@code vanilla-field}·{@code screen.vanillaValue} 로 모드 화면의 이 필드(또는 인자 없는 getter)를 읽게 허락한다.

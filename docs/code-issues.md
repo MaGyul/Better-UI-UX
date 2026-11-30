@@ -71,8 +71,8 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 ### 2.6 서버 발행·번들
 - `2.6-publish-broken`: `Publisher.publish` 가 `dropBrokenPacks` 검사를 다시 하지 않아, 깨진 `manifest.json` 의 팩이 다음 재시작까지 저장·배포된다. — 고침(F9, 2026-11-22). — 확인(보고 기준)
 - `2.6-zip-folder`: `server-ui/<이름>/` 과 `server-ui/<이름>.zip` 이 함께 있으면 둘 다 같은 `<이름>/…` 경로로 들어가 걷는 순서에 따라 이긴다(로컬은 폴더가 늘 이긴다). — 고침(F9, 2026-11-22). — 추정
-- `2.6-collect-refs`: 낱개 화면 발행의 `collect()` 가 평범한 로컬 이름이 아닌 `<include src>`/`<link href>`(예: `packs:` 참조)를 건너뛰지 않고 "bad file name" 으로 거절한다. — 확인(보고 기준)
-- `2.6-reload`: 서버는 `server-ui/` 와 `[server]` 설정을 서버 시작 때 한 번만 읽는다(`ServerSync.loadBundle`, 다시 읽는 명령 없음). 손으로 고치면 재시작해야 한다. — 확인(보고 기준). 정함(D27): 다시 읽기 명령은 `/uiux publish` 와 같은 권한.
+- `2.6-collect-refs`: 낱개 화면 발행의 `collect()` 가 평범한 로컬 이름이 아닌 `<include src>`/`<link href>`(예: `packs:` 참조)를 건너뛰지 않고 "bad file name" 으로 거절한다. — 확인(보고 기준) — 고침(F10d, 2026-11-30). 평범한 로컬 이름이 아닌 참조는 건너뛴다.
+- `2.6-reload`: 서버는 `server-ui/` 와 `[server]` 설정을 서버 시작 때 한 번만 읽는다(`ServerSync.loadBundle`, 다시 읽는 명령 없음). 손으로 고치면 재시작해야 한다. — 확인(보고 기준). 정함(D27): 다시 읽기 명령은 `/uiux publish` 와 같은 권한. — 고침(F10d, 2026-11-30). `/serverui reload`(발행 권한).
 - 위키: [Server Sync](../wiki/Server-Sync.md).
 
 ## 3. 선언·검사는 되지만 효과가 없는 것
@@ -126,15 +126,15 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 ## 5.5 Java API 의 틈
 
-- `5.5-open-params`: `ServerSync.open(player, id, params)` 의 `params` 를 보내지만 `ClientSync.onOpenUi` 가 무시한다(위키는 `Map.of()` 를 넘기라고 안내). 정함(D26): `{params.키}` 바인딩과 스크립트 `screen.params`. 미뤄 둔 열기(`PENDING_OPENS`)도 params 를 들고 간다(8.2-4 뒤).
+- `5.5-open-params`: `ServerSync.open(player, id, params)` 의 `params` 를 보내지만 `ClientSync.onOpenUi` 가 무시한다(위키는 `Map.of()` 를 넘기라고 안내). 정함(D26): `{params.키}` 바인딩과 스크립트 `screen.params`. 미뤄 둔 열기(`PENDING_OPENS`)도 params 를 들고 간다(8.2-4 뒤). — 고침(F10d, 2026-11-30).
 - `5.5-player-lookup` (고침 F3, 2026-11-20): 서버 동작 처리기는 플레이어 UUID 문자열만 받고 공개된 조회 방법이 없어 모드가 `MinecraftServer` 를 따로 들고 있어야 한다. 정함(D8): 8.2-3 과 함께 처리기를 `(ServerPlayer, uiId, args)` 로 한 번에 바꾼다.
 - `5.5-client-action-origin` (고침 F3, 2026-11-20): 등록한 클라이언트 동작(`UiActions`)이 서버가 연 화면에서도 불리고, 처리기가 그것을 구별할 공개 방법이 없다. 서버 화면에서 모든 모드 동작에 닿을 수 있다(보안 고려, 위키에 경고). 정함(D6): 서버 화면에서는 기본으로 부르지 않고 `register(id, handler, allowFromServer)` 로 허락한다. 내장 `close` 는 허용. `Context.serverUi()` 를 둔다.
-- `5.5-close-hook`: 모드용 "문서 닫힘" 훅이 없다(`setOnClose` 는 내부용). [계획](screen-replace-plan.md) 3.6 뒤에 넣는다.
+- `5.5-close-hook`: 모드용 "문서 닫힘" 훅이 없다(`setOnClose` 는 내부용). [계획](screen-replace-plan.md) 3.6 뒤에 넣는다. — 고침(F10d, 2026-11-30). `UiApi.onDocumentClosed`.
 - `5.5-widget-overwrite` (고침 F3, 2026-11-20): `UiWidgets.register` 를 `TagSpec` 없이 부르면 자기 `BUILTIN` 집합만 거절하는데, 거기에 `checkbox`·`slider`·`textfield`·`select` 등이 없고, 백엔드가 등록한 태그(`mc-viewer`, `rich-text`, `item-slot`·`item-grid`·`player-model` …)도 `put` 으로 덮어쓴다.
 - `5.5-builtin-overwrite` (고침 F3, 2026-11-20): `UiActions.register` 가 내장 `close` 를, `registerDataSource` 가 `player.health` 같은 내장 소스를 조용히 덮어쓴다.
 - 정함(D7, 위 둘): 내장·이미 있는 id 를 다시 등록하면 `IllegalArgumentException` 으로 거절한다. 모드끼리 같은 id 도 거절. 백엔드 태그는 내부 `registerBuiltin` 으로 등록한다.
 - `5.5-script-module-reserve` (고침 F3, 2026-11-20): `ScriptModules.global().register(...)` 를 직접 부르면 `uiux:` 예약을 비켜 간다(`UiApi.registerScriptModule` 만 검사).
-- `5.5-i18n-fallback`: `McI18n.component(msg)` 는 모드 자신의 키에 영어 대체가 없다(`I18n.englishPattern` 이 내장 `better_uiux` 문구만 안다).
+- `5.5-i18n-fallback`: `McI18n.component(msg)` 는 모드 자신의 키에 영어 대체가 없다(`I18n.englishPattern` 이 내장 `better_uiux` 문구만 안다). — 고침(F10d, 2026-11-30). 키의 모드 언어 파일(지금 언어 → en_us)을 본다.
 - 위키: [Java API](../wiki/Java-API.md).
 
 ## 6. 작은 것·확인 필요

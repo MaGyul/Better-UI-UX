@@ -121,7 +121,7 @@ UIML(`.uiml`)은 화면과 HUD 를 짜는 마크업 언어다. 이 문서는 언
 
 - 기본 제공 값: `player.*`, `world.*`, `fps` 등([HUD](HUD-ko)).
 - 모드: Java API 로 등록한 데이터 소스([Java API](Java-API-ko)).
-- 서버: `{server.키}`([서버 UI 동기화](Server-Sync-ko)).
+- 서버: `{server.키}`([서버 UI 동기화](Server-Sync-ko)). 서버가 연 화면에서는 서버가 넘긴 값 `{params.키}`.
 - 스크립트: `document.data`([스크립트](Scripting-ko)).
 
 기본 제공·모드 값과 `document.data` 의 키 이름이 같으면 기본 제공·모드 값이 이긴다.
