@@ -118,6 +118,34 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     private boolean authorTooltip;
     /** 1대1 모드인가({@code <screen vanilla-slots="true">}, 원래 화면이 컨테이너 화면). */
     private boolean oneToOne;
+    /**
+     * 꾸미기 모드인가({@code <screen vanilla-slots="true" vanilla-input="true">}, F10e-5, screen-replace-plan 2.3 의 2단계): 입력과 앞쪽 그리기(슬롯·글자·위젯·툴팁·
+     * 든 아이템)는 원래 화면이 하고, 문서는 배경과 꾸밈, 그리고 문서가 받는 요소(뿌리가 아닌 상호작용 상자, 글 포커스)만 한다.
+     */
+    private boolean decorate;
+
+    /** 꾸미기 모드인가(GameTest 용). */
+    public boolean decorating() { return decorate; }
+
+    /** 원래 화면의 호버 슬롯을 호스트에 베낀다(다른 모드가 호스트의 hoveredSlot 을 본다. Fabric 에는 public getter 가 없다). */
+    private static Field hoveredField;
+
+    private void copyHovered() {
+        try {
+            if (hoveredField == null) {
+                hoveredField = AbstractContainerScreen.class.getDeclaredField("hoveredSlot");
+                hoveredField.setAccessible(true);
+            }
+            this.hoveredSlot = (Slot) hoveredField.get(shadow.original);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            this.hoveredSlot = null;
+        }
+    }
+
+    /** 꾸미기 모드에서 이 점을 문서가 받는가: 뿌리가 아닌 상호작용 상자 위이거나 문서 입력 칸에 글 포커스가 있다. */
+    private boolean docTakes(double x, double y, int button) {
+        return doc.textEntryFocused() || doc.pressTargetAt((int) x, (int) y, button);
+    }
     /** 원래 화면의 레시피 책(1대1 모드이고 원래 화면이 초기화된 레시피 책 화면일 때만, 아니면 null)과 좁은 창 여부. */
     private net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?> book;
     private boolean bookNarrow;
@@ -130,6 +158,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         UiNode root = doc.root();
         oneToOne = shadow != null && shadow.original instanceof AbstractContainerScreen<?> && root != null
                 && "true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-slots")).trim());
+        decorate = oneToOne && "true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-input")).trim());
         var before = book;
         book = oneToOne ? resolveBook() : null;
         bookNarrow = book != null && Boolean.TRUE.equals(get(NARROW, shadow.original));
@@ -1329,11 +1358,18 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         // 닫히는 중(close-anim-plan 2단계): 문서만(extractBackground). 서버는 이미 닫았으니 남은 클라이언트 메뉴의 슬롯·든 아이템·툴팁, 레시피 책, 효과 목록, 외래 위젯은 그리지 않는다
         if (doc.isClosing()) return;
         int mx = underPanel(mouseX), my = underPanel(mouseY);              // 패널 아래(효과 목록, 레시피 책, 외래 위젯)는 호버·툴팁이 없다
-        paintEffects(graphics, mx, my);
         var rb = book;
-        if (rb == null) {
+        if (decorate) {                                                    // 꾸미기 모드: 원래 화면이 슬롯·글자·위젯·툴팁·든 아이템(NeoForge Foreground 포함)을 그린다
+            shadow.original.extractRenderState(graphics, mx, my, a);
+            copyHovered();
+            graphics.nextStratum();
+            doc.paintOverlays(new McGfx(graphics, this.font));               // 팝업·작성자 툴팁·토스트는 그 위에
+            if (shadow != null) shadow.endFrame();
+        } else if (rb == null) {
+            paintEffects(graphics, mx, my);
             super.extractRenderState(graphics, mouseX, mouseY, a);         // 문서·슬롯은 extractContents 가 막고, 든 아이템은 실제 마우스
         } else {                                                           // AbstractRecipeBookScreen 과 같은 순서
+            paintEffects(graphics, mx, my);
             if (rb.isVisible() && bookNarrow) this.hoveredSlot = null;   // 책이 화면을 가린다: 슬롯·아이템을 그리지 않는다(바닐라와 같다)
             else this.extractContents(graphics, mouseX, mouseY, a);
             graphics.nextStratum();
@@ -1346,7 +1382,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             this.extractTooltip(graphics, mouseX, mouseY);
             rb.extractTooltip(graphics, mx, my, this.hoveredSlot);
         }
-        if (shadow != null) shadow.afterExtract(graphics, mx, my, a);   // 외래 위젯은 extractCarriedItem 이 든 아이템 앞에 그렸다(5.11)
+        if (shadow != null && !decorate) shadow.afterExtract(graphics, mx, my, a);   // 외래 위젯은 extractCarriedItem 이 든 아이템 앞에 그렸다(5.11). 꾸미기 모드는 원래 화면이 그린다
         if (highlight.active()) {
             graphics.nextStratum();                                         // 편집기 브리지가 고른 요소: 슬롯의 아이템 위에(screen-replace-plan 6.1)
             highlight.paint(new McGfx(graphics, this.font), doc);
@@ -1396,6 +1432,17 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (devErrors && errorView.mouseClicked(x, y)) return true;
         // 2. 키 바꾸기 입력이 마우스 단추를 기다린다
         if (KeybindsModule.capture(doc, InputConstants.Type.MOUSE.getOrCreate(event.button()))) return true;
+        // 꾸미기 모드: 문서가 받는 점(덮개, 뿌리가 아닌 상호작용 상자, 글 포커스)만 문서, 나머지는 모두 원래 화면(제작법 격자, 마법 부여 줄, 슬롯)
+        if (decorate) {
+            if (pointerBlocked(x, y) || docTakes(x, y, uiButton(event))) {
+                doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);
+                doc.mousePressed((int) x, (int) y, uiButton(event));
+                docPressed = true;
+                return true;
+            }
+            doc.blur();
+            return shadow.original.mouseClicked(event, doubleClick);
+        }
         // 3. 문서 덮개가 그 점을 막는다: 아래의 슬롯·위젯은 받지 않는다
         if (pointerBlocked(x, y)) {
             doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);
@@ -1472,6 +1519,14 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         if (editor != null) return editor.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
+        if (decorate && !doc.isClosing()) {
+            if (docPressed) {
+                docPressed = false;
+                doc.mouseReleased((int) event.x(), (int) event.y(), uiButton(event));
+                return true;
+            }
+            return shadow.original.mouseReleased(event);
+        }
         if (doc.isClosing()) {
             docPressed = false;
             return true;
@@ -1504,6 +1559,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             editor.setModifiers(event.hasControlDown(), event.hasShiftDown());
             return editor.mouseDragged((int) event.x(), (int) event.y());
         }
+        if (decorate && !doc.isClosing()) {
+            if (docPressed) return doc.mouseDragged((int) event.x(), (int) event.y());
+            return shadow.original.mouseDragged(event, dx, dy);
+        }
         if (doc.isClosing()) return true;
         snapshot();
         if (inputBlocked) return true;
@@ -1527,6 +1586,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
         if (editor != null) return editor.mouseScrolled((int) x, (int) y, scrollY);
+        if (decorate && !doc.isClosing()) {
+            if (docTakes(x, y, 0) && doc.mouseScrolled((int) x, (int) y, scrollY)) return true;
+            return shadow.original.mouseScrolled(x, y, scrollX, scrollY);
+        }
         if (doc.isClosing()) return true;
         snapshot();
         if (devErrors && errorView.mouseScrolled(scrollY)) return true;
@@ -1568,6 +1631,14 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (editor != null) {                                              // 편집 중에는 게임 단축키(Esc 닫기, E, Q)를 막는다. 나가려면 F8
             editor.keyPressed(dev.magyul.betteruiux.mc26.input.McEditorKeys.map(event), event.hasControlDown(), event.hasShiftDown());
             return true;
+        }
+        if (decorate) {                                                    // 꾸미기 모드: 오류 화면·키 바꾸기·문서 입력 칸 다음은 원래 화면(모루 이름 칸 등). 닫기(Esc·E)는 이 화면이(닫힘 애니메이션)
+            if (devErrors && errorView.keyPressed(DevErrors.key(event))) return true;
+            if (KeybindsModule.capture(doc, InputConstants.getKey(event))) return true;
+            if (doc.textEntryFocused()) return doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event)) || true;
+            if (event.key() == InputConstants.KEY_ESCAPE) return super.keyPressed(event);
+            if (shadow.original.keyPressed(event)) return true;
+            return this.minecraft.options.keyInventory.matches(event) && super.keyPressed(event);
         }
         if (devErrors && errorView.keyPressed(DevErrors.key(event))) return true;   // 오류 화면: Esc 닫기, ←/→ 넘기기, 나머지 키는 막는다
         if (KeybindsModule.capture(doc, InputConstants.getKey(event))) return true;
@@ -1624,6 +1695,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (editor != null) {
             if (event.codepoint() <= 0xFFFF) editor.charTyped((char) event.codepoint());
             return true;
+        }
+        if (decorate && !blocked() && !doc.isClosing()) {
+            if (doc.focusedElement() != null && event.codepoint() <= 0xFFFF && doc.charTyped((char) event.codepoint())) return true;
+            return shadow.original.charTyped(event);
         }
         if (blocked() || doc.isClosing()) return true;
         var rb = book;
