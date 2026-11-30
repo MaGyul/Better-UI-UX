@@ -1,0 +1,5 @@
+<screen>
+  <script>if (1 < 2 && true) { console.log("<ok>"); }</script>
+  <style>.a { &:hover { color: red } }</style>
+  <label text="ok"/>
+</screen>

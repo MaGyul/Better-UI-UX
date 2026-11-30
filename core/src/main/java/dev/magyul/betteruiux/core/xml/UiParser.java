@@ -72,13 +72,13 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
      * 본문 속 XML 주석({@code <!-- -->})은 주석으로 남긴다(그 안의 CSS·JS 는 예전처럼 빠진다). 줄 수는 바뀌지 않는다.
      */
     static String escapeRawText(String body) {
-        if (body.indexOf('<') < 0 && body.indexOf('&') < 0) return body;
+        if (body.indexOf('<') < 0 && body.indexOf('&') < 0 && !body.contains("]]>")) return body;
         StringBuilder out = new StringBuilder(body.length() + 16);
         int i = 0, n = body.length();
         while (i < n) {
             int lt = body.indexOf('<', i);
             String chunk = body.substring(i, lt < 0 ? n : lt);
-            out.append(LONE_AMP.matcher(chunk).replaceAll("&amp;"));
+            out.append(LONE_AMP.matcher(chunk).replaceAll("&amp;").replace("]]>", "]]&gt;"));   // XML 은 글에 ]]> 를 허용하지 않는다
             if (lt < 0) break;
             if (body.startsWith("<!--", lt)) {
                 int e = pastEnd(body, lt + 4, "-->");
