@@ -166,7 +166,7 @@ Changing this setting takes effect after a restart.
 - **While downloading, or if it fails**: playback uses the pure-Java decoders. A file only FFmpeg can play shows its `poster` (if any) and
   is opened again once FFmpeg is ready.
 - **Offline or stalled**: retries after 1 minute, then 2, … up to every 30 minutes. A download that receives no data for 30 seconds counts as failed. A version downloaded earlier keeps working offline.
-- **Won't load on this system**: it is not retried during that session, and the log has a line ending in `— 순수 Java 해독기를 씁니다` ("using the pure-Java decoders").
+- **Won't load on this system**: it is not retried during that session, and the log has a line ending in `- using the pure-Java decoders`.
 - **Removing**: delete `config/better-uiux/natives/` with the game closed to download it again on the next launch (unless `ffmpeg = "off"`).
 
 ### Security

@@ -43,8 +43,8 @@ If it fails to load, a plain vanilla screen says so (`Couldn't open the settings
 - In text fields, `"`, `\` and line breaks are removed when saving (the file format has no escapes).
 - When changes apply:
   - Most settings (hot reload, editor, error screen, scripts, screen replacement): the next time a screen opens.
-  - `[hud] ids`: when you save in the config screen or run `/uiux packs reload`. Edits to the file alone are picked up on the next restart or reload.
-  - `[media] ffmpeg`, `[editor] types` and `[editor] bridge`: after restarting the game (`/uiux types` and `/uiux bridge` work at any time).
+  - `[hud] ids`, `[editor] bridge`, `[editor] linkedPacks` and `[editor] types`: when you save in the config screen or run `/uiux packs reload` (the bridge opens or closes, types are written again). Edits to the file alone are picked up on the next restart or reload.
+  - `[media] ffmpeg`: after restarting the game. `/uiux types` and `/uiux bridge` work at any time; a bridge opened with `/uiux bridge` stays open on a reload unless `bridge` is `off`.
   - `[server]` settings for hosting: the next time a server starts (singleplayer and LAN included).
 
 ### Locking values for modpacks

@@ -1,5 +1,6 @@
 // @ts-check
 'use strict';
+const l10n = require('./l10n');
 /**
  * .uicss 편집 지원(docs/editor-code-plan.md C2c). 분석은 uicss.js, 여기는 VS Code 쪽:
  *  - 속성·값 자동 완성과 설명(게임의 `uiux-css.json`: 팩이 쓰는 타입 폴더 → 확장에 든 기준), 모르는 속성 경고(`--변수` 는 빼고)
@@ -59,7 +60,7 @@ function register(context, packFor) {
       if (d.prop.startsWith('--') || props.has(d.prop.toLowerCase())) continue;
       const near = closest(d.prop.toLowerCase(), [...props.keys()]);
       const diag = new vscode.Diagnostic(new vscode.Range(doc.positionAt(d.propStart), doc.positionAt(d.propEnd)),
-        `Better UI/UX 가 모르는 속성: ${d.prop}${near ? ` (혹시 ${near}?)` : ''}`, vscode.DiagnosticSeverity.Warning);
+        near ? l10n.t("Unknown Better UI/UX property: {0} (did you mean {1}?)", d.prop, near) : l10n.t("Unknown Better UI/UX property: {0}", d.prop), vscode.DiagnosticSeverity.Warning);
       diag.source = 'Better UI/UX';
       diag.code = 'unknown-property';
       out.push(diag);

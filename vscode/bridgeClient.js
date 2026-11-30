@@ -86,7 +86,7 @@ function alive(pid) {
 }
 
 /**
- * @typedef {{ id: string, kind: string, root: string, writable: boolean }} GamePack
+ * @typedef {{ id: string, kind: string, root: string, writable: boolean, linked?: boolean }} GamePack
  * @typedef {{ file: string, pid: number, port: number, token: string, gameDir: string, typesDir?: string, packs: GamePack[] }} GameInfo
  */
 

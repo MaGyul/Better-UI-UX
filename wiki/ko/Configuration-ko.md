@@ -43,8 +43,8 @@ commands = "say, tellraw"
 - 글자 칸의 `"`, `\`, 줄바꿈은 저장할 때 빠진다(파일 형식에 escape 가 없다).
 - 적용되는 때:
   - 대부분(핫리로드, 에디터, 오류 화면, 스크립트, 화면 대체): 다음에 화면을 열 때.
-  - `[hud] ids`: 설정 화면에서 저장할 때나 `/uiux packs reload` 를 입력할 때. 파일만 고쳤다면 다시 시작하거나 다시 읽을 때 반영된다.
-  - `[media] ffmpeg`, `[editor] types`, `[editor] bridge`: 게임을 다시 시작한 뒤(`/uiux types` 와 `/uiux bridge` 는 언제든 된다).
+  - `[hud] ids`, `[editor] bridge`, `[editor] linkedPacks`, `[editor] types`: 설정 화면에서 저장할 때나 `/uiux packs reload` 를 입력할 때(브리지가 열리거나 닫히고, 타입을 다시 쓴다). 파일만 고쳤다면 다시 시작하거나 다시 읽을 때 반영된다.
+  - `[media] ffmpeg`: 게임을 다시 시작한 뒤. `/uiux types` 와 `/uiux bridge` 는 언제든 된다. `/uiux bridge` 로 연 브리지는 `bridge` 가 `off` 가 아니면 다시 읽어도 열린 채다.
   - 서버를 열 때 쓰는 `[server]` 설정: 다음에 서버를 열 때(싱글플레이와 LAN 포함).
 
 ### 모드팩용 값 고정

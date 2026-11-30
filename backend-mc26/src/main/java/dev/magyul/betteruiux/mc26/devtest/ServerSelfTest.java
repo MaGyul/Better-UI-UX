@@ -135,7 +135,7 @@ public final class ServerSelfTest {
      */
     private static void lp(Minecraft mc, String node, Boolean value) throws Exception {
         String cmd = value == null ? "lp user Dev permission unset " + node : "lp user Dev permission set " + node + " " + value;
-        LOG.info("[selftest] 서버 콘솔 명령 요청: {}", cmd);
+        LOG.info("[selftest] server console command requested: {}", cmd);
         Path run = ClientSync.baseDir().getParent().getParent();
         Path ack = run.resolve("lp-ack.txt");
         Files.deleteIfExists(ack);
@@ -319,7 +319,7 @@ public final class ServerSelfTest {
             check("자동 시험 중 예외: " + e, false);
         }
         long fails = RESULTS.stream().filter(r -> r.startsWith("FAIL")).count();
-        LOG.info("[selftest] 끝: {}개 중 실패 {}개", RESULTS.size(), fails);
+        LOG.info("[selftest] done: {} checks, {} failed", RESULTS.size(), fails);
         sleep(500);
         Minecraft.getInstance().execute(() -> Minecraft.getInstance().stop());
     }

@@ -25,21 +25,21 @@ public final class MediaNatives {
             if (s.state() == last[0]) return;                          // 받는 중 진행률은 로그에 남기지 않는다
             last[0] = s.state();
             switch (s.state()) {
-                case DOWNLOADING -> LOG.info("[better-uiux] FFmpeg {} ({}) 를 내려받습니다: {}MB", FfmpegNatives.FFMPEG_VERSION,
+                case DOWNLOADING -> LOG.info("[better-uiux] downloading FFmpeg {} ({}): {}MB", FfmpegNatives.FFMPEG_VERSION,
                         FfmpegNatives.currentPlatform(), s.total() / (1024 * 1024));
                 case READY -> {
-                    LOG.info("[better-uiux] FFmpeg {} 준비됨", FfmpegNatives.FFMPEG_VERSION);
+                    LOG.info("[better-uiux] FFmpeg {} ready", FfmpegNatives.FFMPEG_VERSION);
                     net.minecraft.client.Minecraft.getInstance().execute(() -> {   // "FFmpeg 필요" 로 실패한 것을 다시 열게
                         MediaSources.forgetFailures();
                         ExternalVideos.retryFailures();                       // 배경 영상 등(url(x.webm))도
                     });
                 }
-                case FAILED -> LOG.warn("[better-uiux] {} — 순수 Java 해독기를 씁니다", s.reason());
+                case FAILED -> LOG.warn("[better-uiux] {} - using the pure-Java decoders", s.reason());
                 default -> { }
             }
         });
         NativeFfmpeg.Status s = n.status();
         if (s.state() == NativeFfmpeg.State.DISABLED || s.state() == NativeFfmpeg.State.UNSUPPORTED)
-            LOG.info("[better-uiux] {} — 순수 Java 해독기를 씁니다", s.reason());
+            LOG.info("[better-uiux] {} - using the pure-Java decoders", s.reason());
     }
 }
