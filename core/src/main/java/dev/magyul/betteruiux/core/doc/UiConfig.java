@@ -89,6 +89,8 @@ public final class UiConfig {
             # 여러 형식의 영상/소리(webm, mkv, ogg, opus, flac ...)를 위한 FFmpeg. auto 면 처음 실행 때 이 OS 용 네이티브(약 20~30MB)를
             # Maven Central 에서 받아 config/better-uiux/natives 에 둔다(고정 버전 + sha256 확인). off 면 받지 않고 순수 Java 해독기만 쓴다.
             ffmpeg = "auto"
+            # 동시에 해독하는 <video> 수(모든 화면·HUD 합계). 0 이면 코어 수의 절반(3~8). 넘는 영상은 첫 프레임이나 마지막 그림을 보여 준다
+            # maxVideos = 0
 
             # [server]
             # 서버에 접속할 때(클라이언트):

@@ -138,6 +138,7 @@ Limits for script `storage` and `globalStorage` ([Scripting](Scripting)).
 |---|---|---|---|
 | `remote` | `"pinned"` | Media | https images and videos: `pinned` (only URLs with a `#sha256=` pin), `on` (unpinned URLs too), `off` ([Images, Video and Audio](Images-Video-Audio)) |
 | `ffmpeg` | `"auto"` | Media | FFmpeg for many video and audio formats (webm, mkv, ogg, opus, flac …). `auto` downloads it (about 20–30 MB) from Maven Central on first run into `config/better-uiux/natives`, with a pinned version and sha256 check. `off` uses only the pure-Java decoders. Needs a restart ([Installation](Installation#ffmpeg-for-video-and-audio)) |
+| `maxVideos` | `0` | — | How many `<video>` elements decode at once across all screens and the HUD. `0` = half the CPU cores (3–8); 1–16 otherwise. The others show a still frame. Applies on config save or `/uiux packs reload` ([Images, Video and Audio](Images-Video-Audio#playback)) |
 
 ### [server]
 

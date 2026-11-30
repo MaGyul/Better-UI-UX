@@ -138,6 +138,7 @@ JVM 인자 `-Dbetteruiux.<섹션>.<키>=<값>` 은 파일보다 우선한다. �
 |---|---|---|---|
 | `remote` | `"pinned"` | 미디어 | https 이미지·영상: `pinned`(`#sha256=` 핀이 있는 주소만), `on`(핀 없는 주소도), `off`([이미지·영상·소리](Images-Video-Audio-ko)) |
 | `ffmpeg` | `"auto"` | 미디어 | 여러 영상·소리 형식(webm, mkv, ogg, opus, flac …)용 FFmpeg. `auto` 면 처음 실행 때 Maven Central 에서 받아(약 20~30MB) `config/better-uiux/natives` 에 둔다(고정 버전, sha256 확인). `off` 면 순수 Java 해독기만 쓴다. 다시 시작해야 적용된다([설치](Installation-ko#영상소리용-ffmpeg)) |
+| `maxVideos` | `0` | — | 모든 화면·HUD 를 합쳐 동시에 해독하는 `<video>` 수. `0` 이면 CPU 코어 수의 절반(3~8), 그 밖에는 1~16. 나머지는 멈춘 그림을 보여 준다. 설정 저장·`/uiux packs reload` 때 적용([이미지·영상·소리](Images-Video-Audio-ko#재생)) |
 
 ### [server]
 

@@ -39,7 +39,7 @@ import org.slf4j.LoggerFactory;
  */
 final class MediaPlayer {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
-    static final int QUEUE = 4, MAX_VIDEO_THREADS = 3, MAX_SOUNDS = 4;
+    static final int QUEUE = 4, MAX_SOUNDS = 4;   // 동시에 해독하는 영상 수는 MediaPlayers.maxVideos()(F10v)
     static final long IDLE_VIDEO_MS = 1000;
     /** 영상 해독이 실패한 뒤 다시 열기까지(실패 횟수만큼 곱한다), 그리고 포기한 뒤 파일이 바뀌었나 보는 간격. */
     static final long VIDEO_RETRY_MS = VideoFailures.RETRY_MS;
@@ -90,6 +90,25 @@ final class MediaPlayer {
     private boolean uploaded;
     private long shownPtsMs = -1;                       // 텍스처에 올린 프레임의 시각(확인용)
     private long lastPaintMs;
+    /** 영상 스레드가 연 해독 크기(긴 변 px). 그린 크기에 맞춰 단계로 바꾼다({@link #SIDES}, F10v). */
+    private volatile int decodeSide = MediaSources.PLAYER_MAX_SIDE;
+    /** 이번 프레임·지난 프레임에 그린 크기(화면 px, 긴 변)와 넓이. {@link #noteDraw} 가 모은다. */
+    private int drawSideNow, drawSide;
+    private long drawArea, drawAreaNow, smallerSinceMs;
+    /** 해독 자리를 받았는가({@link MediaPlayers} 가 틱마다 정한다). 못 받으면 해독하지 않고 첫 프레임이나 마지막 그림을 보여 준다(F10v). */
+    private volatile boolean slotAllowed = true;
+    /** 자리를 못 받은 영상의 첫 프레임(한 장만 작은 크기로 해독, F10v). */
+    private volatile Timed thumb;
+    private volatile boolean thumbBusy, restartAfterStop;
+    /** 해독 크기 단계. 그린 크기 이상의 가장 작은 것(960 이 최대). */
+    static final int[] SIDES = {160, 240, 320, 480, 640, MediaSources.PLAYER_MAX_SIDE};
+    private static final long DOWNSIZE_AFTER_MS = 2000;
+    private static final java.util.concurrent.ExecutorService THUMBS = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "better-uiux-video-thumb");
+        t.setDaemon(true);
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        return t;
+    });
     private final VideoFailures videoFailures = new VideoFailures();   // 연달아 난 영상 해독 실패(영상 스레드가 세고, 1초 넘게 해독하면 0)
     private volatile String failedStamp;                // 포기했을 때의 파일 상태({@link #stamp}). 바뀌면 다시 연다
     private long nextStampCheckMs;
@@ -350,6 +369,23 @@ final class MediaPlayer {
             if (sound == null || dropped) restartSound();
         }
         if (video && info.hasVideo()) {
+            // 이번 프레임에 그린 크기(F10v): 해독 크기 단계가 바뀌면 다시 연다. 커지면 바로, 작아지면 2초 동안 그대로일 때
+            drawSide = drawSideNow;
+            drawArea = drawAreaNow;
+            drawSideNow = 0;
+            drawAreaNow = 0;
+            int want = wantedSide();
+            if (videoRunning && !videoStop && want != decodeSide) {
+                if (want > decodeSide) {
+                    stopVideoForRestart();
+                } else if (smallerSinceMs == 0) {
+                    smallerSinceMs = now;
+                } else if (now - smallerSinceMs >= DOWNSIZE_AFTER_MS) {
+                    stopVideoForRestart();
+                }
+            } else {
+                smallerSinceMs = 0;
+            }
             videoWanted = now - lastPaintMs < IDLE_VIDEO_MS;
             if (videoWanted && !videoRunning) startVideoThread();
         }
@@ -371,7 +407,18 @@ final class MediaPlayer {
     ExternalImages.Frame texture() {
         lastPaintMs = System.currentTimeMillis();
         if (state != State.READY || !info.hasVideo()) return null;
-        if (!videoRunning && !videoStop) startVideoThread();
+        if (!videoRunning && !videoStop && slotAllowed) startVideoThread();
+        if (!videoRunning && !uploaded) {                              // 해독 자리가 없거나 아직 빈 자리를 기다린다: 빈칸 대신 첫 프레임 한 장(F10v)
+            Timed t = thumb;
+            if (t != null) {
+                ensureTexture(t.w(), t.h());
+                ExternalImages.upload(texture, t.w(), t.h(), t.argb());
+                uploaded = true;
+                shownPtsMs = t.ptsMs();
+            } else {
+                requestThumbnail();
+            }
+        }
         long playhead = clock.positionMs();
         int gen = seekGen.get();
         Timed latest = null;
@@ -420,10 +467,76 @@ final class MediaPlayer {
         videoEnded = false;
     }
 
+    /** 그릴 때마다(McGfx): 이 영상을 그린 크기(GUI px). 해독 크기와 해독 자리의 우선순위에 쓴다(F10v). 렌더 스레드에서. */
+    void noteDraw(int w, int h) {
+        double scale = Minecraft.getInstance().getWindow().getGuiScale();
+        drawSideNow = Math.max(drawSideNow, (int) Math.ceil(Math.max(w, h) * scale));
+        drawAreaNow = Math.max(drawAreaNow, (long) Math.max(0, w) * Math.max(0, h));
+    }
+
+    /** 그린 크기에 맞는 해독 크기 단계. 아직 안 그렸으면 지금 크기. */
+    int wantedSide() {
+        if (drawSide <= 0) return decodeSide;
+        for (int s : SIDES) if (s >= drawSide) return s;
+        return MediaSources.PLAYER_MAX_SIDE;
+    }
+
+    int decodeSide() { return decodeSide; }
+
+    /** 해독 자리를 원하는가: 불러왔고, 영상이 있고, 최근에 그렸다. 재생 중이면 우선({@link MediaPlayers#rankVideos}). */
+    boolean wantsVideoSlot() { return state == State.READY && video && info != null && info.hasVideo() && videoWanted && !released; }
+
+    long drawArea() { return drawArea; }
+
+    boolean decoding() { return videoRunning; }
+
+    boolean slotAllowed() { return slotAllowed; }
+
+    /** {@link MediaPlayers} 가 정한 해독 자리. 빼앗기면 해독을 멈추고(마지막 그림은 남는다) 다시 받으면 지금 위치부터 연다. */
+    void setSlotAllowed(boolean allowed) {
+        if (allowed == slotAllowed) return;
+        slotAllowed = allowed;
+        if (!allowed && videoRunning) stopVideoForRestart();
+    }
+
+    /** 영상 스레드를 멈추고, 끝나면 다시 열 수 있게 둔다(크기 바꾸기·자리 내주기). */
+    private void stopVideoForRestart() {
+        restartAfterStop = true;
+        videoStop = true;
+    }
+
+    /** 자리가 없는 영상의 첫 프레임을 작은 크기로 한 장만 해독한다(한 번에 하나씩, 따로 스레드 하나). */
+    private void requestThumbnail() {
+        if (thumbBusy || thumb != null || file == null || released) return;
+        thumbBusy = true;
+        Path f = file;
+        long at = currentMs();
+        int side = Math.min(wantedSide(), 320);
+        THUMBS.execute(() -> {
+            try (MediaDecoder d = MediaDecoders.open(f, ext, new MediaDecoder.Options(side, true, false))) {
+                if (at > 0) d.seek(at / 1000.0);
+                for (int i = 0; i < 240; i++) {                        // 첫 영상 프레임(소리 패킷은 건너뛴다)
+                    MediaDecoder.Packet p = d.next();
+                    if (p == null) break;
+                    if (p instanceof MediaDecoder.VideoFrame vf) {
+                        thumb = new Timed(vf.argb(), vf.width(), vf.height(), vf.ptsMs(), -1);
+                        break;
+                    }
+                }
+            } catch (IOException | RuntimeException | LinkageError e) {
+                LOG.debug("[better-uiux] video '{}' first frame failed: {}", src, e.toString());
+            } finally {
+                thumbBusy = false;
+            }
+        });
+    }
+
     private void startVideoThread() {
-        if (videoRunning || released || file == null || state != State.READY) return;
+        if (videoRunning || released || file == null || state != State.READY || !slotAllowed) return;   // 해독 자리가 없으면 열지 않는다(F10v)
         if (videoFailures.waiting(System.currentTimeMillis())) return;       // 실패한 뒤 쉬는 중(프레임마다 새 스레드를 띄우지 않는다)
-        if (VIDEO_THREADS.get() >= MAX_VIDEO_THREADS) return;          // 동시에 너무 많이 해독하지 않는다(다음 프레임에 다시)
+        if (VIDEO_THREADS.get() >= MediaPlayers.maxVideos()) return;   // 동시에 너무 많이 해독하지 않는다(다음 프레임에 다시)
+        decodeSide = wantedSide();
+        smallerSinceMs = 0;
         VIDEO_THREADS.incrementAndGet();
         videoRunning = true;
         videoStop = false;
@@ -435,7 +548,7 @@ final class MediaPlayer {
     }
 
     private void videoLoop() {
-        try (MediaDecoder d = MediaDecoders.open(file, ext, new MediaDecoder.Options(MediaSources.PLAYER_MAX_SIDE, true, false))) {
+        try (MediaDecoder d = MediaDecoders.open(file, ext, new MediaDecoder.Options(decodeSide, true, false))) {
             double frameMs = 1000.0 / Math.max(1.0, d.info().fps() > 0 ? d.info().fps() : 30);
             long dur = Math.round(d.info().durationSec() * 1000);
             int gen = -1;
@@ -478,6 +591,10 @@ final class MediaPlayer {
         } finally {
             videoRunning = false;
             VIDEO_THREADS.decrementAndGet();
+            if (restartAfterStop) {                                    // 크기를 바꾸거나 자리를 내주려고 멈췄다: 다음 그리기에서 다시 열 수 있게
+                restartAfterStop = false;
+                videoStop = false;
+            }
         }
     }
 
