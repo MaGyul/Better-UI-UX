@@ -680,6 +680,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         old.blur();                                                         // 옛 문서의 입력 칸이 켠 SDL 글 입력을 끈다
         preedit = null;
         dev.magyul.betteruiux.mc26.render.MediaPlayers.release(old);        // 옛 문서의 <video>/<audio> 소리를 바로 멈춘다
+        if (old != next) UiApi.fireClosed(id, old);                         // 모드의 닫힘 훅: 옛 문서는 더 쓰이지 않는다
         if (shadow != null) {                                               // <mod-widgets> 와 ScreenModule 이 새 문서를 찾는다
             shadow.unbind(old);
             shadow.bind(next);
@@ -727,6 +728,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public void removed() {
+        UiApi.fireClosed(id, doc);                                         // 모드의 닫힘 훅(5.5-close-hook)
         doc.cancelClosing();                                               // 다른 화면으로 갔다(서버가 다른 상자를 열었다 등): 닫히는 모양을 지운다
         closeScheduled = false;
         // menu.removed 는 그림자의 원래 화면이 removed 에서 부른다(바닐라처럼 원래 화면을 거쳐 한 번, screen-replace-plan 3.3)

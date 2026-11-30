@@ -61,9 +61,11 @@ Files are sent in 16 KB chunks, 8 per tick (about 2.5 MB/s per player). Keep lar
 /serverui open <player> mymod:shop/pages/buy  # a screen inside a pack (one the client has, or one the server sent)
 /serverui close <player> <id>
 /serverui state <player> <key> <value>        # read in documents as {server.<key>}
+/serverui reload                              # re-read server-ui/, uiuxpacks/, mod packs and [server] settings
 ```
 
 - `/serverui` needs the `better_uiux:serverui` permission (permission level 2 by default, see [Permission nodes](#permission-nodes)).
+- `reload` also needs `better_uiux:publish` (the same as publishing). Connected clients get the new file list and download only what changed.
 - `open`, `close` and `state` reply with the result. If the player has no server UI support (no mod, or server features off), they say so and nothing happens. `close` also says when that screen was not open for the player.
 - Ids use letters, digits, `_ . : - /`, up to 128 characters. Pack screen ids are `<ns>:<pack>[/<path>]` ([UI Packs](UI-Packs#opening-screens)).
 - If the client has neither the pack nor the screen, nothing opens and the client reports the screen as closed. A flat screen that is still downloading opens when the download finishes.
@@ -123,7 +125,8 @@ ServerSync.registerAction("shop:buy",
 ```
 
 Argument types: `Arg.string(maxLen)`, `Arg.integer(min, max)`, `Arg.number(min, max)`, `Arg.bool()`, each with `.optional()`.
-Java can also open and close screens and set values with `ServerSync.open(player, id, params)`, `ServerSync.close(player, id)` and `ServerSync.set(player, key, value)`. More in [Java API](Java-API).
+Java can also open and close screens and set values with `ServerSync.open(player, id, params)`, `ServerSync.close(player, id)` and `ServerSync.set(player, key, value)`.
+The `params` of `open` show in that screen as `{params.key}` and in its scripts as `screen.params`. More in [Java API](Java-API).
 
 ## Images, video and audio
 
@@ -238,6 +241,7 @@ Players with permission can upload screens from their client straight to the ser
 ## Known limits
 
 - Publishing only adds or overwrites files. Deleting server files is manual: a file removed from a pack stays on the server.
-- Files edited by hand in `server-ui/` (and `[server]` settings) take effect after a server restart. Only publishing from the editor updates the bundle live.
+- Files edited by hand in `server-ui/` (and `[server]` settings) take effect after `/serverui reload` or a server restart. Publishing from the editor updates the bundle at once.
+- Publishing a flat screen sends it and the local `ui/` files it includes or links. References to other packs (`packs:…`) are skipped: that pack has to be on the server too.
 - Media files in the bundle work only inside UI packs; flat server screens must use https.
 - A client that has a pack with the same id never downloads the server's `uiuxpacks/` or mod pack, so with a different version the screen may not look as the server intended.

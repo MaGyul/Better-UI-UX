@@ -331,6 +331,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
     public void removed() {
         super.removed();
         wasRemoved = true;
+        UiApi.fireClosed(id, doc);                                         // 모드의 닫힘 훅(5.5-close-hook)
         doc.cancelClosing();                               // 다른 화면으로 갔다: 돌아올 때 닫히는 모양이 남지 않게
         closeScheduled = false;
         if (shadow != null) {
@@ -384,7 +385,9 @@ public final class UiScreen extends Screen implements UiHostScreen {
             // 스크립트·그림자 화면을 잇기 전에 레이아웃한다: 여기까지 실패하면 옛 문서와 그 스크립트가 그대로 남는다(code-issues 8.5-9)
             next.layout(this.width, this.height);
             bind(next);
+            UiDocument old = doc;
             doc = next;
+            if (old != next) UiApi.fireClosed(id, old);                       // 모드의 닫힘 훅: 옛 문서는 더 쓰이지 않는다
             error = null;
             LOG.info("[better-uiux] reloaded '{}'", id);
             startWatcher();                                                  // include 한 다른 팩이 바뀌었으면 그 폴더도 본다
