@@ -370,5 +370,6 @@ tag list as the lint, so the two agree. Point your file at it to get completion 
 ```
 
 - Use the dot forms `class.low` and `style.width`: XML tools reject `class:` as an undeclared prefix (the game accepts both).
-- Write `&lt;` and `&amp;&amp;` in expressions, even in `test`/`each`/`key`.
+- XML tools only take strict XML: write `&lt;` and `&amp;&amp;` in expressions, even in `test`/`each`/`key`, and wrap inline scripts and styles in CDATA.
+  The [VS Code extension](VS-Code-Extension#uiml-documents) does this with **Make this .uiml valid for XML tools**; the game reads both forms the same.
 - The [VS Code extension](VS-Code-Extension) gives completion and checks without setting up the schema.

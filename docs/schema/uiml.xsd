@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- UIML 스키마. 손으로 고치지 말 것: ./gradlew :core:generateUimlSchema 로 TagSpecs 에서 만든다. -->
+<!-- XML tools need strict XML: wrap inline <script>/<style> in CDATA and write < and & in test/each/key as &lt; &amp;.
+     The game also reads the lenient form. VS Code: "Make this .uiml valid for XML tools". -->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
 
   <!-- 바인딩·매개변수가 든 값: {이름}, {식}, ${매개변수} -->
