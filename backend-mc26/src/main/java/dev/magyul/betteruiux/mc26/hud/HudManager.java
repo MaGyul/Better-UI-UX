@@ -42,6 +42,8 @@ public final class HudManager {
     /** HUD 문서의 스크립트(설정 [scripting] enabled 일 때). 입력은 HUD 마우스 키를 누른 동안의 마우스뿐이고 READ/WRITE 모듈은 로컬 화면과 같은 규칙이다. */
     private static final Map<String, ScriptBridge.Attached> SCRIPTS = new LinkedHashMap<>();
     private static final List<UiFileWatcher> WATCHERS = new ArrayList<>();
+    /** 감시 중인 폴더(같은 폴더·팩은 한 번만). */
+    private static final java.util.Set<Path> WATCHED = new java.util.HashSet<>();
     private static boolean loadedConfig;
     /**
      * 설정을 읽은 뒤 불러오기를 해 보았는가(실패했어도). 실패한 HUD({@code [hud] ids} 오타, 파싱 오류, 서버 팩 id)는 매 프레임이 아니라 감시자가
@@ -62,6 +64,7 @@ public final class HudManager {
         Minecraft.getInstance().execute(() -> {
             for (UiFileWatcher w : WATCHERS) w.close();
             WATCHERS.clear();
+            WATCHED.clear();
             for (UiDocument d : DOCS.values()) {
                 HudLayers.release(d);
                 dev.magyul.betteruiux.mc26.render.MediaPlayers.release(d);
@@ -72,6 +75,13 @@ public final class HudManager {
             loadedConfig = false;
             tried = false;
         });
+    }
+
+    /** 아직 보지 않는 폴더만 감시한다. 문서가 include 한 다른 팩(의존 팩)의 폴더도 여기로 온다(8.3-9). */
+    private static void watchRoots(Map<Path, Boolean> roots) {
+        for (Map.Entry<Path, Boolean> r : roots.entrySet()) {
+            if (WATCHED.add(r.getKey())) watch(r.getKey(), r.getValue());
+        }
     }
 
     private static void watch(Path dir, boolean recursive) {
@@ -101,13 +111,9 @@ public final class HudManager {
         list.addAll(UiPacks.hudIds());                                  // 팩 manifest 의 hud
         ids = List.copyOf(list);
         if (!ids.isEmpty()) {
-            java.util.Set<Path> roots = new java.util.HashSet<>();        // 같은 폴더(팩)는 한 번만 감시한다
             for (String id : ids) {
                 UiLocation loc = locate(id);
-                if (loc == null) continue;
-                loc.source().watchRoot().ifPresent(root -> {
-                    if (roots.add(root)) watch(root, loc.source().watchRecursive());
-                });
+                if (loc != null) watchRoots(UiFileWatcher.rootsOf(loc, null));
             }
             LOG.info("[better-uiux] hud documents: {}", ids);
         }
@@ -122,6 +128,7 @@ public final class HudManager {
                 if (loc == null) throw new IOException("UI 팩 화면을 찾을 수 없습니다");
                 if (UiRef.parse(id) == null && !dev.magyul.betteruiux.core.doc.UiSources.validId(id)) throw new IOException("잘못된 UI id");
                 UiDocument doc = UiDocumentLoader.load(loc, metrics);
+                watchRoots(UiFileWatcher.rootsOf(loc, doc));
                 doc.diagnosticStore().setStickyErrors(devErrors);
                 dev.magyul.betteruiux.core.diag.DiagnosticsHub.clear(source(id));   // 다시 읽었으니 이전 읽기 오류는 지운다
                 UiApi.fireOpened(id, doc);                       // 데이터 소스 바인딩과 모드의 훅을 적용한다
@@ -172,7 +179,10 @@ public final class HudManager {
         McGfx gfx = new McGfx(graphics, mc.font);
         int[] mouse = HudInput.frame(mc);                // HUD 마우스 키를 누른 동안만 마우스 위치(hover)와 끌기가 있다
         int mx = mouse == null ? -1 : mouse[0], my = mouse == null ? -1 : mouse[1];
-        for (UiDocument d : DOCS.values()) d.paint(gfx, mx, my);
+        for (UiDocument d : DOCS.values()) {
+            d.paintHudBackground(gfx);                   // <hud use="dim">(3.1-hud-use)
+            d.paint(gfx, mx, my);
+        }
         if (devErrors) paintBadge(gfx, new McTextMetrics(mc.font), w, h);
     }
 

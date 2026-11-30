@@ -314,8 +314,10 @@ public final class ContainerWidgets {
             return new Painted(ItemStack.EMPTY, icon);
         }
         var font = Minecraft.getInstance().font;
-        g.item(stack, ix, iy, t.index());
-        g.itemDecorations(font, stack, ix, iy);
+        dev.magyul.betteruiux.mc26.render.ItemAlpha.run(gfx.opacity(), () -> {   // 페이드 중인 칸의 아이템도 같은 불투명도로(F10c)
+            g.item(stack, ix, iy, t.index());
+            g.itemDecorations(font, stack, ix, iy);
+        });
         if (tooltip) {
             g.setTooltipForNextFrame(font, stack, frame.mouseX(), frame.mouseY());   // 툴팁 위치는 화면의 원래 마우스(툴팁은 화면 그리기 뒤에 그려진다)
             TOOLTIPS.incrementAndGet();

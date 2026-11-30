@@ -257,6 +257,7 @@ public final class UiDocument {
         this.resolver = new StyleResolver(sheets);
         this.resolver.setInlineAssets(inlineAssets);
         this.anim = new AnimationEngine(name -> resolver.keyframes(name));
+        this.anim.setCustomProperties(resolver.registered(), resolver::reexpand);   // @property(F10c)
         this.layoutEngine = new LayoutEngine(textMetrics, resolver, this::interpolate, this::widgetFor);
         this.layoutEngine.setImageSizer(imageSizer);
         this.layoutEngine.setDynState(state);              // :hover 같은 상태 규칙의 width/margin 등도 배치에 반영
@@ -272,13 +273,23 @@ public final class UiDocument {
         StyleMap target = box.withDynTiming(s, state);
         StyleMap out = anim.applyLayout(box.node, target, animTime());
         if (out == target) return s;
-        if (target == s) return out;
+        // 움직인 레이아웃 속성만 상자 스타일에 남긴다. --변수(@property)까지 남기면 그리기 패스가 그 값을 새 목표로 보고 전환을 다시 시작한다
+        if (target == s && !registeredMoved(out, s)) return out;
         StyleMap r = s.copy();
         for (String k : dev.magyul.betteruiux.core.anim.Interpolator.LAYOUT) {
             String v = out.get(k);
             if (v != null && !v.equals(target.get(k))) r.put(k, v);
         }
         return r;
+    }
+
+    /** 레이아웃 패스가 등록 변수({@code @property}) 값을 움직였는가. */
+    private boolean registeredMoved(StyleMap out, StyleMap s) {
+        for (String name : resolver.registered().keySet()) {
+            String v = out.get(name);
+            if (v != null && !v.equals(s.get(name))) return true;
+        }
+        return false;
     }
 
     /** 레이아웃 속성(width, margin …)이 아직 움직이는 중이면 매 프레임 다시 배치한다. */
@@ -481,6 +492,15 @@ public final class UiDocument {
     }
 
     public String sourcePath() { return sourcePath; }
+
+    private java.util.List<dev.magyul.betteruiux.core.doc.source.UiSource> readSources = java.util.List.of();
+
+    /** 이 문서를 읽으며 파일을 읽은 소스(자기 팩, include·스타일시트를 가져온 다른 팩). 핫리로드 감시에 쓴다. */
+    public java.util.List<dev.magyul.betteruiux.core.doc.source.UiSource> readSources() { return readSources; }
+
+    public void setReadSources(java.util.List<dev.magyul.betteruiux.core.doc.source.UiSource> sources) {
+        this.readSources = sources == null ? java.util.List.of() : java.util.List.copyOf(sources);
+    }
 
     /** 읽은 XML 텍스트(모르면 null). */
     public String sourceText() { return sourceText; }
@@ -1608,6 +1628,33 @@ public final class UiDocument {
 
     // ---- 그리기 ----
 
+    /**
+     * {@code <hud use="dim">}: HUD 루트에 {@code use} 를 적었을 때만 그 배경을 HUD 아래에 그린다(3.1-hud-use). {@code blur} 는 그리지 않는다
+     * (게임은 한 프레임에 블러를 한 번만 허락해 위에 열린 화면의 블러와 부딪친다). {@link #paint} 보다 먼저 부른다.
+     */
+    public void paintHudBackground(UiGfx gfx) {
+        lock.lock();
+        try {
+            if (layout == null || root.attr("use") == null) return;
+            background.withoutBlur().paint(gfx, viewW, viewH,
+                    layout.style.integer("block-size", ScreenBackground.DEFAULT_BLOCK_SIZE),
+                    layout.style.color("block-tint", ScreenBackground.DEFAULT_BLOCK_TINT));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** {@code <screen title="...">}({@code {t:키}}·바인딩을 푼 값). 없으면 null: 화면 제목(내레이터가 읽는다)으로 쓴다(3.1-screen-title). */
+    public String screenTitle() {
+        lock.lock();
+        try {
+            String t = root.attr("title");
+            return t == null || t.isBlank() ? null : interpolate(t);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public void paintBackground(UiGfx gfx) {
         lock.lock();
         try {
@@ -2133,7 +2180,7 @@ public final class UiDocument {
 
     /**
      * 요소가 보이는 불투명도: 자신과 조상의 마지막으로 그린 {@code opacity} 곱(0~1). 보이지 않으면({@link #shown} 이 false) 0.
-     * 컨테이너 화면이 슬롯 아이템을 숨길지 정한다(아이템은 반투명하게 그릴 수 없어 0.5 아래에서 숨긴다, close-anim-plan 2단계).
+     * 컨테이너 화면이 슬롯 아이템을 그 불투명도로 그리고, 0 이면 칸을 숨긴다(F10c 반투명 아이템, close-anim-plan 2단계).
      */
     public float shownOpacity(UiElement e) {
         lock.lock();

@@ -245,12 +245,30 @@ public final class UiScreen extends Screen implements UiHostScreen {
         if (editor == null) ScriptBridge.awaitInit(scriptHost);
     }
 
-    /** 핫리로드 감시를 시작한다(이미 돌고 있으면 그대로). zip/jar 안의 팩은 감시할 수 없다. */
+    /** {@code <screen title="...">} 가 있으면 그 제목(내레이터가 화면을 열 때 읽는다), 없으면 원래 제목(3.1-screen-title). */
+    @Override
+    public net.minecraft.network.chat.Component getTitle() {
+        UiDocument d = doc;
+        String t = d == null ? null : d.screenTitle();
+        return t == null ? super.getTitle() : net.minecraft.network.chat.Component.literal(t);
+    }
+
+    /** 지금 감시하는 폴더(다시 읽은 문서가 다른 팩을 include 하게 되면 감시를 다시 시작한다). */
+    private java.util.Map<Path, Boolean> watchedRoots = java.util.Map.of();
+
+    /**
+     * 핫리로드 감시를 시작한다(이미 같은 폴더를 보고 있으면 그대로). 문서의 팩과, 문서가 include·스타일시트를 가져온 다른 팩(의존 팩)을 함께 본다(8.3-9).
+     * zip/jar 안의 팩은 감시할 수 없다.
+     */
     private void startWatcher() {
-        Path watchRoot = options.hotReload() && watcher == null ? loc.source().watchRoot().orElse(null) : null;
-        if (watchRoot == null) return;
+        if (!options.hotReload()) return;
+        java.util.Map<Path, Boolean> roots = UiFileWatcher.rootsOf(loc, doc);
+        if (roots.isEmpty() || watcher != null && roots.equals(watchedRoots)) return;
+        if (watcher != null) watcher.close();
+        watcher = null;
         try {
-            watcher = UiFileWatcher.start(watchRoot, loc.source().watchRecursive());
+            watcher = UiFileWatcher.start(roots);
+            watchedRoots = roots;
         } catch (IOException e) {
             LOG.warn("[better-uiux] hot reload disabled: {}", e.toString());
         }
@@ -369,6 +387,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
             doc = next;
             error = null;
             LOG.info("[better-uiux] reloaded '{}'", id);
+            startWatcher();                                                  // include 한 다른 팩이 바뀌었으면 그 폴더도 본다
             ScriptBridge.awaitInit(scriptHost);                              // 다시 읽은 문서도 스크립트가 만든 뒤에 그린다(핫리로드, 하위 화면에서 돌아옴)
         } catch (NoSuchFileException e) {
             error = UiDiagnostic.error(UiDiagnostic.Kind.XML, I18n.tr("better_uiux.ui.file_missing", loc.path()));

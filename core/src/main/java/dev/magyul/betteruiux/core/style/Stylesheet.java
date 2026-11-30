@@ -143,6 +143,7 @@ public final class Stylesheet {
     private String text = "";            // 주석을 뺀(줄은 그대로인) 시트 텍스트
     private int[] lineStarts = {0};
     private final Map<String, Keyframes> keyframes = new LinkedHashMap<>();
+    private final Map<String, CustomProperty> properties = new LinkedHashMap<>();
     private final List<Import> imports = new ArrayList<>();
     private final java.util.Set<String> warnedProps = new java.util.HashSet<>();
     private final java.util.Set<String> warnedValues = new java.util.HashSet<>();
@@ -152,6 +153,9 @@ public final class Stylesheet {
     public List<Import> imports() { return imports; }
 
     public Map<String, Keyframes> keyframes() { return keyframes; }
+
+    /** {@code @property} 로 등록한 사용자 정의 속성(이름 → 정의). */
+    public Map<String, CustomProperty> properties() { return properties; }
 
     public List<String> warnings() { return warnings; }
 
@@ -249,6 +253,14 @@ public final class Stylesheet {
             i = close + 1;
             if (selectorText.startsWith("@keyframes")) {
                 sheet.parseKeyframes(selectorText.substring("@keyframes".length()).trim(), body, ruleAt, synthetic ? -1 : bodyAt);
+                continue;
+            }
+            if (selectorText.toLowerCase().startsWith("@property")) {
+                String name = selectorText.substring("@property".length()).trim();
+                List<String> problems = new ArrayList<>();
+                CustomProperty p = CustomProperty.parse(name, body, problems);
+                if (p != null) sheet.properties.put(name, p);
+                else sheet.warn(ruleAt, I18n.tr("better_uiux.style.warn.bad_property", name, String.join(", ", problems)));
                 continue;
             }
             if (selectorText.toLowerCase().startsWith("@media")) {

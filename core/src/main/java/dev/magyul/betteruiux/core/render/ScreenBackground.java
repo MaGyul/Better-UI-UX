@@ -117,6 +117,12 @@ public final class ScreenBackground {
         return ns + ":textures/block/" + path + ".png";
     }
 
+    /** blur 를 뺀 레이어(HUD: 한 프레임에 블러는 한 번뿐이라 위에 열린 화면의 블러와 부딪친다). */
+    public ScreenBackground withoutBlur() {
+        if (layers.stream().noneMatch(l -> l instanceof Layer.Blur)) return this;
+        return new ScreenBackground(layers.stream().filter(l -> !(l instanceof Layer.Blur)).toList(), none, -1, warnings);
+    }
+
     /** 레이어를 순서대로 그린다. */
     public void paint(UiGfx g, int viewW, int viewH, int blockSize, int blockTint) { paint(g, viewW, viewH, blockSize, blockTint, 0, layers.size()); }
 

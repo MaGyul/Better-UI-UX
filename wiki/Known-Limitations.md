@@ -23,12 +23,11 @@ For fixes to things that should work, see [Troubleshooting](Troubleshooting).
 
 - `<for-empty>` does not work after a `<list>`, and scripts cannot create `<list>` elements ([Built-in Tags → Not supported yet](Built-in-Tags#not-supported-yet)).
 - `<item-slot>` and `<item-grid>` on pack screens, server screens and replaced menu screens show only the player's own inventory, not the open chest, and can't be clicked yet.
-  On a HUD they only show items, with no tooltip. Items can't be drawn translucent (they are hidden below 50% `opacity`), `<player-model>` ignores `opacity`, both ignore `filter`, and there is no hotbar "pop" animation on pickup.
+  On a HUD they only show items, with no tooltip. Items fade with `opacity`, but `<player-model>` ignores it, both ignore `filter`, and there is no hotbar "pop" animation on pickup.
   Other mods (recipe viewers, sorting mods) don't know these slots ([Inventory slots](Built-in-Tags#inventory-slots)).
 - `<player-model>` follows only moves and even scaling of its ancestors; while rotated, flipped, skewed or scaled unevenly, or when its box grows larger than the screen, it is not drawn ([player-model](Built-in-Tags#player-model)).
 - In an `<item-grid>` event handler, `offsetX`/`offsetY` don't account for CSS transforms, so the cell computed from them is wrong under a transform.
-- `title` on `<screen>` is accepted but has no effect, and `use` on a `<hud>` root draws no background ([Root attributes](UIML-Reference#root-attributes)).
-- `<dialog modal="false">` still darkens the screen behind it; `modal` only decides whether clicks outside are blocked ([Containers](Built-in-Tags#containers)).
+- `use` on a `<hud>` root draws no `blur` layer ([Root attributes](UIML-Reference#root-attributes)).
 - XML tools (the XSD, IDEs) reject `class:name` and `style:prop` attributes as undeclared namespace prefixes; the game accepts them, and the lint suggests the dot form. Use `class.name` / `style.prop` ([Attribute bindings](UIML-Reference#attribute-bindings)).
 - While you type in a UIML text field, Ctrl+B still turns the narrator on or off when the narrator hotkey option is on (vanilla checks that key before the screen gets it).
 - A line break in a `tooltip` needs a real newline (`&#10;`, or `\n` inside a translated string); a typed `\n` in the XML stays as text ([Common attributes](UIML-Reference#common-attributes)).
@@ -38,12 +37,12 @@ For fixes to things that should work, see [Troubleshooting](Troubleshooting).
 The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-supported-yet). In short:
 
 - No `blur()` filter or `backdrop-filter` (use `<screen use="blur">`), no 3D transforms, blend modes, `clip-path: polygon()/path()`.
-- No `@container`, `@layer`, `@property`, `@scope`, `@font-face`, `@page`; no pseudo-elements besides `::before`/`::after`.
-- No document flow layout: `display: block/inline/inline-block/contents` are accepted but change nothing; only flex and grid lay out ([Positioning and visibility](UICSS-Reference#positioning-and-visibility)).
-- `overflow: scroll|auto|clip` change nothing — use `<scroll>`. No logical properties, no `inset` shorthand.
-- Some values are accepted but act like another ([Painting](UICSS-Reference#painting), [Grid](UICSS-Reference#grid)): `border-style: double` draws solid, `background-repeat: space|round` act as `repeat`,
-  `min-content`/`max-content`/`fit-content()` tracks act as `auto`, `text-shadow` only understands `none`, `overflow-wrap` has no effect of its own.
-- `@media (prefers-reduced-motion)` is currently always false ([Rules and at-rules](UICSS-Reference#rules-and-at-rules)).
+- No `@container`, `@layer`, `@scope`, `@font-face`, `@page`; no pseudo-elements besides `::before`/`::after`.
+- No document flow layout: `display: inline/inline-block/contents` change nothing (with a warning); only flex and grid lay out ([Positioning and visibility](UICSS-Reference#positioning-and-visibility)).
+- `overflow: scroll|auto` change nothing (with a warning) — use `<scroll>`. No logical properties, no `inset` shorthand.
+- Some values are accepted but act like another ([Text](UICSS-Reference#text), [Grid](UICSS-Reference#grid)): `min-content`/`max-content` tracks act as `auto`, `word-break: keep-all` acts as `normal`,
+  `text-shadow` blur is not drawn, `overflow-wrap` has no effect of its own (long words always break).
+- Inside an inline `<style>` in a `.uiml` file, `@property { syntax: '<length>' }` must be wrapped in `<![CDATA[ … ]]>` (or kept in a `.uicss` file) because `<length>` reads as an XML tag ([Registered variables](UICSS-Reference#registered-variables-property)).
 
 ### Replacing vanilla screens
 
@@ -70,7 +69,7 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 
 - Images: png, jpg, bmp and gif only — no WebP or APNG. Limits of 8 MB, 4096 px per side and 256 GIF frames ([Images](Images-Video-Audio#images)).
 - Without FFmpeg, webm, mkv, avi and ADTS `.aac` don't play. FFmpeg is only available for Windows x86-64, Linux x86-64/arm64 and macOS x86-64/arm64 ([Decoders](Images-Video-Audio#decoders)).
-- Video is decoded at most 960 px on its longest side; at most 3 videos decode and 4 sounds play at once ([Playback](Images-Video-Audio#playback)).
+- Video is decoded at most 960 px on its longest side; only a limited number of videos decode at once (half the CPU cores, 3–8, or `[media] maxVideos`; the others show a still frame) and 4 sounds play at once ([Playback](Images-Video-Audio#playback)).
 - A `<video poster>` without `width`/`height` is 0×0 until the video's size is known; give it a size.
 - Scripts can set `src`/`poster` of `<video>`/`<audio>` only to paths in the document's pack, `file:` names (not on screens opened by a server) and game textures/sprites; network addresses throw `SecurityError`. `buffered`, `textTracks`, `load()` and `new Audio()` are not available ([Scripting → Video and audio](Scripting#video-and-audio)).
 - The size limit of an `https://` download follows the file extension, not the tag: `<audio src="https://….webm">` gets the video limit.

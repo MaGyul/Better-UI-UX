@@ -41,17 +41,17 @@ final class PropertyModel {
             Map.entry("align", List.of("start", "center", "end", "stretch")),
             Map.entry("align-self", List.of("start", "center", "end", "stretch")),
             Map.entry("text-align", List.of("left", "center", "right")),
-            Map.entry("overflow", List.of("visible", "hidden")),
+            Map.entry("overflow", List.of("visible", "hidden", "clip")),
             Map.entry("box-sizing", List.of("border-box", "content-box")),
             Map.entry("position", List.of("static", "relative", "absolute")),
             Map.entry("flex-wrap", List.of("nowrap", "wrap", "wrap-reverse")),
             Map.entry("font-weight", List.of("normal", "bold")),
             Map.entry("vertical-align", List.of("top", "middle", "bottom")),
-            Map.entry("white-space", List.of("pre", "nowrap", "normal", "pre-wrap", "pre-line")),
+            Map.entry("white-space", List.of("pre", "nowrap", "normal", "pre-wrap", "pre-line", "break-spaces")),
             Map.entry("text-transform", List.of("none", "uppercase", "lowercase", "capitalize")),
             Map.entry("text-overflow", List.of("clip", "ellipsis")),
             Map.entry("text-decoration", List.of("none", "underline", "line-through", "overline")),
-            Map.entry("border-style", List.of("solid", "dashed", "dotted", "none")));
+            Map.entry("border-style", List.of("solid", "dashed", "dotted", "double", "none")));
     /** 값이 참/거짓인 속성과 그 기본값. */
     static final Map<String, Boolean> BOOLS = Map.of("checked", false, "enabled", true, "visible", true, "shadow", true, "modal", true);
     static final Set<String> NUMBERS = Set.of("width", "height", "gap", "border", "x", "y", "opacity", "min", "max", "step", "maxlength", "columns", "count", "size",

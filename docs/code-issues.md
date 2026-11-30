@@ -82,25 +82,25 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 정함(D18, 2026-11-20): **구현**: `screen title`, `hud use`, `readonly`, `required`, `break-spaces`, `border-style: double`, `background-repeat: space/round`, `overflow: clip`, `fit-content()`, `text-shadow`(색·오프셋, 흐림은 경고), `opacity %`. **경고만**: `display: inline/inline-block/contents`, `overflow: scroll/auto`("`<scroll>` 을 쓰라"), `word-break: keep-all`, `min-content`. **위키만**: `overflow-wrap`, `border-style: hidden`, `max-content`. `display: block` 은 지금 동작대로 둔다.
 
 ### 3.1 UIML
-- `3.1-screen-title`: `<screen title>`: `TagSpecs` 에 선언만 있고 읽는 곳이 없다. — 확인
-- `3.1-hud-use`: `<hud use>`: 선언돼 있지만 `HudManager` 는 배경을 그리지 않는다(`UiScreen` 만 그린다).
+- `3.1-screen-title`: `<screen title>`: `TagSpecs` 에 선언만 있고 읽는 곳이 없다. — 확인 — 고침(F10c, 2026-11-30). 화면 제목(내레이터).
+- `3.1-hud-use`: `<hud use>`: 선언돼 있지만 `HudManager` 는 배경을 그리지 않는다(`UiScreen` 만 그린다). — 고침(F10c, 2026-11-30). `blur` 는 빼고 그린다.
 - `3.1-readonly`: `textfield readonly`: `:read-only` 선택자만 바뀌고 입력은 그대로 된다. — 고침(F8, 2026-11-22).
 - `3.1-required`: `required`: textfield/textarea 에만 선언돼, 다른 입력(select, checkbox …)에서는 동작하지만 lint 가 "모르는 속성" 이라고 경고한다. — 고침(F8, 2026-11-22).
-- `3.1-dialog-modal`: `<dialog modal="false">` 도 뒤를 어둡게 한다(`modal` 은 바깥 클릭을 막을지만 정한다). 정함(D16): HTML 비모달 dialog 처럼 어둡게 하지 않고, 그리기 예외(`InkBounds.dynamic`, `UiPainter` dialog 분기)도 modal 일 때만.
+- `3.1-dialog-modal`: `<dialog modal="false">` 도 뒤를 어둡게 한다(`modal` 은 바깥 클릭을 막을지만 정한다). 정함(D16): HTML 비모달 dialog 처럼 어둡게 하지 않고, 그리기 예외(`InkBounds.dynamic`, `UiPainter` dialog 분기)도 modal 일 때만. — 고침(F10c, 2026-11-30).
 - 위키: [UIML Reference](../wiki/UIML-Reference.md), [Built-in Tags](../wiki/Built-in-Tags.md).
 
 ### 3.2 UICSS (`Stylesheet.KNOWN_PROPS`·검사기는 통과)
-- `3.2-display`: `display: block | inline | inline-block | contents` — 엔진은 `none/flex/inline-flex/grid/inline-grid` 만 읽는다.
-- `3.2-overflow`: `overflow: scroll | auto | clip` — `hidden` 만 자른다.
-- `3.2-overflow-wrap`: `overflow-wrap` / `word-wrap` — 읽는 코드가 없다. 바로잡음: 엔진(`TextStyle.wrap` 240-246)이 긴 낱말을 늘 글자 단위로 잘라 이미 `break-word` 처럼 동작한다. "늘 break-word" 로 위키만 고친다.
-- `3.2-break-spaces`: `white-space: break-spaces`(pre 처럼 처리해 줄을 바꾸지 않는다).
-- `3.2-word-break`: `word-break: keep-all | break-word`(`break-all` 만 읽음). `break-word` 는 지금 동작과 같다.
-- `3.2-border-style`: `border-style: double`(실선). `hidden`(폭 0)은 CSS 와 같은 올바른 동작이라 결함이 아니다(바로잡음, 위키 문구만).
-- `3.2-background-repeat`: `background-repeat: space | round` — `repeat` 처럼.
-- `3.2-grid-tracks`: grid 트랙 `min-content`, `max-content`, `fit-content()` — `auto` 처럼.
-- `3.2-text-shadow`: `text-shadow` — `none` 만 효과가 있고 나머지 값은 기본 그림자.
+- `3.2-display`: `display: block | inline | inline-block | contents` — 엔진은 `none/flex/inline-flex/grid/inline-grid` 만 읽는다. — 고침(F10c, 2026-11-30). inline·inline-block·contents 는 경고.
+- `3.2-overflow`: `overflow: scroll | auto | clip` — `hidden` 만 자른다. — 고침(F10c, 2026-11-30). clip 은 자르고 scroll·auto 는 경고.
+- `3.2-overflow-wrap`: `overflow-wrap` / `word-wrap` — 읽는 코드가 없다. 바로잡음: 엔진(`TextStyle.wrap` 240-246)이 긴 낱말을 늘 글자 단위로 잘라 이미 `break-word` 처럼 동작한다. "늘 break-word" 로 위키만 고친다. — 고침(F10c, 2026-11-30).
+- `3.2-break-spaces`: `white-space: break-spaces`(pre 처럼 처리해 줄을 바꾸지 않는다). — 고침(F10c, 2026-11-30).
+- `3.2-word-break`: `word-break: keep-all | break-word`(`break-all` 만 읽음). `break-word` 는 지금 동작과 같다. — 고침(F10c, 2026-11-30). keep-all 은 경고.
+- `3.2-border-style`: `border-style: double`(실선). `hidden`(폭 0)은 CSS 와 같은 올바른 동작이라 결함이 아니다(바로잡음, 위키 문구만). — 고침(F10c, 2026-11-30). double 은 3px 이상에서 두 줄.
+- `3.2-background-repeat`: `background-repeat: space | round` — `repeat` 처럼. — 고침(F10c, 2026-11-30).
+- `3.2-grid-tracks`: grid 트랙 `min-content`, `max-content`, `fit-content()` — `auto` 처럼. — 고침(F10c, 2026-11-30). fit-content() 구현, min-content 는 경고.
+- `3.2-text-shadow`: `text-shadow` — `none` 만 효과가 있고 나머지 값은 기본 그림자. — 고침(F10c, 2026-11-30). 오프셋·색, 흐림은 경고.
 - `3.2-opacity-percent`: `opacity` 의 `%` 값은 검사를 통과하지만 `UiPainter.number` 가 `%` 를 못 읽어 1(불투명)로 그린다. — 고침(F7, 2026-11-22). — 확인(2차 점검). 원인은 검사기가 아니라 `UiPainter.number`(663-669)이고 8.4-5 와 같은 함수라 한 커밋으로 고친다.
-- `3.2-reduced-motion`: `@media (prefers-reduced-motion)` — `MediaQuery.setReducedMotion` 을 부르는 백엔드가 없어 늘 false. 정함(D17): 마인크래프트에 해당 옵션이 없으므로 우리 설정 키 `reducedMotion`(기본 false)을 두고 `UiApi.java:84` 옆에서 연결한다.
+- `3.2-reduced-motion`: `@media (prefers-reduced-motion)` — `MediaQuery.setReducedMotion` 을 부르는 백엔드가 없어 늘 false. 정함(D17): 마인크래프트에 해당 옵션이 없으므로 우리 설정 키 `reducedMotion`(기본 false)을 두고 `UiApi.java:84` 옆에서 연결한다. — 고침(F10c, 2026-11-30). `[screens] reducedMotion`.
 - 위키: [UICSS Reference](../wiki/UICSS-Reference.md).
 
 ## 4. 설정 파일·JVM 인자
@@ -256,7 +256,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향(정함 D11): `doc.interpolate` 를 거치고 같은 거짓 규칙을 쓴다. 풀리지 않은 바인딩은 꺼짐으로 본다.
 8. **include·컴포넌트의 `<style>` 안 `@import` 가 본 문서 기준으로 풀린다** — 고침(F5, 2026-11-21). — 확인. `PackAssets` 가 `url()`·`src:` 는 미리 풀지만 `@import` 는 두고(`PackAssets.java:95`), `UiDocumentLoader.java:125` 가 본 문서 위치로 찾는다. `sub/card.uiml` 의 `@import "card.uicss"` 가 엉뚱한 파일을 읽거나 없다고 한다.
    고칠 방향: `absolutize` 에서 `@import` 주소도 절대로 바꾸거나 `n.sourceFile()` 기준으로 찾는다.
-9. **핫리로드가 의존 팩·다른 팩 include 를 감시하지 않는다** — 확인. `mc26/…/screen/UiScreen.java:198-202` 는 `loc.source().watchRoot()` 하나만 본다. `packs:common/card.uiml` 이나 `dependencies` 팩을 고쳐도 열린 화면이 안 바뀐다(위키는 "저장하면 열린 화면이 바뀐다").
+9. **핫리로드가 의존 팩·다른 팩 include 를 감시하지 않는다** — 고침(F10c, 2026-11-30). — 확인. `mc26/…/screen/UiScreen.java:198-202` 는 `loc.source().watchRoot()` 하나만 본다. `packs:common/card.uiml` 이나 `dependencies` 팩을 고쳐도 열린 화면이 안 바뀐다(위키는 "저장하면 열린 화면이 바뀐다").
    고칠 방향: 로더가 읽은 소스 루트를 모아 각각 감시한다.
 10. **`escapeExpressionAttrs` 가 CDATA 스크립트 안 글까지 바꾼다** — 고침(F5, 2026-11-21). — 확인(빈도는 추정). `core/…/xml/UiParser.java:44-64` 정규식이 문서 전체에 돈다. `<script><![CDATA[ const key = "<b>"; ]]>` 가 `"&lt;b>"` 가 되고(정규식이 공백 뒤 `test|each|key=` 를 찾으므로 변수 이름이 그럴 때만. 점검 때의 `let k` 예는 걸리지 않는다)(CDATA 는 되돌리지 않음) 홀로 있는 `&` 도 `&amp;` 가 된다.
     고칠 방향: CDATA·`<script>`·`<style>` 구간을 건너뛰거나 시작 태그 안에서만 찾는다.
@@ -295,9 +295,9 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
     고칠 방향: 전체 레이아웃에서 못 본 키를 지운다.
 12. **문자열 안의 중괄호·주석 기호가 시트를 깬다** — 고침(F5, 2026-11-21). — 확인. `style/Stylesheet.java:502` `stripComments`, `:518` `matchingBrace` 가 따옴표를 건너뛰지 않는다. `content:"}"` 가 규칙을 일찍 닫고, `content:"/*"` 는 다음 `*/` 까지 지운다.
     고칠 방향: 두 함수 모두 따옴표 문자열(이스케이프 포함)을 건너뛴다.
-13. **`%` 와 뷰포트·글꼴 단위를 섞은 `calc()` 가 `auto` 가 된다** — 확인. `layout/Size.java:115-124`, `CssMath.java:258`. `width: calc(100% - 2vw)`(`ch`, `ex`, `vmin`, `q` 도) 가 조용히 auto. 위키는 이 단위들을 적었다.
+13. **`%` 와 뷰포트·글꼴 단위를 섞은 `calc()` 가 `auto` 가 된다** — 고침(F10c, 2026-11-30)(em 은 그 요소의 font-size). — 확인. `layout/Size.java:115-124`, `CssMath.java:258`. `width: calc(100% - 2vw)`(`ch`, `ex`, `vmin`, `q` 도) 가 조용히 auto. 위키는 이 단위들을 적었다.
     고칠 방향: `Size.Calc` 에 뷰포트를 넘기고 CssMath 의 단위 표를 같이 쓴다. 더함(2026-11-20): `Size.Calc` 의 `em`/`rem` 은 8px 고정(`Size.java:120`)이라 `font-size` 와도 맞지 않는다. 환경을 넘기면 같이 고쳐진다.
-14. **일부 미디어 범위 형식이 조용히 늘 거짓이다** — 확인. `style/MediaQuery.java` `parseFeature` 가 연산자 왼쪽을 이름으로 본다. `(400px <= width)`, `(400px <= width <= 800px)` 는 이름이 `400px` 이 돼 경고 없이 거짓. `(width >= X)` 만 된다.
+14. **일부 미디어 범위 형식이 조용히 늘 거짓이다** — 고침(F10c, 2026-11-30). — 확인. `style/MediaQuery.java` `parseFeature` 가 연산자 왼쪽을 이름으로 본다. `(400px <= width)`, `(400px <= width <= 800px)` 는 이름이 `400px` 이 돼 경고 없이 거짓. `(width >= X)` 만 된다.
     고칠 방향: 값이 앞에 오는 형식과 양쪽 범위를 지원하거나 경고한다.
 
 ### 8.5 화면·HUD·입력

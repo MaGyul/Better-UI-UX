@@ -5,6 +5,9 @@
   "client": [
     "ChatComponentMixin",
     "GameRendererMixin",
+    "GuiGraphicsItemDecorationsMixin",
+    "GuiItemRenderStateMixin",
+    "GuiRendererMixin",
     "GuiScreenMixin",
     "MouseHandlerMixin"
   ],

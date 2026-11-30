@@ -94,7 +94,8 @@ public final class LayoutBox {
     }
 
     private static boolean isTimingKey(String k) {
-        return k.equals("transition") || k.equals("animation") || k.startsWith("transition-") || k.startsWith("animation-");
+        // --변수도: 상태 규칙이 바꾼 @property 변수의 전환이 레이아웃 속성(width: var(--w))도 움직인다(F10c)
+        return k.equals("transition") || k.equals("animation") || k.startsWith("transition-") || k.startsWith("animation-") || k.startsWith("--");
     }
 
     /**

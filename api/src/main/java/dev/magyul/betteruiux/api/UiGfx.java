@@ -108,6 +108,16 @@ public interface UiGfx {
     /** 아이템 아이콘(16x16)을 그린다. {@code itemId} 는 {@code minecraft:diamond} 형식, count 가 2 이상이면 개수도 표시한다. */
     void drawItem(String itemId, int x, int y, int count);
 
+    /**
+     * 반투명 아이템({@code opacity} 0~1, 개수 글자·내구도 막대도 같이). 반투명을 그리지 못하는 구현은 절반 아래면 그리지 않고 그 위면 불투명하게 그린다.
+     */
+    default void drawItem(String itemId, int x, int y, int count, float opacity) {
+        if (opacity >= 0.5f) drawItem(itemId, x, y, count);
+    }
+
+    /** 감싼 구현이 덧씌우는 불투명도(반투명 아이템처럼 백엔드가 직접 그리는 것에 쓴다). 보통은 1. */
+    default float opacity() { return 1f; }
+
     /** 이번 프레임의 마우스 포인터 모양을 요청한다. 한 프레임에 여러 번 호출하면 마지막 요청이 적용된다. */
     void requestCursor(Cursor cursor);
 }
