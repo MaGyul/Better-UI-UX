@@ -57,7 +57,30 @@ public class Css3VisualClientGameTest implements FabricClientGameTest {
             newFeatures(ctx);
             phase8(ctx);
             shaderCaches(ctx);
+            translucentItems(ctx);
         }
+    }
+
+    /**
+     * F10c 반투명 아이템: opacity 0.5 인 아이템은 흰 바탕과 섞여 그려지고(전에는 50% 아래에서 숨기고 그 위는 불투명), 0.25 도 보인다.
+     * 아이템 아틀라스 조각을 붙이는 믹스인이 미리 곱한 색을 쓴다.
+     */
+    private void translucentItems(ClientGameTestContext ctx) {
+        open(ctx, "gt_vis_items", false);
+        ctx.waitTicks(5);
+        BufferedImage img = read(ctx.takeScreenshot("vis-translucent-items"));
+        int s = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+        double sx = img.getWidth() / (double) ctx.computeOnClient(mc -> mc.getWindow().getWidth());
+        int[][] c = new int[3][];
+        String[] ids = {"i100", "i50", "i25"};
+        for (int i = 0; i < 3; i++) {
+            LayoutBox b = box(ctx, ids[i]);
+            c[i] = px(img, sx, b.x + b.w / 2, b.y + b.h / 2, s);
+        }
+        int bright0 = c[0][0] + c[0][1] + c[0][2], bright50 = c[1][0] + c[1][1] + c[1][2], bright25 = c[2][0] + c[2][1] + c[2][2];
+        check(bright0 < 3 * 90, "불투명한 흑요석은 어둡다: " + hex(c[0]));
+        check(bright50 > bright0 + 3 * 60 && bright50 < 3 * 230, "opacity 0.5 의 아이템은 흰 바탕과 섞인다: " + hex(c[1]) + " (불투명 " + hex(c[0]) + ")");
+        check(bright25 > bright50 + 3 * 25 && bright25 < 3 * 250, "opacity 0.25 는 더 옅지만 보인다: " + hex(c[2]));
     }
 
     /**
@@ -616,6 +639,16 @@ public class Css3VisualClientGameTest implements FabricClientGameTest {
                 fbands.append(String.format(java.util.Locale.ROOT, "<panel id=\"fb%d\" class=\"b\" style=\"filter: brightness(%.3f)\"/>", i, 1 - 0.005 * i));
             }
             Files.writeString(base.resolve("ui/gt_vis_fbands.uiml"), fbands.append("</row></column></screen>").toString());
+            Files.writeString(base.resolve("ui/gt_vis_items.uiml"), """
+                    <screen use="none">
+                      <style>screen { background: #FFFFFF; } item { width: 48; height: 48; }</style>
+                      <row gap="10" anchor="center">
+                        <item id="i100" item="minecraft:obsidian"/>
+                        <item id="i50" item="minecraft:obsidian" style="opacity: 0.5"/>
+                        <item id="i25" item="minecraft:obsidian" style="opacity: 0.25"/>
+                      </row>
+                    </screen>
+                    """);
             Files.writeString(base.resolve("ui/gt_vis_editor.uiml"), """
                     <screen>
                       <style>

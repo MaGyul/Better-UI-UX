@@ -560,27 +560,27 @@ public final class UiPainter {
     private static UiGfx faded(UiGfx g, float opacity) { return opacity < 1f ? new FilterGfx(g, null, opacity) : g; }
 
     /**
-     * 아이템 아이콘: 상자 크기에 맞춰 키우고 가운데에 놓는다(아이콘 기본 크기 16). 게임의 아이템 그리기는 반투명을 받지 않으므로
-     * 불투명도가 절반 아래면 그리지 않는다(사라지는 패널 위에 아이템만 진하게 떠 있지 않게, {@link FilterGfx#drawItem} 과 같은 규칙).
+     * 아이템 아이콘: 상자 크기에 맞춰 키우고 가운데에 놓는다(아이콘 기본 크기 16). 불투명도는 백엔드가 아이템에 곱한다(F10c, 반투명 아이템).
+     * 반투명을 그리지 못하는 구현은 절반 아래에서 숨긴다({@link UiGfx#drawItem(String, int, int, int, float)}).
      */
     private void paintItem(LayoutBox b, StyleMap s, UiGfx g, float opacity) {
         String item = s.get("item");
-        if (item == null || item.isBlank() || opacity < ITEM_MIN_OPACITY) return;
+        if (item == null || item.isBlank() || opacity <= 0f) return;
         float iconScale = Math.max(0.1f, Math.min(b.w, b.h) / 16f);
         boolean scaled = Math.abs(iconScale - 1f) > 0.01f;
         if (!scaled) {
-            g.drawItem(item.trim(), b.x, b.y, Math.max(1, s.integer("count", 1)));
+            g.drawItem(item.trim(), b.x, b.y, Math.max(1, s.integer("count", 1)), opacity);
             return;
         }
         g.pushTransform((b.w - 16 * iconScale) / 2f, (b.h - 16 * iconScale) / 2f, iconScale, 0f, b.x, b.y);
         try {
-            g.drawItem(item.trim(), b.x, b.y, Math.max(1, s.integer("count", 1)));
+            g.drawItem(item.trim(), b.x, b.y, Math.max(1, s.integer("count", 1)), opacity);
         } finally {
             g.popTransform();
         }
     }
 
-    /** 이보다 흐리면 아이템을 그리지 않는다(아이템은 반투명으로 그릴 수 없다). */
+    /** 반투명을 그리지 못하는 구현에서 이보다 흐리면 아이템을 그리지 않는다. */
     static final float ITEM_MIN_OPACITY = 0.5f;
 
     private void paintChildren(LayoutBox b, UiGfx g, PaintState state, float opacity, UiWidget.Frame frame, Cull cull, boolean over, boolean occl) {
