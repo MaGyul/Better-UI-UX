@@ -278,6 +278,13 @@ final class MediaPlayer {
      */
     private boolean audibleRate() { return preservesPitch || playbackRate >= 0.5 && playbackRate <= 2; }
 
+    /** 볼륨(속성 {@code volume}). 소리가 나는 중이면 엔진 채널에 바로 넣는다: 게임이 일시 정지해 틱이 멈춘 동안에도 적용된다(8.7-8). */
+    void setVolume(float v) {
+        if (v == volume) return;
+        volume = v;
+        if (sound != null) sound.pushVolume();
+    }
+
     void setMuted(boolean m) {
         if (m == muted) return;
         muted = m;
@@ -301,6 +308,9 @@ final class MediaPlayer {
             return;
         }
         if (state != State.READY) return;
+        // 게임이 일시 정지하면 엔진은 음악·UI 범주 말고는 소리를 멈춘다(pauseAllExcept(MUSIC, UI)). 그 범주면 시계도 세워 영상·끝 감지가
+        // 소리보다 앞서 가지 않게 한다(code-issues 8.7-8). 재생 상태는 그대로다(스크립트에 pause 를 보내지 않는다)
+        clock.setSuspended(gameHoldsCategory());
         if (!autoplayDone) {
             autoplayDone = true;
             if (autoplay) playRequested = true;
@@ -332,7 +342,7 @@ final class MediaPlayer {
             SOUNDS.decrementAndGet();
             soundCounted = false;
         }
-        if (clock.playing() && wantsSound()) {
+        if (clock.playing() && !clock.suspended() && wantsSound()) {
             boolean dropped = sound != null && now - soundStartedMs > 1000 && !sound.finished()
                     && !Minecraft.getInstance().getSoundManager().isActive(sound);   // 엔진이 버렸으면(채널 부족, 장치 변경 등) 다시
             if (sound == null || dropped) restartSound();
@@ -341,6 +351,11 @@ final class MediaPlayer {
             videoWanted = now - lastPaintMs < IDLE_VIDEO_MS;
             if (videoWanted && !videoRunning) startVideoThread();
         }
+    }
+
+    /** 게임이 일시 정지로 이 재생기의 소리 범주를 멈추고 있는가({@code Minecraft.runTick} 의 {@code pauseAllExcept(MUSIC, UI)} 와 같은 조건). */
+    private boolean gameHoldsCategory() {
+        return category != SoundSource.MUSIC && category != SoundSource.UI && Minecraft.getInstance().isPaused();
     }
 
     private boolean wantsSound() {
@@ -494,12 +509,14 @@ final class MediaPlayer {
     private void restartSound() {
         stopSound();
         wrapsAtLoopOff = -1;
+        if (clock.suspended()) return;                                 // 게임이 이 범주를 멈춘 동안은 만들지 않는다: 풀리면 frame() 이 지금 위치에서 만든다
         if (!clock.playing() || !wantsSound() || file == null) return;
         if (SOUNDS.get() >= MAX_SOUNDS) return;                        // 동시에 너무 많이 내지 않는다(다음 프레임에 다시)
         MediaDecoder.Info i = info;
         double tempo = playbackRate != 1 && preservesPitch ? playbackRate : 1;
         float pitch = playbackRate != 1 && !preservesPitch ? (float) playbackRate : 1f;
-        var stream = new MediaSoundInstance.PcmStream(file, src, currentMs() / 1000.0, loop, i.sampleRate(), tempo, pitch);
+        var stream = new MediaSoundInstance.PcmStream(file, src, currentMs() / 1000.0, loop, i.sampleRate(), tempo, pitch,
+                () -> currentMs() / 1000.0);                           // 해독기를 연 순간의 위치로 탐색한다(code-issues 8.7-5)
         MediaSoundInstance s = MediaSoundInstance.create(category, stream, () -> muted ? 0 : volume);
         if (s == null) return;
         sound = s;
@@ -533,6 +550,9 @@ final class MediaPlayer {
     int videoFailures() { return videoFailures.count(); }
 
     private int soundStarts;
+
+    /** 소리 객체의 지금 볼륨(없으면 -1, GameTest 용). */
+    float soundVolume() { return sound == null ? -1 : sound.getVolume(); }
 
     int soundStarts() { return soundStarts; }
 

@@ -73,7 +73,7 @@ How FFmpeg gets there, and what happens without it: [Decoders](#decoders). The f
 - `<video>` with no attributes plays automatically, looped and muted. `<audio>` follows HTML: nothing happens until you write `autoplay`.
 - On/off attributes are on when present with no value or `true` (`autoplay=""`), and off with `false`, `0`, `off` or `no`.
 - Loudness is `volume` (0–1) × Minecraft's volume slider for the `category` (default `ui`; also `master`, `music`, `record`, `weather`, `block`,
-  `hostile`, `neutral`, `player`, `ambient`, `voice`). Like vanilla music and UI sounds, the `ui` category keeps playing while the game is paused.
+  `hostile`, `neutral`, `player`, `ambient`, `voice`). Like vanilla music and UI sounds, the `ui` and `music` categories keep playing while the game is paused. In the other categories the game pauses the sound, and the element's video and time pause with it (it still counts as playing, so no `pause` event); it continues where it stopped. Volume and mute changes apply at once, also while the game is paused.
 - **Playback speed** is `playbackrate` (default `1`, clamped to 0.25–4). Video follows it, and the sound keeps its pitch (like a video site's speed setting;
   the sound is time-stretched). With `preservespitch="false"` the pitch changes with the speed, like a tape, and the sound is silent outside 0.5–2
   (Minecraft's sound engine range) while the video keeps playing. Changing the speed restarts the sound at the current position, so there can be a short gap.

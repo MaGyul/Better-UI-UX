@@ -39,6 +39,8 @@ public class MediaClientGameTest implements FabricClientGameTest {
         closingStopsSoundAtOnce(ctx);
         loopTurnedOnWhilePlaying(ctx);
         playbackRate(ctx);
+        loopToggleOnLongTrack(ctx);
+        seekStormKeepsDecodersBounded(ctx);
         controlsAndPoster(ctx);
         seekBackShowsNewFrames(ctx);
         failingDecodeBacksOff(ctx);
@@ -186,7 +188,63 @@ public class MediaClientGameTest implements FabricClientGameTest {
         try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
             world.getConnection().waitForChunksRender();
             oneShots(ctx, "gt_media_oneshots_pause", true);
+            gamePauseHoldsTheCategory(ctx);
         }
+    }
+
+    /**
+     * code-issues 8.7-6: 탐색을 몰아 하면 탐색마다 소리를 다시 열었다. 전에는 상한 없는 풀에서 모두 열고 취소된 것도 닫지 않았다.
+     * 이제 열기는 두 스레드로 줄 서고, 취소된 것은 열지 않거나 바로 닫는다. 닫은 뒤에는 열린 해독기가 남지 않는다.
+     */
+    private void seekStormKeepsDecodersBounded(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_rate");
+        ctx.waitFor(mc -> byId(mc).containsKey("pr") && byId(mc).get("pr").soundActive(), 400);
+        ctx.runOnClient(mc -> {
+            var d = doc(mc);
+            var node = d.query("#pr").node();
+            for (int i = 0; i < 40; i++) d.mediaHost().control(node, "seek", 1000.0 * (i + 1));
+        });
+        ctx.waitTicks(60);
+        int open = dev.magyul.betteruiux.mc26.render.MediaSoundInstance.openDecoders();
+        MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("pr");
+        LOG.info("[gt-media] seek storm: open decoders={} {}", open, d);
+        check(open <= 2, "탐색 40번 뒤 열린 소리 해독기는 지금 것(과 닫히는 하나)뿐이어야 한다: " + open);
+        check(d.soundActive() && Math.abs(d.positionMs() - 40_000 - 3_000) < 3_000, "마지막 탐색 위치(40초)에서 소리가 나야 한다: " + d);
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        for (int i = 0; i < 100 && dev.magyul.betteruiux.mc26.render.MediaSoundInstance.openDecoders() > 0; i++) ctx.waitTick();
+        check(dev.magyul.betteruiux.mc26.render.MediaSoundInstance.openDecoders() == 0, "화면을 닫으면 소리 해독기가 남지 않아야 한다");
+    }
+
+    /**
+     * code-issues 8.7-8: 게임이 일시 정지하면 엔진은 음악·UI 말고는 소리를 멈춘다. 그 범주(ambient)의 재생기는 시계도 세워 소리와 어긋나지 않고,
+     * 재생 상태는 그대로다. 멈춘 동안 바꾼 볼륨은 엔진 틱 없이도 소리 객체에 바로 들어간다. UI 범주는 계속 간다.
+     */
+    private void gamePauseHoldsTheCategory(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_ambient");                                          // pause="false" 로 열어 두 소리가 나게 한 뒤 게임을 멈춘다
+        ctx.waitFor(mc -> !mc.isPaused() && byId(mc).containsKey("am") && byId(mc).get("am").soundActive()
+                && byId(mc).containsKey("ui") && byId(mc).get("ui").soundActive(), 400);
+        int starts = ctx.computeOnClient(mc -> byId(mc).get("am").soundStarts());
+        ctx.runOnClient(mc -> doc(mc).query("screen").setAttr("pause", "true"));
+        ctx.waitFor(mc -> mc.isPaused(), 100);
+        ctx.waitTicks(3);
+        long a0 = ctx.computeOnClient(mc -> byId(mc).get("am").positionMs()), u0 = ctx.computeOnClient(mc -> byId(mc).get("ui").positionMs());
+        ctx.waitTicks(30);
+        MediaPlayers.Debug am = ctx.computeOnClient(MediaClientGameTest::byId).get("am"), ui = ctx.computeOnClient(MediaClientGameTest::byId).get("ui");
+        LOG.info("[gt-media] paused: ambient {} -> {}, ui {} -> {}", a0, am.positionMs(), u0, ui.positionMs());
+        check(am.playing() && Math.abs(am.positionMs() - a0) < 100, "일시 정지 동안 ambient 재생기의 시계는 서야 한다(재생 상태는 그대로): " + a0 + " -> " + am);
+        check(ui.positionMs() - u0 > 1000, "UI 범주는 일시 정지에도 계속 가야 한다: " + u0 + " -> " + ui.positionMs());
+        ctx.runOnClient(mc -> doc(mc).query("#ui").setAttr("volume", "0.2"));
+        ctx.waitTicks(10);                                                      // 속성은 250ms 마다 재생기에 들어간다
+        float vol = ctx.computeOnClient(mc -> MediaPlayers.soundVolume(doc(mc), "ui"));
+        check(Math.abs(vol - 0.2f) < 0.01f, "일시 정지 중 바꾼 볼륨이 바로 소리에 들어가야 한다: " + vol);
+        ctx.runOnClient(mc -> doc(mc).query("screen").setAttr("pause", "false"));
+        ctx.waitFor(mc -> !mc.isPaused(), 100);
+        ctx.waitTicks(30);
+        am = ctx.computeOnClient(MediaClientGameTest::byId).get("am");
+        check(am.positionMs() - a0 > 1000 && am.soundActive() && am.soundStarts() == starts,
+                "다시 움직이면 멈춘 곳부터 이어 가고, 엔진이 이어 내는 소리를 다시 만들지 않는다: " + a0 + " -> " + am);
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
     }
 
     /**
@@ -745,17 +803,33 @@ public class MediaClientGameTest implements FabricClientGameTest {
     private void loopTurnedOnWhilePlaying(ClientGameTestContext ctx) {
         open(ctx, "gt_media_loopon");
         ctx.waitFor(mc -> byId(mc).containsKey("lo") && byId(mc).get("lo").playing() && byId(mc).get("lo").soundActive(), 400);
-        int starts = ctx.computeOnClient(mc -> byId(mc).get("lo").soundStarts());
         ctx.runOnClient(mc -> doc(mc).query("#lo").setAttr("loop", "true"));
         ctx.waitTicks(100);                                                     // 5초: 3초짜리 소리의 끝을 지난다
         MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("lo");
         check(d.playing() && d.soundActive(), "재생 중에 반복을 켜면 끝을 지나도 소리가 계속 나야 한다: " + d);
-        check(d.soundStarts() == starts, "반복을 켜도 소리를 그 자리에서 다시 시작하지 않는다(끊김 없음): " + starts + " -> " + d.soundStarts());
+        // 3초짜리는 엔진이 처음 몇 초를 미리 채우며 끝까지 읽어 버려(반복 아님) 켤 때 한 번은 다시 만든다. 긴 소리의 끊김 없는 전환은 loopToggleOnLongTrack
+        int starts = d.soundStarts();
         ctx.runOnClient(mc -> doc(mc).query("#lo").setAttr("loop", null));
         ctx.waitFor(mc -> !byId(mc).get("lo").playing(), 120);                 // 반복을 끄면 그 회차 끝에서 멈춘다
         check(ctx.computeOnClient(mc -> byId(mc).get("lo").soundStarts()) == starts, "반복을 꺼도 소리를 다시 시작하지 않는다");
         ctx.waitTicks(100);                                                     // 미리 채운 다음 회차가 남아 소리를 내면 안 된다
         check(!ctx.computeOnClient(mc -> byId(mc).get("lo").soundActive()), "반복을 끈 뒤 끝나면 소리도 멈춘다");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+    }
+
+    /** 아직 끝까지 읽지 않은 긴 소리는 반복을 켜고 꺼도 소리를 다시 만들지 않는다(그 자리에서 다시 재생되는 끊김이 없다). */
+    private void loopToggleOnLongTrack(ClientGameTestContext ctx) {
+        open(ctx, "gt_media_rate");
+        ctx.waitFor(mc -> byId(mc).containsKey("pr") && byId(mc).get("pr").soundActive(), 400);
+        ctx.waitTicks(10);
+        int starts = ctx.computeOnClient(mc -> byId(mc).get("pr").soundStarts());
+        ctx.runOnClient(mc -> doc(mc).query("#pr").setAttr("loop", "true"));
+        ctx.waitTicks(20);
+        ctx.runOnClient(mc -> doc(mc).query("#pr").setAttr("loop", null));
+        ctx.waitTicks(20);
+        MediaPlayers.Debug d = ctx.computeOnClient(MediaClientGameTest::byId).get("pr");
+        check(d.soundActive() && d.soundStarts() == starts, "긴 소리는 반복을 켜고 꺼도 소리를 다시 시작하지 않는다(끊김 없음): " + starts + " -> " + d);
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
     }
@@ -834,6 +908,14 @@ public class MediaClientGameTest implements FabricClientGameTest {
                     <screen>
                       <column gap="4" anchor="top-left" x="10" y="10">
                         <video id="bv" src="file:gt_break.mp4" width="160" height="90"/>
+                      </column>
+                    </screen>
+                    """);
+            Files.writeString(base.resolve("ui/gt_media_ambient.uiml"), """
+                    <screen pause="false">
+                      <column gap="4" anchor="top-left" x="10" y="10">
+                        <audio id="am" src="file:Aurea-Carmina.mp3" autoplay="" category="ambient" controls="" width="220"/>
+                        <audio id="ui" src="file:Aurea-Carmina.mp3" autoplay="" controls="" width="220"/>
                       </column>
                     </screen>
                     """);
