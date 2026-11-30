@@ -122,7 +122,7 @@ F0 에서 code-issues 에 반영한다.
 | D14 | `4-apply-timing` | 저장 때 브리지·types 를 다시 평가하나 | **한다.** 설정 저장과 `/uiux packs reload` 에서 다시 평가 | F10 |
 | D15 | 1.3 | `bridge = "off"` 일 때 `/uiux bridge` | **명령을 거절한다.** `auto` 의 뜻("hotReload 가 켜져 있으면 켜짐")은 그대로 두고 위키에 분명히 적는다 | F3i |
 | D16 | `3.1-dialog-modal` | `modal="false"` 의 어둡게 하기 | **어둡게 하지 않는다**(HTML 비모달 dialog 와 같음). 그리기 예외도 modal 일 때만 | F10 |
-| D17 | `3.2-reduced-motion` | 마인크래프트에 없는 설정 | **우리 설정 키 `reducedMotion`(기본 false)을 둔다.** 섹션은 구현 때 4절 설정과 맞춘다 | F10 |
+| D17 | `3.2-reduced-motion` | 마인크래프트에 없는 설정 | **우리 설정 키 `reducedMotion`(기본 false)을 둔다.** 섹션은 `[screens]`(2026-11-30 정함) | F10 |
 | D18 | 3.1·3.2 나머지 | 구현하나, 검사기에서 빼나 | **싼 것은 구현**: `screen title`, `hud use`, `readonly`, `required`, `break-spaces`, `border-style: double`, `background-repeat: space/round`, `overflow: clip`, `fit-content()`, `text-shadow`(색·오프셋), `opacity %`. **경고만**: `display: inline/inline-block/contents`, `overflow: scroll/auto`("`<scroll>` 을 쓰라"), `word-break: keep-all`, `min-content`. **위키만**: `overflow-wrap`, `border-style: hidden`, `max-content` | F8a·F10 |
 | D19 | `5-serverui-feedback` | `ServerSync.set` 이 결과를 돌려주나 | **릴리스 전에 boolean 으로 바꾼다**(바이너리 호환이 깨지므로 지금) | F9 |
 | D20 | `5-ffmpeg-log` | 한국어 로그 범위 | **로그는 모두 영어로**(약 50줄). 사용자에게 보이는 글은 lang 키 | F10 |
@@ -279,6 +279,36 @@ F0 에서 code-issues 에 반영한다.
 - 작은 것: `6-https-size`(D21) + `7-remote-media-javadoc`, `6-editor-scripts`(D23), `6-tooltip-newline`(D24), `7-media-players-javadoc` + `7-wrapper-comments`, 8.6-10.
 - 계획 12-10: 2.3 2단계 꾸미기 모드 → 6.4 2단계, 3.6 스크립트 붙이는 시점(= 8.1-16), 5.13(JDK 26+ 전에, = 8.5-39), 5.14(= 8.5-40), 4.7 Ctrl+B(D29, = 8.5-29). 계획 8 의 2단계(선택).
 - `5-vscode-l10n` 은 게임 릴리스와 따로, vsix 를 마켓에 올리기 전에 끝낸다(`5-unlink` 뒤).
+
+**F10 순서(2026-11-30)**: 위 목록을 묶어 이 순서로 한다. 작은 문서·주석 항목(`6-https-size`·`7-remote-media-javadoc`, `7-media-players-javadoc`·`7-wrapper-comments`,
+`6-editor-scripts`, `6-tooltip-newline`, 8.6-10, D29 를 알려진 한계로 적기)은 가까운 단계에 끼운다. 시작 전: 컨테이너 페이드(close-anim-plan 2단계)를 NeoForge 확인 뒤 develop 에.
+
+| 단계 | 묶음 | 항목 | 크기 | 테스트 |
+|---|---|---|---|---|
+| F10a | 미디어 소리 | 8.7-6 → 8.7-5 → 8.7-8 | M~L | GT `Media`, 손(Prism) |
+| F10b | 설정·메시지·확장 | `4-apply-timing`(D14), `5-ffmpeg-log`(D20), `5-link-timeout`, `5-unlink` → `5-vscode-l10n` | M | 단위, vscode `npm test` |
+| F10c | CSS·UIML | D16·D17·D18 의 효과 없는 것, 8.4-13, 8.4-14, 8.3-9, **새로: `@property`**, **반투명 아이템**(아래) | M+L | core 단위, XSD·lint·위키, GT 스크린샷 |
+| F10d | Java API·서버 | `5.5-open-params`(D26), `5.5-close-hook`, `5.5-i18n-fallback`, `2.6-collect-refs`, `2.6-reload`(D27) | M | GT `DedicatedServer`, 서버 스모크 |
+| F10e | 구조·미래 대비 | 8.1-16(계획 3.6), 8.5-39(계획 5.13, JDK 26+ 전에), 8.5-40(5.14), 계획 8 의 2단계·2.3/6.4 꾸미기 모드(하기로 정함) | L | 항목마다 |
+| F10f | 새 기능: 팩 GLSL 셰이더 | 배경·이미지 셰이더 `shader(경로, 값…)`, 텍스트 에디터(게임 안 코드 에디터·VS Code) 지원, GUI 에디터는 지원하지 않음. 선행: F10c 의 `@property`. [shader-plan.md](shader-plan.md) | L | GT 스크린샷, 단위 |
+
+- **`@property`(F10c, 2026-11-30 추가, F10f 의 선행)**: 등록한 `--변수` 를 타입대로 전환·`@keyframes` 로 움직인다.
+  - 등록: `@property --이름 { syntax; inherits; initial-value }`. 타입 `<number> <integer> <length> <percentage> <length-percentage> <color> <angle> <time>` 과 `*`. 타입이 맞지 않는 값은 무효(기본값).
+  - 지금은 스타일 계산 끝에 `var()` 를 모두 풀어(`StyleResolver.substituteVars`) 애니메이션 엔진이 변수를 움직여도 그 변수를 쓰는 속성이 따라가지 않는다.
+    그래서 등록한 변수를 쓰는 속성은 `var()` 가 남은 원래 글을 남겨 두고, 그 변수가 움직이는 동안만 프레임마다 다시 풀어 넣는다. 상속은 그리는 순서(부모 → 자식)로 움직이는 값을 넘긴다.
+    배치 속성에 쓰이면 지금 레이아웃 애니메이션처럼 매 프레임 다시 배치한다. 움직이는 등록 변수가 없으면 지금과 같은 길(비용 없음).
+  - 등록하지 않은 변수는 지금처럼(중간에서 값이 바뀜, 브라우저와 같다). 스크립트 `CSS.registerProperty()`(선택).
+  - 테스트: core 단위(타입별 보간, 상속, 무효 값, 배치 변수, 등록 변수가 없을 때 그대로). 문서: 위키 UICSS 참조(변수·애니메이션 절, "지원하지 않음" 목록에서 `@property` 빼기).
+- **반투명 아이템(F10c, 2026-11-30 추가)**: 지금 아이템은 반투명하게 그리지 못해 `opacity` 50% 아래에서 숨긴다(문서 아이템·컨테이너 슬롯, close-anim-plan 2단계).
+  - 26.3 GUI 는 아이템을 먼저 아이템 아틀라스 텍스처에 그리고 그 조각을 붙인다(`GuiRenderer.submitBlitFromItemAtlas`, 파이프라인 `GUI_TEXTURED_PREMULTIPLIED_ALPHA`). 붙일 때 색이 `0xFFFFFFFF` 로 고정이라 불투명할 뿐이다.
+  - 그래서 아이템을 그릴 때 그 자리의 불투명도를 기록하고(`GuiItemRenderState` 마다), 아틀라스에서 붙일 때 그 값을 미리 곱한 색으로 넘긴다(믹스인, Fabric·NeoForge).
+    컨테이너 슬롯은 바닐라 `extractSlot` 직전에 그 칸의 불투명도를 넣는다. 개수 글자·내구도 막대도 같은 불투명도로.
+  - 확인할 것: 큰 아이템의 다른 길(`OversizedItemRenderer`, PIP)에도 같은 처리, 인챈트 광택, 두 로더. `<player-model>` 은 엔티티 렌더러라 이 방법으로 안 된다(지금처럼).
+  - 되면 "50% 아래에서 숨김" 은 믹스인이 실패했을 때의 대체로만 남기고, 위키(UICSS 참조 opacity, 내장 태그 컨테이너 칸·한계, 알려진 한계, 닫힘 애니메이션)를 고친다.
+  - 순서: 시제품(아틀라스 붙이기에 반투명 색) → 문서 아이템 → 컨테이너 슬롯 → 큰 아이템. 테스트: GT 스크린샷(opacity 0.5 의 아이템 픽셀이 바탕과 섞임), 컨테이너 페이드.
+- 릴리스(정함, 2026-11-30, 사용자: 두 단계씩): F10a+b 뒤 1.0.0-beta.3, F10c+d 뒤 beta.4, F10e+f 뒤 beta.5. F10e·F10f 는 각자 계획 문서를 먼저 고친다.
+- 정함(2026-11-30, 사용자): D17 `reducedMotion` 은 `[screens]` 섹션. shader-plan S1(`effect()` 하나, 표현력이 기준)·S2(허용한 서버만)·S3(`shader(경로, 값…)` 인자 → `uniform` 선언 순서. `@property` 를 F10c 에 더해 선행으로).
+- F10e 의 선택 항목(계획 8 의 2단계, 2.3/6.4 꾸미기 모드)도 한다(2026-11-30, 사용자). 열린 결정 없음.
 
 ## 6. 크기 어림
 

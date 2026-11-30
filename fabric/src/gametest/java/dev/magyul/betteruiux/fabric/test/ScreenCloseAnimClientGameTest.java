@@ -42,13 +42,33 @@ public class ScreenCloseAnimClientGameTest implements FabricClientGameTest {
               ]]></script>
             </screen>
             """.formatted(OUT_MS);
+    /**
+     * 자유 배치 상자(close-anim-plan 2단계): 열 때 패널이 0 에서 1 로 페이드 인하고, 닫을 때 페이드 아웃한다. 칸의 불투명도가 0.5 아래인 동안
+     * 슬롯은 화면 밖이다(아이템은 반투명하게 그릴 수 없다).
+     */
+    private static final int IN_MS = 1500;
+    private static final String CHEST = """
+            <screen>
+              <style>
+                @keyframes fin { from { opacity: 0 } to { opacity: 1 } }
+                @keyframes fout { from { opacity: 1 } to { opacity: 0 } }
+                .panel { animation: fin %dms linear forwards; }
+                screen[closing] .panel { animation: fout %dms linear forwards; }
+              </style>
+              <column class="panel" container-area="true" anchor="center">
+                <item-grid from="0" count="27" columns="9"/>
+                <item-grid from="27" count="36" columns="9"/>
+              </column>
+            </screen>
+            """.formatted(IN_MS, OUT_MS);
     private Path base, packs;
 
     @Override
     public void runTest(ClientGameTestContext ctx) {
         base = FabricLoader.getInstance().getConfigDir().resolve("better-uiux");
         packs = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks");
-        write(packs.resolve("gt_canim/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:pause\": \"anim.uiml\"}}");
+        write(packs.resolve("gt_canim/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:pause\": \"anim.uiml\", \"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
+        write(packs.resolve("gt_canim/chest.uiml"), CHEST);
         write(packs.resolve("gt_canim/anim.uiml"), ANIM);
         write(packs.resolve("gt_canim/plain.uiml"), "<screen><panel width=\"100\" height=\"60\"/></screen>");
         config(Map.of("screens.packs", "\"packs:gt_canim\"", "screens.enabled", "true", "scripting.enabled", "true"));
@@ -59,6 +79,7 @@ public class ScreenCloseAnimClientGameTest implements FabricClientGameTest {
             secondEscClosesAtOnce(ctx);
             scriptResumeAnimatesToo(ctx);
             screenWithoutRulesClosesAtOnce(ctx);
+            containerFadesInAndOut(ctx, world);
         } finally {
             config(Map.of("screens.packs", "\"\"", "screens.enabled", "false", "scripting.enabled", "false"));
             ctx.runOnClient(mc -> {
@@ -110,6 +131,40 @@ public class ScreenCloseAnimClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitTicks(1);
         check(ctx.computeOnClient(mc -> mc.gui.screen() == null), "규칙이 없으면 바로 닫아야 한다");
+    }
+
+    /**
+     * 컨테이너 화면(close-anim-plan 2단계): 페이드 인 초반(불투명도 0.5 아래)에는 슬롯이 화면 밖이고, 다 보이면 제자리다. Esc 를 누르면
+     * 서버 쪽 메뉴는 바로 닫히고(든 아이템·상자 상태가 어긋나지 않는다) 화면은 closing 으로 남아 슬롯을 그리지 않다가 애니메이션 뒤 닫힌다.
+     */
+    private void containerFadesInAndOut(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
+                (id, inv, p) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inv), net.minecraft.network.chat.Component.literal("GT Chest"))));
+        waitUntil(ctx, mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen, 200, "상자가 gt_canim 문서로 대체돼야 한다");
+        ctx.waitTicks(3);                                                       // 페이드 인 초반(1.5초 중 약 0.15초)
+        check(ctx.computeOnClient(mc -> slot0X(mc) < -1000), "페이드 인 초반(불투명도 0.5 아래)에는 슬롯이 화면 밖이어야 한다: x=" + ctx.computeOnClient(ScreenCloseAnimClientGameTest::slot0X));
+        waitUntil(ctx, mc -> slot0X(mc) > -1000, 100, "다 보이면 슬롯이 제자리로 와야 한다");
+        ctx.waitTicks(10);
+        long start = System.nanoTime();
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen && closing(mc)),
+                "Esc 뒤 상자 화면이 closing 으로 남아 있어야 한다");
+        check(world.getServer().computeOnServer(server -> {
+            var p = server.getPlayerList().getPlayers().get(0);
+            return p.containerMenu == p.inventoryMenu;
+        }), "서버 쪽 메뉴는 Esc 에 바로 닫혀야 한다");
+        check(ctx.computeOnClient(mc -> mc.player.containerMenu == mc.player.inventoryMenu), "클라이언트 메뉴도 바로 인벤토리로 돌아가야 한다");
+        ctx.takeScreenshot("close-anim-container-closing");
+        waitUntil(ctx, mc -> mc.gui.screen() == null, 200, "애니메이션 뒤 게임으로 닫혀야 한다");
+        long ms = (System.nanoTime() - start) / 1_000_000L;
+        check(ms >= OUT_MS - 100, "닫힘 애니메이션 길이만큼 기다려야 한다: " + ms + "ms");
+        check(ctx.computeOnClient(mc -> mc.player.inventoryMenu.getSlot(9).x == 8), "닫은 뒤 공유 인벤토리 슬롯은 바닐라 자리로 돌아가야 한다");
+    }
+
+    /** 지금 컨테이너 화면의 0번 슬롯 x(화면 밖이면 -10000 근처). */
+    private static int slot0X(Minecraft mc) {
+        return mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> s ? s.getMenu().getSlot(0).x : 0;
     }
 
     private static void openPause(ClientGameTestContext ctx) {

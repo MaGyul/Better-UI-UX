@@ -63,6 +63,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         implements UiHostScreen, net.minecraft.client.gui.screens.recipebook.RecipeUpdateListener {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     private static final int OFFSCREEN = -10_000;
+    /** 슬롯 아이템을 보이는 칸의 최소 불투명도: 바닐라 아이템은 반투명하게 그릴 수 없어 그 아래에서는 숨긴다(문서 안 아이템과 같은 규칙, close-anim-plan 2단계). */
+    static final float SLOT_MIN_OPACITY = 0.5f;
 
     private final String id;
     private final UiLocation loc;
@@ -340,7 +342,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         int size = menu.slots.size();
         for (String tag : SLOT_TAGS) {
             for (UiElement e : doc.queryAll(tag)) {
-                if (!doc.shown(e)) continue;
+                if (doc.shownOpacity(e) < SLOT_MIN_OPACITY) continue;      // 반투명(페이드 중)이면 아이템을 그릴 수 없다: 칸을 쓰지 않는다(close-anim-plan 2단계)
                 var resolved = ContainerWidgets.cells(e, menu);
                 var cells = resolved.cells();
                 boolean slot = "item-slot".equals(tag), any = false;
@@ -482,6 +484,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             restoreSlots();                                                // 실행 중에 1대1 로 바뀌어도 바닐라 자리(screen-replace-plan 5.2)
             followShadow();
             guiArea = visibleAreas();                                      // 1대1 모드도 container-area 로 영역을 넓힐 수 있다(screen-replace-plan 4.1)
+            if (guiOpacity() < SLOT_MIN_OPACITY) hideAllSlots();           // GUI 가 페이드 중이면 바닐라 자리의 아이템도 숨긴다(close-anim-plan 2단계)
             // 슬롯은 바닐라 자리에 있어 슬롯 태그의 자리는 쓰지 않는다: 메뉴에 묶인 칸은 틀만 그린다(screen-replace-plan 5.16, 8.2 의 4번)
             for (String tag : SLOT_TAGS) {
                 for (UiElement e : doc.queryAll(tag)) warnOnce(warnedVanillaSlots, e, "better_uiux.doc.slot_vanilla_slots", tag);
@@ -541,6 +544,35 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             reflectFailed = true;
             LOG.warn("[better-uiux] cannot move container slots: {}", e.toString());
             restoreSlots();                                                // 반쯤 옮긴 메뉴를 남기지 않는다
+        }
+    }
+
+    /** 1대1 모드의 GUI 불투명도: 보이는 container-area 중 가장 낮은 값, 없으면 루트(close-anim-plan 2단계). */
+    private float guiOpacity() {
+        float min = Float.MAX_VALUE;
+        List<UiElement> areas = doc.containerAreas();
+        for (UiElement a : areas) {
+            float o = doc.shownOpacity(a);                                 // 0 은 숨은 영역(비활성 탭)이거나 완전히 투명한 영역
+            if (o > 0f) min = Math.min(min, o);
+        }
+        if (!areas.isEmpty()) return min == Float.MAX_VALUE ? 0f : min;
+        UiElement root = doc.query("screen");
+        return root == null ? 1f : doc.shownOpacity(root);
+    }
+
+    /** 모든 슬롯을 화면 밖으로(처음 자리는 HOME 에 둔다: 다음 프레임의 restoreSlots·닫을 때 되돌린다). */
+    private void hideAllSlots() {
+        if (!reflect()) return;
+        try {
+            for (Slot s : menu.slots) {
+                if (s.x == OFFSCREEN && s.y == OFFSCREEN) continue;
+                if (!HOME.containsKey(s)) HOME.put(s, new int[] {s.x, s.y});
+                slotX.setInt(s, OFFSCREEN);
+                slotY.setInt(s, OFFSCREEN);
+            }
+        } catch (IllegalAccessException | RuntimeException e) {
+            reflectFailed = true;
+            restoreSlots();
         }
     }
 
@@ -666,6 +698,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public void removed() {
+        doc.cancelClosing();                                               // 다른 화면으로 갔다(서버가 다른 상자를 열었다 등): 닫히는 모양을 지운다
+        closeScheduled = false;
         // menu.removed 는 그림자의 원래 화면이 removed 에서 부른다(바닐라처럼 원래 화면을 거쳐 한 번, screen-replace-plan 3.3)
         if (shadow == null || !shadow.container) super.removed();
         restoreSlots();                                                    // 공유 inventoryMenu 의 슬롯을 바닐라 자리로(screen-replace-plan 5.2). 돌아오면 init 이 다시 놓는다
@@ -699,6 +733,31 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      * 원래 화면이 {@code onClose} 를 재정의했으면(모드 화면) 그것을 부른다(screen-replace-plan 3.3). 바닐라 화면은 호스트 자신의
      * {@code AbstractContainerScreen.onClose} 를 쓴다: 호스트의 번들 호버를 되돌린다(그림자 화면의 {@code hoveredSlot} 은 늘 null).
      */
+    /** 닫힘 애니메이션이 끝나 실제 닫기를 다음 프레임에 걸어 두었다. */
+    private boolean closeScheduled;
+
+    /**
+     * 게임으로 닫히려 할 때({@link ScreenClosing#deferToGame}, close-anim-plan 2단계): 서버에 닫기가 이미 갔을 때만 미룬다. Esc·E·문서 close·
+     * {@code screen.close()} 는 {@code closeContainer()} 로, 서버의 닫기는 {@code clientSideCloseContainer()} 로 클라이언트 메뉴를 먼저 되돌린다.
+     * 플레이어 인벤토리 화면은 메뉴가 그대로지만 닫기 패킷은 이미 갔다. 그 밖의 직접 {@code setScreen(null)} 은 바로 닫는다.
+     */
+    boolean beginClosing() {
+        var p = this.minecraft == null ? null : this.minecraft.player;
+        if (p == null) return false;
+        boolean serverClosed = p.containerMenu != menu || menu == p.inventoryMenu;
+        return serverClosed && doc.beginClosing();
+    }
+
+    /** 닫힘 애니메이션이 끝났으면 실제 닫기를 다음 프레임에 건다. 걸었으면(또는 이미 걸었으면) true. */
+    private boolean finishClosingIfDone() {
+        if (!doc.isClosing() || !doc.closingDone()) return false;
+        if (!closeScheduled) {
+            closeScheduled = true;
+            ScreenClosing.finishLater(this);
+        }
+        return true;
+    }
+
     @Override
     public void onClose() {
         ContainerGuard.disarm();
@@ -736,12 +795,14 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     protected void containerTick() {
         super.containerTick();
         if (shadow != null) shadow.tick();
+        if (finishClosingIfDone() || doc.isClosing()) return;          // 닫히는 동안은 다시 읽지 않는다. 그리기가 멈춰도 상한 뒤에는 닫는다
         if (watcher != null && watcher.pollChanged(RELOAD_QUIET_MS)) reload();   // 핫리로드(screen-replace-plan 6.2)
     }
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         frameDelta = a;
+        if (finishClosingIfDone()) return;                                 // 닫힘 애니메이션이 끝났다: 끝 모양이 풀린 한 프레임을 그리지 않는다
         // 프레임의 처음(Screen.extractRenderStateWithTooltipAndSubtitles 가 extractRenderState 보다 먼저 부른다): 오류 화면의 항목을 먼저 정해
         // 이 프레임의 막기(-1 마우스, 호버 없음, screen-replace-plan 6.3)가 문서·슬롯을 그리기 전에 맞게 한다
         if (devErrors) errorView.update(ErrorView.items(doc.diagnostics(), error));
@@ -803,7 +864,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     }
 
     /** 오류 화면이 막는 동안 패널 아래에 넘길 마우스 좌표: 막으면 -1(UiScreen 과 같다, screen-replace-plan 6.3). */
-    private int underPanel(int v) { return blocked() ? -1 : v; }
+    private int underPanel(int v) { return blocked() || doc.isClosing() ? -1 : v; }
 
     /**
      * 호스트 위젯과 슬롯(슬롯 호버·강조). 오류 화면이 막는 동안은 {@link #extractBackground}(문서)처럼 -1,-1 을 넘긴다: 전에는 실제 마우스가 가서
@@ -1052,6 +1113,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+        // 닫히는 중(close-anim-plan 2단계): 문서만(extractBackground). 서버는 이미 닫았으니 남은 클라이언트 메뉴의 슬롯·든 아이템·툴팁, 레시피 책, 효과 목록, 외래 위젯은 그리지 않는다
+        if (doc.isClosing()) return;
         int mx = underPanel(mouseX), my = underPanel(mouseY);              // 패널 아래(효과 목록, 레시피 책, 외래 위젯)는 호버·툴팁이 없다
         paintEffects(graphics, mx, my);
         var rb = book;
@@ -1109,6 +1172,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      */
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (doc.isClosing()) return true;                                  // 닫히는 동안 입력은 막는다
         snapshot();
         double x = event.x(), y = event.y();
         // 1. 오류 화면 또는 오류 배지
@@ -1190,6 +1254,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     /** 뗌(screen-replace-plan 4.0): 오류 화면, 문서가 가진 누름, 바닐라가 먼저 받은 누름({@link #docSidePress}: 바닐라 다음 문서, 4.5), 외래·연결 위젯, 바닐라. */
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
+        if (doc.isClosing()) {
+            docPressed = false;
+            return true;
+        }
         snapshot();
         if (inputBlocked) {
             docPressed = false;                                            // 누른 사이 오류 화면이 떴다: 다음 뗌이 문서로 가지 않게
@@ -1214,6 +1282,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     /** 끌기: 뗌과 같은 순서에 레시피 책이 외래·연결 위젯 앞이다. */
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (doc.isClosing()) return true;
         snapshot();
         if (inputBlocked) return true;
         if (docPressed) return doc.mouseDragged((int) event.x(), (int) event.y());
@@ -1235,6 +1304,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      */
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        if (doc.isClosing()) return true;
         snapshot();
         if (devErrors && errorView.mouseScrolled(scrollY)) return true;
         if (pointerBlocked(x, y)) {
@@ -1263,6 +1333,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      */
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (doc.isClosing()) {                                             // 닫히는 중: Esc 를 한 번 더 누르면 바로 닫고, 다른 키는 막는다
+            if (event.key() == InputConstants.KEY_ESCAPE) ScreenClosing.finishNow(this.minecraft);
+            return true;
+        }
         if (event.key() == InputConstants.KEY_F8) {
             // 컨테이너 화면에는 제자리 편집기가 없다: 안내만 하고 화면은 그대로 둔다(UiScreen 처럼 오류 패널보다 먼저. screen-replace-plan 6.4 1단계)
             UiOpener.say(this.minecraft, options.editorEnabled() ? I18n.tr("better_uiux.host.editor.container", "/uiux edit " + id) : UiOpener.editorDisabled());
@@ -1308,7 +1382,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     /** 바닐라 먼저(레시피 책이 T 뒤의 글자 무시를 되돌린다), 그다음 문서의 keyup. 문서는 늘 받는다: 키를 뗀 것을 알아야 다음 누름을 사용자 입력으로 친다. */
     @Override
     public boolean keyReleased(KeyEvent event) {
-        if (blocked()) return true;
+        if (blocked() || doc.isClosing()) return true;
         boolean used = super.keyReleased(event);
         return doc.keyReleased(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event)) || used;
     }
@@ -1320,7 +1394,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      */
     @Override
     public boolean charTyped(CharacterEvent event) {
-        if (blocked()) return true;
+        if (blocked() || doc.isClosing()) return true;
         var rb = book;
         if (rb != null && rb.capturesInput() && rb.charTyped(event)) return true;
         if (doc.focusedElement() != null && event.codepoint() <= 0xFFFF && doc.charTyped((char) event.codepoint())) return true;

@@ -2131,6 +2131,23 @@ public final class UiDocument {
         return out;
     }
 
+    /**
+     * 요소가 보이는 불투명도: 자신과 조상의 마지막으로 그린 {@code opacity} 곱(0~1). 보이지 않으면({@link #shown} 이 false) 0.
+     * 컨테이너 화면이 슬롯 아이템을 숨길지 정한다(아이템은 반투명하게 그릴 수 없어 0.5 아래에서 숨긴다, close-anim-plan 2단계).
+     */
+    public float shownOpacity(UiElement e) {
+        lock.lock();
+        try {
+            LayoutBox box = shownBox(e);
+            if (box == null) return 0f;
+            float o = 1f;
+            for (LayoutBox p = box; p != null; p = p.parent) o *= Math.max(0f, Math.min(1f, UiPainter.opacity(drawn(p))));
+            return o;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     private LayoutBox shownBox(UiElement e) {
         LayoutBox box = e == null || e.document() != this ? null : boxOf(e.node());
         // opacity·visibility 는 그린 스타일로 본다: 애니메이션·전환·상태 규칙 값은 레이아웃 스타일에 닿지 않는다(그리기 전이면 레이아웃 스타일)
