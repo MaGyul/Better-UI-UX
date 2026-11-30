@@ -49,7 +49,7 @@ import org.slf4j.LoggerFactory;
  * 모든 입력은 {@link EditorController} 가 받고, 파일 변경 감시는 무시한다(편집 중인 내용을 덮어쓰지 않도록).
  * 에디터 클래스는 처음 켤 때에만 로드된다.
  */
-public final class UiScreen extends Screen implements UiHostScreen {
+public final class UiScreen extends Screen implements UiHostScreen, EditorBackend.Host {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     private static final long RELOAD_QUIET_MS = 120;
     /** -Dbetteruiux.debug=true : 입력 이벤트를 로그로 남긴다(개발용). */
@@ -448,6 +448,8 @@ public final class UiScreen extends Screen implements UiHostScreen {
             UiOpener.say(this.minecraft, I18n.tr("better_uiux.host.editor.open_read_failed", e.getMessage()));
         }
     }
+
+    @Override public Screen screen() { return this; }
 
     /** 에디터의 Exit 버튼/Esc 에서 부른다. */
     public void exitEditor() {
