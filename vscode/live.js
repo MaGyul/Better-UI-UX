@@ -1,5 +1,6 @@
 // @ts-check
 'use strict';
+const l10n = require('./l10n');
 /**
  * 실행 중인 게임과 자동 연결(docs/editor-code-plan.md C3b, D2·D3①). 통신은 bridgeClient.js.
  *
@@ -20,7 +21,7 @@ const { discover, matchGames, screenIdFor, BridgeClient } = require('./bridgeCli
  */
 function register(context, workspacePacks, onLang) {
   const diags = vscode.languages.createDiagnosticCollection('better-uiux-game');
-  const out = vscode.window.createOutputChannel('Better UI/UX: 게임 콘솔');
+  const out = vscode.window.createOutputChannel(l10n.t("Better UI/UX: Game Console"));
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49);
   status.command = 'betterUiux.connectGame';
   context.subscriptions.push(diags, out, status);
@@ -43,16 +44,17 @@ function register(context, workspacePacks, onLang) {
   function render() {
     if (client && client.connected && game) {
       const s = state || {};
-      const where = { title: '타이틀', menu: '메뉴', world: '월드', paused: '일시정지' }[s.state] || s.state || '';
+      const where = { title: l10n.t("title"), menu: l10n.t("menu"), world: l10n.t("world"), paused: l10n.t("paused") }[s.state] || s.state || '';
       status.text = `$(plug) Minecraft: ${where}${s.screen ? ' · ' + s.screen : ''}`;
-      status.tooltip = `Better UI/UX 브리지 연결됨(pid ${game.pid}, ${game.gameDir})${s.hotReload === false ? '\n핫리로드가 꺼져 있어 저장해도 바로 반영되지 않는다' : ''}\n누르면 끊기`;
+      status.tooltip = l10n.t("Better UI/UX bridge connected (pid {0}, {1})", game.pid, game.gameDir)
+        + (s.hotReload === false ? '\n' + l10n.t("Hot reload is off, so saving does not update the game right away") : '') + '\n' + l10n.t("Click to disconnect");
       status.show();
       return;
     }
     const games = discover();
     if (games.length) {
       status.text = `$(debug-disconnect) Minecraft ${games.length}`;
-      status.tooltip = `실행 중인 게임 ${games.length}개 — 이 작업 영역의 팩을 쓰는 게임이 없다. 누르면 골라서 연결`;
+      status.tooltip = l10n.t("{0} running game(s), none using a pack in this workspace. Click to pick one and connect", games.length);
       status.show();
     } else {
       status.hide();
@@ -84,14 +86,14 @@ function register(context, workspacePacks, onLang) {
     const c = new BridgeClient(g);
     // 소켓 오류(게임을 강제로 끄면 ECONNRESET 등)는 출력 창에만: 끊김은 'close' 가 정리하고 poll 이 다시 붙는다. 연결 전 오류는 아래 "연결 실패" 가 적는다
     c.on('error', (e) => {
-      if (c.welcome) out.appendLine(`[브리지] 소켓 오류(pid ${g.pid}): ${e && e.message}`);
+      if (c.welcome) out.appendLine(l10n.t("[bridge] socket error (pid {0}): {1}", g.pid, String(e && e.message)));
     });
     try {
       const w = await c.connect();
       client = c;
       game = g;
       state = w;
-      out.appendLine(`[브리지] 연결됨: pid ${g.pid}, ${g.gameDir}`);
+      out.appendLine(l10n.t("[bridge] connected: pid {0}, {1}", g.pid, g.gameDir));
       c.on('state', (m) => {
         state = m;
         render();
@@ -112,7 +114,7 @@ function register(context, workspacePacks, onLang) {
         state = null;
         lang = null;
         diags.clear();
-        out.appendLine('[브리지] 끊김');
+        out.appendLine(l10n.t("[bridge] disconnected"));
         vscode.commands.executeCommand('setContext', 'betterUiux.connected', false);
         dom.refresh();
         render();
@@ -128,10 +130,10 @@ function register(context, workspacePacks, onLang) {
         lang = { locale: String(l.locale || ''), values: l.values || {}, en: l.en_us || l.values || {} };
         onLang();
       } catch (e) {
-        out.appendLine('[브리지] 번역 표를 받지 못함: ' + e);
+        out.appendLine(l10n.t("[bridge] could not get the translation table: {0}", String(e)));
       }
     } catch (e) {
-      out.appendLine(`[브리지] 연결 실패(pid ${g.pid}): ${e && /** @type {any} */ (e).message}`);
+      out.appendLine(l10n.t("[bridge] connection failed (pid {0}): {1}", g.pid, String(e && /** @type {any} */ (e).message)));
       c.close();
     } finally {
       connecting = false;
@@ -156,7 +158,7 @@ function register(context, workspacePacks, onLang) {
       render();
       if (games.length && roots.length && !offeredLink) {          // 게임은 도는데 이 팩을 모른다: 한 번만 연결을 제안
         offeredLink = true;
-        vscode.window.showInformationMessage('Better UI/UX: 실행 중인 게임이 이 팩 폴더를 모릅니다. 게임에 연결할까요? (게임 화면에서 한 번 허락)', '연결')
+        vscode.window.showInformationMessage(l10n.t("Better UI/UX: the running game doesn't know this pack folder. Link it to the game? (allow it once in the game)"), l10n.t("Link"))
           .then((a) => a && vscode.commands.executeCommand('betterUiux.linkFolder'));
       }
     }
@@ -170,7 +172,7 @@ function register(context, workspacePacks, onLang) {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
       await vscode.window.showTextDocument(doc, { selection: new vscode.Range(l, c, l, c), preview: false });
     } catch (e) {
-      out.appendLine('[브리지] 열지 못함: ' + file + ' — ' + e);
+      out.appendLine(l10n.t("[bridge] could not open: {0} \u2014 {1}", file, String(e)));
     }
   }
 
@@ -210,7 +212,7 @@ function register(context, workspacePacks, onLang) {
       const label = n.tag + (n.id ? '#' + n.id : '') + (n.class ? '.' + n.class.trim().split(/\s+/).join('.') : '');
       const item = new vscode.TreeItem(label, n.children && n.children.length ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
       item.description = n.rect ? `${n.rect[0]},${n.rect[1]} ${n.rect[2]}×${n.rect[3]}` : '';
-      item.tooltip = n.line ? `${label} — 줄 ${n.line}` : label;
+      item.tooltip = n.line ? l10n.t("{0} \u2014 line {1}", label, n.line) : label;
       item.command = { title: '', command: 'betterUiux.revealElement', arguments: [el] };
       return item;
     },
@@ -230,7 +232,7 @@ function register(context, workspacePacks, onLang) {
     }
     const games = discover();
     if (!games.length) {
-      vscode.window.showInformationMessage('Better UI/UX: 실행 중인 게임이 없다(게임의 [editor] bridge 설정, /uiux bridge).');
+      vscode.window.showInformationMessage(l10n.t("Better UI/UX: no running game (see the game's [editor] bridge setting, /uiux bridge)."));
       return;
     }
     const pick = await vscode.window.showQuickPick(games.map((g) => ({ label: `pid ${g.pid}`, description: g.gameDir, detail: g.packs.map((p) => p.id).join(', '), g })));
@@ -243,22 +245,22 @@ function register(context, workspacePacks, onLang) {
   context.subscriptions.push(vscode.commands.registerCommand('betterUiux.openInGame', async (/** @type {vscode.Uri | undefined} */ uri) => {
     const file = uri ? uri.fsPath : vscode.window.activeTextEditor?.document.uri.fsPath;
     if (!client || !client.connected || !game) {
-      vscode.window.showWarningMessage('Better UI/UX: 게임에 연결되어 있지 않다.');
+      vscode.window.showWarningMessage(l10n.t("Better UI/UX: not connected to a game."));
       return;
     }
     const id = file ? screenIdFor(file, game.packs) : null;
     if (!id) {
-      vscode.window.showWarningMessage('Better UI/UX: 이 파일은 연결된 게임의 팩에 든 .uiml 이 아니다.');
+      vscode.window.showWarningMessage(l10n.t("Better UI/UX: this file is not a .uiml in a pack of the connected game."));
       return;
     }
     await client.request('open', { screen: id });
-    vscode.window.setStatusBarMessage(`Minecraft: ${id} 열기`, 3000);
+    vscode.window.setStatusBarMessage(l10n.t("Minecraft: opening {0}", id), 3000);
   }));
 
   context.subscriptions.push(vscode.commands.registerCommand('betterUiux.reloadInGame', async () => {
     if (!client || !client.connected) return;
     const r = await client.request('reload');
-    vscode.window.setStatusBarMessage(r.reloaded ? `Minecraft: ${r.reloaded} 다시 읽음` : 'Minecraft: 열린 UI 화면이 없다', 3000);
+    vscode.window.setStatusBarMessage(r.reloaded ? l10n.t("Minecraft: reloaded {0}", r.reloaded) : l10n.t("Minecraft: no UI screen is open"), 3000);
   }));
 
   context.subscriptions.push(vscode.commands.registerCommand('betterUiux.refreshGameDom', () => dom.refresh()));
@@ -273,9 +275,9 @@ function register(context, workspacePacks, onLang) {
   context.subscriptions.push(vscode.commands.registerCommand('betterUiux.linkFolder', async (rootArg) => {
     if (!client || !client.connected) {
       const games = discover();
-      const g = games.length === 1 ? games[0] : games.length ? (await vscode.window.showQuickPick(games.map((x) => ({ label: `pid ${x.pid}`, description: x.gameDir, x })), { placeHolder: '연결할 게임' }))?.x : undefined;
+      const g = games.length === 1 ? games[0] : games.length ? (await vscode.window.showQuickPick(games.map((x) => ({ label: `pid ${x.pid}`, description: x.gameDir, x })), { placeHolder: l10n.t("Game to connect to") }))?.x : undefined;
       if (!g) {
-        vscode.window.showWarningMessage('Better UI/UX: 실행 중인 게임이 없습니다.');
+        vscode.window.showWarningMessage(l10n.t("Better UI/UX: no running game."));
         return;
       }
       pinned = g.pid;
@@ -286,43 +288,52 @@ function register(context, workspacePacks, onLang) {
     const known = (game ? game.packs : []).map((p) => path.resolve(p.root).toLowerCase());
     const candidates = workspacePacks().map((p) => p.root).filter((r) => !known.includes(path.resolve(r).toLowerCase()));
     const root = typeof rootArg === 'string' ? rootArg : candidates.length === 1 ? candidates[0]
-      : candidates.length ? await vscode.window.showQuickPick(candidates, { placeHolder: '게임에 연결할 팩 폴더' }) : undefined;
+      : candidates.length ? await vscode.window.showQuickPick(candidates, { placeHolder: l10n.t("Pack folder to link to the game") }) : undefined;
     if (!root) {
-      vscode.window.showInformationMessage('Better UI/UX: 게임이 이미 이 작업 영역의 팩을 모두 압니다.');
+      vscode.window.showInformationMessage(l10n.t("Better UI/UX: the game already knows every pack in this workspace."));
       return;
     }
-    vscode.window.setStatusBarMessage('Minecraft: 게임 화면에서 연결을 허락하세요…', 10000);
+    vscode.window.setStatusBarMessage(l10n.t("Minecraft: allow the link in the game\u2026"), 10000);
     try {
       const r = await client.request('link', { root }, 130_000);
       if (r.linked) {
-        vscode.window.showInformationMessage(`Better UI/UX: ${r.pack} 로 연결했습니다.`);
+        vscode.window.showInformationMessage(l10n.t("Better UI/UX: linked as {0}.", r.pack));
         const fresh = discover().find((g) => game && g.pid === game.pid);
         if (fresh && game) game.packs = fresh.packs;
       } else {
-        vscode.window.showWarningMessage('Better UI/UX: 게임에서 연결을 거절했습니다.');
+        vscode.window.showWarningMessage(l10n.t("Better UI/UX: the game refused the link."));
       }
     } catch (e) {
-      vscode.window.showErrorMessage('Better UI/UX: 연결하지 못했습니다 — ' + /** @type {any} */ (e).message);
+      vscode.window.showErrorMessage(l10n.t("Better UI/UX: could not link \u2014 {0}", String(/** @type {any} */ (e).message)));
     }
   }));
 
+  // 인자가 없으면 게임이 "연결함"(linked) 으로 알린 팩에서 고른다(code-issues 5-unlink). 전에는 작업 폴더의 가장 깊은 팩을 끊으려 해
+  // 연결된 팩이 아니면 "연결된 폴더가 아닙니다" 로 끝났다
   context.subscriptions.push(vscode.commands.registerCommand('betterUiux.unlinkFolder', async (rootArg) => {
     if (!client || !client.connected) return;
-    const root = typeof rootArg === 'string' ? rootArg : workspacePacks()[0]?.root;
-    if (!root) return;
+    const linked = (game ? game.packs : []).filter((p) => p.linked);
+    const root = typeof rootArg === 'string' ? rootArg : linked.length === 1 ? linked[0].root
+      : linked.length ? (await vscode.window.showQuickPick(linked.map((p) => ({ label: p.id, description: p.root, root: p.root }))))?.root : undefined;
+    if (!root) {
+      if (typeof rootArg !== 'string' && !linked.length) vscode.window.showInformationMessage(l10n.t("Better UI/UX: no linked pack folder."));
+      return;
+    }
     const r = await client.request('unlink', { root });
-    vscode.window.setStatusBarMessage(r.unlinked ? 'Minecraft: 연결을 풀었습니다' : 'Minecraft: 연결된 폴더가 아닙니다', 4000);
+    vscode.window.setStatusBarMessage(r.unlinked ? l10n.t("Minecraft: unlinked") : l10n.t("Minecraft: not a linked folder"), 4000);
+    const fresh = discover().find((g) => game && g.pid === game.pid);
+    if (fresh && game) game.packs = fresh.packs;
   }));
 
   /** 연결된 게임의 열린 화면 스크립트에서 코드 돌리기(게임 config 의 [editor] bridgeEval = true 일 때만). 결과는 출력 창. @param {string} [codeArg] */
   context.subscriptions.push(vscode.commands.registerCommand('betterUiux.evalInGame', async (codeArg) => {
     if (!client || !client.connected) return;
-    const code = typeof codeArg === 'string' ? codeArg : await vscode.window.showInputBox({ prompt: '열린 화면의 스크립트에서 돌릴 코드(결과는 "Better UI/UX: 게임 콘솔")' });
+    const code = typeof codeArg === 'string' ? codeArg : await vscode.window.showInputBox({ prompt: l10n.t("Code to run in the open screen's script (the result goes to \"Better UI/UX: Game Console\")") });
     if (!code) return;
     try {
       const r = await client.request('eval', { code });
       out.show(true);
-      if (!r.sent) out.appendLine('[브리지] 열린 화면에 스크립트가 없습니다');
+      if (!r.sent) out.appendLine(l10n.t("[bridge] the open screen has no script"));
     } catch (e) {
       vscode.window.showWarningMessage('Better UI/UX: ' + /** @type {any} */ (e).message);
     }

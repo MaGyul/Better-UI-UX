@@ -75,7 +75,7 @@ public final class McViewerFakeWorld {
                 LOG.info("[better-uiux] <mc-viewer> virtual level registries loaded in {} ms", (System.nanoTime() - t0) / 1_000_000);
             } catch (Throwable e) {
                 failed = true;
-                LOG.warn("[better-uiux] <mc-viewer> 월드에 접속하지 않은 상태에서는 엔티티를 그릴 수 없습니다(가상 레벨 준비 실패): {}", e.toString());
+                LOG.warn("[better-uiux] <mc-viewer> cannot draw entities outside a world (the virtual level failed to set up): {}", e.toString());
             }
         }, "better-uiux-fake-level-loader");
         t.setDaemon(true);

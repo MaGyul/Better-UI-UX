@@ -126,7 +126,7 @@ public final class UiApi {
                         + I18n.tr("better_uiux.bridge.cmd.disabled", "config/better-uiux/config.toml", "[editor] bridge")));
                 return;
             }
-            if (dev.magyul.betteruiux.mc26.bridge.GameBridge.server() == null) dev.magyul.betteruiux.mc26.bridge.GameBridge.start();
+            if (dev.magyul.betteruiux.mc26.bridge.GameBridge.server() == null) dev.magyul.betteruiux.mc26.bridge.GameBridge.startByCommand();
             var s = dev.magyul.betteruiux.mc26.bridge.GameBridge.server();
             String msg = s == null ? I18n.tr("better_uiux.bridge.cmd.off")
                     : I18n.tr("better_uiux.bridge.cmd.on", s.port(), s.clients(), String.valueOf(dev.magyul.betteruiux.mc26.bridge.GameBridge.discoveryFile()));
@@ -172,6 +172,15 @@ public final class UiApi {
         return problems;
     }
 
+    /**
+     * 설정이 바뀌었다(설정 화면 저장, {@code /uiux packs reload}): 시작할 때 한 번 읽던 설정({@code [editor] bridge}·{@code linkedPacks}·{@code types})을
+     * 다시 평가한다(code-issues {@code 4-apply-timing}, 결정 D14). 렌더 스레드에서.
+     */
+    public static void configChanged() {
+        dev.magyul.betteruiux.mc26.bridge.GameBridge.reevaluate();
+        dev.magyul.betteruiux.mc26.script.TypesWriter.reevaluate();
+    }
+
     /** {@link PackRoots#fromContentRoots} 와 같다(이전 이름). */
     public static List<UiPacks.ModRoot> modRoots(String modId, java.util.Collection<Path> contentRoots) {
         return PackRoots.fromContentRoots(modId, contentRoots);
@@ -182,6 +191,7 @@ public final class UiApi {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> {
             List<String> problems = reload ? reloadPacks() : List.of();
+            if (reload) configChanged();                                   // 브리지·types 도 설정을 다시 본다(D14)
             var chat = mc.gui.hud.getChat();
             java.util.function.Consumer<String> say = line -> chat.addClientSystemMessage(net.minecraft.network.chat.Component.literal(line));
             say.accept("[better-uiux] " + I18n.tr(reload ? "better_uiux.packs.cmd.count_reloaded" : "better_uiux.packs.cmd.count", UiPacks.all().size()));
@@ -358,7 +368,7 @@ public final class UiApi {
             try {
                 l.accept(id, doc);
             } catch (RuntimeException e) {
-                LOG.warn("[better-uiux] onDocumentOpened 리스너 오류 ('{}'): {}", id, e.toString());
+                LOG.warn("[better-uiux] onDocumentOpened listener failed ('{}'): {}", id, e.toString());
             }
         }
     }

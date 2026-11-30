@@ -193,7 +193,7 @@ public final class ScriptBridge {
         try {
             return Math.max(min, Math.min(max, Long.parseLong(v.trim())));
         } catch (NumberFormatException e) {
-            LOG.warn("[better-uiux] config {} 은(는) 숫자여야 합니다: {}", key, v);
+            LOG.warn("[better-uiux] config {} must be a number: {}", key, v);
             return def;
         }
     }

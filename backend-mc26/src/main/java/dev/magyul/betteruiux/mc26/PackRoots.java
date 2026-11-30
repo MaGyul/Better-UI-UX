@@ -45,7 +45,7 @@ public final class PackRoots {
                     }
                 }
             } catch (IOException | RuntimeException e) {
-                LOG.warn("[better-uiux] ui pack: 모드 '{}' 의 uiux 폴더를 읽을 수 없습니다: {}", modId, e.toString());
+                LOG.warn("[better-uiux] ui pack: cannot read the uiux folder of mod '{}': {}", modId, e.toString());
             }
         }
         return out;

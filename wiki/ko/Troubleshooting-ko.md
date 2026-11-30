@@ -139,7 +139,7 @@
 | `<audio>` 가 재생되지 않는다 | `<audio>` 는 `autoplay` (또는 스크립트의 `play()`)가 있어야 한다 |
 | 소리가 작다 | 크기는 `volume` × 요소의 `category`(기본 `ui`)에 해당하는 게임 음량 슬라이더다 |
 | webm/mkv/avi/`.aac` 가 검거나 포스터만 보인다 | FFmpeg 가 있어야 하는 형식이다. 처음 실행할 때는 아직 받는 중이고, 준비되면 파일을 다시 연다([받기와 업데이트](Images-Video-Audio-ko#받기와-업데이트)) |
-| FFmpeg 가 끝내 오지 않는다 | 오프라인(최대 30분마다 다시 시도), `[media] ffmpeg = "off"`, 또는 지원하지 않는 플랫폼(Windows x86-64, Linux x86-64/arm64, macOS x86-64/arm64 만)이다. 로그에 `— 순수 Java 해독기를 씁니다` 로 끝나는 줄이 있다. FFmpeg 없이 틀려면 mp4(H.264 + AAC)나 ogg 로 바꾼다([형식](Images-Video-Audio-ko#형식)) |
+| FFmpeg 가 끝내 오지 않는다 | 오프라인(최대 30분마다 다시 시도), `[media] ffmpeg = "off"`, 또는 지원하지 않는 플랫폼(Windows x86-64, Linux x86-64/arm64, macOS x86-64/arm64 만)이다. 로그에 `- using the pure-Java decoders` 로 끝나는 줄이 있다. FFmpeg 없이 틀려면 mp4(H.264 + AAC)나 ogg 로 바꾼다([형식](Images-Video-Audio-ko#형식)) |
 | `https://` 파일을 못 읽는다 | 기본값 `[media] remote = "pinned"` 에서는 `#sha256=` 핀이 없으면 거절한다. IP 주소, `localhost`, 443 이 아닌 포트, 사설 주소는 언제나 거절한다([https 로 받기](Images-Video-Audio-ko#https-로-받기)) |
 | 여럿을 틀면 일부가 검다 | 동시에 영상 3개 해독, 소리 4개 재생까지다 |
 | 이미지가 안 보인다 | WebP 와 APNG 는 지원하지 않는다. 8MB 나 4096px 를 넘으면 그리지 않는다(로그에 까닭이 남는다)([이미지](Images-Video-Audio-ko#이미지)) |

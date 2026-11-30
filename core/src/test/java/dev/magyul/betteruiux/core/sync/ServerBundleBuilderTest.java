@@ -242,7 +242,7 @@ class ServerBundleBuilderTest {
         assertTrue(r.files().containsKey("dead/c.png"), r.warnings().toString());
         assertTrue(r.files().containsKey("bad name/a.png"), r.warnings().toString());
         assertFalse(r.files().containsKey("dead/index.uiml"), r.files().keySet().toString());
-        assertFalse(r.warnings().stream().anyMatch(w -> w.contains("개는 배포하지 않습니다")), r.warnings().toString());
+        assertFalse(r.warnings().stream().anyMatch(w -> w.contains("files are not served")), r.warnings().toString());
         // zip 이 팩이 아니어서 폴더가 남았으면 그 폴더로 발행하는 것도 받는다(지금도 재시작한 뒤에도 폴더의 파일만 간다)
         for (String name : List.of("icons", "broken", "dead")) {
             assertNull(ServerBundleBuilder.checkPublishZips(ui, r.files(), List.of(name + "/new.png")), name);

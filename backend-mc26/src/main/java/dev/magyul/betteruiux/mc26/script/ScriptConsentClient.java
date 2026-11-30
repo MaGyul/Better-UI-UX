@@ -139,7 +139,7 @@ public final class ScriptConsentClient {
                 request = ScriptConsent.decodeRequest(data);
             } catch (SyncException e) {
                 SESSION.unreadableRequest();
-                LOG.warn("[better-uiux] 서버의 스크립트 동의 요청을 읽을 수 없어 거절합니다: {}", e.getMessage());
+                LOG.warn("[better-uiux] cannot read the server's script consent request; refusing: {}", e.getMessage());
                 reply.accept(ScriptConsent.encodeReply(ScriptConsent.DECLINED));
                 return;
             }
@@ -148,7 +148,7 @@ public final class ScriptConsentClient {
             String key = serverKey(server, address);
             Boolean remembered = key == null ? null : store().get(key);
             ScriptConsent.Decision decision = ScriptConsent.decide(setting(), request.mode(), remembered, ScriptBridge.runtimeAvailable());
-            LOG.info("[better-uiux] 서버 스크립트 동의 요청({}): {}", request.mode(), decision);
+            LOG.info("[better-uiux] server script consent request ({}): {}", request.mode(), decision);
             if (decision != ScriptConsent.Decision.ASK) {
                 SESSION.answered(decision == ScriptConsent.Decision.ALLOW);
                 reply.accept(ScriptConsent.encodeReply(ScriptConsent.replyOf(decision)));
@@ -170,7 +170,7 @@ public final class ScriptConsentClient {
             if (loc == null) throw new IOException("UI 팩 " + PACK_ID + " 이(가) 없습니다");
             doc = UiDocumentLoader.load(loc, metrics);
         } catch (IOException | UiParseException e) {
-            LOG.warn("[better-uiux] 스크립트 동의 창을 열 수 없어 거절합니다: {}", e.toString());
+            LOG.warn("[better-uiux] cannot open the script consent prompt; refusing: {}", e.toString());
             return false;
         }
         fill(doc, request, server == null ? null : server.name, server == null ? address : server.ip);
@@ -182,7 +182,7 @@ public final class ScriptConsentClient {
         mc.gui.setScreen(screen);
         Boolean auto = PackSelfTest.autoConsent();                         // 개발용 자동 시험: 창이 뜬 것을 남기고 스스로 누른다
         if (auto != null) {
-            LOG.info("[packtest] 동의 창이 떴다: mode={} 안내='{}' 거절 버튼='{}'", request.mode(), doc.query("#mode").text(), doc.query("#deny").text());
+            LOG.info("[packtest] consent prompt shown: mode={} notice='{}' deny button='{}'", request.mode(), doc.query("#mode").text(), doc.query("#deny").text());
             Thread t = new Thread(() -> {
                 try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
                 mc.execute(() -> answer(auto));
@@ -231,13 +231,13 @@ public final class ScriptConsentClient {
                 store().put(p.serverKey(), allow);
                 remembered = true;
             } catch (IOException e) {
-                LOG.warn("[better-uiux] 스크립트 동의를 저장하지 못했습니다: {}", e.toString());
+                LOG.warn("[better-uiux] could not save the script consent: {}", e.toString());
             }
         }
         SESSION.answered(allow);
         if (mc.gui.screen() instanceof UiScreen s && s.uiId().equals(SCREEN_ID)) mc.gui.setScreen(p.previous());
         p.reply().accept(ScriptConsent.encodeReply(allow ? ScriptConsent.ACCEPTED : ScriptConsent.DECLINED));
-        LOG.info("[better-uiux] 서버 스크립트 동의: {}{}", allow ? "허용" : "거절", remembered ? " (기억함: " + p.serverKey() + ")" : "");
+        LOG.info("[better-uiux] server script consent: {}{}", allow ? "allowed" : "refused", remembered ? " (remembered: " + p.serverKey() + ")" : "");
     }
 
     // ---- /uiux consent ----
