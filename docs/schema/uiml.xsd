@@ -1070,6 +1070,7 @@
       </xs:attribute>
       <xs:attribute name="frame" type="bool"/>
       <xs:attribute name="items" type="xs:string"/>
+      <xs:attribute name="interactive" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
         <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
@@ -1098,6 +1099,7 @@
       </xs:attribute>
       <xs:attribute name="frame" type="bool"/>
       <xs:attribute name="items" type="xs:string"/>
+      <xs:attribute name="interactive" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
         <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>

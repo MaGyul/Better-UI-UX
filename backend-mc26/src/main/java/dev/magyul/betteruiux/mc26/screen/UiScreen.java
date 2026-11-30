@@ -61,7 +61,13 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
      *                      (전에는 {@code editorEnabled=false} 만 보고 에디터를 켜 두었어도 "꺼져 있다" 고 했다. code-issues {@code 5-f8-not-editable})
      */
     public record Options(boolean hotReload, boolean editorEnabled, boolean startInEditor, boolean scripting, java.util.List<String> scriptCommands, boolean serverUi,
-                          boolean editable) {
+                          boolean editable, boolean inventoryClicks) {
+        /** {@code inventoryClicks}: {@code interactive="true"} 칸이 인벤토리 클릭을 보내도 되는가(F10e-6). 메뉴 대체 화면은 규칙 C 신뢰 비트를 넘긴다. */
+        public Options(boolean hotReload, boolean editorEnabled, boolean startInEditor, boolean scripting, java.util.List<String> scriptCommands, boolean serverUi,
+                       boolean editable) {
+            this(hotReload, editorEnabled, startInEditor, scripting, scriptCommands, serverUi, editable, true);
+        }
+
         public Options(boolean hotReload, boolean editorEnabled, boolean startInEditor, boolean scripting, java.util.List<String> scriptCommands, boolean serverUi) {
             this(hotReload, editorEnabled, startInEditor, scripting, scriptCommands, serverUi, true);
         }
@@ -71,7 +77,7 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
         }
 
         /** 모드가 만든 고정 화면(설정 화면, 동의 창): 핫리로드·에디터·스크립트 없음, 편집할 수 없다. */
-        public static Options fixed() { return new Options(false, false, false, false, java.util.List.of(), false, false); }
+        public static Options fixed() { return new Options(false, false, false, false, java.util.List.of(), false, false, false); }
     }
 
     private final String id;
@@ -161,6 +167,9 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
 
     /** 지금 보여주는 문서(핫리로드/편집 시 교체될 수 있으니 오래 들고 있지 말 것). */
     public UiDocument document() { return activeDoc(); }
+
+    /** {@code interactive="true"} 칸이 지금 인벤토리 클릭을 보내도 되는가: 편집기가 닫혀 있고 화면이 허락한다(F10e-6, screen-replace-plan 8.6). */
+    public boolean allowsInventoryClicks() { return editor == null && options.inventoryClicks(); }
 
     /** 에디터가 켜져 있으면 그 컨트롤러(GameTest 가 상태를 확인할 때 쓴다), 아니면 null. */
     public EditorController editor() { return editor; }
@@ -559,6 +568,7 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
             }
             if (shadow != null) shadow.binding.paintBelow(graphics, mouseX, mouseY, a);   // vanilla-paint-layer="below"(발전과제 나무 등)
             doc.paint(gfx, mouseX, mouseY);
+            dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintCarried(graphics, doc, mouseX, mouseY);   // interactive 칸이 있으면 든 아이템을 커서에(F10e-6)
             highlight.paint(gfx, doc);                                         // 편집기 브리지가 고른 요소
             if (shadow != null) {
                 shadow.binding.paint(graphics, mouseX, mouseY, a);

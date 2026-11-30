@@ -129,8 +129,8 @@ These don't draw anything; they are covered in [UIML Reference](UIML-Reference).
 
 | Tag | Attributes | Behaviour |
 |---|---|---|
-| `item-slot` | `slot` `numbering` (`menu`, `inventory`) `frame` | One slot, by number, in an 18×18 cell. `frame="false"` hides the vanilla slot frame (for a background image that has its own) |
-| `item-grid` | `from` `count` `columns` (9) `numbering` `frame` `items` | `count` slots in a row of numbers starting at `from`, in 18×18 cells, `columns` cells per line. `items` fills them from a list ([below](#slots-filled-by-a-script-or-java)) |
+| `item-slot` | `slot` `numbering` (`menu`, `inventory`) `frame` `items` `interactive` | One slot, by number, in an 18×18 cell. `frame="false"` hides the vanilla slot frame (for a background image that has its own). `interactive="true"` lets it be clicked ([below](#clicking-inventory-slots)) |
+| `item-grid` | `from` `count` `columns` (9) `numbering` `frame` `items` `interactive` | `count` slots in a row of numbers starting at `from`, in 18×18 cells, `columns` cells per line. `items` fills them from a list ([below](#slots-filled-by-a-script-or-java)) |
 | `player-model` | `scale` (30) | The player model, drawn as in the vanilla inventory |
 
 ```xml
@@ -147,7 +147,7 @@ The tags work on every screen and on the HUD. What they do depends on where the 
 |---|---|---|---|
 | A replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)), cells of its menu | The vanilla slot moves into the cell. Vanilla draws the item, highlight, tooltip and carried item; the tag draws only the frame | Vanilla (dragging, Q, number keys, …) | Looks at the mouse |
 | A replaced container screen, `numbering="inventory"` cells its menu doesn't have (armour and offhand in a chest) | The tag draws the player's own item and tooltip | No | — |
-| Pack screens, screens a server opened, replaced menu screens (pause, options, …), a screen opened over a vanilla chest | The tag draws the player's own inventory (never the open chest) and the vanilla item tooltip | No | Looks at the mouse |
+| Pack screens, screens a server opened, replaced menu screens (pause, options, …), a screen opened over a vanilla chest | The tag draws the player's own inventory (never the open chest) and the vanilla item tooltip | Only `interactive="true"` cells, and never over an open chest ([below](#clicking-inventory-slots)) | Looks at the mouse |
 | HUD | The tag draws the items, no tooltip | No | Faces forward; looks at the cursor while the HUD mouse key is held |
 | In-game editor | The tag draws the items, no tooltip | No | Faces forward |
 | No world (title screen, world list) | Empty frames | No | Not drawn |
@@ -234,6 +234,25 @@ even scaling (`translate`, `scale`); while an ancestor is rotated, skewed, flipp
 A model whose box, after those moves and scaling, is larger than the screen (a large CSS `scale`, `width` or `height`) is not drawn either, with one warning:
 vanilla would build a picture of that size.
 
+### Clicking inventory slots
+
+Outside a replaced container screen, `interactive="true"` cells take clicks like the vanilla inventory: left click picks up or puts down the stack,
+right click half of it or one item, Shift+click moves the stack between the hotbar and the main inventory. The carried item is drawn at the mouse,
+and the cell under the mouse is highlighted.
+
+```xml
+<item-grid numbering="inventory" from="0" count="9" interactive="true"/>
+<item-grid numbering="inventory" from="9" count="27" interactive="true"/>
+```
+
+- Clicks only go through when the screen on top is this pack screen, the in-game editor is closed, the open menu is the player's inventory
+  (not over an open chest), the player is alive, not a spectator and not in creative mode, and a singleplayer game is not paused. Otherwise the cell only shows the item.
+- Replaced menu screens (pause, options, …) allow clicks only when the pack is named in `[screens] packs` or comes from a mod jar, not when it is only enabled through `"*"` ([Turning it on](Replacing-Vanilla-Screens#turning-it-on)).
+  On a replaced container screen the attribute is not needed: vanilla handles its slots.
+- The crafting result and the 2×2 crafting grid (menu numbers 0-4) can't be clicked. Dragging, Q, number keys, double click and the middle button are not supported.
+- A script can stop a click with `preventDefault()` in `pointerdown`. A script can't click a cell itself.
+- When the screen closes on its own (Esc with no parent screen, `screen.close()`), the carried item goes back into the inventory.
+
 ### Slots filled by a script or Java
 
 With `items="{binding}"` the slots show a list from the document instead of an inventory. The game's inventory is not touched:
@@ -264,7 +283,7 @@ document.querySelector('item-grid').addEventListener('slotclick', e => console.l
 
 ### Limits
 
-- Outside a replaced container screen inventory slots can't be clicked yet (slots filled with `items` report clicks). For full inventory input, replace the container screen instead.
+- Outside a replaced container screen only `interactive="true"` cells take clicks, with left/right/Shift click only ([Clicking inventory slots](#clicking-inventory-slots)). For full inventory input, replace the container screen instead.
 - Items fade with `opacity` (count and durability bar too). The model ignores `opacity`; both ignore `filter`.
 - There is no hotbar "pop" animation when an item is picked up.
 - In an `<item-grid>` click handler, the cell is `from + floor(offsetY / 18) * columns + floor(offsetX / 18)`; `offsetX`/`offsetY` don't account for CSS transforms.

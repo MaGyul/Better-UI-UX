@@ -89,6 +89,16 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                   </column>
                 </screen>
                 """);
+        // F10e-6(screen-replace-plan 8.6 2단계): interactive 칸만 인벤토리 클릭을 보낸다. #look 은 표시만, #craft 는 제작 칸(거절)
+        write(packs.resolve("gt_inv/interactive.uiml"), """
+                <screen>
+                  <column anchor="center" gap="4">
+                    <item-grid id="look" numbering="inventory" from="0" count="9"/>
+                    <item-grid id="hot" numbering="inventory" from="0" count="9" interactive="true"/>
+                    <item-slot id="craft" slot="1" interactive="true"/>
+                  </column>
+                </screen>
+                """);
         write(packs.resolve("gt_inv/hud.uiml"), """
                 <hud>
                   <column x="4" y="40">
@@ -125,6 +135,7 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                 overVanillaChest(ctx, world);
                 models(ctx);
                 hud(ctx, world);
+                interactiveCells(ctx, world);
             }
         } finally {
             config(Map.of("hud.ids", "\"\""));
@@ -464,6 +475,87 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
         check(clicked.equals(List.of(3)), "누른 칸의 목록 번호로 SLOT_CLICK: " + clicked);
         check(ctx.computeOnClient(mc -> mc.player.getInventory().countItem(Items.DIAMOND)) == diamonds, "게임 인벤토리는 바뀌지 않는다");
         openDisplay(ctx);                                                  // 다음 시험(툴팁)이 보는 화면으로 돌아간다
+    }
+
+    /**
+     * F10e-6: 팩 화면의 {@code interactive="true"} 칸. 표시만 하는 격자는 누름을 받지 않는다. 누를 수 있는 격자에서 다이아몬드 칸을 누르면 집고,
+     * 빈 칸을 누르면 놓는다(서버 인벤토리에서 확인). Shift+클릭은 빠른 이동, 제작 칸(메뉴 1)은 거절한다. 든 채 Esc 로 닫으면 커서 아이템이
+     * 인벤토리로 돌아간다. 크리에이티브에서는 표시만 한다.
+     */
+    private void interactiveCells(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("gamemode survival @a");
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:diamond 3");
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getSlot(36).getItem().is(Items.DIAMOND), "다이아몬드 준비");
+        ctx.runOnClient(mc -> UiApi.open("packs:gt_inv/interactive"));
+        waitReady(ctx);
+        ctx.waitTicks(3);
+        java.util.function.BiFunction<String, Integer, int[]> cell = (sel, k) -> ctx.computeOnClient(mc -> {
+            var e = doc(mc).query(sel);
+            return new int[] {e.x() + k * 18 + 9, e.y() + 9};
+        });
+        java.util.function.IntFunction<ItemStack> server = i -> world.getServer().computeOnServer(s -> s.getPlayerList().getPlayers().get(0).getInventory().getItem(i).copy());
+
+        hover(ctx, cell.apply("#look", 0));
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.player.inventoryMenu.getCarried().isEmpty()), "interactive 가 아닌 칸은 누름을 받지 않는다");
+
+        hover(ctx, cell.apply("#hot", 0));
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getCarried().is(Items.DIAMOND), "interactive 칸을 누르면 다이아몬드를 집는다");
+        ctx.takeScreenshot("inv-widgets-carried");
+        hover(ctx, cell.apply("#hot", 4));
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getCarried().isEmpty(), "빈 칸을 누르면 내려놓는다");
+        for (int i = 0; i < 40 && !server.apply(4).is(Items.DIAMOND); i++) ctx.waitTick();
+        check(server.apply(4).is(Items.DIAMOND) && server.apply(4).getCount() == 3 && server.apply(0).isEmpty(), "서버 인벤토리에서 0번 → 4번으로 옮겨졌다: " + server.apply(4));
+
+        int[] at4 = cell.apply("#hot", 4);                                // Fabric 시험 입력의 마우스 누름은 수정키를 싣지 않는다: 문서에 Shift 와 함께 직접 누른다
+        ctx.runOnClient(mc -> {
+            UiDocument d = doc(mc);
+            d.setModifiers(true, false, false, false);
+            d.mousePressed(at4[0], at4[1], 0);
+            d.setModifiers(false, false, false, false);
+            d.mouseReleased(at4[0], at4[1], 0);
+        });
+        for (int i = 0; i < 40 && !server.apply(4).isEmpty(); i++) ctx.waitTick();
+        int moved = world.getServer().computeOnServer(s -> {
+            var inv = s.getPlayerList().getPlayers().get(0).getInventory();
+            for (int i = 9; i < 36; i++) if (inv.getItem(i).is(Items.DIAMOND)) return i;
+            return -1;
+        });
+        check(server.apply(4).isEmpty() && moved >= 9, "Shift+클릭은 단축바에서 인벤토리로 빠른 이동: 4번=" + server.apply(4) + " 옮긴 칸=" + moved);
+
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a minecraft:diamond 3");
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getSlot(36).getItem().is(Items.DIAMOND), "다이아몬드 다시 준비");
+        hover(ctx, cell.apply("#hot", 0));
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getCarried().is(Items.DIAMOND), "다시 집는다");
+        hover(ctx, cell.apply("#craft", 0));
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.player.inventoryMenu.getCarried().is(Items.DIAMOND) && mc.player.inventoryMenu.getSlot(1).getItem().isEmpty()),
+                "제작 칸(메뉴 0-4)은 거절한다");
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+        waitUntil(ctx, mc -> mc.gui.screen() == null, "Esc 로 닫힌다");
+        for (int i = 0; i < 40 && world.getServer().computeOnServer(s -> s.getPlayerList().getPlayers().get(0).getInventory().countItem(Items.DIAMOND)) != 3; i++) ctx.waitTick();
+        check(world.getServer().computeOnServer(s -> s.getPlayerList().getPlayers().get(0).getInventory().countItem(Items.DIAMOND)) == 3
+                && ctx.computeOnClient(mc -> mc.player.inventoryMenu.getCarried().isEmpty()), "든 채 닫으면 커서 아이템이 인벤토리로 돌아간다");
+
+        world.getServer().runCommand("gamemode creative @a");
+        waitUntil(ctx, mc -> mc.player.hasInfiniteMaterials(), "크리에이티브");
+        ctx.runOnClient(mc -> UiApi.open("packs:gt_inv/interactive"));
+        waitReady(ctx);
+        ctx.waitTicks(3);
+        hover(ctx, cell.apply("#hot", 0));
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.player.inventoryMenu.getCarried().isEmpty()), "크리에이티브에서는 표시만 한다");
+        world.getServer().runCommand("gamemode survival @a");
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+        waitUntil(ctx, mc -> mc.gui.screen() == null, "닫힌다");
     }
 
     private void openDisplay(ClientGameTestContext ctx) {

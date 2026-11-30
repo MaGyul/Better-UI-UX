@@ -1023,7 +1023,12 @@ public final class UiDocument {
     }
 
     private boolean modShift, modCtrl, modAlt, modMeta;
+    /** 마지막 누름 순간의 Shift. 누름의 기본 동작은 스크립트가 붙잡는 동안 늦게 돌 수 있고, 그 사이 키 이벤트가 {@code modShift} 를 바꾼다. */
+    private boolean pressShift;
     private int buttonsDown;
+
+    /** 마지막 누름 순간에 Shift 가 눌려 있었는가(위젯 누름에서 읽는다. 팩 화면의 칸 Shift+클릭, F10e-6). */
+    public boolean pressShift() { return pressShift; }
     private UiNode lastClickNode;
     private long lastClickAt;
     private int lastMoveX = Integer.MIN_VALUE, lastMoveY = Integer.MIN_VALUE;
@@ -2810,6 +2815,7 @@ public final class UiDocument {
             return true;
         }
         pressNode = hit == null ? null : hit.node;
+        pressShift = modShift;
         pressButton = button == 0 ? buttonNode(hit) : null;
         if (pressButton != null || scriptListensToPress(pressNode)) takePress();
         buttonsDown |= 1 << Math.min(button, 4);

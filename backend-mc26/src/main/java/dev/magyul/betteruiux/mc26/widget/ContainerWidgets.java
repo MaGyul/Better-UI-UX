@@ -159,8 +159,14 @@ public final class ContainerWidgets {
         /** {@code numbering="inventory"}(플레이어 {@code Inventory} 번호) 인가. */
         public boolean inventory() { return inventory; }
 
-        /** 컨테이너 대체 화면에서 커서에 아이템을 들고 있는가. 바닐라 {@code AbstractContainerScreen} 은 그동안 슬롯 툴팁을 감춘다. */
-        boolean carrying() { return container != null && !container.getCarried().isEmpty(); }
+        /**
+         * 커서에 아이템을 들고 있는가. 바닐라 {@code AbstractContainerScreen} 은 그동안 슬롯 툴팁을 감춘다. 컨테이너 대체 화면은 그 메뉴,
+         * 그 밖(팩 화면의 interactive 칸으로 집은 아이템)은 열린 메뉴가 인벤토리 메뉴일 때 그 커서.
+         */
+        boolean carrying() {
+            if (container != null) return !container.getCarried().isEmpty();
+            return player != null && player.containerMenu == player.inventoryMenu && !player.inventoryMenu.getCarried().isEmpty();
+        }
 
         /**
          * 칸 {@code k} 의 해석.
@@ -320,16 +326,26 @@ public final class ContainerWidgets {
      * 바닐라가 그리는 칸(컨테이너 화면의 메뉴에 묶인 칸)은 틀만 그리고 null 이다.
      */
     private static Painted paintCell(UiGfx gfx, Target t, int fx, int fy, boolean framed, boolean tooltip, UiWidget.Frame frame) {
+        return paintCell(gfx, t, fx, fy, framed, tooltip, false, frame);
+    }
+
+    private static final Identifier HIGHLIGHT_BACK = Identifier.withDefaultNamespace("container/slot_highlight_back");
+    private static final Identifier HIGHLIGHT_FRONT = Identifier.withDefaultNamespace("container/slot_highlight_front");
+
+    /** {@code highlight}: 누를 수 있는 칸 위의 마우스(바닐라 슬롯 강조 스프라이트, 뒤는 아이템 아래·앞은 위). */
+    private static Painted paintCell(UiGfx gfx, Target t, int fx, int fy, boolean framed, boolean tooltip, boolean highlight, UiWidget.Frame frame) {
         if (framed) frame(gfx, fx, fy);
         if (t.vanilla() || !(gfx.unwrapped() instanceof McGfx mc)) return null;
         Slot s = t.slot();
         if (s == null || !s.isActive()) return null;
         var g = mc.graphics();
         int ix = fx + 1, iy = fy + 1;
+        if (highlight) g.blitSprite(RenderPipelines.GUI_TEXTURED, HIGHLIGHT_BACK, ix - 4, iy - 4, 24, 24);
         ItemStack stack = s.getItem();
         if (stack.isEmpty()) {
             Identifier icon = emptyIcon(s);
             if (icon != null) g.blitSprite(RenderPipelines.GUI_TEXTURED, icon, ix, iy, 16, 16);
+            if (highlight) g.blitSprite(RenderPipelines.GUI_TEXTURED, HIGHLIGHT_FRONT, ix - 4, iy - 4, 24, 24);
             return new Painted(ItemStack.EMPTY, icon);
         }
         var font = Minecraft.getInstance().font;
@@ -337,6 +353,7 @@ public final class ContainerWidgets {
             g.item(stack, ix, iy, t.index());
             g.itemDecorations(font, stack, ix, iy);
         });
+        if (highlight) g.blitSprite(RenderPipelines.GUI_TEXTURED, HIGHLIGHT_FRONT, ix - 4, iy - 4, 24, 24);
         if (tooltip) {
             g.setTooltipForNextFrame(font, stack, frame.mouseX(), frame.mouseY());   // 툴팁 위치는 화면의 원래 마우스(툴팁은 화면 그리기 뒤에 그려진다)
             TOOLTIPS.incrementAndGet();
@@ -441,7 +458,7 @@ public final class ContainerWidgets {
         return new Painted(stack, null);
     }
 
-    /** 데이터 칸을 누름: 칸 번호(목록의 번호)를 찾아 {@code slotclick} 을 보낸다. 칸 사이·둘레는 받지 않는다. */
+    /** 요소 좌표(변환을 거꾸로 적용한 값)의 칸(없으면 -1). {@code item-slot} 은 가운데 놓인 18x18 틀, 격자는 칸 사이·둘레를 받지 않는다. */
     private static int dataCellAt(UiElement el, int x, int y) {
         Cells c = cells(el);
         SlotCells sc = c.cells();
@@ -461,14 +478,93 @@ public final class ContainerWidgets {
         return true;
     }
 
+    // ---- 누를 수 있는 칸(F10e-6, screen-replace-plan 8.6 2단계) ----
+
+    /** {@code interactive} 속성이 참인가(바인딩이면 푼다). 데이터 칸은 {@code slotclick} 을 쓰므로 해당하지 않는다. */
+    static boolean interactiveAttr(UiElement el) {
+        if (dataBacked(el)) return false;
+        String v = el.attr("interactive");
+        if (v == null) return false;
+        if (v.indexOf('{') >= 0 && el.document() != null) v = el.document().resolveText(v);
+        return "true".equalsIgnoreCase(v.trim());
+    }
+
+    /**
+     * {@code interactive="true"} 칸이 지금 인벤토리 클릭을 보낼 수 있는가(8.6 의 2). 모두 참이어야 한다: 맨 위 화면이 이 문서의 팩 화면({@code UiScreen},
+     * 컨테이너 대체 아님)이고 클릭을 허락한다(편집기 닫힘, 메뉴 대체는 규칙 C 신뢰), 플레이어·게임 모드·연결이 있다, 열린 메뉴가 인벤토리 메뉴다,
+     * 관전자가 아니고 살아 있다, 크리에이티브가 아니다, 싱글플레이 일시정지가 아니다. 거짓이면 칸은 표시만 한다.
+     */
+    public static boolean interactiveNow(UiElement el) {
+        if (!interactiveAttr(el)) return false;
+        UiDocument d = el.document();
+        Minecraft mc = Minecraft.getInstance();
+        if (d == null || CONTAINER_DOCS.containsKey(d)) return false;
+        if (!(mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiScreen s) || s.document() != d || !s.allowsInventoryClicks()) return false;
+        LocalPlayer p = mc.player;
+        if (p == null || mc.gameMode == null || mc.getConnection() == null) return false;
+        return p.containerMenu == p.inventoryMenu && !p.isSpectator() && p.isAlive() && !p.hasInfiniteMaterials() && !mc.isPaused();
+    }
+
+    /**
+     * 누를 수 있는 칸의 누름: 좌(코어 0)→버튼 0, 우(코어 2)→버튼 1, 가운데는 받지 않는다. 누른 순간 Shift 면 QUICK_MOVE, 아니면 PICKUP.
+     * 메뉴 번호는 그대로, {@code numbering="inventory"} 는 {@code findSlot} 으로 바꾼 인벤토리 메뉴 번호다. 제작 결과·2x2 칸(0-4)은 거절한다.
+     * 클라이언트가 결과를 예측하고 패킷을 보낸다({@code MultiPlayerGameMode.handleContainerInput}). {@code pointerdown} 을 취소하면 오지 않는다.
+     */
+    private static boolean slotPress(UiElement el, int x, int y, int button) {
+        if (!interactiveNow(el)) return false;
+        int k = dataCellAt(el, x, y);
+        int btn = button == 0 ? 0 : button == 2 ? 1 : -1;
+        if (k < 0 || btn < 0) return false;
+        Minecraft mc = Minecraft.getInstance();
+        Target t = cells(el, null).target(k);
+        if (!t.found() || t.vanilla() || t.menu() != mc.player.inventoryMenu || t.index() < InventoryMenu.CRAFT_SLOT_END) return false;
+        boolean shift = el.document().pressShift();
+        mc.gameMode.handleContainerInput(InventoryMenu.CONTAINER_ID, t.index(), shift ? 0 : btn,
+                shift ? net.minecraft.world.inventory.ContainerInput.QUICK_MOVE : net.minecraft.world.inventory.ContainerInput.PICKUP, mc.player);
+        return true;
+    }
+
+    /** 누를 수 있는 칸이 이번 프레임에 그려진 문서(든 아이템을 커서에 그릴지 정한다). */
+    private static volatile UiDocument interactiveFrame;
+
+    /** 마우스가 누를 수 있는 칸 위면 그 칸(없으면 -1). 그리면서 이 문서를 든 아이템을 그릴 문서로 적는다. */
+    private static int interactiveHover(UiElement el, UiWidget.Frame frame, int x, int y, boolean grid) {
+        if (!interactiveNow(el)) return -1;
+        interactiveFrame = el.document();
+        if (frame.mouseX() < 0 || frame.mouseY() < 0 || !frame.hovered() || el.document().overlayBlocks(el)) return -1;
+        int[] p = el.document().localPoint(el, frame.mouseX(), frame.mouseY());
+        if (grid) return cells(el).cells().cellAt(p[0] - x, p[1] - y);
+        return dataCellAt(el, p[0] - x + el.x(), p[1] - y + el.y());
+    }
+
+    /**
+     * 팩 화면이 문서를 그린 뒤 부른다: 이번 프레임에 이 문서의 누를 수 있는 칸을 그렸고 인벤토리 메뉴 커서에 아이템이 있으면 바닐라처럼 마우스에
+     * (가운데 맞춤, 맨 위 층) 그린다.
+     */
+    public static void paintCarried(net.minecraft.client.gui.GuiGraphicsExtractor g, UiDocument doc, int mouseX, int mouseY) {
+        if (interactiveFrame != doc || doc == null) return;
+        interactiveFrame = null;
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null || p.containerMenu != p.inventoryMenu || mouseX < 0) return;
+        ItemStack carried = p.inventoryMenu.getCarried();
+        if (carried.isEmpty()) return;
+        g.nextStratum();
+        g.item(carried, mouseX - 8, mouseY - 8);
+        g.itemDecorations(Minecraft.getInstance().font, carried, mouseX - 8, mouseY - 8);
+    }
+
     static final class SlotWidget implements UiWidget {
         private final UiElement el;
 
         SlotWidget(UiElement el) { this.el = el; }
 
-        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return dataBacked(el) && dataCellAt(el, x, y) >= 0; }   // 데이터 칸만 누름을 받는다
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) {   // 데이터 칸과 지금 누를 수 있는 칸만 누름을 받는다
+            return (dataBacked(el) || interactiveNow(el)) && dataCellAt(el, x, y) >= 0;
+        }
 
-        @Override public boolean mousePressed(UiElement e, int x, int y, int button) { return dataBacked(el) && dataPress(el, x, y, button); }
+        @Override public boolean mousePressed(UiElement e, int x, int y, int button) {
+            return dataBacked(el) ? dataPress(el, x, y, button) : slotPress(el, x, y, button);
+        }
 
         @Override public int intrinsicWidth() { return 18; }
 
@@ -483,8 +579,9 @@ public final class ContainerWidgets {
                 int[] m = el.document().localPoint(el, frame.mouseX(), frame.mouseY());
                 tooltip = m[0] >= fx && m[0] < fx + 18 && m[1] >= fy && m[1] < fy + 18;
             }
+            boolean lit = !c.data() && interactiveHover(el, frame, x, y, false) == 0;
             Painted p = c.data() ? paintDataCell(gfx, el, c.dataItem(0), fx, fy, framed(el), tooltip, frame)
-                    : paintCell(gfx, c.target(0), fx, fy, framed(el), tooltip, frame);
+                    : paintCell(gfx, c.target(0), fx, fy, framed(el), tooltip, lit, frame);
             PAINTED.put(el.node(), new Painted[] {p});
         }
     }
@@ -494,9 +591,13 @@ public final class ContainerWidgets {
 
         GridWidget(UiElement el) { this.el = el; }
 
-        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return dataBacked(el) && dataCellAt(el, x, y) >= 0; }   // 데이터 칸만. 칸 사이·둘레의 누름은 조상·바닐라의 것
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) {   // 데이터 칸과 지금 누를 수 있는 칸만. 칸 사이·둘레의 누름은 조상·바닐라의 것
+            return (dataBacked(el) || interactiveNow(el)) && dataCellAt(el, x, y) >= 0;
+        }
 
-        @Override public boolean mousePressed(UiElement e, int x, int y, int button) { return dataBacked(el) && dataPress(el, x, y, button); }
+        @Override public boolean mousePressed(UiElement e, int x, int y, int button) {
+            return dataBacked(el) ? dataPress(el, x, y, button) : slotPress(el, x, y, button);
+        }
 
         @Override public int intrinsicWidth() { return cells(el).cells().width(); }
 
@@ -512,10 +613,11 @@ public final class ContainerWidgets {
                 hover = sc.cellAt(p[0] - x, p[1] - y);
             }
             boolean framed = framed(el);
+            int lit = c.data() ? -1 : interactiveHover(el, frame, x, y, true);
             Painted[] out = new Painted[sc.count()];
             for (int k = 0; k < sc.count(); k++) {
                 out[k] = c.data() ? paintDataCell(gfx, el, c.dataItem(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, frame)
-                        : paintCell(gfx, c.target(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, frame);
+                        : paintCell(gfx, c.target(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, k == lit, frame);
             }
             PAINTED.put(el.node(), out);
         }
