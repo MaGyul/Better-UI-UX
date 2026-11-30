@@ -122,7 +122,7 @@ F0 에서 code-issues 에 반영한다.
 | D14 | `4-apply-timing` | 저장 때 브리지·types 를 다시 평가하나 | **한다.** 설정 저장과 `/uiux packs reload` 에서 다시 평가 | F10 |
 | D15 | 1.3 | `bridge = "off"` 일 때 `/uiux bridge` | **명령을 거절한다.** `auto` 의 뜻("hotReload 가 켜져 있으면 켜짐")은 그대로 두고 위키에 분명히 적는다 | F3i |
 | D16 | `3.1-dialog-modal` | `modal="false"` 의 어둡게 하기 | **어둡게 하지 않는다**(HTML 비모달 dialog 와 같음). 그리기 예외도 modal 일 때만 | F10 |
-| D17 | `3.2-reduced-motion` | 마인크래프트에 없는 설정 | **우리 설정 키 `reducedMotion`(기본 false)을 둔다.** 섹션은 구현 때 4절 설정과 맞춘다 | F10 |
+| D17 | `3.2-reduced-motion` | 마인크래프트에 없는 설정 | **우리 설정 키 `reducedMotion`(기본 false)을 둔다.** 섹션은 `[screens]`(2026-11-30 정함) | F10 |
 | D18 | 3.1·3.2 나머지 | 구현하나, 검사기에서 빼나 | **싼 것은 구현**: `screen title`, `hud use`, `readonly`, `required`, `break-spaces`, `border-style: double`, `background-repeat: space/round`, `overflow: clip`, `fit-content()`, `text-shadow`(색·오프셋), `opacity %`. **경고만**: `display: inline/inline-block/contents`, `overflow: scroll/auto`("`<scroll>` 을 쓰라"), `word-break: keep-all`, `min-content`. **위키만**: `overflow-wrap`, `border-style: hidden`, `max-content` | F8a·F10 |
 | D19 | `5-serverui-feedback` | `ServerSync.set` 이 결과를 돌려주나 | **릴리스 전에 boolean 으로 바꾼다**(바이너리 호환이 깨지므로 지금) | F9 |
 | D20 | `5-ffmpeg-log` | 한국어 로그 범위 | **로그는 모두 영어로**(약 50줄). 사용자에게 보이는 글은 lang 키 | F10 |
@@ -293,7 +293,8 @@ F0 에서 code-issues 에 반영한다.
 | F10f | 새 기능: 팩 GLSL 셰이더 | 배경·이미지 셰이더, 텍스트 에디터(게임 안 코드 에디터·VS Code) 지원, GUI 에디터는 지원하지 않음. [shader-plan.md](shader-plan.md) | L | GT 스크린샷, 단위 |
 
 - 릴리스(권장): F10a+b 뒤 1.0.0-beta.3, F10c+d 뒤 beta.4. F10e·F10f 는 각자 계획 문서를 먼저 고치고 따로 낸다.
-- 열린 결정: 릴리스 단위, D17 `reducedMotion` 의 섹션(권장 `[screens]`), F10e 선택 항목 포함 여부, shader-plan 의 S1~S3.
+- 정함(2026-11-30, 사용자): D17 `reducedMotion` 은 `[screens]` 섹션. shader-plan S1(`effect()` 하나, 표현력이 기준)·S2(허용한 서버만)·S3(`--shader-*`).
+- 열린 결정: 릴리스 단위, F10e 선택 항목 포함 여부.
 
 ## 6. 크기 어림
 
