@@ -76,4 +76,4 @@ screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }
 
 ### 진행
 - [x] 1 슬롯 50%  - [x] 2 닫힘  - [x] 3 테스트(`ScreenCloseAnim` 의 `containerFadesInAndOut`)  - [x] 4 문서(위키 UICSS 참조 닫힘 애니메이션·내장 태그 컨테이너 칸)
-- [ ] NeoForge 실제 게임 확인(사용자)
+- [x] NeoForge 실제 게임 확인(2026-11-30, 사용자: 페이드 인·아웃, 든 아이템, Esc 두 번, 닫힌 뒤 인벤토리)
