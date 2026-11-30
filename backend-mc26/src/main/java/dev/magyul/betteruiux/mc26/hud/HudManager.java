@@ -140,7 +140,7 @@ public final class HudManager {
                 if (script != null) SCRIPTS.put(id, script);
                 for (String w : doc.warnings()) LOG.warn("[better-uiux] hud '{}': {}", id, w);
             } catch (IOException | dev.magyul.betteruiux.core.xml.UiParseException | RuntimeException e) {
-                LOG.warn("[better-uiux] hud '{}' 을(를) 불러오지 못했습니다(이전 것 유지): {}", id, e.toString());
+                LOG.warn("[better-uiux] could not load hud '{}' (keeping the previous one): {}", id, e.toString());
                 dev.magyul.betteruiux.core.diag.UiDiagnostic d = e instanceof dev.magyul.betteruiux.core.xml.UiParseException pe ? pe.diagnostic()
                         : e instanceof RuntimeException re ? dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.RUNTIME, re.toString()).withStack(dev.magyul.betteruiux.core.diag.UiDiagnostic.javaStack(re, 16))
                         : dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, e.toString());

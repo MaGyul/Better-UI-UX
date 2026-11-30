@@ -139,7 +139,7 @@ Two more warnings on server screens:
 | An `<audio>` never plays | `<audio>` needs `autoplay` (or a script calling `play()`) |
 | Too quiet | Loudness is `volume` × the game's volume slider for the element's `category` (default `ui`) |
 | Black, or only the poster, for webm/mkv/avi/`.aac` | These need FFmpeg. On first launch it is still downloading; the file opens once it is ready ([Download and updates](Images-Video-Audio#download-and-updates)) |
-| FFmpeg never arrives | Offline (retried up to every 30 minutes), `[media] ffmpeg = "off"`, or an unsupported platform (only Windows x86-64, Linux x86-64/arm64, macOS x86-64/arm64). The log has a line ending in `— 순수 Java 해독기를 씁니다` (using the pure-Java decoders). Convert to mp4 (H.264 + AAC) or ogg to play without FFmpeg ([Formats](Images-Video-Audio#formats)) |
+| FFmpeg never arrives | Offline (retried up to every 30 minutes), `[media] ffmpeg = "off"`, or an unsupported platform (only Windows x86-64, Linux x86-64/arm64, macOS x86-64/arm64). The log has a line ending in `- using the pure-Java decoders`. Convert to mp4 (H.264 + AAC) or ogg to play without FFmpeg ([Formats](Images-Video-Audio#formats)) |
 | An `https://` file doesn't load | Without a `#sha256=` pin it is refused by the default `[media] remote = "pinned"`. IP addresses, `localhost`, ports other than 443 and private addresses are always refused ([Loading from https](Images-Video-Audio#loading-from-https)) |
 | Some media stays black when many play | At most 3 videos decode and 4 sounds play at once |
 | An image doesn't show | WebP and APNG are not supported; over 8 MB or 4096 px it is not drawn (the log says why) ([Images](Images-Video-Audio#images)) |

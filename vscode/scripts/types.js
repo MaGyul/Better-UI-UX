@@ -17,8 +17,12 @@ const built = path.join(repo, 'core', 'build', 'uiux-types');
 const out = path.join(ext, 'types');
 
 if (!process.env.SKIP_GRADLE) {
-  const gradle = path.join(repo, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
-  const r = spawnSync(gradle, [':core:baselineTypes', '-q'], { cwd: repo, stdio: 'inherit', shell: process.platform === 'win32' });
+  // 저장소 루트에서 상대 이름으로 부른다: 전체 경로를 shell(cmd.exe)에 넘기면 경로에 공백이 있을 때 실패했다(code-issues 8.6-10)
+  // Windows 는 cmd.exe 에 상대 경로(.\gradlew.bat)로 넘긴다: 현재 폴더를 실행 파일 경로로 보지 않는 설정(NoDefaultCurrentDirectoryInExePath)에서도 찾는다
+  const win = process.platform === 'win32';
+  const r = win
+    ? spawnSync('cmd.exe', ['/d', '/c', '.\\gradlew.bat', ':core:baselineTypes', '-q'], { cwd: repo, stdio: 'inherit' })
+    : spawnSync('./gradlew', [':core:baselineTypes', '-q'], { cwd: repo, stdio: 'inherit' });
   if (r.status !== 0) {
     console.error('gradle :core:baselineTypes 실패');
     process.exit(1);

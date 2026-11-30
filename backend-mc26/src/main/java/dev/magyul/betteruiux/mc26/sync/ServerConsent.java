@@ -53,7 +53,7 @@ public final class ServerConsent {
         message = cfg.get("server.scriptsMessage") == null ? "" : cfg.get("server.scriptsMessage");
         requireMod = cfg.bool("server.requireMod", false);
         requireModMessage = cfg.get("server.requireModMessage") == null ? "" : cfg.get("server.requireModMessage");
-        if (mode != ScriptConsent.Mode.OFF || requireMod) LOG.info("[better-uiux] 서버 스크립트: {}, 모드 필수: {}", mode, requireMod);
+        if (mode != ScriptConsent.Mode.OFF || requireMod) LOG.info("[better-uiux] server scripts: {}, mod required: {}", mode, requireMod);
     }
 
     public static ScriptConsent.Mode mode() { return mode; }
@@ -81,7 +81,7 @@ public final class ServerConsent {
         if (!server.isDedicatedServer() && server.getSingleplayerProfile() != null && id.equals(server.getSingleplayerProfile().id())) return null;
         if (!hasChannel) {
             if (requireMod) {
-                LOG.info("[better-uiux] {} 의 접속을 끊습니다: 클라이언트에 Better UI/UX 가 없습니다(requireMod)", listener.getOwner().name());
+                LOG.info("[better-uiux] disconnecting {}: the client has no Better UI/UX (requireMod)", listener.getOwner().name());
                 // 이 문구를 보는 클라이언트에는 모드(번역 표)가 없다: 영어 예비 문구가 보인다
                 listener.disconnect(requireModMessage.isBlank()
                         ? McI18n.component(I18n.msg("better_uiux.consent.require_mod")) : Component.literal(requireModMessage));
@@ -100,13 +100,13 @@ public final class ServerConsent {
     public static boolean onReply(ServerCommonPacketListenerImpl listener, byte[] data) {
         ScriptConsent.ServerAnswers.Received received = ANSWERS.receive(listener.getOwner(), mode, data);
         if (received == null) {
-            LOG.debug("[better-uiux] {} 의 스크립트 동의 답을 버립니다: 기다리던 답이 아닙니다", listener.getOwner().name());
+            LOG.debug("[better-uiux] dropping the script consent reply from {}: not the reply we were waiting for", listener.getOwner().name());
             return false;
         }
         int reply = received.reply();
         dev.magyul.betteruiux.core.i18n.Msg refusal = received.refusal();
-        LOG.info("[better-uiux] {} 의 스크립트 동의: {}{}", listener.getOwner().name(), reply == ScriptConsent.ACCEPTED ? "허용" : "거절(" + reply + ")",
-                refusal == null ? "" : " → 접속을 끊습니다");
+        LOG.info("[better-uiux] script consent from {}: {}{}", listener.getOwner().name(), reply == ScriptConsent.ACCEPTED ? "allowed" : "refused (" + reply + ")",
+                refusal == null ? "" : " -> disconnecting");
         if (refusal == null) return true;
         listener.disconnect(McI18n.component(refusal));
         return false;

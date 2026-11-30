@@ -857,6 +857,7 @@
   "better_uiux.render.video.cannot_open": "영상을 열 수 없습니다(H.264 mp4 만 지원): %s",
   "better_uiux.render.video.decode_failed": "영상 프레임을 해독하지 못했습니다: %s",
   "better_uiux.render.video.file_too_large": "영상 파일이 너무 큽니다(%sMB > %sMB)",
+  "better_uiux.render.video.out_of_memory": "미디어 파일을 올릴 메모리가 모자랍니다(%sMB)",
   "better_uiux.render.video.no_frames": "프레임이 없는 영상",
   "better_uiux.script.attr_protected": "이 속성은 스크립트가 바꿀 수 없습니다: %s",
   "better_uiux.script.bad_attr_name": "속성 이름이 올바르지 않습니다",

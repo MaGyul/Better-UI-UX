@@ -77,25 +77,25 @@ public final class ServerBundleBuilder {
             boolean manifest = isPackManifest(rel);
             String why = Bundle.checkPath(rel);
             if (why == null && size > SyncLimits.MAX_FILE_BYTES) {
-                why = "파일 크기 상한(" + SyncLimits.MAX_FILE_BYTES / (1024 * 1024) + "MB)을 넘습니다";
+                why = "over the file size limit (" + SyncLimits.MAX_FILE_BYTES / (1024 * 1024) + " MB)";
             }
             if (why == null && lower.contains(rel.toLowerCase(java.util.Locale.ROOT))) {
-                why = "대소문자만 다른 경로가 이미 있습니다(클라이언트 캐시에서 겹칩니다)";
+                why = "a path differing only in case already exists (it would clash in the client cache)";
             }
-            if (why == null && files.size() >= SyncLimits.MAX_FILES) why = "번들 파일 수 상한(" + SyncLimits.MAX_FILES + "개)을 넘습니다";
+            if (why == null && files.size() >= SyncLimits.MAX_FILES) why = "over the bundle file count limit (" + SyncLimits.MAX_FILES + ")";
             if (why == null && total + size > SyncLimits.MAX_BUNDLE_BYTES) {
-                why = "번들 크기 상한(" + SyncLimits.MAX_BUNDLE_BYTES / (1024 * 1024) + "MB)을 넘습니다";
+                why = "over the bundle size limit (" + SyncLimits.MAX_BUNDLE_BYTES / (1024 * 1024) + " MB)";
             }
             if (why == null) {
                 try (java.io.InputStream in = open.open()) {
                     byte[] data = in.readNBytes(SyncLimits.MAX_FILE_BYTES + 1);   // 크기가 그 사이 바뀌었거나 zip 머리가 틀려도 상한까지만 읽는다
                     if (data.length > SyncLimits.MAX_FILE_BYTES) {
-                        why = "파일 크기 상한(" + SyncLimits.MAX_FILE_BYTES / (1024 * 1024) + "MB)을 넘습니다";
+                        why = "over the file size limit (" + SyncLimits.MAX_FILE_BYTES / (1024 * 1024) + " MB)";
                     } else if (total + data.length > SyncLimits.MAX_BUNDLE_BYTES) {
-                        why = "번들 크기 상한(" + SyncLimits.MAX_BUNDLE_BYTES / (1024 * 1024) + "MB)을 넘습니다";
+                        why = "over the bundle size limit (" + SyncLimits.MAX_BUNDLE_BYTES / (1024 * 1024) + " MB)";
                     } else if (manifest && (why = brokenPack(pack, data)) != null) {
                         deadPacks.add(pack);                                         // 깨진 manifest: 팩의 나머지 파일이 자리를 먹지 않게 바로 뺀다
-                        warnings.add("server-ui/" + pack + " 팩은 배포하지 않습니다: " + why);
+                        warnings.add("server-ui/" + pack + " pack is not served: " + why);
                         return;
                     } else {
                         files.put(rel, data);
@@ -104,13 +104,13 @@ public final class ServerBundleBuilder {
                         return;
                     }
                 } catch (IOException | RuntimeException e) {
-                    why = "읽지 못했습니다: " + e.getMessage();
+                    why = "could not read: " + e.getMessage();
                 }
             }
-            warnings.add(label + " 은(는) 배포하지 않습니다: " + why);
+            warnings.add(label + " is not served: " + why);
             if (manifest) {
                 deadPacks.add(pack);
-                warnings.add("server-ui/" + pack + " 팩은 배포하지 않습니다: manifest.json 을 싣지 못했습니다");
+                warnings.add("server-ui/" + pack + " pack is not served: its manifest.json could not be included");
             }
         }
 
@@ -169,7 +169,7 @@ public final class ServerBundleBuilder {
         try (var s = Files.walk(dir)) {
             all = new ArrayList<>(s.filter(Files::isRegularFile).toList());
         } catch (IOException | RuntimeException e) {
-            acc.warnings.add("server-ui 를 읽지 못했습니다: " + e);
+            acc.warnings.add("could not read server-ui: " + e);
             return;
         }
         // 정해진 순서로 걷는다: 대소문자 중복·상한에 걸릴 때 어느 파일이 남는지가 실행마다 같다
@@ -178,7 +178,7 @@ public final class ServerBundleBuilder {
         for (Path p : all) {
             String rel = dir.relativize(p).toString().replace('\\', '/');
             if (rel.toLowerCase(java.util.Locale.ROOT).startsWith(Bundle.SHARED_PACKS + "/")) {
-                acc.warnings.add("server-ui/" + rel + " 은(는) 배포하지 않습니다: " + Bundle.SHARED_PACKS + " 는 예약된 폴더 이름입니다");
+                acc.warnings.add("server-ui/" + rel + " is not served: " + Bundle.SHARED_PACKS + " is a reserved folder name");
                 continue;
             }
             if (rel.indexOf('/') < 0 && rel.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
@@ -189,7 +189,7 @@ public final class ServerBundleBuilder {
             try {
                 size = Files.size(p);
             } catch (IOException e) {
-                acc.warnings.add("server-ui/" + rel + " 을(를) 읽지 못했습니다: " + e.getMessage());
+                acc.warnings.add("server-ui/" + rel + " could not be read: " + e.getMessage());
                 continue;
             }
             acc.add(rel, "server-ui/" + rel, size, () -> Files.newInputStream(p));
@@ -198,14 +198,14 @@ public final class ServerBundleBuilder {
             String fn = p.getFileName().toString();
             String name = fn.substring(0, fn.length() - 4);
             if (name.equalsIgnoreCase(Bundle.SHARED_PACKS)) {                   // 풀면 예약 폴더 _packs/ 로 들어간다
-                acc.warnings.add("server-ui/" + fn + " 은(는) 배포하지 않습니다: " + Bundle.SHARED_PACKS + " 는 예약된 폴더 이름입니다");
+                acc.warnings.add("server-ui/" + fn + " is not served: " + Bundle.SHARED_PACKS + " is a reserved folder name");
                 continue;
             }
             // 로컬 팩과 같게: 같은 이름(대소문자 무시)의 폴더가 올바른 팩(manifest.json 이 실렸다)일 때만 폴더가 이긴다.
             // 팩이 아니거나 manifest 가 깨진 폴더면 zip 이 이기고, 폴더의 파일은 zip 팩에 섞이지 않게 뺀다(재시작해도 같은 결과)
             String folder = acc.loadedPack(name);
             if (folder != null) {
-                acc.warnings.add("server-ui/" + fn + " 은(는) 배포하지 않습니다: 같은 이름의 팩 폴더 server-ui/" + folder + "/ 를 씁니다");
+                acc.warnings.add("server-ui/" + fn + " is not served: the pack folder server-ui/" + folder + "/ of the same name is used");
                 continue;
             }
             // 폴더의 파일은 잠시 빼고 zip 을 읽는다. zip 이 팩으로 실리지 않으면(manifest 없음, 이름 틀림, 깨진 zip, manifest 가 상한·형식에 걸림)
@@ -216,7 +216,7 @@ public final class ServerBundleBuilder {
             if (!acc.files.containsKey(name + "/" + PackManifest.FILE)) {
                 acc.restore(removed);
             } else if (!removed.isEmpty()) {
-                acc.warnings.add("server-ui/" + name + "/ 의 파일 " + removed.size() + "개는 배포하지 않습니다: 올바른 팩이 아니어서 같은 이름의 server-ui/" + fn + " 을 씁니다");
+                acc.warnings.add("server-ui/" + name + "/: " + removed.size() + " files are not served: it is not a valid pack, so server-ui/" + fn + " of the same name is used");
             }
         }
     }
@@ -225,7 +225,7 @@ public final class ServerBundleBuilder {
     private static void readZip(Path zip, String name, Acc acc) {
         List<String> warnings = acc.warnings;
         if (!UiRef.validName(name)) {
-            warnings.add("server-ui/" + zip.getFileName() + " 은(는) 배포하지 않습니다: 팩 이름에는 영문/숫자/_/-/. 만 쓸 수 있습니다");
+            warnings.add("server-ui/" + zip.getFileName() + " is not served: pack names may only use letters, digits, _, -, .");
             return;
         }
         try (FileSystem fs = FileSystems.newFileSystem(zip, (ClassLoader) null)) {
@@ -238,7 +238,7 @@ public final class ServerBundleBuilder {
                 if (top.size() == 1 && Files.isRegularFile(top.get(0).resolve(PackManifest.FILE))) root = top.get(0);
             }
             if (!Files.isRegularFile(root.resolve(PackManifest.FILE))) {
-                warnings.add("server-ui/" + zip.getFileName() + " 은(는) 배포하지 않습니다: manifest.json 이 없습니다");
+                warnings.add("server-ui/" + zip.getFileName() + " is not served: it has no manifest.json");
                 return;
             }
             Path r = root;
@@ -258,7 +258,7 @@ public final class ServerBundleBuilder {
                 acc.add(name + "/" + inner, "server-ui/" + zip.getFileName() + "!" + inner, size, () -> Files.newInputStream(p));
             }
         } catch (IOException | RuntimeException e) {
-            warnings.add("server-ui/" + zip.getFileName() + " 을(를) 읽지 못했습니다: " + e.getMessage());
+            warnings.add("server-ui/" + zip.getFileName() + " could not be read: " + e.getMessage());
         }
     }
 
@@ -271,13 +271,13 @@ public final class ServerBundleBuilder {
             String why = brokenPack(name, files.get(path));
             if (why == null) continue;
             files.keySet().removeIf(k -> k.startsWith(name + "/"));
-            warnings.add("server-ui/" + name + " 팩은 배포하지 않습니다: " + why);
+            warnings.add("server-ui/" + name + " pack is not served: " + why);
         }
     }
 
     /** @return 이 팩({@code <name>/manifest.json} 의 내용)을 배포할 수 없는 이유(괜찮으면 null) */
     private static String brokenPack(String name, byte[] manifest) {
-        if (!UiRef.validName(name)) return "팩 이름에는 영문/숫자/_/-/. 만 쓸 수 있습니다";
+        if (!UiRef.validName(name)) return "pack names may only use letters, digits, _, -, .";
         try {
             PackManifest.parse(new String(manifest, StandardCharsets.UTF_8));
             return null;
@@ -330,7 +330,7 @@ public final class ServerBundleBuilder {
                         if (data == null) continue;
                         String low = path.toLowerCase(java.util.Locale.ROOT);
                         if (lower.contains(low) || !mineLower.add(low)) {
-                            why = "대소문자만 다른 경로가 있습니다: " + rel;          // 클라이언트 캐시에서 겹친다
+                            why = "a path differing only in case exists: " + rel;          // 클라이언트 캐시에서 겹친다
                             break;
                         }
                         mine.put(path, data);
@@ -339,12 +339,12 @@ public final class ServerBundleBuilder {
                 } catch (IOException e) {
                     why = e.getMessage();
                 }
-                if (why == null && files.size() + mine.size() > SyncLimits.MAX_FILES) why = "번들 파일 수 상한(" + SyncLimits.MAX_FILES + "개)을 넘습니다";
+                if (why == null && files.size() + mine.size() > SyncLimits.MAX_FILES) why = "over the bundle file count limit (" + SyncLimits.MAX_FILES + ")";
                 if (why == null && total + size > SyncLimits.MAX_BUNDLE_BYTES) {
-                    why = "번들 크기 상한(" + SyncLimits.MAX_BUNDLE_BYTES / (1024 * 1024) + "MB)을 넘습니다";
+                    why = "over the bundle size limit (" + SyncLimits.MAX_BUNDLE_BYTES / (1024 * 1024) + " MB)";
                 }
                 if (why != null) {
-                    warnings.add(pack.id() + " 팩은 배포하지 않습니다: " + why);
+                    warnings.add(pack.id() + " pack is not served: " + why);
                     continue;
                 }
                 files.putAll(mine);

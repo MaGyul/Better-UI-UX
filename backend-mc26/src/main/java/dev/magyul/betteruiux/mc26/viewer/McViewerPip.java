@@ -639,7 +639,7 @@ public final class McViewerPip extends PictureInPictureRenderer<McViewerRenderSt
                 } catch (RuntimeException e) {
                     h = null;
                 }
-                if (h == null && warnedBiomes.add(id)) LOG.warn("[better-uiux] <mc-viewer> 알 수 없는 바이옴: {}", id);
+                if (h == null && warnedBiomes.add(id)) LOG.warn("[better-uiux] <mc-viewer> unknown biome: {}", id);
                 biomeHolders.put(id, h);
             }
             return h;

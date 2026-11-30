@@ -356,8 +356,13 @@ screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }
 - The screen waits for the finite transitions, `@keyframes` and script animations that are running. `infinite` and `paused` ones are not waited for. The wait is capped at 2 s (5 s for `close-delay`).
 - Use `forwards`, so the panel does not jump back to its open look. The document is not drawn in the frame just before the screen closes.
 - Input is blocked while it closes. Pressing Esc again closes at once.
-- It covers ordinary screens closing to the game: Esc, the `close` action, `screen.close()/back()`, `game.resume()`, and a bound vanilla "Back to Game" button.
-  Going to another screen (a parent, a child, a screen the server or another mod opens), container screens, and leaving the world close at once.
+- It covers screens closing to the game: Esc, the `close` action, `screen.close()/back()`, `game.resume()`, and a bound vanilla "Back to Game" button.
+  Going to another screen (a parent, a child, a screen the server or another mod opens) and leaving the world close at once.
+- Replaced container screens (inventory, chests …) animate out too. The container is closed on the server at once (the carried item goes back, the chest closes),
+  and only the document stays on screen: slots, items, the carried item and tooltips are no longer drawn while it closes.
+  Container screens that some code closes without closing the container first still close at once.
+- Vanilla items can't be drawn translucent, so a slot whose cell is below 50% opacity is hidden (and can't be clicked) until the cell is at least half visible.
+  A container screen that fades in shows its items half-way through. On a 1:1 screen (`vanilla-slots`) the opacity of the `container-area` elements (or the root) decides.
 
 ## Nesting
 

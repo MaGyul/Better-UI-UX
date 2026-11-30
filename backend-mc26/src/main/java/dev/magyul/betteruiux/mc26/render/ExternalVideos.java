@@ -268,7 +268,7 @@ public final class ExternalVideos {
                 }
             }
         } catch (IOException | RuntimeException | LinkageError ex) {
-            LOG.warn("[better-uiux] video '{}' 을(를) 재생하지 못했습니다: {}", e.name, ex.getMessage());
+            LOG.warn("[better-uiux] could not play video '{}': {}", e.name, ex.getMessage());
             e.error = String.valueOf(ex.getMessage());
             e.failures++;
             e.failedAt = System.currentTimeMillis();

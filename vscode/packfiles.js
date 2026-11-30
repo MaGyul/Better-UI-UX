@@ -1,5 +1,6 @@
 // @ts-check
 'use strict';
+const l10n = require('./l10n');
 /**
  * manifest.json 과 번역 키(docs/editor-code-plan.md C2d, D1·D3). 분석은 packdata.js, 여기는 VS Code 쪽.
  *
@@ -104,7 +105,7 @@ function register(context, packFor, liveLang = (/** @type {PackLike} */ _p) => /
       if (own) {
         for (const [k, e] of own.entries) {
           const missing = [...langs.keys()].filter((l) => l !== mine && !langs.get(l).entries.has(k));
-          if (missing.length) out.push(diag(at(e.start, e.end), `다른 언어 파일에 없는 키: ${missing.map((l) => l + '.json').join(', ')}`, 'lang-missing-in-locale', vscode.DiagnosticSeverity.Information));
+          if (missing.length) out.push(diag(at(e.start, e.end), l10n.t("Key missing from other language files: {0}", missing.map((l) => l + '.json').join(', ')), 'lang-missing-in-locale', vscode.DiagnosticSeverity.Information));
         }
       }
     } else if (/\.uiml$/i.test(file) || isScript(file) || isManifest(file, pack)) {
@@ -113,7 +114,7 @@ function register(context, packFor, liveLang = (/** @type {PackLike} */ _p) => /
         const langs = packLang(pack);
         for (const r of pd.keyRefs(text, isScript(file))) {
           const known = [...langs.values()].some((l) => l.entries.has(r.key)) || r.key in snap.values || r.key in snap.en;
-          if (!known) out.push(diag(at(r.start, r.end), `번역 키가 팩 언어 파일과 게임(${snap.locale}) 어디에도 없습니다: ${r.key}`, 'unknown-lang-key', vscode.DiagnosticSeverity.Warning));
+          if (!known) out.push(diag(at(r.start, r.end), l10n.t("Translation key not found in the pack language files or the game ({0}): {1}", snap.locale, r.key), 'unknown-lang-key', vscode.DiagnosticSeverity.Warning));
         }
       }
     }
@@ -178,12 +179,12 @@ function register(context, packFor, liveLang = (/** @type {PackLike} */ _p) => /
       const lines = [];
       for (const [locale, l] of packLang(pack)) {
         const e = l.entries.get(r.key);
-        if (e) lines.push(`팩 \`${locale}\`: ${e.value}`);
+        if (e) lines.push(l10n.t("Pack `{0}`: {1}", locale, e.value));
       }
       const snap = snapshot(pack);
-      if (snap && r.key in snap.values) lines.push(`게임 \`${snap.locale}\`: ${snap.values[r.key]}`);
-      if (snap && snap.locale !== 'en_us' && r.key in snap.en) lines.push(`게임 \`en_us\`: ${snap.en[r.key]}`);
-      if (!lines.length) lines.push(snap ? '(번역 없음)' : '(팩 언어 파일에 없음 — 바닐라·모드 키는 게임이 만든 스냅샷이 있어야 보인다)');
+      if (snap && r.key in snap.values) lines.push(l10n.t("Game `{0}`: {1}", snap.locale, String(snap.values[r.key])));
+      if (snap && snap.locale !== 'en_us' && r.key in snap.en) lines.push(l10n.t("Game `en_us`: {0}", String(snap.en[r.key])));
+      if (!lines.length) lines.push(snap ? l10n.t("(no translation)") : l10n.t("(not in the pack language files \u2014 vanilla and mod keys show once the game has written its snapshot)"));
       const md = new vscode.MarkdownString(`**${r.key}**\n\n` + lines.join('  \n'));
       return new vscode.Hover(md, new vscode.Range(doc.positionAt(r.start), doc.positionAt(r.end)));
     },

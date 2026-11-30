@@ -7,6 +7,9 @@ plugins {
 
 repositories { mavenCentral() }
 
+// 애드온은 본 모드와 따로 버전을 쓴다(gradle.properties 의 script_version): 묶음 jar 이름과 fabric.mod.json·neoforge.mods.toml 의 버전
+version = providers.gradleProperty("script_version").get()
+
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(25) }
 }

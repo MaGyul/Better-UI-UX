@@ -443,7 +443,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
     private void runEditorSelfTest() {
         var first = editor.document().layout().children.stream().filter(b -> b.node.sourceIndex() >= 0).findFirst();
         if (first.isEmpty()) {
-            LOG.info("[better-uiux] selftest: 렌더되는 요소가 없음");
+            LOG.info("[better-uiux] selftest: no element is rendered");
             return;
         }
         int idx = first.get().node.sourceIndex();
