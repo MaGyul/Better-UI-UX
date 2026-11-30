@@ -53,6 +53,8 @@ public class EditorClientGameTest implements FabricClientGameTest {
             codeEditor(ctx);
             editorBridge(ctx);
             bridgeOffRefusesCommand(ctx);
+            bridgeFollowsConfigChanges(ctx);
+            linkTimeoutReturnsToThePreviousScreen(ctx);
         }
     }
 
@@ -391,6 +393,75 @@ public class EditorClientGameTest implements FabricClientGameTest {
             ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.start());
         }
         ctx.waitFor(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.server() != null, 200);
+    }
+
+    /**
+     * code-issues {@code 5-link-timeout}: 폴더 연결 확인 창에 답하지 않고 시간이 지나면, 전에는 게임으로 닫았다(setScreen(null)). 이제 확인 창을 띄우기 전 화면
+     * (탐침이 연 gt_other)으로 돌아가고 연결하지 않는다. 대기 시간은 시험에서 3초로 줄인다.
+     */
+    private void linkTimeoutReturnsToThePreviousScreen(ClientGameTestContext ctx) {
+        ctx.waitFor(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.server() != null, 200);
+        Path probe = null;
+        for (Path q = Path.of("").toAbsolutePath(); q != null; q = q.getParent()) {
+            if (Files.isRegularFile(q.resolve("vscode/test/bridgeProbe.js"))) {
+                probe = q.resolve("vscode/test/bridgeProbe.js");
+                break;
+            }
+        }
+        Path discovery = dev.magyul.betteruiux.mc26.bridge.GameBridge.discoveryFile();
+        if (probe == null || discovery == null) {
+            System.out.println("[EditorClientGameTest] link timeout: no probe/discovery, skipped");
+            return;
+        }
+        Path linkDir = base.getParent().resolve("gt-unanswered-pack");
+        try {
+            Files.createDirectories(linkDir);
+            Files.writeString(linkDir.resolve("manifest.json"), "{\"format\": 1, \"name\": \"Unanswered\"}");
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.setLinkTimeoutForTest(3));
+        try {
+            Process p = new ProcessBuilder("node", probe.toString(), discovery.getParent().toString(), "gt_other", linkDir.toString())
+                    .redirectErrorStream(true).start();
+            boolean sawConfirm = false;
+            for (int waited = 0; p.isAlive() && waited < 1200; waited++) {           // 답하지 않는다: 3초 뒤 시간이 다 된다
+                ctx.waitTick();
+                if (!sawConfirm) sawConfirm = ctx.computeOnClient(mc -> mc.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmScreen);
+            }
+            if (p.isAlive()) p.destroyForcibly();
+            String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+            System.out.println("[EditorClientGameTest] link timeout probe: " + out);
+            ctx.waitTicks(3);
+            check(sawConfirm, "확인 창이 떠야 한다");
+            check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals("gt_other")),
+                    "시간이 지나면 확인 창 전의 화면(gt_other)으로 돌아가야 한다: " + ctx.computeOnClient(mc -> String.valueOf(mc.gui.screen())));
+            check(dev.magyul.betteruiux.core.doc.source.UiPacks.get("packs:gt-unanswered-pack") == null, "답하지 않은 폴더는 연결하지 않는다");
+        } catch (IOException e) {
+            throw new AssertionError("탐침을 실행하지 못했다: " + e, e);
+        } finally {
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.setLinkTimeoutForTest(120));
+        }
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitTicks(2);
+    }
+
+    /**
+     * code-issues {@code 4-apply-timing}(D14): {@code [editor] bridge} 는 시작할 때 한 번만 읽었다. 이제 설정 저장·{@code /uiux packs reload}
+     * ({@code UiApi.configChanged}) 에서 다시 평가한다: off 로 바꾸면 닫히고, 되돌리면 다시 열린다. 다시 재시작할 필요가 없다.
+     */
+    private void bridgeFollowsConfigChanges(ClientGameTestContext ctx) {
+        ctx.waitFor(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.server() != null, 200);
+        try {
+            dev.magyul.betteruiux.core.doc.UiConfig.update(base.resolve("config.toml"), java.util.Map.of("editor.bridge", "\"off\""));
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.configChanged());
+            check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.server() == null), "설정을 off 로 바꾸면 브리지가 바로 닫혀야 한다");
+            dev.magyul.betteruiux.core.doc.UiConfig.update(base.resolve("config.toml"), java.util.Map.of("editor.bridge", "\"auto\""));
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.configChanged());
+            check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.bridge.GameBridge.server() != null), "되돌리면 다시 열려야 한다(hotReload 가 켜져 있으면 auto 는 켜짐)");
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /**

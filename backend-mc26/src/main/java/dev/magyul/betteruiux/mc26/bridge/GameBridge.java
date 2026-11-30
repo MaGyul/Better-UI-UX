@@ -110,6 +110,47 @@ public final class GameBridge {
 
     public static Path discoveryFile() { return discoveryFile; }
 
+    /** {@code /uiux bridge} 로 연 것인가(auto 로 꺼져 있던 브리지). 설정을 다시 평가해도 이것은 닫지 않는다(분명히 off 면 닫는다). */
+    private static volatile boolean manual;
+
+    /** {@code /uiux bridge}: 브리지를 연다. 설정을 다시 평가할 때 auto 때문에 닫히지 않는다. */
+    public static void startByCommand() {
+        manual = true;
+        start();
+    }
+
+    /**
+     * 설정을 다시 평가한다(설정 저장, {@code /uiux packs reload}, code-issues {@code 4-apply-timing}, 결정 D14). 전에는 {@code [editor] bridge}
+     * 를 시작할 때 한 번만 읽어 바꾸려면 다시 시작해야 했다. 켜야 하면 열고, 꺼야 하면 닫고(명령으로 연 것은 분명히 off 일 때만),
+     * 열려 있으면 {@code linkedPacks} 가 바뀌었는지 본다. 시작 로딩이 끝나기 전이면 아무것도 하지 않는다({@link #tick} 이 처음 평가한다). 렌더 스레드에서.
+     */
+    public static synchronized void reevaluate() {
+        Path base = UiApi.baseDirOrNull();
+        if (!tried || base == null) return;
+        UiConfig config = UiConfig.load(base.resolve("config.toml"));
+        boolean want = enabled(config);
+        if (want && server == null) {
+            start();
+        } else if (!want && server != null && (!manual || disabledByConfig())) {
+            stop();
+            manual = false;
+            LOG.info("[better-uiux] editor bridge off (config)");
+        } else if (server != null) {
+            List<Path> list = linkedFromConfig(config);
+            if (!list.equals(UiPacks.linked())) {
+                for (String p : UiPacks.setLinked(list)) LOG.warn("[better-uiux] ui pack: {}", p);
+                UiApi.reloadPacks();
+            }
+        }
+    }
+
+    private static List<Path> linkedFromConfig(UiConfig config) {
+        String v = config.get("editor.linkedPacks");
+        List<Path> list = new ArrayList<>();
+        if (v != null) for (String s : v.split("\\|")) if (!s.isBlank()) list.add(Path.of(s.trim()).toAbsolutePath().normalize());
+        return list;
+    }
+
     /** 브리지를 연다(이미 열려 있으면 그대로). */
     public static synchronized void start() {
         if (server != null) return;
@@ -171,10 +212,13 @@ public final class GameBridge {
         List<Object> out = new ArrayList<>();
         Path base = UiApi.baseDirOrNull();
         if (base != null) out.add(Map.of("id", "ui", "kind", "legacy", "root", base.resolve("ui").toAbsolutePath().normalize().toString(), "writable", true));
+        List<Path> linked = UiPacks.linked().stream().map(x -> x.toAbsolutePath().normalize()).toList();
         for (UiPack p : UiPacks.all()) {
             if (p.root() == null || !p.onDisk()) continue;
+            Path root = p.root().toAbsolutePath().normalize();
+            // linked: 게임 밖 폴더를 이 브리지로 연결한 팩(code-issues 5-unlink). 확장의 "연결 풀기" 가 이것만 고른다
             out.add(Map.of("id", p.id(), "kind", p.kind().name().toLowerCase(java.util.Locale.ROOT),
-                    "root", p.root().toAbsolutePath().normalize().toString(), "writable", p.writable()));
+                    "root", root.toString(), "writable", p.writable(), "linked", linked.contains(root)));
         }
         return out;
     }
@@ -329,6 +373,12 @@ public final class GameBridge {
     }
 
     /** 폴더를 개발 팩으로 연결한다: 게임 화면에서 사람이 허락해야 한다(2분 안에 답이 없으면 거절). 따로 스레드에서 답을 기다린다(브리지의 slow 요청: 그동안 다른 요청은 막히지 않는다). */
+    /** 폴더 연결 확인 창의 대기 시간(초). GameTest 가 줄인다. */
+    static volatile long LINK_TIMEOUT_SECONDS = 120;
+
+    /** GameTest: 연결 확인 창 대기 시간을 바꾼다. */
+    public static void setLinkTimeoutForTest(long seconds) { LINK_TIMEOUT_SECONDS = seconds; }
+
     private static Map<String, Object> link(Minecraft mc, Map<String, Object> req) {
         Path dir = folderArg(req);
         if (!Files.isDirectory(dir)) throw new IllegalArgumentException("not a folder: " + dir);
@@ -340,21 +390,29 @@ public final class GameBridge {
         String id = dev.magyul.betteruiux.core.doc.source.UiRef.PACKS_NS + ":" + UiPacks.linkedName(dir);
         if (UiPacks.linked().stream().anyMatch(p -> p.toAbsolutePath().normalize().equals(dir))) return Map.of("linked", true, "pack", id);
         CompletableFuture<Boolean> answer = new CompletableFuture<>();
+        // 우리가 띄운 확인 창과 그 전 화면. 시간이 지나면 그 창일 때만 전 화면으로 돌아간다(code-issues 5-link-timeout): 전에는 게임으로 닫고(setScreen(null)),
+        // 그때 떠 있던 우리 것이 아닌 ConfirmScreen(다른 모드·바닐라 확인 창)도 닫았다
+        java.util.concurrent.atomic.AtomicReference<net.minecraft.client.gui.screens.Screen> shown = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<net.minecraft.client.gui.screens.Screen> before = new java.util.concurrent.atomic.AtomicReference<>();
         mc.execute(() -> {
             var previous = mc.gui.screen();
-            mc.gui.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
-                answer.complete(ok);
+            before.set(previous);
+            var confirm = new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+                if (!answer.complete(ok)) return;                              // 시간이 지난 뒤의 답은 버린다(이미 전 화면으로 돌아갔다)
                 mc.gui.setScreen(previous);
             }, net.minecraft.network.chat.Component.literal(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.bridge.link.title")),
-                    net.minecraft.network.chat.Component.literal(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.bridge.link.message", dir, id))));
+                    net.minecraft.network.chat.Component.literal(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.bridge.link.message", dir, id)));
+            shown.set(confirm);
+            mc.gui.setScreen(confirm);
         });
         boolean ok;
         try {
-            ok = answer.get(120, TimeUnit.SECONDS);
+            ok = answer.get(LINK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (Exception e) {
             ok = false;
+            answer.complete(false);
             mc.execute(() -> {
-                if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmScreen) mc.gui.setScreen(null);
+                if (shown.get() != null && mc.gui.screen() == shown.get()) mc.gui.setScreen(before.get());
             });
         }
         if (!ok) return Map.of("linked", false, "pack", id);

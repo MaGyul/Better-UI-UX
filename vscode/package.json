@@ -12,6 +12,7 @@
     "Programming Languages"
   ],
   "main": "./extension.js",
+  "l10n": "./l10n",
   "activationEvents": [
     "workspaceContains:**/*.uiml",
     "workspaceContains:**/*.uijs",

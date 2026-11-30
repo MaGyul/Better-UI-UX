@@ -107,7 +107,7 @@ public final class ConfigScreen {
                 open = new Open(screen, doc, parent);
                 return screen;
             } catch (IOException | UiParseException | RuntimeException e) {
-                LOG.warn("[better-uiux] 설정 화면을 열 수 없습니다: {}", e.toString());
+                LOG.warn("[better-uiux] cannot open the config screen: {}", e.toString());
                 failure = e.getMessage() == null ? e.toString() : e.getMessage();
             }
         }
@@ -189,7 +189,7 @@ public final class ConfigScreen {
             try {
                 UiConfig.update(file(), changes);
             } catch (IOException e) {
-                LOG.warn("[better-uiux] 설정을 저장하지 못했습니다: {}", e.toString());
+                LOG.warn("[better-uiux] could not save the config: {}", e.toString());
                 UiElement status = o.doc().query("#status");
                 if (status != null) {
                     status.setText(I18n.tr("better_uiux.config.save_failed", String.valueOf(e.getMessage())));
@@ -197,8 +197,9 @@ public final class ConfigScreen {
                 }
                 return;
             }
-            LOG.info("[better-uiux] 설정 저장: {}", changes.keySet());
+            LOG.info("[better-uiux] config saved: {}", changes.keySet());
             HudManager.reset();                                            // HUD 는 설정을 한 번 읽고 기억한다: 다시 읽게 한다
+            dev.magyul.betteruiux.mc26.UiApi.configChanged();              // 브리지·types 도(D14)
             if (changes.containsKey("media.ffmpeg")) {
                 Minecraft mc = Minecraft.getInstance();
                 SystemToast.addOrUpdate(mc.gui.toastManager(), SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
@@ -224,7 +225,7 @@ public final class ConfigScreen {
             Files.createDirectories(dir);
             com.mojang.blaze3d.Blaze3D.openPath(dir);
         } catch (IOException | RuntimeException e) {
-            LOG.warn("[better-uiux] 설정 폴더를 열 수 없습니다: {}", e.toString());
+            LOG.warn("[better-uiux] cannot open the config folder: {}", e.toString());
         }
     }
 }

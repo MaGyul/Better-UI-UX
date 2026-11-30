@@ -219,7 +219,7 @@ bgm.play().catch((e) => console.warn(e.name, e.message));   // NotSupportedError
 - `src`/`poster` 쓰기는 [보호 규칙](#한계와-보안)을 따른다. 게임 텍스처 id 와 스프라이트 말고도 문서가 든 UI 팩의 경로(문서 기준 상대 경로 `el.src = 'next.ogg'`,
   팩 루트 기준 `/media/a.ogg`)와 `file:<이름>`(`config/better-uiux/images/`)을 넣을 수 있다. 네트워크 주소(`https://`, `//host`), 다른 팩 주소, 바인딩은
   `SecurityError` 다. 서버가 연 화면의 스크립트는 팩 경로만 된다(`file:` 도 `SecurityError`). `src` 를 바꾸면 그 요소의 재생기를 새로 만든다.
-- 없는 것: `playbackRate`, `buffered`, `played`, `seekable`, `textTracks`, `load()`, `new Audio()`(`document.createElement('audio')` 를 쓴다). 자동 재생 제한은 없다.
+- 없는 것: `buffered`, `played`, `seekable`, `textTracks`, `load()`, `new Audio()`(`document.createElement('audio')` 를 쓴다). 자동 재생 제한은 없다.
 
 ## 타이머와 비동기
 

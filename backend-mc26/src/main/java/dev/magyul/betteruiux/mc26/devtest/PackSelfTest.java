@@ -57,13 +57,13 @@ public final class PackSelfTest {
                 if (Minecraft.getInstance() == null) continue;                // 게임이 아직 뜨는 중
                 Boolean disconnected = main(() -> Minecraft.getInstance().gui.screen() instanceof DisconnectedScreen);
                 if (Boolean.TRUE.equals(disconnected)) {
-                    LOG.info("[packtest] DISCONNECTED 월드에 들어가기 전에 접속이 끊겼습니다(사유는 위의 접속 종료 로그)");
+                    LOG.info("[packtest] DISCONNECTED before joining the world (see the disconnect log above for the reason)");
                     finish();
                     return;
                 }
             }
             if (!joined) {
-                LOG.info("[packtest] FAIL 시간 안에 접속하지도 끊기지도 않았습니다");
+                LOG.info("[packtest] FAIL neither joined nor disconnected in time");
                 finish();
             }
         }, "better-uiux-packtest-watch");
@@ -81,7 +81,7 @@ public final class PackSelfTest {
 
     private static void finish() {
         long fails = RESULTS.stream().filter(r -> r.startsWith("FAIL")).count();
-        LOG.info("[packtest] 끝: {}개 중 실패 {}개", RESULTS.size(), fails);
+        LOG.info("[packtest] done: {} checks, {} failed", RESULTS.size(), fails);
         sleep(500);
         Minecraft.getInstance().execute(() -> Minecraft.getInstance().stop());
     }
@@ -189,7 +189,7 @@ public final class PackSelfTest {
             if (Boolean.getBoolean("betteruiux.selftest.publish")) largePublish();
         } catch (Throwable e) {
             check("자동 시험 중 예외: " + e, false);
-            LOG.warn("[packtest] 예외", e);
+            LOG.warn("[packtest] exception", e);
         }
         if (Boolean.getBoolean("betteruiux.selftest.stop")) {
             command("stop");                                              // 서버를 정상 종료시킨다(관리자 계정)
