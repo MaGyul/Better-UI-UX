@@ -48,11 +48,13 @@ public final class StyleResolver {
 
     private final List<Entry> entries = new ArrayList<>();
     private final Map<String, Keyframes> keyframes = new HashMap<>();
+    private final Map<String, CustomProperty> registered = new java.util.LinkedHashMap<>();
 
     public StyleResolver(List<Stylesheet> sheets) {
         int ordinal = 0;
         for (Stylesheet sheet : sheets) {
             keyframes.putAll(sheet.keyframes());   // 같은 이름이면 나중 시트가 이긴다
+            for (CustomProperty p : sheet.properties().values()) registered.putIfAbsent(p.name(), p);   // @property 는 처음 것이 이긴다(CSS 와 같다)
             for (Stylesheet.Rule r : sheet.rules()) entries.add(new Entry(r.selector(), r.declarations(), ordinal++, r.media()));
         }
     }
@@ -67,6 +69,42 @@ public final class StyleResolver {
 
     private String asset(String key, String value) {
         return inlineAssets != null && value != null && (key.equals("src") || value.contains("url(")) ? inlineAssets.apply(key, value) : value;
+    }
+
+    /** {@code @property} 로 등록한 변수(이름 → 정의). 없으면 비어 있다. */
+    public Map<String, CustomProperty> registered() { return java.util.Collections.unmodifiableMap(registered); }
+
+    /**
+     * 움직이는 등록 변수로 속성을 다시 푼다(애니메이션 엔진이 프레임마다 부른다, F10c). {@code customs} 의 {@code --변수} 값(움직이는 값 포함)으로
+     * {@code templates} 의 원래 글을 풀고, 줄임 속성을 나누고 길이 단위를 px 로 바꾼 결과를 돌려준다. 풀리지 않는 속성은 빠진다.
+     *
+     * @param keys 다시 풀 키(템플릿의 키)
+     * @param live 지금 움직이는 등록 변수 이름: 그 값은 {@code customs} 의 것을 쓰고, 다른 {@code --변수} 는 원래 글로 다시 푼다
+     */
+    public StyleMap reexpand(StyleMap customs, Map<String, String> templates, java.util.Collection<String> keys, Set<String> live) {
+        Map<String, String> raw = new HashMap<>();
+        for (Map.Entry<String, String> e : customs.entries().entrySet()) if (e.getKey().startsWith("--")) raw.put(e.getKey(), e.getValue());
+        for (Map.Entry<String, String> e : templates.entrySet()) {
+            if (e.getKey().startsWith("--") && !live.contains(e.getKey())) raw.put(e.getKey(), e.getValue());
+        }
+        long saved = varChars;
+        varChars = 0;                                     // 프레임마다 새로 푸는 값은 레이아웃 예산과 따로 센다
+        try {
+            Vars vars = new Vars(raw);
+            StyleMap out = new StyleMap();
+            for (String key : keys) {
+                String tpl = templates.get(key);
+                if (tpl == null) continue;
+                String r = key.startsWith("--") ? vars.get(key) : vars.replace(tpl, true, 0);
+                if (r != null) out.put(key, r);
+            }
+            Shorthands.finish(out);
+            CssMath.Env env = new CssMath.Env(viewW, viewH);
+            for (Map.Entry<String, String> e : out.entries().entrySet()) e.setValue(CssMath.resolve(e.getValue(), env));
+            return out;
+        } finally {
+            varChars = saved;
+        }
     }
 
     /** 이름으로 {@code @keyframes} 를 찾는다(없으면 null). */
@@ -84,7 +122,7 @@ public final class StyleResolver {
         LayoutBox parent = box.parent;
         if (parent != null) {
             for (Map.Entry<String, String> e : parent.style.entries().entrySet()) {
-                if (INHERITED.contains(e.getKey()) || e.getKey().startsWith("--")) base.put(e.getKey(), e.getValue());
+                if (INHERITED.contains(e.getKey()) || e.getKey().startsWith("--") && inheritsVar(e.getKey())) base.put(e.getKey(), e.getValue());
             }
         }
         applyTagDefaults(box, base);
@@ -126,8 +164,21 @@ public final class StyleResolver {
                 }
             }
         }
+        Map<String, String> templates = registered.isEmpty() ? Map.of() : templatesOf(base);
         substituteVars(base);
+        if (!registered.isEmpty() && checkRegistered(base) && !templates.isEmpty()) {
+            // 타입이 맞지 않아 초기값으로 바뀐 등록 변수: 그 변수를 쓴 속성을 바뀐 값으로 다시 푼다
+            base.entries().putAll(reexpand(base, templates, templates.keySet(), registered.keySet()).entries());
+        }
         finish(base, parent, null);
+        if (!registered.isEmpty()) {
+            Map<String, String> vars = new HashMap<>();
+            for (String name : registered.keySet()) {
+                String v = base.get(name);
+                if (v != null) vars.put(name, v);
+            }
+            base.setTemplates(templates, vars);
+        }
         box.style = base;
         box.origins = dynamicEntries.isEmpty() ? Map.of() : origins(base, staticRules, inlineApplied);
 
@@ -521,6 +572,55 @@ public final class StyleResolver {
     }
 
     private void substituteVars(StyleMap m) { substituteVars(m, m); }
+
+    /** 등록 변수를 물려받는가({@code inherits: false} 면 아니다). 등록하지 않은 변수는 늘 물려받는다. */
+    private boolean inheritsVar(String name) {
+        CustomProperty p = registered.get(name);
+        return p == null || p.inherits();
+    }
+
+    /**
+     * 등록 변수의 초기값을 채우고, 등록 변수를 (다른 변수를 거쳐서라도) 쓰는 속성의 원래 글을 모은다(움직일 때 다시 풀 것).
+     * 이 요소에 등록 변수가 없으면 초기값으로 둔다.
+     */
+    private Map<String, String> templatesOf(StyleMap m) {
+        for (CustomProperty p : registered.values()) {
+            if (!m.has(p.name()) && p.initial() != null) m.put(p.name(), p.initial());
+        }
+        Set<String> live = new java.util.HashSet<>(registered.keySet());
+        boolean grew = true;
+        for (int round = 0; grew && round < MAX_VAR_DEPTH; round++) {   // 등록 변수를 쓰는 --변수도 움직인다
+            grew = false;
+            for (Map.Entry<String, String> e : m.entries().entrySet()) {
+                if (e.getKey().startsWith("--") && !live.contains(e.getKey()) && CustomProperty.refersTo(e.getValue(), live)) grew |= live.add(e.getKey());
+            }
+        }
+        Map<String, String> out = null;
+        for (Map.Entry<String, String> e : m.entries().entrySet()) {
+            if (registered.containsKey(e.getKey()) || !CustomProperty.refersTo(e.getValue(), live)) continue;
+            if (out == null) out = new HashMap<>();
+            out.put(e.getKey(), e.getValue());
+        }
+        return out == null ? Map.of() : out;
+    }
+
+    /** 풀린 등록 변수 값을 타입대로 계산한다. 맞지 않으면 초기값(없으면 지운다): CSS 의 "계산 시점에 무효". */
+    private boolean checkRegistered(StyleMap m) {
+        CssMath.Env env = new CssMath.Env(viewW, viewH);
+        boolean invalid = false;
+        for (CustomProperty p : registered.values()) {
+            String v = m.get(p.name());
+            if (v == null) continue;
+            String c = p.computed(v, env);
+            if (c == null) {
+                invalid = true;
+                c = p.initial();
+            }
+            if (c == null) m.entries().remove(p.name());
+            else m.put(p.name(), c);
+        }
+        return invalid;
+    }
 
     /**
      * {@code var()} 를 푼다. CSS 처럼 순환하는 {@code --변수}(자기 참조 포함), 정의 없는 변수를 fallback 없이 부르는 {@code --변수},

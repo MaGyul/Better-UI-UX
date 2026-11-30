@@ -257,6 +257,7 @@ public final class UiDocument {
         this.resolver = new StyleResolver(sheets);
         this.resolver.setInlineAssets(inlineAssets);
         this.anim = new AnimationEngine(name -> resolver.keyframes(name));
+        this.anim.setCustomProperties(resolver.registered(), resolver::reexpand);   // @property(F10c)
         this.layoutEngine = new LayoutEngine(textMetrics, resolver, this::interpolate, this::widgetFor);
         this.layoutEngine.setImageSizer(imageSizer);
         this.layoutEngine.setDynState(state);              // :hover 같은 상태 규칙의 width/margin 등도 배치에 반영
@@ -272,13 +273,23 @@ public final class UiDocument {
         StyleMap target = box.withDynTiming(s, state);
         StyleMap out = anim.applyLayout(box.node, target, animTime());
         if (out == target) return s;
-        if (target == s) return out;
+        // 움직인 레이아웃 속성만 상자 스타일에 남긴다. --변수(@property)까지 남기면 그리기 패스가 그 값을 새 목표로 보고 전환을 다시 시작한다
+        if (target == s && !registeredMoved(out, s)) return out;
         StyleMap r = s.copy();
         for (String k : dev.magyul.betteruiux.core.anim.Interpolator.LAYOUT) {
             String v = out.get(k);
             if (v != null && !v.equals(target.get(k))) r.put(k, v);
         }
         return r;
+    }
+
+    /** 레이아웃 패스가 등록 변수({@code @property}) 값을 움직였는가. */
+    private boolean registeredMoved(StyleMap out, StyleMap s) {
+        for (String name : resolver.registered().keySet()) {
+            String v = out.get(name);
+            if (v != null && !v.equals(s.get(name))) return true;
+        }
+        return false;
     }
 
     /** 레이아웃 속성(width, margin …)이 아직 움직이는 중이면 매 프레임 다시 배치한다. */
