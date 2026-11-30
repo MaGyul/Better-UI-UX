@@ -192,6 +192,8 @@
   "better_uiux.demo.widgets.tab.input": "Input",
   "better_uiux.demo.widgets.tab.list": "List",
   "better_uiux.demo.widgets.title": "Built-in input widgets demo",
+  "better_uiux.widget.interactive_with_items": "<%s interactive=\"true\"> has no effect on a slot filled with items: clicks are sent as slotclick events instead (handle them with addEventListener('slotclick', …), Shift is e.shift)",
+  "better_uiux.widget.interactive_on_container": "<%s interactive=\"true\"> has no effect on a replaced container screen: vanilla already handles clicks on the menu's slots (left/right, Shift, dragging)",
   "better_uiux.widget.items_not_binding": "items=\"%s\" is not a value of the document. Write items=\"{name}\" and set it from a script with document.data.name = [...] (script variables are not visible to the document)",
   "better_uiux.widget.unknown_item": "Unknown item id in items: %s",
   "better_uiux.widget.grid_clamped": "<item-grid>: count %s / columns %s is too large; using at most %s cells (the slots of its numbering) and %s columns",

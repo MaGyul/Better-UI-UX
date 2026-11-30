@@ -480,6 +480,17 @@ public final class ContainerWidgets {
 
     // ---- 누를 수 있는 칸(F10e-6, screen-replace-plan 8.6 2단계) ----
 
+    /**
+     * {@code interactive} 가 효과 없는 곳을 알린다(요소마다 한 번): {@code items} 칸(누름은 {@code slotclick} 으로 간다)과 대체된 컨테이너 화면
+     * (메뉴 칸은 이미 바닐라가 누름을 받는다).
+     */
+    static void diagnoseInteractive(UiElement el) {
+        String v = el.attr("interactive");
+        if (v == null || el.document() == null) return;
+        if (dataBacked(el)) warnOnce(el, "interactive-items", () -> I18n.tr("better_uiux.widget.interactive_with_items", el.tag()));
+        else if (CONTAINER_DOCS.containsKey(el.document())) warnOnce(el, "interactive-container", () -> I18n.tr("better_uiux.widget.interactive_on_container", el.tag()));
+    }
+
     /** {@code interactive} 속성이 참인가(바인딩이면 푼다). 데이터 칸은 {@code slotclick} 을 쓰므로 해당하지 않는다. */
     static boolean interactiveAttr(UiElement el) {
         if (dataBacked(el)) return false;
@@ -573,6 +584,7 @@ public final class ContainerWidgets {
         @Override public void paint(UiGfx gfx, int x, int y, int w, int h, Frame frame) {
             Cells c = cells(el);
             c.diagnose(el);
+            diagnoseInteractive(el);
             int fx = slotFrameStart(x, w), fy = slotFrameStart(y, h);
             boolean tooltip = false;
             if (tooltipAllowed(el, frame, c)) {                              // 요소 상자가 아니라 가운데 놓인 18x18 틀 위에서만(격자의 cellAt 과 같다)
@@ -606,6 +618,7 @@ public final class ContainerWidgets {
         @Override public void paint(UiGfx gfx, int x, int y, int w, int h, Frame frame) {
             Cells c = cells(el);
             c.diagnose(el);
+            diagnoseInteractive(el);
             SlotCells sc = c.cells();
             int hover = -1;
             if (tooltipAllowed(el, frame, c)) {                              // 마우스를 요소의 (변환 전) 좌표로 옮겨 칸을 고른다
