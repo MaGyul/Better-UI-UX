@@ -55,7 +55,7 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - On replaced container screens, vanilla slots cannot be scaled or rotated: under a CSS scale/rotate the slot is placed at the transformed cell center (approximate, with a warning). Translations are exact ([item-slot / item-grid](Built-in-Tags#on-a-replaced-container-screen)).
 - Twin detection for mods that decorate every container screen is a guess (same widget class, same text, nearest position and size). Under `foreignWidgets = "vanilla"`, such a mod still keeps the container screen vanilla ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)).
 - Recipe viewers (JEI, REI, EMI) place their panels by the GUI area, but handlers they register for one vanilla screen class (click areas, areas to avoid) may not apply to a replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)).
-- On container screens `vanilla-input` has no effect, and pointer presses over a slot never reach the document ([Container screens](Replacing-Vanilla-Screens#container-screens)).
+- On container screens `vanilla-input` works only together with `vanilla-slots="true"` (decoration mode), and pointer presses over a slot never reach the document ([Container screens](Replacing-Vanilla-Screens#container-screens)).
 - Horse and nautilus inventories have `class:` ids, not `container/` ids, and menu screens without slots (the lectern) are never replaced ([Screen ids](Replacing-Vanilla-Screens#screen-ids)).
 
 ### HUD

@@ -55,7 +55,7 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 - 대체된 컨테이너 화면에서 바닐라 슬롯은 크기를 바꾸거나 돌릴 수 없다. CSS scale/rotate 아래에서는 변환된 칸 가운데에 놓는다(어림, 경고). 이동(translate)은 정확하다([item-slot / item-grid](Built-in-Tags-ko#대체된-컨테이너-화면에서)).
 - 모든 컨테이너 화면을 꾸미는 모드의 쌍둥이 판정은 어림이다(같은 위젯 클래스, 같은 글, 가장 가까운 자리·크기). `foreignWidgets = "vanilla"` 에서는 그런 모드가 있으면 여전히 컨테이너 화면이 바닐라로 남는다([다른 모드가 붙인 버튼](Replacing-Vanilla-Screens-ko#다른-모드가-붙인-버튼)).
 - 레시피 뷰어(JEI, REI, EMI)는 GUI 영역을 보고 창을 놓지만, 바닐라 화면 클래스 하나에 등록한 처리기(클릭 영역, 피할 영역)는 대체된 컨테이너 화면에 맞지 않을 수 있다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
-- 컨테이너 화면에서는 `vanilla-input` 이 효과가 없고, 슬롯 위의 포인터 누름은 문서에 가지 않는다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
+- 컨테이너 화면에서는 `vanilla-input` 이 `vanilla-slots="true"` 와 함께일 때만 된다(꾸미기 모드). 슬롯 위의 포인터 누름은 문서에 가지 않는다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
 - 말·노틸러스 인벤토리는 `container/` id 가 아니라 `class:` id 를 받는다. 슬롯 없는 메뉴 화면(독서대)은 대체하지 않는다([화면 id](Replacing-Vanilla-Screens-ko#화면-id)).
 
 ### HUD
