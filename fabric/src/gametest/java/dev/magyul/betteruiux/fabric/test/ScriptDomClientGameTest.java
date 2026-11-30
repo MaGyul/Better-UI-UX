@@ -46,10 +46,13 @@ public class ScriptDomClientGameTest implements FabricClientGameTest {
                         <checkbox id="armed" text="armed"/>
                         <button id="guard" width="80" height="20" text="guard" onClick="script:fired"/>
                         <textfield id="tf" width="120"/>
+                        <item-grid id="data" items="{test}" count="1"/>
+                        <item-grid id="bad" items="{script:test}" count="1"/>
                       </column>
                     </screen>
                     """);
             Files.writeString(base.resolve("ui/gt_dom.uijs"), """
+                    document.data.test = [{ id: 'minecraft:diamond', count: 64 }];   // F10g-3: items="{test}" 가 읽는다
                     const $ = (s) => document.querySelector(s);
                     const set = (s, v) => { $(s).textContent = String(v); };
                     let clicks = 0, ticks = 0, keys = [];
@@ -115,6 +118,15 @@ public class ScriptDomClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             check("abc".equals(attr(ctx, "#tf", "value")), "x 만 취소되고 순서는 지켜진다: " + attr(ctx, "#tf", "value"));
             check(text(ctx, "#keys").contains("Enter"), "keydown 이 key 이름과 함께 온다: " + text(ctx, "#keys"));
+
+            // F10g-3: 스크립트가 document.data 로 준 목록을 items="{test}" 칸이 그린다. {script:test} 는 문서 값이 아니라 고치는 법을 경고한다
+            String data = ctx.computeOnClient(mc -> {
+                var d = ((UiScreen) mc.gui.screen()).document();
+                var s = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(d.query("#data"));
+                boolean warned = d.diagnostics().stream().anyMatch(e -> e.diagnostic().message().contains("script:test") && e.diagnostic().message().contains("document.data"));
+                return (s == null ? "null" : s.getCount() + "x" + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem())) + "|" + warned;
+            });
+            check(data.equals("64xminecraft:diamond|true"), "items 칸: " + data);
 
             // 타이머
             int before = Integer.parseInt(text(ctx, "#tick"));
