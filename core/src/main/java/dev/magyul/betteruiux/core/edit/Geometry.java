@@ -58,6 +58,44 @@ public final class Geometry {
         return new Rect(x, y, w, hh);
     }
 
+    /**
+     * Shift 로 비율 유지(F10g-5): 끌기 시작 때({@code start})의 너비:높이를 지키도록 {@code r} 을 고친다. 모서리 손잡이는 더 많이(비율로) 움직인 축을
+     * 따르고 반대쪽 모서리를 고정한다. 변 손잡이는 다른 축을 시작 사각형의 가운데 기준으로 맞춘다. 최소 크기 아래로는 줄이지 않는다.
+     */
+    public static Rect keepAspect(Rect start, Handle h, Rect r, int minW, int minH) {
+        if (h == Handle.BODY || start.w() <= 0 || start.h() <= 0) return r;
+        double ratio = start.w() / (double) start.h();
+        boolean mL = h == Handle.W || h == Handle.NW || h == Handle.SW;
+        boolean mT = h == Handle.N || h == Handle.NW || h == Handle.NE;
+        boolean corner = h == Handle.NW || h == Handle.NE || h == Handle.SW || h == Handle.SE;
+        int w = r.w(), hh = r.h();
+        boolean byWidth;
+        if (corner) byWidth = Math.abs(w - start.w()) / (double) start.w() >= Math.abs(hh - start.h()) / (double) start.h();
+        else byWidth = h == Handle.W || h == Handle.E;
+        if (byWidth) hh = (int) Math.round(w / ratio);
+        else w = (int) Math.round(hh * ratio);
+        if (w < minW) {
+            w = minW;
+            hh = (int) Math.round(w / ratio);
+        }
+        if (hh < minH) {
+            hh = minH;
+            w = (int) Math.round(hh * ratio);
+        }
+        int x, y;
+        if (corner) {
+            x = mL ? start.right() - w : start.x();
+            y = mT ? start.bottom() - hh : start.y();
+        } else if (byWidth) {
+            x = mL ? start.right() - w : start.x();
+            y = start.centerY() - hh / 2;
+        } else {
+            x = start.centerX() - w / 2;
+            y = mT ? start.bottom() - hh : start.y();
+        }
+        return new Rect(x, y, w, hh);
+    }
+
     /** 손잡이의 화면 위치(중심). */
     public static int[] handleCenter(Rect r, Handle h) {
         int cx = switch (h) {

@@ -136,6 +136,8 @@ F0 에서 code-issues 에 반영한다.
 | D28 | 계획 12 | 6.1 을 앞당기나 | **2.2 바로 뒤로 당긴다**(3절) | F4b |
 | D29 | 계획 4.7 Ctrl+B | 입력 중 Ctrl+B 가 내레이터를 바꿈 | **알려진 한계로 적는다**(믹스인보다 싸고 심각도 낮음) | F10 |
 | D30 | F4 리뷰 뒤(사용자, 2026-11-21) | HUD 가 입력을 받나 | **기본은 마우스·키보드 모두 받지 않는다. 키 바인드(조작 설정에서 바꿀 수 있음, 기본 왼쪽 Alt)를 누르고 있는 동안만 마우스(이동·누르기·끌기·휠)를 받는다. 키보드는 언제나 받지 않는다.** 누름을 실제로 받은 HUD 문서만 사용자 입력으로 친다 | F4 더함 |
+| D31 | F10g-2 | 영상 `muted`/`autoplay`/`loop` 기본값 | **(a) 패널이 기본값(켜짐)을 보여 준다**(동작 그대로). (b) 기본을 HTML 처럼 끔은 하지 않는다 | F10g |
+| D32 | F10g-3 | 스크립트·Java 가 채우는 칸의 속성 | **`items="{바인딩}"`**(`from="script:이름"` 은 쓰지 않는다) | F10g |
 
 ## 5. 단계
 
@@ -290,6 +292,7 @@ F0 에서 code-issues 에 반영한다.
 | F10v | 영상 해독(2026-11-30 추가, 사용자 보고) | 그려지는 크기로 해독, 상한을 넘으면 빈칸 대신 첫 프레임·poster 와 우선순위, 상한을 코어 수로·`[media] maxVideos`(아래) | M | GT `Media`, 손(Prism) |
 | F10c | CSS·UIML | D16·D17·D18 의 효과 없는 것, 8.4-13, 8.4-14, 8.3-9, **새로: `@property`**, **반투명 아이템**(아래) | M+L | core 단위, XSD·lint·위키, GT 스크린샷 |
 | F10d | Java API·서버 | `5.5-open-params`(D26), `5.5-close-hook`, `5.5-i18n-fallback`, `2.6-collect-refs`, `2.6-reload`(D27) | M | GT `DedicatedServer`, 서버 스모크 |
+| F10g | 사용자 요청(2026-11-30, beta.4 뒤) | 미디어 컨트롤(볼륨 게이지, 영상 전체 화면), 영상 `muted` 기본값 표시, 스크립트·Java 가 채우는 `<item-grid>`, `{container.name}`, 에디터 Shift 비율 유지 크기 조절(아래) | M+L | core 단위, GT `Media`·`InventoryWidgets`·`Editor`·`ContainerPlacement` |
 | F10e | 구조·미래 대비 | 8.1-16(계획 3.6), 8.5-39(계획 5.13, JDK 26+ 전에), 8.5-40(5.14), 계획 8 의 2단계·2.3/6.4 꾸미기 모드(하기로 정함) | L | 항목마다 |
 | F10f | 새 기능: 팩 GLSL 셰이더 | 배경·이미지 셰이더 `shader(경로, 값…)`, 텍스트 에디터(게임 안 코드 에디터·VS Code) 지원, GUI 에디터는 지원하지 않음. 선행: F10c 의 `@property`. [shader-plan.md](shader-plan.md) | L | GT 스크린샷, 단위 |
 
@@ -313,6 +316,33 @@ F0 에서 code-issues 에 반영한다.
   - 확인할 것: 큰 아이템의 다른 길(`OversizedItemRenderer`, PIP)에도 같은 처리, 인챈트 광택, 두 로더. `<player-model>` 은 엔티티 렌더러라 이 방법으로 안 된다(지금처럼).
   - 되면 "50% 아래에서 숨김" 은 믹스인이 실패했을 때의 대체로만 남기고, 위키(UICSS 참조 opacity, 내장 태그 컨테이너 칸·한계, 알려진 한계, 닫힘 애니메이션)를 고친다.
   - 순서: 시제품(아틀라스 붙이기에 반투명 색) → 문서 아이템 → 컨테이너 슬롯 → 큰 아이템. 테스트: GT 스크린샷(opacity 0.5 의 아이템 픽셀이 바탕과 섞임), 컨테이너 페이드.
+- **사용자 요청(F10g, 2026-11-30)**: beta.4 를 쓰면서 보인 것. 확인한 내용과 방향:
+  1. **미디어 컨트롤 바: 볼륨 게이지와 전체 화면.** 지금 스피커 버튼은 음소거만 바꾼다(`BuiltinWidgets` 컨트롤 바, `el.setAttr("muted", …)`).
+     - 스피커에 마우스를 올리거나 누르면 볼륨 게이지(가로 막대, 끌어서 `volume` 0~1)를 펼친다. 음소거는 게이지 옆 스피커 아이콘을 누르거나 게이지를 0 으로.
+       키보드: 게이지에 포커스가 있으면 ←/→ 로 0.1씩. `volumechange` 이벤트와 내레이터(볼륨 %)도.
+     - `<video controls>` 에 전체 화면 버튼. 누르면 그 영상을 화면 전체(문서 위 층, 검은 바탕, 비율 유지)로 그리고 컨트롤 바를 아래에 둔다.
+       Esc·버튼·더블클릭으로 돌아온다(Esc 는 화면을 닫지 않고 전체 화면만 끝낸다). 재생기는 그대로 써서 끊기지 않는다. 그리는 크기가 커지므로 F10v 의 해독 크기(960 까지)가 따라간다.
+       스크립트 `el.requestFullscreen()`/`document.exitFullscreen()` 과 `fullscreenchange` 이벤트(선택), CSS `:fullscreen`(선택).
+  2. **영상 `muted` 표시가 실제와 다르다.** 확인: 설계상 `<video>` 는 속성이 없으면 자동·반복 재생 + 음소거다(`MediaPlayers.applyAttributes`, 위키 "plays automatically, looped and muted").
+     그런데 에디터 요소 패널의 `muted`·`autoplay`·`loop` 체크는 속성이 없으면 꺼진 것으로 보여, 꺼져 있는데 음소거로 재생되는 것처럼 보인다(`<audio>` 는 기본이 꺼짐이라 맞다).
+     고칠 방향(정함 D31 = a, 2026-11-30): (a) 패널이 태그의 기본값(영상이면 켜짐)을 보여 주고, 체크를 바꾸면 명시 값(`muted="false"`)을 쓴다 — 동작은 그대로,
+     (b) `<video>` 기본을 HTML 처럼(음소거·자동·반복 모두 꺼짐) 바꾼다 — 기존 팩의 배경 영상이 멈추고 소리가 난다.
+  3. **스크립트·Java 가 채우는 `<item-grid>`/`<item-slot>`.** 지금 칸은 메뉴 슬롯(대체 컨테이너)이나 플레이어 인벤토리만 보인다.
+     - 새 속성 `items`: `<item-grid items="{shop.items}" count="27" columns="9"/>`. 값은 배열 `[{id, count, components?(선택: name, enchanted, damage)}, null, …]`
+       (null·빈 칸 허용). `{바인딩}` 이 가리키는 값은 스크립트 `document.data.shop = {items: [...]}`, Java `doc.set("shop.items", List<ItemStack|Map>)`·데이터 소스.
+       사용자가 제안한 `from="script:container"` 대신 별도 속성으로 한다: `from` 은 시작 번호라 숫자 규칙·`numbering` 과 섞이지 않게(정함 D32 = `items`, 2026-11-30).
+     - 그리기: 실제 `ItemStack` 을 만들어 바닐라처럼(개수·내구도·인챈트 광택·툴팁). 반투명·opacity 는 F10c 를 따른다.
+     - 입력: 게임 인벤토리와 연결하지 않는다(서버가 모르는 아이템). 칸 클릭·우클릭·Shift·끌어 놓기는 `slotclick` 이벤트({index, button, shift, item})로 문서·스크립트·Java(`doc.on`)에 알린다.
+       옮기기·쌓기 같은 규칙은 스크립트가 배열을 바꿔서 한다. 서버 화면에서는 서버 동작(`server:`)으로 보낸다.
+     - 테스트: core 단위(배열 해석, null 칸, 잘못된 id 경고), GT(픽셀이 아니라 칸 상태·툴팁·이벤트).
+  4. **`{container.name}`.** 이름표로 이름을 붙인 상자·호퍼 등은 바닐라 화면 제목이 그 이름이다(서버가 보낸 `getTitle()`). 대체 문서에는 `{menu.size}` 등만 있고 제목 값이 없다.
+     - `bindMenu` 에서 `{container.name}`(화면 제목 글자, 이름이 없으면 기본 이름 "Chest" 의 번역)과 `{container.customName}`(이름표 이름일 때만, 아니면 빈 값)을 준다. `{menu.title}` 도 같은 값(별칭).
+       제목은 메뉴가 열릴 때 정해지므로 다시 묶을 필요가 없다. 1대1 문서도 같다. 기본 번들 상자 화면이 이 값을 쓰게 바꾼다. 위키 컨테이너 화면 절.
+  5. **에디터: Shift 를 누른 채 크기 조절하면 처음 비율 유지.** 확인: 지금 Shift+누름은 끌기보다 먼저 "선택에 넣고 빼기"로 처리된다(`EditorController` press).
+     - 선택된 요소의 손잡이 위에서 누르면 Shift 가 있어도 손잡이 끌기를 먼저 한다(손잡이 밖의 Shift+클릭은 그대로 여러 개 선택).
+     - 끄는 동안 Shift 가 눌려 있으면 끌기 시작 때의 너비:높이 비율을 지킨다: 모서리 손잡이는 더 많이 움직인 축을 따르고, 변 손잡이는 다른 축을 가운데 기준으로 맞춘다(`Geometry.resize`).
+       끄는 중에 Shift 를 누르고 떼면 바로 바뀐다. 상태 표시줄에 "비율 유지". 최소 크기·격자 맞춤과 함께.
+  - 순서(정함, 2026-11-30, 사용자): 4 → 2 → 5 → 1 → 3, F10e·F10f 보다 먼저.
 - 릴리스(정함, 2026-11-30, 사용자: 두 단계씩): F10a+b 뒤 1.0.0-beta.3, F10c+d 뒤 beta.4, F10e+f 뒤 beta.5. F10e·F10f 는 각자 계획 문서를 먼저 고친다.
 - 정함(2026-11-30, 사용자): D17 `reducedMotion` 은 `[screens]` 섹션. shader-plan S1(`effect()` 하나, 표현력이 기준)·S2(허용한 서버만)·S3(`shader(경로, 값…)` 인자 → `uniform` 선언 순서. `@property` 를 F10c 에 더해 선행으로).
 - F10e 의 선택 항목(계획 8 의 2단계, 2.3/6.4 꾸미기 모드)도 한다(2026-11-30, 사용자). 열린 결정 없음.
@@ -388,4 +418,5 @@ code-issues 의 항목은 모두 5절 어딘가에 한 번 나온다. 계획 몫
 | 2026-11-30 | F10v 영상 해독 | df2b3d8 | 그린 크기로 해독(160~960 단계, 커지면 바로·작아지면 2초 뒤 다시 열기), 해독 자리는 재생 중 → 넓은 순으로 상한까지, 나머지와 자리를 기다리는 영상은 첫 프레임 한 장(따로 스레드 하나), 상한은 코어 절반(3~8)·`[media] maxVideos`(설정 저장·packs reload 에서 다시 읽음). 고침 중 찾은 것: `frame()` 이 자리 허락 없이 해독 스레드를 열던 길. 테스트: GT `Media` 의 `decodesAtTheDrawnSize`(40px 영상 160, 큰 영상 960, 배율 4)·`slotsGoToPlayingLargeVideos`(상한 2, 영상 6개 모두 그림, 큰 영상이 자리). 전체 GameTest 통과. 위키 영상·소리·설정·알려진 한계 |
 | 2026-11-30 | F10c CSS·UIML | dcdb8d0, 2b7f43a, a71d9ee, 513059b, d4dc336(PR #12) | ① 미디어 범위 형식(값이 앞, 양쪽 범위), % 와 다른 단위를 섞은 calc, em 은 그 요소의 font-size, `[screens] reducedMotion`(D17), 핫리로드가 문서가 읽은 다른 팩 폴더도 감시(8.3-9). ② `<screen title>`(화면 제목·내레이터), `<hud use>`(blur 빼고), 비모달 dialog 는 어둡게 하지 않음(D16), overflow: clip, break-spaces, border-style: double(3px 이상 두 줄), background-repeat: space/round, fit-content(), text-shadow 오프셋·색, 경고만(display inline 등, overflow scroll/auto, keep-all, min-content, text-shadow 흐림). ③ `@property`(타입별 계산·무효 값은 초기값·inherits false, 전환·키프레임으로 움직이고 그 변수를 쓰는 속성을 프레임마다 다시 풂, 레이아웃 속성은 다시 배치, 움직이는 상속 값을 자식이 따름). ④ 반투명 아이템: 믹스인 3개(두 로더)가 GuiItemRenderState 에 불투명도를 적고 아틀라스 조각을 미리 곱한 색으로 붙임, 개수·막대·쿨다운도. 문서 아이템·위젯 칸·바닐라 슬롯이 패널과 함께 흐려지고 0 일 때만 숨김. 큰 아이템(OversizedItemRenderer)은 불투명. 테스트: core `F10cCssTest`·`F10cPaintTest`·`PropertyRuleTest`, GT `Css3Visual`(0.5·0.25 아이템 픽셀이 바탕과 섞임)·`ScreenCloseAnim`(페이드 인 중 슬롯 제자리·흐림). 위키 UICSS·설정·내장 태그·UIML·UI 팩·알려진 한계(영·한) |
 | 2026-11-30 | F10d Java API·서버 | 431ab25 | `ServerSync.open` 의 params 를 `{params.키}`(넘기지 않은 키는 빈 값)·스크립트 `screen.params`(D26), 받는 중 미룬 열기도 params 를 든다. `UiApi.onDocumentClosed`(화면이 닫히거나 바뀜, 핫리로드의 옛 문서, HUD 다시 읽기·끄기). 모드 키의 언어 대체: 키의 모드 `assets/<모드id>/lang`(지금 언어 → en_us), 첫 마디·둘째 마디. 낱개 화면 발행이 `packs:` 같은 다른 참조를 건너뜀(2.6-collect-refs). `/serverui reload`(발행 권한, D27): server-ui·공유 팩·[server] 설정을 다시 읽고 접속 중인 클라이언트에 새 목록. 테스트: core `ModLangFallbackTest`, GT `DedicatedServer`(params·닫힘 훅·reload·다른 팩 참조 발행), 두 로더 서버 스모크. 위키 Java API·서버 동기화·UIML·스크립트 모듈(영·한), VS Code 기준 타입 |
-| 2026-11-30 | 1.0.0-beta.4 릴리스 | (이 커밋) | F10v(영상 해독)·F10c(CSS·UIML, @property, 반투명 아이템)·F10d(Java API·서버). 전체 GameTest(F10d 끝), 전용 서버 GT, 두 로더 서버 스모크, core 단위 통과. NeoForge 반투명 아이템·컨테이너 페이드 손 확인(사용자). 스크립트 애드온은 그대로 1.0.0-beta |
+| 2026-11-30 | 1.0.0-beta.4 릴리스 | dd4425d(main a2beab4) | F10v(영상 해독)·F10c(CSS·UIML, @property, 반투명 아이템)·F10d(Java API·서버). 전체 GameTest(F10d 끝), 전용 서버 GT, 두 로더 서버 스모크, core 단위 통과. NeoForge 반투명 아이템·컨테이너 페이드 손 확인(사용자). 스크립트 애드온은 그대로 1.0.0-beta |
+| 2026-11-30 | F10g 사용자 요청 | e394523, 92922d3, 6142a66, d298c65, 26f816d | ④ `{container.name}`·`{container.customName}`·`{menu.title}`. ② 요소 패널의 미디어 켬/끔을 체크 칸으로, 태그 기본값(영상은 켜짐)을 보임(D31=a). ⑤ 에디터 Shift 비율 유지 크기 조절(손잡이 위 Shift 는 선택 추가보다 크기 조절). ① 컨트롤 바: 스피커 옆 볼륨 게이지(올리면 펼침, 끌기·휠·↑↓), 영상 전체 화면(문서 맨 위, 비율 유지, 그 크기로 해독, Esc 는 전체 화면만, `fullscreenchange`). ③ `items="{바인딩}"` 칸(D32): 목록 원소 null·id·맵·ItemStack, 바닐라처럼 그림, `slotclick`/`SLOT_CLICK`, 게임 인벤토리는 그대로. 테스트: core `EditorWidgetsTest`·`GeometryAspectTest`·`MediaControlsTest`, GT `ContainerPlacement`·`ScreenCloseAnim`·`Media`(전체 화면 해독 크기·Esc)·`InventoryWidgets`(데이터 칸). 위키(영·한) |

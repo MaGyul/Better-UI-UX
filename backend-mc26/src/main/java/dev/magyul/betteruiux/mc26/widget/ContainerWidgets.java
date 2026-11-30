@@ -129,12 +129,29 @@ public final class ContainerWidgets {
         private final boolean inventory;
         private final AbstractContainerMenu container;
         private final LocalPlayer player;
+        /** {@code items} 로 채우는 칸이면 그 목록(아니면 null). */
+        private final java.util.List<?> data;
 
         private Cells(SlotCells cells, boolean inventory, AbstractContainerMenu container, LocalPlayer player) {
+            this(cells, inventory, container, player, null);
+        }
+
+        private Cells(SlotCells cells, boolean inventory, AbstractContainerMenu container, LocalPlayer player, java.util.List<?> data) {
             this.cells = cells;
             this.inventory = inventory;
             this.container = container;
             this.player = player;
+            this.data = data;
+        }
+
+        /** {@code items} 로 채우는 칸인가. */
+        public boolean data() { return data != null; }
+
+        /** 데이터 칸 {@code k} 의 목록 원소(범위 밖·빈 칸이면 null). */
+        public Object dataItem(int k) {
+            if (data == null || !cells.has(k)) return null;
+            long n = cells.number(k);
+            return n >= 0 && n < data.size() ? data.get((int) n) : null;
         }
 
         public SlotCells cells() { return cells; }
@@ -155,7 +172,7 @@ public final class ContainerWidgets {
          * 스택은 그릴 때마다 읽는다: {@code LocalPlayer} 는 리스폰·차원 이동 때 새 객체라 붙잡아 두지 않는다(만든 프레임에만 쓴다).
          */
         public Target target(int k) {
-            if (!cells.has(k)) return Target.NONE;
+            if (data != null || !cells.has(k)) return Target.NONE;
             long n = cells.number(k);
             if (!inventory) {
                 AbstractContainerMenu m = container != null ? container : player == null ? null : player.inventoryMenu;
@@ -178,6 +195,7 @@ public final class ContainerWidgets {
          * 문서화된 쓰임이다(5.7).
          */
         void diagnose(UiElement el) {
+            if (data != null) return;                                       // 데이터 칸은 번호 체계가 없다
             boolean slot = "item-slot".equals(el.tag());
             if (!cells.numbered()) {
                 String raw = el.attr("slot");
@@ -220,6 +238,7 @@ public final class ContainerWidgets {
      * 면 41. 자르면 요소마다 한 번 경고한다.
      */
     public static Cells cells(UiElement el, AbstractContainerMenu container) {
+        if (dataBacked(el)) return dataCells(el);
         String numbering = el.attr("numbering");
         if (numbering != null && numbering.indexOf('{') >= 0 && el.document() != null) numbering = el.document().resolveText(numbering);
         boolean inventory = numbering != null && "inventory".equalsIgnoreCase(numbering.trim());
@@ -325,12 +344,129 @@ public final class ContainerWidgets {
         return new Painted(stack, null);
     }
 
+    // ---- 스크립트·Java 가 채우는 칸(F10g-3, D32) ----
+
+    /** {@code items} 속성이 있는가: 게임 메뉴가 아니라 문서의 목록으로 칸을 채운다. 컨테이너 화면의 슬롯 배치는 이 요소를 건너뛴다. */
+    public static boolean dataBacked(UiElement el) {
+        String v = el.attr("items");
+        return v != null && !v.isBlank();
+    }
+
+    /** 데이터 칸 목록의 최대 길이(서버·스크립트가 큰 값으로 그리기를 멈추게 하지 못한다). */
+    static final int MAX_DATA_CELLS = 1024;
+
+    /**
+     * {@code items} 의 값: {@code {shop.items}} 를 문서 값(스크립트 {@code document.data}, Java {@code doc.set}/바인딩)으로 푼다.
+     * 목록이면 그대로, 하나(아이템 id 글자·맵·ItemStack)면 원소 하나짜리 목록, 없으면 빈 목록.
+     */
+    static java.util.List<?> dataList(UiElement el) {
+        String raw = el.attr("items").trim();
+        String expr = raw.startsWith("{") && raw.endsWith("}") ? raw.substring(1, raw.length() - 1) : raw;
+        // 바인딩 식이 아니면(스크립트 지역 변수를 가리키려는 {script:x} 등) 빈 칸이 된다: 고치는 법과 함께 한 번 알린다
+        if (expr.contains(":") || dev.magyul.betteruiux.core.doc.BindExpr.tryParse(expr.trim()) == null) {
+            warnOnce(el, "items-expr", () -> I18n.tr("better_uiux.widget.items_not_binding", raw));
+        }
+        UiDocument d = el.document();
+        Object v = d == null ? null : d.evaluate(expr);
+        if (v instanceof java.util.List<?> l) return l.size() > MAX_DATA_CELLS ? l.subList(0, MAX_DATA_CELLS) : l;
+        if (v instanceof Object[] a) return java.util.Arrays.asList(a).subList(0, Math.min(a.length, MAX_DATA_CELLS));
+        return v == null || "".equals(v) ? java.util.List.of() : java.util.List.of(v);
+    }
+
+    /** 데이터 칸: 격자는 {@code from}(목록의 시작 번호, 기본 0)부터 {@code count}(없으면 목록 끝까지) 칸, {@code item-slot} 은 {@code slot}(기본 0) 한 칸. */
+    private static Cells dataCells(UiElement el) {
+        java.util.List<?> list = dataList(el);
+        SlotCells c;
+        if ("item-slot".equals(el.tag())) {
+            c = SlotCells.slot(intAttr(el, "slot", 0));
+        } else {
+            int from = Math.max(0, intAttr(el, "from", 0));
+            int count = intAttr(el, "count", Math.max(0, list.size() - from));
+            c = SlotCells.grid(from, count, intAttr(el, "columns", 9), MAX_DATA_CELLS);
+        }
+        return new Cells(c, false, null, Minecraft.getInstance().player, list);
+    }
+
+    /**
+     * 목록 원소 → 스택. {@code null}·빈 글자는 빈 칸, 글자는 아이템 id(1개), {@code ItemStack} 은 그대로(복사), 맵은
+     * {@code {id, count, name, enchanted, damage}}. 모르는 id 는 빈 칸(요소마다 한 번 경고).
+     */
+    static ItemStack stackOf(UiElement el, Object v) {
+        if (v == null) return ItemStack.EMPTY;
+        if (v instanceof ItemStack s) return s.copy();
+        String id;
+        int count = 1;
+        java.util.Map<?, ?> m = v instanceof java.util.Map<?, ?> mm ? mm : null;
+        if (m != null) {
+            id = m.get("id") == null ? "" : String.valueOf(m.get("id"));
+            if (m.get("count") instanceof Number n) count = n.intValue();
+        } else {
+            id = String.valueOf(v);
+        }
+        if (id.isBlank()) return ItemStack.EMPTY;
+        Identifier key = Identifier.tryParse(id.trim());
+        var item = key == null ? java.util.Optional.<net.minecraft.world.item.Item>empty() : net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key);
+        if (item.isEmpty()) {
+            warnOnce(el, "item:" + id, () -> I18n.tr("better_uiux.widget.unknown_item", id));
+            return ItemStack.EMPTY;
+        }
+        ItemStack s = new ItemStack(item.get(), Math.clamp(count, 1, 99));
+        if (m != null) {
+            if (m.get("name") instanceof String name && !name.isEmpty()) s.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal(name));
+            if (m.get("enchanted") instanceof Boolean b) s.set(net.minecraft.core.component.DataComponents.ENCHANTMENT_GLINT_OVERRIDE, b);
+            if (m.get("damage") instanceof Number dmg && s.isDamageableItem()) s.setDamageValue(Math.clamp(dmg.intValue(), 0, s.getMaxDamage()));
+        }
+        return s;
+    }
+
+    /** 데이터 칸 하나: 틀, 스택과 장식(개수·내구도), 마우스가 위면 바닐라 아이템 툴팁. 반투명은 F10c 처럼 칸의 불투명도. */
+    private static Painted paintDataCell(UiGfx gfx, UiElement el, Object entry, int fx, int fy, boolean framed, boolean tooltip, UiWidget.Frame frame) {
+        if (framed) frame(gfx, fx, fy);
+        if (!(gfx.unwrapped() instanceof McGfx mc)) return null;
+        ItemStack stack = stackOf(el, entry);
+        if (stack.isEmpty()) return new Painted(ItemStack.EMPTY, null);
+        var g = mc.graphics();
+        var font = Minecraft.getInstance().font;
+        int ix = fx + 1, iy = fy + 1;
+        dev.magyul.betteruiux.mc26.render.ItemAlpha.run(gfx.opacity(), () -> {
+            g.item(stack, ix, iy);
+            g.itemDecorations(font, stack, ix, iy);
+        });
+        if (tooltip) {
+            g.setTooltipForNextFrame(font, stack, frame.mouseX(), frame.mouseY());
+            TOOLTIPS.incrementAndGet();
+        }
+        return new Painted(stack, null);
+    }
+
+    /** 데이터 칸을 누름: 칸 번호(목록의 번호)를 찾아 {@code slotclick} 을 보낸다. 칸 사이·둘레는 받지 않는다. */
+    private static int dataCellAt(UiElement el, int x, int y) {
+        Cells c = cells(el);
+        SlotCells sc = c.cells();
+        if ("item-slot".equals(el.tag())) {
+            int fx = slotFrameStart(el.x(), el.width()), fy = slotFrameStart(el.y(), el.height());
+            return x >= fx && x < fx + 18 && y >= fy && y < fy + 18 ? 0 : -1;
+        }
+        return sc.cellAt(x - el.x(), y - el.y());
+    }
+
+    private static boolean dataPress(UiElement el, int x, int y, int button) {
+        int k = dataCellAt(el, x, y);
+        if (k < 0) return false;
+        Cells c = cells(el);
+        long n = c.cells().number(k);
+        el.document().fireSlotClick(el.node(), (int) n, button, c.dataItem(k));
+        return true;
+    }
+
     static final class SlotWidget implements UiWidget {
         private final UiElement el;
 
         SlotWidget(UiElement el) { this.el = el; }
 
-        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return false; }   // 표시만 한다(컨테이너 화면의 누름은 놓인 슬롯·바닐라의 것)
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return dataBacked(el) && dataCellAt(el, x, y) >= 0; }   // 데이터 칸만 누름을 받는다
+
+        @Override public boolean mousePressed(UiElement e, int x, int y, int button) { return dataBacked(el) && dataPress(el, x, y, button); }
 
         @Override public int intrinsicWidth() { return 18; }
 
@@ -345,7 +481,8 @@ public final class ContainerWidgets {
                 int[] m = el.document().localPoint(el, frame.mouseX(), frame.mouseY());
                 tooltip = m[0] >= fx && m[0] < fx + 18 && m[1] >= fy && m[1] < fy + 18;
             }
-            Painted p = paintCell(gfx, c.target(0), fx, fy, framed(el), tooltip, frame);
+            Painted p = c.data() ? paintDataCell(gfx, el, c.dataItem(0), fx, fy, framed(el), tooltip, frame)
+                    : paintCell(gfx, c.target(0), fx, fy, framed(el), tooltip, frame);
             PAINTED.put(el.node(), new Painted[] {p});
         }
     }
@@ -355,7 +492,9 @@ public final class ContainerWidgets {
 
         GridWidget(UiElement el) { this.el = el; }
 
-        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return false; }   // 칸 사이·둘레의 누름은 조상·바닐라의 것
+        @Override public boolean takesPress(UiElement e, int x, int y, int button) { return dataBacked(el) && dataCellAt(el, x, y) >= 0; }   // 데이터 칸만. 칸 사이·둘레의 누름은 조상·바닐라의 것
+
+        @Override public boolean mousePressed(UiElement e, int x, int y, int button) { return dataBacked(el) && dataPress(el, x, y, button); }
 
         @Override public int intrinsicWidth() { return cells(el).cells().width(); }
 
@@ -372,7 +511,10 @@ public final class ContainerWidgets {
             }
             boolean framed = framed(el);
             Painted[] out = new Painted[sc.count()];
-            for (int k = 0; k < sc.count(); k++) out[k] = paintCell(gfx, c.target(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, frame);
+            for (int k = 0; k < sc.count(); k++) {
+                out[k] = c.data() ? paintDataCell(gfx, el, c.dataItem(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, frame)
+                        : paintCell(gfx, c.target(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, frame);
+            }
             PAINTED.put(el.node(), out);
         }
     }
