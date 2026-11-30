@@ -9,8 +9,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 import java.util.function.DoubleSupplier;
 import javax.sound.sampled.AudioFormat;
 import net.minecraft.client.resources.sounds.AbstractSoundInstance;
@@ -34,11 +32,21 @@ import net.minecraft.util.valueproviders.ConstantFloat;
  */
 public abstract class MediaSoundInstance extends AbstractSoundInstance implements TickableSoundInstance {
     static final Identifier ID = Identifier.fromNamespaceAndPath("better_uiux", "media");
-    private static final Executor OPEN = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "better-uiux-media-audio-open");
-        t.setDaemon(true);
-        return t;
-    });
+    /**
+     * 해독기 열기·닫기. 스레드 두 개로 상한을 둔다(code-issues 8.7-6): 전에는 상한 없는 풀이라 ←/→ 를 누르고 있으면 수십 개가 동시에 열리고,
+     * 순수 Java 해독기는 각각 파일 전체를 읽어 메모리가 치솟았다. 줄 선 열기는 취소됐으면 열지 않는다.
+     */
+    private static final java.util.concurrent.ExecutorService OPEN = new java.util.concurrent.ThreadPoolExecutor(2, 2, 30, java.util.concurrent.TimeUnit.SECONDS,
+            new java.util.concurrent.LinkedBlockingQueue<>(), r -> {
+                Thread t = new Thread(r, "better-uiux-media-audio-open");
+                t.setDaemon(true);
+                return t;
+            });
+
+    /** 지금 열려 있는 소리 해독기 수(GameTest·누수 확인용). */
+    private static final java.util.concurrent.atomic.AtomicInteger OPEN_DECODERS = new java.util.concurrent.atomic.AtomicInteger();
+
+    public static int openDecoders() { return OPEN_DECODERS.get(); }
 
     /** 로더별 하위 클래스를 만든다. */
     public interface Factory {
@@ -97,6 +105,15 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
 
     boolean finished() { return stream.finished(); }
 
+    /**
+     * 볼륨을 바로 엔진 채널에 넣는다. 엔진은 틱마다 {@link #tick()} 으로 볼륨을 읽는데, 게임이 일시 정지한 동안에는 틱을 돌리지 않아
+     * 볼륨·음소거 슬라이더를 바꿔도 들리던 대로였다(code-issues 8.7-8). {@code refreshCategoryVolume} 은 그 범주 채널의 볼륨을 다시 계산한다.
+     */
+    void pushVolume() {
+        this.volume = (float) Math.max(0, Math.min(1, volumeSource.getAsDouble()));
+        net.minecraft.client.Minecraft.getInstance().getSoundManager().refreshCategoryVolume(getSource());
+    }
+
     /** 재생 중에 반복 여부를 바꾼다(스트림을 다시 만들지 않아 끊기지 않는다). */
     void setLoop(boolean loop) { stream.setLoop(loop); }
 
@@ -122,6 +139,8 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
         private final Path file;
         private final String ext;
         private final double startSec;
+        /** 열 때의 재생 위치(초). 소리 객체를 만든 때가 아니라 해독기를 연 순간의 시계 위치로 탐색한다(code-issues 8.7-5). null 이면 startSec. */
+        private final DoubleSupplier position;
         private volatile boolean loop;                                 // 재생 중에 바뀔 수 있다(el.loop): 다음에 끝에 닿을 때 본다
         private volatile int wraps;
         private final int sampleRate;
@@ -134,11 +153,12 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
         private int leftoverPos;
         private volatile boolean finished, cancelled;
 
-        PcmStream(Path file, String src, double startSec, boolean loop, int sampleRate) { this(file, src, startSec, loop, sampleRate, 1, 1); }
+        PcmStream(Path file, String src, double startSec, boolean loop, int sampleRate) { this(file, src, startSec, loop, sampleRate, 1, 1, null); }
 
         /** @param tempo 음높이를 그대로 두고 바꿀 빠르기(1 = 그대로) @param pitch 엔진에 줄 빠르기·음높이(1 = 그대로) */
-        PcmStream(Path file, String src, double startSec, boolean loop, int sampleRate, double tempo, float pitch) {
+        PcmStream(Path file, String src, double startSec, boolean loop, int sampleRate, double tempo, float pitch, DoubleSupplier position) {
             this.file = file;
+            this.position = position;
             this.ext = MediaFormats.extension(src);
             this.startSec = startSec;
             this.loop = loop;
@@ -153,11 +173,46 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
             if (decoder != null || cancelled) return;
             try {
                 decoder = MediaDecoders.open(file, ext, new MediaDecoder.Options(16, false, true));
+                OPEN_DECODERS.incrementAndGet();
+                if (cancelled) {                                       // 여는 동안 멈췄다: 엔진이 붙이지 않을 수 있으니 여기서 닫는다(8.7-6)
+                    closeDecoder();
+                    return;
+                }
                 if (decoder.info().sampleRate() != sampleRate) throw new IOException("sample rate changed");
-                if (startSec > 0) decoder.seek(startSec);
+                // 시계는 여는 동안에도 갔다: 지금 위치로 탐색하고, 탐색(순수 Java 는 처음부터 해독)에 걸린 만큼 더 버린다(8.7-5)
+                double target = position == null ? startSec : position.getAsDouble();
+                if (target > 0) decoder.seek(target);
+                if (position != null) skip(position.getAsDouble() - target);
             } catch (IOException | RuntimeException | LinkageError e) {
                 finished = true;
+                closeDecoder();
             }
+        }
+
+        /** 앞으로 {@code sec} 초만큼 해독해 버린다(0.03 초 아래는 무시). 남은 조각은 {@code leftover} 로 이어진다. */
+        private void skip(double sec) throws IOException {
+            if (!(sec > 0.03) || decoder == null) return;
+            long samples = Math.round(Math.min(sec, 10) * sampleRate) * MediaDecoder.Info.CHANNELS;
+            while (samples > 0 && !cancelled) {
+                MediaDecoder.Packet p = decoder.next();
+                if (p == null) return;                                 // 끝: 반복이면 read 가 처음으로 돌아간다
+                if (!(p instanceof MediaDecoder.AudioChunk a)) continue;
+                short[] pcm = a.pcm();
+                if (pcm.length <= samples) {
+                    samples -= pcm.length;
+                } else {
+                    leftover = pcm;
+                    leftoverPos = (int) samples;
+                    samples = 0;
+                }
+            }
+        }
+
+        private void closeDecoder() {
+            if (decoder == null) return;
+            decoder.close();
+            decoder = null;
+            OPEN_DECODERS.decrementAndGet();
         }
 
         boolean finished() { return finished; }
@@ -166,7 +221,14 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
 
         int wraps() { return wraps; }
 
-        void cancel() { cancelled = true; }
+        /**
+         * 멈춘다. 해독기는 열기 실행기에서 닫는다: 엔진이 채널을 놓아 {@link #close()} 가 불리지 않는 경우에도 새지 않게(8.7-6).
+         * 렌더 스레드는 열기가 끝나기를 기다리지 않는다(이 객체의 잠금은 실행기 스레드가 잡는다).
+         */
+        void cancel() {
+            cancelled = true;
+            OPEN.execute(this::close);
+        }
 
         @Override public AudioFormat getFormat() { return format; }
 
@@ -180,6 +242,10 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
             if (decoder == null || finished || cancelled) {
                 finished = true;
                 return null;
+            }
+            if (leftover != null && leftoverPos < leftover.length) {         // 열 때 버리고 남은 조각(skip)
+                stretch.put(leftover, leftoverPos, (leftover.length - leftoverPos) & ~1);
+                leftover = null;
             }
             int samples = Math.max(2, size / 2) & ~1;
             short[] tmp = new short[samples];
@@ -268,8 +334,7 @@ public abstract class MediaSoundInstance extends AbstractSoundInstance implement
         @Override
         public synchronized void close() {
             cancelled = true;
-            if (decoder != null) decoder.close();
-            decoder = null;
+            closeDecoder();
         }
     }
 }
