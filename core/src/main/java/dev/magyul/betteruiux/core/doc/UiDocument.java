@@ -2180,7 +2180,7 @@ public final class UiDocument {
 
     /**
      * 요소가 보이는 불투명도: 자신과 조상의 마지막으로 그린 {@code opacity} 곱(0~1). 보이지 않으면({@link #shown} 이 false) 0.
-     * 컨테이너 화면이 슬롯 아이템을 숨길지 정한다(아이템은 반투명하게 그릴 수 없어 0.5 아래에서 숨긴다, close-anim-plan 2단계).
+     * 컨테이너 화면이 슬롯 아이템을 그 불투명도로 그리고, 0 이면 칸을 숨긴다(F10c 반투명 아이템, close-anim-plan 2단계).
      */
     public float shownOpacity(UiElement e) {
         lock.lock();

@@ -123,6 +123,7 @@ The same rules apply to `<link href>`, `@import`, `<include src>`, `<import src>
 ## Editing and hot reload
 
 - Folder packs (and mod packs in a dev environment) are watched, subfolders included, and reload as soon as a file changes. Packs inside a zip or jar are not watched.
+  An open screen also reloads when a file it took from another pack changes (an include, component or stylesheet from a `dependencies` pack).
 - The editor saves screens and their `<link>` stylesheets back into the pack. Zip and jar packs can be opened in the editor, but saving is refused as read-only.
 - The editor's **File** menu lists the screens of the same pack, and new screens are created at the pack root. The empty editor (`/uiux editor`) lists screens from every pack.
 - Image fields offer the pack's images as `/path` suggestions.
