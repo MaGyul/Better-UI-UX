@@ -192,6 +192,7 @@
   "better_uiux.demo.widgets.tab.input": "입력",
   "better_uiux.demo.widgets.tab.list": "목록",
   "better_uiux.demo.widgets.title": "내장 입력 위젯 데모",
+  "better_uiux.widget.unknown_item": "items 에 모르는 아이템 id: %s",
   "better_uiux.widget.grid_clamped": "<item-grid>: count %s / columns %s 가 너무 크다. 칸은 %s 개(그 번호 체계의 칸 수), 열은 %s 개까지 쓴다",
   "better_uiux.widget.player_model_scale": "<player-model>: scale %s 가 범위 밖이다. %s..%s 로 자른다",
   "better_uiux.widget.player_model_transform": "<player-model> 은 이동과 같은 비율 확대(translate, scale)만 따른다. 회전·뒤집기·기울임·한쪽만 확대된 동안은 그리지 않는다",

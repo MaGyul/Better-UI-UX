@@ -362,6 +362,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         float alpha = 1f;
         for (String tag : SLOT_TAGS) {
             for (UiElement e : doc.queryAll(tag)) {
+                if (ContainerWidgets.dataBacked(e)) continue;              // items 로 채운 칸은 게임 메뉴와 상관없다(F10g-3)
                 float shown = doc.shownOpacity(e);
                 if (shown <= 0f) continue;                                  // 완전히 투명하면 칸을 쓰지 않는다. 반투명이면 아이템도 그만큼 흐리게(F10c)
                 alpha = Math.min(alpha, shown);

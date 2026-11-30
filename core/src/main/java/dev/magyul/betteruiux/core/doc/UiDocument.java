@@ -845,6 +845,27 @@ public final class UiDocument {
      * {@code <audio>}/{@code <video>} 의 재생 이벤트({@code play pause ended timeupdate loadedmetadata canplay seeked volumechange ratechange error})를
      * 스크립트에 보낸다. HTML 처럼 버블링하지 않고 취소할 수 없다. 렌더 스레드에서(재생기가) 부른다. 리스너가 없으면 아무것도 하지 않는다.
      */
+    /**
+     * {@code items} 로 채운 칸을 눌렀다(F10g-3): Java 처리기에 {@link UiEvent.Type#SLOT_CLICK}, 스크립트에 {@code slotclick}
+     * ({@code index, button, shift, item}, 버블링)을 보낸다. 게임 인벤토리는 바뀌지 않는다: 옮기기 같은 규칙은 받는 쪽이 목록을 바꿔서 한다. 렌더 스레드에서.
+     *
+     * @param item 그 칸의 값(목록의 원소 그대로, 빈 칸이면 null)
+     */
+    public void fireSlotClick(UiNode target, int index, int button, Object item) {
+        if (!handlers.isEmpty()) {
+            UiEvent ev = new UiEvent(UiEvent.Type.SLOT_CLICK, element(target), mouseX, mouseY, button);
+            ev.setSlot(index, modShift);
+            dispatch(ev, target);
+        }
+        if (scriptEvents == null) return;
+        Map<String, Object> f = new LinkedHashMap<>();
+        f.put("index", index);
+        f.put("button", button);
+        f.put("shift", modShift);
+        f.put("item", item);
+        fire("slotclick", target, f, false, null);
+    }
+
     // ---- 영상 전체 화면(F10g-1) ----
 
     private UiNode fullscreenNode;
@@ -2443,7 +2464,11 @@ public final class UiDocument {
 
     private boolean dispatch(UiEvent.Type type, UiNode target, int x, int y, int button) {
         if (handlers.isEmpty()) return false;
-        UiEvent ev = new UiEvent(type, element(target), x, y, button);
+        return dispatch(new UiEvent(type, element(target), x, y, button), target);
+    }
+
+    private boolean dispatch(UiEvent ev, UiNode target) {
+        UiEvent.Type type = ev.type();
         boolean handled = false;
         for (UiNode n = target; n != null && !ev.isPropagationStopped(); n = n.parent()) {
             ev.setCurrent(element(n));

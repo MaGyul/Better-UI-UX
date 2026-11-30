@@ -153,8 +153,9 @@ id 는 정규화되어 온다. `mymod:shop` 은 `mymod:shop/index` 로 온다. �
 | `narration(el)`, `setNarrator(consumer)` | 내레이터가 요소에 대해 읽을 글, 낭독을 받는 곳 |
 | `close()` | 화면 닫기 |
 
-`UiEvent.Type` 은 `CLICK`, `PRESS`, `RELEASE`, `HOVER_ENTER`, `HOVER_LEAVE`, `CHANGE` 다. `UiEvent` 에는 `target()`, `currentTarget()`, `x()`, `y()`,
-`button()`, `stopPropagation()` 이 있다.
+`UiEvent.Type` 은 `CLICK`, `PRESS`, `RELEASE`, `HOVER_ENTER`, `HOVER_LEAVE`, `CHANGE`, `SLOT_CLICK`(`items` 로 채운 칸을 누름,
+[내장 태그](Built-in-Tags-ko#스크립트java-가-채우는-칸)) 다. `UiEvent` 에는 `target()`, `currentTarget()`, `x()`, `y()`,
+`button()`, `slot()`·`shift()`(`SLOT_CLICK`), `stopPropagation()` 이 있다.
 
 `UiElement` 는 요소 하나를 읽고 바꾼다: `attr`/`setAttr`, `text`/`setText`, `addClass`/`removeClass`/`toggleClass`, `setStyle(속성, 값)`,
 `setVisible`, `setEnabled`, `parent`, `children`, `query`, `closest`, `appendChild(xml)`, `remove`, `on(종류, 처리기)`, 그리고 배치된 상자

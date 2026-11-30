@@ -80,6 +80,15 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                   </column>
                 </screen>
                 """);
+        // F10g-3: 게임 메뉴가 아니라 문서의 목록으로 채우는 칸(Java 가 doc.set 으로 준다)
+        write(packs.resolve("gt_inv/data.uiml"), """
+                <screen>
+                  <column anchor="center" gap="4">
+                    <item-grid id="shop" items="{shop.items}" count="4" columns="4"/>
+                    <item-slot id="one" items="{shop.items}" slot="2"/>
+                  </column>
+                </screen>
+                """);
         write(packs.resolve("gt_inv/hud.uiml"), """
                 <hud>
                   <column x="4" y="40">
@@ -110,6 +119,7 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                 world.getConnection().waitForChunksRender();
                 prepare(ctx, world);
                 stacksPainted(ctx);
+                dataItems(ctx);
                 tooltips(ctx);
                 editorSelectionNoTooltip(ctx);
                 overVanillaChest(ctx, world);
@@ -405,6 +415,55 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
     private static void expect(StringBuilder out, UiDocument d, String id, Item item, int count) {
         ItemStack s = ContainerWidgets.paintedStack(d.query(id));
         if (s == null || !s.is(item) || s.getCount() != count) out.append(' ').append(id).append('=').append(s).append(" want ").append(count).append(' ').append(item);
+    }
+
+    /**
+     * F10g-3(D32): {@code items="{바인딩}"} 칸은 목록의 원소(맵·아이템 id·null)를 그리고(이름·광택 포함), 눌린 칸은 목록 번호로 {@code SLOT_CLICK} 을 보낸다.
+     * 게임 인벤토리는 바뀌지 않는다.
+     */
+    private void dataItems(ClientGameTestContext ctx) {
+        List<Integer> clicked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        ctx.runOnClient(mc -> UiApi.open("packs:gt_inv/data"));
+        waitReady(ctx);
+        ctx.runOnClient(mc -> {
+            UiDocument d = doc(mc);
+            java.util.List<Object> items = new java.util.ArrayList<>();
+            items.add(Map.of("id", "minecraft:diamond_sword", "count", 1, "name", "Excalibur", "enchanted", true));
+            items.add(null);
+            items.add("minecraft:apple");
+            items.add(Map.of("id", "minecraft:emerald", "count", 12));
+            d.set("shop.items", items);
+            d.on("#shop", dev.magyul.betteruiux.core.doc.UiEvent.Type.SLOT_CLICK, ev -> clicked.add(ev.slot()));
+        });
+        ctx.waitTicks(3);
+        String bad = ctx.computeOnClient(mc -> {
+            UiDocument d = doc(mc);
+            StringBuilder out = new StringBuilder();
+            var shop = ContainerWidgets.painted(d.query("#shop"));
+            if (shop.length != 4) return " shop cells " + shop.length;
+            ItemStack sword = shop[0].stack();
+            if (!sword.is(Items.DIAMOND_SWORD) || !"Excalibur".equals(sword.getHoverName().getString()) || !sword.hasFoil()) out.append(" sword=").append(sword);
+            if (!shop[1].stack().isEmpty()) out.append(" null cell=").append(shop[1].stack());
+            if (!shop[2].stack().is(Items.APPLE)) out.append(" apple=").append(shop[2].stack());
+            if (!shop[3].stack().is(Items.EMERALD) || shop[3].stack().getCount() != 12) out.append(" emerald=").append(shop[3].stack());
+            ItemStack one = ContainerWidgets.paintedStack(d.query("#one"));
+            if (one == null || !one.is(Items.APPLE)) out.append(" item-slot=").append(one);
+            if (!d.warnings().isEmpty()) out.append(" warnings ").append(d.warnings());
+            return out.toString();
+        });
+        check(bad.isEmpty(), "items 로 채운 칸이 목록을 그려야 한다:" + bad);
+        ctx.takeScreenshot("inv-widgets-data");
+        int diamonds = ctx.computeOnClient(mc -> mc.player.getInventory().countItem(Items.DIAMOND));
+        int[] cell3 = ctx.computeOnClient(mc -> {
+            var e = doc(mc).query("#shop");
+            return new int[] {e.x() + 3 * 18 + 9, e.y() + 9};
+        });
+        hover(ctx, cell3);
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(2);
+        check(clicked.equals(List.of(3)), "누른 칸의 목록 번호로 SLOT_CLICK: " + clicked);
+        check(ctx.computeOnClient(mc -> mc.player.getInventory().countItem(Items.DIAMOND)) == diamonds, "게임 인벤토리는 바뀌지 않는다");
+        openDisplay(ctx);                                                  // 다음 시험(툴팁)이 보는 화면으로 돌아간다
     }
 
     private void openDisplay(ClientGameTestContext ctx) {
