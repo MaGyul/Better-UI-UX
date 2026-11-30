@@ -143,7 +143,7 @@ final class MediaPlayer {
         Path f = file;
         if (f != null) failedStamp = stamp(f);                         // 다시 열다 실패(파일이 지워짐 등): 파일이 바뀌면 또 연다
         state = State.FAILED;
-        LOG.warn("[better-uiux] {} '{}' 을(를) 재생하지 못했습니다: {}", video ? "video" : "audio", src, e.getMessage());
+        LOG.warn("[better-uiux] could not play {} '{}': {}", video ? "video" : "audio", src, e.getMessage());
     }
 
     // ---- 상태(스크립트 API 가 쓴다) ----
@@ -328,7 +328,9 @@ final class MediaPlayer {
                 if (d > 0) clock.seek(d);
                 clock.pause();
                 ended = true;
-                if (sound != null && wrapsAtLoopOff >= 0 && sound.wraps() > wrapsAtLoopOff) stopSound();   // 반복을 끄기 전에 미리 채운 다음 회차
+                // 반복을 끈 스트림: 시계가 끝나면 멈춘다. 엔진이 최대 4초를 미리 채우므로 끄기 전에 이미 다음 회차로 넘어가 채웠을 수 있다(그때는 회차 수로도
+                // 알 수 없다: 짧은 소리는 끄기 전에 넘어갔다). 시계와 소리는 맞춰 가므로 끝에서 멈춰도 이번 회차의 소리는 자르지 않는다
+                if (sound != null && wrapsAtLoopOff >= 0) stopSound();
                 // 소리는 멈추지 않는다: 엔진이 미리 채운 마지막 부분까지 들려주고 스스로 끝난다
             }
         }
@@ -488,11 +490,11 @@ final class MediaPlayer {
             failedStamp = f == null ? "" : stamp(f);
             error = e.getMessage();
             state = State.FAILED;
-            LOG.warn("[better-uiux] video '{}' 해독이 {}번 실패해 멈춥니다(파일이 바뀌면 다시 엽니다): {}", src, n, e.getMessage());
+            LOG.warn("[better-uiux] video '{}' failed to decode {} times; stopped until the file changes: {}", src, n, e.getMessage());
             return;
         }
-        if (o == VideoFailures.Outcome.WARN) LOG.warn("[better-uiux] video '{}' 해독 중 오류(잠시 뒤 다시 엽니다): {}", src, e.getMessage());
-        else LOG.debug("[better-uiux] video '{}' 해독 중 오류 {}번째: {}", src, n, e.getMessage());
+        if (o == VideoFailures.Outcome.WARN) LOG.warn("[better-uiux] video '{}' decode error (reopening shortly): {}", src, e.getMessage());
+        else LOG.debug("[better-uiux] video '{}' decode error #{}: {}", src, n, e.getMessage());
     }
 
     /** 파일이 바뀌었는지 볼 표시(크기:수정 시각). 없으면 "missing". */
