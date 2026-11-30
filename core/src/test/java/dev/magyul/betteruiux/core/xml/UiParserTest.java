@@ -136,4 +136,19 @@ class UiParserTest {
         assertEquals("x", col.childNodes().get(0).text());
         assertThrows(IllegalArgumentException.class, () -> col.childNodes().get(0).append(new UiNode("label")));
     }
+
+    /** 사용자 요청: CDATA 없이 쓴 인라인 script·style 도 CDATA 로 감싼 것처럼 읽힌다. 엔티티로 쓴 예전 문서와 본문 속 XML 주석은 그대로. */
+    @Test
+    void inlineScriptAndStyleReadAsIfWrappedInCdata() throws Exception {
+        String js = "if (a < b && c) { go('<b>'); }";
+        String css = "@property --w { syntax: '<length>'; inherits: false; initial-value: 0px } .a { &:hover { color: red } }";
+        UiNode root = UiParser.parse("<screen><script>" + js + "</script><style>" + css + "</style></screen>");
+        assertEquals(js, root.children().get(0).text().trim());
+        assertEquals(css, root.children().get(1).text().trim());
+        UiNode old = UiParser.parse("<screen><script>if (a &lt; b &amp;&amp; c) x();</script><style><!-- .gone { } --> .kept { }</style></screen>");
+        assertEquals("if (a < b && c) x();", old.children().get(0).text().trim(), "엔티티로 쓴 예전 문서는 그대로 풀린다");
+        assertEquals(".kept { }", old.children().get(1).text().trim(), "XML 주석은 주석으로 남는다");
+        UiNode lines = UiParser.parse("<screen>\n<script>\nlet x = 1 < 2;\n</script>\n<label id='after' text='x'/>\n</screen>");
+        assertEquals(5, lines.children().get(1).sourceLine(), "줄 번호가 그대로다");
+    }
 }

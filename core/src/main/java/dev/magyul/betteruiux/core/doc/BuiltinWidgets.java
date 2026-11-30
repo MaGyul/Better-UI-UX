@@ -938,15 +938,17 @@ public final class BuiltinWidgets {
     // ---- audio / video 컨트롤 바 ----
 
     /**
-     * {@code controls} 속성이 있는 {@code <audio>}/{@code <video>} 의 컨트롤 바: 재생/일시정지, 시간, 진행 바(눌러서/끌어서 이동), 음소거.
+     * {@code controls} 속성이 있는 {@code <audio>}/{@code <video>} 의 컨트롤 바: [재생/일시정지][스피커][볼륨 게이지][시간][진행 바][전체 화면(영상)].
      * {@code <audio>} 는 막대 자체가 요소이고, {@code <video>} 는 영상 아래쪽에 겹쳐(마우스를 올렸거나 멈췄을 때) 그린다.
      * 재생 상태는 {@link UiDocument.MediaHost} 가 알려 주고, 음소거/볼륨은 요소 속성({@code muted}, {@code volume})으로 바꾼다.
+     * 볼륨 게이지는 스피커 위에 마우스를 올리면 펼쳐진다(F10g-1). 끌어서 0~1, 0 보다 크게 올리면 음소거가 풀린다.
+     * 영상의 전체 화면 버튼은 그 영상을 화면 전체(문서 맨 위, 검은 바탕, 비율 유지)로 그린다. Esc·버튼·{@code f} 로 돌아온다.
      *
-     * <p>키(포커스가 있을 때): Space/Enter 재생·멈춤, ←/→ 5초, Home/End 처음/끝, {@code m} 음소거, {@code k} 재생·멈춤. 휠(음소거 버튼 위) 볼륨.
+     * <p>키(포커스가 있을 때): Space/Enter 재생·멈춤, ←/→ 5초, ↑/↓ 볼륨 0.1, Home/End 처음/끝, {@code m} 음소거, {@code k} 재생·멈춤, {@code f} 전체 화면. 휠(스피커·게이지 위) 볼륨.
      */
     public static final class MediaControls extends Base {
-        static final int BTN = 14, MIN_TRACK = 20;
-        private boolean dragging;
+        static final int BTN = 14, MIN_TRACK = 20, VOL_W = 40;
+        private boolean dragging, volDragging, volOpen;
         private double dragRatio = -1;
 
         MediaControls(UiElement el, UiDocument doc, TextMetrics tm) { super(el, doc, tm); }
@@ -955,6 +957,9 @@ public final class BuiltinWidgets {
 
         /** {@code controls} 가 있고 끄는 값이 아니다. */
         boolean controls() { return MediaAttrs.flag(el.attr("controls"), false); }
+
+        /** 이 영상이 지금 전체 화면인가. */
+        boolean fullscreen() { return video() && doc.fullscreenNode() == el.node(); }
 
         int barH() { return Math.max(BTN, styledLine() + 5); }
 
@@ -984,7 +989,7 @@ public final class BuiltinWidgets {
 
         private boolean barVisible(UiDocument.MediaState st, boolean hovered) {
             if (!video()) return true;
-            return hovered || dragging || focused() || st == null || !st.playing();
+            return hovered || dragging || volDragging || focused() || st == null || !st.playing();
         }
 
         static String time(long ms) {
@@ -993,12 +998,18 @@ public final class BuiltinWidgets {
             return h > 0 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", h, m, sec) : String.format(java.util.Locale.ROOT, "%d:%02d", m, sec);
         }
 
-        /** 막대 안의 구역: [재생 버튼][시간][진행 바][음소거 버튼]. 진행 바가 너무 좁으면 시간 글자를 뺀다. */
-        public record Layout(int playX, int timeX, String time, int trackX, int trackW, int muteX) {}
+        /**
+         * 막대 안의 구역. 볼륨 게이지는 펼쳤을 때만 폭이 있고({@code volW} 0 이면 닫힘), 전체 화면 버튼은 영상만({@code fsX} -1 이면 없음).
+         * 진행 바가 너무 좁으면 시간 글자를 뺀다.
+         */
+        public record Layout(int playX, int muteX, int volX, int volW, int timeX, String time, int trackX, int trackW, int fsX) {}
 
         public Layout layout(int[] r, UiDocument.MediaState st) {
             int pad = 2;
-            int playX = r[0] + pad, muteX = r[0] + r[2] - pad - BTN;
+            int playX = r[0] + pad, muteX = playX + BTN + 2;
+            int fsX = video() ? r[0] + r[2] - pad - BTN : -1;
+            int right = fsX >= 0 ? fsX - 4 : r[0] + r[2] - pad;
+            int volX = muteX + BTN + 2, volW = volOpen || volDragging ? VOL_W : 0;
             String t;
             if (st == null) t = "";
             else if (st.failed()) t = I18n.tr("better_uiux.media.controls.error");
@@ -1007,24 +1018,27 @@ public final class BuiltinWidgets {
                 long pos = dragging && dragRatio >= 0 ? Math.round(dragRatio * st.durationMs()) : st.positionMs();
                 t = time(pos) + (st.durationMs() > 0 ? " / " + time(st.durationMs()) : "");
             }
-            int timeX = playX + BTN + 4;
+            int timeX = volX + volW + (volW > 0 ? 4 : 2);
             int tw = t.isEmpty() ? 0 : styledWidth(t) + 6;
-            int trackX = timeX + tw, trackW = muteX - 4 - trackX;
+            int trackX = timeX + tw, trackW = right - trackX;
             if (trackW < MIN_TRACK) {                                      // 좁다: 시간을 빼고 진행 바만
                 t = "";
                 trackX = timeX;
-                trackW = muteX - 4 - trackX;
+                trackW = right - trackX;
             }
-            return new Layout(playX, timeX, t, trackX, Math.max(0, trackW), muteX);
+            return new Layout(playX, muteX, volX, volW, timeX, t, trackX, Math.max(0, trackW), fsX);
         }
 
         @Override
         public void paint(UiGfx g, int x, int y, int w, int h, Frame f) {
-            if (!controls()) return;
+            if (!controls() || fullscreen() && !painting) return;           // 전체 화면이면 문서 맨 위에서 따로 그린다(paintFullscreen)
             UiDocument.MediaState st = state();
-            if (!barVisible(st, f.hovered())) return;
+            if (!barVisible(st, f.hovered())) {
+                volOpen = false;
+                return;
+            }
             int[] r = bar(x, y, w, h);
-            if (r[2] < BTN * 2 + 8 || r[3] < 6) return;
+            if (r[2] < BTN * 3 + 8 || r[3] < 6) return;
             boolean en = enabled() && st != null && st.ready() && !st.failed();
             g.fillRect(r[0], r[1], r[2], r[3], video() ? 0xB0101018 : style("background", C_BG));
             if (!video()) outline(g, r[0], r[1], r[2], r[3], f.hovered() || dragging ? C_BORDER_HOT : style("border-color", C_BORDER));
@@ -1037,6 +1051,27 @@ public final class BuiltinWidgets {
             } else {                                                        // 재생 ▶ (세로줄로)
                 for (int i = 0; i < 5; i++) g.fillRect(l.playX() + 4 + i, cy - 4 + i, 1, 9 - 2 * i, fg);
             }
+            boolean muted = st != null ? st.muted() : MediaAttrs.flag(el.attr("muted"), video());
+            float vol = st == null ? MediaAttrs.volume(el.attr("volume")) : st.volume();
+            int mx = l.muteX();                                             // 스피커
+            g.fillRect(mx + 2, cy - 2, 3, 5, fg);
+            for (int i = 0; i < 4; i++) g.fillRect(mx + 5 + i, cy - 2 - i, 1, 5 + 2 * i, fg);
+            if (muted || vol <= 0) {
+                for (int i = 0; i < 5; i++) {
+                    g.fillRect(mx + 10 + i, cy - 2 + i, 1, 1, 0xFFFF5555);
+                    g.fillRect(mx + 14 - i, cy - 2 + i, 1, 1, 0xFFFF5555);
+                }
+            } else {
+                int bars = vol < 0.34f ? 1 : vol < 0.67f ? 2 : 3;
+                for (int i = 0; i < bars; i++) g.fillRect(mx + 10 + 2 * i, cy - 1 - i, 1, 3 + 2 * i, fg);
+            }
+            if (l.volW() > 0) {                                             // 볼륨 게이지
+                int vy = cy - 1;
+                g.fillRect(l.volX(), vy, l.volW(), 3, 0xFF3A3F55);
+                int vw = Math.round(l.volW() * (muted ? 0 : Math.max(0, Math.min(1, vol))));
+                g.fillRect(l.volX(), vy, vw, 3, en ? accent("fill-color", C_FILL) : 0xFF444455);
+                g.fillRect(l.volX() + Math.max(0, Math.min(l.volW() - 3, vw - 1)), cy - 3, 3, 7, fg);
+            }
             if (!l.time().isEmpty()) drawStyled(g, l.time(), l.timeX(), cy - styledLine() / 2 + 1, fg, true);
             if (l.trackW() > 0) {
                 int ty = cy - 1;
@@ -1048,24 +1083,45 @@ public final class BuiltinWidgets {
                 int kx = l.trackX() + Math.max(0, Math.min(l.trackW() - 3, fillW - 1));
                 g.fillRect(kx, cy - 3, 3, 7, fg);
             }
-            boolean muted = st != null ? st.muted() : MediaAttrs.flag(el.attr("muted"), video());
-            int mx = l.muteX();                                             // 스피커
-            g.fillRect(mx + 2, cy - 2, 3, 5, fg);
-            for (int i = 0; i < 4; i++) g.fillRect(mx + 5 + i, cy - 2 - i, 1, 5 + 2 * i, fg);
-            if (muted) {
-                for (int i = 0; i < 5; i++) {
-                    g.fillRect(mx + 10 + i, cy - 2 + i, 1, 1, 0xFFFF5555);
-                    g.fillRect(mx + 14 - i, cy - 2 + i, 1, 1, 0xFFFF5555);
-                }
-            } else {
-                float vol = st == null ? 1 : st.volume();
-                int bars = vol <= 0 ? 0 : vol < 0.34f ? 1 : vol < 0.67f ? 2 : 3;
-                for (int i = 0; i < bars; i++) g.fillRect(mx + 10 + 2 * i, cy - 1 - i, 1, 3 + 2 * i, fg);
-            }
+            if (l.fsX() >= 0) paintFullscreenIcon(g, l.fsX(), cy, fg, fullscreen());
             if (focused()) outline(g, r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, C_FOCUS);
+            // 다음 프레임의 게이지: 스피커·게이지 위에 마우스가 있으면 펼친다(펼친 뒤의 폭으로 판단해 깜박이지 않게)
+            boolean overBar = f.mouseY() >= r[1] && f.mouseY() < r[1] + r[3];
+            volOpen = overBar && f.mouseX() >= l.muteX() && f.mouseX() < l.muteX() + BTN + 2 + VOL_W + 4;
+        }
+
+        /** 전체 화면 아이콘: 네 모서리 꺾쇠(전체 화면이면 안쪽으로). */
+        private static void paintFullscreenIcon(UiGfx g, int x, int cy, int c, boolean in) {
+            int l = x + 3, r = x + 10, t = cy - 4, b = cy + 3;
+            int k = 3;
+            if (!in) {
+                g.fillRect(l, t, k, 1, c); g.fillRect(l, t, 1, k, c);
+                g.fillRect(r - k + 1, t, k, 1, c); g.fillRect(r, t, 1, k, c);
+                g.fillRect(l, b, k, 1, c); g.fillRect(l, b - k + 1, 1, k, c);
+                g.fillRect(r - k + 1, b, k, 1, c); g.fillRect(r, b - k + 1, 1, k, c);
+            } else {
+                g.fillRect(l, t + k - 1, k, 1, c); g.fillRect(l + k - 1, t, 1, k, c);
+                g.fillRect(r - k + 1, t + k - 1, k, 1, c); g.fillRect(r - k + 1, t, 1, k, c);
+                g.fillRect(l, b - k + 1, k, 1, c); g.fillRect(l + k - 1, b - k + 1, 1, k, c);
+                g.fillRect(r - k + 1, b - k + 1, k, 1, c); g.fillRect(r - k + 1, b - k + 1, 1, k, c);
+            }
+        }
+
+        /** {@link #paintFullscreenBar} 가 그리는 중(전체 화면이면 보통 그리기에서는 막대를 그리지 않는다). */
+        private boolean painting;
+
+        /** 전체 화면의 컨트롤 바(문서가 화면 전체 영상 위에 부른다). 막대는 화면 아래에 붙는다. */
+        public void paintFullscreenBar(UiGfx g, int vw, int vh, Frame f) {
+            painting = true;
+            try {
+                paint(g, 0, 0, vw, vh, f);
+            } finally {
+                painting = false;
+            }
         }
 
         private int[] barOfBox() {
+            if (fullscreen()) return bar(0, 0, doc.viewWidth(), doc.viewHeight());   // 전체 화면: 문서 좌표 그대로 화면 아래
             LayoutBox b = box();
             return b == null ? null : bar(b.x, b.y, b.w, b.h);
         }
@@ -1097,8 +1153,13 @@ public final class BuiltinWidgets {
             Layout l = layout(r, st);
             if (x < l.playX() + BTN) {
                 toggle(st);
-            } else if (x >= l.muteX()) {
+            } else if (x < l.muteX() + BTN) {
                 toggleMute(st);
+            } else if (l.volW() > 0 && x >= l.volX() - 2 && x < l.volX() + l.volW() + 2) {
+                volDragging = true;
+                setVolume(volRatioAt(l, x));
+            } else if (l.fsX() >= 0 && x >= l.fsX()) {
+                doc.toggleFullscreen(el.node());
             } else if (l.trackW() > 0 && x >= l.trackX() - 2 && x < l.trackX() + l.trackW() + 2 && st != null && st.durationMs() > 0) {
                 dragging = true;
                 dragRatio = ratioAt(l, x);
@@ -1108,15 +1169,34 @@ public final class BuiltinWidgets {
 
         private static double ratioAt(Layout l, int x) { return Math.max(0, Math.min(1, (x - l.trackX()) / (double) Math.max(1, l.trackW()))); }
 
+        private static double volRatioAt(Layout l, int x) { return Math.max(0, Math.min(1, (x - l.volX()) / (double) Math.max(1, l.volW()))); }
+
+        /** 볼륨을 바꾼다(0~1, 0.05 단위). 0 보다 크게 올리면 음소거를 푼다. */
+        private void setVolume(double v) {
+            double c = Math.round(Math.max(0, Math.min(1, v)) * 20) / 20.0;
+            el.setAttr("volume", fmt(c));
+            UiDocument.MediaState st = state();
+            boolean muted = st != null ? st.muted() : MediaAttrs.flag(el.attr("muted"), video());
+            if (c > 0 && muted) el.setAttr("muted", "false");
+        }
+
         @Override
         public void mouseDragged(UiElement e, int x, int y) {
-            if (!dragging) return;
             int[] r = barOfBox();
-            if (r != null) dragRatio = ratioAt(layout(r, state()), x);
+            if (r == null) return;
+            if (volDragging) {
+                setVolume(volRatioAt(layout(r, state()), x));
+                return;
+            }
+            if (dragging) dragRatio = ratioAt(layout(r, state()), x);
         }
 
         @Override
         public void mouseReleased(UiElement e, int x, int y, int button) {
+            if (volDragging) {
+                volDragging = false;
+                return;
+            }
             if (!dragging) return;
             dragging = false;
             UiDocument.MediaState st = state();
@@ -1130,9 +1210,8 @@ public final class BuiltinWidgets {
             int[] r = barOfBox();
             if (r == null) return false;
             Layout l = layout(r, state());
-            if (x < l.muteX() || y < r[1] || y >= r[1] + r[3]) return false;
-            double v = MediaAttrs.volume(el.attr("volume")) + (amount > 0 ? 0.1 : -0.1);
-            el.setAttr("volume", fmt(Math.round(Math.max(0, Math.min(1, v)) * 10) / 10.0));
+            if (x < l.muteX() || x >= l.volX() + l.volW() + 2 || y < r[1] || y >= r[1] + r[3]) return false;
+            setVolume(MediaAttrs.volume(el.attr("volume")) + (amount > 0 ? 0.1 : -0.1));
             return true;
         }
 
@@ -1148,6 +1227,8 @@ public final class BuiltinWidgets {
                 case RIGHT -> {
                     if (st != null) control("seek", st.positionMs() + 5000);
                 }
+                case UP -> setVolume(MediaAttrs.volume(el.attr("volume")) + 0.1);
+                case DOWN -> setVolume(MediaAttrs.volume(el.attr("volume")) - 0.1);
                 case HOME -> control("seek", 0);
                 case END -> {
                     if (st != null && st.durationMs() > 0) control("seek", st.durationMs());
@@ -1166,6 +1247,10 @@ public final class BuiltinWidgets {
             switch (Character.toLowerCase(c)) {
                 case 'k' -> toggle(st);
                 case 'm' -> toggleMute(st);
+                case 'f' -> {
+                    if (!video()) return false;
+                    doc.toggleFullscreen(el.node());
+                }
                 default -> {
                     return false;
                 }

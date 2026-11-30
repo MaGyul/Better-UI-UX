@@ -830,6 +830,15 @@ public class MediaClientGameTest implements FabricClientGameTest {
         LOG.info("[gt-media] decode sizes: small {} big {} (gui scale {})", small.decodeSide(), big.decodeSide(), scale);
         check(small.decodeSide() <= 240 && small.decodeSide() >= 40 * scale, "작게(40px) 그린 영상은 작은 크기로 해독한다: " + small.decodeSide());
         check(big.decodeSide() > small.decodeSide(), "크게 그린 영상은 더 큰 크기로 해독한다: " + big.decodeSide());
+        // F10g-1: 작은 영상을 전체 화면으로 하면 화면 크기로 그리므로 크게 다시 해독하고, Esc 는 화면을 닫지 않고 전체 화면만 끝낸다
+        ctx.runOnClient(mc -> doc(mc).requestFullscreen(doc(mc).query("#small").node()));
+        for (int i = 0; i < 200 && ctx.computeOnClient(mc -> byId(mc).get("small").decodeSide()) <= small.decodeSide(); i++) ctx.waitTick();
+        int fs = ctx.computeOnClient(mc -> byId(mc).get("small").decodeSide());
+        ctx.takeScreenshot("media-fullscreen");
+        check(fs > small.decodeSide(), "전체 화면 영상은 더 크게 해독한다: " + small.decodeSide() + " → " + fs);
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiScreen && doc(mc).fullscreenNode() == null), "Esc 는 전체 화면만 끝낸다(화면은 그대로)");
         ctx.runOnClient(mc -> mc.gui.setScreen(null));
         ctx.waitTicks(2);
     }

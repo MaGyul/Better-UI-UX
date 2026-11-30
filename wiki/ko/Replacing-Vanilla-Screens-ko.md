@@ -339,6 +339,8 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
 - `numbering="inventory"` 는 어느 메뉴에서나 플레이어 자신의 인벤토리를 같은 번호로 센다(0-8 핫바, 9-35 주 인벤토리, 36-39 갑옷, 40 왼손).
   칸은 메뉴의 맞는 슬롯에 놓인다. 상자의 갑옷·왼손 칸에는 메뉴 슬롯이 없다. 그 칸은 플레이어의 아이템을 보이기만 하고 눌리지 않는다.
 - 문서에 `{menu.size}`, `{menu.containerSlots}`(플레이어 인벤토리가 아닌 칸), `{menu.rows}`(상자 줄 수)가 들어온다.
+- `{container.name}` 은 화면 제목이다: 이름표로 붙인 이름(이름을 "전리품"으로 바꾼 상자), 없으면 플레이어 언어의 기본 이름("상자").
+  `{container.customName}` 은 이름표 이름일 때만 그 이름(아니면 빈 값)이고, `{menu.title}` 은 `{container.name}` 과 같다. 예: `<label text="{container.name}"/>`.
 
 이 상자 문서는 1-6줄 상자에 모두 맞는다.
 

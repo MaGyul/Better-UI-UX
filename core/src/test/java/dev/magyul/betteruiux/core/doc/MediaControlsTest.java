@@ -135,12 +135,61 @@ class MediaControlsTest {
         UiElement s = d.query("#s");
         host.set(s, true, true, true, false, 0, 10_000);
         LayoutBox b = d.findById("s");
-        int mx = b.x + b.w - 8, my = b.y + b.h / 2;
+        var w = (BuiltinWidgets.MediaControls) b.widget;
+        int mx = w.layout(new int[] {b.x, b.y, b.w, b.h}, host.state(s.node())).muteX() + 4, my = b.y + b.h / 2;   // 스피커는 재생 버튼 옆(F10g-1)
         d.mousePressed(mx, my, 0);
         d.mouseReleased(mx, my, 0);
         assertEquals("true", s.attr("muted"), "음소거는 속성으로(재생기가 속성을 따른다)");
         d.mouseScrolled(mx, my, -1);
         assertEquals("0.9", s.attr("volume"));
+    }
+
+    /** F10g-1: 스피커 위에 마우스를 올리면 볼륨 게이지가 펼쳐지고, 끌면 볼륨이 바뀌며 음소거가 풀린다. ↑/↓ 도 볼륨. */
+    @Test void volumeGaugeOpensOnHoverAndDrags() throws Exception {
+        UiDocument d = doc("<audio id=\"s\" src=\"file:x.ogg\" controls=\"\" muted=\"\" width=\"300\"/>");
+        UiElement s = d.query("#s");
+        host.set(s, true, true, true, false, 0, 10_000);
+        LayoutBox b = d.findById("s");
+        var w = (BuiltinWidgets.MediaControls) b.widget;
+        int[] r = {b.x, b.y, b.w, b.h};
+        assertEquals(0, w.layout(r, host.state(s.node())).volW(), "처음에는 접혀 있다");
+        int my = b.y + b.h / 2;
+        paint(d, w.layout(r, host.state(s.node())).muteX() + 4, my);
+        var l = w.layout(r, host.state(s.node()));
+        assertEquals(BuiltinWidgets.MediaControls.VOL_W, l.volW(), "스피커 위에서 펼쳐진다");
+        d.mousePressed(l.volX() + l.volW() / 2, my, 0);
+        d.mouseDragged(l.volX() + l.volW() / 4, my);
+        d.mouseReleased(l.volX() + l.volW() / 4, my, 0);
+        assertEquals(0.25, Double.parseDouble(s.attr("volume")), 0.051);
+        assertEquals("false", s.attr("muted"), "0 보다 크게 올리면 음소거가 풀린다");
+        d.focus(s);
+        d.keyPressed(UiKey.UP, false, false);
+        assertEquals(0.35, Double.parseDouble(s.attr("volume")), 0.051);
+    }
+
+    /** F10g-1: 영상의 전체 화면 버튼 → 화면 전체를 검게 칠하고 영상을 크게, 입력은 그 컨트롤이 받고 Esc 는 전체 화면만 끝낸다. */
+    @Test void videoFullscreenButtonAndEscape() throws Exception {
+        UiDocument d = doc("<video id=\"v\" src=\"file:x.mp4\" width=\"160\" height=\"90\" controls=\"\"/>");
+        UiElement v = d.query("#v");
+        host.set(v, true, false, false, true, 3_000, 10_000);
+        LayoutBox b = d.findById("v");
+        var w = (BuiltinWidgets.MediaControls) b.widget;
+        var l = w.layout(new int[] {b.x, b.y + b.h - w.barH(), b.w, w.barH()}, host.state(v.node()));
+        assertTrue(l.fsX() > 0, "영상에는 전체 화면 버튼");
+        int by = b.y + b.h - w.barH() / 2;
+        d.mousePressed(l.fsX() + 4, by, 0);
+        d.mouseReleased(l.fsX() + 4, by, 0);
+        assertSame(v.node(), d.fullscreenNode());
+        DrawList list = paint(d, 200, 290);
+        assertTrue(list.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.x() == 0 && f.y() == 0 && f.w() == 400 && f.h() == 300
+                && f.argb() == 0xFF000000), "화면 전체 검은 바탕");
+        assertTrue(list.commands().stream().anyMatch(c -> c instanceof DrawCommand.DrawTexture tx && tx.texture().startsWith("media:") && tx.w() >= 300),
+                "영상을 크게 그린다");
+        d.mousePressed(6, 300 - w.barH() / 2, 0);                         // 화면 아래 막대의 ▶
+        d.mouseReleased(6, 300 - w.barH() / 2, 0);
+        assertEquals("play", host.calls.getLast(), "전체 화면 막대가 누름을 받는다");
+        assertTrue(d.keyPressed(UiKey.ESCAPE, false, false));
+        assertNull(d.fullscreenNode(), "Esc 는 전체 화면만 끝낸다");
     }
 
     @Test void keysWhenFocused() throws Exception {

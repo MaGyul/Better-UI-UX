@@ -156,6 +156,7 @@ label.normalize();                             // 이웃한 텍스트 노드를 
 | 키보드 | `keydown`, `keyup`(포커스 요소, 없으면 루트) | `key`(`"Enter"`, `"a"`, `"ArrowLeft"`) `code`(`"KeyA"`), 수정키 |
 | 글자 | `beforeinput`(넣기 전, 취소 가능) | `data` `inputType`(`"insertText"`) |
 | 값 | `input`, `change`(위젯 값이 바뀜), `submit`(글자 칸의 Enter 또는 `<form>` — `event.detail` 에 폼 값), `reset` | |
+| 칸 | `slotclick`(`items` 로 채운 칸을 누름: `index`, `button`, `shift`, `item`) | [내장 태그](Built-in-Tags-ko#스크립트java-가-채우는-칸) |
 | 포커스 | `focus`, `blur`(버블 안 함), `focusin`, `focusout` | |
 | popover | `toggle` | `newState`(`open` / `closed`) |
 | 창 | `load`, `DOMContentLoaded`, `storage` | |
@@ -212,7 +213,7 @@ bgm.play().catch((e) => console.warn(e.name, e.message));   // NotSupportedError
 | 속성 반영 | `muted` `volume`(0~1, 벗어나면 `IndexSizeError`) `playbackRate`(기본 1, 0.25~4 로 자름. 0 이하는 `NotSupportedError`) `preservesPitch`(기본 `true`) `loop` `autoplay` `controls` `src` `poster` — 요소 속성을 읽고 써서 컨트롤 바와 같은 값을 본다 |
 
 - **이벤트**(버블하지 않는다): `loadedmetadata` → `canplay`(열림), `play`, `pause`, `ended`, `seeked`(이어서 `timeupdate`), `timeupdate`(재생 중 0.25초마다),
-  `volumechange`, `ratechange`, `error`. 핸들러 속성도 된다: `onplay onpause onended ontimeupdate onloadedmetadata oncanplay onseeked onvolumechange onratechange`.
+  `volumechange`, `ratechange`, `error`, `fullscreenchange`(영상). 핸들러 속성도 된다: `onplay onpause onended ontimeupdate onloadedmetadata oncanplay onseeked onvolumechange onratechange`.
 - 파일이 스크립트보다 먼저 열려도 이벤트를 놓치지 않는다. 모아 두었다가 맨 위 코드가 실행된 뒤 순서대로 보낸다.
 - 재생은 렌더 스레드가 처리하지만 상태는 바로 보인다: `el.play(); el.paused === false`, `el.currentTime = 5; el.currentTime === 5`.
 - 속성이 없으면 `<video>` 는 `muted`, `loop`, `autoplay` 가 켜져 있고 `<audio>` 는 모두 꺼져 있다.

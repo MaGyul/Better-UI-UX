@@ -192,6 +192,8 @@
   "better_uiux.demo.widgets.tab.input": "Input",
   "better_uiux.demo.widgets.tab.list": "List",
   "better_uiux.demo.widgets.title": "Built-in input widgets demo",
+  "better_uiux.widget.items_not_binding": "items=\"%s\" is not a value of the document. Write items=\"{name}\" and set it from a script with document.data.name = [...] (script variables are not visible to the document)",
+  "better_uiux.widget.unknown_item": "Unknown item id in items: %s",
   "better_uiux.widget.grid_clamped": "<item-grid>: count %s / columns %s is too large; using at most %s cells (the slots of its numbering) and %s columns",
   "better_uiux.widget.player_model_scale": "<player-model>: scale %s is out of range; using %s..%s",
   "better_uiux.widget.player_model_transform": "<player-model> follows only moves and even scaling (translate, scale); it is not drawn while rotated, flipped, skewed or scaled unevenly",

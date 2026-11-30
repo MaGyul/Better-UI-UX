@@ -130,7 +130,7 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 | 태그 | 속성 | 동작 |
 |---|---|---|
 | `item-slot` | `slot` `numbering`(`menu`, `inventory`) `frame` | 번호로 고른 칸 하나를 18×18 로 보인다. `frame="false"` 면 바닐라 슬롯 틀을 그리지 않는다(배경 그림에 틀이 있을 때) |
-| `item-grid` | `from` `count` `columns`(9) `numbering` `frame` | `from` 부터 이어진 번호의 칸 `count` 개를 18×18 격자로 보인다. 한 줄에 `columns` 칸 |
+| `item-grid` | `from` `count` `columns`(9) `numbering` `frame` `items` | `from` 부터 이어진 번호의 칸 `count` 개를 18×18 격자로 보인다. 한 줄에 `columns` 칸. `items` 는 목록으로 채운다([아래](#스크립트java-가-채우는-칸)) |
 | `player-model` | `scale`(30) | 바닐라 인벤토리처럼 그린 플레이어 모델 |
 
 ```xml
@@ -231,9 +231,37 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 조상이 돌거나 기울거나 뒤집히거나 한쪽만 커지면 그리지 않고 경고를 하나 낸다. 플레이어가 없으면(타이틀 화면) 그리지 않는다.
 이동·확대한 상자가 화면보다 크면(큰 CSS `scale`·`width`·`height`) 그것도 그리지 않고 경고를 하나 낸다. 바닐라가 그만한 그림을 만들기 때문이다.
 
+### 스크립트·Java 가 채우는 칸
+
+`items="{바인딩}"` 이면 인벤토리 대신 문서의 목록을 칸에 보인다. 게임 인벤토리는 건드리지 않는다:
+누름을 알려 주기만 하고, 옮기기·쌓기·사기 같은 규칙은 스크립트나 모드가 목록을 바꿔서 한다.
+
+```xml
+<item-grid items="{shop.items}" count="9" columns="9"/>   <!-- from = 목록의 시작 번호(0), count = 칸 수(기본: 목록 끝까지) -->
+<item-slot items="{shop.items}" slot="2"/>                <!-- slot = 목록 번호(0) -->
+```
+
+```js
+document.data.shop = { items: [
+  { id: 'minecraft:diamond_sword', name: 'Excalibur', enchanted: true },
+  null,                                      // 빈 칸
+  'minecraft:apple',                         // id 만: 1개
+  { id: 'minecraft:emerald', count: 12, damage: 0 },
+] };
+document.querySelector('item-grid').addEventListener('slotclick', e => console.log(e.index, e.button, e.shift, e.item));
+```
+
+- 원소: `null`(빈 칸), 아이템 id, 또는 `{id, count, name, enchanted, damage}`. Java 에서는 `ItemStack` 도 된다: `doc.set("shop.items", List.of(...))`
+  나 바인딩·데이터 소스. 모르는 id 는 빈 칸이고 경고를 한 번 낸다. 1024개까지.
+- 인벤토리 칸처럼 그린다: 개수, 내구도 막대, 인챈트 광택, 마우스를 올리면 바닐라 툴팁, `opacity` 로 흐려짐.
+- 칸을 누르면 스크립트에 `slotclick`(목록의 `index`, `button`, `shift`, 준 그대로의 `item`, 버블링), Java 에 `UiEvent.Type.SLOT_CLICK`
+  (`ev.slot()`, `ev.button()`, `ev.shift()`)이 간다. 칸 사이를 누르면 뒤의 요소가 받는다.
+- 대체된 컨테이너 화면에서도 이 요소는 메뉴 슬롯에 쓰이지 않는다.
+- 목록 길이가 바뀌면 `count` 를 적는다: 격자 크기는 배치할 때 잰다.
+
 ### 한계
 
-- 대체된 컨테이너 화면 밖에서는 아직 칸을 누를 수 없다. 인벤토리 입력이 모두 필요하면 컨테이너 화면을 대체한다.
+- 대체된 컨테이너 화면 밖에서는 아직 인벤토리 칸을 누를 수 없다(`items` 로 채운 칸은 누름을 알린다). 인벤토리 입력이 모두 필요하면 컨테이너 화면을 대체한다.
 - 아이템은 `opacity` 로 흐려진다(개수·내구도 막대도). 모델은 `opacity` 를 따르지 않고, 둘 다 `filter` 를 따르지 않는다.
 - 아이템을 주울 때 핫바의 "통통" 애니메이션이 없다.
 - `<item-grid>` 의 클릭 처리기에서 칸은 `from + floor(offsetY / 18) * columns + floor(offsetX / 18)` 이다. `offsetX`/`offsetY` 는 CSS 변환을 따르지 않는다.

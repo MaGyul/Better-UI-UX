@@ -231,7 +231,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      * (처음 대체할 때는 {@code ScreenReplacer}, 다시 불러올 때는 {@link #reload}): 전에는 다시 불러온 새 문서를 이 표에 적기 전에 배치해
      * 첫 배치가 {@code player.inventoryMenu}(46칸)로 {@code count} 를 잘라 거짓 경고를 남기고, {@code {menu.*}} 가 없어 격자가 0x0 이었다.
      */
-    static void bindMenu(UiDocument doc, AbstractContainerMenu menu) {
+    static void bindMenu(UiDocument doc, AbstractContainerMenu menu, net.minecraft.network.chat.Component title) {
         ContainerWidgets.containerDocument(doc, menu);                    // 이 문서의 칸 번호는 이 메뉴의 번호다(그 밖의 문서는 player.inventoryMenu, screen-replace-plan 8.2)
         // 컨테이너 대체 문서에만 있는 메뉴 값(8.2-5): {menu.size}, {menu.containerSlots}(플레이어 인벤토리가 아닌 칸 수), {menu.rows}(상자 줄 수, 상자가 아니면 0).
         // 문서 하나로 1-6줄 상자를 모두 덮는다(<item-grid count="{menu.containerSlots}"/>). 팩 화면에는 값이 없어 count 가 0 이 된다
@@ -240,10 +240,25 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         doc.set("menu.size", menu.slots.size());
         doc.set("menu.containerSlots", containerSlots);
         doc.set("menu.rows", menu instanceof net.minecraft.world.inventory.ChestMenu chest ? chest.getRowCount() : 0);
+        // 화면 제목(F10g-4): 이름표로 이름을 붙인 상자·호퍼는 그 이름, 아니면 기본 이름("상자")의 지금 언어. 메뉴가 열릴 때 정해지므로 다시 묶지 않는다
+        String[] names = containerNames(title);
+        doc.set("container.name", names[0]);
+        doc.set("container.customName", names[1]);
+        doc.set("menu.title", names[0]);
+    }
+
+    /**
+     * 화면 제목 → {@code {container.name}, {container.customName}}. 바닐라의 기본 이름은 번역 키({@code container.chest})로 오고,
+     * 이름표 이름은 글자로 온다: 번역 키가 아니면 붙인 이름이다.
+     */
+    public static String[] containerNames(net.minecraft.network.chat.Component title) {
+        String name = title == null ? "" : title.getString();
+        boolean custom = title != null && !(title.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents);
+        return new String[] {name, custom ? name : ""};
     }
 
     private void bind() {
-        bindMenu(doc, menu);
+        bindMenu(doc, menu, title);
         doc.setOnClose(this::onClose);
         doc.setDeferredOverlays(true);                                     // 팝업·툴팁·토스트·popover·모달은 아이템 위에(extractCarriedItem, screen-replace-plan 5.5)
         doc.diagnosticStore().setStickyErrors(devErrors);
@@ -347,6 +362,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         float alpha = 1f;
         for (String tag : SLOT_TAGS) {
             for (UiElement e : doc.queryAll(tag)) {
+                if (ContainerWidgets.dataBacked(e)) continue;              // items 로 채운 칸은 게임 메뉴와 상관없다(F10g-3)
                 float shown = doc.shownOpacity(e);
                 if (shown <= 0f) continue;                                  // 완전히 투명하면 칸을 쓰지 않는다. 반투명이면 아이템도 그만큼 흐리게(F10c)
                 alpha = Math.min(alpha, shown);
@@ -652,7 +668,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
                 // 처음 대체할 때(ScreenReplacer)처럼 스크립트로 동작하는 문서를 죽은 채로 띄우지 않는다: 옛 문서를 둔다
                 error = UiDiagnostic.error(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.script.host.no_runtime", "script-graal"));
             } else {
-                bindMenu(next, menu);                                       // 첫 배치·모드 훅부터 이 메뉴의 번호와 {menu.*} 로(처음 대체할 때와 같다)
+                bindMenu(next, menu, title);                                       // 첫 배치·모드 훅부터 이 메뉴의 번호와 {menu.*} 로(처음 대체할 때와 같다)
                 UiApi.fireOpened(id, next);                                 // 모드의 초기화 훅을 새 문서에도(처음 대체할 때와 같다)
                 next.layout(this.width, this.height);
                 swap(next);

@@ -345,6 +345,8 @@ The tables for each menu are in [Built-in Tags → Slot numbers](Built-in-Tags#s
 - `numbering="inventory"` numbers the player's own inventory the same way on every menu (0–8 hotbar, 9–35 main, 36–39 armour, 40 offhand).
   The cells are placed on the menu's matching slots. Armour and offhand cells on a chest have no menu slot; they show the player's items without clicks.
 - The document gets `{menu.size}`, `{menu.containerSlots}` (slots that are not the player's inventory) and `{menu.rows}` (chest rows).
+- `{container.name}` is the screen title: the name given with a name tag (a chest renamed "Loot"), otherwise the default name in the player's language ("Chest").
+  `{container.customName}` is only the name-tag name (empty otherwise), and `{menu.title}` is the same as `{container.name}`. Example: `<label text="{container.name}"/>`.
 
 This chest document fits every chest from 1 to 6 rows:
 

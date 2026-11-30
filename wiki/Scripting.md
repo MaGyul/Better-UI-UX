@@ -159,6 +159,7 @@ Events travel capture → target → bubble (`stopPropagation`, `stopImmediatePr
 | Keyboard | `keydown`, `keyup` (focused element, or the root) | `key` (`"Enter"`, `"a"`, `"ArrowLeft"`) `code` (`"KeyA"`), modifiers |
 | Text | `beforeinput` (before text is inserted, cancellable) | `data` `inputType` (`"insertText"`) |
 | Values | `input`, `change` (a widget's value changed), `submit` (Enter in a field, or a `<form>` — `event.detail` holds the form values), `reset` | |
+| Slots | `slotclick` (a slot filled with `items` was clicked: `index`, `button`, `shift`, `item`) | [Built-in Tags](Built-in-Tags#slots-filled-by-a-script-or-java) |
 | Focus | `focus`, `blur` (don't bubble), `focusin`, `focusout` | |
 | Popover | `toggle` | `newState` (`open` / `closed`) |
 | Window | `load`, `DOMContentLoaded`, `storage` | |
@@ -215,7 +216,7 @@ bgm.play().catch((e) => console.warn(e.name, e.message));   // NotSupportedError
 | Attribute-backed | `muted` `volume` (0–1, otherwise `IndexSizeError`) `playbackRate` (default 1, clamped to 0.25–4; 0 or less is `NotSupportedError`) `preservesPitch` (default `true`) `loop` `autoplay` `controls` `src` `poster` — they read and write the element's attributes, so they match the control bar |
 
 - **Events** (they don't bubble): `loadedmetadata` → `canplay` (opened), `play`, `pause`, `ended`, `seeked` (followed by `timeupdate`), `timeupdate` (every 0.25 s while playing),
-  `volumechange`, `ratechange`, `error`. Handler properties work too: `onplay onpause onended ontimeupdate onloadedmetadata oncanplay onseeked onvolumechange onratechange`.
+  `volumechange`, `ratechange`, `error`, `fullscreenchange` (video). Handler properties work too: `onplay onpause onended ontimeupdate onloadedmetadata oncanplay onseeked onvolumechange onratechange`.
 - No event is lost if the file opens before the script is ready: events are queued and delivered in order after the top-level code has run.
 - Playback runs on the render thread, but its state is visible at once: `el.play(); el.paused === false`, `el.currentTime = 5; el.currentTime === 5`.
 - Without the attributes, `<video>` is `muted`, `loop` and `autoplay`; `<audio>` is none of them.

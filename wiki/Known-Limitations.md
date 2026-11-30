@@ -42,7 +42,6 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - `overflow: scroll|auto` change nothing (with a warning) — use `<scroll>`. No logical properties, no `inset` shorthand.
 - Some values are accepted but act like another ([Text](UICSS-Reference#text), [Grid](UICSS-Reference#grid)): `min-content`/`max-content` tracks act as `auto`, `word-break: keep-all` acts as `normal`,
   `text-shadow` blur is not drawn, `overflow-wrap` has no effect of its own (long words always break).
-- Inside an inline `<style>` in a `.uiml` file, `@property { syntax: '<length>' }` must be wrapped in `<![CDATA[ … ]]>` (or kept in a `.uicss` file) because `<length>` reads as an XML tag ([Registered variables](UICSS-Reference#registered-variables-property)).
 
 ### Replacing vanilla screens
 
