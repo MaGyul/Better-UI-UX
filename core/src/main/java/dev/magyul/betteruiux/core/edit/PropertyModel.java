@@ -58,9 +58,28 @@ final class PropertyModel {
             "min-width", "max-width", "min-height", "max-height", "z-index", "grow", "flex-shrink", "order", "font-size",
             "letter-spacing", "outline-width", "outline-offset");
 
+    /**
+     * {@code <video>}/{@code <audio>} 의 켬/끔 속성과 속성이 없을 때의 값(F10g-2, D31). {@code <video>} 는 속성이 없으면 자동·반복 재생 + 음소거,
+     * {@code <audio>} 는 HTML 처럼 꺼짐이다({@code MediaPlayers.applyAttributes} 와 같다). 전에는 패널이 글자 칸이라 비면 꺼진 것처럼 보였다.
+     */
+    static final Map<String, Boolean> VIDEO_FLAGS = Map.of("autoplay", true, "loop", true, "muted", true, "controls", false, "preservespitch", true);
+    static final Map<String, Boolean> AUDIO_FLAGS = Map.of("autoplay", false, "loop", false, "muted", false, "controls", false, "preservespitch", true);
+
+    /** 이 태그에서 이 켬/끔 속성이 없을 때의 값. */
+    static boolean boolDefault(String tag, String key) {
+        if ("video".equals(tag) && VIDEO_FLAGS.containsKey(key)) return VIDEO_FLAGS.get(key);
+        if ("audio".equals(tag) && AUDIO_FLAGS.containsKey(key)) return AUDIO_FLAGS.get(key);
+        return BOOLS.getOrDefault(key, false);
+    }
+
+    /** 미디어 켬/끔 속성인가(값 규칙이 {@code MediaAttrs.flag}: false/0/off/no 만 끔). */
+    static boolean mediaFlag(String tag, String key) {
+        return ("video".equals(tag) || "audio".equals(tag)) && VIDEO_FLAGS.containsKey(key);
+    }
+
     static Kind kindOf(String key) {
         if (ENUMS.containsKey(key)) return Kind.ENUM;
-        if (BOOLS.containsKey(key)) return Kind.BOOL;
+        if (BOOLS.containsKey(key) || VIDEO_FLAGS.containsKey(key)) return Kind.BOOL;
         if (COLOR_KEYS.contains(key)) return Kind.COLOR;
         if (NUMBERS.contains(key)) return Kind.NUMBER;
         return Kind.TEXT;
