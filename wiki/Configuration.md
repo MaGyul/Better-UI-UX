@@ -97,6 +97,7 @@ The editor also stores its panel state here (`leftCollapsed`, `rightCollapsed`, 
 | `enabled` | `false` | Screens & HUD | Replace vanilla screens with UI pack screens ([Replacing Vanilla Screens](Replacing-Vanilla-Screens)). If the key is missing (older files), it counts as on when `packs` is not empty |
 | `packs` | `""` | Screens & HUD | Packs that replace vanilla screens, comma separated, earlier packs win. Each pack's `manifest.json` `replaces` decides which screens. Empty uses the bundled `better_uiux:vanilla` |
 | `foreignWidgets` | `"overlay"` | Screens & HUD | When a replaced screen has no `<mod-widgets>` place for buttons other mods add: `overlay` (draw them where they were), `vanilla` (use the vanilla screen when there are such buttons), `hide`. A pack's manifest can set its own value |
+| `reducedMotion` | `false` | Screens & HUD | Reduce motion: UI packs' `@media (prefers-reduced-motion: reduce)` rules apply (Minecraft has no such option). Open screens follow from their next restyle |
 
 ### [hud]
 

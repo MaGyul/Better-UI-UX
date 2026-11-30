@@ -44,11 +44,12 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | `@media` | 아래 참고 |
 | `@supports` | `(속성: 값)`(이 문서의 속성이면 참), `selector(...)`, `not` / `and` / `or` |
 | `@keyframes` | [애니메이션](#애니메이션) 참고 |
+| `@property` | 움직일 수 있는 타입 있는 변수를 등록한다. [등록 변수](#등록-변수property) 참고 |
 | `@charset`, `@namespace` | 받고 무시한다 |
 | 그 밖의 at-rule | 경고를 남기고 건너뛴다 |
 
-`@media` 조건: `width`, `height`, `aspect-ratio`, `orientation`(`min-`/`max-` 또는 범위 문법 `(width >= 300px)`), `hover` / `any-hover`(항상 `hover`),
-`pointer` / `any-pointer`(항상 `fine`), `prefers-color-scheme`(항상 `dark`), `prefers-reduced-motion`(지금은 항상 거짓),
+`@media` 조건: `width`, `height`, `aspect-ratio`, `orientation`(`min-`/`max-` 또는 범위 문법 `(width >= 300px)`, `(300px <= width)`, `(300px <= width < 800px)`), `hover` / `any-hover`(항상 `hover`),
+`pointer` / `any-pointer`(항상 `fine`), `prefers-color-scheme`(항상 `dark`), `prefers-reduced-motion`(플레이어가 [`[screens] reducedMotion`](Configuration-ko#screens) 을 켜면 `reduce`. 마인크래프트에는 이 옵션이 없다),
 게임 전용 `gui-scale`(`(min-gui-scale: 3)`, `(gui-scale >= 2)`). `and`, `not`, `only`, 쉼표로 묶고, 미디어 종류는 `all` 과 `screen`.
 뷰포트는 GUI 픽셀 단위의 화면 크기라 GUI 배율에 따라 바뀐다.
 
@@ -57,8 +58,8 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | 종류 | 받는 값 |
 |---|---|
 | 숫자 | 단위 없는 수는 GUI 픽셀이다: `padding: 4` = `padding: 4px` |
-| 길이 단위 | `px em rem ch ex pt pc in cm mm q vw vh vmin vmax svw svh lvw lvh dvw dvh vi vb %`. `1em = 1rem = 8px`(마인크래프트 글꼴 높이), `ch` = 6px, `ex` = 5px, 뷰포트 변형은 모두 `vw`/`vh` 와 같다 |
-| 계산 | `calc() min() max() clamp()`. 크기 속성(`width height min-/max-* flex-basis top right bottom left`)은 퍼센트가 섞인 식(`calc(100% - 20px)`, 일차식만)도 받고, 그 밖에서는 식에 `%` 가 없어야 한다 |
+| 길이 단위 | `px em rem ch ex pt pc in cm mm q vw vh vmin vmax svw svh lvw lvh dvw dvh vi vb %`. `1rem = 8px`(마인크래프트 글꼴 높이), `1em` 은 그 요소의 `font-size`(바꾸지 않으면 8px), `ch` = 0.75em, `ex` = 0.625em, 뷰포트 변형은 모두 `vw`/`vh` 와 같다 |
+| 계산 | `calc() min() max() clamp()`. 크기 속성(`width height min-/max-* flex-basis top right bottom left`)은 퍼센트가 섞인 식(`calc(100% - 20px)`, `calc(100% - 2vw)`, `calc(50% + 1em)`, 일차식만)도 받고, 그 밖에서는 식에 `%` 가 없어야 한다 |
 | 키워드 | `inherit initial unset revert`, `currentColor` |
 | 각도, 시간 | `deg turn rad grad`; `s ms` |
 | 색 | `#RGB #RGBA #RRGGBB #RRGGBBAA`(알파가 **뒤**), `rgb() rgba() hsl() hsla() hwb() lab() lch() oklab() oklch()`, CSS 색 이름 148개, `transparent`, 마인크래프트 팔레트 `mc-black mc-dark-blue mc-dark-green mc-dark-aqua mc-dark-red mc-dark-purple mc-gold mc-gray mc-dark-gray mc-blue mc-green mc-aqua mc-red mc-light-purple mc-yellow mc-white` |
@@ -144,7 +145,8 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | `gap` `row-gap` `column-gap` | 길이 |
 | `columns`(속성) | 템플릿이 없는 `<grid>` 의 열 수 |
 
-칸 안 정렬의 기본은 `display: grid` 에서는 `stretch` 이고, `<grid>` 태그에서는 예전대로 `start` 다. `min-content`, `max-content`, `fit-content()` 트랙은 `auto` 로 동작한다.
+칸 안 정렬의 기본은 `display: grid` 에서는 `stretch` 이고, `<grid>` 태그에서는 예전대로 `start` 다. `fit-content(L)` 트랙은 내용 크기를 갖되 많아야 `L`(px 또는 %)이다.
+`min-content`, `max-content` 트랙은 `auto` 로 동작한다(`min-content` 는 경고).
 
 ### 위치와 보이기
 
@@ -154,11 +156,11 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | `top` `right` `bottom` `left` | 길이, `%` | |
 | `z-index` | 정수 | 그리기·클릭 순서 |
 | `anchor`, `x`, `y` | `top-left top top-right left center right bottom-left bottom bottom-right`; 오프셋 | stack/panel 컨테이너 안의 배치 |
-| `display` | `none`, `flex`, `inline-flex`, `grid`, `inline-grid` | `block`, `inline`, `inline-block`, `contents` 는 받지만 바뀌는 것이 없다 |
+| `display` | `none`, `flex`, `inline-flex`, `grid`, `inline-grid` | `block` 은 기본 배치 그대로다. `inline`, `inline-block`, `contents` 는 바뀌는 것이 없고 경고가 난다 |
 | `visible`(속성) | `true` / `false` | `false` 면 요소와 자리가 모두 없어진다 |
 | `visibility` | `visible hidden collapse` | 자리는 차지하지만 그리지 않고 입력도 받지 않는다. 상속된다 |
 | `pointer-events` | `auto none` | `none` 이면 클릭이 지나간다(버튼 위의 장식). 상속되고 자식이 `auto` 로 되돌릴 수 있다 |
-| `overflow` | `visible`, `hidden` | `hidden` 은 자식을 자른다(`border-radius` 와 함께면 둥글게). `scroll`, `auto`, `clip` 은 바뀌는 것이 없다 — `<scroll>` 태그를 쓴다 |
+| `overflow` | `visible`, `hidden`, `clip` | `hidden` 과 `clip` 은 자식을 자른다(`border-radius` 와 함께면 둥글게). `scroll`, `auto` 는 바뀌는 것이 없고 경고가 난다 — `<scroll>` 태그를 쓴다 |
 
 ## 그리기
 
@@ -170,7 +172,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | `background-image` | `url(파일.png)`, `url(네임스페이스:경로)`, `minecraft("경로")`, `sprite("경로")`, 그라디언트. 쉼표로 여러 층(첫 번째가 맨 위) |
 | `background-size` | `auto cover contain`, `<w> [<h>]` |
 | `background-position` | 키워드, 길이, `%`, `right 10px bottom 5px` |
-| `background-repeat` | `repeat repeat-x repeat-y no-repeat`(`space`/`round` 는 `repeat` 로 동작) |
+| `background-repeat` | `repeat repeat-x repeat-y no-repeat space round`, 또는 축마다 하나씩(`repeat no-repeat`). `space` 는 잘리지 않는 타일만 깔고 사이를 고르게 벌린다. `round` 는 정수 개가 꼭 맞게 타일을 늘이거나 줄인다 |
 | `background-origin` `background-clip` | `border-box padding-box content-box` |
 | `background` | 숏핸드 전체: `#102030 url(a.png) center / cover no-repeat, linear-gradient(…)` |
 | `object-fit` | `fill contain cover none scale-down`(`<image>`/`<video>`) |
@@ -199,7 +201,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | `border`, `border-top/-right/-bottom/-left` | `1px solid red`, 또는 두께만 | |
 | `border-width`, `border-*-width` | 1~4값, `thin medium thick` = 1 2 3 | |
 | `border-color`, `border-*-color` | 색 1~4개 | |
-| `border-style` | `solid dashed dotted double hidden none` | `double` 은 실선으로 그린다. `dashed`/`dotted` 는 둥글지 않은 모서리에서만(둥글면 실선) |
+| `border-style` | `solid dashed dotted double hidden none` | `double` 은 테두리가 3px 이상이면 두 줄(더 얇으면 실선). `dashed`/`dotted` 는 둥글지 않은 모서리에서만(둥글면 실선). `hidden` 은 `none` 과 같다 |
 | `border-radius`, `border-top-left-radius` … | 1~4값, px 또는 `%` | `/` 가 있으면 앞 값만 쓴다 |
 | `border-image`, `border-image-source/-slice/-width/-outset/-repeat` | `url(a.png) <자르는 선> [fill] [/ <두께> [/ <바깥으로>]] [stretch \| repeat \| round \| space]` | 9조각 틀. `sprite()`, `minecraft()` 도 된다 |
 | `box-shadow` | `[inset] ox oy [blur [spread]] 색`, 쉼표 목록 | 상자 뒤에 그려진다(반투명 배경이면 비쳐 보인다) |
@@ -230,19 +232,19 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | `letter-spacing` | 길이 | |
 | `text-align` | `left center right start end justify` | `justify` 는 마지막 줄을 빼고 |
 | `vertical-align` | `top middle bottom`(`center` = `middle`, `baseline` = `top`) | 기본은 버튼 `middle`, 그 밖 `top` |
-| `white-space` | `pre`(기본), `nowrap`, `normal`, `pre-wrap`, `pre-line` | `normal`/`pre-wrap`/`pre-line` 은 상자 폭에서 줄을 바꾼다 |
-| `word-break` | `normal`, `break-all` | `break-all` 은 아무 데서나 자른다. 상자보다 긴 한 단어는 언제나 잘린다 |
+| `white-space` | `pre`(기본), `nowrap`, `normal`, `pre-wrap`, `pre-line`, `break-spaces` | `normal`/`pre-wrap`/`pre-line`/`break-spaces` 는 상자 폭에서 줄을 바꾼다 |
+| `word-break` | `normal`, `break-all`, `break-word` | `break-all` 은 아무 데서나 자른다. 상자보다 긴 한 단어는 언제나 잘린다. `keep-all` 은 경고가 나고 `normal` 로 동작한다 |
 | `text-indent` | 길이 | 첫 줄 |
 | `text-transform` | `none uppercase lowercase capitalize` | |
 | `text-overflow` | `clip`, `ellipsis` | |
 | `text-decoration`, `text-decoration-line` | `underline line-through overline` [모양] [색] | |
 | `text-decoration-style` | `solid double dashed dotted wavy` | |
 | `text-decoration-color` | 색 | |
-| `text-shadow` | `none` | 마인크래프트 글자 그림자를 없앤다. 다른 값이면 보통 그림자 그대로 |
+| `text-shadow` | `none`, `<x> <y> [흐림] [색]`, 쉼표 목록 | `none` 은 마인크래프트 글자 그림자를 없앤다. 오프셋과 색(없으면 글자 색)을 적으면 그 그림자로 그린다. 흐림은 그리지 않는다(경고) |
 | `shadow` | `true` / `false` | 속성으로 쓰는 같은 스위치 |
 
 줄바꿈한 글자는 stack, flex 행/열, grid 칸, `scroll`, 높이 auto 컨테이너에서 줄 수만큼 상자를 늘린다.
-`overflow-wrap`(과 옛 이름 `word-wrap`)은 받지만 따로 하는 일이 없다.
+`overflow-wrap`(과 옛 이름 `word-wrap`)은 받지만 따로 하는 일이 없다: 상자보다 긴 낱말은 `break-word` 처럼 늘 잘린다.
 
 위젯(`checkbox radio slider progress tabs`)의 글자는 `font-size font-weight letter-spacing text-transform color` 를 따른다. 그리기에만 반영되고 기본 크기는 그대로다.
 `textfield` 와 `select` 는 `font-size font-weight letter-spacing color` 를 따른다(`select` 는 `text-transform` 도).
@@ -251,7 +253,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 
 | 속성 | 값 | 참고 |
 |---|---|---|
-| `opacity` | `0`~`1` 또는 `0%`~`100%` | 서브트리 전체(진행 바 같은 위젯 포함). 아이템은 반투명하게 그릴 수 없어 50% 아래에서는 숨긴다 |
+| `opacity` | `0`~`1` 또는 `0%`~`100%` | 서브트리 전체(진행 바 같은 위젯과 아이템 포함, `<player-model>` 은 불투명) |
 | `transform` | `translate() translateX() translateY() scale() scaleX() scaleY() rotate() rotateZ() skew() skewX() skewY() matrix()` | 왼쪽부터 합성 |
 | `transform-origin` | 키워드, px, `%` | 기본은 가운데 |
 | `translate` | `x [y]` | |
@@ -323,6 +325,7 @@ button:hover { background: #7777AA; width: 120; }
 
 **움직일 수 있는 속성:**
 
+- 등록 변수(`@property`, 아래)와 그 변수를 쓰는 속성.
 - 그리기 속성(다시 배치하지 않음): `opacity translate-x translate-y translate scale rotate transform transform-origin filter background color border-color border border-radius box-shadow outline-color outline-width outline-offset tint`.
 - 레이아웃 속성: `width height min-/max-width min-/max-height margin padding gap row-gap column-gap x y font-size letter-spacing line-height`.
   움직이는 동안 매 프레임 다시 배치하므로 옆 요소도 함께 밀린다.
@@ -337,6 +340,26 @@ button:hover { background: #7777AA; width: 120; }
 
 **시간.** 화면의 애니메이션은 그 화면을 처음 그린 프레임에 시작한다. 그래서 화면을 여는 작업이 첫 단계를 잡아먹지 않는다.
 게임 안에서 애니메이션 시계는 한 프레임에 최대 34ms 만 간다: 느린 프레임(싱글플레이가 멈출 때의 끊김 등)이 오면 일부를 건너뛰지 않고 애니메이션이 그만큼 느려진다.
+
+### 등록 변수(`@property`)
+
+`@property` 로 등록한 변수는 타입이 있어 전환·`@keyframes` 로 움직이고, 그 변수를 쓰는 속성이 프레임마다 따라간다
+(다른 변수나 `calc()` 를 거쳐도). 레이아웃 속성에 쓰이면 움직이는 동안 화면을 다시 배치한다.
+
+```css
+@property --w { syntax: '<length>'; inherits: false; initial-value: 40px; }
+.bar { --w: 40px; width: calc(var(--w) + 4px); transition: --w 200ms ease; }
+.bar:hover { --w: 120px; }
+
+@property --glow { syntax: '<color>'; inherits: true; initial-value: #000000; }
+@keyframes pulse { 50% { --glow: #55FFFF; } }
+.card { animation: pulse 2s infinite; border-color: var(--glow); }
+```
+
+- `syntax`: `<number>`, `<integer>`, `<length>`, `<percentage>`, `<length-percentage>`, `<color>`, `<angle>`, `<time>`, 낱말, `|` 로 고르기, 또는 `*`(아무 값). `inherits` 와(`syntax` 가 `*` 가 아니면) `initial-value` 가 있어야 한다. 빠지면 그 규칙은 경고와 함께 무시된다.
+- 타입이 맞지 않는 값은 `initial-value` 를 쓴다. `inherits: false` 면 자식이 물려받지 않는다. 부모가 물려주는 변수가 움직이면 그 변수를 쓰는 자식도 함께 움직인다.
+- 등록하지 않은 변수는 예전처럼 한 번에 바뀐다(브라우저와 같다).
+- `.uiml` 안의 인라인 `<style>` 에서는 `<length>` 가 XML 태그처럼 읽힌다: 블록을 `<![CDATA[ … ]]>` 로 감싸거나 규칙을 `.uicss` 파일에 둔다.
 
 ### 닫힘 애니메이션
 
@@ -358,7 +381,7 @@ screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }
   다른 화면으로 가기(부모·자식 화면, 서버·다른 모드가 연 화면)와 월드에서 나가기는 바로 닫힌다.
 - 대체한 컨테이너 화면(인벤토리, 상자 …)도 닫힘 애니메이션을 쓴다. 컨테이너는 서버에서 바로 닫히고(든 아이템을 돌려놓고 상자가 닫힌다) 문서만 화면에 남는다:
   닫히는 동안 슬롯·아이템·든 아이템·툴팁은 그리지 않는다. 컨테이너를 먼저 닫지 않고 화면만 닫는 코드는 예전처럼 바로 닫힌다.
-- 바닐라 아이템은 반투명하게 그릴 수 없어, 칸의 불투명도가 50% 아래인 슬롯은 숨기고(누를 수도 없다) 절반 넘게 보이면 나타난다. 페이드 인하는 컨테이너 화면은 중간에 아이템이 나타난다.
+- 슬롯의 아이템은 칸과 함께 흐려진다. 칸이 완전히 투명하면 그 슬롯은 숨긴다(누를 수도 없다).
   1대1 화면(`vanilla-slots`)은 `container-area` 요소(없으면 루트)의 불투명도로 정한다.
 
 ## 중첩
@@ -399,8 +422,9 @@ screen[closing] .panel { animation: slide-out 180ms ease-in forwards; }
 - 3D 변환(`rotateX`, `rotateY`, `perspective` …).
 - `mix-blend-mode`, `background-blend-mode`.
 - `clip-path: polygon()` 과 `path()`.
-- `@container`, `@layer`, `@property`, `@scope`, `@font-face`(리소스팩 글꼴을 `font-family: 네임스페이스:경로` 로 쓴다), `@page`.
+- `@container`, `@layer`, `@scope`, `@font-face`(리소스팩 글꼴을 `font-family: 네임스페이스:경로` 로 쓴다), `@page`.
 - `::before`/`::after` 밖의 가상 요소(`::first-line`, `::first-letter`, `::placeholder` …), 가상 클래스 `:target`, `:lang()`, `:any-link`.
 - 문서 흐름 레이아웃: `display: block/inline/inline-block` 흐름, `float`, 표, 다단, `writing-mode`.
 - 논리 속성(`margin-inline`, `inline-size` …. 여기서 `block-size` 는 화면 배경 타일 크기다)과 `inset` 숏핸드.
 - 일반 컨테이너의 `overflow: scroll|auto`(`<scroll>` 을 쓴다), `scroll-snap`.
+- `text-shadow` 흐림, `word-break: keep-all`, grid 의 `min-content`/`max-content` 트랙.
