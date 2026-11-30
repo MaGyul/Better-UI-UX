@@ -157,6 +157,25 @@ async function run() {
       const onlyKo = await waitFor(() => vscode.languages.getDiagnostics(ko).find((d) => d.code === 'lang-missing-in-locale'), 20_000);
       check(`${f.name}: 다른 언어 파일에 없는 키 알림(shop.only_ko → en_us.json)`, onlyKo && onlyKo.range.start.line === 3 && onlyKo.message.includes('en_us'), onlyKo && onlyKo.message);
 
+      // F10h(D33): .uiml 은 uiml 언어, 게임과 같은 규칙으로 검사(인라인 script·style 의 < 와 && 는 괜찮다), XML 도구용 변환
+      if (f.name.startsWith('B')) {
+        const lu = vscode.Uri.file(path.join(f.dir, 'lenient.uiml'));
+        const ldoc = await vscode.workspace.openTextDocument(lu);
+        const led = await vscode.window.showTextDocument(ldoc);
+        const lang = await waitFor(() => (led.document.languageId === 'uiml' ? 'uiml' : undefined), 10_000);
+        check('F10h: .uiml 은 uiml 언어로 열린다', lang === 'uiml', led.document.languageId);
+        await sleep(800);
+        const xmlDiags = () => vscode.languages.getDiagnostics(lu).filter((d) => d.code === 'uiml-xml');
+        check('F10h: 인라인 script·style 의 < 와 && 는 오류가 아니다', xmlDiags().length === 0, xmlDiags().map((d) => d.message));
+        await led.edit((b) => b.insert(led.document.positionAt(led.document.getText().indexOf('<label')), '<label text="a & b"/>'));
+        const bad = await waitFor(() => xmlDiags()[0], 10_000);
+        check('F10h: 보통 속성의 단독 & 는 오류', bad && led.document.getText(bad.range) === '&', bad && bad.message);
+        await vscode.commands.executeCommand('betterUiux.strictXml');
+        const strict = led.document.getText();
+        check('F10h: XML 도구용 변환은 인라인 script·style 을 CDATA 로', strict.includes('<script><![CDATA[if (1 < 2') && strict.includes('<style><![CDATA[.a'), strict);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+      }
+
       // C2d: manifest.json(B, C 만 있다)
       if (!f.name.startsWith('A')) {
         const man = vscode.Uri.file(path.join(f.dir, 'manifest.json'));

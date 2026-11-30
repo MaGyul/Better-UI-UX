@@ -1,0 +1,45 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "UIML",
+  "scopeName": "text.uiml",
+  "patterns": [
+    {
+      "comment": "Inline <script>: JavaScript (the game reads it as if wrapped in CDATA, so < and && are fine)",
+      "begin": "(<)(script)\\b(?=[^>]*(?<!/)>)",
+      "beginCaptures": { "1": { "name": "punctuation.definition.tag.xml" }, "2": { "name": "entity.name.tag.xml" } },
+      "end": "(</)(script)\\s*(>)",
+      "endCaptures": { "1": { "name": "punctuation.definition.tag.xml" }, "2": { "name": "entity.name.tag.xml" }, "3": { "name": "punctuation.definition.tag.xml" } },
+      "patterns": [
+        { "begin": "\\G", "end": "(>)", "endCaptures": { "1": { "name": "punctuation.definition.tag.xml" } }, "patterns": [{ "include": "#attributes" }] },
+        { "begin": "(?<=>)", "end": "(?=</script\\s*>)", "contentName": "meta.embedded.block.javascript", "patterns": [
+          { "match": "<!\\[CDATA\\[|\\]\\]>", "name": "punctuation.definition.string.xml" },
+          { "include": "source.js" }
+        ] }
+      ]
+    },
+    {
+      "comment": "Inline <style>: UICSS",
+      "begin": "(<)(style)\\b(?=[^>]*(?<!/)>)",
+      "beginCaptures": { "1": { "name": "punctuation.definition.tag.xml" }, "2": { "name": "entity.name.tag.xml" } },
+      "end": "(</)(style)\\s*(>)",
+      "endCaptures": { "1": { "name": "punctuation.definition.tag.xml" }, "2": { "name": "entity.name.tag.xml" }, "3": { "name": "punctuation.definition.tag.xml" } },
+      "patterns": [
+        { "begin": "\\G", "end": "(>)", "endCaptures": { "1": { "name": "punctuation.definition.tag.xml" } }, "patterns": [{ "include": "#attributes" }] },
+        { "begin": "(?<=>)", "end": "(?=</style\\s*>)", "contentName": "meta.embedded.block.uicss", "patterns": [
+          { "match": "<!\\[CDATA\\[|\\]\\]>", "name": "punctuation.definition.string.xml" },
+          { "include": "source.uicss" }
+        ] }
+      ]
+    },
+    { "include": "text.xml" }
+  ],
+  "repository": {
+    "attributes": {
+      "patterns": [
+        { "match": "([-\\w.:]+)\\s*(=)", "captures": { "1": { "name": "entity.other.attribute-name.xml" }, "2": { "name": "punctuation.separator.key-value.xml" } } },
+        { "begin": "\"", "end": "\"", "name": "string.quoted.double.xml" },
+        { "begin": "'", "end": "'", "name": "string.quoted.single.xml" }
+      ]
+    }
+  }
+}
