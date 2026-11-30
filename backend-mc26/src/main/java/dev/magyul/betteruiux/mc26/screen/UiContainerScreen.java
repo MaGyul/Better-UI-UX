@@ -1076,6 +1076,55 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         return true;
     }
 
+    /**
+     * GUI 영역({@code leftPos/topPos/imageWidth/imageHeight}) 밖에 이 화면이 그리는 것의 사각형(F10e-3, screen-replace-plan 5.14): 열린 레시피 책,
+     * 1대1 인벤토리의 상태 효과 열, GUI 영역 밖으로 나간 문서 요소(맨 위 요소의 상자). 레시피 뷰어(JEI/REI/EMI)의 배제 영역으로 쓰라고 공개한다.
+     * 뷰어가 원래 화면 클래스에 등록한 처리기는 이 화면에 붙지 않으므로 모드나 연결 모드가 이 목록을 넘긴다. 렌더 스레드에서.
+     */
+    public java.util.List<net.minecraft.client.renderer.Rect2i> extraAreas() {
+        java.util.List<net.minecraft.client.renderer.Rect2i> out = new java.util.ArrayList<>();
+        var rb = book;
+        if (rb != null && rb.isVisible()) {
+            try {
+                java.lang.reflect.Method mx = findMethod(rb.getClass(), "getXOrigin");
+                java.lang.reflect.Method my = findMethod(rb.getClass(), "getYOrigin");
+                if (mx != null && my != null) {
+                    out.add(new net.minecraft.client.renderer.Rect2i((int) mx.invoke(rb), (int) my.invoke(rb),
+                            net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.IMAGE_WIDTH, net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.IMAGE_HEIGHT));
+                }
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                // 레시피 책 자리를 모르면 넣지 않는다
+            }
+        }
+        var p = this.minecraft == null ? null : this.minecraft.player;
+        if (showsActiveEffects() && p != null && !p.getActiveEffects().isEmpty()) {
+            int x = leftPos + imageWidth + 2;
+            if (x < this.width) out.add(new net.minecraft.client.renderer.Rect2i(x, topPos, this.width - x, imageHeight));
+        }
+        var root = doc.layout();
+        if (root != null) {
+            for (var c : root.children) {
+                if (!c.visible() || c.w <= 0 || c.h <= 0) continue;
+                boolean inside = c.x >= leftPos && c.y >= topPos && c.x + c.w <= leftPos + imageWidth && c.y + c.h <= topPos + imageHeight;
+                if (!inside) out.add(new net.minecraft.client.renderer.Rect2i(c.x, c.y, c.w, c.h));
+            }
+        }
+        return out;
+    }
+
+    private static java.lang.reflect.Method findMethod(Class<?> c, String name) {
+        for (Class<?> k = c; k != null; k = k.getSuperclass()) {
+            try {
+                java.lang.reflect.Method m = k.getDeclaredMethod(name);
+                m.setAccessible(true);
+                return m;
+            } catch (NoSuchMethodException e) {
+                // 위로
+            }
+        }
+        return null;
+    }
+
     /** 인벤토리의 상태 효과 목록(원래 화면의 것)을 그린다. */
     private void paintEffects(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         if (!oneToOne || !(shadow.original instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen inv)) return;

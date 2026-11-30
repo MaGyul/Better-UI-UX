@@ -313,6 +313,8 @@ with `<item-slot>`, `<item-grid>` and `<player-model>` ([Built-in Tags → Inven
   Without any, it is the nearest element that contains all the slots
   (usually your panel), or else the rectangle around the slots. A slot always counts as inside. Clicking outside the area drops the carried item as in vanilla.
   The area is also the screen's `leftPos`/`topPos`/`imageWidth`/`imageHeight`, which recipe viewers (JEI, REI, EMI, ...) use to place their panels beside the GUI.
+  Handlers a viewer registers for the original screen class (exclusion areas, click areas such as the furnace arrow, the recipe book handler) do not attach to the
+  replacement screen. Mods can pass `UiContainerScreen.extraAreas()` (the open recipe book, the effects column, document elements outside the GUI area) to a viewer as exclusion areas.
   Things a viewer registers for one vanilla screen class (click areas such as the furnace arrow, extra areas to avoid) may not apply to the replacing screen.
   With `vanilla-slots`, the original screen decides what is outside, and `container-area` elements add to it.
   A document with no `container-area` at all gets a hint about this fallback, in the log and the dev error badge only.
