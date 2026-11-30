@@ -614,7 +614,7 @@ public final class LayoutEngine {
 
     // ---- grid ----
 
-    /** 트랙 하나: kind 는 'p'(px) 'f'(fr) 'a'(auto) '%'(퍼센트). */
+    /** 트랙 하나: kind 는 'p'(px) 'f'(fr) 'a'(auto) '%'(퍼센트) 'c'({@code fit-content(L)}: 내용 크기, 많아야 L. v 가 음수면 -퍼센트). */
     record Track(char kind, float v) {}
 
     private record GridPlan(int[] colW, int[] rowH, int[] col, int[] row, int[] cspan, int[] rspan, int totalW, int totalH) {}
@@ -669,7 +669,11 @@ public final class LayoutEngine {
                     List<Track> max = parseTracks(parts.get(1), -1, 0, 1, null, nest + 1);
                     if (max.size() != 1) return new ArrayList<>();
                     out.add(max.get(0));
-                } else if (t.equals("auto") || t.equals("min-content") || t.equals("max-content") || t.startsWith("fit-content(")) {
+                } else if (t.startsWith("fit-content(") && t.endsWith(")")) {          // 3.2-grid-tracks
+                    String lim = t.substring(12, t.length() - 1).trim();
+                    if (lim.endsWith("%")) out.add(new Track('c', -Float.parseFloat(lim.substring(0, lim.length() - 1)) / 100f));
+                    else out.add(new Track('c', Float.parseFloat(lim.endsWith("px") ? lim.substring(0, lim.length() - 2) : lim)));
+                } else if (t.equals("auto") || t.equals("min-content") || t.equals("max-content")) {
                     out.add(new Track('a', 0));
                 } else if (t.endsWith("fr")) {
                     out.add(new Track('f', Float.parseFloat(t.substring(0, t.length() - 2))));
@@ -995,6 +999,10 @@ public final class LayoutEngine {
             switch (t.kind()) {
                 case 'p' -> size[k] = Math.round(t.v());
                 case '%' -> size[k] = avail >= 0 ? Math.round(t.v() * avail) : content[k];
+                case 'c' -> {
+                    int cap = t.v() >= 0 ? Math.round(t.v()) : avail >= 0 ? Math.round(-t.v() * avail) : Integer.MAX_VALUE;
+                    size[k] = Math.min(content[k], cap);
+                }
                 case 'f' -> {
                     if (avail >= 0) totalFr += Math.max(0.0001f, t.v());
                     else size[k] = content[k];

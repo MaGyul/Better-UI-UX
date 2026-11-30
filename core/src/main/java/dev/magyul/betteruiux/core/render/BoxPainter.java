@@ -105,6 +105,19 @@ final class BoxPainter {
     static void ring(UiGfx g, int x, int y, int w, int h, Radii r, Insets bw, int[] colors, String style) {
         int t = bw.top(), rt = bw.right(), b = bw.bottom(), l = bw.left();
         if (t <= 0 && rt <= 0 && b <= 0 && l <= 0 || w <= 0 || h <= 0) return;
+        if ("double".equals(style)) {                     // 두 줄: 바깥 1/3, 안쪽 1/3, 가운데는 비운다(두께 3 미만인 변은 실선, 3.2-border-style)
+            if (Math.min(Math.min(t, rt), Math.min(b, l)) >= 3 || Math.max(Math.max(t, rt), Math.max(b, l)) >= 3) {
+                Insets line = new Insets(third(t), third(rt), third(b), third(l));
+                ring(g, x, y, w, h, r, line, colors, "solid");
+                int dt = t - line.top(), dr = rt - line.right(), db = b - line.bottom(), dl = l - line.left();
+                if (dt + db < h && dl + dr < w) {
+                    Insets inner = new Insets(t >= 3 ? line.top() : 0, rt >= 3 ? line.right() : 0, b >= 3 ? line.bottom() : 0, l >= 3 ? line.left() : 0);
+                    ring(g, x + dl, y + dt, w - dl - dr, h - dt - db, r.none() ? r : r.shrink(dt, dr, db, dl), inner, colors, "solid");
+                }
+                return;
+            }
+            style = "solid";
+        }
         if (r.none()) {
             side(g, x, y, w, t, colors[0], style, true);
             side(g, x, y + h - b, w, b, colors[2], style, true);
@@ -137,6 +150,9 @@ final class BoxPainter {
             }
         }
     }
+
+    /** 두 줄 테두리 한 줄의 두께: 3 이상이면 1/3, 아니면 전체(실선). */
+    private static int third(int v) { return v >= 3 ? Math.max(1, Math.round(v / 3f)) : v; }
 
     /** 행 하나의 고리 모양: 바깥 왼/오른쪽 여백, 안쪽 도형의 왼쪽 위치(-1 이면 이 행은 통째로 테두리)와 오른쪽 여백. */
     private record Sig(int oL, int oR, int iL, int iR) {}
