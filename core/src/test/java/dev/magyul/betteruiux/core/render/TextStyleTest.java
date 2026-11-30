@@ -146,7 +146,10 @@ class TextStyleTest {
         assertEquals(31, label("height='30' style='vertical-align: bottom'", "a").texts().get(0).y());
         assertEquals(20, label("height='30' style='vertical-align: middle'", "a").texts().get(0).y());
         assertEquals(false, label("style='text-shadow: none'", "a").texts().get(0).shadow());
-        assertEquals(true, label("style='text-shadow: 1px 1px red'", "a").texts().get(0).shadow());
+        // 색·오프셋을 적은 그림자는 그 자리에 그 색으로 먼저 그리고, 글자는 기본 그림자 없이(F10c, 3.2-text-shadow)
+        List<DrawCommand.DrawText> sh = label("style='text-shadow: 1px 1px red'", "a").texts();
+        assertEquals(new DrawCommand.DrawText("a", 11, 11, 0xFFFF0000, false), sh.get(0));
+        assertEquals(new DrawCommand.DrawText("a", 10, 10, 0xFFFFFFFF, false), sh.get(1));
     }
 
     @Test

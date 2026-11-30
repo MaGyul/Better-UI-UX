@@ -58,7 +58,7 @@ Adding or removing `readonly` while the field has focus takes effect from the ne
 | `grid` | `columns` (2) | Cells in a grid. Column widths and row heights follow the largest child in them. `grid-template-columns` and friends also work |
 | `scroll` | `direction` (`vertical`, `horizontal`) | Scroll container: wheel and draggable bar; it does not grow with its content. Vertical stacks children like `column`. `horizontal` places children side by side and scrolls sideways (bar at the bottom, wheel scrolls sideways, height = tallest child + bar). Bar look: `scrollbar-*` properties |
 | `tabs` + `tab` | `title` on `tab` | Click a header to switch tabs. A `tab` fills the tab area by default. Without `title`, the header shows the tab's `id`, or "Tab N" |
-| `dialog` | `modal` (true) | Box centred on the screen with the screen behind it darkened. When modal, clicks outside the dialog are blocked |
+| `dialog` | `modal` (true) | Box centred on the screen. A modal dialog darkens the screen behind it (`backdrop` colour) and blocks clicks outside; `modal="false"` does neither, like a non-modal HTML dialog |
 | `spacer` | | Empty space. `width="fill"`/`height="fill"` pushes siblings apart |
 | `separator` | | Divider: horizontal inside a column, vertical inside a row |
 
@@ -211,7 +211,7 @@ The tag finds the menu slot that holds that inventory slot, so one "player inven
 
 The vanilla slot follows the cell where the document draws it, every frame. Slot cells follow ancestor translations; scale and rotation are
 approximated at the transformed cell centre (with one warning). A cell cannot be used (its slot goes off-screen) when it is hidden (`display: none`, `visible="false"`,
-an inactive tab or closed dialog, `visibility: hidden`, or `opacity` below 50% on it and its ancestors together, including values set by animations, transitions and `:hover`/`:focus` rules),
+an inactive tab or closed dialog, `visibility: hidden`, or `opacity: 0` on it or an ancestor, including values set by animations, transitions and `:hover`/`:focus` rules; a translucent cell keeps its slot and the item is drawn as translucent),
 when it is clipped by a `<scroll>`, `<list>` or `overflow: hidden` ancestor (a half-visible cell counts as clipped), or when a box drawn above it at the cell centre
 takes the pointer and paints something there (a background, a button, text, an image or a widget). A covered cell adds one warning per element.
 Layout boxes without a background, such as an overlay row that only positions a button, do not hide the cells under them. To put a decoration over slots, give it `pointer-events: none`.
@@ -237,7 +237,7 @@ vanilla would build a picture of that size.
 ### Limits
 
 - Outside a replaced container screen the slots can't be clicked yet. For full inventory input, replace the container screen instead.
-- Items can't be drawn translucent: below 50% `opacity` they are hidden. The model ignores `opacity`; both ignore `filter`.
+- Items fade with `opacity` (count and durability bar too). The model ignores `opacity`; both ignore `filter`.
 - There is no hotbar "pop" animation when an item is picked up.
 - In an `<item-grid>` click handler, the cell is `from + floor(offsetY / 18) * columns + floor(offsetX / 18)`; `offsetX`/`offsetY` don't account for CSS transforms.
 - Other mods (recipe viewers, sorting mods) don't know about slots on a pack screen.

@@ -51,6 +51,7 @@ public final class ConfigScreen {
             new Field("screens.enabled", Kind.BOOL, "false"),
             new Field("screens.packs", Kind.TEXT, ""),
             new Field("screens.foreignWidgets", Kind.CHOICE, "overlay"),
+            new Field("screens.reducedMotion", Kind.BOOL, "false"),
             new Field("hud.ids", Kind.TEXT, ""),
             new Field("scripting.enabled", Kind.BOOL, "false"),
             new Field("scripting.commands", Kind.TEXT, ""),

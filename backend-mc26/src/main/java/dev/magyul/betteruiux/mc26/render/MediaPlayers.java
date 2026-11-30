@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ul>
  */
 public final class MediaPlayers {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("better_uiux");
     static final long SCAN_MS = 250, STALE_MS = 1500, TIMEUPDATE_MS = 250;
 
     private static final Map<UiDocument, Host> DOCS = java.util.Collections.synchronizedMap(new IdentityHashMap<>());
@@ -54,6 +55,7 @@ public final class MediaPlayers {
 
     /** {@link #tick()} 을 주어진 시각으로(테스트: 오래 안 그려진 것처럼). */
     public static void tick(long now) {
+        rankVideos();
         List<UiDocument> stale = new ArrayList<>();
         synchronized (DOCS) {
             for (Map.Entry<UiDocument, Host> e : DOCS.entrySet()) {
@@ -61,6 +63,49 @@ public final class MediaPlayers {
             }
         }
         for (UiDocument d : stale) release(d);
+    }
+
+    // ---- 해독 자리(F10v) ----
+
+    private static volatile int maxVideos = -1;
+
+    /** 동시에 해독하는 요소 영상 수. 설정 {@code [media] maxVideos}(1~16), 없거나 0 이면 코어 수의 절반(3~8). */
+    public static int maxVideos() {
+        int m = maxVideos;
+        if (m < 0) m = reloadConfig();
+        return m;
+    }
+
+    /** 설정을 다시 읽는다(시작, 설정 저장, {@code /uiux packs reload}). @return 새 상한 */
+    public static int reloadConfig() {
+        int auto = Math.max(3, Math.min(8, Runtime.getRuntime().availableProcessors() / 2));
+        int m = auto;
+        java.nio.file.Path base = dev.magyul.betteruiux.mc26.UiApi.baseDirOrNull();
+        String v = base == null ? null : dev.magyul.betteruiux.core.doc.UiConfig.load(base.resolve("config.toml")).get("media.maxVideos");
+        if (v != null) {
+            try {
+                int n = Integer.parseInt(v.trim().replace("\"", ""));
+                if (n > 0) m = Math.min(16, n);
+            } catch (NumberFormatException e) {
+                LOG.warn("[better-uiux] config media.maxVideos must be a number: {}", v);
+            }
+        }
+        maxVideos = m;
+        return m;
+    }
+
+    /**
+     * 해독 자리를 나눈다(클라이언트 틱마다): 자리를 원하는 요소 영상(최근에 그림) 가운데 재생 중인 것 먼저, 그다음 그린 넓이가 큰 것 순으로 상한까지.
+     * 자리를 못 받은 영상은 해독하지 않고 첫 프레임이나 마지막 그림을 보여 준다. 전에는 먼저 시작한 3개만 해독해 나머지는 빈칸이었다.
+     */
+    static void rankVideos() {
+        List<MediaPlayer> want = new ArrayList<>();
+        for (MediaPlayer p : BY_KEY.values()) if (p.wantsVideoSlot()) want.add(p);
+        want.sort(java.util.Comparator.comparing((MediaPlayer p) -> p.paused())
+                .thenComparing(java.util.Comparator.comparingLong(MediaPlayer::drawArea).reversed())
+                .thenComparing(p -> p.key));
+        int max = maxVideos();
+        for (int i = 0; i < want.size(); i++) want.get(i).setSlotAllowed(i < max);
     }
 
     /** 모든 재생을 멈춘다(월드를 나갈 때 등). */
@@ -74,9 +119,18 @@ public final class MediaPlayers {
 
     public static boolean handles(String texture) { return texture != null && texture.startsWith("media:"); }
 
-    static ExternalImages.Frame frame(String texture) {
+    static ExternalImages.Frame frame(String texture, int w, int h) {
         MediaPlayer p = BY_KEY.get(texture);
-        return p == null ? null : p.texture();
+        if (p == null) return null;
+        p.noteDraw(w, h);
+        return p.texture();
+    }
+
+    /** 지금 해독 중인 요소 영상 수(GameTest 용). */
+    public static int decodingCount() {
+        int n = 0;
+        for (MediaPlayer p : BY_KEY.values()) if (p.decoding()) n++;
+        return n;
     }
 
     /** 재생하지 못한 요소 재생기면 {원래 src, 까닭}, 아니면 null. */
@@ -100,7 +154,8 @@ public final class MediaPlayers {
     /** 재생기 상태(테스트/디버그). {@code key} 는 재생기마다 새로 붙는 텍스처 이름({@code media:<번호>}): 바뀌면 재생기를 다시 만든 것이다.
      * {@code soundStarts}: 소리 스트림을 만든 횟수(늘면 그 자리에서 다시 재생한 것이다). */
     public record Debug(String id, boolean video, String state, boolean playing, boolean soundActive, boolean textureReady,
-                        long positionMs, String decoder, String error, String key, long framePtsMs, int videoFailures, int soundStarts) {}
+                        long positionMs, String decoder, String error, String key, long framePtsMs, int videoFailures, int soundStarts,
+                        int decodeSide, boolean decoding, boolean slotAllowed, long drawArea, boolean wantsSlot) {}
 
     /** 문서에서 그 id 의 재생기가 내는 소리 객체의 지금 볼륨(소리가 없으면 -1, GameTest 용). */
     public static float soundVolume(UiDocument doc, String id) {
@@ -123,7 +178,8 @@ public final class MediaPlayers {
             var info = p.info();
             UiNode n = h.nodes.get(e.getKey());
             out.add(new Debug(n == null ? null : n.attr("id"), p.video, p.state().name(), !p.paused(), p.soundActive(), p.textureReady(),
-                    p.currentMs(), info == null ? null : info.decoder(), p.error(), p.key, p.shownPtsMs(), p.videoFailures(), p.soundStarts()));
+                    p.currentMs(), info == null ? null : info.decoder(), p.error(), p.key, p.shownPtsMs(), p.videoFailures(), p.soundStarts(),
+                    p.decodeSide(), p.decoding(), p.slotAllowed(), p.drawArea(), p.wantsVideoSlot()));
         }
         return out;
     }
