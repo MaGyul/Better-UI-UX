@@ -32,6 +32,12 @@ public final class TypesWriter {
 
     private static volatile boolean done;
 
+    /**
+     * 설정을 다시 평가한다(설정 저장, {@code /uiux packs reload}, code-issues {@code 4-apply-timing}, 결정 D14): 다음 틱에 {@code [editor] types} 를
+     * 다시 보고 켜져 있으면 다시 쓴다(바뀐 파일만 쓴다). 전에는 시작할 때 한 번만 봤다.
+     */
+    public static void reevaluate() { done = false; }
+
     /** 클라이언트 틱마다(로더가 부른다): 로딩 화면이 끝나면 한 번 만든다(게임 상태는 여기서 읽고, 파일은 백그라운드 스레드에서 쓴다). */
     public static void tick() {
         if (done) return;

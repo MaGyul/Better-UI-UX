@@ -223,7 +223,7 @@ bgm.play().catch((e) => console.warn(e.name, e.message));   // NotSupportedError
   (relative to the document, like `el.src = 'next.ogg'`, or `/media/a.ogg` from the pack root) or `file:<name>` (from `config/better-uiux/images/`).
   Network addresses (`https://`, `//host`), other packs' addresses and bindings throw `SecurityError`. Scripts of a screen opened by a server may use pack paths
   only (`file:` throws `SecurityError` too). Changing `src` starts a new player for that element.
-- Not available: `playbackRate`, `buffered`, `played`, `seekable`, `textTracks`, `load()`, `new Audio()` (use `document.createElement('audio')`). There is no autoplay restriction.
+- Not available: `buffered`, `played`, `seekable`, `textTracks`, `load()`, `new Audio()` (use `document.createElement('audio')`). There is no autoplay restriction.
 
 ## Timers and async
 

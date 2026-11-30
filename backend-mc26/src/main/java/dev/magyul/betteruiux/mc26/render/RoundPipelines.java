@@ -98,11 +98,11 @@ public final class RoundPipelines {
                     .build();
         } catch (RuntimeException e) {
             broken = true;                                  // 한 번 실패하면 다시 시도하지 않는다
-            LOGGER.warn("[better-uiux] 둥근 사각형 파이프라인을 만들지 못해 사각형 근사로 대신 그립니다", e);
+            LOGGER.warn("[better-uiux] could not build the rounded-rectangle pipeline; drawing an approximation", e);
             return null;
         }
         CACHE.put(key, p);
-        LOGGER.debug("[better-uiux] 둥근 사각형 파이프라인 생성: {}", key);
+        LOGGER.debug("[better-uiux] rounded-rectangle pipeline built: {}", key);
         return p;
     }
 

@@ -222,7 +222,7 @@ public final class ExternalImages {
                 stamp = fileStamp(e.name);
                 decoded = ImageDecoder.decode(bytes);
             } catch (IOException | RuntimeException ex) {
-                LOG.warn("[better-uiux] image '{}' 을(를) 불러오지 못했습니다: {}", e.name, ex.getMessage());
+                LOG.warn("[better-uiux] could not load image '{}': {}", e.name, ex.getMessage());
                 why = String.valueOf(ex.getMessage());
             }
             String failure = decoded == null && why == null ? "?" : why;

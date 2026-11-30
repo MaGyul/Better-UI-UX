@@ -1,5 +1,6 @@
 // @ts-check
 'use strict';
+const l10n = require('./l10n');
 /**
  * UIML ↔ 스크립트 연결(docs/editor-code-plan.md C2b). 분석은 uiml.js, 여기는 VS Code 쪽:
  *  - .uiml: `script:함수` 정의로 이동·자동 완성, 없는 함수와 없는 `<script src>` 파일 경고, `<script src>` 정의로 이동
@@ -84,12 +85,13 @@ function register(context) {
     };
     for (const s of info.srcs) {
       const f = resolveSrc(file, s.src);
-      if (f && !fs.existsSync(f)) out.push(diag(range(s.start, s.end), `스크립트 파일이 없습니다: ${s.src}`, 'missing-script'));
+      if (f && !fs.existsSync(f)) out.push(diag(range(s.start, s.end), l10n.t("Script file not found: {0}", s.src), 'missing-script'));
     }
     for (const r of info.refs) {
       if (!fns.has(r.name)) {
-        const where = info.srcs.length || info.inline.length ? '이 화면의 스크립트' : '이 화면(<script> 없음)';
-        out.push(diag(range(r.start, r.end), `${r.attr}="script:${r.name}": ${where}에 함수 ${r.name} 이(가) 없습니다`, 'missing-function'));
+        const hasScript = info.srcs.length || info.inline.length;
+        out.push(diag(range(r.start, r.end), hasScript ? l10n.t("{0}=\"script:{1}\": this screen's scripts have no function {1}", r.attr, r.name)
+          : l10n.t("{0}=\"script:{1}\": this screen has no <script>, so there is no function {1}", r.attr, r.name), 'missing-function'));
       }
     }
     diags.set(vscode.Uri.file(file), out);
@@ -118,7 +120,7 @@ function register(context) {
       if (ids.has(use.id) || createsId(js, use.id)) continue;
       const a = position(js, use.start), b = position(js, use.end);
       out.push(diag(new vscode.Range(a.line, a.character, b.line, b.character),
-        `id "${use.id}" 인 요소가 이 스크립트를 불러오는 화면(${users.map((u) => path.basename(u)).join(', ')})에 없습니다`, 'unknown-id'));
+        l10n.t("No element with id \"{0}\" in the screens that load this script ({1})", use.id, users.map((u) => path.basename(u)).join(', ')), 'unknown-id'));
     }
     diags.set(uri, out);
   }

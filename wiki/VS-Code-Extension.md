@@ -16,7 +16,7 @@ The extension is not listed on the Marketplace yet. Download `better-uiux-<versi
 
 From a terminal: `code --install-extension better-uiux-<version>.vsix`. VS Code 1.90 or newer is required.
 
-Many of the extension's own messages (notifications, warnings, the game console channel) are currently in Korean.
+The extension's messages follow VS Code's display language: English by default, Korean when VS Code is set to Korean.
 
 ## Opening a pack
 
@@ -93,13 +93,13 @@ The extension checks for running games every two seconds and **connects by itsel
 - The status bar shows `Minecraft: <where> · <screen>` (title, menu, world or paused, plus the open UI screen). Click it to disconnect, or, when no game matches, to pick one of the running games.
   **Better UI/UX: Connect to / disconnect from the running game** does the same.
 - The game's script and style errors and warnings appear in the **Problems** panel with the source `Minecraft`, at the right file and line. They are cleared when the game disconnects.
-- Script `console` output goes to the output channel **Better UI/UX: 게임 콘솔** (game console).
+- Script `console` output goes to the output channel **Better UI/UX: Game Console**.
 - Translation keys use the game's current translation table, so unknown keys are reported even for packs outside the game folder.
 - Saving a file is picked up by the game's hot reload as usual. If hot reload is off in the game, the status bar tooltip says so.
 - Replaced container screens (inventory, chest, furnace ...) are supported too: the status bar shows their document, and diagnostics, the screen tree, element highlight and evaluating code (with `[editor] bridgeEval = true`) work on them. The highlight is drawn above the slot items. Reloading from the extension reloads a container screen too, in place: the container stays open and items stay where they are.
 
 The game never waits for an editor: if the extension stops reading (for example while the extension host is paused at a breakpoint) and the game's messages pile up, the game drops that connection and the extension connects again on its next check.
-A single bridge message may be up to 32 million characters. If one is larger (for example the translation tables of a very large modpack), the extension skips just that reply and stays connected; the output channel **Better UI/UX: 게임 콘솔** then says the translation table could not be received, and unknown-key checks fall back to the pack's own lang files. Socket errors (the game was killed, a stale port) are written to the same output channel, and the extension connects again on its next check.
+A single bridge message may be up to 32 million characters. If one is larger (for example the translation tables of a very large modpack), the extension skips just that reply and stays connected; the output channel **Better UI/UX: Game Console** then says the translation table could not be received, and unknown-key checks fall back to the pack's own lang files. Socket errors (the game was killed, a stale port) are written to the same output channel, and the extension connects again on its next check.
 Only a few connections that have not yet sent the token are accepted at a time, and each must send it within five seconds.
 
 In the game, `/uiux bridge` shows the bridge's port, the number of connected editors and the discovery file. If the bridge is not running, the command starts it.

@@ -76,7 +76,7 @@ public final class McGfx implements UiGfx {
             ((net.minecraft.client.renderer.state.gui.GuiRenderState) renderStateField.get(g)).addPicturesInPictureState(state);
         } catch (ReflectiveOperationException | RuntimeException e) {
             renderStateFieldFailed = true;
-            LOG.warn("[better-uiux] <mc-viewer> 를 그릴 수 없습니다(GuiGraphicsExtractor.guiRenderState 를 읽지 못함): {}", e.toString());
+            LOG.warn("[better-uiux] cannot draw <mc-viewer> (GuiGraphicsExtractor.guiRenderState not readable): {}", e.toString());
         }
     }
 
