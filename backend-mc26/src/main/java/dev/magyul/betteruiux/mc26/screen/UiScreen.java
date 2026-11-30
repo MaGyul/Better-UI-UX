@@ -209,7 +209,9 @@ public final class UiScreen extends Screen implements UiHostScreen {
             d.setServerDispatcher((el, action) -> ClientSync.sendUiAction(id, el, action));
         }
         if (scriptHost != null) scriptHost.close();                       // 문서가 바뀌면(핫리로드 등) 스크립트도 새로 시작한다
-        scriptHost = ScriptBridge.attach(d, loc, options);
+        // 스크립트는 화면이 실제로 붙은 뒤(added/init 중 먼저)에 시작한다. 생성자에서 시작하면 만들고 쓰지 않은 화면(다른 모드가 버린 대체 화면)의
+        // 스크립트·타이머·스레드가 남았다(code-issues 8.1-16, screen-replace-plan 3.6)
+        scriptHost = attached ? ScriptBridge.attach(d, loc, options) : null;
         // 내레이터(화면 낭독): 포커스·호버한 요소의 aria-label/글자를 읽는다(게임 설정에서 내레이터가 켜져 있을 때만)
         d.setNarrator(text -> {
             var narrator = net.minecraft.client.Minecraft.getInstance().getNarrator();
@@ -234,6 +236,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     protected void init() {
+        attachScripts();
         if (editor != null) editor.setView(this.width, this.height);
         else doc.layout(this.width, this.height);
         startWatcher();
@@ -301,11 +304,24 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     /** 한 번 닫혔다가(하위 화면을 열었다가) 다시 열렸는가. */
     private boolean wasRemoved;
+    /** 화면이 붙었는가(added 나 init 이 한 번이라도 돌았다): 그 뒤에만 스크립트를 붙인다(3.6). */
+    private boolean attached;
+
+    /**
+     * 처음 붙을 때 스크립트를 시작한다. {@code added()} 와 {@code init()} 중 먼저 오는 쪽: NeoForge 의 화면 층({@code pushScreenLayer})은
+     * {@code init()} 만 부른다.
+     */
+    private void attachScripts() {
+        if (attached) return;
+        attached = true;
+        if (scriptHost == null && editor == null) scriptHost = ScriptBridge.attach(doc, loc, options);
+    }
 
     /** 하위 화면(옵션 등)에서 돌아와 다시 열릴 때: 닫을 때 끊은 스크립트와 원래 화면을 다시 잇는다. */
     @Override
     public void added() {
         super.added();
+        attachScripts();
         if (!wasRemoved) return;
         wasRemoved = false;
         if (shadow != null) {

@@ -257,13 +257,22 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         return new String[] {name, custom ? name : ""};
     }
 
+    /** 화면이 붙었는가(added 나 init 이 한 번이라도 돌았다): 그 뒤에만 스크립트를 붙인다(screen-replace-plan 3.6). */
+    private boolean attached;
+
+    private void attachScripts() {
+        if (attached) return;
+        attached = true;
+        if (scriptHost == null) scriptHost = ScriptBridge.attach(doc, loc, options);
+    }
+
     private void bind() {
         bindMenu(doc, menu, title);
         doc.setOnClose(this::onClose);
         doc.setDeferredOverlays(true);                                     // 팝업·툴팁·토스트·popover·모달은 아이템 위에(extractCarriedItem, screen-replace-plan 5.5)
         doc.diagnosticStore().setStickyErrors(devErrors);
         if (scriptHost != null) scriptHost.close();
-        scriptHost = ScriptBridge.attach(doc, loc, options);
+        scriptHost = attached ? ScriptBridge.attach(doc, loc, options) : null;   // 붙은 뒤에만(UiScreen 과 같다, screen-replace-plan 3.6)
         // 내레이터(화면 낭독): UiScreen 과 같다. 전에는 없어 대체된 인벤토리·상자의 UIML 글·단추가 들리지 않았다(screen-replace-plan 4.7, code-issues 8.5-28)
         doc.setNarrator(text -> {
             var narrator = net.minecraft.client.Minecraft.getInstance().getNarrator();
@@ -625,6 +634,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     protected void init() {
+        attachScripts();
         super.init();
         doc.layout(this.width, this.height);
         placeSlots(Integer.MIN_VALUE, Integer.MIN_VALUE);
@@ -732,6 +742,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public void added() {
         super.added();
+        attachScripts();
         docPressed = false;                                                // 누른 채 떠났다 돌아오면 첫 뗌을 문서가 삼키지 않게(screen-replace-plan 4.7)
         docSidePress = false;
         ContainerGuard.disarm();                                           // 컨테이너가 다시 보인다(screen-replace-plan 3.2)

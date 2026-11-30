@@ -124,9 +124,32 @@ public class ScriptDomClientGameTest implements FabricClientGameTest {
                 var d = ((UiScreen) mc.gui.screen()).document();
                 var s = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(d.query("#data"));
                 boolean warned = d.diagnostics().stream().anyMatch(e -> e.diagnostic().message().contains("script:test") && e.diagnostic().message().contains("document.data"));
-                return (s == null ? "null" : s.getCount() + "x" + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem())) + "|" + warned;
+                return (s == null ? "null" : s.getCount() + "x" + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem())) + "|" + warned
+                        + (warned ? "" : " " + d.diagnostics().stream().map(e -> e.diagnostic().message()).toList());
             });
-            check(data.equals("64xminecraft:diamond|true"), "items 칸: " + data);
+            check(data.startsWith("64xminecraft:diamond|true"), "items 칸: " + data);
+
+            // F10e(3.6): 만들고 보이지 않은 화면은 스크립트를 시작하지 않는다(다른 모드가 버린 대체 화면이 타이머·스레드를 남기지 않게). 보이면 시작한다
+            Object[] built = ctx.computeOnClient(mc -> {
+                try {
+                    var loc = dev.magyul.betteruiux.core.doc.source.UiLocation.legacy(base.resolve("ui"), "gt_dom.uiml");
+                    var d = dev.magyul.betteruiux.core.doc.UiDocumentLoader.load(loc, new dev.magyul.betteruiux.mc26.render.McTextMetrics(mc.font));
+                    var opts = dev.magyul.betteruiux.mc26.UiOpener.options(dev.magyul.betteruiux.core.doc.UiConfig.load(base.resolve("config.toml")), false);
+                    return new Object[] {new UiScreen(net.minecraft.network.chat.Component.literal("x"), "gt_dom", loc, base, new dev.magyul.betteruiux.mc26.render.McTextMetrics(mc.font), d, null, opts), d};
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+            });
+            ctx.waitTicks(40);
+            var unshownDoc = (dev.magyul.betteruiux.core.doc.UiDocument) built[1];
+            check(dev.magyul.betteruiux.mc26.script.ScriptBridge.liveFor(unshownDoc) == 0, "보이지 않은 화면은 스크립트를 시작하지 않는다");
+            ctx.runOnClient(mc -> mc.gui.setScreen((UiScreen) built[0]));
+            ctx.waitTicks(5);
+            check(dev.magyul.betteruiux.mc26.script.ScriptBridge.liveFor(unshownDoc) == 1, "화면이 붙으면 스크립트가 시작한다");
+            ctx.runOnClient(mc -> mc.gui.setScreen(null));
+            ctx.waitTicks(3);
+            check(dev.magyul.betteruiux.mc26.script.ScriptBridge.liveFor(unshownDoc) == 0, "닫으면 스크립트가 닫힌다");
+            open(ctx);
 
             // 타이머
             int before = Integer.parseInt(text(ctx, "#tick"));
@@ -135,11 +158,12 @@ public class ScriptDomClientGameTest implements FabricClientGameTest {
             check(after > before + 5, "setInterval 이 계속 돈다: " + before + " → " + after);
 
             // 저장소: 닫으면 디스크에 쓰이고, 다시 열면 이어서 센다
+            int opensBefore = Integer.parseInt(text(ctx, "#opens"));
             ctx.runOnClient(mc -> mc.gui.setScreen(null));
             ctx.waitTicks(20);
             check(Files.isRegularFile(store), "닫으면 storage.uidat 가 저장된다: " + store);
             open(ctx);
-            check("2".equals(text(ctx, "#opens")), "저장된 값을 이어서 쓴다: " + text(ctx, "#opens"));
+            check(String.valueOf(opensBefore + 1).equals(text(ctx, "#opens")), "저장된 값을 이어서 쓴다: " + opensBefore + " → " + text(ctx, "#opens"));
             ctx.runOnClient(mc -> mc.gui.setScreen(null));
             ctx.waitTicks(5);
         }
