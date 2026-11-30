@@ -88,7 +88,7 @@ public final class ClientSync {
         PENDING_OPENS.clear();
         core = new ClientSyncCore(ClientSync::send, cache, new ClientSyncCore.Listener() {
             public void onBundleReady(BundleManifest m, int policy) {
-                LOG.info("[better-uiux] 서버 UI 번들 준비됨: 파일 {}개, 해시 {}", m.files().size(), m.hash().substring(0, 8));
+                LOG.info("[better-uiux] server UI bundle ready: {} files, hash {}", m.files().size(), m.hash().substring(0, 8));
                 registerServerPacks();
                 for (String id : java.util.List.copyOf(PENDING_OPENS)) openServerUi(id);      // 받는 중이라 미뤄 둔 화면
                 PENDING_OPENS.clear();
@@ -119,13 +119,13 @@ public final class ClientSync {
             }
             public void onDisabled(String reason) {
                 serverFeaturesDisabled = true;
-                LOG.warn("[better-uiux] 서버 기능을 끕니다: {}", reason);
+                LOG.warn("[better-uiux] turning server features off: {}", reason);
             }
         });
         core.connected();
         if (ServerSelfTest.enabled()) ServerSelfTest.start();
         if (PackSelfTest.enabled()) PackSelfTest.start();
-        LOG.info("[better-uiux] 서버 동기화 인사를 보냈습니다");
+        LOG.info("[better-uiux] sent the server sync hello");
     }
 
     public static Object stateValue(String key) { return latestState.get(key); }
@@ -304,7 +304,7 @@ public final class ClientSync {
             Path localUi = baseDir.resolve("ui");
             if (!serverWins && Files.isRegularFile(localUi.resolve(id + ".uiml"))) {
                 dir = localUi;
-                LOG.info("[better-uiux] 서버 화면 '{}': 로컬 파일을 우선 사용합니다(local-first)", id);
+                LOG.info("[better-uiux] server screen '{}': using the local file first (local-first)", id);
             }
             loc = dev.magyul.betteruiux.core.doc.source.UiLocation.legacy(dir, id + ".uiml");
         }
@@ -342,7 +342,7 @@ public final class ClientSync {
             if (PENDING_OPENS.size() >= 8) return false;
             PENDING_OPENS.add(id);
         }
-        LOG.info("[better-uiux] '{}' 은(는) 번들을 받는 중이라 잠시 뒤에 엽니다", id);
+        LOG.info("[better-uiux] '{}' opens shortly: the bundle is still downloading", id);
         return true;
     }
 
@@ -356,7 +356,7 @@ public final class ClientSync {
             var local = existing(dev.magyul.betteruiux.core.doc.source.UiPacks.locate(
                     dev.magyul.betteruiux.core.doc.source.UiRef.PACKS_NS + ":" + ref.pack() + (ref.path().isEmpty() ? "" : "/" + ref.path())));
             if (local != null) {
-                LOG.info("[better-uiux] 서버 화면 '{}': 로컬 팩을 우선 사용합니다(local-first)", id);
+                LOG.info("[better-uiux] server screen '{}': using the local pack first (local-first)", id);
                 return local;
             }
         }
@@ -402,12 +402,12 @@ public final class ClientSync {
         try {
             byte[] data = SyncCodec.encode(m);
             if (data.length > MAX_C2S) {                                              // 클라이언트→서버 패킷 상한(로더/바닐라 32KB)
-                LOG.warn("[better-uiux] 서버로 보내기에 메시지가 너무 큽니다({} 바이트)", data.length);
+                LOG.warn("[better-uiux] message too large to send to the server ({} bytes)", data.length);
                 return;
             }
             sender.accept(new SyncPayload(data));
         } catch (SyncException e) {
-            LOG.warn("[better-uiux] 동기화 메시지를 만들지 못했습니다: {}", e.getMessage());
+            LOG.warn("[better-uiux] could not build a sync message: {}", e.getMessage());
         }
     }
 
@@ -507,7 +507,7 @@ public final class ClientSync {
                 Files.writeString(dir.resolve("skipped.txt"), String.join("\n", skipped), StandardCharsets.UTF_8);
                 Files.writeString(dir.resolve("bundle.hash"), manifest.hash(), StandardCharsets.UTF_8);
             } catch (IOException e) {
-                LOG.warn("[better-uiux] 서버 UI 캐시를 저장하지 못했습니다: {}", e.toString());
+                LOG.warn("[better-uiux] could not save the server UI cache: {}", e.toString());
             }
         }
     }

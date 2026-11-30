@@ -1,5 +1,6 @@
 // @ts-check
 'use strict';
+const l10n = require('./l10n');
 /**
  * manifest.json 검사와 번역 키(docs/editor-code-plan.md C2d, D1·D3)의 순수 분석. vscode 에 의존하지 않아 node 로 시험한다.
  */
@@ -123,29 +124,29 @@ function checkManifest(text, exists) {
     if (!s || typeof s.value !== 'string') return;
     let rel = s.value.replace(/^\.?\//, '');
     if (ext && !rel.endsWith(ext)) rel += ext;
-    if (!exists(rel)) out.push({ start: s.start, end: s.end, message: `${what} 파일이 팩에 없습니다: ${rel}`, code: 'manifest-missing-file' });
+    if (!exists(rel)) out.push({ start: s.start, end: s.end, message: l10n.t("{0} file not found in the pack: {1}", what, rel), code: 'manifest-missing-file' });
   };
   for (const e of entries) {
     const k = e.key.value, v = e.value;
     if (!MANIFEST_KEYS.includes(k)) {
-      out.push({ start: e.key.start, end: e.key.end, message: `manifest.json 이 모르는 키: ${k} (게임은 무시합니다)`, code: 'manifest-unknown-key' });
+      out.push({ start: e.key.start, end: e.key.end, message: l10n.t("Unknown manifest.json key: {0} (the game ignores it)", k), code: 'manifest-unknown-key' });
       continue;
     }
     if (k === 'entry') file(v, 'entry', '.uiml');
     if (k === 'styles' || k === 'hud') for (const s of (v.array || [])) file(s, k, '');
     if (k === 'replaces') {
       for (const r of (v.object || [])) {
-        if (!SCREEN_ID.test(r.key.value)) out.push({ start: r.key.start, end: r.key.end, message: `화면 id 형식이 아닙니다: ${r.key.value} (예: minecraft:title, class:패키지.클래스)`, code: 'manifest-bad-screen' });
+        if (!SCREEN_ID.test(r.key.value)) out.push({ start: r.key.start, end: r.key.end, message: l10n.t("Not a screen id: {0} (for example minecraft:title, class:package.Class)", r.key.value), code: 'manifest-bad-screen' });
         file(r.value, 'replaces', '');
       }
     }
     if (k === 'dependencies') {
       for (const d of (v.array || [])) {
-        if (d && typeof d.value === 'string' && !PACK_REF.test(d.value)) out.push({ start: d.start, end: d.end, message: `팩 참조 형식이 아닙니다: ${d.value} (예: packs:common)`, code: 'manifest-bad-dependency' });
+        if (d && typeof d.value === 'string' && !PACK_REF.test(d.value)) out.push({ start: d.start, end: d.end, message: l10n.t("Not a pack reference: {0} (for example packs:common)", d.value), code: 'manifest-bad-dependency' });
       }
     }
     if (k === 'foreignWidgets' && typeof v.value === 'string' && !FOREIGN.includes(v.value.trim().toLowerCase())) {
-      out.push({ start: v.start, end: v.end, message: `foreignWidgets 는 ${FOREIGN.join(' | ')} 중 하나입니다`, code: 'manifest-bad-value' });
+      out.push({ start: v.start, end: v.end, message: l10n.t("foreignWidgets must be one of {0}", FOREIGN.join(' | ')), code: 'manifest-bad-value' });
     }
   }
   return out;

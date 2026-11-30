@@ -110,17 +110,17 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 - `4-bool` (고침 F3, 2026-11-20) **불린은 `true` 만 참**: `UiConfig.bool`. `enabled = on` 은 조용히 거짓이 된다(열거형 키는 `on` 도 받는다). — 확인(보고 기준). 정함(D12): `true/on/yes/1` 참, `false/off/no/0` 거짓, 그 밖은 기본값 + 경고.
 - `4-trim` (고침 F3, 2026-11-20) **다듬지 않는 값**: `media.remote` 는 대소문자·공백을 다듬지 않아 `"Off"` 가 pinned 로 처리되고, `config.toml` 의 `screens.foreignWidgets` 도 그렇다(`"Hide"` → 경고 없이 overlay. manifest 쪽은 다듬는다). 더함: `server.policy`(`ServerSync.java:63` `"local-first".equals`)도 다듬지 않는다.
 - `4-default-sections` (고침 F3, 2026-11-20) **기본 파일에 없는 섹션**: `UiConfig.DEFAULT_TEXT` 에 `[server]`, `[scripting.storage]`, 스크립트 한도(`maxCallMillis` 등)가 없다. `ConfigScreen` Javadoc 의 "기본값은 DEFAULT_TEXT 와 같다" 도 `[server]` 에는 틀리다. 정함(D13): 주석 처리한 예로 넣는다([계획](screen-replace-plan.md) 7-4 의 `UiConfig.java:61` 문장과 같은 커밋).
-- `4-apply-timing` **적용 시점이 키마다 다르다**: 화면 설정은 화면을 열 때, `[hud] ids` 는 설정 화면 저장이나 `/uiux packs reload` 때, `[editor] bridge`·`types` 는 시작할 때 한 번, `linkedPacks` 는 브리지가 켜질 때. 설정 화면의 "대부분 바로 적용" 안내를 맞추거나, 다시 읽게 한다. 바로잡음: 그 안내는 설정 화면이 아니라 위키 `Configuration.md:24, 44` 에 있고, `editor.bridge` 는 설정 화면 FIELDS 에 없다. 정함(D14): 설정 저장과 `/uiux packs reload` 에서 브리지·types 를 다시 평가한다.
+- `4-apply-timing` — 고침(F10b, 2026-11-30: 설정 저장·`/uiux packs reload` 에서 브리지·linkedPacks·types 를 다시 평가, GT `Editor` 의 `bridgeFollowsConfigChanges`). **적용 시점이 키마다 다르다**: 화면 설정은 화면을 열 때, `[hud] ids` 는 설정 화면 저장이나 `/uiux packs reload` 때, `[editor] bridge`·`types` 는 시작할 때 한 번, `linkedPacks` 는 브리지가 켜질 때. 설정 화면의 "대부분 바로 적용" 안내를 맞추거나, 다시 읽게 한다. 바로잡음: 그 안내는 설정 화면이 아니라 위키 `Configuration.md:24, 44` 에 있고, `editor.bridge` 는 설정 화면 FIELDS 에 없다. 정함(D14): 설정 저장과 `/uiux packs reload` 에서 브리지·types 를 다시 평가한다.
 - 위키: [Configuration](../wiki/Configuration.md), [Troubleshooting](../wiki/Troubleshooting.md).
 
 ## 5. 안내·메시지
 
 - `5-script-consent-msg`: 동의를 거절한 서버 화면에서도 `ScriptBridge.attach` 가 "[scripting] enabled = true 로 켜라" 고 안내한다(서버 화면은 그 설정이 아니라 동의로 정해진다). — 고침(F7, 2026-11-22).
 - `5-serverui-feedback`: `/serverui close`·`/serverui state` 는 결과를 알려 주지 않고, 모드 없는 플레이어에게는 `ServerSync.set` 이 조용히 아무것도 안 한다. — 고침(F9, 2026-11-22). 정함(D19): 바이너리 호환이 깨지므로 첫 릴리스 전에 `ServerSync.set` 이 boolean 을 돌려주게 바꾼다.
-- `5-ffmpeg-log`: FFmpeg 대체 로그(`MediaNatives`, "— 순수 Java 해독기를 씁니다")가 한국어로 고정돼 있다. 더함: 한국어로 고정된 로그가 mc26·core 에 약 50줄 있다. 정함(D20): 로그는 모두 영어로, 사용자에게 보이는 글은 lang 키.
-- `5-vscode-l10n`: VS Code 확장의 알림·진단·출력 채널("Better UI/UX: 게임 콘솔")·상태 표시줄 글이 한국어뿐이다(명령 제목은 영어). 기본 언어가 영어이므로 `package.nls` / `vscode.l10n` 으로 옮긴다.
-- `5-unlink`: 확장 `betterUiux.unlinkFolder` 를 인자 없이 부르면 `workspacePacks()[0]`(작업 폴더의 가장 깊은 팩)을 끊는데, 연결된 팩이 아닐 수 있다. 더함: 게임이 보내는 팩 목록(`GameBridge.packs()`)에 연결 표시가 없어 게임 쪽도 고쳐야 한다.
-- `5-link-timeout`: 폴더 연결 확인 창이 2분 지나면 이전 화면 대신 `setScreen(null)` 로 닫는다. 더함: 그때 우리 것이 아닌 `ConfirmScreen` 도 닫는다.
+- `5-ffmpeg-log` — 고침(F10b, 2026-11-30: 로그 58줄과 서버 번들 경고를 영어로. 서버 스모크의 로그 검사도 맞춤). FFmpeg 대체 로그(`MediaNatives`, "— 순수 Java 해독기를 씁니다")가 한국어로 고정돼 있다. 더함: 한국어로 고정된 로그가 mc26·core 에 약 50줄 있다. 정함(D20): 로그는 모두 영어로, 사용자에게 보이는 글은 lang 키.
+- `5-vscode-l10n` — 고침(F10b, 2026-11-30: 글은 영어로 `vscode.l10n.t`, 한국어는 `l10n/bundle.l10n.ko.json`(55개)). VS Code 확장의 알림·진단·출력 채널("Better UI/UX: 게임 콘솔")·상태 표시줄 글이 한국어뿐이다(명령 제목은 영어). 기본 언어가 영어이므로 `package.nls` / `vscode.l10n` 으로 옮긴다.
+- `5-unlink` — 고침(F10b, 2026-11-30: 게임이 팩 목록에 `linked` 를 싣고, 인자 없는 연결 풀기는 연결된 팩에서 고른다). 확장 `betterUiux.unlinkFolder` 를 인자 없이 부르면 `workspacePacks()[0]`(작업 폴더의 가장 깊은 팩)을 끊는데, 연결된 팩이 아닐 수 있다. 더함: 게임이 보내는 팩 목록(`GameBridge.packs()`)에 연결 표시가 없어 게임 쪽도 고쳐야 한다.
+- `5-link-timeout` — 고침(F10b, 2026-11-30: 우리 확인 창일 때만 그 전 화면으로 돌아간다, GT `Editor` 의 `linkTimeoutReturnsToThePreviousScreen`). 폴더 연결 확인 창이 2분 지나면 이전 화면 대신 `setScreen(null)` 로 닫는다. 더함: 그때 우리 것이 아닌 `ConfirmScreen` 도 닫는다.
 - `5-f8-not-editable`: 서버 화면·설정 화면·동의 창은 `editorEnabled=false` 로 만들어져, 에디터를 켜 두었어도 F8 이 "에디터가 꺼져 있다" 고 안내한다. — 고침(F7, 2026-11-22). "이 화면은 편집할 수 없다" 로 바꾼다.
 - `5-f8-container`: 대체된 컨테이너 화면(`UiContainerScreen`: 인벤토리·상자·화로)에는 에디터가 없어 F8 이 아무 반응이 없다. — 고침(F7, 2026-11-22). 지금은 안내를 띄우고(1단계), 컨테이너 팩이 필요로 할 때 제자리 편집기를 붙인다(2단계, 선택). → [계획](screen-replace-plan.md) 6.4(1-9 B).
 
@@ -386,7 +386,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: 응답 상한을 올리거나 없애고, `lang` 을 나눠 보내거나 파일 경로로 넘긴다. 더함(2026-11-20): 확장은 줄 하나가 아니라 쌓인 버퍼 전체 길이를 `MAX_LINE` 과 비교한다. 이것도 고친다.
 9. **인증 전 연결 수에 상한이 없고 끝없이 붙잡아 둘 수 있다** — 고침(F3, 2026-11-20). — 확인. `BridgeServer.java:110-116, 123, 165-171` `MAX_CLIENTS` 는 인증된 것만 세고, 인증 전 소켓마다 스레드를 만든다. `SO_TIMEOUT` 은 읽기마다라 5초 안에 한 바이트씩 보내면 1M 글자까지 버틴다. 로컬 프로세스가 스레드를 고갈시킬 수 있다.
    고칠 방향: 대기 소켓도 세고, hello 전체 기한과 hello 줄 상한(몇 KB)을 둔다.
-10. **저장소 경로에 공백이 있으면 Windows 에서 `npm run types` 가 실패한다** — 확인. `vscode/scripts/types.js:20-21` `spawnSync(gradle, …, { shell: true })` 가 `gradlew.bat` 경로를 따옴표 없이 cmd.exe 에 넘긴다.
+10. **저장소 경로에 공백이 있으면 Windows 에서 `npm run types` 가 실패한다** — 고침(F10b, 2026-11-30: 저장소 루트에서 cmd.exe 에 `.\gradlew.bat` 로). — 확인. `vscode/scripts/types.js:20-21` `spawnSync(gradle, …, { shell: true })` 가 `gradlew.bat` 경로를 따옴표 없이 cmd.exe 에 넘긴다.
     고칠 방향: 경로를 따옴표로 감싸거나 `cmd.exe /c` + `windowsVerbatimArguments`. cwd 가 저장소 루트이므로 상대 이름으로 불러도 된다.
 11. **토큰이 든 발견 파일이 POSIX 에서 잠깐 누구나 읽을 수 있다** — 고침(F3, 2026-11-20). — 확인(낮음). `core/…/bridge/BridgeDiscovery.java:48-49` 임시 파일을 umask 기본(흔히 644)으로 쓰고 나서 600 으로 바꾼다. Windows 는 홈 폴더 ACL 을 따른다.
     고칠 방향: `PosixFilePermissions` 속성을 주어 만든 뒤 쓴다. 바로잡음(2026-11-20): 임시 파일을 쓰기 전에 폴더를 700 으로 바꾸므로, 남이 읽을 수 있는 것은 폴더 권한 설정이 실패했을 때뿐이다.
@@ -415,13 +415,13 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
    고칠 방향: `Timed` 에 탐색 세대를 붙여 `texture()` 에서 낡은 것을 버린다.
 4. **`ExternalVideos` 가 다시 연 영상에도 처음 `Info` 를 쓴다** — 고침(F5, 2026-11-21). — 확인. `render/ExternalVideos.java:183, 107, 115` 2.5초 쉬었다 다시 열 때 지금 고른 해독기로 열지만 `e.info` 는 그대로다. 두 해독기의 출력 크기가 달라(1280×720 이 순수 Java 는 640×360, FFmpeg 는 960×540) 그 사이 FFmpeg 내려받기가 끝나면 큰 프레임이 640×360 텍스처에 쓰여 그림이 비틀린다. 프레임이 더 작으면(파일 교체) `upload()` 가 프레임마다 ArrayIndexOutOfBounds 를 던져 문서 그리기가 중단된다.
    고칠 방향: `Timed` 에 프레임 크기를 실어 바뀌면 텍스처를 다시 만든다.
-5. **재생·탐색·음소거 해제마다 소리가 늦게 시작해 영상보다 뒤처진다** — 확인(지연 크기는 추정). `MediaPlayer.java:367`, `render/MediaSoundInstance.java:99-104, 133-139` 시작 위치를 소리 객체를 만들 때 정하고, 해독기 열기·탐색·처음 4초 버퍼링은 나중에 다른 스레드에서 하는 동안 시계와 영상은 계속 간다. FFmpeg 는 약 0.1초, 처음부터 해독해 탐색하는 순수 Java 는 몇 초 늦을 수 있다.
+5. **재생·탐색·음소거 해제마다 소리가 늦게 시작해 영상보다 뒤처진다** — 고침(F10a, 2026-11-30: 해독기를 연 순간의 시계 위치로 탐색하고, 탐색에 걸린 만큼 해독해 버린다). — 확인(지연 크기는 추정). `MediaPlayer.java:367`, `render/MediaSoundInstance.java:99-104, 133-139` 시작 위치를 소리 객체를 만들 때 정하고, 해독기 열기·탐색·처음 4초 버퍼링은 나중에 다른 스레드에서 하는 동안 시계와 영상은 계속 간다. FFmpeg 는 약 0.1초, 처음부터 해독해 탐색하는 순수 Java 는 몇 초 늦을 수 있다.
    고칠 방향: `open()` 에서 그 순간의 시계 위치로 탐색한다.
-6. **소리 다시 시작이 해독기를 끝없이 열고, 취소된 열기도 계속 돈다** — 확인(누수는 추정). `MediaSoundInstance.java:36-40, 133-138`, `core/…/media/JavaDecoders.java:45, 133` 탐색·음소거 전환·재개마다 상한 없는 캐시 스레드 풀에서 새 스트림을 열고, `cancelled` 는 `open()` 첫머리에서만 본다. ←/→ 를 누르고 있으면 수십 개가 동시에 열리고, 순수 Java 는 각각 파일 전체(최대 128MB)를 읽어 처음부터 해독해 메모리가 치솟는다. 스트림이 붙기 전에 엔진이 멈춘 채널을 놓으면 `close()` 가 안 불려 FFmpeg grabber·파일 핸들이 샐 수 있다.
+6. **소리 다시 시작이 해독기를 끝없이 열고, 취소된 열기도 계속 돈다** — 고침(F10a, 2026-11-30: 열기 실행기 스레드 두 개, 줄 선 열기는 취소됐으면 열지 않고, 연 뒤·멈출 때 실행기에서 닫는다. GT `Media` 탐색 40번 뒤 열린 해독기 1개). — 확인(누수는 추정). `MediaSoundInstance.java:36-40, 133-138`, `core/…/media/JavaDecoders.java:45, 133` 탐색·음소거 전환·재개마다 상한 없는 캐시 스레드 풀에서 새 스트림을 열고, `cancelled` 는 `open()` 첫머리에서만 본다. ←/→ 를 누르고 있으면 수십 개가 동시에 열리고, 순수 Java 는 각각 파일 전체(최대 128MB)를 읽어 처음부터 해독해 메모리가 치솟는다. 스트림이 붙기 전에 엔진이 멈춘 채널을 놓으면 `close()` 가 안 불려 FFmpeg grabber·파일 핸들이 샐 수 있다.
    고칠 방향: 상한 있는 열기 실행기를 쓰고, 연 뒤 `cancelled` 를 다시 봐서 그때 스트림을 닫는다.
 7. **영상 해독이 실패하면 프레임마다 새 스레드를 띄운다** — 고침(F9, 2026-11-22). — 확인(계기는 추정). `MediaPlayer.java:247, 262, 305-316, 351` `videoLoop` 가 실패해도 상태는 READY 이고 실패를 기록하지 않아, `frame()`·`texture()` 가 프레임마다(초당 약 60번) 새 스레드로 해독기를 열고(순수 Java 는 파일 전체 읽기) WARN 을 남긴다. 계기: 중간의 JCodec 예외(재시작이 같은 곳으로 탐색), 파일 교체·삭제(`MediaSources.trim` 이 쓰는 중인 캐시 파일을 지우는 경우 포함).
    고칠 방향: 간격을 늘려 다시 시도하고, 연달아 N 번 실패하면 FAILED 로 둔다.
-8. **게임 일시 정지 때 HUD 미디어가 어긋나고 볼륨 변경이 무시된다** — 확인. 바닐라 `Minecraft.runTick` 의 `pauseAllExcept(MUSIC, UI)` 는 다른 범주(`category="ambient"` 등)의 소리를 멈추지만 `MediaClock` 은 벽시계 시간이라 시계와 영상은 계속 간다. 재개하면 소리는 멈춘 곳부터 이어져 영원히 뒤처지고 `ended` 가 일찍 온다. 일시 정지 중(바닐라 일시 정지·옵션 화면을 대체한 경우 포함)에는 `MediaSoundInstance.java:83-86` `tick()` 이 불리지 않아 스크롤·`volume` 변경이 적용되지 않는다(0 으로 내려도 들린다).
+8. **게임 일시 정지 때 HUD 미디어가 어긋나고 볼륨 변경이 무시된다** — 고침(F10a, 2026-11-30: 게임이 그 범주를 멈춘 동안 시계를 세우고(재생 상태는 그대로), 볼륨은 `refreshCategoryVolume` 으로 채널에 바로 넣는다. 손 확인은 R 관문에서). — 확인. 바닐라 `Minecraft.runTick` 의 `pauseAllExcept(MUSIC, UI)` 는 다른 범주(`category="ambient"` 등)의 소리를 멈추지만 `MediaClock` 은 벽시계 시간이라 시계와 영상은 계속 간다. 재개하면 소리는 멈춘 곳부터 이어져 영원히 뒤처지고 `ended` 가 일찍 온다. 일시 정지 중(바닐라 일시 정지·옵션 화면을 대체한 경우 포함)에는 `MediaSoundInstance.java:83-86` `tick()` 이 불리지 않아 스크롤·`volume` 변경이 적용되지 않는다(0 으로 내려도 들린다).
    고칠 방향: 엔진이 그 범주를 멈추면 시계도 멈추거나, 재개 때 소리를 다시 시작한다.
 9. **실패한 불러오기를 다시 시도하지 않는다** — 고침(F5, 2026-11-21). — 확인. `render/ExternalVideos.java:99, 122` 실패 항목은 5초 동안 안 그려져야 다시 시도하는데 `texture()` 가 매 프레임 `lastUse` 를 갱신하고, "FFmpeg 준비됨"(`MediaNatives.java:32`)은 `MediaSources` 의 실패만 지운다. 첫 실행 내려받기 중 실패한 배경 `url(x.webm)` 은 화면에 있는 동안 계속 빈다. `render/ExternalImages.java:138-143, 224-232` 의 https 항목은 stamp 가 0 이라 늘 현재 값과 같아, 실패한 https 이미지(시간 초과, 고정 안 됨, `remote = "off"`)는 다시 받지 않는다. 위키와 달리 `[media] remote` 변경이 바로 적용되지 않는다.
    고칠 방향: 실패 항목을 타이머로, 그리고 FFmpeg 가 준비될 때 다시 시도한다.

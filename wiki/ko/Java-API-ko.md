@@ -34,9 +34,9 @@ API 는 로더 전용 타입이 없는 평범한 static Java 다. 주요 진입�
 // build.gradle.kts
 dependencies {
     compileOnly(files(
-        "libs/better-uiux-fabric-1.0.0-beta.2.jar",   // 또는 NeoForge jar
-        "libs/better-uiux-core-1.0.0-beta.2.jar",
-        "libs/better-uiux-api-1.0.0-beta.2.jar",
+        "libs/better-uiux-fabric-1.0.0-beta.3.jar",   // 또는 NeoForge jar
+        "libs/better-uiux-core-1.0.0-beta.3.jar",
+        "libs/better-uiux-api-1.0.0-beta.3.jar",
     ))
 }
 ```

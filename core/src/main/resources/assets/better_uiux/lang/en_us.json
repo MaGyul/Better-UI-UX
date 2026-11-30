@@ -857,6 +857,7 @@
   "better_uiux.render.video.cannot_open": "Cannot open the video (only H.264 mp4 is supported): %s",
   "better_uiux.render.video.decode_failed": "Could not decode a video frame: %s",
   "better_uiux.render.video.file_too_large": "The video file is too large (%sMB > %sMB)",
+  "better_uiux.render.video.out_of_memory": "Not enough memory to load the media file (%sMB)",
   "better_uiux.render.video.no_frames": "Video with no frames",
   "better_uiux.script.attr_protected": "Scripts cannot change this attribute: %s",
   "better_uiux.script.bad_attr_name": "Invalid attribute name",

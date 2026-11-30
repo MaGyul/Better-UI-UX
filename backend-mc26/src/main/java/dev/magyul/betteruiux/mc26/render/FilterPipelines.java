@@ -48,11 +48,11 @@ public final class FilterPipelines {
                     .build();
         } catch (RuntimeException e) {
             broken = true;
-            LOGGER.warn("[better-uiux] 색 필터 파이프라인을 만들지 못해 이미지는 필터 없이 그립니다", e);
+            LOGGER.warn("[better-uiux] could not build the color filter pipeline; images are drawn without filters", e);
             return null;
         }
         CACHE.put(key.toString(), p);
-        LOGGER.debug("[better-uiux] 색 필터 파이프라인 생성: {}", key);
+        LOGGER.debug("[better-uiux] color filter pipeline built: {}", key);
         return p;
     }
 

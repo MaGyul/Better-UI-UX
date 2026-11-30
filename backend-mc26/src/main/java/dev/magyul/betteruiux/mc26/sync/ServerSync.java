@@ -125,14 +125,14 @@ public final class ServerSync {
         var built = dev.magyul.betteruiux.core.sync.ServerBundleBuilder.build(base.resolve("server-ui"), cfg.bool("server.sharePacks", true), packsDir,
                 // 이 모드 자신의 팩(동의 창 등)은 배포하지 않는다: 서버 UI 를 쓰는 클라이언트는 이 모드가 있으니 이미 가지고 있다
                 modRoots.stream().filter(r -> !r.modId().equals("better_uiux")).toList());
-        for (String w : built.warnings()) LOG.warn("[better-uiux] 서버 UI 번들: {}", w);
+        for (String w : built.warnings()) LOG.warn("[better-uiux] server UI bundle: {}", w);
         try {
             CORE.setBundle(built.files());
             long shared = built.files().keySet().stream().filter(p -> p.startsWith(Bundle.SHARED_PACKS + "/")).count();
-            LOG.info("[better-uiux] 서버 UI 번들: 파일 {}개(그중 uiuxpacks/모드 팩 {}개), 해시 {}", built.files().size(), shared,
+            LOG.info("[better-uiux] server UI bundle: {} files ({} from uiuxpacks/mod packs), hash {}", built.files().size(), shared,
                     CORE.bundle().manifest().hash().substring(0, 8));
         } catch (SyncException e) {
-            LOG.warn("[better-uiux] 서버 UI 번들이 올바르지 않아 배포하지 않습니다: {}", e.getMessage());
+            LOG.warn("[better-uiux] the server UI bundle is invalid and is not served: {}", e.getMessage());
             try { CORE.setBundle(Map.of()); } catch (SyncException ignored) { }
         }
     }
@@ -191,7 +191,7 @@ public final class ServerSync {
             s.onMessage(SyncCodec.decode(payload.data()));
         } catch (SyncException e) {
             s.protocolViolation(e.getMessage());
-            LOG.debug("[better-uiux] {} 의 잘못된 동기화 패킷: {}", p.getName().getString(), e.getMessage());
+            LOG.debug("[better-uiux] bad sync packet from {}: {}", p.getName().getString(), e.getMessage());
         }
     }
 
@@ -244,7 +244,7 @@ public final class ServerSync {
             }
             CORE.setBundle(all);
             ServerPlayer p = player(playerId);
-            LOG.info("[better-uiux] {} 이(가) 서버 UI 를 발행했습니다: {}", p == null ? playerId : p.getName().getString(), files.keySet());
+            LOG.info("[better-uiux] {} published server UI: {}", p == null ? playerId : p.getName().getString(), files.keySet());
             for (var s : SESSIONS.values()) s.resync();
         }
     }
@@ -253,7 +253,7 @@ public final class ServerSync {
         try {
             sender.accept(p, new SyncPayload(SyncCodec.encode(m)));
         } catch (SyncException e) {
-            LOG.warn("[better-uiux] 동기화 메시지를 만들지 못했습니다: {}", e.getMessage());
+            LOG.warn("[better-uiux] could not build a sync message: {}", e.getMessage());
         }
     }
 }

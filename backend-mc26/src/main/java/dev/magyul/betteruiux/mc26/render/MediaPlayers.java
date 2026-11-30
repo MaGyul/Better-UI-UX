@@ -102,6 +102,17 @@ public final class MediaPlayers {
     public record Debug(String id, boolean video, String state, boolean playing, boolean soundActive, boolean textureReady,
                         long positionMs, String decoder, String error, String key, long framePtsMs, int videoFailures, int soundStarts) {}
 
+    /** 문서에서 그 id 의 재생기가 내는 소리 객체의 지금 볼륨(소리가 없으면 -1, GameTest 용). */
+    public static float soundVolume(UiDocument doc, String id) {
+        Host h = DOCS.get(doc);
+        if (h == null) return -1;
+        for (Map.Entry<Integer, MediaPlayer> e : h.players.entrySet()) {
+            UiNode n = h.nodes.get(e.getKey());
+            if (n != null && id.equals(n.attr("id"))) return e.getValue().soundVolume();
+        }
+        return -1;
+    }
+
     /** 문서의 재생기들 상태(렌더 스레드). */
     public static List<Debug> debug(UiDocument doc) {
         Host h = DOCS.get(doc);
@@ -264,7 +275,7 @@ public final class MediaPlayers {
         p.setMuted(flag(n.attr("muted"), v));
         p.setPlaybackRate(rate(n.attr("playbackrate")));
         p.setPreservesPitch(flag(n.attr("preservespitch"), true));
-        p.volume = volume(n.attr("volume"));
+        p.setVolume(volume(n.attr("volume")));
         p.category = MediaPlayer.category(n.attr("category"));
     }
 

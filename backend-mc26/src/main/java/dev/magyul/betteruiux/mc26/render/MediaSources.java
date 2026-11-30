@@ -188,7 +188,7 @@ public final class MediaSources {
             try (MediaDecoder d = MediaDecoders.open(resolve(key), MediaFormats.extension(key), new MediaDecoder.Options(PLAYER_MAX_SIDE, true, true))) {
                 info = d.info();
             } catch (IOException | RuntimeException | LinkageError e) {
-                LOG.warn("[better-uiux] 미디어 '{}' 을(를) 열지 못했습니다: {}", key, e.getMessage());
+                LOG.warn("[better-uiux] could not open media '{}': {}", key, e.getMessage());
             }
             INFO.put(key, new Probe(info, info == null ? System.currentTimeMillis() : 0, List.of()));
             List<Runnable> run;

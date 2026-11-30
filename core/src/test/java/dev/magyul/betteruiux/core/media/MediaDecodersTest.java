@@ -52,6 +52,26 @@ class MediaDecodersTest {
         assertEquals(0, c.positionMs());
     }
 
+    @Test void suspendedClockHoldsItsPositionButStaysPlaying() {
+        AtomicLong t = new AtomicLong();
+        MediaClock c = new MediaClock(t::get);
+        c.play();
+        t.addAndGet(1_000_000_000L);
+        c.setSuspended(true);
+        t.addAndGet(2_000_000_000L);
+        assertEquals(1000, c.positionMs(), "세운 동안은 가지 않는다");
+        assertEquals(true, c.playing(), "재생 상태는 그대로");
+        c.setSuspended(false);
+        t.addAndGet(500_000_000L);
+        assertEquals(1500, c.positionMs(), "풀면 멈춘 곳부터");
+        c.setRate(2);
+        c.setSuspended(true);
+        c.pause();
+        c.setSuspended(false);
+        t.addAndGet(1_000_000_000L);
+        assertEquals(1500, c.positionMs(), "멈춘 시계는 풀어도 가지 않는다");
+    }
+
     @Test void clockFollowsThePlaybackRate() {
         AtomicLong t = new AtomicLong();
         MediaClock c = new MediaClock(t::get);
