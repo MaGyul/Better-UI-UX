@@ -77,6 +77,36 @@ public final class AnimationEngine {
 
     public AnimationEngine(Function<String, Keyframes> keyframeLookup) { this.keyframeLookup = keyframeLookup; }
 
+    /** 등록 변수({@code @property})로 속성을 다시 푸는 함수({@link dev.magyul.betteruiux.core.style.StyleResolver#reexpand}). */
+    public interface Reexpander {
+        StyleMap reexpand(StyleMap customs, Map<String, String> templates, java.util.Collection<String> keys, Set<String> live);
+    }
+
+    private Map<String, dev.magyul.betteruiux.core.style.CustomProperty> registered = Map.of();
+    private Reexpander reexpander;
+    /** 기본 속성 묶음 + 등록 변수 이름(묶음마다 한 번 만든다). */
+    private final Map<Set<String>, Set<String>> withCustoms = new IdentityHashMap<>();
+    /** 이번 프레임에 등록 변수가 움직이는 노드: 이름 → {해석 때 값, 지금 값}. 자식이 물려받는 변수도 그리는 순서(부모 → 자식)로 넘긴다. */
+    private final Map<UiNode, Map<String, String[]>> liveCustoms = new IdentityHashMap<>();
+
+    /**
+     * {@code @property} 로 등록한 변수를 움직이게 한다(F10c). 등록한 변수가 없으면 지금까지와 같은 길(비용 없음).
+     */
+    public void setCustomProperties(Map<String, dev.magyul.betteruiux.core.style.CustomProperty> registered, Reexpander reexpander) {
+        this.registered = registered == null ? Map.of() : registered;
+        this.reexpander = reexpander;
+        withCustoms.clear();
+    }
+
+    private Set<String> props(Set<String> base) {
+        if (registered.isEmpty()) return base;
+        return withCustoms.computeIfAbsent(base, b -> {
+            Set<String> s = new java.util.HashSet<>(b);
+            s.addAll(registered.keySet());
+            return java.util.Collections.unmodifiableSet(s);
+        });
+    }
+
     /** CSS 시간 값({@code 200ms}, {@code 0.2s}) → 밀리초. 시간 값이 아니거나 음수면 -1. */
     public static double parseTime(String value) {
         if (value == null) return -1;
@@ -163,6 +193,7 @@ public final class AnimationEngine {
     public void endLayoutPass() {
         transitions.keySet().retainAll(seenInLayout);
         runs.keySet().retainAll(seenInLayout);
+        liveCustoms.keySet().retainAll(seenInLayout);
         seenInLayout.clear();
     }
 
@@ -234,9 +265,71 @@ public final class AnimationEngine {
 
     private StyleMap run(UiNode node, StyleMap target, long now, Set<String> props, boolean layoutPass) {
         StyleMap out = target;
-        out = applyTransitions(node, target, out, now, props, layoutPass);
-        out = applyKeyframes(node, target, out, now, props, layoutPass);
-        out = applyImperatives(node, out, now, props, layoutPass);
+        Set<String> all = props(props);
+        out = applyTransitions(node, target, out, now, all, layoutPass);
+        out = applyKeyframes(node, target, out, now, all, layoutPass);
+        out = applyImperatives(node, out, now, all, layoutPass);
+        if (!registered.isEmpty()) out = applyCustoms(node, target, out, layoutPass);
+        return out;
+    }
+
+    // ---- ④ 등록 변수(@property) ----
+
+    /**
+     * 등록 변수가 해석 때 값과 다르면(전환·키프레임으로 움직이거나, 상태 규칙이 바꿨거나, 부모에게서 움직이는 값을 물려받음) 그 변수를 쓰는 속성을
+     * 다시 푼다. 그리기 패스는 레이아웃이 아닌 속성을, 레이아웃 패스는 레이아웃 속성을 바꾼다(그러면 다음 프레임에도 다시 배치한다).
+     */
+    private StyleMap applyCustoms(UiNode node, StyleMap target, StyleMap out, boolean layoutPass) {
+        Map<String, String> base = target.templateVars();
+        Map<String, String[]> live = null;
+        for (String name : registered.keySet()) {
+            String now = out.get(name);
+            if (now != null && !now.equals(base.get(name))) {
+                if (live == null) live = new HashMap<>();
+                live.put(name, new String[] {base.get(name), now});
+            }
+        }
+        UiNode parent = node.parent();
+        Map<String, String[]> fromParent = parent == null ? null : liveCustoms.get(parent);
+        if (fromParent != null) {
+            for (Map.Entry<String, String[]> e : fromParent.entrySet()) {
+                dev.magyul.betteruiux.core.style.CustomProperty def = registered.get(e.getKey());
+                if (def == null || !def.inherits() || live != null && live.containsKey(e.getKey())) continue;
+                String mine = base.get(e.getKey());
+                if (mine == null || !mine.equals(e.getValue()[0])) continue;            // 자기 값을 따로 정했다: 물려받지 않는다
+                if (out == target) out = target.copy();
+                out.put(e.getKey(), e.getValue()[1]);
+                if (live == null) live = new HashMap<>();
+                live.put(e.getKey(), new String[] {mine, e.getValue()[1]});
+            }
+        }
+        if (live == null) {
+            liveCustoms.remove(node);
+            return out;
+        }
+        liveCustoms.put(node, live);
+        Map<String, String> templates = target.templates();
+        if (templates.isEmpty() || reexpander == null) return out;
+        List<String> keys = new ArrayList<>();
+        for (Map.Entry<String, String> e : templates.entrySet()) {
+            for (String name : live.keySet()) {
+                if (e.getValue().contains(name) || e.getKey().startsWith("--")) {
+                    keys.add(e.getKey());
+                    break;
+                }
+            }
+        }
+        if (keys.isEmpty()) return out;
+        StyleMap again = reexpander.reexpand(out, templates, keys, live.keySet());
+        for (Map.Entry<String, String> e : again.entries().entrySet()) {
+            String k = e.getKey();
+            boolean layoutKey = Interpolator.LAYOUT.contains(k);
+            if (!k.startsWith("--") && layoutKey != layoutPass) continue;
+            if (e.getValue().equals(out.get(k))) continue;
+            if (out == target) out = target.copy();
+            out.put(k, e.getValue());
+            if (layoutPass && layoutKey) layoutAnimating = true;
+        }
         return out;
     }
 

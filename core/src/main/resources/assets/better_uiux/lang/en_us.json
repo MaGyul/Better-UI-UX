@@ -994,6 +994,7 @@
   "better_uiux.style.selector.unsupported_pseudo_function": "Unsupported pseudo-class ':%s()' (%s)",
   "better_uiux.style.unknown_property": "Unknown property '%s'",
   "better_uiux.style.unknown_property_hint": "Unknown property '%s' (did you mean '%s'?)",
+  "better_uiux.style.warn.bad_property": "@property %s is ignored: missing or invalid %s",
   "better_uiux.style.value.display_no_effect": "display: %s changes nothing here (only flex and grid lay out)",
   "better_uiux.style.value.overflow_scroll": "overflow: %s does not scroll; use <scroll>",
   "better_uiux.style.value.keep_all": "keep-all has no effect (text breaks between characters as usual)",
