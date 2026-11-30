@@ -8,7 +8,8 @@ import java.util.Locale;
 /**
  * {@code @media} 조건 목록(쉼표 = OR). 뷰포트는 GUI 픽셀 크기다.
  * 지원: 미디어 유형 {@code all screen}(print/speech 는 항상 거짓), {@code not}/{@code only}, {@code and},
- * 특성 {@code width height aspect-ratio orientation} 과 {@code min-/max-} 접두, 범위 문법 {@code (width >= 300px)}.
+ * 특성 {@code width height aspect-ratio orientation} 과 {@code min-/max-} 접두, 범위 문법 {@code (width >= 300px)}·{@code (300px <= width)}·
+ * {@code (300px <= width < 800px)}.
  * 모르는 특성은 거짓으로 평가한다(CSS 규정).
  */
 public final class MediaQuery {
@@ -108,9 +109,9 @@ public final class MediaQuery {
             String low = tok.toLowerCase(Locale.ROOT);
             if (low.equals("and")) { expectCond = true; continue; }
             if (low.startsWith("(")) {
-                Feature f = parseFeature(tok.substring(1, tok.length() - (tok.endsWith(")") ? 1 : 0)).trim(), whole);
+                List<Feature> f = parseFeature(tok.substring(1, tok.length() - (tok.endsWith(")") ? 1 : 0)).trim(), whole);
                 if (f == null) known = false;
-                else features.add(f);
+                else features.addAll(f);
                 expectCond = false;
             } else if (i == (negate || first.equals("only") ? 1 : 0)) {
                 typeOk = low.equals("all") || low.equals("screen");
@@ -122,34 +123,69 @@ public final class MediaQuery {
         return new Alt(negate, typeOk, features, known);
     }
 
-    /** {@code min-width: 300px} / {@code width >= 300px} / {@code orientation: landscape}. 모르는 특성이면 null. */
-    private static Feature parseFeature(String body, String whole) {
-        String name, op = "=", value;
+    /**
+     * {@code min-width: 300px} / {@code width >= 300px} / {@code 300px <= width} / {@code 300px <= width < 800px} / {@code orientation: landscape}.
+     * 모르는 특성이면 null. 값이 앞에 오면 연산자를 뒤집고, 양쪽 범위는 두 조건이 된다(8.4-14).
+     */
+    private static List<Feature> parseFeature(String body, String whole) {
         int colon = body.indexOf(':');
         if (colon > 0) {
-            name = body.substring(0, colon).trim().toLowerCase(Locale.ROOT);
-            value = body.substring(colon + 1).trim().toLowerCase(Locale.ROOT);
-        } else {
-            String[] ops = {">=", "<=", ">", "<", "="};
-            int at = -1;
-            String found = null;
-            for (String o : ops) {
-                int k = body.indexOf(o);
-                if (k > 0) { at = k; found = o; break; }
-            }
-            if (found == null) {
-                String bare = body.toLowerCase(Locale.ROOT);
-                if (bare.equals("width") || bare.equals("height")) return new Feature(bare, ">", "0");
-                if (FEATURES.contains(bare)) return new Feature(bare, "=", "");      // (hover) 처럼 값 없이 쓰면 "그 기능이 있는가"
-                return null;
-            }
-            name = body.substring(0, at).trim().toLowerCase(Locale.ROOT);
-            op = found;
-            value = body.substring(at + found.length()).trim().toLowerCase(Locale.ROOT);
+            String name = body.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+            String value = body.substring(colon + 1).trim().toLowerCase(Locale.ROOT);
+            return known(name) ? List.of(new Feature(name, "=", value)) : null;
         }
+        List<String> parts = new ArrayList<>();     // 값, 연산자, 값, 연산자, 값 …
+        int from = 0;
+        for (int i = 0; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (c != '<' && c != '>' && c != '=') continue;
+            String op = i + 1 < body.length() && body.charAt(i + 1) == '=' && c != '=' ? c + "=" : String.valueOf(c);
+            parts.add(body.substring(from, i).trim().toLowerCase(Locale.ROOT));
+            parts.add(op);
+            i += op.length() - 1;
+            from = i + 1;
+        }
+        parts.add(body.substring(from).trim().toLowerCase(Locale.ROOT));
+        if (parts.size() == 1) {
+            String bare = parts.get(0);
+            if (bare.equals("width") || bare.equals("height")) return List.of(new Feature(bare, ">", "0"));
+            if (FEATURES.contains(bare)) return List.of(new Feature(bare, "=", ""));      // (hover) 처럼 값 없이 쓰면 "그 기능이 있는가"
+            return null;
+        }
+        for (int i = 0; i < parts.size(); i += 2) {
+            if (parts.get(i).isEmpty()) throw new IllegalArgumentException(I18n.tr("better_uiux.style.media.invalid", whole));
+        }
+        if (parts.size() == 3) {
+            String a = parts.get(0), op = parts.get(1), b = parts.get(2);
+            if (known(a)) return List.of(new Feature(a, op, b));
+            if (known(b)) return List.of(new Feature(b, flip(op), a));
+            return null;
+        }
+        if (parts.size() == 5) {
+            String lo = parts.get(0), op1 = parts.get(1), name = parts.get(2), op2 = parts.get(3), hi = parts.get(4);
+            boolean less = op1.startsWith("<") && op2.startsWith("<");
+            boolean more = op1.startsWith(">") && op2.startsWith(">");
+            if (!less && !more) throw new IllegalArgumentException(I18n.tr("better_uiux.style.media.invalid", whole));
+            if (!known(name) || name.startsWith("min-") || name.startsWith("max-")) return null;
+            return List.of(new Feature(name, flip(op1), lo), new Feature(name, op2, hi));
+        }
+        throw new IllegalArgumentException(I18n.tr("better_uiux.style.media.invalid", whole));
+    }
+
+    private static boolean known(String name) {
         String base = name.startsWith("min-") || name.startsWith("max-") ? name.substring(4) : name;
-        if (!FEATURES.contains(base)) return null;
-        return new Feature(name, op, value);
+        return FEATURES.contains(base);
+    }
+
+    /** {@code 300px < width} 는 {@code width > 300px}. */
+    private static String flip(String op) {
+        return switch (op) {
+            case "<" -> ">";
+            case "<=" -> ">=";
+            case ">" -> "<";
+            case ">=" -> "<=";
+            default -> op;
+        };
     }
 
     private static boolean cmp(double actual, double target, String op) {

@@ -34,7 +34,8 @@ UIML(`.uiml`)은 화면과 HUD 를 짜는 마크업 언어다. 이 문서는 언
 
 | 속성 | 태그 | 뜻 |
 |---|---|---|
-| `use` | `<screen>` | 배경 층. 쉼표나 공백으로 나눈 값을 적은 순서대로 그린다(아래). 기본 `blur` |
+| `use` | `<screen>`, `<hud>` | 배경 층. 쉼표나 공백으로 나눈 값을 적은 순서대로 그린다(아래). 화면의 기본은 `blur`. `<hud>` 는 적은 것만 그리고 `blur` 는 그리지 않는다 |
+| `title` | `<screen>` | 화면이 열릴 때 내레이터가 읽는 화면 제목(`{t:키}`·바인딩을 쓸 수 있다). 없으면 대체한 화면은 원래 제목 |
 | `pause` | `<screen>` | `true` 면 화면이 열린 동안 싱글플레이 게임을 멈춘다. 없으면 대체한 바닐라 화면은 원래 화면을 따르고, 그 밖에는 멈추지 않는다 |
 | `hide` | `<hud>` | 이 HUD 가 켜진 동안 숨길 바닐라 HUD 층. 예: `hide="minecraft:hotbar, minecraft:health_bar"`([HUD](HUD-ko)) |
 
@@ -120,7 +121,7 @@ UIML(`.uiml`)은 화면과 HUD 를 짜는 마크업 언어다. 이 문서는 언
 
 - 기본 제공 값: `player.*`, `world.*`, `fps` 등([HUD](HUD-ko)).
 - 모드: Java API 로 등록한 데이터 소스([Java API](Java-API-ko)).
-- 서버: `{server.키}`([서버 UI 동기화](Server-Sync-ko)).
+- 서버: `{server.키}`([서버 UI 동기화](Server-Sync-ko)). 서버가 연 화면에서는 서버가 넘긴 값 `{params.키}`.
 - 스크립트: `document.data`([스크립트](Scripting-ko)).
 
 기본 제공·모드 값과 `document.data` 의 키 이름이 같으면 기본 제공·모드 값이 이긴다.

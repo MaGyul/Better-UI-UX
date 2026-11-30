@@ -97,6 +97,7 @@ The editor also stores its panel state here (`leftCollapsed`, `rightCollapsed`, 
 | `enabled` | `false` | Screens & HUD | Replace vanilla screens with UI pack screens ([Replacing Vanilla Screens](Replacing-Vanilla-Screens)). If the key is missing (older files), it counts as on when `packs` is not empty |
 | `packs` | `""` | Screens & HUD | Packs that replace vanilla screens, comma separated, earlier packs win. Each pack's `manifest.json` `replaces` decides which screens. Empty uses the bundled `better_uiux:vanilla` |
 | `foreignWidgets` | `"overlay"` | Screens & HUD | When a replaced screen has no `<mod-widgets>` place for buttons other mods add: `overlay` (draw them where they were), `vanilla` (use the vanilla screen when there are such buttons), `hide`. A pack's manifest can set its own value |
+| `reducedMotion` | `false` | Screens & HUD | Reduce motion: UI packs' `@media (prefers-reduced-motion: reduce)` rules apply (Minecraft has no such option). Open screens follow from their next restyle |
 
 ### [hud]
 
@@ -138,6 +139,7 @@ Limits for script `storage` and `globalStorage` ([Scripting](Scripting)).
 |---|---|---|---|
 | `remote` | `"pinned"` | Media | https images and videos: `pinned` (only URLs with a `#sha256=` pin), `on` (unpinned URLs too), `off` ([Images, Video and Audio](Images-Video-Audio)) |
 | `ffmpeg` | `"auto"` | Media | FFmpeg for many video and audio formats (webm, mkv, ogg, opus, flac …). `auto` downloads it (about 20–30 MB) from Maven Central on first run into `config/better-uiux/natives`, with a pinned version and sha256 check. `off` uses only the pure-Java decoders. Needs a restart ([Installation](Installation#ffmpeg-for-video-and-audio)) |
+| `maxVideos` | `0` | — | How many `<video>` elements decode at once across all screens and the HUD. `0` = half the CPU cores (3–8); 1–16 otherwise. The others show a still frame. Applies on config save or `/uiux packs reload` ([Images, Video and Audio](Images-Video-Audio#playback)) |
 
 ### [server]
 

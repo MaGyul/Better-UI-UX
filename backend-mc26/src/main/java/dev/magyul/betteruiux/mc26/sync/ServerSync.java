@@ -137,6 +137,22 @@ public final class ServerSync {
         }
     }
 
+    /**
+     * {@code /serverui reload}: {@code server-ui/}·{@code uiuxpacks/}·모드 팩과 {@code [server]} 설정(정책, 스크립트 동의, sharePacks)을 다시 읽고,
+     * 접속 중인 모든 클라이언트에 새 목록을 알린다(바뀐 파일만 받는다). 서버 스레드에서 부른다.
+     */
+    public static dev.magyul.betteruiux.core.i18n.Msg reload() {
+        Path base = baseDir;
+        if (base == null) return I18n.msg("better_uiux.sync.publish.no_folder");
+        loadBundle(base);
+        for (var s : SESSIONS.values()) s.resync();
+        var b = CORE.bundle();
+        return I18n.msg("better_uiux.server.cmd.reloaded", b.files().size(), b.manifest().hash().substring(0, 8));
+    }
+
+    /** 배포할 번들을 읽었는가(비어 있어도 읽었으면 true). */
+    public static boolean bundleLoaded() { return baseDir != null; }
+
     public static void onJoin(ServerPlayer p) {
         server = p.level().getServer();
         UUID id = p.getUUID();

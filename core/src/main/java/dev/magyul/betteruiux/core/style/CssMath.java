@@ -12,11 +12,16 @@ import java.util.Locale;
 public final class CssMath {
     private CssMath() {}
 
-    /** 1em = 1rem = 8px (마인크래프트 글꼴 높이). */
+    /** 1rem = 8px (마인크래프트 글꼴 높이). {@code em} 은 그 요소의 글꼴 크기({@link Env#em}, 기본도 8px)다. */
     public static final double EM = 8;
 
-    /** @param vw,vh 뷰포트 크기(알 수 없으면 0 이하 → vw/vh 계열 단위는 그대로 둔다) */
-    public record Env(double vw, double vh) {}
+    /**
+     * @param vw,vh 뷰포트 크기(알 수 없으면 0 이하 → vw/vh 계열 단위는 그대로 둔다)
+     * @param em 그 요소의 글꼴 크기(px): {@code em ch ex} 의 기준(8.4-13)
+     */
+    public record Env(double vw, double vh, double em) {
+        public Env(double vw, double vh) { this(vw, vh, EM); }
+    }
 
     private static final class Unsupported extends RuntimeException {
         Unsupported() { super(null, null, false, false); }
@@ -89,15 +94,36 @@ public final class CssMath {
             String low = tok.toLowerCase(Locale.ROOT);
             if (low.startsWith("calc(") || low.startsWith("min(") || low.startsWith("max(") || low.startsWith("clamp(")
                     || low.startsWith("(")) {
-                Parser p = new Parser(low, env);
-                double v = p.parseAll();
-                return fmt(v);
+                try {
+                    return fmt(new Parser(low, env).parseAll());
+                } catch (Unsupported e) {
+                    // calc(100% - 2vw): 퍼센트는 레이아웃이 부모 크기로 푼다(Size). 그 밖의 단위만 여기서 px 로 바꿔 둔다(8.4-13)
+                    if (low.startsWith("calc(") && low.indexOf('%') >= 0) return unitsToPx(low, env);
+                    throw e;
+                }
             }
             Double px = unit(low, env);
             return px == null ? tok : fmt(px);
         } catch (Unsupported | NumberFormatException e) {
             return tok;
         }
+    }
+
+    private static final java.util.regex.Pattern NUM_UNIT = java.util.regex.Pattern.compile("(?<![\\w.])(\\d*\\.?\\d+)([a-z]+)");
+
+    /** 식 안의 {@code 2vw}, {@code 1.5em} 같은 값을 {@code 9.6px} 로 바꾼다. 모르는 단위나 뷰포트가 없으면 Unsupported. */
+    private static String unitsToPx(String low, Env env) {
+        java.util.regex.Matcher m = NUM_UNIT.matcher(low);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String unit = m.group(2);
+            if (unit.equals("px") || unit.equals("calc")) continue;
+            double f = unitFactor(unit, env);
+            if (Double.isNaN(f)) throw new Unsupported();
+            m.appendReplacement(sb, fmt(Double.parseDouble(m.group(1)) * f) + "px");
+        }
+        m.appendTail(sb);
+        return sb.toString();
     }
 
     /** "1.5em" → px. 숫자+지원 단위가 아니면 null (px 와 무단위 숫자도 null: 이미 평범한 값). */
@@ -116,9 +142,10 @@ public final class CssMath {
     private static double unitFactor(String unit, Env env) {
         return switch (unit) {
             case "px" -> 1;
-            case "em", "rem" -> EM;
-            case "ch" -> EM * 0.75;                       // 숫자 0 의 폭: 마인크래프트 글꼴에서 6px
-            case "ex" -> EM * 0.625;                      // 소문자 x 의 높이: 5px
+            case "em" -> env.em() > 0 ? env.em() : EM;
+            case "rem" -> EM;
+            case "ch" -> (env.em() > 0 ? env.em() : EM) * 0.75;     // 숫자 0 의 폭: 기본 글꼴에서 6px
+            case "ex" -> (env.em() > 0 ? env.em() : EM) * 0.625;    // 소문자 x 의 높이: 5px
             case "pt" -> 96.0 / 72;
             case "pc" -> 16;
             case "in" -> 96;

@@ -56,6 +56,18 @@ public final class UiDocumentLoader {
 
     /** @param loc 이 텍스트가 있는(있을) 위치: include/스타일시트/이미지의 상대 참조 기준 */
     public static UiDocument loadText(UiLocation loc, String xml, TextMetrics text) throws IOException, UiParseException {
+        java.util.Map<String, dev.magyul.betteruiux.core.doc.source.UiSource> prev = UiLocation.beginTracking();
+        UiDocument doc = null;
+        try {
+            doc = loadTracked(loc, xml, text);
+            return doc;
+        } finally {
+            java.util.List<dev.magyul.betteruiux.core.doc.source.UiSource> read = UiLocation.endTracking(prev);
+            if (doc != null) doc.setReadSources(read);
+        }
+    }
+
+    private static UiDocument loadTracked(UiLocation loc, String xml, TextMetrics text) throws IOException, UiParseException {
         UiNode root;
         try {
             root = UiParser.parse(xml);

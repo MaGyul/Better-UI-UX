@@ -83,9 +83,9 @@ How FFmpeg gets there, and what happens without it: [Decoders](#decoders). The f
   If a video keeps failing to decode (for example the file was replaced by a broken one), it is retried after 2 s, then 4 s, and after 3 failures it shows as failed until the file changes.
 - Closing the screen, switching documents (hot reload included) or changing the HUD stops that document's playback at once.
   `<audio>` plays even while invisible. A video that has not been drawn for a second pauses decoding and resumes from the current position when it is drawn again. A whole document that has not been drawn for 1.5 seconds (for example a HUD hidden with F1) has its playback cleaned up; when it is drawn again, its videos and sounds start again from the beginning.
-- Video is decoded at most 960 px on its longest side (sources up to 4096 px) and kept in sync with the sound; late frames are skipped.
+- Video is decoded at the size it is drawn (in steps of 160, 240, 320, 480, 640 and at most 960 px on the longest side; sources up to 4096 px) and kept in sync with the sound; late frames are skipped. When a video is drawn larger it is reopened at once at the bigger size, when smaller after 2 seconds.
   Sound goes through Minecraft's streaming sound system.
-- Limits: 3 videos decoding and 4 sounds at the same time, 128 MB per file (https: 64 MB video, 32 MB audio).
+- Limits: 4 sounds at the same time, 128 MB per file (https: 64 MB video, 32 MB audio), and a number of `<video>` elements decoding at once across all screens and the HUD: half the CPU cores (3–8), or `[media] maxVideos` ([Configuration](Configuration)). Playing videos get a place first, then the ones drawn largest; the others show their first frame (or the last frame they showed) instead of staying empty. Their sound keeps playing.
   A sound that played to its end frees its place once Minecraft has played its last buffered part (at most about 6 s later, also while the game is paused);
   an element waiting for a place starts its sound by itself.
   Pack files and downloads are unpacked into `config/better-uiux/cache/media/` (up to 512 MB, oldest removed first).

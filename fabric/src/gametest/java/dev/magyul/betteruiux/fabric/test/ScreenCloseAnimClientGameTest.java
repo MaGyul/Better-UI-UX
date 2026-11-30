@@ -134,7 +134,8 @@ public class ScreenCloseAnimClientGameTest implements FabricClientGameTest {
     }
 
     /**
-     * 컨테이너 화면(close-anim-plan 2단계): 페이드 인 초반(불투명도 0.5 아래)에는 슬롯이 화면 밖이고, 다 보이면 제자리다. Esc 를 누르면
+     * 컨테이너 화면(close-anim-plan 2단계, F10c 반투명 아이템): 페이드 인 초반에도 슬롯은 제자리이고 아이템이 패널과 함께 흐리다(전에는 0.5 아래에서
+     * 화면 밖으로 숨겼다). 다 보이면 불투명하다. Esc 를 누르면
      * 서버 쪽 메뉴는 바로 닫히고(든 아이템·상자 상태가 어긋나지 않는다) 화면은 closing 으로 남아 슬롯을 그리지 않다가 애니메이션 뒤 닫힌다.
      */
     private void containerFadesInAndOut(ClientGameTestContext ctx, TestSingleplayerContext world) {
@@ -142,8 +143,11 @@ public class ScreenCloseAnimClientGameTest implements FabricClientGameTest {
                 (id, inv, p) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inv), net.minecraft.network.chat.Component.literal("GT Chest"))));
         waitUntil(ctx, mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen, 200, "상자가 gt_canim 문서로 대체돼야 한다");
         ctx.waitTicks(3);                                                       // 페이드 인 초반(1.5초 중 약 0.15초)
-        check(ctx.computeOnClient(mc -> slot0X(mc) < -1000), "페이드 인 초반(불투명도 0.5 아래)에는 슬롯이 화면 밖이어야 한다: x=" + ctx.computeOnClient(ScreenCloseAnimClientGameTest::slot0X));
-        waitUntil(ctx, mc -> slot0X(mc) > -1000, 100, "다 보이면 슬롯이 제자리로 와야 한다");
+        float early = ctx.computeOnClient(mc -> ((dev.magyul.betteruiux.mc26.screen.UiContainerScreen) mc.gui.screen()).slotAlpha());
+        check(ctx.computeOnClient(mc -> slot0X(mc) > -1000) && early > 0f && early < 0.6f,
+                "페이드 인 초반에도 슬롯은 제자리이고 아이템은 흐려야 한다: x=" + ctx.computeOnClient(ScreenCloseAnimClientGameTest::slot0X) + ", alpha=" + early);
+        ctx.takeScreenshot("close-anim-container-fading-in");
+        waitUntil(ctx, mc -> ((dev.magyul.betteruiux.mc26.screen.UiContainerScreen) mc.gui.screen()).slotAlpha() >= 0.999f, 100, "다 보이면 아이템이 불투명해야 한다");
         ctx.waitTicks(10);
         long start = System.nanoTime();
         ctx.getInput().pressKey(KEY_ESCAPE);
