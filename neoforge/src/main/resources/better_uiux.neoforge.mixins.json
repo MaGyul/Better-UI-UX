@@ -9,6 +9,9 @@
     "ChatComponentMixin",
     "ClientConfigurationListenerMixin",
     "ClientLoginListenerMixin",
+    "GuiGraphicsItemDecorationsMixin",
+    "GuiItemRenderStateMixin",
+    "GuiRendererMixin",
     "GuiScreenMixin",
     "MouseHandlerMixin"
   ],

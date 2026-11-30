@@ -64,7 +64,11 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     private static final int OFFSCREEN = -10_000;
     /** 슬롯 아이템을 보이는 칸의 최소 불투명도: 바닐라 아이템은 반투명하게 그릴 수 없어 그 아래에서는 숨긴다(문서 안 아이템과 같은 규칙, close-anim-plan 2단계). */
-    static final float SLOT_MIN_OPACITY = 0.5f;
+    /** 메뉴 슬롯 아이템의 불투명도(칸을 놓은 요소 중 가장 흐린 값, 1대1 이면 GUI 불투명도). 페이드 중에도 아이템이 함께 흐려진다(F10c). */
+    private float slotAlpha = 1f;
+
+    /** 지금 메뉴 슬롯 아이템의 불투명도(GameTest 용). */
+    public float slotAlpha() { return slotAlpha; }
 
     private final String id;
     private final UiLocation loc;
@@ -340,9 +344,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         Map<Integer, int[]> out = new HashMap<>();
         Map<Integer, UiElement> owner = new HashMap<>();
         int size = menu.slots.size();
+        float alpha = 1f;
         for (String tag : SLOT_TAGS) {
             for (UiElement e : doc.queryAll(tag)) {
-                if (doc.shownOpacity(e) < SLOT_MIN_OPACITY) continue;      // 반투명(페이드 중)이면 아이템을 그릴 수 없다: 칸을 쓰지 않는다(close-anim-plan 2단계)
+                float shown = doc.shownOpacity(e);
+                if (shown <= 0f) continue;                                  // 완전히 투명하면 칸을 쓰지 않는다. 반투명이면 아이템도 그만큼 흐리게(F10c)
+                alpha = Math.min(alpha, shown);
                 var resolved = ContainerWidgets.cells(e, menu);
                 var cells = resolved.cells();
                 boolean slot = "item-slot".equals(tag), any = false;
@@ -377,6 +384,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
                 if (any) placers.add(e);
             }
         }
+        slotAlpha = alpha;
         return out;
     }
 
@@ -484,7 +492,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             restoreSlots();                                                // 실행 중에 1대1 로 바뀌어도 바닐라 자리(screen-replace-plan 5.2)
             followShadow();
             guiArea = visibleAreas();                                      // 1대1 모드도 container-area 로 영역을 넓힐 수 있다(screen-replace-plan 4.1)
-            if (guiOpacity() < SLOT_MIN_OPACITY) hideAllSlots();           // GUI 가 페이드 중이면 바닐라 자리의 아이템도 숨긴다(close-anim-plan 2단계)
+            float gui = guiOpacity();
+            slotAlpha = gui;                                               // GUI 가 페이드 중이면 바닐라 자리의 아이템도 함께 흐리게(F10c)
+            if (gui <= 0f) hideAllSlots();
             // 슬롯은 바닐라 자리에 있어 슬롯 태그의 자리는 쓰지 않는다: 메뉴에 묶인 칸은 틀만 그린다(screen-replace-plan 5.16, 8.2 의 4번)
             for (String tag : SLOT_TAGS) {
                 for (UiElement e : doc.queryAll(tag)) warnOnce(warnedVanillaSlots, e, "better_uiux.doc.slot_vanilla_slots", tag);
@@ -1054,7 +1064,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
 
     @Override
     protected void extractSlots(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        super.extractSlots(graphics, mouseX, mouseY);
+        dev.magyul.betteruiux.mc26.render.ItemAlpha.run(slotAlpha, () -> super.extractSlots(graphics, mouseX, mouseY));
         var rb = book;
         if (rb != null) rb.extractGhostRecipe(graphics, biggerResultSlot());   // 레시피 책에서 고른 레시피의 고스트 아이템
     }

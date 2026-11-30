@@ -360,6 +360,13 @@ public final class McGfx implements UiGfx {
         if (count > 1) g.itemDecorations(font, stack, x, y);
     }
 
+    /** 반투명 아이템: 아이템 아틀라스에서 붙일 때 이 불투명도를 곱한다(믹스인, {@link ItemAlpha}). */
+    @Override
+    public void drawItem(String itemId, int x, int y, int count, float opacity) {
+        if (opacity <= 0f) return;
+        ItemAlpha.run(opacity, () -> drawItem(itemId, x, y, count));
+    }
+
     @Override
     public void blurBackground() {
         g.nextStratum();
