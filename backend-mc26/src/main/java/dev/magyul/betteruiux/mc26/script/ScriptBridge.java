@@ -61,7 +61,19 @@ public final class ScriptBridge {
     }
 
     /** 화면이 닫히거나 문서가 바뀔 때 부르는 핸들. 런타임이 준비되기 전에 닫아도 안전하다. */
+    /** 닫히지 않은 스크립트 호스트(GameTest 가 버려진 화면의 스크립트가 남지 않는지 센다). */
+    private static final java.util.Set<Attached> LIVE = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** 이 문서에 붙어 아직 닫히지 않은 스크립트 호스트 수(시험용). */
+    public static int liveFor(UiDocument doc) {
+        int n = 0;
+        for (Attached a : LIVE) if (a.doc == doc && !a.closed) n++;
+        return n;
+    }
+
     public static final class Attached {
+        { LIVE.add(this); }
+
         private volatile boolean closed;
         private volatile ScriptHost host;
         /** 스크립트 전용 스레드. 타이머(setTimeout)도 이 스레드에서 깨운다. */
@@ -134,6 +146,7 @@ public final class ScriptBridge {
 
         public void close() {
             closed = true;
+            LIVE.remove(this);
             if (doc != null) McViewerRegistry.remove(doc);
             ScriptHost h = host;
             host = null;

@@ -22,7 +22,7 @@ For fixes to things that should work, see [Troubleshooting](Troubleshooting).
 ### UIML and built-in tags
 
 - `<for-empty>` does not work after a `<list>`, and scripts cannot create `<list>` elements ([Built-in Tags → Not supported yet](Built-in-Tags#not-supported-yet)).
-- `<item-slot>` and `<item-grid>` on pack screens, server screens and replaced menu screens show only the player's own inventory, not the open chest, and can't be clicked yet.
+- `<item-slot>` and `<item-grid>` on pack screens, server screens and replaced menu screens show only the player's own inventory, not the open chest. Only `interactive="true"` cells can be clicked, without Q, number keys or dropping outside, and not in creative mode ([Clicking inventory slots](Built-in-Tags#clicking-inventory-slots)).
   On a HUD they only show items, with no tooltip. Items fade with `opacity`, but `<player-model>` ignores it, both ignore `filter`, and there is no hotbar "pop" animation on pickup.
   Other mods (recipe viewers, sorting mods) don't know these slots ([Inventory slots](Built-in-Tags#inventory-slots)).
 - `<player-model>` follows only moves and even scaling of its ancestors; while rotated, flipped, skewed or scaled unevenly, or when its box grows larger than the screen, it is not drawn ([player-model](Built-in-Tags#player-model)).
@@ -55,7 +55,7 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - On replaced container screens, vanilla slots cannot be scaled or rotated: under a CSS scale/rotate the slot is placed at the transformed cell center (approximate, with a warning). Translations are exact ([item-slot / item-grid](Built-in-Tags#on-a-replaced-container-screen)).
 - Twin detection for mods that decorate every container screen is a guess (same widget class, same text, nearest position and size). Under `foreignWidgets = "vanilla"`, such a mod still keeps the container screen vanilla ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)).
 - Recipe viewers (JEI, REI, EMI) place their panels by the GUI area, but handlers they register for one vanilla screen class (click areas, areas to avoid) may not apply to a replaced container screen ([Container screens](Replacing-Vanilla-Screens#container-screens)).
-- On container screens `vanilla-input` has no effect, and pointer presses over a slot never reach the document ([Container screens](Replacing-Vanilla-Screens#container-screens)).
+- On container screens `vanilla-input` works only together with `vanilla-slots="true"` (decoration mode), and pointer presses over a slot never reach the document ([Container screens](Replacing-Vanilla-Screens#container-screens)).
 - Horse and nautilus inventories have `class:` ids, not `container/` ids, and menu screens without slots (the lectern) are never replaced ([Screen ids](Replacing-Vanilla-Screens#screen-ids)).
 
 ### HUD
@@ -85,7 +85,7 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - The code editor has no syntax checks for `.uijs`/`.uicss`, no completion and no autosave ([Code editor](In-Game-Editor#code-editor)).
 - Elements inside an `<include>` or `<use>` expansion can't be selected on their own; clicking selects the nearest element that is in the file ([Good to know](In-Game-Editor#good-to-know)).
 - Zip and jar packs open, but saving is refused. Files inside them can't be opened in an external editor ([External editor](In-Game-Editor#external-editor)).
-- Replaced container screens (inventory, chests, furnaces) have no in-place editor: F8 there only shows a hint to open the document with `/uiux edit <id>`. Screens a server opened, the config screen and the consent prompt can't be edited (F8 says so).
+- While the editor is open on a replaced container screen the slots are hidden, so you can't check item placement there until you leave the editor. Screens a server opened, the config screen and the consent prompt can't be edited (F8 says so).
 
 ### MC Viewer
 

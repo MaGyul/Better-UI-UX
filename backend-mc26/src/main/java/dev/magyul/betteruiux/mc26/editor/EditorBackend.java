@@ -61,7 +61,24 @@ public final class EditorBackend {
      * @param loc     편집할 화면의 위치(빈 에디터면 기존 폴더)
      * @param baseDir 설정 폴더({@code config/better-uiux})
      */
-    public static EditorController create(String id, UiLocation loc, Path baseDir, TextMetrics metrics, UiScreen screen, int width, int height)
+    /**
+     * 편집기를 띄운 화면(F10e-4, screen-replace-plan 6.4 2단계): 팩 화면({@link UiScreen})과 대체된 컨테이너 화면이 구현한다.
+     */
+    public interface Host {
+        /** 문서의 닫기 동작({@code close} 액션). */
+        void onClose();
+
+        /** 편집기의 나가기(Exit, Esc): 편집기를 끝내고 화면을 닫는다. */
+        void exitEditor();
+
+        /** File 메뉴의 다른 화면 열기(저장하지 않은 변경이 없을 때만 불린다). */
+        void switchEditor(String otherId);
+
+        /** 글자 입력(IME)을 받을 화면. */
+        net.minecraft.client.gui.screens.Screen screen();
+    }
+
+    public static EditorController create(String id, UiLocation loc, Path baseDir, TextMetrics metrics, Host screen, int width, int height)
             throws IOException, UiParseException {
         boolean blank = id.isEmpty();   // 빈 에디터(/uiux editor): 열린 화면 없이 파일을 고르는 목록만 보인다
         boolean pack = loc.source() instanceof PackSource;
@@ -298,9 +315,9 @@ public final class EditorBackend {
                 }
                 if (active) {
                     manager.setTextInputArea(x, y, x + w, y + h);
-                    manager.startTextInput(screen);
+                    manager.startTextInput(screen.screen());
                 } else {
-                    manager.stopTextInput(screen);
+                    manager.stopTextInput(screen.screen());
                 }
             }
         };
