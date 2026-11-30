@@ -362,6 +362,10 @@ public final class ContainerWidgets {
     static java.util.List<?> dataList(UiElement el) {
         String raw = el.attr("items").trim();
         String expr = raw.startsWith("{") && raw.endsWith("}") ? raw.substring(1, raw.length() - 1) : raw;
+        // 바인딩 식이 아니면(스크립트 지역 변수를 가리키려는 {script:x} 등) 빈 칸이 된다: 고치는 법과 함께 한 번 알린다
+        if (expr.contains(":") || dev.magyul.betteruiux.core.doc.BindExpr.tryParse(expr.trim()) == null) {
+            warnOnce(el, "items-expr", () -> I18n.tr("better_uiux.widget.items_not_binding", raw));
+        }
         UiDocument d = el.document();
         Object v = d == null ? null : d.evaluate(expr);
         if (v instanceof java.util.List<?> l) return l.size() > MAX_DATA_CELLS ? l.subList(0, MAX_DATA_CELLS) : l;
