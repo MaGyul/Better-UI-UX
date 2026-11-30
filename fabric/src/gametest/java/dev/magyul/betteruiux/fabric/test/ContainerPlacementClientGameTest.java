@@ -1048,9 +1048,10 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
                     });
                   </script>
                   <column container-area="true" anchor="center">
-                    <row><item-grid from="0" count="27" columns="9"/><item-grid id="dt" items="{test}" count="1"/></row>
+                    <item-grid from="0" count="27" columns="9"/>
                     <item-grid from="27" count="36" columns="9"/>
                   </column>
+                  <item-grid id="dt" items="{test}" count="1" anchor="top-left" x="4" y="4"/>
                 </screen>
                 """);
         waitUntil(ctx, mc -> {
@@ -1062,6 +1063,13 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             var s = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(doc(mc).query("#dt"));
             return s != null && s.is(Items.DIRT);
         }, "상자 화면에서도 칸을 누르면 slotclick → 새 목록 대입으로 흙이 돼야 한다");
+        // F10e-3(5.14): GUI 영역 밖으로 나간 문서 요소는 extraAreas() 에 든다(레시피 뷰어의 배제 영역)
+        String areas = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            var e = doc(mc).query("#dt");
+            return c.extraAreas().stream().map(r -> r.getX() + "," + r.getY() + "," + r.getWidth() + "," + r.getHeight()).toList() + " dt@" + e.x() + "," + e.y();
+        });
+        check(!areas.startsWith("[]"), "GUI 영역 밖의 요소가 extraAreas 에 있어야 한다: " + areas);
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
     }
