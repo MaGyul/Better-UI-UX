@@ -93,11 +93,13 @@ How FFmpeg gets there, and what happens without it: [Decoders](#decoders). The f
 
 ### Controls
 
-`controls` adds a bar with ▶/❚❚, the time `0:12 / 1:30` (left out when narrow), a seek bar (drag to preview, release to jump) and a mute button
-(scroll over it to change the volume by 0.1).
+`controls` adds a bar with ▶/❚❚, a speaker button, the time `0:12 / 1:30` (left out when narrow), a seek bar (drag to preview, release to jump)
+and, on `<video>`, a fullscreen button.
 
+- The speaker mutes and unmutes. Hovering it opens a volume slider next to it: drag it to set `volume` (raising it above 0 unmutes). Scrolling over the speaker or slider changes the volume by 0.1.
+- Fullscreen draws that video over the whole screen (black background, aspect ratio kept) with the bar at the bottom; it is decoded at that size. Esc, the button or `f` return; Esc does not close the screen then. The element gets a `fullscreenchange` event.
 - On `<video>` the bar is drawn over the bottom of the picture. While playing it shows only on hover, focus or while dragging. Clicking the picture plays/pauses.
-- Keys when focused: Space/Enter/`k` play/pause, ←/→ 5 seconds, Home/End, `m` mute.
+- Keys when focused: Space/Enter/`k` play/pause, ←/→ 5 seconds, ↑/↓ volume, Home/End, `m` mute, `f` fullscreen (video).
 
 ### Scripts
 
