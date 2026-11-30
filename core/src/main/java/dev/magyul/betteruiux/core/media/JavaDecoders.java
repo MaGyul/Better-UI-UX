@@ -42,7 +42,55 @@ public final class JavaDecoders {
         if (!supports(ext)) throw new NeedsFfmpegException(ext);
         long size = Files.size(file);
         if (size > MAX_BYTES) throw new IOException(I18n.tr("better_uiux.render.video.file_too_large", size / (1024 * 1024), MAX_BYTES / (1024 * 1024)));
-        return open(Files.readAllBytes(file), ext, opts);
+        return open(bytes(file, size), ext, opts);
+    }
+
+    /**
+     * 같은 파일(경로·크기·수정 시각)의 바이트는 한 벌을 나눠 쓴다. 해독기는 읽기만 한다. 재생기마다 정보·영상·소리 해독기를 따로 열어,
+     * 같은 영상을 여러 개 두면 파일 전체를 그만큼 여러 번 올려 OutOfMemoryError 가 났다(2026-11-30, 에디터에서 영상을 많이 복제해 저장).
+     * 약한 참조라 그 파일을 쓰는 해독기가 모두 닫히면 사라진다. 같은 파일을 동시에 여는 것은 파일별 잠금으로 기다려 한 번만 읽는다.
+     * 메모리가 모자라면 해독기가 아니라 {@link IOException} 으로 알린다(그 재생기만 실패, 게임은 계속).
+     */
+    static byte[] bytes(Path file, long size) throws IOException {
+        Path key = file.toAbsolutePath().normalize();
+        java.nio.file.attribute.FileTime time = Files.getLastModifiedTime(file);
+        Object lock;
+        synchronized (SHARED) {
+            lock = LOCKS.computeIfAbsent(key, k -> new Object());
+        }
+        synchronized (lock) {
+            Shared s;
+            synchronized (SHARED) {
+                s = SHARED.get(key);
+            }
+            byte[] b = s != null && s.size == size && s.time.equals(time) ? s.data.get() : null;
+            if (b != null) return b;
+            try {
+                b = Files.readAllBytes(file);
+            } catch (OutOfMemoryError e) {
+                throw new IOException(I18n.tr("better_uiux.render.video.out_of_memory", size / (1024 * 1024)));
+            }
+            synchronized (SHARED) {
+                SHARED.put(key, new Shared(size, time, new java.lang.ref.WeakReference<>(b)));
+                SHARED.values().removeIf(x -> x.data.get() == null);
+                LOCKS.keySet().retainAll(SHARED.keySet());
+                LOCKS.put(key, lock);
+            }
+            return b;
+        }
+    }
+
+    private record Shared(long size, java.nio.file.attribute.FileTime time, java.lang.ref.WeakReference<byte[]> data) { }
+
+    private static final java.util.Map<Path, Shared> SHARED = new java.util.HashMap<>();
+    private static final java.util.Map<Path, Object> LOCKS = new java.util.HashMap<>();
+
+    /** 지금 나눠 쓰는 파일 바이트 벌 수(시험용). */
+    static int sharedCount() {
+        synchronized (SHARED) {
+            SHARED.values().removeIf(x -> x.data.get() == null);
+            return SHARED.size();
+        }
     }
 
     static MediaDecoder open(byte[] data, String ext, MediaDecoder.Options opts) throws IOException {
