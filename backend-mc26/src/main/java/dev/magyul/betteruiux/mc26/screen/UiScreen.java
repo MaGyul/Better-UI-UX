@@ -644,6 +644,8 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
         }
         if (shadow != null && shadow.binding.wantsKey(event) && shadow.binding.keyPressed(event)) return true;   // 묶인 입력 칸, 키 설정의 키 기다리기
         if (doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
+        // interactive 칸 위의 Q·숫자키·왼손 키(F10e-7): 문서가 쓰지 않았고 스크립트가 keydown 을 취소하지 않았을 때
+        if (doc.keyDefaultRan() && dev.magyul.betteruiux.mc26.widget.ContainerWidgets.inventoryKey(doc, event)) return true;
         if (shadow != null && !vanillaInput() && navigationKey(event) && shadow.original.keyPressed(event)) return true;
         return super.keyPressed(event);
     }
@@ -722,6 +724,11 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
         doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);   // 포인터 이벤트의 shiftKey 등
         boolean used = doc.mousePressed((int) event.x(), (int) event.y(), uiButton(event));
         if (DEBUG) LOG.info("[better-uiux] press ({}, {}) mc-button={} -> consumed={}", event.x(), event.y(), event.button(), used);
+        // interactive 칸(F10e-7): 문서가 쓰지 않은 누름이 바깥이면 든 아이템을 버리고, 마우스 단추에 묶인 단축바·왼손 키는 칸을 바꾼다
+        if (!used && doc.pressDefaultRan()) {
+            if (dev.magyul.betteruiux.mc26.widget.ContainerWidgets.dropOutside(doc, (int) event.x(), (int) event.y(), uiButton(event))) return true;
+            if (dev.magyul.betteruiux.mc26.widget.ContainerWidgets.inventoryMouseKey(doc, event)) return true;
+        }
         return used || super.mouseClicked(event, doubleClick);
     }
 

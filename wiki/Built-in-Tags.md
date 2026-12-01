@@ -240,6 +240,9 @@ Outside a replaced container screen, `interactive="true"` cells take clicks like
 right click half of it or one item, Shift+click moves the stack between the hotbar and the main inventory. Holding an item, drag over cells to split it evenly
 (left button) or one per cell (right button); double-click a cell to gather the same items (with Shift: move all of them). The carried item is drawn at the mouse,
 and the cell under the mouse is highlighted. Dragging works across several `interactive` elements.
+Over a cell, the drop key (Q) throws one item and Ctrl+Q the whole stack; with an empty hand the hotbar keys (1-9) and the offhand key (F) swap the cell
+with that hotbar slot or the offhand, also when those keys are bound to mouse buttons. Clicking outside while holding an item throws it (left: the stack, right: one):
+outside means outside the visible `container-area="true"` elements, or, if the document has none, a press that hits no element at all (between cells or on a panel is not outside).
 
 ```xml
 <item-grid numbering="inventory" from="0" count="9" interactive="true"/>
@@ -251,7 +254,8 @@ and the cell under the mouse is highlighted. Dragging works across several `inte
 - Replaced menu screens (pause, options, …) allow clicks only when the pack is named in `[screens] packs` or comes from a mod jar, not when it is only enabled through `"*"` ([Turning it on](Replacing-Vanilla-Screens#turning-it-on)).
   On a replaced container screen the attribute has no effect (one warning): vanilla already handles clicks on its slots.
 - On slots filled with `items` the attribute has no effect either (one warning): their clicks are `slotclick` events ([below](#slots-filled-by-a-script-or-java)).
-- The crafting result and the 2×2 crafting grid (menu numbers 0-4) can't be clicked. Q, number keys, the offhand key, dropping outside and the middle button are not supported.
+- The crafting result and the 2×2 crafting grid (menu numbers 0-4) can't be clicked. The middle button (creative pick) is not supported.
+- Keys go to the cells only when the document didn't use them: a focused text field, a `<shortcut>` or a `keydown` handler that calls `preventDefault()` keeps them.
 - A script can stop a click with `preventDefault()` in `pointerdown`. A script can't click a cell itself.
 - When the screen closes on its own (Esc with no parent screen, `screen.close()`), the carried item goes back into the inventory.
 
@@ -285,7 +289,7 @@ document.querySelector('item-grid').addEventListener('slotclick', e => console.l
 
 ### Limits
 
-- Outside a replaced container screen only `interactive="true"` cells take clicks, without Q, number keys or dropping outside ([Clicking inventory slots](#clicking-inventory-slots)). For full inventory input, replace the container screen instead.
+- Outside a replaced container screen only `interactive="true"` cells take clicks, like the vanilla inventory except the middle button ([Clicking inventory slots](#clicking-inventory-slots)). For full inventory input, replace the container screen instead.
 - Items fade with `opacity` (count and durability bar too). The model ignores `opacity`; both ignore `filter`.
 - There is no hotbar "pop" animation when an item is picked up.
 - In an `<item-grid>` click handler, the cell is `from + floor(offsetY / 18) * columns + floor(offsetX / 18)`; `offsetX`/`offsetY` don't account for CSS transforms.
