@@ -24,8 +24,9 @@ public interface ShaderChecker {
      * @param code 다시 쓴 코드(오류면 null)
      * @param errors 읽지 못한 이유(문법 오류 등, 비면 성공)
      * @param loops 넣은 반복 상한 수
+     * @param unproven 끝남을 증명하지 못해 상한으로만 멈추는 반복 수(서버 셰이더면 확인 창을 띄운다, S4). 확실한 무한 반복은 {@code errors} 에 든다
      */
-    record Result(String code, List<Uniform> uniforms, List<String> errors, int loops) {
+    record Result(String code, List<Uniform> uniforms, List<String> errors, int loops, int unproven) {
         public Result {
             uniforms = List.copyOf(uniforms);
             errors = List.copyOf(errors);

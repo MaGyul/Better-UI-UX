@@ -108,8 +108,15 @@ public class ShaderProtoClientGameTest implements FabricClientGameTest {
             Files.writeString(packs.resolve("fx/spin.fsh"), """
                     vec4 effect(vec2 uv, vec4 color) {
                         float x = 0.0;
-                        while (true) { x += 0.001; }
+                        while (x >= 0.0) { x += 0.001; }        // 증명 못 하는 반복: 상한에서만 끝난다
                         return vec4(x, 0.3, 0.3, 1.0);
+                    }
+                    """);
+            Files.writeString(packs.resolve("fx/forever.fsh"), """
+                    vec4 effect(vec2 uv, vec4 color) {
+                        float x = 0.0;
+                        while (true) { x += 0.001; }            // 확실한 무한 반복: 거절
+                        return vec4(x);
                     }
                     """);
             Files.writeString(packs.resolve("fx/bad.fsh"), """
@@ -125,8 +132,9 @@ public class ShaderProtoClientGameTest implements FabricClientGameTest {
                         #a { width: 160; height: 90; border-radius: 16; background-image: shader("fx/plasma.fsh", 2, #FF8000); }
                         #b { width: 90; height: 90; background-image: shader("fx/spin.fsh"); }
                         #c { width: 60; height: 90; background: #335; background-image: shader("fx/bad.fsh"); }
+                        #d { width: 40; height: 90; background: #533; background-image: shader("fx/forever.fsh"); }
                       </style>
-                      <row anchor="center" gap="10"><panel id="a"/><panel id="b"/><panel id="c"/></row>
+                      <row anchor="center" gap="10"><panel id="a"/><panel id="b"/><panel id="c"/><panel id="d"/></row>
                     </screen>
                     """);
         } catch (IOException e) {
@@ -142,6 +150,7 @@ public class ShaderProtoClientGameTest implements FabricClientGameTest {
         String bad = warnings.stream().filter(w -> w.contains("bad.fsh")).findFirst().orElse("");
         check(warnings.stream().noneMatch(w -> w.contains("plasma.fsh") || w.contains("spin.fsh")), "plasma·spin 은 경고 없이 그려야 한다: " + warnings);
         check(bad.contains("nope") && bad.contains("line 4"), "오류는 제작자 줄(4)로 알린다: " + warnings);
+        check(warnings.stream().anyMatch(w -> w.contains("forever.fsh") && w.contains("never ends")), "확실한 무한 반복은 거절한다: " + warnings);
         int iter = ctx.computeOnClient(mc -> PackShaders.iterMax());
         System.out.println("[shader-pack] iterMax after 30 ticks: " + iter + ", GPU " + ctx.computeOnClient(mc -> PackShaders.lastGpuNanos()) + " ns");
     }

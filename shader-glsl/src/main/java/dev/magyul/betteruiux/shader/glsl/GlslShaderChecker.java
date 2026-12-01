@@ -21,11 +21,19 @@ public final class GlslShaderChecker implements ShaderChecker {
     @Override
     public Result check(String source) {
         List<Uniform> uniforms = new ArrayList<>();
-        int[] loops = {0};
+        int[] loops = {0, 0};
+        List<String> problems = new ArrayList<>();
         try {
             SingleASTTransformer<?> t = new SingleASTTransformer<>();
             t.setPrintType(PrintType.INDENTED);
             t.setTransformation((tu, root) -> {
+                for (var loop : LoopGuard.loops(root)) {                    // 상한 줄(그 자체가 break)을 넣기 전에 나눈다
+                    switch (LoopKinds.classify(root, loop)) {
+                        case INFINITE -> problems.add("a " + kindName(loop) + " loop never ends (its condition is always true and nothing breaks or returns out of it)");
+                        case UNPROVEN -> loops[1]++;
+                        case PROVEN -> { }
+                    }
+                }
                 loops[0] = LoopGuard.insertAll(t, root);
                 List<DeclarationExternalDeclaration> drop = new ArrayList<>();
                 for (var child : tu.getChildren()) {                       // 선언 순서대로(색인은 순서를 지키지 않는다): 인자가 이 순서로 들어간다(S3)
@@ -40,11 +48,17 @@ public final class GlslShaderChecker implements ShaderChecker {
                 for (DeclarationExternalDeclaration ext : drop) ext.detachAndDelete();
             });
             String out = t.transform(source);
-            return new Result(out, uniforms, List.of(), loops[0]);
+            if (!problems.isEmpty()) return new Result(null, uniforms, problems, loops[0], loops[1]);
+            return new Result(out, uniforms, List.of(), loops[0], loops[1]);
         } catch (RuntimeException e) {
             String msg = e.getMessage();
-            return new Result(null, List.of(), List.of(msg == null ? e.toString() : msg), 0);
+            return new Result(null, List.of(), List.of(msg == null ? e.toString() : msg), 0, 0);
         }
+    }
+
+    private static String kindName(Object loop) {
+        String n = loop.getClass().getSimpleName();
+        return n.startsWith("For") ? "for" : n.startsWith("DoWhile") ? "do-while" : "while";
     }
 
     private static boolean isUniform(TypeAndInitDeclaration d) {
