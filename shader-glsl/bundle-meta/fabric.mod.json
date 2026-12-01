@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "better_uiux_shader",
+  "version": "${version}",
+  "name": "Better UI/UX - Pack shaders (GLSL)",
+  "description": "Optional addon that lets Better UI/UX packs draw with their own GLSL shaders (shader() in CSS). Checks every shader and caps its loops. Includes the shader_demo example pack. Licensed AGPL-3.0 because it bundles glsl-transformer.",
+  "license": "AGPL-3.0-only",
+  "environment": "*",
+  "depends": {
+    "better_uiux": "*",
+    "minecraft": "~26.3",
+    "java": ">=25"
+  }
+}

@@ -118,7 +118,10 @@ A folder pack hot-reloads, so you can edit the copy while the screen is open ([U
   To replace it as well, name it: `class:com.example.FancyTitleScreen`.
 - The same goes for containers: a mod container screen gets the menu id only if it extends `AbstractContainerScreen` or `AbstractRecipeBookScreen` directly.
 - The creative inventory is never replaced, not even with a `class:` id (it runs on a client-only menu). In creative mode `minecraft:inventory` is not used either: pressing E opens the vanilla creative inventory.
-- Container screens that handle input or slots themselves stay vanilla even if a pack names them: enchanting table, stonecutter, loom, villager trading, crafter, anvil, and most mod machine screens. `/uiux screens` shows "kept (screen has own input: …)". Chests, shulker boxes, hoppers, dispensers, crafting tables, furnaces, brewing stands, cartography tables, grindstones, beacons, smithing tables, horse inventories and the player inventory can be replaced.
+- Container screens that handle input or slots themselves stay vanilla unless the document is in **decoration mode**: enchanting table, stonecutter, loom, villager trading, crafter, anvil, and most mod machine screens. `/uiux screens` shows "kept (screen has own input: …)".
+  Decoration mode, `<screen vanilla-slots="true" vanilla-input="true">`, replaces them too: the original screen keeps its input and draws the slots, texts, buttons, tooltips and the carried item,
+  and the document draws the background and decorations (add `use="vanilla"` to keep the original's own background, such as the enchanting rows). The document still takes presses on its own interactive elements and typing into its text fields.
+  `vanilla-input` without `vanilla-slots` keeps the vanilla screen with a warning. Chests, shulker boxes, hoppers, dispensers, crafting tables, furnaces, brewing stands, cartography tables, grindstones, beacons, smithing tables, horse inventories and the player inventory can be replaced.
 - Menu screens without slots, such as the lectern, are not replaced (`minecraft:container/lectern` matches nothing).
 - `/uiux screens` prints the current screen's id and class, whether it was replaced and by what, the foreign widgets on it, and the result for the last screen that opened.
   It is the quickest way to find the id of a mod's screen.
@@ -269,7 +272,7 @@ following vanilla across game versions. This is the built-in chat screen:
 ```
 
 - `<screen vanilla-input="true">`: keys, typed characters and mouse (press, release, drag, scroll) go to the original screen first; only what it does not use reaches the document. The exception is a focused document text field (`<textfield>`, `<number>`, `<textarea>`): while it has focus it gets keys and typed characters first, like a vanilla edit box, so a chat input line that never loses focus cannot take what you type into it. A press the original screen takes (the chat input line, a chat link) takes focus away from the document field, so later keys (Enter, Up for history) go to the original screen again.
-  On container screens (inventory, chests, …) `vanilla-input` has no effect: the input order of [Container screens](#container-screens) applies.
+  On container screens (inventory, chests, …) `vanilla-input` works together with `vanilla-slots="true"` (decoration mode, see [Screen ids](#screen-ids)); otherwise the input order of [Container screens](#container-screens) applies.
 - Without `vanilla-input`, Tab, the arrow keys, Enter and Space that the document does not use go to the original screen, as in vanilla: Tab moves focus between the original screen's widgets (a list scrolls to the focused row) and Enter/Space press the focused widget. Bound widgets get `vanilla-focused="true"` while they have focus (sliders also get `vanilla-editing="true"` while Enter changes their value), so a pack can draw the focus look; `better_uiux:vanilla` draws it like vanilla. Esc still closes the replaced screen.
 - `vanilla="screen"` binds to the original screen itself. `vanilla-paint="method"` on it draws just that part with the original screen's method (first argument the
   draw context, then mouse x, y and frame time); `path.method` works too. `vanilla-paint-layer="below"` draws under the document, otherwise it draws in document order.
@@ -313,6 +316,8 @@ with `<item-slot>`, `<item-grid>` and `<player-model>` ([Built-in Tags → Inven
   Without any, it is the nearest element that contains all the slots
   (usually your panel), or else the rectangle around the slots. A slot always counts as inside. Clicking outside the area drops the carried item as in vanilla.
   The area is also the screen's `leftPos`/`topPos`/`imageWidth`/`imageHeight`, which recipe viewers (JEI, REI, EMI, ...) use to place their panels beside the GUI.
+  Handlers a viewer registers for the original screen class (exclusion areas, click areas such as the furnace arrow, the recipe book handler) do not attach to the
+  replacement screen. Mods can pass `UiContainerScreen.extraAreas()` (the open recipe book, the effects column, document elements outside the GUI area) to a viewer as exclusion areas.
   Things a viewer registers for one vanilla screen class (click areas such as the furnace arrow, extra areas to avoid) may not apply to the replacing screen.
   With `vanilla-slots`, the original screen decides what is outside, and `container-area` elements add to it.
   A document with no `container-area` at all gets a hint about this fallback, in the log and the dev error badge only.
@@ -345,6 +350,8 @@ The tables for each menu are in [Built-in Tags → Slot numbers](Built-in-Tags#s
 - `numbering="inventory"` numbers the player's own inventory the same way on every menu (0–8 hotbar, 9–35 main, 36–39 armour, 40 offhand).
   The cells are placed on the menu's matching slots. Armour and offhand cells on a chest have no menu slot; they show the player's items without clicks.
 - The document gets `{menu.size}`, `{menu.containerSlots}` (slots that are not the player's inventory) and `{menu.rows}` (chest rows).
+- `{container.name}` is the screen title: the name given with a name tag (a chest renamed "Loot"), otherwise the default name in the player's language ("Chest").
+  `{container.customName}` is only the name-tag name (empty otherwise), and `{menu.title}` is the same as `{container.name}`. Example: `<label text="{container.name}"/>`.
 
 This chest document fits every chest from 1 to 6 rows:
 

@@ -29,7 +29,7 @@ public final class Interpolator {
             "opacity", "translate-x", "translate-y", "scale", "rotate",
             "background", "color", "border-color", "tint", "border",
             "border-radius", "box-shadow", "outline-color", "outline-width", "outline-offset",
-            "transform", "translate", "transform-origin", "filter");
+            "transform", "translate", "transform-origin", "filter", "background-image", "image-shader");
 
     /** 레이아웃을 바꾸는 전환/애니메이션 속성: 움직이는 동안 매 프레임 다시 배치한다. */
     public static final Set<String> LAYOUT = Set.of(
@@ -43,6 +43,8 @@ public final class Interpolator {
         if (ca != null && cb != null) return color(ca, cb, t);
         Double na = number(a), nb = number(b);
         if (na != null && nb != null) return format(na + (nb - na) * t);
+        String sh = shaders(a, b, t);
+        if (sh != null) return sh;
         String fn = functions(a, b, t);
         if (fn != null) return fn;
         String multi = multi(a, b, t);
@@ -86,6 +88,42 @@ public final class Interpolator {
             out.append(')');
         }
         return out.toString();
+    }
+
+    /**
+     * 경로와 인자 개수가 같은 두 {@code shader("경로", 값…)} 를 인자마다 보간한다(F10f): 색은 색끼리, 숫자(1~4 개, 단위 같음)는 숫자끼리,
+     * 그 밖({@code url()} 이미지 등)은 중간에서 바뀐다. 해당하지 않으면 null(값 전체가 중간에서 바뀐다).
+     */
+    private static String shaders(String a, String b, double t) {
+        if (!dev.magyul.betteruiux.core.render.ShaderValues.isShader(a) || !dev.magyul.betteruiux.core.render.ShaderValues.isShader(b)) return null;
+        List<String> pa = dev.magyul.betteruiux.core.style.Selector.splitList(a.trim().substring(a.trim().indexOf('(') + 1, a.trim().length() - 1));
+        List<String> pb = dev.magyul.betteruiux.core.style.Selector.splitList(b.trim().substring(b.trim().indexOf('(') + 1, b.trim().length() - 1));
+        if (pa.isEmpty() || pa.size() != pb.size() || !pa.get(0).trim().equals(pb.get(0).trim())) return null;
+        StringBuilder out = new StringBuilder("shader(").append(pa.get(0).trim());
+        for (int i = 1; i < pa.size(); i++) {
+            String x = pa.get(i).trim(), y = pb.get(i).trim();
+            out.append(", ");
+            Integer cx = Colors.tryParse(x), cy = Colors.tryParse(y);
+            if (cx != null && cy != null) {
+                out.append(color(cx, cy, t));
+                continue;
+            }
+            List<String> tx = CssMath.tokens(x), ty = CssMath.tokens(y);
+            boolean numeric = tx.size() == ty.size() && !tx.isEmpty();
+            for (int k = 0; numeric && k < tx.size(); k++) {
+                numeric = unitNumber(tx.get(k)) != null && unitNumber(ty.get(k)) != null && unit(tx.get(k)).equals(unit(ty.get(k)));
+            }
+            if (!numeric) {
+                out.append(t < 0.5 ? x : y);
+                continue;
+            }
+            for (int k = 0; k < tx.size(); k++) {
+                double u = unitNumber(tx.get(k)), v = unitNumber(ty.get(k));
+                if (k > 0) out.append(' ');
+                out.append(format(u + (v - u) * t)).append(unit(tx.get(k)));
+            }
+        }
+        return out.append(')').toString();
     }
 
     /** {@code name(a, b)} → {name, a, b}. 함수 꼴이 아니면 null. */

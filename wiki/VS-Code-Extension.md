@@ -50,11 +50,16 @@ The checks only touch pack folders and `.uijs` files; other JavaScript and TypeS
 
 ### `.uiml` documents
 
-`.uiml` files open as XML ([UIML Reference](UIML-Reference)). On top of that:
+`.uiml` files open as **UIML** ([UIML Reference](UIML-Reference)): XML colouring, with JavaScript inside inline `<script>` and UICSS inside inline `<style>`.
+The extension checks the file with the game's rules, so `if (a < b && c)` in an inline script, `syntax: '<length>'` in an inline style and `test="hp < 6"` are fine,
+while a real mistake (an unclosed tag, `&` in a normal attribute) is an error. On top of that:
 
 - `onClick="script:buy"`: go to the function's definition, completion of function names after `script:`, and a warning when the function does not exist.
 - `<script src="…">`: go to the file, and a warning when the file is missing.
 - Colour previews and a colour picker for colour values in attributes.
+- **Make this .uiml valid for XML tools** (lightbulb, or the command): wraps inline scripts and styles in `<![CDATA[ … ]]>` and writes `<`/`&` in
+  `test`/`each`/`key` as `&lt;`/`&amp;`, so XML tools and the [XSD schema](UIML-Reference#xsd-schema) accept the file. The game reads both forms the same.
+- Setting `betterUiux.uimlAsXml`: open `.uiml` as XML instead (to use an XML extension's XSD completion). The XML extension then checks strictly, so use the command above first.
 
 ### `.uicss` stylesheets
 
@@ -64,6 +69,12 @@ The checks only touch pack folders and `.uijs` files; other JavaScript and TypeS
 - A warning for unknown properties, with a "did you mean" suggestion (`--variables` are not checked).
 - Colour previews and a colour picker. Colours are `#RRGGBBAA` — **alpha last**, as in the game.
 - `var(--x)` goes to the variable's definition: first in the same file, then in the pack's other `.uicss` files.
+- Inside `shader("file.fsh", …)` (also in `.uiml` style attributes) the shader's `uniform`s show as argument hints, in order, with the value each takes ([Shaders](Shaders)).
+
+### `.fsh` / `.glsl` shaders
+
+Pack shaders open as `glsl`: highlighting, completion and hovers for the mod's inputs and helpers (`uTime`, `uPixel`, `uRadii`, `noise2`, …) and an `effect()` snippet.
+Compile errors are shown in the game's error overlay, not in VS Code yet.
 
 ### `manifest.json`
 
@@ -113,6 +124,7 @@ In the game, `/uiux bridge` shows the bridge's port, the number of connected edi
 | **Link this pack folder to the running game** | See below |
 | **Unlink this pack folder from the game** | Removes a linked folder again |
 | **Evaluate in the game screen's script** | Runs code in the open screen's script (see below) |
+| **Make this .uiml valid for XML tools** / **Make all .uiml files valid for XML tools** | CDATA for inline scripts and styles, `&lt;`/`&amp;` in expressions; the whole workspace is changed in open editors without saving |
 
 ### Linking a folder outside the game
 

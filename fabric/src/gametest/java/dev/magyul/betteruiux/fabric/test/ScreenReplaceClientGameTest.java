@@ -943,7 +943,7 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         check(bad.length() == 0, "자기 입력이 있는 화면 분류가 맞아야 한다:" + bad);
 
         write(packs.resolve("gt_input/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/enchantment\": \"slots.uiml\","
-                + " \"class:" + pkg + "LecternScreen\": \"slots.uiml\"}}");
+                + " \"minecraft:container/crafter_3x3\": \"slots.uiml\", \"class:" + pkg + "LecternScreen\": \"slots.uiml\"}}");
         write(packs.resolve("gt_input/slots.uiml"), "<screen vanilla-slots=\"true\"><label text=\"gt input\"/></screen>");
         config(Map.of("screens.packs", "\"packs:gt_input,better_uiux:vanilla\""));
         ctx.runOnClient(mc -> UiApi.reloadPacks());
@@ -955,6 +955,39 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
             check(r.startsWith("kept (screen has own input: ") && r.contains("mouseClicked"), "마법 부여대는 바닐라로 남고 이유가 남아야 한다: " + r);
             ctx.getInput().pressKey(KEY_ESCAPE);
             ctx.waitFor(mc -> mc.gui.screen() == null);
+
+            // F10e-5(2.3 의 2단계): 꾸미기 모드면 자기 입력이 있는 화면도 대체하고 입력은 원래 화면이 한다
+            write(packs.resolve("gt_input/slots.uiml"), "<screen vanilla-slots=\"true\" vanilla-input=\"true\" use=\"dim\"><label text=\"gt deco\"/></screen>");
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
+            world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
+                    (id, inv, p) -> new net.minecraft.world.inventory.EnchantmentMenu(id, inv), Component.literal("GT Enchant"))));
+            ctx.waitFor(mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen);
+            check(ctx.computeOnClient(mc -> ((dev.magyul.betteruiux.mc26.screen.UiContainerScreen) mc.gui.screen()).decorating()), "꾸미기 모드로 대체돼야 한다");
+            ctx.takeScreenshot("screen-deco-enchant");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+            world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
+                    (id, inv, p) -> new net.minecraft.world.inventory.CrafterMenu(id, inv), Component.literal("GT Crafter"))));
+            ctx.waitFor(mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiContainerScreen c && c.decorating());
+            ctx.waitTicks(3);
+            int[] at = ctx.computeOnClient(mc -> {
+                var c = (dev.magyul.betteruiux.mc26.screen.UiContainerScreen) mc.gui.screen();
+                int[] o = dev.magyul.betteruiux.mc26.screen.UiContainerScreen.origin(c);
+                var s = c.getMenu().getSlot(0);
+                return new int[] {o[0] + s.x + 8, o[1] + s.y + 8};
+            });
+            double gs = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+            ctx.getInput().setCursorPos(at[0] * gs, at[1] * gs);
+            ctx.waitTicks(2);
+            ctx.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+            // 원래 화면(CrafterScreen.slotClicked)이 칸을 끈다. 서버는 실제 제작기 블록이 있을 때만 그 패킷을 적용하므로(블록 없는 메뉴) 클라이언트 메뉴로 본다
+            for (int i = 0; i < 20 && !ctx.computeOnClient(mc -> ((net.minecraft.world.inventory.CrafterMenu) ((dev.magyul.betteruiux.mc26.screen.UiContainerScreen) mc.gui.screen()).getMenu()).isSlotDisabled(0)); i++) ctx.waitTick();
+            check(ctx.computeOnClient(mc -> ((net.minecraft.world.inventory.CrafterMenu) ((dev.magyul.betteruiux.mc26.screen.UiContainerScreen) mc.gui.screen()).getMenu()).isSlotDisabled(0)),
+                    "꾸미기 모드의 제작기에서 빈 0번 칸을 누르면 원래 화면이 칸을 끈다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() == null);
+            write(packs.resolve("gt_input/slots.uiml"), "<screen vanilla-slots=\"true\"><label text=\"gt input\"/></screen>");
+            ctx.runOnClient(mc -> UiApi.reloadPacks());
 
             world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider(
                     (id, inv, p) -> new net.minecraft.world.inventory.LecternMenu(id), Component.literal("GT Lectern"))));

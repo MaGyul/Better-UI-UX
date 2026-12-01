@@ -10,6 +10,7 @@
 - [바닐라 화면 대체](Replacing-Vanilla-Screens-ko)
 - [HUD](HUD-ko)
 - [이미지·영상·소리](Images-Video-Audio-ko)
+- [셰이더](Shaders-ko)
 - [스크립트](Scripting-ko)
 - [번역](Translations-ko)
 - [서버 UI 동기화](Server-Sync-ko)

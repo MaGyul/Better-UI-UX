@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- UIML 스키마. 손으로 고치지 말 것: ./gradlew :core:generateUimlSchema 로 TagSpecs 에서 만든다. -->
+<!-- XML tools need strict XML: wrap inline <script>/<style> in CDATA and write < and & in test/each/key as &lt; &amp;.
+     The game also reads the lenient form. VS Code: "Make this .uiml valid for XML tools". -->
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
 
   <!-- 바인딩·매개변수가 든 값: {이름}, {식}, ${매개변수} -->
@@ -115,6 +117,7 @@
     <xs:attribute name="grow" type="xs:string"/>
     <xs:attribute name="height" type="xs:string"/>
     <xs:attribute name="hover-background" type="xs:string"/>
+    <xs:attribute name="image-shader" type="xs:string"/>
     <xs:attribute name="justify" type="xs:string"/>
     <xs:attribute name="justify-content" type="xs:string"/>
     <xs:attribute name="justify-items" type="xs:string"/>
@@ -1067,6 +1070,8 @@
         <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="menu"/><xs:enumeration value="inventory"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="frame" type="bool"/>
+      <xs:attribute name="items" type="xs:string"/>
+      <xs:attribute name="interactive" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
         <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
@@ -1094,6 +1099,8 @@
         <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="menu"/><xs:enumeration value="inventory"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="frame" type="bool"/>
+      <xs:attribute name="items" type="xs:string"/>
+      <xs:attribute name="interactive" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
         <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>

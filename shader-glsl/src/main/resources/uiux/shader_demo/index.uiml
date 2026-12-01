@@ -1,0 +1,38 @@
+<screen use="blur,dim">
+  <style><![CDATA[
+    @property --progress { syntax: "<number>"; inherits: true; initial-value: 0; }
+    .grid { gap: 10; }
+    .row { gap: 10; }
+    .cell { gap: 3; }
+    .cell label { color: #DDDDDD; }
+    .tile { width: 120; height: 70; border-radius: 8; background: #222; }
+    #flow { background-image: shader("fx/flow.fsh"); }
+    #water { background-image: shader("fx/water.fsh"); }
+    #spot { background-image: shader("fx/spotlight.fsh", #1A1A26, #FFCC66, 50); }
+    #border { background: #10141C; background-image: shader("fx/border.fsh", #4DE6FF, 3); border-radius: 14; }
+    #ripple { background-image: shader("fx/ripple.fsh"); }
+    #speed { background-image: shader("fx/flow.fsh", 0.05); transition: background-image 0.8s; }
+    #speed:hover { background-image: shader("fx/flow.fsh", 1.5); }
+    #wave { width: 70; height: 70; image-shader: shader("fx/wave.fsh", 0.03); }
+    #dissolve { width: 70; height: 70; --progress: 0; image-shader: shader("fx/dissolve.fsh", var(--progress)); transition: --progress 1.2s; }
+    #dissolve:hover { --progress: 1; }
+    #mask { background-image: shader("fx/mask.fsh", url("minecraft:textures/block/stone.png"), #E6507F); }
+  ]]></style>
+  <column class="grid" anchor="center">
+    <row class="row">
+      <column class="cell"><label text="flowing gradient"/><panel id="flow" class="tile"/></column>
+      <column class="cell"><label text="noise water"/><panel id="water" class="tile"/></column>
+      <column class="cell"><label text="light follows the mouse"/><panel id="spot" class="tile"/></column>
+    </row>
+    <row class="row">
+      <column class="cell"><label text="glowing rounded border"/><panel id="border" class="tile"/></column>
+      <column class="cell"><label text="ripple on hover"/><panel id="ripple" class="tile"/></column>
+      <column class="cell"><label text="shader() transition (hover)"/><panel id="speed" class="tile"/></column>
+    </row>
+    <row class="row">
+      <column class="cell"><label text="image wave"/><image id="wave" src="minecraft:textures/block/grass_block_side.png"/></column>
+      <column class="cell"><label text="dissolve (hover)"/><image id="dissolve" src="minecraft:textures/block/oak_planks.png"/></column>
+      <column class="cell"><label text="mask texture"/><panel id="mask" class="tile"/></column>
+    </row>
+  </column>
+</screen>

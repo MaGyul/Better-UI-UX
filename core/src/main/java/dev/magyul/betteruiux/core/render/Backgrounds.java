@@ -133,6 +133,13 @@ final class Backgrounds {
         for (int i = images.size() - 1; i >= 0; i--) {
             String image = images.get(i);
             if (image.equalsIgnoreCase("none")) continue;
+            if (ShaderValues.isShader(image)) {                                // 팩 GLSL 셰이더(F10f): 그리지 못하면(애드온 없음 등) 이 층은 비운다
+                ShaderValues.Parsed sp = ShaderValues.parse(image);
+                if (sp.spec() == null) dev.magyul.betteruiux.core.doc.UiDocument.reportResource(
+                        dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.shader.bad_value", sp.error()));
+                else g.drawShader(sp.spec(), clip[0], clip[1], clip[2], clip[3], clipRadii.tl(), clipRadii.tr(), clipRadii.br(), clipRadii.bl(), opacity);
+                continue;
+            }
             if (BoxPainter.isGradient(image)) {
                 BoxPainter.Gradient gr = BoxPainter.parseGradient(image);
                 if (gr != null) BoxPainter.gradient(g, clip[0], clip[1], clip[2], clip[3], clipRadii, gr, opacity);

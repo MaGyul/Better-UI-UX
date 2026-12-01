@@ -49,7 +49,7 @@ import org.slf4j.LoggerFactory;
  * 모든 입력은 {@link EditorController} 가 받고, 파일 변경 감시는 무시한다(편집 중인 내용을 덮어쓰지 않도록).
  * 에디터 클래스는 처음 켤 때에만 로드된다.
  */
-public final class UiScreen extends Screen implements UiHostScreen {
+public final class UiScreen extends Screen implements UiHostScreen, EditorBackend.Host {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     private static final long RELOAD_QUIET_MS = 120;
     /** -Dbetteruiux.debug=true : 입력 이벤트를 로그로 남긴다(개발용). */
@@ -61,7 +61,13 @@ public final class UiScreen extends Screen implements UiHostScreen {
      *                      (전에는 {@code editorEnabled=false} 만 보고 에디터를 켜 두었어도 "꺼져 있다" 고 했다. code-issues {@code 5-f8-not-editable})
      */
     public record Options(boolean hotReload, boolean editorEnabled, boolean startInEditor, boolean scripting, java.util.List<String> scriptCommands, boolean serverUi,
-                          boolean editable) {
+                          boolean editable, boolean inventoryClicks) {
+        /** {@code inventoryClicks}: {@code interactive="true"} 칸이 인벤토리 클릭을 보내도 되는가(F10e-6). 메뉴 대체 화면은 규칙 C 신뢰 비트를 넘긴다. */
+        public Options(boolean hotReload, boolean editorEnabled, boolean startInEditor, boolean scripting, java.util.List<String> scriptCommands, boolean serverUi,
+                       boolean editable) {
+            this(hotReload, editorEnabled, startInEditor, scripting, scriptCommands, serverUi, editable, true);
+        }
+
         public Options(boolean hotReload, boolean editorEnabled, boolean startInEditor, boolean scripting, java.util.List<String> scriptCommands, boolean serverUi) {
             this(hotReload, editorEnabled, startInEditor, scripting, scriptCommands, serverUi, true);
         }
@@ -71,7 +77,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
         }
 
         /** 모드가 만든 고정 화면(설정 화면, 동의 창): 핫리로드·에디터·스크립트 없음, 편집할 수 없다. */
-        public static Options fixed() { return new Options(false, false, false, false, java.util.List.of(), false, false); }
+        public static Options fixed() { return new Options(false, false, false, false, java.util.List.of(), false, false, false); }
     }
 
     private final String id;
@@ -162,6 +168,9 @@ public final class UiScreen extends Screen implements UiHostScreen {
     /** 지금 보여주는 문서(핫리로드/편집 시 교체될 수 있으니 오래 들고 있지 말 것). */
     public UiDocument document() { return activeDoc(); }
 
+    /** {@code interactive="true"} 칸이 지금 인벤토리 클릭을 보내도 되는가: 편집기가 닫혀 있고 화면이 허락한다(F10e-6, screen-replace-plan 8.6). */
+    public boolean allowsInventoryClicks() { return editor == null && options.inventoryClicks(); }
+
     /** 에디터가 켜져 있으면 그 컨트롤러(GameTest 가 상태를 확인할 때 쓴다), 아니면 null. */
     public EditorController editor() { return editor; }
 
@@ -209,7 +218,9 @@ public final class UiScreen extends Screen implements UiHostScreen {
             d.setServerDispatcher((el, action) -> ClientSync.sendUiAction(id, el, action));
         }
         if (scriptHost != null) scriptHost.close();                       // 문서가 바뀌면(핫리로드 등) 스크립트도 새로 시작한다
-        scriptHost = ScriptBridge.attach(d, loc, options);
+        // 스크립트는 화면이 실제로 붙은 뒤(added/init 중 먼저)에 시작한다. 생성자에서 시작하면 만들고 쓰지 않은 화면(다른 모드가 버린 대체 화면)의
+        // 스크립트·타이머·스레드가 남았다(code-issues 8.1-16, screen-replace-plan 3.6)
+        scriptHost = attached ? ScriptBridge.attach(d, loc, options) : null;
         // 내레이터(화면 낭독): 포커스·호버한 요소의 aria-label/글자를 읽는다(게임 설정에서 내레이터가 켜져 있을 때만)
         d.setNarrator(text -> {
             var narrator = net.minecraft.client.Minecraft.getInstance().getNarrator();
@@ -234,6 +245,7 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     @Override
     protected void init() {
+        attachScripts();
         if (editor != null) editor.setView(this.width, this.height);
         else doc.layout(this.width, this.height);
         startWatcher();
@@ -301,11 +313,24 @@ public final class UiScreen extends Screen implements UiHostScreen {
 
     /** 한 번 닫혔다가(하위 화면을 열었다가) 다시 열렸는가. */
     private boolean wasRemoved;
+    /** 화면이 붙었는가(added 나 init 이 한 번이라도 돌았다): 그 뒤에만 스크립트를 붙인다(3.6). */
+    private boolean attached;
+
+    /**
+     * 처음 붙을 때 스크립트를 시작한다. {@code added()} 와 {@code init()} 중 먼저 오는 쪽: NeoForge 의 화면 층({@code pushScreenLayer})은
+     * {@code init()} 만 부른다.
+     */
+    private void attachScripts() {
+        if (attached) return;
+        attached = true;
+        if (scriptHost == null && editor == null) scriptHost = ScriptBridge.attach(doc, loc, options);
+    }
 
     /** 하위 화면(옵션 등)에서 돌아와 다시 열릴 때: 닫을 때 끊은 스크립트와 원래 화면을 다시 잇는다. */
     @Override
     public void added() {
         super.added();
+        attachScripts();
         if (!wasRemoved) return;
         wasRemoved = false;
         if (shadow != null) {
@@ -433,6 +458,8 @@ public final class UiScreen extends Screen implements UiHostScreen {
         }
     }
 
+    @Override public Screen screen() { return this; }
+
     /** 에디터의 Exit 버튼/Esc 에서 부른다. */
     public void exitEditor() {
         if (editor == null) return;
@@ -541,6 +568,9 @@ public final class UiScreen extends Screen implements UiHostScreen {
             }
             if (shadow != null) shadow.binding.paintBelow(graphics, mouseX, mouseY, a);   // vanilla-paint-layer="below"(발전과제 나무 등)
             doc.paint(gfx, mouseX, mouseY);
+            dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintCarried(graphics, doc, mouseX, mouseY);   // interactive 칸이 있으면 든 아이템을 커서에(F10e-6)
+            var shaderTest = dev.magyul.betteruiux.mc26.render.PackShaders.testOverlay;                        // 팩 셰이더 시제품(F10f 0단계, GameTest 만)
+            if (shaderTest != null) shaderTest.accept(graphics);
             highlight.paint(gfx, doc);                                         // 편집기 브리지가 고른 요소
             if (shadow != null) {
                 shadow.binding.paint(graphics, mouseX, mouseY, a);
@@ -616,6 +646,8 @@ public final class UiScreen extends Screen implements UiHostScreen {
         }
         if (shadow != null && shadow.binding.wantsKey(event) && shadow.binding.keyPressed(event)) return true;   // 묶인 입력 칸, 키 설정의 키 기다리기
         if (doc.keyPressed(McUiKeys.map(event), event.hasControlDown(), event.hasShiftDown(), McUiKeys.info(event))) return true;
+        // interactive 칸 위의 Q·숫자키·왼손 키(F10e-7): 문서가 쓰지 않았고 스크립트가 keydown 을 취소하지 않았을 때
+        if (doc.keyDefaultRan() && dev.magyul.betteruiux.mc26.widget.ContainerWidgets.inventoryKey(doc, event)) return true;
         if (shadow != null && !vanillaInput() && navigationKey(event) && shadow.original.keyPressed(event)) return true;
         return super.keyPressed(event);
     }
@@ -694,6 +726,11 @@ public final class UiScreen extends Screen implements UiHostScreen {
         doc.setModifiers(event.hasShiftDown(), event.hasControlDown(), event.hasAltDown(), false);   // 포인터 이벤트의 shiftKey 등
         boolean used = doc.mousePressed((int) event.x(), (int) event.y(), uiButton(event));
         if (DEBUG) LOG.info("[better-uiux] press ({}, {}) mc-button={} -> consumed={}", event.x(), event.y(), event.button(), used);
+        // interactive 칸(F10e-7): 문서가 쓰지 않은 누름이 바깥이면 든 아이템을 버리고, 마우스 단추에 묶인 단축바·왼손 키는 칸을 바꾼다
+        if (!used && doc.pressDefaultRan()) {
+            if (dev.magyul.betteruiux.mc26.widget.ContainerWidgets.dropOutside(doc, (int) event.x(), (int) event.y(), uiButton(event))) return true;
+            if (dev.magyul.betteruiux.mc26.widget.ContainerWidgets.inventoryMouseKey(doc, event)) return true;
+        }
         return used || super.mouseClicked(event, doubleClick);
     }
 
@@ -715,7 +752,10 @@ public final class UiScreen extends Screen implements UiHostScreen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
         if (inputBlocked()) return true;
-        if (editor != null) return editor.mouseDragged((int) event.x(), (int) event.y());
+        if (editor != null) {
+            editor.setModifiers(event.hasControlDown(), event.hasShiftDown());   // 끄는 동안 Shift 를 누르면 비율 유지(F10g-5)
+            return editor.mouseDragged((int) event.x(), (int) event.y());
+        }
         if (vanillaPressed && shadow.original.mouseDragged(event, dx, dy)) return true;   // 발전과제 나무 끌기
         if (shadow != null && (shadow.overlayDragged(event, dx, dy) || shadow.binding.mouseDragged(event, dx, dy))) return true;
         return doc.mouseDragged((int) event.x(), (int) event.y()) || super.mouseDragged(event, dx, dy);

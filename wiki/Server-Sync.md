@@ -150,6 +150,8 @@ Details in [Images, Video and Audio](Images-Video-Audio).
 - Each bundle file is sent at most once per manifest: asking again for a file that was already sent or is waiting to be sent does nothing, and listing the same file twice in one request, or sending the join hello again, counts as a violation. When a client's server features are turned off, the files still waiting to be sent to it are dropped.
 - Scripts in server screens run only if the player **allowed this server's scripts** ([Script consent](#script-consent)). They can use only READ modules ([Script Modules](Script-Modules#permissions)) and can never run Minecraft commands.
 - Server screens cannot be opened in the in-game editor.
+- Packs with shaders are sent only when the server has the `shader-glsl` addon, and only if every shader passes its check; the client checks them again and
+  asks once per server before drawing shaders whose loops can't be proven to end ([Shaders → Server packs](Shaders#server-packs)).
 - Client-to-server packets must fit in 32 KB (loader/vanilla limit), so bundle requests are split.
 
 ## Script consent

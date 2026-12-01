@@ -5,7 +5,8 @@
 With a UI screen open, press **F8** to edit it with the mouse. Edits are applied to the original XML text, so **comments,
 indentation and attribute order are kept** when you save.
 
-On a replaced container screen (inventory, chest, furnace) F8 doesn't open the editor; it tells you the `/uiux edit <id>` command that opens that document in the editor.
+On a replaced container screen (inventory, chest, furnace) F8 opens the editor in place. While you edit, the slots and items are not drawn and can't be clicked;
+F8 or **Exit** returns to the same container (it stays open), and Esc closes it after that.
 Screens a server opened, the config screen and the script consent prompt can't be edited: F8 says so.
 
 ## Opening the editor
@@ -74,7 +75,7 @@ An element cannot be dropped inside itself (red outline). While you drag an elem
 |---|---|
 | Select | Click an element, or a tree row. **Ctrl/Shift+click** adds or removes; dragging on empty space selects everything fully inside the rectangle |
 | Move | Drag the selection. In a free-layout parent this changes `x`/`y`; in a `row`/`column` it changes the order |
-| Resize | Drag one of the eight handles (`width`/`height`) |
+| Resize | Drag one of the eight handles (`width`/`height`). Hold **Shift** to keep the width:height ratio the element had when you started; a corner follows the axis you moved more, a side handle keeps the other axis centred. Shift on a handle of the selected element resizes instead of adding to the selection |
 | Nudge | Arrow keys (1 px), **Shift**+arrows (8 px). Inside a `row`/`column` the arrows move the element one place in the order |
 | Snap | Elements snap to the edges and centres of siblings and the parent (pink guide lines). **Grid** toggles an 8 px grid |
 | Duplicate | **Ctrl+D** or **Dup**. The copy's `id` gets `_copy` so ids never clash |
@@ -168,7 +169,8 @@ While editing, animations and hover effects are paused and hot reload of the edi
 
 ## Code editor
 
-**File → Edit in game: name** opens the document (`.uiml`) or a file it loads (`.uicss`, `.uijs`, fragments) in a full-screen code editor.
+**File → Edit in game: name** opens the document (`.uiml`) or a file it loads (`.uicss`, `.uijs`, fragments, shaders used by `shader("…")`) in a full-screen code editor.
+Shaders (`.fsh`, `.glsl`) are coloured as GLSL and reload in the screen within half a second after saving ([Shaders](Shaders)).
 With `[editor] externalEditor = "ingame"`, **Ctrl+E**, **Ctrl+Shift+E** and the `»` buttons open this instead of an outside editor.
 
 | Action | Keys |

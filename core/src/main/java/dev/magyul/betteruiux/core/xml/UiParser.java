@@ -29,7 +29,9 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
      * XML 이 허용하지 않지만 UI 문서에서는 그대로 쓰게 해 주는 두 가지를 엔티티로 바꿔 준다(이미 엔티티로 쓴 것은 그대로).
      * <ul>
      *   <li>지시자의 식 속성({@code <if test="hp < 6 && on">}, {@code each}, {@code key}) 값의 {@code <} 와 단독 {@code &} → {@code &lt;} / {@code &amp;}.</li>
-     *   <li>CDATA 로 감싸지 않은 {@code <style>} 본문의 CSS 중첩({@code &:hover { }}) 등에 쓰는 단독 {@code &} → {@code &amp;}.</li>
+     *   <li>CDATA 로 감싸지 않은 {@code <style>}·{@code <script>} 본문의 단독 {@code &}(CSS 중첩 {@code &:hover}, JS {@code a && b})와
+     *       날것의 {@code <}({@code a < b}, {@code syntax: '<length>'}) → {@code &amp;} / {@code &lt;}. CDATA 로 감싼 것처럼 읽힌다(HTML 과 같다).
+     *       이미 엔티티로 쓴 {@code &lt;} 와 본문 속 XML 주석 {@code <!-- -->} 은 그대로 둔다(예전 문서가 같게 읽힌다).</li>
      * </ul>
      *
      * <p>시작 태그를 따라가는 한 번의 훑기로 한다. 주석·CDATA·처리 명령과 {@code <script>} 의 본문은 그대로 옮기고, style 본문은 진짜 {@code <style>} 시작
@@ -37,7 +39,8 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
      * {@code "<style>a & b</style>"} 의 {@code &} 가 {@code &amp;} 로 바뀌었다. code-issues 8.3-10).
      */
     static String escapeLenientXml(String xml) {
-        if (xml.indexOf('&') < 0 && xml.indexOf("test") < 0 && xml.indexOf("each") < 0 && xml.indexOf("key") < 0) return xml;
+        if (xml.indexOf('&') < 0 && xml.indexOf("test") < 0 && xml.indexOf("each") < 0 && xml.indexOf("key") < 0
+                && xml.indexOf("<script") < 0 && xml.indexOf("<style") < 0) return xml;
         int n = xml.length();
         StringBuilder out = new StringBuilder(n + 16);
         int i = 0;
@@ -56,9 +59,34 @@ Message: " 를 뗀다(위치는 따로 보여 준다). */
             if (!selfClosing && (name.equals("script") || name.equals("style"))) {
                 int bodyEnd = rawBodyEnd(xml, i, name);
                 String body = xml.substring(i, bodyEnd);
-                if (name.equals("style") && !body.contains("<![CDATA[")) body = LONE_AMP.matcher(body).replaceAll("&amp;");
+                if (!body.contains("<![CDATA[")) body = escapeRawText(body);
                 out.append(body);
                 i = bodyEnd;
+            }
+        }
+        return out.toString();
+    }
+
+    /**
+     * CDATA 없는 {@code <script>}·{@code <style>} 본문을 XML 이 받는 글로: 단독 {@code &} → {@code &amp;}, 날것의 {@code <} → {@code &lt;}.
+     * 본문 속 XML 주석({@code <!-- -->})은 주석으로 남긴다(그 안의 CSS·JS 는 예전처럼 빠진다). 줄 수는 바뀌지 않는다.
+     */
+    static String escapeRawText(String body) {
+        if (body.indexOf('<') < 0 && body.indexOf('&') < 0 && !body.contains("]]>")) return body;
+        StringBuilder out = new StringBuilder(body.length() + 16);
+        int i = 0, n = body.length();
+        while (i < n) {
+            int lt = body.indexOf('<', i);
+            String chunk = body.substring(i, lt < 0 ? n : lt);
+            out.append(LONE_AMP.matcher(chunk).replaceAll("&amp;").replace("]]>", "]]&gt;"));   // XML 은 글에 ]]> 를 허용하지 않는다
+            if (lt < 0) break;
+            if (body.startsWith("<!--", lt)) {
+                int e = pastEnd(body, lt + 4, "-->");
+                out.append(body, lt, e);
+                i = e;
+            } else {
+                out.append("&lt;");
+                i = lt + 1;
             }
         }
         return out.toString();

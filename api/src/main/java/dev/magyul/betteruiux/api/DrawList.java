@@ -18,6 +18,12 @@ public final class DrawList implements UiGfx {
             switch (c) {
                 case DrawCommand.FillRect f -> target.fillRect(f.x(), f.y(), f.w(), f.h(), f.argb());
                 case DrawCommand.FillGradient f -> target.fillGradient(f.x(), f.y(), f.w(), f.h(), f.topArgb(), f.bottomArgb());
+                case DrawCommand.DrawShader s -> target.drawShader(s.spec(), s.x(), s.y(), s.w(), s.h(), s.tl(), s.tr(), s.br(), s.bl(), s.opacity());
+                case DrawCommand.DrawImageShader s -> {
+                    if (!target.drawImageShader(s.spec(), s.texture(), s.x(), s.y(), s.w(), s.h(), s.tl(), s.tr(), s.br(), s.bl(), s.opacity())) {
+                        target.drawTexture(s.texture(), s.x(), s.y(), s.w(), s.h(), 0, 0, s.w(), s.h(), s.w(), s.h(), 0xFFFFFFFF);
+                    }
+                }
                 case DrawCommand.DrawTexture t -> target.drawTexture(t.texture(), t.x(), t.y(), t.w(), t.h(),
                         t.u(), t.v(), t.regionW(), t.regionH(), t.texW(), t.texH(), t.argb());
                 case DrawCommand.DrawText t -> target.drawText(t.text(), t.x(), t.y(), t.argb(), t.shadow());
@@ -52,6 +58,17 @@ public final class DrawList implements UiGfx {
     public DrawList supportRoundRects(boolean on) {
         this.roundRects = on;
         return this;
+    }
+
+    @Override public boolean drawImageShader(ShaderSpec spec, String texture, int x, int y, int w, int h, int tl, int tr, int br, int bl, float opacity) {
+        commands.add(new DrawCommand.DrawImageShader(spec, texture, x, y, w, h, tl, tr, br, bl, opacity));
+        return true;
+    }
+
+    /** 셰이더 호출은 늘 기록한다(대신 그릴 것이 없으므로 지원 여부를 흉내 낼 필요가 없다). */
+    @Override public boolean drawShader(ShaderSpec spec, int x, int y, int w, int h, int tl, int tr, int br, int bl, float opacity) {
+        commands.add(new DrawCommand.DrawShader(spec, x, y, w, h, tl, tr, br, bl, opacity));
+        return true;
     }
 
     @Override public boolean fillRoundGradient(int x, int y, int w, int h, int tl, int tr, int br, int bl, GradientSpec spec) {

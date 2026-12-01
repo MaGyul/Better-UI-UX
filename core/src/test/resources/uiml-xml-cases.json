@@ -1,0 +1,33 @@
+{
+  "_comment": "F10h: the same cases for the game (UiParserXmlCasesTest) and the VS Code extension (vscode/test/unit.js). ok: lenient UIML the game reads, strict: what 'make valid for XML tools' writes (the game must read both the same). bad: documents the game refuses and the extension must flag.",
+  "ok": [
+    { "name": "raw script", "lenient": "<screen><script>if (a < b && c) go('<b>');</script></screen>",
+      "strict": "<screen><script><![CDATA[if (a < b && c) go('<b>');]]></script></screen>" },
+    { "name": "style with property and nesting", "lenient": "<screen><style>@property --w { syntax: '<length>'; inherits: false; initial-value: 0px } .a { &:hover { color: red } }</style></screen>",
+      "strict": "<screen><style><![CDATA[@property --w { syntax: '<length>'; inherits: false; initial-value: 0px } .a { &:hover { color: red } }]]></style></screen>" },
+    { "name": "already escaped body", "lenient": "<screen><script>if (a &lt; b &amp;&amp; c) x();</script></screen>",
+      "strict": "<screen><script>if (a &lt; b &amp;&amp; c) x();</script></screen>" },
+    { "name": "entities and a raw ampersand", "lenient": "<screen><script>let s = '&lt;' && t;</script></screen>",
+      "strict": "<screen><script>let s = '&lt;' &amp;&amp; t;</script></screen>" },
+    { "name": "comment inside style", "lenient": "<screen><style><!-- .gone { } --> .a > .b { color: red }</style></screen>",
+      "strict": "<screen><style><!-- .gone { } --> .a > .b { color: red }</style></screen>" },
+    { "name": "comment and raw lt inside script", "lenient": "<screen><script><!-- old --> if (a < b) x();</script></screen>",
+      "strict": "<screen><script><!-- old --> if (a &lt; b) x();</script></screen>" },
+    { "name": "cdata already", "lenient": "<screen><script><![CDATA[ a < b ]]></script></screen>",
+      "strict": "<screen><script><![CDATA[ a < b ]]></script></screen>" },
+    { "name": "expression attributes", "lenient": "<screen><if test=\"hp < 6 && on\"><label text=\"low\"/></if><for each=\"x in list\" key=\"x.id\"/></screen>",
+      "strict": "<screen><if test=\"hp &lt; 6 &amp;&amp; on\"><label text=\"low\"/></if><for each=\"x in list\" key=\"x.id\"/></screen>" },
+    { "name": "self-closing script", "lenient": "<screen><script src=\"a.uijs\"/><label text=\"a &amp; b\"/></screen>",
+      "strict": "<screen><script src=\"a.uijs\"/><label text=\"a &amp; b\"/></screen>" },
+    { "name": "end tag text inside a string", "lenient": "<screen><script>const t = \"]]>\" + (1 < 2);</script></screen>",
+      "strict": "<screen><script><![CDATA[const t = \"]]]]><![CDATA[>\" + (1 < 2);]]></script></screen>" }
+  ],
+  "bad": [
+    { "name": "unclosed element", "xml": "<screen><column><label text=\"a\"/></screen>" },
+    { "name": "raw lt in text", "xml": "<screen><label>1 < 2</label></screen>" },
+    { "name": "lone ampersand in a normal attribute", "xml": "<screen><label text=\"a & b\"/></screen>" },
+    { "name": "unquoted attribute", "xml": "<screen><label text=a/></screen>" },
+    { "name": "two roots", "xml": "<screen/><screen/>" },
+    { "name": "unclosed script", "xml": "<screen><script>let a = 1;</screen>" }
+  ]
+}

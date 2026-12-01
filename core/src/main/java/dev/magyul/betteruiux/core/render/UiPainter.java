@@ -743,6 +743,20 @@ public final class UiPainter {
         paintImageSrc(b, s, g, opacity, src, false);
     }
 
+    /** 전체 화면 영상(F10g-1): 화면을 검게 칠하고 영상을 비율대로 가운데에 크게 그린다. 크게 그리므로 재생기가 큰 크기로 다시 해독한다(F10v). */
+    public void paintFullscreenVideo(LayoutBox b, UiGfx g, int vw, int vh) {
+        g.fillRect(0, 0, vw, vh, 0xFF000000);
+        String src = b.style.get("src");
+        if (src == null || src.isBlank()) return;
+        src = unquote(src.trim());
+        int[] nat = textureSizer.apply(src);
+        int nw = nat != null && nat[0] > 0 ? nat[0] : Math.max(1, b.w), nh = nat != null && nat[1] > 0 ? nat[1] : Math.max(1, b.h);
+        double sc = Math.min(vw / (double) nw, vh / (double) nh);
+        int w = Math.max(1, (int) Math.round(nw * sc)), h = Math.max(1, (int) Math.round(nh * sc));
+        String tex = mediaTexture != null ? mediaTexture.apply(b.node, src) : src;
+        g.drawTexture(tex, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, w, h, w, h, 0xFFFFFFFF);
+    }
+
     private static String unquote(String src) {
         if (src.length() >= 2 && (src.charAt(0) == '"' || src.charAt(0) == '\'') && src.charAt(src.length() - 1) == src.charAt(0)) {
             return src.substring(1, src.length() - 1);                   // CSS 에서 src: "..." 로 쓴 값
@@ -777,6 +791,16 @@ public final class UiPainter {
         }
         BoxPainter.Radii r = BoxPainter.radii(s, b.w, b.h).shrink(bw.top(), bw.right(), bw.bottom(), bw.left()).fit(iw, ih);
         boolean whole = uv == null && tex == null;
+        String imageShader = s.get("image-shader");
+        if (whole && imageShader != null && ShaderValues.isShader(imageShader)) {   // 팩 GLSL 셰이더로 이미지를 거쳐 그린다(F10f). 못 쓰면 이미지 그대로
+            ShaderValues.Parsed sp = ShaderValues.parse(imageShader);
+            if (sp.spec() == null) {
+                dev.magyul.betteruiux.core.doc.UiDocument.reportResource(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.shader.bad_value", sp.error()));
+            } else {
+                String texture = media && mediaTexture != null ? mediaTexture.apply(b.node, src) : src;
+                if (g.drawImageShader(sp.spec(), texture, ix, iy, iw, ih, r.tl(), r.tr(), r.br(), r.bl(), opacity)) return;
+            }
+        }
         if (whole && s.has("object-fit")) {                         // object-fit: 텍스처의 어느 부분을 상자의 어디에 그릴지(원래 크기를 알아야 한다)
             int[] natural = textureSizer.apply(src);
             float[] fit = natural == null ? null : Backgrounds.objectFit(s.get("object-fit"), s.get("object-position"), ix, iy, iw, ih, natural[0], natural[1]);

@@ -21,7 +21,7 @@
 
 - `<link rel="style" href="x.uicss"/>`(`rel="stylesheet"` 도 된다)는 파일을 읽는다. 팩 안에서는 문서 기준 상대 경로다([UI 팩](UI-Packs-ko)).
   `manifest.json` 의 `styles` 는 팩의 모든 화면에 적용되고, 문서 자신의 시트보다 우선순위가 낮다.
-- `<style>` 은 문서 안에 시트를 둔다. 중첩용 `&` 를 그대로 써도 알아서 이스케이프된다. `<![CDATA[ ]]>` 도 된다.
+- `<style>` 은 문서 안에 시트를 둔다. 중첩용 `&` 와 `<`(`syntax: '<length>'`)를 그대로 써도 된다: `<![CDATA[ ]]>` 로 감싼 것처럼 읽는다(직접 감싸도 된다).
 - 모든 속성은 XML 속성(`font-size="12"`)이나 `style=""` 로도 쓸 수 있다.
 
 ### 캐스케이드
@@ -169,7 +169,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | 속성 | 값 |
 |---|---|
 | `background-color` | 색 |
-| `background-image` | `url(파일.png)`, `url(네임스페이스:경로)`, `minecraft("경로")`, `sprite("경로")`, 그라디언트. 쉼표로 여러 층(첫 번째가 맨 위) |
+| `background-image` | `url(파일.png)`, `url(네임스페이스:경로)`, `minecraft("경로")`, `sprite("경로")`, 그라디언트, `shader("파일.fsh", 인자…)`([셰이더](Shaders-ko)). 쉼표로 여러 층(첫 번째가 맨 위) |
 | `background-size` | `auto cover contain`, `<w> [<h>]` |
 | `background-position` | 키워드, 길이, `%`, `right 10px bottom 5px` |
 | `background-repeat` | `repeat repeat-x repeat-y no-repeat space round`, 또는 축마다 하나씩(`repeat no-repeat`). `space` 는 잘리지 않는 타일만 깔고 사이를 고르게 벌린다. `round` 는 정수 개가 꼭 맞게 타일을 늘이거나 줄인다 |
@@ -177,6 +177,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | `background` | 숏핸드 전체: `#102030 url(a.png) center / cover no-repeat, linear-gradient(…)` |
 | `object-fit` | `fill contain cover none scale-down`(`<image>`/`<video>`) |
 | `object-position` | `background-position` 과 같다 |
+| `image-shader` | `shader("파일.fsh", 인자…)`: `<image>`·`<video>` 를 팩 셰이더에 거쳐 그린다([셰이더](Shaders-ko)). 셰이더를 쓸 수 없으면 이미지 그대로 |
 
 이미지 출처:
 
@@ -359,7 +360,6 @@ button:hover { background: #7777AA; width: 120; }
 - `syntax`: `<number>`, `<integer>`, `<length>`, `<percentage>`, `<length-percentage>`, `<color>`, `<angle>`, `<time>`, 낱말, `|` 로 고르기, 또는 `*`(아무 값). `inherits` 와(`syntax` 가 `*` 가 아니면) `initial-value` 가 있어야 한다. 빠지면 그 규칙은 경고와 함께 무시된다.
 - 타입이 맞지 않는 값은 `initial-value` 를 쓴다. `inherits: false` 면 자식이 물려받지 않는다. 부모가 물려주는 변수가 움직이면 그 변수를 쓰는 자식도 함께 움직인다.
 - 등록하지 않은 변수는 예전처럼 한 번에 바뀐다(브라우저와 같다).
-- `.uiml` 안의 인라인 `<style>` 에서는 `<length>` 가 XML 태그처럼 읽힌다: 블록을 `<![CDATA[ … ]]>` 로 감싸거나 규칙을 `.uicss` 파일에 둔다.
 
 ### 닫힘 애니메이션
 

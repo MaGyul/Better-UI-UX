@@ -136,6 +136,10 @@ F0 에서 code-issues 에 반영한다.
 | D28 | 계획 12 | 6.1 을 앞당기나 | **2.2 바로 뒤로 당긴다**(3절) | F4b |
 | D29 | 계획 4.7 Ctrl+B | 입력 중 Ctrl+B 가 내레이터를 바꿈 | **알려진 한계로 적는다**(믹스인보다 싸고 심각도 낮음) | F10 |
 | D30 | F4 리뷰 뒤(사용자, 2026-11-21) | HUD 가 입력을 받나 | **기본은 마우스·키보드 모두 받지 않는다. 키 바인드(조작 설정에서 바꿀 수 있음, 기본 왼쪽 Alt)를 누르고 있는 동안만 마우스(이동·누르기·끌기·휠)를 받는다. 키보드는 언제나 받지 않는다.** 누름을 실제로 받은 HUD 문서만 사용자 입력으로 친다 | F4 더함 |
+| D31 | F10g-2 | 영상 `muted`/`autoplay`/`loop` 기본값 | **(a) 패널이 기본값(켜짐)을 보여 준다**(동작 그대로). (b) 기본을 HTML 처럼 끔은 하지 않는다 | F10g |
+| D32 | F10g-3 | 스크립트·Java 가 채우는 칸의 속성 | **`items="{바인딩}"`**(`from="script:이름"` 은 쓰지 않는다) | F10g |
+| D34 | F10e-7 | `interactive` 칸에서 "바깥"(든 아이템을 버리는 곳)이 어디인가 | **정함(2026-12-01, 사용자: 추천과 대안을 함께)**: 문서에 보이는 `container-area="true"` 요소가 있으면 그 사각형들 밖의 누름(대체된 컨테이너 화면과 같은 규칙), 없으면 문서의 어떤 상호작용 요소도 받지 않은 누름(뿌리나 배경만 맞은 누름, 바닐라의 GUI 밖과 비슷). 어느 쪽이든 `pointerdown` 을 취소하면 버리지 않는다. 계획에만 반영, 구현은 F10e-7 때 | F10e-7 |
+| D33 | F10h | `.uiml` 을 VS Code 에서 어떤 언어로 | **자기 언어 `uiml`, 우리 확장이 게임과 같은 규칙으로 검사**(정함 2026-11-30, 사용자). `xml` 그대로 두고 LemMinX 필터만 안내하는 안은 하지 않는다 | F10h |
 
 ## 5. 단계
 
@@ -290,6 +294,8 @@ F0 에서 code-issues 에 반영한다.
 | F10v | 영상 해독(2026-11-30 추가, 사용자 보고) | 그려지는 크기로 해독, 상한을 넘으면 빈칸 대신 첫 프레임·poster 와 우선순위, 상한을 코어 수로·`[media] maxVideos`(아래) | M | GT `Media`, 손(Prism) |
 | F10c | CSS·UIML | D16·D17·D18 의 효과 없는 것, 8.4-13, 8.4-14, 8.3-9, **새로: `@property`**, **반투명 아이템**(아래) | M+L | core 단위, XSD·lint·위키, GT 스크린샷 |
 | F10d | Java API·서버 | `5.5-open-params`(D26), `5.5-close-hook`, `5.5-i18n-fallback`, `2.6-collect-refs`, `2.6-reload`(D27) | M | GT `DedicatedServer`, 서버 스모크 |
+| F10g | 사용자 요청(2026-11-30, beta.4 뒤) | 미디어 컨트롤(볼륨 게이지, 영상 전체 화면), 영상 `muted` 기본값 표시, 스크립트·Java 가 채우는 `<item-grid>`, `{container.name}`, 에디터 Shift 비율 유지 크기 조절(아래) | M+L | core 단위, GT `Media`·`InventoryWidgets`·`Editor`·`ContainerPlacement` |
+| F10h | XML 도구 호환(2026-11-30, 사용자 요청) | 게임이 받는 느슨한 UIML(CDATA 없는 인라인 script·style, `test`·`each`·`key` 의 `<`·`&`)을 VS Code·XSD·IDE 가 오류로 표시하지 않게(아래) | M | vscode `npm test`, core 단위 |
 | F10e | 구조·미래 대비 | 8.1-16(계획 3.6), 8.5-39(계획 5.13, JDK 26+ 전에), 8.5-40(5.14), 계획 8 의 2단계·2.3/6.4 꾸미기 모드(하기로 정함) | L | 항목마다 |
 | F10f | 새 기능: 팩 GLSL 셰이더 | 배경·이미지 셰이더 `shader(경로, 값…)`, 텍스트 에디터(게임 안 코드 에디터·VS Code) 지원, GUI 에디터는 지원하지 않음. 선행: F10c 의 `@property`. [shader-plan.md](shader-plan.md) | L | GT 스크린샷, 단위 |
 
@@ -313,6 +319,74 @@ F0 에서 code-issues 에 반영한다.
   - 확인할 것: 큰 아이템의 다른 길(`OversizedItemRenderer`, PIP)에도 같은 처리, 인챈트 광택, 두 로더. `<player-model>` 은 엔티티 렌더러라 이 방법으로 안 된다(지금처럼).
   - 되면 "50% 아래에서 숨김" 은 믹스인이 실패했을 때의 대체로만 남기고, 위키(UICSS 참조 opacity, 내장 태그 컨테이너 칸·한계, 알려진 한계, 닫힘 애니메이션)를 고친다.
   - 순서: 시제품(아틀라스 붙이기에 반투명 색) → 문서 아이템 → 컨테이너 슬롯 → 큰 아이템. 테스트: GT 스크린샷(opacity 0.5 의 아이템 픽셀이 바탕과 섞임), 컨테이너 페이드.
+- **사용자 요청(F10g, 2026-11-30)**: beta.4 를 쓰면서 보인 것. 확인한 내용과 방향:
+  1. **미디어 컨트롤 바: 볼륨 게이지와 전체 화면.** 지금 스피커 버튼은 음소거만 바꾼다(`BuiltinWidgets` 컨트롤 바, `el.setAttr("muted", …)`).
+     - 스피커에 마우스를 올리거나 누르면 볼륨 게이지(가로 막대, 끌어서 `volume` 0~1)를 펼친다. 음소거는 게이지 옆 스피커 아이콘을 누르거나 게이지를 0 으로.
+       키보드: 게이지에 포커스가 있으면 ←/→ 로 0.1씩. `volumechange` 이벤트와 내레이터(볼륨 %)도.
+     - `<video controls>` 에 전체 화면 버튼. 누르면 그 영상을 화면 전체(문서 위 층, 검은 바탕, 비율 유지)로 그리고 컨트롤 바를 아래에 둔다.
+       Esc·버튼·더블클릭으로 돌아온다(Esc 는 화면을 닫지 않고 전체 화면만 끝낸다). 재생기는 그대로 써서 끊기지 않는다. 그리는 크기가 커지므로 F10v 의 해독 크기(960 까지)가 따라간다.
+       스크립트 `el.requestFullscreen()`/`document.exitFullscreen()` 과 `fullscreenchange` 이벤트(선택), CSS `:fullscreen`(선택).
+  2. **영상 `muted` 표시가 실제와 다르다.** 확인: 설계상 `<video>` 는 속성이 없으면 자동·반복 재생 + 음소거다(`MediaPlayers.applyAttributes`, 위키 "plays automatically, looped and muted").
+     그런데 에디터 요소 패널의 `muted`·`autoplay`·`loop` 체크는 속성이 없으면 꺼진 것으로 보여, 꺼져 있는데 음소거로 재생되는 것처럼 보인다(`<audio>` 는 기본이 꺼짐이라 맞다).
+     고칠 방향(정함 D31 = a, 2026-11-30): (a) 패널이 태그의 기본값(영상이면 켜짐)을 보여 주고, 체크를 바꾸면 명시 값(`muted="false"`)을 쓴다 — 동작은 그대로,
+     (b) `<video>` 기본을 HTML 처럼(음소거·자동·반복 모두 꺼짐) 바꾼다 — 기존 팩의 배경 영상이 멈추고 소리가 난다.
+  3. **스크립트·Java 가 채우는 `<item-grid>`/`<item-slot>`.** 지금 칸은 메뉴 슬롯(대체 컨테이너)이나 플레이어 인벤토리만 보인다.
+     - 새 속성 `items`: `<item-grid items="{shop.items}" count="27" columns="9"/>`. 값은 배열 `[{id, count, components?(선택: name, enchanted, damage)}, null, …]`
+       (null·빈 칸 허용). `{바인딩}` 이 가리키는 값은 스크립트 `document.data.shop = {items: [...]}`, Java `doc.set("shop.items", List<ItemStack|Map>)`·데이터 소스.
+       사용자가 제안한 `from="script:container"` 대신 별도 속성으로 한다: `from` 은 시작 번호라 숫자 규칙·`numbering` 과 섞이지 않게(정함 D32 = `items`, 2026-11-30).
+     - 그리기: 실제 `ItemStack` 을 만들어 바닐라처럼(개수·내구도·인챈트 광택·툴팁). 반투명·opacity 는 F10c 를 따른다.
+     - 입력: 게임 인벤토리와 연결하지 않는다(서버가 모르는 아이템). 칸 클릭·우클릭·Shift·끌어 놓기는 `slotclick` 이벤트({index, button, shift, item})로 문서·스크립트·Java(`doc.on`)에 알린다.
+       옮기기·쌓기 같은 규칙은 스크립트가 배열을 바꿔서 한다. 서버 화면에서는 서버 동작(`server:`)으로 보낸다.
+     - 테스트: core 단위(배열 해석, null 칸, 잘못된 id 경고), GT(픽셀이 아니라 칸 상태·툴팁·이벤트).
+  4. **`{container.name}`.** 이름표로 이름을 붙인 상자·호퍼 등은 바닐라 화면 제목이 그 이름이다(서버가 보낸 `getTitle()`). 대체 문서에는 `{menu.size}` 등만 있고 제목 값이 없다.
+     - `bindMenu` 에서 `{container.name}`(화면 제목 글자, 이름이 없으면 기본 이름 "Chest" 의 번역)과 `{container.customName}`(이름표 이름일 때만, 아니면 빈 값)을 준다. `{menu.title}` 도 같은 값(별칭).
+       제목은 메뉴가 열릴 때 정해지므로 다시 묶을 필요가 없다. 1대1 문서도 같다. 기본 번들 상자 화면이 이 값을 쓰게 바꾼다. 위키 컨테이너 화면 절.
+  5. **에디터: Shift 를 누른 채 크기 조절하면 처음 비율 유지.** 확인: 지금 Shift+누름은 끌기보다 먼저 "선택에 넣고 빼기"로 처리된다(`EditorController` press).
+     - 선택된 요소의 손잡이 위에서 누르면 Shift 가 있어도 손잡이 끌기를 먼저 한다(손잡이 밖의 Shift+클릭은 그대로 여러 개 선택).
+     - 끄는 동안 Shift 가 눌려 있으면 끌기 시작 때의 너비:높이 비율을 지킨다: 모서리 손잡이는 더 많이 움직인 축을 따르고, 변 손잡이는 다른 축을 가운데 기준으로 맞춘다(`Geometry.resize`).
+       끄는 중에 Shift 를 누르고 떼면 바로 바뀐다. 상태 표시줄에 "비율 유지". 최소 크기·격자 맞춤과 함께.
+  - 순서(정함, 2026-11-30, 사용자): 4 → 2 → 5 → 1 → 3, F10e·F10f 보다 먼저.
+- **XML 도구 호환(F10h, 2026-11-30 추가, 사용자 요청)**: 게임은 인라인 `<script>`·`<style>` 을 CDATA 로 감싼 것처럼 읽고(f07d910),
+  `test`·`each`·`key` 의 `<`·단독 `&` 도 받는다. 그런데 `.uiml` 을 XML 로 다루는 도구는 이것을 "잘 짜이지 않은 XML" 오류로 표시한다.
+  - 확인한 것: VS Code 자체에는 XML 검사가 없다. 오류는 Red Hat XML 확장(LemMinX)이 낸다. 우리 확장은 `.uiml` 을 언어 `xml` 로 등록해서(`vscode/package.json`)
+    그 확장이 검사를 맡는다. XSD 는 잘 짜임 다음 단계라 XSD 로는 고칠 수 없다(날것의 `<` 는 스키마를 보기 전에 거절된다). IntelliJ 등 다른 IDE 도 같다.
+  1. **VS Code: `.uiml` 을 자기 언어 `uiml` 로.** XML 문법 색칠에 인라인 `<script>` 본문은 JavaScript, `<style>` 본문은 UICSS 로 넣은 TextMate 문법(날것의 `<`·`&` 를
+     오류로 칠하지 않는다). 그러면 XML 확장이 기본으로 검사하지 않는다. 잘 짜임 검사는 우리 확장이 게임과 같은 규칙으로 한다: core 의 `UiParser.escapeLenientXml` 과 같은 전처리를
+     JS 로 옮기고(같은 입력·출력 표로 core 단위 시험과 vscode 시험을 함께 맞춘다) 그 뒤 XML 파싱 오류를 진단으로. 게임에 연결돼 있으면 게임의 lint(지금처럼)가 더 자세하다.
+  2. **XSD 기능 지키기**: 언어를 바꾸면 XML 확장의 XSD 자동완성·검사가 꺼진다. 우리 확장은 이미 태그·속성 완성과 검사를 주므로 기본은 `uiml` 로 하고, XSD 기능을 원하는
+     사용자를 위해 설정 `betterUiux.uimlAsXml`(기본 false)을 둔다. 켜면 예전처럼 언어 `xml` 로 두고, 아래 3 의 빠른 수정으로 도구가 받는 꼴로 바꿀 수 있게 한다.
+     (LemMinX 의 `xml.validation.filters` 로 `.uiml` 의 잘 짜임 검사만 끌 수 있는지 먼저 확인한다: 되면 그 설정을 안내하는 것이 더 싸다.)
+  3. **빠른 수정·명령 "XML 도구가 받는 꼴로"**: 인라인 script·style 을 `<![CDATA[ … ]]>` 로 감싸고, 식 속성의 `<`·`&` 를 `&lt;`·`&amp;` 로. 파일 하나·폴더 전체.
+     게임 안 에디터에도 같은 명령(선택). 게임 쪽 읽기는 이미 두 꼴을 같게 읽으므로 바꿔도 동작은 같다.
+  4. **XSD·위키**: XSD 머리말 주석과 위키(UIML 참조 XSD 절, VS Code 확장)에 "XML 도구는 엄격한 XML 만 받는다 → 3 의 명령 또는 설정" 을 적는다.
+  - 테스트: 같은 전처리 표(core 단위 + vscode `npm test`), vscode 진단(날것의 `<` 는 오류가 아니고 진짜 깨진 태그는 오류), 빠른 수정 결과를 게임 파서가 같게 읽는지.
+  - 순서: F10e 앞(작고 사용자가 매일 보는 것). 정함 D33(2026-11-30, 사용자): 1(`uiml` 언어). 2 의 설정 `betterUiux.uimlAsXml` 은 XSD 기능을 원하는 사람을 위한 선택으로 남긴다.
+- **구조·미래 대비(F10e, 2026-12-01 계획을 다시 적음)**: screen-replace-plan 의 고칠 방향을 그대로 따르고, 작은 것부터 커밋을 나눈다. 지금 상태: 6.4 의 1단계(F8 안내)는 되어 있다.
+  1. **5.13 final 필드 쓰기(8.5-39)**: Fabric access widener(`mutable field` Slot x·y, AbstractContainerScreen imageWidth·imageHeight), NeoForge `accesstransformer.cfg`
+     (`public-f`·`protected-f`). `reflect()` 는 둔다. `reflectFailed` 는 `doc.warn` 으로도. 테스트: 지금 GameTest(자유 배치)가 그대로 지난다, 두 로더 빌드.
+     JDK 26+ 의 `--illegal-final-field-mutation=deny` 실행은 JDK 가 있을 때만(지금은 25).
+  2. **3.6 스크립트 붙이는 때(8.1-16)**: 생성자가 아니라 `added()`·`init()` 중 먼저 오는 쪽에서 `bind()`(UiScreen·UiContainerScreen). 버려진 화면은 스크립트·미디어를
+     남기지 않는다. 6.2 다시 읽기에서도 붙은 것으로 친다. `repositionElements` 의 앞뒤 비교는 이미 되어 있다. 테스트: `ScreenReplacer.intercept(new PauseScreen(true))` 만 부르고
+     40틱 뒤 그 문서의 스크립트 호스트가 없다, 팩 화면·서버 화면·대체 화면의 스크립트가 예전처럼 돈다(기존 GT).
+  3. **5.14 레시피 뷰어(8.5-40)**: 위키·javadoc 의 "JEI/REI/EMI 가 그대로 된다"를 좁히고, `UiContainerScreen.extraAreas()`(레시피 책·효과·`container-area` 밖 요소의 사각형)를 공개한다.
+     뷰어별 연결(선택 의존성)은 하지 않는다: 뷰어가 이 목록을 쓰게 할 공개 API 만 둔다. 테스트: GT 레시피 책을 연 동안 `extraAreas()` 가 비지 않는다.
+  4. **6.4 2단계: 대체된 컨테이너 화면의 F8 편집기**: `EditorBackend.Host`(onClose, exitEditor, switchEditor, screen)를 두고 UiScreen·UiContainerScreen 이 구현한다.
+     편집 중에는 바닐라 슬롯·아이템·툴팁을 그리지 않고, 입력은 편집기로, Esc 는 편집기를 끝낸다. 나가면 문서를 다시 잇고 슬롯을 다시 놓는다. 테스트: 계획 6.4 의 2단계.
+  5. **2.3 2단계: 꾸미기 모드 `vanilla-slots="true" vanilla-input="true"`**: 자기 입력이 있는 컨테이너 화면(마법 부여대·석재 절단기·베틀·상인·제작기·모루)도 대체하되 입력과 앞쪽
+     그리기는 원래 화면이 하고 문서는 배경과 꾸밈만 한다(계획 2.3 의 2단계 그대로). 테스트: 계획 2.3 의 2단계(제작기 칸 끄기, 마법 부여).
+  6. **계획 8 의 2단계: 팩 화면의 `interactive="true"` 칸**: 플레이어 인벤토리 칸을 팩 화면·서버 화면에서 누를 수 있게(좌·우 PICKUP, Shift QUICK_MOVE, inventoryMenu 로 보낸다).
+     크리에이티브·싱글플레이 일시정지 화면 대체·2x2 제작 칸은 거절(계획 8.6-8.8). 테스트: 팩 화면에서 다이아몬드 칸을 눌러 커서에 들고 다른 칸에 놓는다.
+     (2026-12-01 사용자 확인 뒤 더함: 바닐라식 끌어서 나누기 QUICK_CRAFT·더블 클릭 PICKUP_ALL, 158d462. NeoForge 손 확인됨.)
+  7. **(2026-12-01 추가, 사용자 요청, 2026-12-01 함) `interactive` 칸의 남은 바닐라 입력**: `AbstractContainerScreen` 의 순서를 그대로 옮긴다. 모두 6 과 같은 조건(`interactiveNow`)에서만.
+     - **Q 버리기**: 마우스 아래 칸에 아이템이 있고 `keyDrop` 이면 THROW(버튼 0 = 하나, Ctrl 이면 1 = 스택 전부). `UiScreen.keyPressed` 에서 문서 입력 칸에 글 포커스가 없을 때만
+       (글을 치는 중의 Q 는 글자다). 바닐라처럼 든 아이템이 있으면 하지 않는다.
+     - **숫자키·왼손 키 바꾸기**: 든 아이템이 없고 마우스 아래 칸이 있으면 `keyHotbarSlots[i]` → SWAP(버튼 i), `keySwapOffhand` → SWAP(버튼 40).
+       마우스 단추에 묶인 같은 키(`checkHotbarMouseClicked`)도. 팩 화면의 다른 키 처리(문서 `<shortcut>`, keydown 리스너)보다 뒤, 스크립트가 keydown 을 취소하면 하지 않는다.
+     - **바깥에 버리기**: 아이템을 들고 "바깥"을 누르면 slot -999 PICKUP(왼쪽 = 스택, 오른쪽 = 하나). 바깥(D34, 정함): `container-area="true"` 가 있으면 그 사각형 밖,
+       없으면 상호작용 요소가 받지 않은 누름.
+     - **하지 않는 것**: 가운데 단추 CLONE 은 크리에이티브 전용이고 크리에이티브는 칸을 막으므로(계획 8.8) 넣지 않는다.
+     - 테스트: GT `InventoryWidgets` 에 Q(하나·Ctrl 스택), 숫자키 1 SWAP, F SWAP, 바깥 누르기(서버 인벤토리·떨어진 아이템 엔티티로 확인), 글 입력 칸 포커스 중 Q 는 글자. 위키 영·한.
+  - 릴리스: F10e 와 F10f 뒤 beta.5(정함). 각 항목은 끝날 때마다 develop 에 넣을 수 있게 커밋을 나눈다.
 - 릴리스(정함, 2026-11-30, 사용자: 두 단계씩): F10a+b 뒤 1.0.0-beta.3, F10c+d 뒤 beta.4, F10e+f 뒤 beta.5. F10e·F10f 는 각자 계획 문서를 먼저 고친다.
 - 정함(2026-11-30, 사용자): D17 `reducedMotion` 은 `[screens]` 섹션. shader-plan S1(`effect()` 하나, 표현력이 기준)·S2(허용한 서버만)·S3(`shader(경로, 값…)` 인자 → `uniform` 선언 순서. `@property` 를 F10c 에 더해 선행으로).
 - F10e 의 선택 항목(계획 8 의 2단계, 2.3/6.4 꾸미기 모드)도 한다(2026-11-30, 사용자). 열린 결정 없음.
@@ -388,4 +462,9 @@ code-issues 의 항목은 모두 5절 어딘가에 한 번 나온다. 계획 몫
 | 2026-11-30 | F10v 영상 해독 | df2b3d8 | 그린 크기로 해독(160~960 단계, 커지면 바로·작아지면 2초 뒤 다시 열기), 해독 자리는 재생 중 → 넓은 순으로 상한까지, 나머지와 자리를 기다리는 영상은 첫 프레임 한 장(따로 스레드 하나), 상한은 코어 절반(3~8)·`[media] maxVideos`(설정 저장·packs reload 에서 다시 읽음). 고침 중 찾은 것: `frame()` 이 자리 허락 없이 해독 스레드를 열던 길. 테스트: GT `Media` 의 `decodesAtTheDrawnSize`(40px 영상 160, 큰 영상 960, 배율 4)·`slotsGoToPlayingLargeVideos`(상한 2, 영상 6개 모두 그림, 큰 영상이 자리). 전체 GameTest 통과. 위키 영상·소리·설정·알려진 한계 |
 | 2026-11-30 | F10c CSS·UIML | dcdb8d0, 2b7f43a, a71d9ee, 513059b, d4dc336(PR #12) | ① 미디어 범위 형식(값이 앞, 양쪽 범위), % 와 다른 단위를 섞은 calc, em 은 그 요소의 font-size, `[screens] reducedMotion`(D17), 핫리로드가 문서가 읽은 다른 팩 폴더도 감시(8.3-9). ② `<screen title>`(화면 제목·내레이터), `<hud use>`(blur 빼고), 비모달 dialog 는 어둡게 하지 않음(D16), overflow: clip, break-spaces, border-style: double(3px 이상 두 줄), background-repeat: space/round, fit-content(), text-shadow 오프셋·색, 경고만(display inline 등, overflow scroll/auto, keep-all, min-content, text-shadow 흐림). ③ `@property`(타입별 계산·무효 값은 초기값·inherits false, 전환·키프레임으로 움직이고 그 변수를 쓰는 속성을 프레임마다 다시 풂, 레이아웃 속성은 다시 배치, 움직이는 상속 값을 자식이 따름). ④ 반투명 아이템: 믹스인 3개(두 로더)가 GuiItemRenderState 에 불투명도를 적고 아틀라스 조각을 미리 곱한 색으로 붙임, 개수·막대·쿨다운도. 문서 아이템·위젯 칸·바닐라 슬롯이 패널과 함께 흐려지고 0 일 때만 숨김. 큰 아이템(OversizedItemRenderer)은 불투명. 테스트: core `F10cCssTest`·`F10cPaintTest`·`PropertyRuleTest`, GT `Css3Visual`(0.5·0.25 아이템 픽셀이 바탕과 섞임)·`ScreenCloseAnim`(페이드 인 중 슬롯 제자리·흐림). 위키 UICSS·설정·내장 태그·UIML·UI 팩·알려진 한계(영·한) |
 | 2026-11-30 | F10d Java API·서버 | 431ab25 | `ServerSync.open` 의 params 를 `{params.키}`(넘기지 않은 키는 빈 값)·스크립트 `screen.params`(D26), 받는 중 미룬 열기도 params 를 든다. `UiApi.onDocumentClosed`(화면이 닫히거나 바뀜, 핫리로드의 옛 문서, HUD 다시 읽기·끄기). 모드 키의 언어 대체: 키의 모드 `assets/<모드id>/lang`(지금 언어 → en_us), 첫 마디·둘째 마디. 낱개 화면 발행이 `packs:` 같은 다른 참조를 건너뜀(2.6-collect-refs). `/serverui reload`(발행 권한, D27): server-ui·공유 팩·[server] 설정을 다시 읽고 접속 중인 클라이언트에 새 목록. 테스트: core `ModLangFallbackTest`, GT `DedicatedServer`(params·닫힘 훅·reload·다른 팩 참조 발행), 두 로더 서버 스모크. 위키 Java API·서버 동기화·UIML·스크립트 모듈(영·한), VS Code 기준 타입 |
-| 2026-11-30 | 1.0.0-beta.4 릴리스 | (이 커밋) | F10v(영상 해독)·F10c(CSS·UIML, @property, 반투명 아이템)·F10d(Java API·서버). 전체 GameTest(F10d 끝), 전용 서버 GT, 두 로더 서버 스모크, core 단위 통과. NeoForge 반투명 아이템·컨테이너 페이드 손 확인(사용자). 스크립트 애드온은 그대로 1.0.0-beta |
+| 2026-11-30 | 1.0.0-beta.4 릴리스 | dd4425d(main a2beab4) | F10v(영상 해독)·F10c(CSS·UIML, @property, 반투명 아이템)·F10d(Java API·서버). 전체 GameTest(F10d 끝), 전용 서버 GT, 두 로더 서버 스모크, core 단위 통과. NeoForge 반투명 아이템·컨테이너 페이드 손 확인(사용자). 스크립트 애드온은 그대로 1.0.0-beta |
+| 2026-11-30 | F10g 사용자 요청 | e394523, 92922d3, 6142a66, d298c65, 26f816d | ④ `{container.name}`·`{container.customName}`·`{menu.title}`. ② 요소 패널의 미디어 켬/끔을 체크 칸으로, 태그 기본값(영상은 켜짐)을 보임(D31=a). ⑤ 에디터 Shift 비율 유지 크기 조절(손잡이 위 Shift 는 선택 추가보다 크기 조절). ① 컨트롤 바: 스피커 옆 볼륨 게이지(올리면 펼침, 끌기·휠·↑↓), 영상 전체 화면(문서 맨 위, 비율 유지, 그 크기로 해독, Esc 는 전체 화면만, `fullscreenchange`). ③ `items="{바인딩}"` 칸(D32): 목록 원소 null·id·맵·ItemStack, 바닐라처럼 그림, `slotclick`/`SLOT_CLICK`, 게임 인벤토리는 그대로. 테스트: core `EditorWidgetsTest`·`GeometryAspectTest`·`MediaControlsTest`, GT `ContainerPlacement`·`ScreenCloseAnim`·`Media`(전체 화면 해독 크기·Esc)·`InventoryWidgets`(데이터 칸). 위키(영·한) |
+| 2026-12-01 | F10h XML 도구 호환 | (이 커밋) | VS Code 가 `.uiml` 을 언어 `uiml` 로 연다(XML 색칠 + 인라인 script 는 JS, style 은 UICSS). 잘 짜임 검사는 `uimlXml.check`(게임과 같은 규칙: 인라인 script·style 본문, test·each·key 의 `<`·`&` 를 받는다), `uimlXml.strictify` 와 코드 작업·명령 "XML 도구가 받는 꼴로"(파일·작업 영역, 엔티티·주석이 있는 본문은 글자만 엔티티로). 설정 `betterUiux.uimlAsXml`. 게임 쪽: 인라인 본문의 `]]>` 도 받는다. 같은 사례 표 `core/src/test/resources/uiml-xml-cases.json` 을 core `UiParserXmlCasesTest` 와 vscode 단위 시험이 함께 쓴다. 테스트: core 전체, vscode `npm test`(단위 21, 확장 F10h 4개 포함 전체 통과). XSD 머리말·위키(VS Code 확장, UIML 참조, 영·한) |
+| 2026-12-01 | F10e 구조·미래 대비 | 5a95e25, 9c491cf, b6da539, 89294fc, d1d0cb4, 450780c | 1 final 필드 쓰기: Fabric access widener·NeoForge access transformer(Slot x·y, imageWidth·imageHeight). 2 스크립트는 화면이 붙을 때(added·init) 붙인다. 3 `UiContainerScreen.extraAreas()`(레시피 뷰어 제외 영역). 4 대체된 컨테이너 화면의 F8 제자리 편집기(`EditorBackend.Host`, 나가면 같은 상자로). 5 꾸미기 모드 `vanilla-slots="true" vanilla-input="true"`(자기 입력이 있는 화면도 대체, 입력·앞쪽 그리기는 원래 화면). 6 팩 화면의 `interactive="true"` 칸(좌·우 PICKUP, Shift QUICK_MOVE, 규칙 C·크리에이티브·일시정지·제작 칸 거절, 든 아이템·강조). 테스트: 전체 GameTest, core 단위, 두 로더 서버 스모크. 위키(영·한) |
+| 2026-12-01 | F10e-7 남은 바닐라 입력 | (이 커밋) | `interactive` 칸 위 Q(하나)·Ctrl+Q(스택) THROW, 빈손일 때 단축바 키·왼손 키 SWAP(마우스 단추에 묶은 키도), 든 채 바깥 누르기 slot -999 PICKUP(D34: 보이는 `container-area` 합 밖, 없으면 뿌리 말고 맞는 요소가 없는 빈 곳. 실제로는 "받는 요소 없음" 대신 "맞는 요소 없음"으로 좁혀 칸 사이·패널 위에서 버리지 않는다). 키는 문서가 쓰지 않고 keydown 이 취소되지 않았을 때, 바깥 버리기는 pointerdown 이 취소되지 않았을 때만(`UiDocument.keyDefaultRan`·`pressDefaultRan`·`emptyAt`). 테스트: GT `InventoryWidgets`(Q, Ctrl+Q 는 26.3 의 SDL 수정키로 직접, 숫자키 3, F, 칸 사이는 버리지 않음, 빈 곳 오른쪽·왼쪽). `container-area` 쪽 바깥 판정은 GT 없음. 위키 영·한 |
+| 2026-12-01 | F10f 팩 GLSL 셰이더 | (브랜치 feat/f10f-shader-proto) | docs/shader-plan.md 0~5단계. CSS `background-image: shader("파일.fsh", 인자…)`·`image-shader`(uniform 선언 순서의 인자, 둥근 모서리, 보간, `@property`), 모드 `ShaderSource` 로 컴파일·값 블록·`executeDraw` 믹스인·GPU 타임스탬프로 조절하는 반복 상한, AGPL 애드온 `shader-glsl`(glsl-transformer 2.0.2: 반복 분류·상한 넣기·uniform 목록, 예제 팩 `better_uiux_shader:shader_demo`, 묶음 jar·LICENSE·NOTICE), `[shaders] enabled`·`serverShaders`, 서버 번들 거르기(`ShaderBundleFilter`), 증명 못 한 반복의 서버 셰이더는 처음 그릴 때 서버마다 동의(`ShaderConsent`, 프로토콜 그대로), 게임 안 코드 편집기·VS Code GLSL. 테스트: core·애드온·vscode 단위, GT `ShaderProto`·`DedicatedServer`, NeoForge 손 확인(예제 9 개). 위키 Shaders 영·한 |

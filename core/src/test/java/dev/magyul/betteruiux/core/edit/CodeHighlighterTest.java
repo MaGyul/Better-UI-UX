@@ -21,6 +21,29 @@ import org.junit.jupiter.api.Test;
 /** 코드 에디터 줄 단위 색칠기. */
 class CodeHighlighterTest {
 
+    /** F10f: 팩 셰이더(.fsh) 색칠. 키워드·타입, 모드가 넣는 값, 숫자, 전처리 줄, 여러 줄 주석. */
+    @Test
+    void glslHighlightsKeywordsProvidedNamesAndComments() {
+        assertEquals(CodeLang.GLSL, CodeLang.of("fx/plasma.fsh"));
+        assertEquals(CodeLang.GLSL, CodeLang.of("A.GLSL"));
+        Line l = tok(CodeLang.GLSL, "uniform float speed = 1.5; // 속도", 0);
+        assertEquals(Kind.KEYWORD, kindAt(l, 0));
+        assertEquals(Kind.KEYWORD, kindAt(l, 8));
+        assertEquals(Kind.NUMBER, kindAt(l, 22));
+        assertEquals(Kind.COMMENT, kindAt(l, 28));
+        Line u = tok(CodeLang.GLSL, "vec2 p = uPixel / uSize + noise2(uv);", 0);
+        assertEquals(Kind.LITERAL, kindAt(u, 9), "모드가 넣는 값");
+        assertEquals(Kind.LITERAL, kindAt(u, 26), "도우미 함수");
+        assertEquals(Kind.AT_RULE, kindAt(tok(CodeLang.GLSL, "  #define K 2.0", 0), 2));
+        Line open = tok(CodeLang.GLSL, "float a; /* 여러", 0);
+        assertEquals(1, open.endState());
+        Line close = tok(CodeLang.GLSL, "줄 */ float b;", open.endState());
+        assertEquals(Kind.COMMENT, kindAt(close, 0));
+        assertEquals(Kind.KEYWORD, kindAt(close, 6));
+        assertEquals(0, close.endState());
+    }
+
+
     /** 한 줄 색칠 + 조각이 줄 전체를 빈틈없이 덮는지 확인. */
     private static Line tok(CodeLang lang, String line, int state) {
         Line l = CodeHighlighter.tokenize(lang, line, state);

@@ -39,6 +39,16 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext ctx) {
+        // F10e(5.13): access widener 가 슬롯·GUI 크기의 final 을 풀었다(앞으로의 JDK 가 final 필드 리플렉션 쓰기를 막아도 옮길 수 있다)
+        try {
+            for (var f : new java.lang.reflect.Field[] {net.minecraft.world.inventory.Slot.class.getDeclaredField("x"), net.minecraft.world.inventory.Slot.class.getDeclaredField("y"),
+                    net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class.getDeclaredField("imageWidth"),
+                    net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class.getDeclaredField("imageHeight")}) {
+                check(!java.lang.reflect.Modifier.isFinal(f.getModifiers()), f + " 는 final 이 아니어야 한다(access widener)");
+            }
+        } catch (NoSuchFieldException e) {
+            throw new AssertionError(e);
+        }
         base = FabricLoader.getInstance().getConfigDir().resolve("better-uiux");
         packs = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks");
         write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
@@ -104,6 +114,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             recipeBookButtonInFreeLayout(ctx, world);
             recipeBookForegroundHook(ctx, world);
             inventoryNumberingInChest(ctx, world);
+            dataCellInChest(ctx, world);
         } finally {
             sortOn = false;
             iconsOn = false;
@@ -667,6 +678,18 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressKey(KEY_ESCAPE);
         ctx.waitFor(mc -> mc.gui.screen() == null);
 
+        // 대체된 상자의 interactive 칸: 효과가 없으니 알린다(메뉴 칸은 바닐라가 받는다)
+        reopenWith(ctx, world, "<screen><column anchor=\"center\" container-area=\"true\"><item-grid from=\"0\" count=\"63\" interactive=\"true\"/></column></screen>");
+        ctx.waitTicks(5);
+        String inter = ctx.computeOnClient(mc -> {
+            var got = runtimeWarnings(doc(mc));
+            String want = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.widget.interactive_on_container", "item-grid");
+            return got.equals(Map.of(want, 1)) ? "" : " warnings " + got + " want " + want;
+        });
+        check(inter.isEmpty(), "대체된 상자의 interactive 를 한 번 알려야 한다:" + inter);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
+
         // container-area 없음: 작성 검사 안내만(위쪽 띠·실행 경고에는 없다)
         reopenWith(ctx, world, "<screen><column anchor=\"center\"><item-grid from=\"0\" count=\"63\"/></column></screen>");
         ctx.waitTicks(5);
@@ -1020,6 +1043,47 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             if (want[i][0] != got[i][0] || want[i][1] != got[i][1])
                 out.append(' ').append(i).append('=').append(got[i][0]).append(',').append(got[i][1]).append(" want ").append(want[i][0]).append(',').append(want[i][1]);
         return out.toString();
+    }
+
+    /**
+     * F10g-3(사용자 보고): 대체된 상자 화면의 {@code items} 칸을 누르면 스크립트가 {@code slotclick} 을 받고, {@code document.data} 에 새 목록을
+     * 대입하면 칸이 바뀐다(읽은 값은 얼린 복사본이라 제자리 수정은 반영되지 않는다). 게임 메뉴의 칸은 그대로다.
+     */
+    private void dataCellInChest(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        reopenWith(ctx, world, """
+                <screen>
+                  <script>
+                    document.data.test = [{ id: 'minecraft:diamond', count: 64 }];
+                    document.getElementById('dt').addEventListener('slotclick', (e) => {
+                      const next = e.item && e.item.id === 'minecraft:diamond' ? 'minecraft:dirt' : 'minecraft:diamond';
+                      document.data.test = [{ id: next, count: 64 }];
+                    });
+                  </script>
+                  <column container-area="true" anchor="center">
+                    <item-grid from="0" count="27" columns="9"/>
+                    <item-grid from="27" count="36" columns="9"/>
+                  </column>
+                  <item-grid id="dt" items="{test}" count="1" anchor="top-left" x="4" y="4"/>
+                </screen>
+                """);
+        waitUntil(ctx, mc -> {
+            var s = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(doc(mc).query("#dt"));
+            return s != null && s.is(Items.DIAMOND);
+        }, "스크립트가 준 다이아몬드가 칸에 보여야 한다");
+        clickAt(ctx, center(ctx, "#dt"), MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> {
+            var s = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(doc(mc).query("#dt"));
+            return s != null && s.is(Items.DIRT);
+        }, "상자 화면에서도 칸을 누르면 slotclick → 새 목록 대입으로 흙이 돼야 한다");
+        // F10e-3(5.14): GUI 영역 밖으로 나간 문서 요소는 extraAreas() 에 든다(레시피 뷰어의 배제 영역)
+        String areas = ctx.computeOnClient(mc -> {
+            var c = (UiContainerScreen) mc.gui.screen();
+            var e = doc(mc).query("#dt");
+            return c.extraAreas().stream().map(r -> r.getX() + "," + r.getY() + "," + r.getWidth() + "," + r.getHeight()).toList() + " dt@" + e.x() + "," + e.y();
+        });
+        check(!areas.startsWith("[]"), "GUI 영역 밖의 요소가 extraAreas 에 있어야 한다: " + areas);
+        ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitFor(mc -> mc.gui.screen() == null);
     }
 
     private void reopenWith(ClientGameTestContext ctx, TestSingleplayerContext world, String chestUiml) {
@@ -2803,46 +2867,42 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
     }
 
     /**
-     * 6.4 1단계(code-issues 5-f8-container): 대체된 상자에서 F8 은 {@code /uiux edit <id>} 를 안내하고 화면·메뉴는 그대로다. 전에는 F8 이
-     * {@code AbstractContainerScreen.keyPressed} 로 가서 아무 안내도 없었다. 에디터를 끈 설정에서는 꺼짐 안내의 두 자리(파일, 켜는 줄)가 채워진다.
-     * 오류 패널이 떠 있어도 F8 이 먼저다(UiScreen 과 같다).
+     * 6.4 2단계(F10e-4): 대체된 상자에서 F8 은 제자리 편집기를 연다. 편집하는 동안 슬롯은 눌리지 않고(다이아몬드를 집지 않는다), F8 을 다시 누르면 같은
+     * 화면·같은 상자 메뉴로 돌아온다. 편집기를 끈 설정에서는 꺼짐 안내(두 자리 채움)만 하고 상자는 열려 있다.
      */
     private void f8Hint(ClientGameTestContext ctx, TestSingleplayerContext world) {
         String before = UiConfig.load(base.resolve("config.toml")).get("editor.enabled");
         try {
-            config(Map.of("editor.enabled", "true", "errors.overlay", "\"on\"", "hotReload.enabled", "true"));
+            config(Map.of("editor.enabled", "true", "hotReload.enabled", "true"));
+            world.getServer().runCommand("clear @a");
+            world.getServer().runCommand("give @a minecraft:diamond 3");
+            ctx.waitFor(mc -> mc.player.getInventory().countItem(Items.DIAMOND) == 3);
             reopenWith(ctx, world, "<screen vanilla-slots=\"true\" use=\"none\"><label id=\"v\" text=\"f8\"/></screen>");
             Object host = ctx.computeOnClient(mc -> mc.gui.screen());
             Object menu = ctx.computeOnClient(mc -> mc.player.containerMenu);
-            String id = ctx.computeOnClient(mc -> host(mc).uiId());
-            String want = dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.host.editor.container", "/uiux edit " + id);
             ctx.getInput().pressKey(InputConstants.KEY_F8);
-            ctx.waitTicks(2);
-            String said = lastChat(ctx);
-            check(said.contains(want) && said.contains("/uiux edit " + id), "F8 은 /uiux edit " + id + " 를 안내해야 한다: " + said);
-            check(ctx.computeOnClient(mc -> mc.gui.screen() == host && mc.player.containerMenu == menu), "F8 뒤에도 같은 상자 화면이 열려 있어야 한다: " + state(ctx));
-
-            // 오류 패널 아래에서도 F8 이 안내한다(패널이 키를 막기 전에)
-            ctx.runOnClient(mc -> mc.gui.hud.getChat().clearMessages(false));
-            write(packs.resolve("gt_cont/chest.uiml"), "<screen vanilla-slots=\"true\" use=\"none\">\n  <label id=\"v\" text=\"f8b\">\n</screen>\n");
-            waitUntil(ctx, mc -> panelOpen(mc) && host(mc).loadError() != null, "깨진 XML 을 저장하면 오류 화면이 열려야 한다");
+            waitUntil(ctx, mc -> ((UiContainerScreen) mc.gui.screen()).editor() != null, "F8 은 대체된 상자에서 편집기를 열어야 한다: " + lastChat(ctx));
+            clickAt(ctx, slotCenter(ctx, HOTBAR0), MOUSE_BUTTON_LEFT);
+            ctx.waitTicks(3);
+            check(ctx.computeOnClient(mc -> mc.player.containerMenu.getCarried().isEmpty()), "편집하는 동안 슬롯은 눌리지 않는다");
             ctx.getInput().pressKey(InputConstants.KEY_F8);
-            ctx.waitTicks(2);
-            check(lastChat(ctx).contains(want), "오류 패널이 떠 있어도 F8 이 안내해야 한다: " + lastChat(ctx));
-            check(ctx.computeOnClient(mc -> mc.gui.screen() == host && panelOpen(mc)), "F8 은 패널도 화면도 닫지 않는다");
-            write(packs.resolve("gt_cont/chest.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"><label id=\"v\" text=\"f8\"/></screen>");
-            waitUntil(ctx, mc -> !panelOpen(mc) && host(mc).loadError() == null, "고쳐 저장하면 오류 화면이 닫혀야 한다");
+            waitUntil(ctx, mc -> mc.gui.screen() == host && ((UiContainerScreen) mc.gui.screen()).editor() == null, "F8 을 다시 누르면 편집기를 닫는다");
+            check(ctx.computeOnClient(mc -> mc.player.containerMenu == menu), "편집기를 닫아도 같은 상자 메뉴다: " + state(ctx));
+            clickAt(ctx, slotCenter(ctx, HOTBAR0), MOUSE_BUTTON_LEFT);
+            waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().is(Items.DIAMOND), "편집기를 닫으면 슬롯이 다시 눌린다: " + state(ctx));
+            clickAt(ctx, slotCenter(ctx, HOTBAR0), MOUSE_BUTTON_LEFT);
+            waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty(), "든 다이아몬드를 내려놓는다");
             closeSynced(ctx, world);
 
             config(Map.of("editor.enabled", "false"));
             openChest(ctx, world);
             ctx.getInput().pressKey(InputConstants.KEY_F8);
             ctx.waitTicks(2);
-            said = lastChat(ctx);
+            String said = lastChat(ctx);
             check(said.contains(dev.magyul.betteruiux.mc26.UiOpener.editorDisabled()), "에디터가 꺼져 있으면 꺼짐 안내: " + said);
             check(said.contains("config/better-uiux/config.toml") && said.contains("[editor] enabled = true") && !said.contains("%"),
                     "꺼짐 안내의 두 자리가 채워져야 한다: " + said);
-            check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen), "꺼짐 안내 뒤에도 상자가 열려 있어야 한다");
+            check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiContainerScreen && ((UiContainerScreen) mc.gui.screen()).editor() == null), "꺼짐 안내 뒤에도 상자가 열려 있어야 한다");
             closeSynced(ctx, world);
         } finally {
             config(Map.of("editor.enabled", before == null ? "false" : before, "errors.overlay", "\"auto\""));
@@ -3147,6 +3207,12 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             var chest = d.query("#chest");
             if (chest.width() != 9 * 18 || chest.height() != 3 * 18) out.append(" chest grid ").append(chest.width()).append('x').append(chest.height());
             if (d.query("#sz").width() != 18) out.append(" menu.size grid ").append(d.query("#sz").width());
+            // F10g-4: 이 상자는 이름("GT Chest")이 붙어 있다. 이름 없는 상자(번역 키 제목)는 기본 이름, customName 은 비어 있다
+            String names = d.resolveText("{container.name}|{container.customName}|{menu.title}");
+            if (!names.equals("GT Chest|GT Chest|GT Chest")) out.append(" container names ").append(names);
+            String[] plain = UiContainerScreen.containerNames(net.minecraft.network.chat.Component.translatable("container.chest"));
+            String chestName = net.minecraft.network.chat.Component.translatable("container.chest").getString();
+            if (!plain[0].equals(chestName) || !plain[1].isEmpty()) out.append(" default names ").append(java.util.Arrays.toString(plain));
             var hotPainted = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.painted(hot);
             if (hotPainted.length != 9 || hotPainted[0] != null) out.append(" hot cell 0 must be left to vanilla: ").append(java.util.Arrays.toString(hotPainted));
             ItemStack head = dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintedStack(d.query("#head"));
