@@ -36,7 +36,31 @@ public final class ShaderDraws {
     private static Path baseDir;
 
     /** {@code <gameDir>/config/better-uiux}: 팩이 아닌 사용자 문서의 셰이더는 그 아래 {@code shaders/} 에서 읽는다. */
-    public static void init(Path configBaseDir) { baseDir = configBaseDir; }
+    public static void init(Path configBaseDir) {
+        baseDir = configBaseDir;
+        reloadConfig();
+    }
+
+    private static volatile boolean enabled = true, serverShaders = true;
+
+    /** 설정 {@code [shaders] enabled}·{@code serverShaders}(기본 둘 다 true)를 다시 읽는다. */
+    public static void reloadConfig() {
+        Path base = baseDir;
+        if (base == null) return;
+        var c = dev.magyul.betteruiux.core.doc.UiConfig.load(base.resolve("config.toml"));
+        enabled = c.bool("shaders.enabled", true);
+        serverShaders = c.bool("shaders.serverShaders", true);
+    }
+
+    /** 서버가 보낸 팩의 파일인가({@code uipack://<ns>/<팩>/…} 의 팩 종류). */
+    static boolean fromServer(String src) {
+        if (!UiPacks.isAsset(src)) return false;
+        String rest = src.substring(UiPacks.SCHEME.length());
+        int a = rest.indexOf('/'), b = a < 0 ? -1 : rest.indexOf('/', a + 1);
+        if (b < 0) return false;
+        var pack = UiPacks.get(rest.substring(0, a) + ":" + rest.substring(a + 1, b));
+        return pack != null && pack.kind() == dev.magyul.betteruiux.core.doc.source.UiPack.Kind.SERVER;
+    }
 
     // ---- 애드온 ----
 
@@ -188,7 +212,8 @@ public final class ShaderDraws {
      * @param image {@code image-shader} 면 그 이미지의 텍스처 주소(텍스처 0번 칸 = {@code uImage}, {@code url()} 인자는 1·2번 칸), 배경이면 null(0~2번 칸)
      */
     public static boolean draw(GuiGraphicsExtractor g, ShaderSpec spec, String image, int x, int y, int w, int h, int[] radii, float opacity) {
-        if (w <= 0 || h <= 0) return false;
+        if (w <= 0 || h <= 0 || !enabled) return false;                 // [shaders] enabled = false: 알리지 않고 비운다(사용자가 끈 것)
+        if (!serverShaders && fromServer(spec.src())) return false;
         ShaderChecker c = checker();
         if (c == null) {
             report(I18n.tr("better_uiux.shader.no_addon"));

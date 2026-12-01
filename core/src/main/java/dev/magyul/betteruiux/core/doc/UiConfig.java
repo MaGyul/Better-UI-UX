@@ -85,6 +85,12 @@ public final class UiConfig {
             # 움직임 줄이기: 켜면 UI 팩의 @media (prefers-reduced-motion: reduce) 규칙이 적용된다(마인크래프트에는 이 옵션이 없다)
             # reducedMotion = false
 
+            [shaders]
+            # 팩 GLSL 셰이더(CSS shader()). shader-glsl 애드온이 있어야 그린다. 끄면 셰이더 층은 비우고 image-shader 는 이미지 그대로
+            # enabled = true
+            # 서버가 보낸 팩의 셰이더. 끄면 로컬 팩의 셰이더만 그린다(드라이버 버그 같은 남은 위험이 걱정될 때)
+            # serverShaders = true
+
             [media]
             # https 이미지/영상: pinned(#sha256= 핀이 있는 주소만) | on(핀 없는 주소도) | off
             remote = "pinned"
