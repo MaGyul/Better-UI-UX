@@ -12,6 +12,8 @@ java {
 }
 
 dependencies {
+    compileOnly(project(":core"))   // ShaderChecker 인터페이스(Apache-2.0). 본 모드가 이미 갖고 있으므로 묶지 않는다
+    testImplementation(project(":core"))
     implementation("io.github.douira:glsl-transformer:2.0.2") {
         exclude(group = "org.antlr", module = "antlr4")   // ANTLR 도구(icu4j 13MB 포함)는 실행에 필요 없다: 런타임(antlr4-runtime)만 쓴다
     }

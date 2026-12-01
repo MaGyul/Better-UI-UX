@@ -24,14 +24,18 @@ public final class LoopGuard {
     /** 소스의 모든 반복에 상한 줄을 넣은 GLSL. 읽지 못하면 {@link io.github.douira.glsl_transformer.ast.transform.TransformationException} 등. */
     public static String guard(String source) {
         SingleASTTransformer<?> t = new SingleASTTransformer<>();
-        t.setTransformation((tu, root) -> {
-            List<LoopStatement> loops = new ArrayList<>();
-            loops.addAll(root.nodeIndex.get(ForLoopStatement.class));
-            loops.addAll(root.nodeIndex.get(WhileLoopStatement.class));
-            loops.addAll(root.nodeIndex.get(DoWhileLoopStatement.class));
-            for (LoopStatement loop : loops) insert(t, root, loop);
-        });
+        t.setTransformation((tu, root) -> insertAll(t, root));
         return t.transform(source);
+    }
+
+    /** 이 AST 의 모든 반복에 상한 줄을 넣는다. 넣은 수. */
+    static int insertAll(SingleASTTransformer<?> t, Root root) {
+        List<LoopStatement> loops = new ArrayList<>();
+        loops.addAll(root.nodeIndex.get(ForLoopStatement.class));
+        loops.addAll(root.nodeIndex.get(WhileLoopStatement.class));
+        loops.addAll(root.nodeIndex.get(DoWhileLoopStatement.class));
+        for (LoopStatement loop : loops) insert(t, root, loop);
+        return loops.size();
     }
 
     private static void insert(SingleASTTransformer<?> t, Root root, LoopStatement loop) {
