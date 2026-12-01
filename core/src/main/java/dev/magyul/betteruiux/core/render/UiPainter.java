@@ -791,6 +791,16 @@ public final class UiPainter {
         }
         BoxPainter.Radii r = BoxPainter.radii(s, b.w, b.h).shrink(bw.top(), bw.right(), bw.bottom(), bw.left()).fit(iw, ih);
         boolean whole = uv == null && tex == null;
+        String imageShader = s.get("image-shader");
+        if (whole && imageShader != null && ShaderValues.isShader(imageShader)) {   // 팩 GLSL 셰이더로 이미지를 거쳐 그린다(F10f). 못 쓰면 이미지 그대로
+            ShaderValues.Parsed sp = ShaderValues.parse(imageShader);
+            if (sp.spec() == null) {
+                dev.magyul.betteruiux.core.doc.UiDocument.reportResource(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.shader.bad_value", sp.error()));
+            } else {
+                String texture = media && mediaTexture != null ? mediaTexture.apply(b.node, src) : src;
+                if (g.drawImageShader(sp.spec(), texture, ix, iy, iw, ih, r.tl(), r.tr(), r.br(), r.bl(), opacity)) return;
+            }
+        }
         if (whole && s.has("object-fit")) {                         // object-fit: 텍스처의 어느 부분을 상자의 어디에 그릴지(원래 크기를 알아야 한다)
             int[] natural = textureSizer.apply(src);
             float[] fit = natural == null ? null : Backgrounds.objectFit(s.get("object-fit"), s.get("object-position"), ix, iy, iw, ih, natural[0], natural[1]);
