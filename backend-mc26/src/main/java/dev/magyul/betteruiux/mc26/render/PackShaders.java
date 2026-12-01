@@ -1,0 +1,311 @@
+package dev.magyul.betteruiux.mc26.render;
+
+import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.pipeline.PipelineCache;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.renderpearl.api.pipeline.ShaderType;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.client.renderer.MappableRingBuffer;
+import net.minecraft.client.renderer.state.gui.BlitRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
+import org.joml.Matrix3x2f;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * 팩 GLSL 셰이더(F10f, docs/shader-plan.md) 0단계 시제품: 렌더 길이 되는지 본다.
+ * <ul>
+ *   <li>(a) 소스: 팩 셰이더의 조각 셰이더는 이 모드의 {@link ShaderSource}(이름공간 {@code better_uiux_pack})가 내놓는다. 그 밖의 셰이더·include 는 게임의 것을 그대로.
+ *       {@code GpuDevice.compilePipeline} 으로 직접 컴파일하고 게임의 {@link PipelineCache} 에 넣어 GUI 그리기가 찾게 한다.</li>
+ *   <li>(b) 값: 프레임마다 요소 기록(vec4 {@link #VEC4_PER_RECORD} 개)을 uniform 블록 {@code UiuxShader} 하나에 모은다. 요소 번호는 정점 색의 빨강(0..255),
+ *       불투명도는 알파에 싣는다. GUI 는 같은 파이프라인·텍스처의 요소를 한 번에 그리므로 번호로 자기 기록을 찾는다. 블록은 {@code GuiRenderer.executeDraw}
+ *       믹스인이 그리기 직전에 묶는다({@link #bind}).</li>
+ *   <li>(c) 텍스처: 바닐라 {@link BlitRenderState} 의 {@link TextureSetup}(3장)을 그대로 쓴다.</li>
+ * </ul>
+ */
+public final class PackShaders {
+    private PackShaders() {}
+
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("better-uiux");
+
+    /** 팩 셰이더 조각 셰이더의 이름공간(이 모드의 ShaderSource 만 안다). */
+    static final String NAMESPACE = "better_uiux_pack";
+    /** 팩 셰이더 파이프라인의 위치 앞부분({@code better_uiux:packshader/<키>}). */
+    static final String PIPELINE_PREFIX = "packshader/";
+    /** 요소 기록 하나의 vec4 수, 한 프레임 최대 요소 수(블록 크기 = 16 * 2 * 128 = 4KB). */
+    static final int VEC4_PER_RECORD = 2, MAX_RECORDS = 128;
+    static final int UBO_SIZE = 16 * VEC4_PER_RECORD * MAX_RECORDS;
+
+    /** 모드 uniform 블록 하나: 요소 기록 배열. */
+    static final BindGroupLayout LAYOUT = BindGroupLayout.builder().withUniform("UiuxShader", UniformType.UNIFORM_BUFFER).build();
+
+    /** 키 → 조각 셰이더 소스(앞뒤를 붙인 것). */
+    private static final Map<String, String> SOURCES = new HashMap<>();
+    private static final Map<String, RenderPipeline> PIPELINES = new HashMap<>();
+    private static final Map<String, String> ERRORS = new HashMap<>();
+
+    /** 시제품 GameTest 용: 팩 화면이 문서를 그린 뒤 부른다(기본 null). */
+    public static volatile Consumer<GuiGraphicsExtractor> testOverlay;
+
+    /** 시제품의 넣는 값 이름(제작자 코드가 쓴다). */
+    private static final String PRELUDE = """
+            #version 330
+            #extension GL_ARB_separate_shader_objects : require
+            layout(std140) uniform DynamicTransforms {
+                mat4 ModelViewMat;
+                mat4 TextureMat;
+                vec4 ColorModulator;
+                vec3 ModelOffset;
+            };
+            layout(std140) uniform UiuxShader {
+                vec4 uiuxRec[%d];
+            };
+            uniform sampler2D Sampler0;
+            layout(location = 0) in vec2 texCoord0;
+            layout(location = 1) in vec4 vertexColor;
+            layout(location = 0) out vec4 fragColor;
+            float uTime;
+            vec2 uSize;
+            vec2 uMouse;
+            float uOpacity;
+            int uIterMax;
+            int _uiuxIter = 0;
+            """.formatted(VEC4_PER_RECORD * MAX_RECORDS);
+
+    private static final String MAIN = """
+
+            void main() {
+                int i = int(vertexColor.r * 255.0 + 0.5) * %d;
+                vec4 a = uiuxRec[i];
+                vec4 b = uiuxRec[i + 1];
+                uTime = a.x;
+                uSize = a.yz;
+                uOpacity = vertexColor.a;
+                uMouse = b.xy;
+                uIterMax = int(b.z);
+                vec4 c = effect(texCoord0, vec4(1.0));
+                c.a *= uOpacity;
+                if (c.a <= 0.0) discard;
+                fragColor = c * ColorModulator;
+            }
+            """.formatted(VEC4_PER_RECORD);
+
+    /** 모드의 ShaderSource: 팩 셰이더는 우리 소스, 나머지는 게임의 것. */
+    private static final ShaderSource SOURCE = new ShaderSource() {
+        @Override
+        public String getShader(Identifier id, ShaderType type) {
+            if (NAMESPACE.equals(id.getNamespace())) return SOURCES.get(id.getPath());
+            ShaderSource game = gameSource();
+            return game == null ? null : game.getShader(id, type);
+        }
+
+        @Override
+        public CachedIncludeSource getInclude(Identifier id) {
+            ShaderSource game = gameSource();
+            return game == null ? null : game.getInclude(id);
+        }
+
+        @Override
+        public void close() {}
+    };
+
+    private static Field currentCache, cacheSource;
+
+    private static PipelineCache currentCache() {
+        try {
+            if (currentCache == null) {
+                currentCache = RenderSystem.class.getDeclaredField("currentPipelineCache");
+                currentCache.setAccessible(true);
+            }
+            return (PipelineCache) currentCache.get(null);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static ShaderSource gameSource() {
+        try {
+            PipelineCache pc = currentCache();
+            if (pc == null) return null;
+            if (cacheSource == null) {
+                cacheSource = PipelineCache.class.getDeclaredField("shaderSource");
+                cacheSource.setAccessible(true);
+            }
+            return (ShaderSource) cacheSource.get(pc);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * {@code key} 의 제작자 코드({@code effect()} 와 그 위의 함수·상수)로 파이프라인을 만든다. 실패하면 null 이고 {@link #error} 에 이유.
+     * 게임 캐시가 비면(F3+T) 다음 그리기에서 다시 컴파일한다.
+     */
+    public static RenderPipeline pipeline(String key, String userCode) {
+        String full = PRELUDE + userCode + MAIN;
+        if (ERRORS.containsKey(key) && full.equals(SOURCES.get(key))) return null;   // 같은 소스는 다시 컴파일하지 않는다(고치면 다시)
+        RenderPipeline p = PIPELINES.get(key);
+        if (p != null && full.equals(SOURCES.get(key))) {
+            PipelineCache pc = currentCache();
+            if (pc == null || RenderSystem.getCompiledPipelineNullable(p) != null) return p;
+        }
+        SOURCES.put(key, full);
+        p = RenderPipeline.builder()
+                .withLocation(Identifier.fromNamespaceAndPath("better_uiux", PIPELINE_PREFIX + key))
+                .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+                .withBindGroupLayout(LAYOUT)
+                .withVertexShader(Identifier.withDefaultNamespace("core/position_tex_color"))
+                .withFragmentShader(Identifier.fromNamespaceAndPath(NAMESPACE, key))
+                .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+                .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                .build();
+        try {
+            check(key, full);                                              // CPU 에서 먼저 컴파일해 오류 문구를 받는다(장치는 로그에만 남긴다)
+            CompiledRenderPipeline c = RenderSystem.getDevice().compilePipeline(p, SOURCE, Util.backgroundExecutor()).join().finishCompile();
+            if (c == null) throw new IllegalStateException("compilePipeline returned no pipeline");
+            PipelineCache pc = currentCache();
+            if (pc == null) throw new IllegalStateException("no pipeline cache");
+            pc.insert(p, c);
+            ERRORS.remove(key);
+            PIPELINES.put(key, p);
+            return p;
+        } catch (RuntimeException e) {
+            ERRORS.put(key, userLines(key, rootMessage(e)));
+            PIPELINES.remove(key);
+            LOG.warn("[better-uiux] pack shader '{}' did not compile: {}", key, e.toString());
+            return null;
+        }
+    }
+
+    /** GLSL → SPIR-V 컴파일러(CPU, 게임 것과 같은 shaderc). 문법·타입 오류를 GPU 에 가기 전에 문구로 받는다. */
+    private static com.mojang.renderpearl.frontend.shaders.GlslCompiler validator;
+
+    private static void check(String key, String full) {
+        if (validator == null) validator = new com.mojang.renderpearl.frontend.shaders.GlslCompiler(false, false);
+        try (var spv = validator.compileToSpv(NAMESPACE + ":" + key, full, ShaderType.FRAGMENT, net.minecraft.client.renderer.ShaderDefines.EMPTY, SOURCE)) {
+            spv.spv();
+        } catch (com.mojang.renderpearl.util.ShaderCompileException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+    }
+
+    /** 붙인 앞부분의 줄 수: 컴파일러가 알리는 줄에서 빼면 제작자 코드의 줄이다. */
+    static final int PRELUDE_LINES = (int) PRELUDE.lines().count();
+
+    /** {@code better_uiux_pack:<키>:<줄>} 을 {@code <키>:<제작자 줄>} 로 바꾼다. */
+    static String userLines(String key, String message) {
+        var m = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(NAMESPACE + ":" + key) + ":([0-9]+)").matcher(message);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(key + ":" + (Integer.parseInt(m.group(1)) - PRELUDE_LINES)));
+        m.appendTail(out);
+        return out.toString();
+    }
+
+    private static String rootMessage(Throwable e) {
+        Throwable t = e;
+        while (t.getCause() != null && t.getCause() != t) t = t.getCause();
+        String msg = t.getMessage();
+        return msg == null ? t.toString() : msg;
+    }
+
+    /** 마지막 컴파일 오류(없으면 null). GameTest 용. */
+    public static String error(String key) { return ERRORS.get(key); }
+
+    // ---- 프레임 값 ----
+
+    private static final List<float[]> RECORDS = new ArrayList<>();
+    private static boolean uploaded;
+    private static MappableRingBuffer ubo;
+    private static int draws;
+
+    /** 이번 프레임에 셰이더로 그린 요소 수가 묶인 횟수(GameTest 용). */
+    public static int boundDraws() { return draws; }
+
+    private static Field renderState, scissorStack;
+
+    /**
+     * 셰이더 사각형 하나를 올린다(x, y, w, h 는 GUI 좌표, 지금 pose·scissor 를 따른다). 이번 프레임 요소가 {@link #MAX_RECORDS} 를 넘거나 올릴 수 없으면 false.
+     */
+    public static boolean draw(GuiGraphicsExtractor g, RenderPipeline p, int x, int y, int w, int h, float opacity, float mouseX, float mouseY, int iterMax) {
+        if (p == null) return false;
+        if (uploaded) {                                                    // 새 프레임의 첫 요소: 지난 프레임 기록을 비운다
+            RECORDS.clear();
+            uploaded = false;
+            if (ubo != null) ubo.rotate();
+        }
+        if (RECORDS.size() >= MAX_RECORDS) return false;
+        int index = RECORDS.size();
+        float time = (System.nanoTime() % 3_600_000_000_000L) / 1e9f;
+        RECORDS.add(new float[] {time, w, h, 0, mouseX - x, mouseY - y, iterMax, 0});
+        try {
+            if (renderState == null) {
+                renderState = GuiGraphicsExtractor.class.getDeclaredField("guiRenderState");
+                renderState.setAccessible(true);
+                scissorStack = GuiGraphicsExtractor.class.getDeclaredField("scissorStack");
+                scissorStack.setAccessible(true);
+            }
+            var white = Minecraft.getInstance().getTextureManager().getTexture(RoundPipelines.WHITE);
+            TextureSetup ts = TextureSetup.singleTexture(white.getTextureView(), white.getSampler());
+            int alpha = Math.round(Math.clamp(opacity, 0f, 1f) * 255f);
+            int color = alpha << 24 | index << 16;                         // 빨강 = 요소 번호, 알파 = 불투명도
+            var scissor = ((GuiGraphicsExtractor.ScissorStack) scissorStack.get(g)).peek();
+            ((GuiRenderState) renderState.get(g)).addBlitToCurrentLayer(new BlitRenderState(p, ts, new Matrix3x2f(g.pose()), x, y, x + w, y + h,
+                    0f, 1f, 0f, 1f, color, scissor));
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.warn("[better-uiux] cannot draw a pack shader: {}", e.toString());
+            RECORDS.remove(RECORDS.size() - 1);
+            return false;
+        }
+    }
+
+    /** 이 파이프라인이 팩 셰이더인가(위치로). */
+    static boolean ours(RenderPipeline p) {
+        Identifier loc = p == null ? null : p.getLocation();
+        return loc != null && "better_uiux".equals(loc.getNamespace()) && loc.getPath().startsWith(PIPELINE_PREFIX);
+    }
+
+    /** {@code GuiRenderer.draw} 믹스인이 그리기 패스를 열기 전에 부른다: 이번 프레임 기록이 있으면 블록에 올린다(패스 안에서는 매핑하지 않는다). */
+    public static void beforeDraw() {
+        if (uploaded || RECORDS.isEmpty()) return;
+        if (ubo == null) ubo = new MappableRingBuffer(() -> "Better UI/UX pack shader values", 130, UBO_SIZE);   // 130 = USAGE_UNIFORM | USAGE_MAP_WRITE
+        try (var view = ubo.currentBuffer().map(false, true)) {
+            Std140Builder b = Std140Builder.intoBuffer(view.data());
+            for (float[] r : RECORDS) {
+                b.putVec4(r[0], r[1], r[2], r[3]);
+                b.putVec4(r[4], r[5], r[6], r[7]);
+            }
+        }
+        uploaded = true;
+    }
+
+    /** {@code GuiRenderer.executeDraw} 믹스인이 그리기 직전에 부른다: 팩 셰이더면 블록을 묶는다. */
+    public static void bind(RenderPipeline p, RenderPass pass) {
+        if (!ours(p) || ubo == null || !uploaded) return;
+        pass.setUniform("UiuxShader", ubo.currentBuffer());
+        draws++;
+    }
+}
