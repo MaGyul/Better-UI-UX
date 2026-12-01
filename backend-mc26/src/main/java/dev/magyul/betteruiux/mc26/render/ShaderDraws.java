@@ -226,6 +226,11 @@ public final class ShaderDraws {
             report(I18n.tr("better_uiux.shader.error", name(spec.src()), String.join("; ", r.errors())));
             return false;
         }
+        // 서버가 보낸 셰이더에 끝남을 증명하지 못한 반복이 있으면 그 서버를 허용해야 그린다(S4, 한 번 묻는다)
+        if (r.unproven() > 0 && fromServer(spec.src()) && !dev.magyul.betteruiux.mc26.script.ShaderConsent.allowed()) {
+            report(I18n.tr("better_uiux.shader.consent_needed", name(spec.src())));
+            return false;
+        }
         // uniform ↔ 인자(선언 순서, S3)
         StringBuilder defs = new StringBuilder();
         float[] args = new float[PackShaders.ARGS * 4];
