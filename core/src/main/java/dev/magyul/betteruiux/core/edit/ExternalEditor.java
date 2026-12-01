@@ -33,7 +33,8 @@ public final class ExternalEditor {
     private ExternalEditor() { }
 
     /** 바깥 편집기로 열 수 있는 파일의 확장자(UI 글 파일만). */
-    public static final Set<String> EXTENSIONS = Set.of(".uiml", ".uicss", ".uijs", ".js", ".cjs", ".mjs", ".json", ".xml", ".css", ".txt", ".md");
+    public static final Set<String> EXTENSIONS = Set.of(".uiml", ".uicss", ".uijs", ".js", ".cjs", ".mjs", ".json", ".xml", ".css", ".txt", ".md",
+            ".fsh", ".glsl");
 
     /** 실행할 명령: 낱말들과 바꿀 환경 변수(값이 빈 문자열이면 지운다). */
     public record Command(List<String> args, Map<String, String> env) {

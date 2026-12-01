@@ -35,8 +35,16 @@ final class CodeRefs {
                 out.add(v);
             }
         }
+        // 팩 셰이더(F10f): 문서 안 CSS(<style>, style 속성)의 shader("경로", …)
+        Matcher m = SHADER.matcher(xml);
+        while (m.find()) {
+            String v = (m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3)).trim();
+            if (!v.isEmpty() && !v.contains("{") && !v.contains("://")) out.add(v);
+        }
         return new ArrayList<>(out);
     }
+
+    private static final Pattern SHADER = Pattern.compile("shader\\(\\s*(?:\"([^\"]+)\"|'([^']+)'|&quot;([^&]+)&quot;)");
 
     /** 파일 위치: {@code ref} 가 null 이면 문서 자신. {@code line} 은 1부터. */
     record Spot(String ref, int line) {}
