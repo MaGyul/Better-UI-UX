@@ -1,5 +1,5 @@
 <screen use="blur,dim">
-  <style>
+  <style><![CDATA[
     @property --progress { syntax: "<number>"; inherits: true; initial-value: 0; }
     .grid { gap: 10; }
     .row { gap: 10; }
@@ -17,7 +17,7 @@
     #dissolve { width: 70; height: 70; --progress: 0; image-shader: shader("fx/dissolve.fsh", var(--progress)); transition: --progress 1.2s; }
     #dissolve:hover { --progress: 1; }
     #mask { background-image: shader("fx/mask.fsh", url("minecraft:textures/block/stone.png"), #E6507F); }
-  </style>
+  ]]></style>
   <column class="grid" anchor="center">
     <row class="row">
       <column class="cell"><label text="flowing gradient"/><panel id="flow" class="tile"/></column>
