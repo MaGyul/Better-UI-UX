@@ -52,6 +52,7 @@ async function activate(context) {
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(later));
   const links = require('./links').register(context);        // UIML ↔ 스크립트(C2b)
   require('./styles').register(context, packFor);             // .uicss(C2c)
+  require('./shaders').register(context);                       // .fsh/.glsl 완성·설명, shader("…") 인자 힌트(F10f)
   require('./xmlTools').register(context);                     // .uiml 의 XML 검사(게임과 같은 규칙)·XML 도구용 변환(F10h)
   /** @type {{ recheckOpen: () => void } | null} */
   let pack = null;
