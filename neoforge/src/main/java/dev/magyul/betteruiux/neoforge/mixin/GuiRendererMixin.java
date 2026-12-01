@@ -32,4 +32,39 @@ abstract class GuiRendererMixin {
         return new BlitRenderState(b.pipeline(), b.textureSetup(), b.pose(), b.x0(), b.y0(), b.x1(), b.y1(), b.u0(), b.u1(), b.v0(), b.v1(),
                 ItemAlpha.premultiplied(a), b.scissorArea(), b.bounds());
     }
+
+    /** 팩 GLSL 셰이더(F10f): 그리기 패스를 열기 전에 이번 프레임 값을 올린다. */
+    @Inject(method = "draw", at = @At("HEAD"))
+    private void betteruiux$uploadPackShaderValues(CallbackInfo ci) {
+        dev.magyul.betteruiux.mc26.render.PackShaders.beforeDraw();
+    }
+
+    /** 팩 GLSL 셰이더(F10f): 그리는 파이프라인이 팩 셰이더면 그리기 직전에 프레임 값 블록({@code UiuxShader})을 묶는다. */
+    @Inject(method = "executeDraw", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/RenderPass;drawIndexed(IIIII)V"))
+    private void betteruiux$bindPackShader(@org.spongepowered.asm.mixin.injection.Coerce Object draw, com.mojang.renderpearl.api.commands.RenderPass pass, CallbackInfo ci) {
+        dev.magyul.betteruiux.mc26.render.PackShaders.bind(betteruiux$pipeline(draw), pass);
+    }
+
+    /** 팩 GLSL 셰이더(F10f): 그리기 바로 뒤의 GPU 시각(셰이더 비용 재기). */
+    @Inject(method = "executeDraw", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/RenderPass;drawIndexed(IIIII)V", shift = At.Shift.AFTER))
+    private void betteruiux$timePackShader(@org.spongepowered.asm.mixin.injection.Coerce Object draw, com.mojang.renderpearl.api.commands.RenderPass pass, CallbackInfo ci) {
+        dev.magyul.betteruiux.mc26.render.PackShaders.afterDraw(betteruiux$pipeline(draw), pass);
+    }
+
+    @Unique
+    private static java.lang.reflect.Method betteruiux$pipelineOf;
+
+    /** {@code GuiRenderer.Draw} 는 비공개 record 라 이름으로 읽는다(26.x 는 난독화가 없다). */
+    @Unique
+    private static com.mojang.renderpearl.api.pipeline.RenderPipeline betteruiux$pipeline(Object draw) {
+        try {
+            if (betteruiux$pipelineOf == null) {
+                betteruiux$pipelineOf = draw.getClass().getDeclaredMethod("pipeline");
+                betteruiux$pipelineOf.setAccessible(true);
+            }
+            return (com.mojang.renderpearl.api.pipeline.RenderPipeline) betteruiux$pipelineOf.invoke(draw);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
 }

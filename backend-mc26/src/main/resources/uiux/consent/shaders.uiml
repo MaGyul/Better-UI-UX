@@ -1,0 +1,18 @@
+<screen use="dim">
+  <!-- 서버 셰이더 동의 창(ShaderConsent 가 연다, docs/shader-plan.md S4). 서버 이름은 Java 가 채운다. -->
+  <link rel="style" href="assets/css/main.uicss" />
+  <panel class="consent" anchor="center" width="300">
+    <column gap="6" width="fill">
+      <label class="title" text="{t:better_uiux.shader.consent.title}" />
+      <label id="server" class="server" text="" />
+      <separator />
+      <label class="body" width="fill" text="{t:better_uiux.shader.consent.body}" />
+      <label class="body dim" width="fill" text="{t:better_uiux.shader.consent.detail}" />
+      <checkbox id="remember" text="{t:better_uiux.consent.remember}" checked="true" />
+      <row gap="6" width="fill" justify="end">
+        <button id="deny" text="{t:better_uiux.consent.deny}" onClick="better_uiux:shader_consent_deny" />
+        <button id="allow" class="primary" text="{t:better_uiux.consent.allow}" onClick="better_uiux:shader_consent_allow" />
+      </row>
+    </column>
+  </panel>
+</screen>

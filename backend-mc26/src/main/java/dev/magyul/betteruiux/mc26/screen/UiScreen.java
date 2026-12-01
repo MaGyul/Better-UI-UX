@@ -569,6 +569,8 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
             if (shadow != null) shadow.binding.paintBelow(graphics, mouseX, mouseY, a);   // vanilla-paint-layer="below"(발전과제 나무 등)
             doc.paint(gfx, mouseX, mouseY);
             dev.magyul.betteruiux.mc26.widget.ContainerWidgets.paintCarried(graphics, doc, mouseX, mouseY);   // interactive 칸이 있으면 든 아이템을 커서에(F10e-6)
+            var shaderTest = dev.magyul.betteruiux.mc26.render.PackShaders.testOverlay;                        // 팩 셰이더 시제품(F10f 0단계, GameTest 만)
+            if (shaderTest != null) shaderTest.accept(graphics);
             highlight.paint(gfx, doc);                                         // 편집기 브리지가 고른 요소
             if (shadow != null) {
                 shadow.binding.paint(graphics, mouseX, mouseY, a);

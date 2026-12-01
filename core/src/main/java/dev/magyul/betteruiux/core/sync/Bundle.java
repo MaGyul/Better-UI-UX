@@ -30,7 +30,8 @@ public final class Bundle {
     public static final Set<String> ALLOWED_EXTENSIONS = allowed();
 
     private static Set<String> allowed() {
-        Set<String> s = new HashSet<>(List.of("uiml", "uicss", "uijs", "png", "jpg", "jpeg", "gif"));
+        // fsh·glsl: 팩 GLSL 셰이더(F10f). 서버는 애드온으로 검사한 것만 싣고(ShaderBundleFilter), 클라이언트는 그리기 전에 다시 검사한다
+        Set<String> s = new HashSet<>(List.of("uiml", "uicss", "uijs", "png", "jpg", "jpeg", "gif", "fsh", "glsl"));
         s.addAll(MediaFormats.VIDEO);
         s.addAll(MediaFormats.AUDIO);
         return Set.copyOf(s);

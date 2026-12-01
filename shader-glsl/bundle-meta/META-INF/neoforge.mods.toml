@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "AGPL-3.0-only"
+
+[[mods]]
+modId = "better_uiux_shader"
+version = "${version}"
+displayName = "Better UI/UX - Pack shaders (GLSL)"
+description = "Optional addon that lets Better UI/UX packs draw with their own GLSL shaders (shader() in CSS). Checks every shader and caps its loops. Includes the shader_demo example pack. Licensed AGPL-3.0 because it bundles glsl-transformer."
+
+[[dependencies.better_uiux_shader]]
+modId = "better_uiux"
+type = "required"
+versionRange = "[0,)"
+ordering = "AFTER"
+side = "BOTH"

@@ -50,12 +50,17 @@ public final class ScriptConsentClient {
 
     private ScriptConsentClient() {}
 
-    public static void init(Path configBaseDir) { baseDir = configBaseDir; }
+    public static void init(Path configBaseDir) {
+        baseDir = configBaseDir;
+        ShaderConsent.init(configBaseDir);
+    }
 
     /** 확인 창의 내장 액션(UiApi.init 이 {@link UiActions#registerBuiltins} 로 한꺼번에 붙인다). */
     public static void addActions(java.util.Map<String, java.util.function.Consumer<UiActions.Context>> out) {
         out.put("better_uiux:consent_allow", ctx -> answer(true));
         out.put("better_uiux:consent_deny", ctx -> answer(false));
+        out.put("better_uiux:shader_consent_allow", ctx -> ShaderConsent.answer(true));   // 서버 셰이더 동의(F10f S4)
+        out.put("better_uiux:shader_consent_deny", ctx -> ShaderConsent.answer(false));
     }
 
     private static ScriptConsent.Store store() { return new ScriptConsent.Store(baseDir.resolve("server-consent.toml")); }
@@ -118,6 +123,7 @@ public final class ScriptConsentClient {
     public static void onDisconnect() {
         SESSION.reset();
         pending = null;
+        ShaderConsent.reset();
     }
 
     /**
@@ -252,9 +258,11 @@ public final class ScriptConsentClient {
                 if (reset) {
                     if (server == null || server.isBlank()) {
                         store().clear();
+                        ShaderConsent.clear(null);
                         say.accept("[better-uiux] " + I18n.tr("better_uiux.consent.cmd.cleared_all"));
                     } else {
                         boolean removed = store().remove(ClientSync.sanitize(server.trim()));
+                        removed |= ShaderConsent.clear(ClientSync.sanitize(server.trim()));
                         say.accept("[better-uiux] " + I18n.tr(removed ? "better_uiux.consent.cmd.cleared" : "better_uiux.consent.cmd.none", server.trim()));
                     }
                     return;

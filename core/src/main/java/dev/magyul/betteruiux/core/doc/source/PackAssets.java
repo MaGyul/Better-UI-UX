@@ -20,6 +20,8 @@ import java.util.regex.Pattern;
 public final class PackAssets {
     private static final Pattern URL = Pattern.compile("url\\(\\s*(?:\"([^\"]*)\"|'([^']*)'|([^'\")\\s][^)]*?))\\s*\\)", Pattern.CASE_INSENSITIVE);
     private static final Pattern SRC = Pattern.compile("(?<![\\w-])src(\\s*:\\s*)([^;{}]+)", Pattern.CASE_INSENSITIVE);
+    /** {@code shader("경로", …)} 의 경로(첫 인자, 따옴표 안): 이미지처럼 팩 기준으로 푼다(F10f). */
+    private static final Pattern SHADER = Pattern.compile("shader\\(\\s*(?:\"([^\"]*)\"|'([^']*)')", Pattern.CASE_INSENSITIVE);
     private static final Pattern IMPORT_BEFORE = Pattern.compile("@import\\s*$", Pattern.CASE_INSENSITIVE);
     /** {@code @import} 의 주소: {@code url("..")}, {@code url('..')}, {@code url(..)}, {@code ".."}, {@code '..'} 가 각각 1~5 번 묶음. */
     private static final Pattern IMPORT = Pattern.compile(
@@ -48,6 +50,18 @@ public final class PackAssets {
             }
             if (sb != null) out = m.appendTail(sb).toString();
         }
+        if (containsIgnoreCase(out, "shader(")) {
+            Matcher m = SHADER.matcher(out);
+            StringBuilder sb = null;
+            while (m.find()) {
+                String inner = m.group(1) != null ? m.group(1) : m.group(2);
+                String url = at.source().assetUrl(at.path(), inner);
+                if (url == null) continue;
+                if (sb == null) sb = new StringBuilder();
+                m.appendReplacement(sb, Matcher.quoteReplacement("shader(\"" + url + "\""));
+            }
+            if (sb != null) out = m.appendTail(sb).toString();
+        }
         if (containsIgnoreCase(out, "url(")) {
             Matcher m = URL.matcher(out);
             StringBuilder sb = null;
@@ -71,7 +85,7 @@ public final class PackAssets {
             String url = at.source().assetUrl(at.path(), value);
             return url == null ? value : url;
         }
-        return key.equals("style") || value.contains("url(") ? rewriteCss(value, at) : value;
+        return key.equals("style") || value.contains("url(") || value.contains("shader(") ? rewriteCss(value, at) : value;
     }
 
     /**
