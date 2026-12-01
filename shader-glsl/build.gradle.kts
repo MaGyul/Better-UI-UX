@@ -5,7 +5,7 @@ plugins {
 repositories { mavenCentral() }
 
 // 선택 모듈(AGPL-3.0, 이 폴더의 LICENSE): 팩 GLSL 셰이더 검사·변환. 본 모드(Apache-2.0)에는 넣지 않는다(docs/shader-plan.md S5).
-version = "0.1.0"
+version = providers.gradleProperty("shader_version").get()   // 본 모드와 따로(gradle.properties)
 
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(25) }
