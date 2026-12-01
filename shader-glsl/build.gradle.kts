@@ -25,3 +25,25 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+// ---- 배포용 묶음 ----
+// 선택 모듈을 "모드 jar 하나"로 묶는다: glsl-transformer·ANTLR 런타임 + 우리 클래스 + 예제 팩(uiux/shader_demo) + 모드 메타(Fabric/NeoForge) + LICENSE.
+// 사용: ./gradlew :shader-glsl:bundleJar → build/libs/shader-glsl-<버전>-bundle.jar 를 mods 폴더에 넣는다(Better UI/UX 와 함께, 서버에도).
+val externalJars = configurations.runtimeClasspath.map { cp ->
+    cp.incoming.artifactView {
+        componentFilter { id -> id is org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+    }.files.filter { it.name.endsWith(".jar") }
+}
+
+tasks.register<Jar>("bundleJar") {
+    archiveClassifier = "bundle"
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(sourceSets.main.get().output)
+    from(layout.projectDirectory.file("LICENSE")) { into("META-INF") }
+    from(layout.projectDirectory.dir("bundle-meta")) {
+        filesMatching(listOf("fabric.mod.json", "META-INF/neoforge.mods.toml")) { expand("version" to project.version.toString()) }
+    }
+    from(externalJars.map { jars -> jars.map { zipTree(it) } }) {
+        exclude("META-INF/MANIFEST.MF", "module-info.class", "META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA", "META-INF/versions/**")
+    }
+}

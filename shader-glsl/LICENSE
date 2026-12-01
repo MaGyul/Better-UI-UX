@@ -1,0 +1,15 @@
+Better UI/UX - Pack shaders (GLSL) addon
+Copyright (C) 2026 MaGyul
+
+SPDX-License-Identifier: AGPL-3.0-only
+
+This addon (the shader-glsl module and the jar built from it) is licensed under the
+GNU Affero General Public License, version 3 only, because it bundles glsl-transformer
+(io.github.douira:glsl-transformer, AGPL-3.0). Full text: https://www.gnu.org/licenses/agpl-3.0.txt
+
+The rest of Better UI/UX, including the ShaderChecker interface the addon implements,
+stays under the Apache License 2.0 (see ../LICENSE).
+
+Bundled third-party code:
+- glsl-transformer 2.0.2 (AGPL-3.0) - https://github.com/IrisShaders/glsl-transformer
+- ANTLR 4 runtime 4.13.1 (BSD-3-Clause) - https://www.antlr.org
