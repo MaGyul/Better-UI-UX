@@ -169,7 +169,7 @@ Cell alignment defaults to `stretch` for `display: grid`, but stays `start` on t
 | Property | Values |
 |---|---|
 | `background-color` | colour |
-| `background-image` | `url(file.png)`, `url(namespace:path)`, `minecraft("path")`, `sprite("path")`, gradients; comma-separated layers (first on top) |
+| `background-image` | `url(file.png)`, `url(namespace:path)`, `minecraft("path")`, `sprite("path")`, gradients, `shader("file.fsh", args…)` ([Shaders](Shaders)); comma-separated layers (first on top) |
 | `background-size` | `auto cover contain`, `<w> [<h>]` |
 | `background-position` | keywords, length, `%`, `right 10px bottom 5px` |
 | `background-repeat` | `repeat repeat-x repeat-y no-repeat space round`, or one value per axis (`repeat no-repeat`). `space` spreads whole tiles with even gaps, `round` stretches tiles so a whole number fits |
@@ -177,6 +177,7 @@ Cell alignment defaults to `stretch` for `display: grid`, but stays `start` on t
 | `background` | full shorthand: `#102030 url(a.png) center / cover no-repeat, linear-gradient(…)` |
 | `object-fit` | `fill contain cover none scale-down` (for `<image>`/`<video>`) |
 | `object-position` | like `background-position` |
+| `image-shader` | `shader("file.fsh", args…)`: draw the `<image>`/`<video>` through a pack shader ([Shaders](Shaders)); the plain image when shaders can't be used |
 
 Image sources:
 

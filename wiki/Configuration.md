@@ -99,6 +99,13 @@ The editor also stores its panel state here (`leftCollapsed`, `rightCollapsed`, 
 | `foreignWidgets` | `"overlay"` | Screens & HUD | When a replaced screen has no `<mod-widgets>` place for buttons other mods add: `overlay` (draw them where they were), `vanilla` (use the vanilla screen when there are such buttons), `hide`. A pack's manifest can set its own value |
 | `reducedMotion` | `false` | Screens & HUD | Reduce motion: UI packs' `@media (prefers-reduced-motion: reduce)` rules apply (Minecraft has no such option). Open screens follow from their next restyle |
 
+### [shaders]
+
+| Key | Default | Tab | What it does |
+|---|---|---|---|
+| `enabled` | `true` | Screens & HUD | Draw UI packs' GLSL shaders (needs the `shader-glsl` addon). Off: shader layers stay empty, `image-shader` images are drawn plain ([Shaders](Shaders)) |
+| `serverShaders` | `true` | Screens & HUD | Draw shaders of packs a server sent. Off: only your own packs' shaders |
+
 ### [hud]
 
 | Key | Default | Screen | Meaning |

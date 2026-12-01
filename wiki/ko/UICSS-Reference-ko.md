@@ -169,7 +169,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | 속성 | 값 |
 |---|---|
 | `background-color` | 색 |
-| `background-image` | `url(파일.png)`, `url(네임스페이스:경로)`, `minecraft("경로")`, `sprite("경로")`, 그라디언트. 쉼표로 여러 층(첫 번째가 맨 위) |
+| `background-image` | `url(파일.png)`, `url(네임스페이스:경로)`, `minecraft("경로")`, `sprite("경로")`, 그라디언트, `shader("파일.fsh", 인자…)`([셰이더](Shaders-ko)). 쉼표로 여러 층(첫 번째가 맨 위) |
 | `background-size` | `auto cover contain`, `<w> [<h>]` |
 | `background-position` | 키워드, 길이, `%`, `right 10px bottom 5px` |
 | `background-repeat` | `repeat repeat-x repeat-y no-repeat space round`, 또는 축마다 하나씩(`repeat no-repeat`). `space` 는 잘리지 않는 타일만 깔고 사이를 고르게 벌린다. `round` 는 정수 개가 꼭 맞게 타일을 늘이거나 줄인다 |
@@ -177,6 +177,7 @@ text-transform visibility pointer-events accent-color text-indent word-break ove
 | `background` | 숏핸드 전체: `#102030 url(a.png) center / cover no-repeat, linear-gradient(…)` |
 | `object-fit` | `fill contain cover none scale-down`(`<image>`/`<video>`) |
 | `object-position` | `background-position` 과 같다 |
+| `image-shader` | `shader("파일.fsh", 인자…)`: `<image>`·`<video>` 를 팩 셰이더에 거쳐 그린다([셰이더](Shaders-ko)). 셰이더를 쓸 수 없으면 이미지 그대로 |
 
 이미지 출처:
 

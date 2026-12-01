@@ -70,6 +70,12 @@
 - 색 미리보기와 색 고르기. 색은 `#RRGGBBAA` 로 **알파가 뒤**다. 게임과 같다.
 - `var(--x)` 에서 변수 정의로 이동: 같은 파일을 먼저, 그다음 같은 팩의 다른 `.uicss` 를 찾는다.
 
+### `.fsh` / `.glsl` 셰이더
+
+팩 셰이더는 `glsl` 로 열린다: 색칠, 모드가 넣는 값과 도우미(`uTime`, `uPixel`, `uRadii`, `noise2` …)의 완성과 설명, `effect()` 조각.
+`.uicss`(그리고 `.uiml` 의 style 속성)의 `shader("파일.fsh", …)` 안에서는 그 셰이더의 `uniform` 을 순서대로, 받는 값과 함께 인자 힌트로 보인다([셰이더](Shaders-ko)).
+컴파일 오류는 아직 VS Code 가 아니라 게임의 오류 화면에 보인다.
+
 ### `manifest.json`
 
 팩으로 알아본 폴더의 것만 본다. 모르는 키, 없는 `entry` / `styles` / `hud` / `replaces` 파일, 형식이 틀린 화면 id·팩 참조·`foreignWidgets` 값을 경고한다.
