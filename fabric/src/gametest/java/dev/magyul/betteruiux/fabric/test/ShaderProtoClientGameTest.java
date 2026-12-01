@@ -82,6 +82,7 @@ public class ShaderProtoClientGameTest implements FabricClientGameTest {
             PackShaders.testOverlay = null;
         }
         packShaders(ctx);
+        demoPack(ctx);
         ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen()));
     }
 
@@ -143,6 +144,31 @@ public class ShaderProtoClientGameTest implements FabricClientGameTest {
         check(bad.contains("nope") && bad.contains("line 4"), "오류는 제작자 줄(4)로 알린다: " + warnings);
         int iter = ctx.computeOnClient(mc -> PackShaders.iterMax());
         System.out.println("[shader-pack] iterMax after 30 ticks: " + iter + ", GPU " + ctx.computeOnClient(mc -> PackShaders.lastGpuNanos()) + " ns");
+    }
+
+    /**
+     * 예제 관문(docs/shader-plan.md S1): 내장 팩 {@code better_uiux:shader_demo} 의 예제가 모두 경고 없이 {@code effect()} 만으로 그려진다.
+     * 호버 예제(빛, 물결, shader() 전환, 디졸브)는 마우스를 올린 뒤 다시 찍는다.
+     */
+    private void demoPack(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.open("better_uiux:shader_demo/index"));
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.document() != null && !s.document().layoutPending());
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("shader-demo");
+        java.util.List<String> warnings = ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).document().warnings());
+        check(warnings.isEmpty(), "예제 팩은 경고 없이 그려져야 한다: " + warnings);
+        for (String id : new String[] {"#spot", "#ripple", "#speed", "#dissolve"}) {
+            int[] c = ctx.computeOnClient(mc -> {
+                var e = ((UiScreen) mc.gui.screen()).document().query(id);
+                return new int[] {e.x() + e.width() / 3, e.y() + e.height() / 3};
+            });
+            double gs = ctx.computeOnClient(mc -> mc.getWindow().getGuiScale());
+            ctx.getInput().setCursorPos(c[0] * gs, c[1] * gs);
+            ctx.waitTicks(12);
+            ctx.takeScreenshot("shader-demo-hover-" + id.substring(1));
+        }
+        warnings = ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).document().warnings());
+        check(warnings.isEmpty(), "호버 뒤에도 경고가 없어야 한다: " + warnings);
     }
 
     private static void check(boolean ok, String message) {

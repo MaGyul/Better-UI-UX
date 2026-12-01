@@ -154,7 +154,8 @@ public final class ShaderDraws {
     static float[] defaults(String init) {
         float[] out = new float[4];
         if (init == null) return out;
-        Matcher m = NUMBER.matcher(init);
+        int open = init.indexOf('(');                                       // vec4(…) 의 타입 이름 속 숫자(4)는 값이 아니다
+        Matcher m = NUMBER.matcher(open >= 0 ? init.substring(open + 1) : init);
         List<Float> nums = new ArrayList<>();
         while (m.find() && nums.size() < 4) {
             try {
