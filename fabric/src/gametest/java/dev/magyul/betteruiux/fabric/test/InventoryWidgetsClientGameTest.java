@@ -595,6 +595,49 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
         ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
         for (int i = 0; i < 40 && server.apply(0).getCount() != 9; i++) ctx.waitTick();
         check(server.apply(0).getCount() == 9, "모은 9개를 0번에 놓는다: " + server.apply(0));
+
+        // F10e-7: Q(하나)·Ctrl+Q(스택), 숫자키·F 바꾸기, 바깥에 버리기
+        hover(ctx, cell.apply("#hot", 0));
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_Q);
+        for (int i = 0; i < 40 && server.apply(0).getCount() != 8; i++) ctx.waitTick();
+        check(server.apply(0).getCount() == 8, "Q 는 마우스 아래 칸에서 하나를 버린다: " + server.apply(0));
+        ctx.runOnClient(mc -> {                                            // Fabric 시험 키 입력은 수정키를 싣지 않는다: Ctrl 이 든 키 이벤트를 직접 넘긴다
+            boolean used = ContainerWidgets.inventoryKey(doc(mc), new net.minecraft.client.input.KeyEvent(
+                    com.mojang.blaze3d.platform.InputConstants.KEY_Q, 0, 0x0040));   // 왼쪽 Ctrl(26.3 은 SDL 수정키: Ctrl = 0xC0)
+            if (!used) throw new AssertionError("Ctrl+Q 를 칸이 받아야 한다");
+        });
+        for (int i = 0; i < 40 && !server.apply(0).isEmpty(); i++) ctx.waitTick();
+        check(server.apply(0).isEmpty(), "Ctrl+Q 는 스택 전부를 버린다: " + server.apply(0));
+        world.getServer().runCommand("give @a minecraft:diamond 3");
+        for (int i = 0; i < 40 && server.apply(0).getCount() != 3; i++) ctx.waitTick();
+        hover(ctx, cell.apply("#hot", 0));
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_3);
+        for (int i = 0; i < 40 && server.apply(2).getCount() != 3; i++) ctx.waitTick();
+        check(server.apply(2).getCount() == 3 && server.apply(0).isEmpty(), "숫자키 3 은 단축바 3번 칸과 바꾼다: " + server.apply(0) + " / " + server.apply(2));
+        hover(ctx, cell.apply("#hot", 2));
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_F);
+        for (int i = 0; i < 40 && server.apply(40).getCount() != 3; i++) ctx.waitTick();
+        check(server.apply(40).getCount() == 3 && server.apply(2).isEmpty(), "F 는 왼손과 바꾼다: " + server.apply(2) + " / " + server.apply(40));
+        world.getServer().runCommand("give @a minecraft:emerald 5");
+        for (int i = 0; i < 40 && server.apply(0).getCount() != 5; i++) ctx.waitTick();
+        hover(ctx, cell.apply("#hot", 0));
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getCarried().is(Items.EMERALD), "에메랄드를 든다");
+        int[] gap = ctx.computeOnClient(mc -> {                            // 두 격자 사이(열의 간격): 바깥이 아니다
+            var look = doc(mc).query("#look");
+            return new int[] {look.x() + 20, look.y() + look.height() + 2};
+        });
+        hover(ctx, gap);
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> mc.player.inventoryMenu.getCarried().getCount() == 5), "격자 사이를 누르면 버리지 않는다");
+        hover(ctx, new int[] {3, 3});
+        ctx.getInput().pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT);
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getCarried().getCount() == 4, "빈 곳을 오른쪽 클릭하면 하나를 버린다");
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getCarried().isEmpty(), "빈 곳을 왼쪽 클릭하면 스택을 버린다");
+        int emeralds = world.getServer().computeOnServer(s -> s.getPlayerList().getPlayers().get(0).getInventory().countItem(Items.EMERALD));
+        check(emeralds == 0, "버린 에메랄드는 인벤토리에 없다: " + emeralds);
         ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
         waitUntil(ctx, mc -> mc.gui.screen() == null, "닫힌다");
 
