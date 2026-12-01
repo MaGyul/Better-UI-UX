@@ -186,6 +186,7 @@ public final class UiApi {
         dev.magyul.betteruiux.mc26.bridge.GameBridge.reevaluate();
         dev.magyul.betteruiux.mc26.script.TypesWriter.reevaluate();
         dev.magyul.betteruiux.mc26.render.MediaPlayers.reloadConfig();   // [media] maxVideos(F10v)
+        dev.magyul.betteruiux.mc26.render.ShaderDraws.reloadConfig();   // [shaders] enabled·serverShaders(F10f)
     }
 
     private static volatile boolean reducedMotion;

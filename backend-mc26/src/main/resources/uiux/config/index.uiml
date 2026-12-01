@@ -30,6 +30,8 @@
                       options="{t:better_uiux.config.screens.foreign_widgets.overlay},{t:better_uiux.config.screens.foreign_widgets.vanilla},{t:better_uiux.config.screens.foreign_widgets.hide}" />
             </row>
             <checkbox id="screens-reducedMotion" text="{t:better_uiux.config.screens.reduced_motion}" tooltip="{t:better_uiux.config.screens.reduced_motion.tip}" />
+            <checkbox id="shaders-enabled" text="{t:better_uiux.config.shaders.enabled}" tooltip="{t:better_uiux.config.shaders.enabled.tip}" />
+            <checkbox id="shaders-serverShaders" text="{t:better_uiux.config.shaders.server}" tooltip="{t:better_uiux.config.shaders.server.tip}" />
             <label class="name" text="{t:better_uiux.config.hud.ids}" tooltip="{t:better_uiux.config.hud.ids.tip}" />
             <textfield id="hud-ids" width="fill" placeholder="hud_demo" />
           </scroll>
