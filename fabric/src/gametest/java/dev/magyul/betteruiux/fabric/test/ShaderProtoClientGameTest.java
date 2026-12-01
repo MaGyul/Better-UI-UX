@@ -80,8 +80,69 @@ public class ShaderProtoClientGameTest implements FabricClientGameTest {
             check(brokenErr.contains("gt_broken:2:") && brokenErr.contains("nope"), "오류 줄은 제작자 코드 기준(2번째 줄)이어야 한다: " + brokenErr);
         } finally {
             PackShaders.testOverlay = null;
-            ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen()));
         }
+        packShaders(ctx);
+        ctx.runOnClient(mc -> mc.gui.setScreen(new net.minecraft.client.gui.screens.TitleScreen()));
+    }
+
+    /**
+     * 1단계 끝에서 끝까지: 팩 문서의 CSS {@code shader("fx/plasma.fsh", 2, #FF8000)}(팩 상대 경로, uniform 선언 순서의 인자, 둥근 모서리),
+     * 애드온이 넣은 상한으로 끝나는 {@code while (true)}, 오류 셰이더는 그 층만 비우고 제작자 줄로 알린다.
+     */
+    private void packShaders(ClientGameTestContext ctx) {
+        Path packs = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks/gt_shader");
+        try {
+            Files.createDirectories(packs.resolve("fx"));
+            Files.writeString(packs.resolve("manifest.json"), "{\"format\": 1}");
+            Files.writeString(packs.resolve("fx/plasma.fsh"), """
+                    uniform float speed = 1.0;
+                    uniform vec4 tint;
+                    vec4 effect(vec2 uv, vec4 color) {
+                        float t = uTime * speed;
+                        vec2 p = uPixel / 16.0;
+                        float v = sin(p.x + t) + sin(p.y + t * 0.7);
+                        return mix(vec4(0.5 + 0.5 * sin(v), 0.5 + 0.5 * sin(v + 2.0), 0.5 + 0.5 * sin(v + 4.0), 1.0), tint, 0.3);
+                    }
+                    """);
+            Files.writeString(packs.resolve("fx/spin.fsh"), """
+                    vec4 effect(vec2 uv, vec4 color) {
+                        float x = 0.0;
+                        while (true) { x += 0.001; }
+                        return vec4(x, 0.3, 0.3, 1.0);
+                    }
+                    """);
+            Files.writeString(packs.resolve("fx/bad.fsh"), """
+                    // 둘째 줄이 아니라 넷째 줄에 오류
+                    vec4 effect(vec2 uv, vec4 color) {
+                        float a = 1.0;
+                        return vec4(nope, a);
+                    }
+                    """);
+            Files.writeString(packs.resolve("main.uiml"), """
+                    <screen use="none">
+                      <style>
+                        #a { width: 160; height: 90; border-radius: 16; background-image: shader("fx/plasma.fsh", 2, #FF8000); }
+                        #b { width: 90; height: 90; background-image: shader("fx/spin.fsh"); }
+                        #c { width: 60; height: 90; background: #335; background-image: shader("fx/bad.fsh"); }
+                      </style>
+                      <row anchor="center" gap="10"><panel id="a"/><panel id="b"/><panel id="c"/></row>
+                    </screen>
+                    """);
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.render.ShaderDraws.addonPresent()), "개발 실행에는 shader-glsl 애드온이 있어야 한다");
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.reloadPacks());
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.open("packs:gt_shader/main"));
+        ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.document() != null && !s.document().layoutPending());
+        ctx.waitTicks(30);                                                  // while (true) 가 상한에서 끝나지 않으면 여기서 멈춘다
+        ctx.takeScreenshot("shader-pack");
+        java.util.List<String> warnings = ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).document().warnings());
+        String bad = warnings.stream().filter(w -> w.contains("bad.fsh")).findFirst().orElse("");
+        check(warnings.stream().noneMatch(w -> w.contains("plasma.fsh") || w.contains("spin.fsh")), "plasma·spin 은 경고 없이 그려야 한다: " + warnings);
+        check(bad.contains("nope") && bad.contains("line 4"), "오류는 제작자 줄(4)로 알린다: " + warnings);
+        int iter = ctx.computeOnClient(mc -> PackShaders.iterMax());
+        System.out.println("[shader-pack] iterMax after 30 ticks: " + iter + ", GPU " + ctx.computeOnClient(mc -> PackShaders.lastGpuNanos()) + " ns");
     }
 
     private static void check(boolean ok, String message) {

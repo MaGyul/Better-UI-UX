@@ -53,7 +53,8 @@ public final class PackShaders {
     /** 팩 셰이더 파이프라인의 위치 앞부분({@code better_uiux:packshader/<키>}). */
     static final String PIPELINE_PREFIX = "packshader/";
     /** 요소 기록 하나의 vec4 수, 한 프레임 최대 요소 수(블록 크기 = 16 * 2 * 128 = 4KB). */
-    static final int VEC4_PER_RECORD = 2, MAX_RECORDS = 128;
+    /** 기록 하나 = 머리 vec4 3 개(시간·크기 / 마우스·상한·호버 / 모서리 반지름) + 인자 {@link #ARGS} 개. 블록은 16KB(GL 이 보장하는 최소) 안에. */
+    static final int HEADER = 3, ARGS = 16, VEC4_PER_RECORD = HEADER + ARGS, MAX_RECORDS = 48;
     static final int UBO_SIZE = 16 * VEC4_PER_RECORD * MAX_RECORDS;
 
     /** 모드 uniform 블록 하나: 요소 기록 배열. */
@@ -81,30 +82,48 @@ public final class PackShaders {
                 vec4 uiuxRec[%d];
             };
             uniform sampler2D Sampler0;
+            uniform sampler2D Sampler1;
+            uniform sampler2D Sampler2;
             layout(location = 0) in vec2 texCoord0;
             layout(location = 1) in vec4 vertexColor;
             layout(location = 0) out vec4 fragColor;
             float uTime;
             vec2 uSize;
+            vec2 uPixel;
             vec2 uMouse;
+            float uHover;
             float uOpacity;
+            vec4 uRadii;
             int uIterMax;
             int _uiuxIter = 0;
-            """.formatted(VEC4_PER_RECORD * MAX_RECORDS);
+            int _uiuxBase = 0;
+            #define uiuxArg(k) uiuxRec[_uiuxBase + %d + (k)]
+            """.formatted(VEC4_PER_RECORD * MAX_RECORDS, HEADER);
 
     private static final String MAIN = """
 
+            float _uiuxCover(vec2 p) {
+                float r = p.x < 0.0 ? (p.y < 0.0 ? uRadii.x : uRadii.w) : (p.y < 0.0 ? uRadii.y : uRadii.z);
+                vec2 q = abs(p) - uSize * 0.5 + r;
+                float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+                float px = max(abs(dFdx(p.x)), 1e-4);
+                return clamp(0.5 - d / px, 0.0, 1.0);
+            }
+
             void main() {
-                int i = int(vertexColor.r * 255.0 + 0.5) * %d;
-                vec4 a = uiuxRec[i];
-                vec4 b = uiuxRec[i + 1];
+                _uiuxBase = int(vertexColor.r * 255.0 + 0.5) * %d;
+                vec4 a = uiuxRec[_uiuxBase];
+                vec4 b = uiuxRec[_uiuxBase + 1];
+                uRadii = uiuxRec[_uiuxBase + 2];
                 uTime = a.x;
                 uSize = a.yz;
+                uPixel = texCoord0 * uSize;
                 uOpacity = vertexColor.a;
                 uMouse = b.xy;
                 uIterMax = int(b.z);
+                uHover = b.w;
                 vec4 c = effect(texCoord0, vec4(1.0));
-                c.a *= uOpacity;
+                c.a *= uOpacity * _uiuxCover((texCoord0 - 0.5) * uSize);
                 if (c.a <= 0.0) discard;
                 fragColor = c * ColorModulator;
             }
@@ -161,7 +180,13 @@ public final class PackShaders {
      * {@code key} 의 제작자 코드({@code effect()} 와 그 위의 함수·상수)로 파이프라인을 만든다. 실패하면 null 이고 {@link #error} 에 이유.
      * 게임 캐시가 비면(F3+T) 다음 그리기에서 다시 컴파일한다.
      */
-    public static RenderPipeline pipeline(String key, String userCode) {
+    public static RenderPipeline pipeline(String key, String userCode) { return pipeline(key, userCode, userCode); }
+
+    /**
+     * {@code checkCode} 는 제작자 줄을 지킨 원본(문법·타입 오류를 그 줄로 알린다), {@code userCode} 는 애드온이 다시 쓴 코드에 값 연결 {@code #define} 을
+     * 붙인 것(실제로 그린다). 원본이 통과했는데 다시 쓴 코드가 실패하면 모드 쪽 잘못이다.
+     */
+    public static RenderPipeline pipeline(String key, String userCode, String checkCode) {
         String full = PRELUDE + userCode + MAIN;
         if (ERRORS.containsKey(key) && full.equals(SOURCES.get(key))) return null;   // 같은 소스는 다시 컴파일하지 않는다(고치면 다시)
         RenderPipeline p = PIPELINES.get(key);
@@ -174,7 +199,7 @@ public final class PackShaders {
                 .withLocation(Identifier.fromNamespaceAndPath("better_uiux", PIPELINE_PREFIX + key))
                 .withBindGroupLayout(BindGroupLayouts.PROJECTION)
                 .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-                .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+                .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1_SAMPLER2)
                 .withBindGroupLayout(LAYOUT)
                 .withVertexShader(Identifier.withDefaultNamespace("core/position_tex_color"))
                 .withFragmentShader(Identifier.fromNamespaceAndPath(NAMESPACE, key))
@@ -183,7 +208,8 @@ public final class PackShaders {
                 .withPrimitiveTopology(PrimitiveTopology.QUADS)
                 .build();
         try {
-            check(key, full);                                              // CPU 에서 먼저 컴파일해 오류 문구를 받는다(장치는 로그에만 남긴다)
+            check(key, PRELUDE + checkCode + MAIN);                        // CPU 에서 원본을 먼저 컴파일해 제작자 줄의 오류 문구를 받는다(장치는 로그에만 남긴다)
+            if (!checkCode.equals(userCode)) check(key, full);
             CompiledRenderPipeline c = RenderSystem.getDevice().compilePipeline(p, SOURCE, Util.backgroundExecutor()).join().finishCompile();
             if (c == null) throw new IllegalStateException("compilePipeline returned no pipeline");
             PipelineCache pc = currentCache();
@@ -251,6 +277,16 @@ public final class PackShaders {
      * 셰이더 사각형 하나를 올린다(x, y, w, h 는 GUI 좌표, 지금 pose·scissor 를 따른다). 이번 프레임 요소가 {@link #MAX_RECORDS} 를 넘거나 올릴 수 없으면 false.
      */
     public static boolean draw(GuiGraphicsExtractor g, RenderPipeline p, int x, int y, int w, int h, float opacity, float mouseX, float mouseY, int iterMax) {
+        return draw(g, p, x, y, w, h, opacity, mouseX, mouseY, iterMax, new int[4], new float[ARGS * 4], null);
+    }
+
+    /**
+     * @param radii 모서리 반지름 tl, tr, br, bl(GUI px)
+     * @param args 인자 값 {@link #ARGS} 개 × vec4
+     * @param textures 텍스처 칸 3 개(null 이면 흰 1x1)
+     */
+    public static boolean draw(GuiGraphicsExtractor g, RenderPipeline p, int x, int y, int w, int h, float opacity, float mouseX, float mouseY, int iterMax,
+                               int[] radii, float[] args, TextureSetup textures) {
         if (p == null) return false;
         if (uploaded) {                                                    // 새 프레임의 첫 요소: 지난 프레임 기록을 비운다
             RECORDS.clear();
@@ -260,7 +296,13 @@ public final class PackShaders {
         if (RECORDS.size() >= MAX_RECORDS) return false;
         int index = RECORDS.size();
         float time = (System.nanoTime() % 3_600_000_000_000L) / 1e9f;
-        RECORDS.add(new float[] {time, w, h, 0, mouseX - x, mouseY - y, iterMax, 0});
+        float[] rec = new float[VEC4_PER_RECORD * 4];
+        float mx = mouseX < 0 ? -1 : mouseX - x, my = mouseY < 0 ? -1 : mouseY - y;
+        boolean hover = mx >= 0 && my >= 0 && mx < w && my < h;
+        float[] head = {time, w, h, 0, hover ? mx : -1, hover ? my : -1, iterMax, hover ? 1 : 0, radii[0], radii[1], radii[2], radii[3]};
+        System.arraycopy(head, 0, rec, 0, head.length);
+        System.arraycopy(args, 0, rec, HEADER * 4, Math.min(args.length, ARGS * 4));
+        RECORDS.add(rec);
         try {
             if (renderState == null) {
                 renderState = GuiGraphicsExtractor.class.getDeclaredField("guiRenderState");
@@ -269,7 +311,8 @@ public final class PackShaders {
                 scissorStack.setAccessible(true);
             }
             var white = Minecraft.getInstance().getTextureManager().getTexture(RoundPipelines.WHITE);
-            TextureSetup ts = TextureSetup.singleTexture(white.getTextureView(), white.getSampler());
+            TextureSetup ts = textures != null ? textures
+                    : new TextureSetup(white.getTextureView(), white.getTextureView(), white.getTextureView(), white.getSampler(), white.getSampler(), white.getSampler());
             int alpha = Math.round(Math.clamp(opacity, 0f, 1f) * 255f);
             int color = alpha << 24 | index << 16;                         // 빨강 = 요소 번호, 알파 = 불투명도
             Object stack = scissorStack.get(g);                            // 비공개 클래스라 메서드도 이름으로
@@ -310,6 +353,28 @@ public final class PackShaders {
 
     public static int lastLatencyFrames() { return lastLatency; }
 
+    // ---- 반복 상한 조절(S4) ----
+
+    /** 상한의 시작값(측정이 오기 전에도 안전), 고정 최대(측정이 늦는 동안의 안전판), 최저. */
+    static final int ITER_START = 256, ITER_MAX = 16384, ITER_MIN = 16;
+    private static int iterMax = ITER_START;
+
+    /** 지금 반복 상한(픽셀마다 모든 반복이 함께 쓰는 횟수). */
+    public static int iterMax() { return iterMax; }
+
+    /** 예산: 목표 프레임 시간(최대 FPS 설정, 무제한이면 60)의 20%. 안이면 10% 올리고 넘으면 절반. */
+    private static void tune(long nanos) {
+        int fps = 60;
+        try {
+            int limit = Minecraft.getInstance().options.framerateLimit().get();
+            if (limit > 0 && limit < 260) fps = limit;
+        } catch (RuntimeException ignored) {
+        }
+        long budget = 1_000_000_000L / fps / 5;
+        if (nanos <= budget) iterMax = Math.min(ITER_MAX, Math.max(iterMax + 1, (int) (iterMax * 1.1f)));
+        else iterMax = Math.max(ITER_MIN, iterMax / 2);
+    }
+
     /** 고리의 다음 칸으로: 그 칸에 남은 지난 결과를 읽는다(모두 왔으면 합). */
     private static void advanceTiming() {
         timingFrame++;
@@ -331,6 +396,7 @@ public final class PackShaders {
             if (all) {
                 lastNanos = sum;
                 lastLatency = TIMING_FRAMES;
+                tune(sum);
             }
         }
         TIMED[slot] = 0;
@@ -345,10 +411,7 @@ public final class PackShaders {
         if (ubo == null) ubo = new MappableRingBuffer(() -> "Better UI/UX pack shader values", 130, UBO_SIZE);   // 130 = USAGE_UNIFORM | USAGE_MAP_WRITE
         try (var view = ubo.currentBuffer().map(false, true)) {
             Std140Builder b = Std140Builder.intoBuffer(view.data());
-            for (float[] r : RECORDS) {
-                b.putVec4(r[0], r[1], r[2], r[3]);
-                b.putVec4(r[4], r[5], r[6], r[7]);
-            }
+            for (float[] r : RECORDS) for (int k = 0; k < r.length; k += 4) b.putVec4(r[k], r[k + 1], r[k + 2], r[k + 3]);
         }
         uploaded = true;
     }
