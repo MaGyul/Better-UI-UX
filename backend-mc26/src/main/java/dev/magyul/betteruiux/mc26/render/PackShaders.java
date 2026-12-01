@@ -245,6 +245,7 @@ public final class PackShaders {
     public static int boundDraws() { return draws; }
 
     private static Field renderState, scissorStack;
+    private static java.lang.reflect.Method scissorPeek;
 
     /**
      * 셰이더 사각형 하나를 올린다(x, y, w, h 는 GUI 좌표, 지금 pose·scissor 를 따른다). 이번 프레임 요소가 {@link #MAX_RECORDS} 를 넘거나 올릴 수 없으면 false.
@@ -271,7 +272,12 @@ public final class PackShaders {
             TextureSetup ts = TextureSetup.singleTexture(white.getTextureView(), white.getSampler());
             int alpha = Math.round(Math.clamp(opacity, 0f, 1f) * 255f);
             int color = alpha << 24 | index << 16;                         // 빨강 = 요소 번호, 알파 = 불투명도
-            var scissor = ((GuiGraphicsExtractor.ScissorStack) scissorStack.get(g)).peek();
+            Object stack = scissorStack.get(g);                            // 비공개 클래스라 메서드도 이름으로
+            if (scissorPeek == null) {
+                scissorPeek = stack.getClass().getDeclaredMethod("peek");
+                scissorPeek.setAccessible(true);
+            }
+            var scissor = (net.minecraft.client.gui.navigation.ScreenRectangle) scissorPeek.invoke(stack);
             ((GuiRenderState) renderState.get(g)).addBlitToCurrentLayer(new BlitRenderState(p, ts, new Matrix3x2f(g.pose()), x, y, x + w, y + h,
                     0f, 1f, 0f, 1f, color, scissor));
             return true;
@@ -288,8 +294,53 @@ public final class PackShaders {
         return loc != null && "better_uiux".equals(loc.getNamespace()) && loc.getPath().startsWith(PIPELINE_PREFIX);
     }
 
+    // ---- GPU 시간(S4 의 uIterMax 조절에 쓴다) ----
+
+    /** 결과를 기다리는 프레임 수(고리), 한 프레임에 잴 팩 셰이더 그리기 수. */
+    private static final int TIMING_FRAMES = 4, TIMED_DRAWS = 32;
+    private static com.mojang.renderpearl.api.commands.GpuQueryPool timing;
+    private static boolean timingBroken;
+    private static final int[] TIMED = new int[TIMING_FRAMES];
+    private static int timingFrame;
+    private static long lastNanos = -1;
+    private static int lastLatency = -1;
+
+    /** 마지막으로 읽힌 한 프레임의 팩 셰이더 GPU 시간(나노초, 아직 없으면 -1), 그 결과가 몇 프레임 늦게 왔는지. GameTest 용. */
+    public static long lastGpuNanos() { return lastNanos; }
+
+    public static int lastLatencyFrames() { return lastLatency; }
+
+    /** 고리의 다음 칸으로: 그 칸에 남은 지난 결과를 읽는다(모두 왔으면 합). */
+    private static void advanceTiming() {
+        timingFrame++;
+        int slot = timingFrame % TIMING_FRAMES;
+        int n = TIMED[slot];
+        if (n > 0 && timing != null) {
+            long sum = 0;
+            boolean all = true;
+            OptionalLongs:
+            for (int k = 0; k < n; k++) {
+                var a = timing.getValue(slot * TIMED_DRAWS * 2 + 2 * k);
+                var b = timing.getValue(slot * TIMED_DRAWS * 2 + 2 * k + 1);
+                if (a.isEmpty() || b.isEmpty()) {
+                    all = false;
+                    break OptionalLongs;
+                }
+                sum += Math.max(0, b.getAsLong() - a.getAsLong());
+            }
+            if (all) {
+                lastNanos = sum;
+                lastLatency = TIMING_FRAMES;
+            }
+        }
+        TIMED[slot] = 0;
+    }
+
+    private static int timedBase() { return (timingFrame % TIMING_FRAMES) * TIMED_DRAWS * 2; }
+
     /** {@code GuiRenderer.draw} 믹스인이 그리기 패스를 열기 전에 부른다: 이번 프레임 기록이 있으면 블록에 올린다(패스 안에서는 매핑하지 않는다). */
     public static void beforeDraw() {
+        advanceTiming();
         if (uploaded || RECORDS.isEmpty()) return;
         if (ubo == null) ubo = new MappableRingBuffer(() -> "Better UI/UX pack shader values", 130, UBO_SIZE);   // 130 = USAGE_UNIFORM | USAGE_MAP_WRITE
         try (var view = ubo.currentBuffer().map(false, true)) {
@@ -307,5 +358,30 @@ public final class PackShaders {
         if (!ours(p) || ubo == null || !uploaded) return;
         pass.setUniform("UiuxShader", ubo.currentBuffer());
         draws++;
+        int slot = timingFrame % TIMING_FRAMES;
+        if (timingBroken || TIMED[slot] >= TIMED_DRAWS) return;
+        try {
+            if (timing == null) timing = RenderSystem.getDevice().createTimestampQueryPool(TIMING_FRAMES * TIMED_DRAWS * 2);
+            pass.writeTimestamp(timing, timedBase() + 2 * TIMED[slot]);
+            timingOpen = true;
+        } catch (RuntimeException e) {
+            timingBroken = true;
+            LOG.warn("[better-uiux] GPU timestamps are not available; pack shader loop caps stay at their start value: {}", e.toString());
+        }
+    }
+
+    private static boolean timingOpen;
+
+    /** {@code GuiRenderer.executeDraw} 믹스인이 그리기 바로 뒤에 부른다: 이 그리기의 끝 시각. */
+    public static void afterDraw(RenderPipeline p, RenderPass pass) {
+        if (!timingOpen || !ours(p)) return;
+        timingOpen = false;
+        int slot = timingFrame % TIMING_FRAMES;
+        try {
+            pass.writeTimestamp(timing, timedBase() + 2 * TIMED[slot] + 1);
+            TIMED[slot]++;
+        } catch (RuntimeException e) {
+            timingBroken = true;
+        }
     }
 }

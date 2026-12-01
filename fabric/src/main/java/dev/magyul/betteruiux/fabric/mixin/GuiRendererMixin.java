@@ -45,6 +45,12 @@ abstract class GuiRendererMixin {
         dev.magyul.betteruiux.mc26.render.PackShaders.bind(betteruiux$pipeline(draw), pass);
     }
 
+    /** 팩 GLSL 셰이더(F10f): 그리기 바로 뒤의 GPU 시각(셰이더 비용 재기). */
+    @Inject(method = "executeDraw", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/RenderPass;drawIndexed(IIIII)V", shift = At.Shift.AFTER))
+    private void betteruiux$timePackShader(@org.spongepowered.asm.mixin.injection.Coerce Object draw, com.mojang.renderpearl.api.commands.RenderPass pass, CallbackInfo ci) {
+        dev.magyul.betteruiux.mc26.render.PackShaders.afterDraw(betteruiux$pipeline(draw), pass);
+    }
+
     @Unique
     private static java.lang.reflect.Method betteruiux$pipelineOf;
 

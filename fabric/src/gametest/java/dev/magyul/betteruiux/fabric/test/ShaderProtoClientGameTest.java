@@ -70,6 +70,9 @@ public class ShaderProtoClientGameTest implements FabricClientGameTest {
             String brokenErr = ctx.computeOnClient(mc -> PackShaders.error("gt_broken"));
             int bound = ctx.computeOnClient(mc -> PackShaders.boundDraws());
             ctx.takeScreenshot("shader-proto");
+            long nanos = ctx.computeOnClient(mc -> PackShaders.lastGpuNanos());
+            System.out.println("[shader-proto] GPU time of pack shaders in one frame: " + nanos + " ns, latency " + ctx.computeOnClient(mc -> PackShaders.lastLatencyFrames()) + " frames");
+            check(nanos >= 0, "GPU 타임스탬프로 셰이더 시간을 읽을 수 있어야 한다: " + nanos);
             check(plasmaErr == null, "플라스마가 컴파일돼야 한다: " + plasmaErr);
             check(loopErr == null, "상한을 넣은 반복이 컴파일돼야 한다: " + loopErr);
             check(brokenErr != null, "문법 오류는 오류로 남아야 한다(게임은 계속)");
