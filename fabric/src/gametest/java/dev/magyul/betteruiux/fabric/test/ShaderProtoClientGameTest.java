@@ -151,7 +151,22 @@ public class ShaderProtoClientGameTest implements FabricClientGameTest {
      * 호버 예제(빛, 물결, shader() 전환, 디졸브)는 마우스를 올린 뒤 다시 찍는다.
      */
     private void demoPack(ClientGameTestContext ctx) {
-        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.open("better_uiux:shader_demo/index"));
+        // 예제 팩은 애드온 jar 의 uiux/shader_demo(설치하면 better_uiux_shader:shader_demo). 개발 실행에서는 애드온이 모드로 잡히지 않으므로 클래스패스에서 팩 폴더로 옮긴다
+        Path demo = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks/shader_demo");
+        try {
+            for (String f : new String[] {"manifest.json", "index.uiml", "fx/flow.fsh", "fx/water.fsh", "fx/spotlight.fsh", "fx/border.fsh", "fx/ripple.fsh",
+                    "fx/wave.fsh", "fx/dissolve.fsh", "fx/mask.fsh"}) {
+                try (var in = ShaderProtoClientGameTest.class.getClassLoader().getResourceAsStream("uiux/shader_demo/" + f)) {
+                    check(in != null, "애드온 리소스에 예제 팩 파일이 있어야 한다: " + f);
+                    Files.createDirectories(demo.resolve(f).getParent());
+                    Files.write(demo.resolve(f), in.readAllBytes());
+                }
+            }
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.reloadPacks());
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.open("packs:shader_demo/index"));
         ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.document() != null && !s.document().layoutPending());
         ctx.waitTicks(20);
         ctx.takeScreenshot("shader-demo");
