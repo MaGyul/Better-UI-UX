@@ -17,6 +17,21 @@ public interface ShaderChecker {
      */
     Result check(String source);
 
+    /** 설치된 애드온의 검사기(없으면 null). 클래스 이름으로 찾는다. */
+    static ShaderChecker find() {
+        try {
+            return (ShaderChecker) Class.forName(IMPLEMENTATION).getDeclaredConstructor().newInstance();
+        } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
+            return null;
+        }
+    }
+
+    /** 셰이더 파일인가(확장자 .fsh, .glsl). */
+    static boolean isShaderFile(String path) {
+        String p = path.toLowerCase(java.util.Locale.ROOT);
+        return p.endsWith(".fsh") || p.endsWith(".glsl");
+    }
+
     /** 제작자가 선언한 {@code uniform} 하나: 이름, 타입({@code float}, {@code vec4}, {@code sampler2D} …), 초기값 식(없으면 null). 선언 순서. */
     record Uniform(String name, String type, String init) {}
 
