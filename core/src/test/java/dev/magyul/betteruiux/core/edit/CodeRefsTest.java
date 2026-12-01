@@ -9,6 +9,14 @@ import org.junit.jupiter.api.Test;
 
 /** 문서가 불러오는 파일 목록과 script: 함수 위치 찾기. */
 class CodeRefsTest {
+    /** F10f: 문서 CSS 의 shader("경로") 도 코드 에디터로 열 파일이다. */
+    @Test
+    void listsShaderFiles() {
+        String xml = "<screen><style>#a { background-image: shader(\"fx/plasma.fsh\", 2); }</style>"
+                + "<panel style=\"image-shader: shader('fx/wave.glsl')\"/><panel style=\"x: shader(&quot;fx/q.fsh&quot;)\"/></screen>";
+        assertEquals(List.of("fx/plasma.fsh", "fx/wave.glsl", "fx/q.fsh"), CodeRefs.files(xml));
+    }
+
     @Test
     void listsLinkedFilesOnceInOrder() {
         String xml = """

@@ -15,6 +15,7 @@ import java.util.List;
  *   <li>XML: bit0-3 = 모드(0 본문, 1 주석, 2 CDATA, 3 태그 안, 4 따옴표 속성값, 5 script/style 본문, 6 &lt;!...&gt; 선언),
  *       bit4 = `=` 뒤 값 기다림, bit5 = 속성값 따옴표가 ', bit6 = 지금 시작 태그가 script/style,
  *       bit7 = 그 대상이 style(아니면 script), bit8 = &lt;? ?&gt; 처리 지시문.</li>
+ *   <li>GLSL: bit0 = 블록 주석 안.</li>
  *   <li>PLAIN: 항상 0.</li>
  * </ul>
  */
@@ -50,6 +51,7 @@ final class CodeHighlighter {
             case JS -> js(s, n, state, out);
             case CSS -> css(s, n, state, out);
             case XML -> xml(s, n, state, out);
+            case GLSL -> glsl(s, n, state, out);
             case PLAIN -> { add(out, 0, n, Kind.TEXT); yield 0; }
         };
         add(out, n, len, Kind.TEXT);
@@ -330,6 +332,77 @@ final class CodeHighlighter {
 
     private static boolean cssIdent(char c) {
         return isAlnum(c) || c == '-' || c == '_' || c >= 128 || c == '\\';
+    }
+
+    // ---- GLSL(팩 셰이더, F10f) ----
+
+    /** GLSL 키워드와 타입. */
+    private static final java.util.Set<String> GLSL_KEYWORDS = java.util.Set.of(
+            "if", "else", "for", "while", "do", "break", "continue", "return", "discard", "switch", "case", "default",
+            "const", "uniform", "in", "out", "inout", "struct", "precision", "highp", "mediump", "lowp", "true", "false",
+            "void", "bool", "int", "uint", "float", "double", "vec2", "vec3", "vec4", "ivec2", "ivec3", "ivec4", "uvec2", "uvec3", "uvec4",
+            "bvec2", "bvec3", "bvec4", "mat2", "mat3", "mat4", "sampler2D");
+
+    /** 모드가 넣는 값·도우미(docs/shader-plan.md S1): 제작자가 선언하지 않고 쓰는 이름. */
+    private static final java.util.Set<String> GLSL_PROVIDED = java.util.Set.of(
+            "effect", "uTime", "uSize", "uPixel", "uMouse", "uHover", "uHoverTime", "uPressed", "uOpacity", "uRadii", "uImage", "uIterMax",
+            "noise2", "fbm", "hash12", "sdCircle", "sdRoundBox", "hsv2rgb", "rgb2hsv", "rot2", "easeInOut");
+
+    private static int glsl(String s, int n, int state, List<Span> out) {
+        boolean block = (state & 1) != 0;
+        int i = 0;
+        if (block) {
+            int e = find(s, "*/", 0, n);
+            if (e < 0) {
+                add(out, 0, n, Kind.COMMENT);
+                return 1;
+            }
+            add(out, 0, e + 2, Kind.COMMENT);
+            i = e + 2;
+        }
+        int first = i;
+        while (first < n && isSpace(s.charAt(first))) first++;
+        if (first < n && s.charAt(first) == '#') {                         // 전처리 줄(#define, #if …)
+            add(out, i, n, Kind.AT_RULE);
+            return 0;
+        }
+        while (i < n) {
+            char c = s.charAt(i);
+            char nx = i + 1 < n ? s.charAt(i + 1) : 0;
+            if (isSpace(c)) {
+                int j = i + 1;
+                while (j < n && isSpace(s.charAt(j))) j++;
+                add(out, i, j, Kind.TEXT);
+                i = j;
+            } else if (c == '/' && nx == '/') {
+                add(out, i, n, Kind.COMMENT);
+                return 0;
+            } else if (c == '/' && nx == '*') {
+                int e = find(s, "*/", i + 2, n);
+                if (e < 0) {
+                    add(out, i, n, Kind.COMMENT);
+                    return 1;
+                }
+                add(out, i, e + 2, Kind.COMMENT);
+                i = e + 2;
+            } else if (isDigit(c) || c == '.' && isDigit(nx)) {
+                int j = i + 1;
+                while (j < n && (Character.isLetterOrDigit(s.charAt(j)) || s.charAt(j) == '.'
+                        || (s.charAt(j) == '-' || s.charAt(j) == '+') && (s.charAt(j - 1) == 'e' || s.charAt(j - 1) == 'E'))) j++;
+                add(out, i, j, Kind.NUMBER);
+                i = j;
+            } else if (Character.isLetter(c) || c == '_') {
+                int j = i + 1;
+                while (j < n && (Character.isLetterOrDigit(s.charAt(j)) || s.charAt(j) == '_')) j++;
+                String w = s.substring(i, j);
+                add(out, i, j, GLSL_KEYWORDS.contains(w) ? Kind.KEYWORD : GLSL_PROVIDED.contains(w) ? Kind.LITERAL : Kind.TEXT);
+                i = j;
+            } else {
+                add(out, i, i + 1, Kind.PUNCT);
+                i++;
+            }
+        }
+        return 0;
     }
 
     private static int css(String s, int n, int state, List<Span> out) {
