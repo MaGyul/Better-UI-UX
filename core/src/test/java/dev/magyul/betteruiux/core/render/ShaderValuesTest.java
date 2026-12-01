@@ -50,6 +50,21 @@ class ShaderValuesTest {
     }
 
     @Test
+    void shaderValuesInterpolateArgumentByArgument() {
+        String mid = dev.magyul.betteruiux.core.anim.Interpolator.lerp("shader(\"a.fsh\", 0, #000000, 0deg, url(x.png))",
+                "shader(\"a.fsh\", 1, #FFFFFF, 90deg, url(y.png))", 0.25);
+        var p = ShaderValues.parse(mid);
+        assertNull(p.error(), mid);
+        assertEquals(0.25f, ((ShaderSpec.Num) p.spec().args().get(0)).values()[0], 1e-5, mid);
+        int c = ((ShaderSpec.Color) p.spec().args().get(1)).argb();
+        assertTrue((c & 0xFF) > 0x30 && (c & 0xFF) < 0x50, mid);
+        assertEquals((float) Math.toRadians(22.5), ((ShaderSpec.Num) p.spec().args().get(2)).values()[0], 1e-4, mid);
+        assertEquals("file:x.png", ((ShaderSpec.Image) p.spec().args().get(3)).src(), "이미지는 중간에서 바뀐다: " + mid);
+        assertEquals("shader(\"b.fsh\", 1)", dev.magyul.betteruiux.core.anim.Interpolator.lerp("shader(\"a.fsh\", 0)", "shader(\"b.fsh\", 1)", 0.75),
+                "경로가 다르면 통째로 바뀐다");
+    }
+
+    @Test
     void badValuesSayWhy() {
         assertFalse(ShaderValues.isShader("url(a.png)"));
         assertNotNull(ShaderValues.parse("shader()").error());
