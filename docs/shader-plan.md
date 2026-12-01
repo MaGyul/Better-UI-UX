@@ -112,7 +112,14 @@ vec4 effect(vec2 uv, vec4 color) {          // uv 0~1(요소 안), color = 텍�
    - GPU 시간: `GpuDevice.createTimestampQueryPool` + `RenderPass.writeTimestamp`(그리기마다 앞뒤), 4 프레임 고리로 읽는다. Fabric GT 에서 요소 셋에 약 23µs, 4 프레임 늦게 온다.
    - 애드온(`shader-glsl` 모듈, `LoopGuard`, 단위 시험): `glsl-transformer` 2.0.2 의 `SingleASTTransformer` 로 `For`·`While`·`DoWhile` 반복 몸체 앞에 상한 줄을 넣는다
      (중괄호 없는 몸체는 블록으로 감싼다, 주석 안의 반복은 반복이 아니다). pom 이 ANTLR 도구(icu4j 13MB)를 끌어오므로 빼고 런타임만 쓴다: 묶음 약 1MB.
-   - 아직: NeoForge 실행 확인(두 로더 컴파일은 됨), 애드온 `LICENSE`(AGPL-3.0 전문)와 모드 메타·묶음 jar, 애드온 ↔ 본체 연결(`ShaderChecker`), 예제 관문.
+   - **예제 관문 통과(2026-12-01)**: 내장 팩 `better_uiux:shader_demo`(흐르는 그라디언트, 노이즈 물결, 마우스를 따라가는 빛, 빛나는 둥근 테두리, 호버 물결,
+     `shader()` 값끼리 전환, 이미지 물결 왜곡, `@property --progress` 디졸브, 마스크 텍스처)가 모두 `effect()` 만으로 경고 없이 그려진다(GT `ShaderProto`, 호버 스크린샷).
+     관문에서 더한 넣는 값: `uHoverTime`(호버가 바뀐 뒤 지난 초), `uPressed`. 찾은 빠진 점: `transition: --이름` 을 문법 검사가 막고 있었다(F10c 의 빠짐, 고침).
+   - 1·2단계 구현(같은 브랜치): core `ShaderValues`(값 읽기)·`Backgrounds`·`UiPainter`(`image-shader`)·`PackAssets`(경로)·`Interpolator`(보간), api `ShaderSpec`·`drawShader`·`drawImageShader`,
+     core `ShaderChecker` 인터페이스, 애드온 `GlslShaderChecker`(상한 넣기, uniform 지우고 목록), backend `ShaderDraws`(파일·핫리로드·인자 잇기·텍스처) ·`PackShaders`(값 블록·상한 조절).
+     glsl-transformer 2.0.2 는 `#line` 을 내지 않아, 제작자 줄의 오류는 원본(숫자 uniform 의 `uniform` 낱말만 뗀 것)을 먼저 컴파일해 받는다.
+   - 아직: NeoForge 실행 확인(두 로더 컴파일은 됨), 애드온 `LICENSE`(AGPL-3.0 전문)와 모드 메타·묶음 jar, 서버 쪽 검사·배포 거르기와 증명 못 한 반복 분류·확인 창(S4),
+     `[shaders] enabled`·`serverShaders` 설정, 3단계 텍스트 에디터, 5단계 위키.
    - 남은 0단계: 위 방식으로 시제품(파이프라인 하나, 값 버퍼, 믹스인)을 만들어 예제 묶음이 `effect()` 만으로 되는지 본다. 같은 시제품에서 S4 의 반복 상한 넣기와
      GPU 타임스탬프 측정(결과가 몇 프레임 늦게 오는지, 26.3 의 `GpuQueryPool` 이 두 로더에서 되는지)을 확인한다. 파서는 애드온의 `glsl-transformer` 2.0.2(S5): 애드온 jar 크기(ANTLR 런타임 포함),
    두 로더에서 애드온을 찾는 방법을 본다.
@@ -145,4 +152,4 @@ vec4 effect(vec2 uv, vec4 color) {          // uv 0~1(요소 안), color = 텍�
 | S3 | 매개변수 전달 | **정함(2026-11-30, 사용자, `--shader-*` 에서 바꿈): `shader(경로, 값…)` 인자 → 제작자 `uniform` 선언 순서.** `var()` 를 인자에 쓸 수 있고, 움직임은 `shader()` 값 보간과 `@property`(F10c) 로 |
 
 ## 진행
-- [~] 0 조사·예제 관문(조사·렌더 시제품·상한 넣기·GPU 시간 끝 2026-12-01, 예제 관문 남음)  - [ ] 1 core  - [ ] 2 backend  - [ ] 3 텍스트 에디터  - [ ] 4 테스트  - [ ] 5 문서
+- [x] 0 조사·예제 관문(2026-12-01)  - [~] 1 core(값·보간·image-shader 끝, lint/XSD/.d.ts 남음)  - [~] 2 backend(그리기·상한 조절 끝, 서버·동의·설정 남음)  - [ ] 3 텍스트 에디터  - [ ] 4 테스트  - [ ] 5 문서
