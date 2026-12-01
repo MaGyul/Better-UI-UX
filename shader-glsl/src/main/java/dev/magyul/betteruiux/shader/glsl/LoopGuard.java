@@ -28,12 +28,18 @@ public final class LoopGuard {
         return t.transform(source);
     }
 
-    /** 이 AST 의 모든 반복에 상한 줄을 넣는다. 넣은 수. */
-    static int insertAll(SingleASTTransformer<?> t, Root root) {
+    /** 이 AST 의 모든 반복. */
+    static List<LoopStatement> loops(Root root) {
         List<LoopStatement> loops = new ArrayList<>();
         loops.addAll(root.nodeIndex.get(ForLoopStatement.class));
         loops.addAll(root.nodeIndex.get(WhileLoopStatement.class));
         loops.addAll(root.nodeIndex.get(DoWhileLoopStatement.class));
+        return loops;
+    }
+
+    /** 이 AST 의 모든 반복에 상한 줄을 넣는다. 넣은 수. */
+    static int insertAll(SingleASTTransformer<?> t, Root root) {
+        List<LoopStatement> loops = loops(root);
         for (LoopStatement loop : loops) insert(t, root, loop);
         return loops.size();
     }
