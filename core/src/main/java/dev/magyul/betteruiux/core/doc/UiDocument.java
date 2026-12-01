@@ -2823,7 +2823,9 @@ public final class UiDocument {
         if (handled) takePress();
         pressWidget = null;
         boolean[] pressed = {false};
+        pressDefaultRan = false;
         Runnable def = () -> {                                     // 기본 동작: 위젯 누름 + 포커스 이동(pointerdown 을 취소하면 둘 다 없다)
+            pressDefaultRan = true;
             LayoutBox focusTarget = null;
             for (LayoutBox b = hit; b != null; b = b.parent) {
                 if (b.widget == null) continue;
@@ -3008,6 +3010,26 @@ public final class UiDocument {
 
     /** 직전 keydown 의 기본 동작이 실행됐는지(취소됐으면 뒤따르는 글자도 넣지 않는다, 브라우저와 같다). */
     private boolean keyDefaultRan = true;
+
+    /** 직전 keydown 의 기본 동작이 돌았는가(스크립트가 취소하지 않았다). 호스트가 문서가 쓰지 않은 키를 게임 동작에 쓸지 정한다(F10e-7). */
+    public boolean keyDefaultRan() { return keyDefaultRan; }
+
+    /** 직전 pointerdown 의 기본 동작이 돌았는가(스크립트가 취소하지 않았다). 팩 화면의 바깥 버리기가 본다(F10e-7, D34). */
+    public boolean pressDefaultRan() { return pressDefaultRan; }
+
+    private boolean pressDefaultRan = true;
+
+    /** 이 점에서 뿌리(또는 아무것도) 말고는 맞는 요소가 없는가: 패널·격자·글자 위가 아닌 빈 곳(F10e-7 의 바깥, D34). */
+    public boolean emptyAt(int x, int y) {
+        lock.lock();
+        try {
+            if (layout == null) return true;
+            LayoutBox hit = hitTest(x, y);
+            return hit == null || hit == layout;
+        } finally {
+            lock.unlock();
+        }
+    }
 
     /**
      * 글자 입력: 스크립트에 {@code beforeinput}(inputType = insertText, data = 그 글자, 취소 가능)이 가고, 글자 넣기가 기본 동작이다.

@@ -571,12 +571,91 @@ public final class ContainerWidgets {
         java.util.List<UiElement> els = DRAWN.getOrDefault(doc, java.util.List.of());
         for (int i = els.size() - 1; i >= 0; i--) {
             UiElement el = els.get(i);
-            if (el.document() != doc || doc.overlayBlocks(el)) continue;
+            if (el.document() != doc || doc.overlayBlocks(el) || !interactiveNow(el)) continue;
             int[] p = doc.localPoint(el, mx, my);
             int k = dataCellAt(el, p[0], p[1]);
             if (k >= 0) return menuIndex(el, k);
         }
         return -1;
+    }
+
+    /** 이 문서에 지금 누를 수 있는 칸이 그려져 있는가. */
+    private static boolean anyLive(UiDocument doc) {
+        for (UiElement el : DRAWN.getOrDefault(doc, java.util.List.of())) if (el.document() == doc && interactiveNow(el)) return true;
+        return false;
+    }
+
+    /**
+     * 팩 화면의 키(F10e-7, {@code AbstractContainerScreen.keyPressed}·{@code checkHotbarKeyPressed} 를 옮겼다). 마우스 아래 누를 수 있는 칸에:
+     * 빈손이면 왼손 키 → SWAP(40), 단축바 키 i → SWAP(i). 칸에 아이템이 있으면 버리기 키 → THROW(Ctrl 이면 스택 전부). 썼으면 true.
+     */
+    public static boolean inventoryKey(UiDocument doc, net.minecraft.client.input.KeyEvent e) {
+        if (doc == null || !anyLive(doc)) return false;
+        int idx = slotAtMouse(doc);
+        if (idx < 0) return false;
+        var o = Minecraft.getInstance().options;
+        var menu = Minecraft.getInstance().player.inventoryMenu;
+        if (menu.getCarried().isEmpty()) {
+            if (o.keySwapOffhand.matches(e)) {
+                InventoryInput.send(idx, 40, net.minecraft.world.inventory.ContainerInput.SWAP);
+                return true;
+            }
+            for (int i = 0; i < 9; i++) {
+                if (o.keyHotbarSlots[i].matches(e)) {
+                    InventoryInput.send(idx, i, net.minecraft.world.inventory.ContainerInput.SWAP);
+                    return true;
+                }
+            }
+        }
+        if (menu.getSlot(idx).hasItem() && o.keyDrop.matches(e)) {
+            InventoryInput.send(idx, e.hasControlDown() ? 1 : 0, net.minecraft.world.inventory.ContainerInput.THROW);
+            return true;
+        }
+        return false;
+    }
+
+    /** 마우스 단추에 묶인 단축바·왼손 키({@code checkHotbarMouseClicked}): 왼쪽·오른쪽 단추는 칸 누르기라 보지 않는다. */
+    public static boolean inventoryMouseKey(UiDocument doc, net.minecraft.client.input.MouseButtonEvent e) {
+        if (doc == null || e.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT
+                || e.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT || !anyLive(doc)) return false;
+        int idx = slotAtMouse(doc);
+        var mc = Minecraft.getInstance();
+        if (idx < 0 || !mc.player.inventoryMenu.getCarried().isEmpty()) return false;
+        if (mc.options.keySwapOffhand.matchesMouse(e)) {
+            InventoryInput.send(idx, 40, net.minecraft.world.inventory.ContainerInput.SWAP);
+            return true;
+        }
+        for (int i = 0; i < 9; i++) {
+            if (mc.options.keyHotbarSlots[i].matchesMouse(e)) {
+                InventoryInput.send(idx, i, net.minecraft.world.inventory.ContainerInput.SWAP);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 바깥에 버리기(F10e-7, D34): 누를 수 있는 칸이 있는 문서에서 아이템을 들고 문서가 쓰지 않은 곳을 누르면 slot -999 PICKUP(왼쪽 = 스택, 오른쪽 = 하나).
+     * 바깥은 보이는 {@code container-area="true"} 요소가 있으면 그 합 사각형 밖, 없으면 뿌리 말고 맞는 요소가 없는 빈 곳(패널·격자 칸 사이는 바깥이 아니다).
+     * {@code button} 은 코어 버튼.
+     */
+    public static boolean dropOutside(UiDocument doc, int x, int y, int button) {
+        int btn = containerButton(button);
+        if (doc == null || btn < 0 || !anyLive(doc)) return false;
+        var menu = Minecraft.getInstance().player.inventoryMenu;
+        if (menu.getCarried().isEmpty()) return false;
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+        for (UiElement a : doc.containerAreas()) {
+            if (!doc.shown(a)) continue;
+            minX = Math.min(minX, a.x());
+            minY = Math.min(minY, a.y());
+            maxX = Math.max(maxX, a.x() + a.width());
+            maxY = Math.max(maxY, a.y() + a.height());
+        }
+        boolean outside = minX == Integer.MAX_VALUE ? doc.emptyAt(x, y) : x < minX || y < minY || x >= maxX || y >= maxY;
+        if (!outside) return false;
+        InventoryInput.send(-999, btn, net.minecraft.world.inventory.ContainerInput.PICKUP);
+        return true;
     }
 
     /**
