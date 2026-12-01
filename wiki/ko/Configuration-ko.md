@@ -99,6 +99,13 @@ JVM 인자 `-Dbetteruiux.<섹션>.<키>=<값>` 은 파일보다 우선한다. �
 | `foreignWidgets` | `"overlay"` | 화면·HUD | 대체한 화면에 다른 모드가 붙인 버튼을 둘 `<mod-widgets>` 자리가 없을 때: `overlay`(원래 자리에 그린다), `vanilla`(그런 버튼이 있으면 바닐라 화면을 쓴다), `hide`. 팩의 manifest 가 자기 값을 정할 수 있다 |
 | `reducedMotion` | `false` | 화면·HUD | 움직임 줄이기: UI 팩의 `@media (prefers-reduced-motion: reduce)` 규칙을 적용한다(마인크래프트에는 이 옵션이 없다). 열린 화면은 다음 스타일 계산부터 따른다 |
 
+### [shaders]
+
+| 키 | 기본값 | 탭 | 하는 일 |
+|---|---|---|---|
+| `enabled` | `true` | 화면·HUD | UI 팩의 GLSL 셰이더를 그린다(`shader-glsl` 애드온 필요). 끄면 셰이더 층은 비고 `image-shader` 이미지는 그대로 그린다([셰이더](Shaders-ko)) |
+| `serverShaders` | `true` | 화면·HUD | 서버가 보낸 팩의 셰이더를 그린다. 끄면 내 팩의 셰이더만 |
+
 ### [hud]
 
 | 키 | 기본값 | 화면 | 뜻 |

@@ -42,6 +42,8 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - `overflow: scroll|auto` change nothing (with a warning) — use `<scroll>`. No logical properties, no `inset` shorthand.
 - Some values are accepted but act like another ([Text](UICSS-Reference#text), [Grid](UICSS-Reference#grid)): `min-content`/`max-content` tracks act as `auto`, `word-break: keep-all` acts as `normal`,
   `text-shadow` blur is not drawn, `overflow-wrap` has no effect of its own (long words always break).
+- Pack shaders ([Shaders](Shaders)) need the AGPL `shader-glsl` addon, draw backgrounds and images only (no post-processing of what is behind or inside an element),
+  are not drawn under CSS `filter`, and heavy shaders draw less on slow computers because every loop has a frame-rate-based cap.
 
 ### Replacing vanilla screens
 

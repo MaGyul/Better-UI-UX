@@ -42,6 +42,8 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 - `overflow: scroll|auto` 는 바뀌는 것이 없다(경고). `<scroll>` 을 쓴다. 논리 속성과 `inset` 단축 속성도 없다.
 - 받기는 하지만 다른 값처럼 동작하는 것이 있다([글자](UICSS-Reference-ko#글자), [grid](UICSS-Reference-ko#grid)). `min-content`/`max-content` 트랙은 `auto`, `word-break: keep-all` 은 `normal` 처럼 동작하고,
   `text-shadow` 의 흐림은 그리지 않으며, `overflow-wrap` 은 그 자체로는 효과가 없다(긴 낱말은 늘 잘린다).
+- 팩 셰이더([셰이더](Shaders-ko))는 AGPL `shader-glsl` 애드온이 있어야 하고, 배경과 이미지만 그리며(요소 뒤나 안쪽 후처리 없음), CSS `filter` 아래에서는 그리지 않고,
+  모든 반복에 프레임레이트 기준 상한이 있어 무거운 셰이더는 느린 컴퓨터에서 덜 그려진다.
 
 ### 바닐라 화면 대체
 
