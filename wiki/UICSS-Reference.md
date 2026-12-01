@@ -21,7 +21,7 @@ This page lists everything the engine understands. Styles can also be edited liv
 
 - `<link rel="style" href="x.uicss"/>` (`rel="stylesheet"` also works) loads a file; inside a pack the path is relative to the document ([UI Packs](UI-Packs)).
   A pack's `styles` in `manifest.json` apply to every screen and rank below the document's own sheets.
-- `<style>` holds a sheet inside the document. You can write `&` (nesting) directly; it is escaped for you. `<![CDATA[ ]]>` also works.
+- `<style>` holds a sheet inside the document. You can write `&` (nesting) and `<` (`syntax: '<length>'`) directly; the block reads as if wrapped in `<![CDATA[ ]]>`, which also works.
 - Every property can also be written as an XML attribute (`font-size="12"`) or in `style=""`.
 
 ### Cascade
@@ -169,7 +169,7 @@ Cell alignment defaults to `stretch` for `display: grid`, but stays `start` on t
 | Property | Values |
 |---|---|
 | `background-color` | colour |
-| `background-image` | `url(file.png)`, `url(namespace:path)`, `minecraft("path")`, `sprite("path")`, gradients; comma-separated layers (first on top) |
+| `background-image` | `url(file.png)`, `url(namespace:path)`, `minecraft("path")`, `sprite("path")`, gradients, `shader("file.fsh", args…)` ([Shaders](Shaders)); comma-separated layers (first on top) |
 | `background-size` | `auto cover contain`, `<w> [<h>]` |
 | `background-position` | keywords, length, `%`, `right 10px bottom 5px` |
 | `background-repeat` | `repeat repeat-x repeat-y no-repeat space round`, or one value per axis (`repeat no-repeat`). `space` spreads whole tiles with even gaps, `round` stretches tiles so a whole number fits |
@@ -177,6 +177,7 @@ Cell alignment defaults to `stretch` for `display: grid`, but stays `start` on t
 | `background` | full shorthand: `#102030 url(a.png) center / cover no-repeat, linear-gradient(…)` |
 | `object-fit` | `fill contain cover none scale-down` (for `<image>`/`<video>`) |
 | `object-position` | like `background-position` |
+| `image-shader` | `shader("file.fsh", args…)`: draw the `<image>`/`<video>` through a pack shader ([Shaders](Shaders)); the plain image when shaders can't be used |
 
 Image sources:
 
@@ -361,7 +362,6 @@ A variable registered with `@property` has a type, so transitions and `@keyframe
 - `syntax`: `<number>`, `<integer>`, `<length>`, `<percentage>`, `<length-percentage>`, `<color>`, `<angle>`, `<time>`, keywords, alternatives with `|`, or `*` (any value). `inherits` and, unless `syntax` is `*`, `initial-value` are required; a rule missing one is skipped with a warning.
 - A value of the wrong type uses `initial-value`. `inherits: false` stops children inheriting it. When a parent's inherited variable moves, children using it move too.
 - Unregistered variables work as before: they change at once, like in browsers.
-- Inside an inline `<style>` in a `.uiml` file, `<length>` looks like an XML tag: wrap the block in `<![CDATA[ … ]]>` or put the rule in a `.uicss` file.
 
 ### Close animation
 

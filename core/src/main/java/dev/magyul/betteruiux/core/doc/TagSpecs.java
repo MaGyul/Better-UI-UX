@@ -129,9 +129,10 @@ public final class TagSpecs {
         builtin(TagSpec.of("mc-viewer", Kind.LEAF, AttrSpec.oneOf("light", "3d", "flat", "entity")));
         builtin(TagSpec.of("mod-widgets", Kind.LEAF, AttrSpec.of("mod", Type.STRING), AttrSpec.of("exclude", Type.STRING),
                 AttrSpec.oneOf("direction", "column", "row"), AttrSpec.of("fill", Type.BOOL)));
-        builtin(TagSpec.of("item-slot", Kind.LEAF, AttrSpec.of("slot", Type.INT), numbering, AttrSpec.of("frame", Type.BOOL)));
+        // items="{바인딩}": 게임 메뉴가 아니라 스크립트·Java 가 준 목록으로 칸을 채운다(F10g-3, D32)
+        builtin(TagSpec.of("item-slot", Kind.LEAF, AttrSpec.of("slot", Type.INT), numbering, AttrSpec.of("frame", Type.BOOL), AttrSpec.of("items", Type.STRING), AttrSpec.of("interactive", Type.BOOL)));
         builtin(TagSpec.of("item-grid", Kind.LEAF, AttrSpec.of("from", Type.INT), AttrSpec.of("count", Type.INT), AttrSpec.of("columns", Type.INT),
-                numbering, AttrSpec.of("frame", Type.BOOL)));
+                numbering, AttrSpec.of("frame", Type.BOOL), AttrSpec.of("items", Type.STRING), AttrSpec.of("interactive", Type.BOOL)));
         builtin(TagSpec.of("player-model", Kind.LEAF, AttrSpec.of("scale", Type.INT)));
 
         // 문서 조립

@@ -845,6 +845,81 @@ public final class UiDocument {
      * {@code <audio>}/{@code <video>} 의 재생 이벤트({@code play pause ended timeupdate loadedmetadata canplay seeked volumechange ratechange error})를
      * 스크립트에 보낸다. HTML 처럼 버블링하지 않고 취소할 수 없다. 렌더 스레드에서(재생기가) 부른다. 리스너가 없으면 아무것도 하지 않는다.
      */
+    /**
+     * {@code items} 로 채운 칸을 눌렀다(F10g-3): Java 처리기에 {@link UiEvent.Type#SLOT_CLICK}, 스크립트에 {@code slotclick}
+     * ({@code index, button, shift, item}, 버블링)을 보낸다. 게임 인벤토리는 바뀌지 않는다: 옮기기 같은 규칙은 받는 쪽이 목록을 바꿔서 한다. 렌더 스레드에서.
+     *
+     * @param item 그 칸의 값(목록의 원소 그대로, 빈 칸이면 null)
+     */
+    public void fireSlotClick(UiNode target, int index, int button, Object item) {
+        if (!handlers.isEmpty()) {
+            UiEvent ev = new UiEvent(UiEvent.Type.SLOT_CLICK, element(target), mouseX, mouseY, button);
+            ev.setSlot(index, modShift);
+            dispatch(ev, target);
+        }
+        if (scriptEvents == null) return;
+        Map<String, Object> f = new LinkedHashMap<>();
+        f.put("index", index);
+        f.put("button", button);
+        f.put("shift", modShift);
+        f.put("item", item);
+        fire("slotclick", target, f, false, null);
+    }
+
+    // ---- 영상 전체 화면(F10g-1) ----
+
+    private UiNode fullscreenNode;
+    private LayoutBox fullscreenPress;
+
+    /** 지금 전체 화면인 {@code <video>}(없으면 null). */
+    public UiNode fullscreenNode() { return fullscreenNode; }
+
+    /**
+     * {@code <video>} 를 화면 전체로 그린다(문서 맨 위, 검은 바탕, 비율 유지, 아래에 컨트롤 바). 이 동안 입력은 그 영상의 컨트롤이 받고 Esc 는 전체 화면만 끝낸다.
+     * {@code fullscreenchange} 이벤트가 그 요소에 간다. 렌더 스레드에서.
+     */
+    public void requestFullscreen(UiNode video) {
+        if (video == null || !"video".equals(video.tag()) || fullscreenNode == video) return;
+        UiNode old = fullscreenNode;
+        fullscreenNode = video;
+        fullscreenPress = null;
+        if (old != null) fireMediaEvent(old, "fullscreenchange");
+        fireMediaEvent(video, "fullscreenchange");
+    }
+
+    public void exitFullscreen() {
+        UiNode old = fullscreenNode;
+        if (old == null) return;
+        fullscreenNode = null;
+        fullscreenPress = null;
+        fireMediaEvent(old, "fullscreenchange");
+    }
+
+    public void toggleFullscreen(UiNode video) {
+        if (fullscreenNode == video) exitFullscreen();
+        else requestFullscreen(video);
+    }
+
+    /** 전체 화면 영상의 상자(위젯이 컨트롤 바). 요소가 사라졌으면 전체 화면을 끝내고 null. */
+    private LayoutBox fullscreenBox() {
+        if (fullscreenNode == null) return null;
+        LayoutBox b = boxes.get(fullscreenNode);
+        if (b == null || !(b.widget instanceof BuiltinWidgets.MediaControls)) {
+            exitFullscreen();
+            return null;
+        }
+        return b;
+    }
+
+    private void paintFullscreen(UiGfx gfx) {
+        LayoutBox b = fullscreenBox();
+        if (b == null) return;
+        painter.paintFullscreenVideo(b, gfx, viewW, viewH);
+        boolean hovered = mouseY >= viewH * 2 / 3;                       // 아래쪽에 마우스가 있으면 막대를 보인다
+        ((BuiltinWidgets.MediaControls) b.widget).paintFullscreenBar(gfx, viewW, viewH,
+                new UiWidget.Frame(mouseX, mouseY, hovered, frameNow, element(fullscreenNode)));
+    }
+
     public void fireMediaEvent(UiNode target, String type) {
         ScriptEvents se = scriptEvents;
         if (se == null ? scriptsPending : !se.ready()) {               // 스크립트가 아직 리스너를 달기 전(파일이 금방 열리면 흔하다): 모아 두었다 init 뒤에
@@ -948,7 +1023,12 @@ public final class UiDocument {
     }
 
     private boolean modShift, modCtrl, modAlt, modMeta;
+    /** 마지막 누름 순간의 Shift. 누름의 기본 동작은 스크립트가 붙잡는 동안 늦게 돌 수 있고, 그 사이 키 이벤트가 {@code modShift} 를 바꾼다. */
+    private boolean pressShift;
     private int buttonsDown;
+
+    /** 마지막 누름 순간에 Shift 가 눌려 있었는가(위젯 누름에서 읽는다. 팩 화면의 칸 Shift+클릭, F10e-6). */
+    public boolean pressShift() { return pressShift; }
     private UiNode lastClickNode;
     private long lastClickAt;
     private int lastMoveX = Integer.MIN_VALUE, lastMoveY = Integer.MIN_VALUE;
@@ -1773,6 +1853,7 @@ public final class UiDocument {
         else painter.paint(layout, gfx, state);
         if (animationsEnabled) anim.finishDue(animNow);      // 건너뛴 가지의 애니메이션도 제때 끝낸다
         if (closingSince >= 0 && !dirty) updateClosingDeadline();   // 닫힘 표시가 반영된 프레임(아직 다시 배치 전이면 다음 프레임에)
+        if (fullscreenNode != null) paintFullscreen(gfx);   // 전체 화면 영상은 문서 맨 위(F10g-1)
         if (!deferredOverlays) {                             // 미뤘으면 호스트가 paintOverlays 로 그린다
             paintPopupAndTooltip(gfx);
             paintToasts(gfx);
@@ -2388,7 +2469,11 @@ public final class UiDocument {
 
     private boolean dispatch(UiEvent.Type type, UiNode target, int x, int y, int button) {
         if (handlers.isEmpty()) return false;
-        UiEvent ev = new UiEvent(type, element(target), x, y, button);
+        return dispatch(new UiEvent(type, element(target), x, y, button), target);
+    }
+
+    private boolean dispatch(UiEvent ev, UiNode target) {
+        UiEvent.Type type = ev.type();
         boolean handled = false;
         for (UiNode n = target; n != null && !ev.isPropagationStopped(); n = n.parent()) {
             ev.setCurrent(element(n));
@@ -2700,6 +2785,16 @@ public final class UiDocument {
      */
     private boolean doMousePressed(int x, int y, int button) {
         if (layout == null) return false;
+        if (fullscreenNode != null) {                              // 전체 화면 영상: 그 컨트롤이 모든 누름을 받는다(문서 좌표 그대로)
+            LayoutBox fb = fullscreenBox();
+            if (fb != null) {
+                takePress();
+                fullscreenPress = fb;
+                fb.widget.mousePressed(element(fb.node), x, y, button);
+                applyDirty();
+                return true;
+            }
+        }
         if (popupNode != null) {                                   // 열린 드롭다운이 먼저 받는다(어디를 눌러도 닫힌다)
             takePress();
             LayoutBox pb = boxes.get(popupNode);
@@ -2720,6 +2815,7 @@ public final class UiDocument {
             return true;
         }
         pressNode = hit == null ? null : hit.node;
+        pressShift = modShift;
         pressButton = button == 0 ? buttonNode(hit) : null;
         if (pressButton != null || scriptListensToPress(pressNode)) takePress();
         buttonsDown |= 1 << Math.min(button, 4);
@@ -2727,7 +2823,9 @@ public final class UiDocument {
         if (handled) takePress();
         pressWidget = null;
         boolean[] pressed = {false};
+        pressDefaultRan = false;
         Runnable def = () -> {                                     // 기본 동작: 위젯 누름 + 포커스 이동(pointerdown 을 취소하면 둘 다 없다)
+            pressDefaultRan = true;
             LayoutBox focusTarget = null;
             for (LayoutBox b = hit; b != null; b = b.parent) {
                 if (b.widget == null) continue;
@@ -2755,6 +2853,10 @@ public final class UiDocument {
     private LayoutBox popupDrag;
 
     private boolean doMouseDragged(int x, int y) {
+        if (fullscreenPress != null) {
+            if (fullscreenPress.widget != null) fullscreenPress.widget.mouseDragged(element(fullscreenPress.node), x, y);
+            return true;
+        }
         if (popupDrag != null) {
             if (popupDrag.widget != null) popupDrag.widget.popupDragged(element(popupDrag.node), x, y);
             return true;
@@ -2774,6 +2876,12 @@ public final class UiDocument {
     /** 휠(양수=위로). 마우스 아래에서 안쪽부터 바깥쪽으로 올라가며 처음 처리하는 위젯(예: scroll)이 받는다. */
     private boolean doMouseScrolled(int x, int y, double amount) {
         if (layout == null || popupNode != null) return false;
+        LayoutBox fsb = fullscreenBox();
+        if (fsb != null) {
+            fsb.widget.mouseScrolled(element(fsb.node), x, y, amount);
+            applyDirty();
+            return true;
+        }
         LayoutBox hit = hitTest(x, y);
         boolean[] used = {false};
         Runnable def = () -> {
@@ -2851,6 +2959,13 @@ public final class UiDocument {
     /** 포커스가 있는 위젯에 키를 준다. Tab/Shift+Tab 은 포커스 이동, Esc 는 포커스 해제. @return 처리했으면 true */
     private boolean doKeyPressed(UiKey key, boolean ctrl, boolean shift, UiKeyInfo k) {
         if (layout == null) return false;
+        LayoutBox fsb = fullscreenBox();
+        if (fsb != null) {                                          // 전체 화면: Esc 는 화면을 닫지 않고 전체 화면만 끝낸다
+            if (key == UiKey.ESCAPE) exitFullscreen();
+            else fsb.widget.keyPressed(element(fsb.node), key, ctrl, shift);
+            applyDirty();
+            return true;
+        }
         if (popupNode != null) {
             LayoutBox pb = boxes.get(popupNode);
             boolean used = pb != null && pb.widget != null && pb.widget.popupKey(element(popupNode), key);
@@ -2896,6 +3011,26 @@ public final class UiDocument {
     /** 직전 keydown 의 기본 동작이 실행됐는지(취소됐으면 뒤따르는 글자도 넣지 않는다, 브라우저와 같다). */
     private boolean keyDefaultRan = true;
 
+    /** 직전 keydown 의 기본 동작이 돌았는가(스크립트가 취소하지 않았다). 호스트가 문서가 쓰지 않은 키를 게임 동작에 쓸지 정한다(F10e-7). */
+    public boolean keyDefaultRan() { return keyDefaultRan; }
+
+    /** 직전 pointerdown 의 기본 동작이 돌았는가(스크립트가 취소하지 않았다). 팩 화면의 바깥 버리기가 본다(F10e-7, D34). */
+    public boolean pressDefaultRan() { return pressDefaultRan; }
+
+    private boolean pressDefaultRan = true;
+
+    /** 이 점에서 뿌리(또는 아무것도) 말고는 맞는 요소가 없는가: 패널·격자·글자 위가 아닌 빈 곳(F10e-7 의 바깥, D34). */
+    public boolean emptyAt(int x, int y) {
+        lock.lock();
+        try {
+            if (layout == null) return true;
+            LayoutBox hit = hitTest(x, y);
+            return hit == null || hit == layout;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /**
      * 글자 입력: 스크립트에 {@code beforeinput}(inputType = insertText, data = 그 글자, 취소 가능)이 가고, 글자 넣기가 기본 동작이다.
      * 같은 키의 keydown 이 취소됐으면 글자를 넣지 않는다.
@@ -2916,6 +3051,12 @@ public final class UiDocument {
     }
 
     private boolean doCharTyped(char c) {
+        LayoutBox fsb = fullscreenBox();
+        if (fsb != null) {
+            fsb.widget.charTyped(element(fsb.node), c);
+            applyDirty();
+            return true;
+        }
         LayoutBox fb = focusNode == null ? null : boxes.get(focusNode);
         boolean used = fb != null && fb.widget != null && fb.widget.charTyped(element(focusNode), c);
         if (used) applyDirty();
@@ -2976,6 +3117,14 @@ public final class UiDocument {
     /** 누른 버튼 위에서 뗐을 때 {@code onClick} 액션을, 같은 요소에서 뗐을 때 CLICK 이벤트를 발생시킨다. */
     private boolean doMouseReleased(int x, int y, int button) {
         if (layout == null) return false;
+        if (fullscreenPress != null) {
+            LayoutBox fb = fullscreenPress;
+            fullscreenPress = null;
+            if (fb.widget != null) fb.widget.mouseReleased(element(fb.node), x, y, button);
+            applyDirty();
+            return true;
+        }
+        if (fullscreenNode != null) return true;
         if (popupDrag != null) {
             popupDrag = null;
             return true;

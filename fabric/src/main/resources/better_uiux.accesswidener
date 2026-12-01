@@ -1,0 +1,6 @@
+accessWidener v2 official
+# F10e(screen-replace-plan 5.13): 컨테이너 화면 대체가 슬롯과 GUI 크기를 옮긴다. final 필드 리플렉션 쓰기는 앞으로의 JDK 가 막는다(JEP 500)
+mutable field net/minecraft/world/inventory/Slot x I
+mutable field net/minecraft/world/inventory/Slot y I
+mutable field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen imageWidth I
+mutable field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen imageHeight I

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "GLSL (Better UI/UX pack shader)",
+  "scopeName": "source.glsl.uiux",
+  "patterns": [
+    { "include": "#comments" },
+    { "name": "meta.preprocessor.glsl", "match": "^\\s*#.*$" },
+    { "name": "keyword.control.glsl", "match": "\\b(if|else|for|while|do|break|continue|return|discard|switch|case|default)\\b" },
+    { "name": "storage.modifier.glsl", "match": "\\b(const|uniform|in|out|inout|struct|precision|highp|mediump|lowp)\\b" },
+    { "name": "storage.type.glsl", "match": "\\b(void|bool|int|uint|float|double|[biu]?vec[234]|mat[234]|sampler2D)\\b" },
+    { "name": "constant.language.glsl", "match": "\\b(true|false)\\b" },
+    { "name": "support.variable.uiux", "match": "\\b(uTime|uSize|uPixel|uMouse|uHover|uHoverTime|uPressed|uOpacity|uRadii|uImage|uIterMax)\\b" },
+    { "name": "support.function.uiux", "match": "\\b(effect|noise2|fbm|hash12|sdCircle|sdRoundBox|hsv2rgb|rgb2hsv|rot2|easeInOut)\\b" },
+    { "name": "support.function.glsl", "match": "\\b(texture|mix|clamp|smoothstep|step|sin|cos|tan|atan|pow|exp|log|sqrt|abs|floor|ceil|fract|mod|min|max|length|distance|dot|cross|normalize|reflect|dFdx|dFdy)\\b(?=\\s*\\()" },
+    { "name": "constant.numeric.glsl", "match": "\\b(\\d+\\.?\\d*|\\.\\d+)([eE][-+]?\\d+)?[fFuU]?\\b" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.block.glsl", "begin": "/\\*", "end": "\\*/" },
+        { "name": "comment.line.double-slash.glsl", "match": "//.*$" }
+      ]
+    }
+  }
+}

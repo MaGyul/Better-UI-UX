@@ -57,6 +57,15 @@ class EditorWidgetsTest {
         }
         assertFalse(EditorController.boolOn("visible", "visible"), "HTML 플래그가 아닌 불리언은 true 만 참");
         assertTrue(EditorController.boolOn("visible", ""), "비면 기본값");
+        // F10g-2(D31): <video> 는 속성이 없으면 음소거·자동·반복이 켜짐, <audio> 는 꺼짐. 미디어 값은 false/0/off/no 만 끔
+        assertTrue(EditorController.boolOn("video", "muted", ""), "video muted 기본 켜짐");
+        assertTrue(EditorController.boolOn("video", "autoplay", ""));
+        assertFalse(EditorController.boolOn("video", "controls", ""));
+        assertFalse(EditorController.boolOn("audio", "muted", ""), "audio muted 기본 꺼짐");
+        assertFalse(EditorController.boolOn("video", "muted", "false"));
+        assertFalse(EditorController.boolOn("video", "muted", "0"));
+        assertTrue(EditorController.boolOn("audio", "loop", "loop"));
+        assertEquals(PropertyModel.Kind.BOOL, PropertyModel.kindOf("muted"));
     }
 
     @Test

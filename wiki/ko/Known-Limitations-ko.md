@@ -22,7 +22,7 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 ### UIML 과 내장 태그
 
 - `<list>` 뒤의 `<for-empty>` 는 동작하지 않고, 스크립트는 `<list>` 요소를 만들 수 없다([내장 태그 → 아직 안 되는 것](Built-in-Tags-ko#아직-안-되는-것)).
-- 팩 화면, 서버 화면, 대체된 메뉴 화면의 `<item-slot>`·`<item-grid>` 는 플레이어 자신의 인벤토리만 보인다. 열린 상자는 보이지 않고, 아직 누를 수 없다.
+- 팩 화면, 서버 화면, 대체된 메뉴 화면의 `<item-slot>`·`<item-grid>` 는 플레이어 자신의 인벤토리만 보인다. 열린 상자는 보이지 않는다. `interactive="true"` 칸만 누를 수 있고(가운데 단추 집기는 없다) 크리에이티브에서는 누를 수 없다([인벤토리 칸 누르기](Built-in-Tags-ko#인벤토리-칸-누르기)).
   HUD 에서는 아이템만 보이고 툴팁이 없다. 아이템은 `opacity` 로 흐려지지만 `<player-model>` 은 `opacity` 를, 둘 다 `filter` 를 따르지 않고, 주울 때 핫바의 "통통" 애니메이션이 없다.
   다른 모드(레시피 뷰어, 정렬 모드)는 이 칸을 모른다([인벤토리 칸](Built-in-Tags-ko#인벤토리-칸)).
 - `<player-model>` 은 조상의 이동과 같은 비율 확대만 따른다. 돌리거나 뒤집거나 기울이거나 한쪽만 키우거나, 상자가 화면보다 커지면 그리지 않는다([player-model](Built-in-Tags-ko#player-model)).
@@ -42,7 +42,8 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 - `overflow: scroll|auto` 는 바뀌는 것이 없다(경고). `<scroll>` 을 쓴다. 논리 속성과 `inset` 단축 속성도 없다.
 - 받기는 하지만 다른 값처럼 동작하는 것이 있다([글자](UICSS-Reference-ko#글자), [grid](UICSS-Reference-ko#grid)). `min-content`/`max-content` 트랙은 `auto`, `word-break: keep-all` 은 `normal` 처럼 동작하고,
   `text-shadow` 의 흐림은 그리지 않으며, `overflow-wrap` 은 그 자체로는 효과가 없다(긴 낱말은 늘 잘린다).
-- `.uiml` 안의 인라인 `<style>` 에서 `@property { syntax: '<length>' }` 는 `<![CDATA[ … ]]>` 로 감싸야 한다(또는 `.uicss` 파일에 둔다). `<length>` 가 XML 태그로 읽힌다([등록 변수](UICSS-Reference-ko#등록-변수property)).
+- 팩 셰이더([셰이더](Shaders-ko))는 AGPL `shader-glsl` 애드온이 있어야 하고, 배경과 이미지만 그리며(요소 뒤나 안쪽 후처리 없음), CSS `filter` 아래에서는 그리지 않고,
+  모든 반복에 프레임레이트 기준 상한이 있어 무거운 셰이더는 느린 컴퓨터에서 덜 그려진다.
 
 ### 바닐라 화면 대체
 
@@ -56,7 +57,7 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 - 대체된 컨테이너 화면에서 바닐라 슬롯은 크기를 바꾸거나 돌릴 수 없다. CSS scale/rotate 아래에서는 변환된 칸 가운데에 놓는다(어림, 경고). 이동(translate)은 정확하다([item-slot / item-grid](Built-in-Tags-ko#대체된-컨테이너-화면에서)).
 - 모든 컨테이너 화면을 꾸미는 모드의 쌍둥이 판정은 어림이다(같은 위젯 클래스, 같은 글, 가장 가까운 자리·크기). `foreignWidgets = "vanilla"` 에서는 그런 모드가 있으면 여전히 컨테이너 화면이 바닐라로 남는다([다른 모드가 붙인 버튼](Replacing-Vanilla-Screens-ko#다른-모드가-붙인-버튼)).
 - 레시피 뷰어(JEI, REI, EMI)는 GUI 영역을 보고 창을 놓지만, 바닐라 화면 클래스 하나에 등록한 처리기(클릭 영역, 피할 영역)는 대체된 컨테이너 화면에 맞지 않을 수 있다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
-- 컨테이너 화면에서는 `vanilla-input` 이 효과가 없고, 슬롯 위의 포인터 누름은 문서에 가지 않는다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
+- 컨테이너 화면에서는 `vanilla-input` 이 `vanilla-slots="true"` 와 함께일 때만 된다(꾸미기 모드). 슬롯 위의 포인터 누름은 문서에 가지 않는다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
 - 말·노틸러스 인벤토리는 `container/` id 가 아니라 `class:` id 를 받는다. 슬롯 없는 메뉴 화면(독서대)은 대체하지 않는다([화면 id](Replacing-Vanilla-Screens-ko#화면-id)).
 
 ### HUD
@@ -86,7 +87,7 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 - 코드 편집기에는 `.uijs`/`.uicss` 문법 검사, 자동 완성, 자동 저장이 없다([코드 편집기](In-Game-Editor-ko#코드-편집기)).
 - `<include>` 나 `<use>` 로 펼쳐진 요소는 따로 고를 수 없다. 누르면 파일에 있는 가장 가까운 요소가 골라진다([알아둘 것](In-Game-Editor-ko#알아둘-것)).
 - zip·jar 팩은 열리지만 저장은 거절된다. 그 안의 파일은 외부 편집기로 열 수 없다([외부 편집기](In-Game-Editor-ko#외부-편집기)).
-- 대체된 컨테이너 화면(인벤토리, 상자, 화로)에는 그 자리에서 쓰는 에디터가 없다. 거기서 F8 은 `/uiux edit <id>` 로 문서를 열라는 안내만 띄운다. 서버가 연 화면, 설정 화면, 동의 창은 고칠 수 없다(F8 이 그렇게 알려 준다).
+- 대체된 컨테이너 화면에서 에디터를 연 동안에는 슬롯을 숨기므로 아이템 자리는 에디터를 나와서 확인한다. 서버가 연 화면, 설정 화면, 동의 창은 고칠 수 없다(F8 이 그렇게 알려 준다).
 
 ### mc-viewer
 

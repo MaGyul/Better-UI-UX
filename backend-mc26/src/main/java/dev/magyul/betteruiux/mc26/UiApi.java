@@ -76,6 +76,7 @@ public final class UiApi {
         HudManager.init(configBaseDir);
         RemoteAccess.init(configBaseDir);
         ExternalImages.init(configBaseDir);
+        dev.magyul.betteruiux.mc26.render.ShaderDraws.init(configBaseDir);
         ExternalVideos.init(configBaseDir);
         dev.magyul.betteruiux.mc26.render.MediaSources.init(configBaseDir);
         dev.magyul.betteruiux.mc26.render.MediaNatives.init(configBaseDir);   // FFmpeg 네이티브(필요하면 백그라운드에서 내려받는다)
@@ -185,6 +186,7 @@ public final class UiApi {
         dev.magyul.betteruiux.mc26.bridge.GameBridge.reevaluate();
         dev.magyul.betteruiux.mc26.script.TypesWriter.reevaluate();
         dev.magyul.betteruiux.mc26.render.MediaPlayers.reloadConfig();   // [media] maxVideos(F10v)
+        dev.magyul.betteruiux.mc26.render.ShaderDraws.reloadConfig();   // [shaders] enabled·serverShaders(F10f)
     }
 
     private static volatile boolean reducedMotion;

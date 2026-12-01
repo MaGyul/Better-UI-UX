@@ -30,7 +30,8 @@ public final class AnimSyntax {
             if (times == 0) return I18n.tr("better_uiux.anim.transition_no_duration");
             if (times > 2) return I18n.tr("better_uiux.anim.too_many_times");
             if (easings > 1) return I18n.tr("better_uiux.anim.one_easing");
-            if (prop != null && !prop.equals("all") && !Interpolator.ANIMATABLE.contains(prop) && !Interpolator.LAYOUT.contains(prop)) {
+            // 사용자 정의 속성(--이름)은 전환할 수 있다: @property 로 등록하면 보간하고, 아니면 중간에서 바뀐다(F10c, TransitionSpec)
+            if (prop != null && !prop.equals("all") && !prop.startsWith("--") && !Interpolator.ANIMATABLE.contains(prop) && !Interpolator.LAYOUT.contains(prop)) {
                 return I18n.tr("better_uiux.anim.not_transitionable", prop);
             }
         }

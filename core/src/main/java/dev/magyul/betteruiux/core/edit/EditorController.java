@@ -981,6 +981,14 @@ public final class EditorController {
         int cx = x - panX, cy = y - panY;                   // 이후는 문서 좌표
         boolean underToolbar = toolbarVisible() && y < TOOLBAR_H;
         marqPending = false;
+        if (shiftDown && !ctrlDown) {                                                   // Shift+손잡이: 여러 개 선택보다 크기 조절이 먼저(비율 유지, F10g-5)
+            LayoutBox sel0 = selectedBox();
+            Handle h0 = sel0 != null && sel0.parent != null ? handleAt(sel0, cx, cy) : null;
+            if (h0 != null && h0 != Handle.BODY) {
+                prepareDrag(sel0, h0, cx, cy);
+                return true;
+            }
+        }
         if (ctrlDown || shiftDown) {                                                    // Ctrl/Shift+클릭: 선택에 넣고 빼기(끌기보다 우선)
             LayoutBox mh = hitSource(cx, cy);
             if (mh != null && mh.parent != null) {
@@ -1269,6 +1277,7 @@ public final class EditorController {
             ok = applyReorderDrag(d, mx, my);
         } else {
             Rect target = snapped(d, Geometry.drag(d.startRect, d.handle, dx, dy, d.minW, d.minH));
+            if (shiftDown && d.handle != Handle.BODY) target = Geometry.keepAspect(d.startRect, d.handle, target, d.minW, d.minH);   // Shift: 처음 비율 유지(F10g-5)
             // 가장자리/중심선에 붙인 요소는 그쪽을 기준점으로 삼는다(창 크기가 바뀌어도 그 끝에 붙어 있도록).
             String anchor = Geometry.normalizeAnchor(d.anchor);
             if (autoAnchor && !d.parentFlow) anchor = Geometry.inferAnchor(target, d.parentContent, d.anchor, ANCHOR_T, true);
@@ -3156,13 +3165,14 @@ public final class EditorController {
         }
         switch (row.kind()) {
             case BOOL -> {
-                boolean on = boolOn(key, value);
+                String boxTag = selectedBox() == null ? "" : selectedBox().tag();
+                boolean on = boolOn(boxTag, key, value);
                 Rect box = new Rect(field.x() + 2, field.y() + 2, ROW_H - 4, ROW_H - 4);
                 g.fillRect(box.x(), box.y(), box.w(), box.h(), 0xFF8A8FA8);
                 g.fillRect(box.x() + 1, box.y() + 1, box.w() - 2, box.h() - 2, 0xFF0A0B10);
                 if (on) g.fillRect(box.x() + 2, box.y() + 2, box.w() - 4, box.h() - 4, C_OK);
                 g.drawText(on ? I18n.tr("better_uiux.editor.props.yes") : I18n.tr("better_uiux.editor.props.no"), field.x() + ROW_H + 2, y + 1, C_TEXT, false);
-                if (sees(panel, field)) regions.add(new Region(field, () -> toggleBool(key, value)));
+                if (sees(panel, field)) regions.add(new Region(field, () -> toggleBool(boxTag, key, value)));
             }
             case ENUM -> {
                 g.drawText(fit(value.isBlank() ? I18n.tr("better_uiux.editor.props.default") : value, fieldW - 14), fieldX + 2, y + 1, value.isBlank() ? C_DIM : C_TEXT, false);
@@ -3237,14 +3247,19 @@ public final class EditorController {
      * 속성 칸의 참/거짓. HTML 식 플래그({@link dev.magyul.betteruiux.core.doc.TagSpecs#HTML_FLAGS}: {@code checked}·{@code readonly} …)는 엔진·검사기와
      * 같은 집합으로 위젯처럼 읽는다({@code checked="checked"} 도 켜짐, 결정 D9). 전에는 {@code checked} 만 따로 적어 두어 집합이 늘면 어긋났다.
      */
-    static boolean boolOn(String key, String value) {
-        if (value.isBlank()) return BOOLS.getOrDefault(key, false);
+    static boolean boolOn(String key, String value) { return boolOn("", key, value); }
+
+    /** @param tag 선택한 요소의 태그: {@code <video>} 의 {@code muted} 처럼 태그마다 기본값이 다른 속성(F10g-2) */
+    static boolean boolOn(String tag, String key, String value) {
+        if (value.isBlank()) return PropertyModel.boolDefault(tag, key);
+        if (PropertyModel.mediaFlag(tag, key)) return dev.magyul.betteruiux.core.doc.BuiltinWidgets.MediaAttrs.flag(value, true);
         return dev.magyul.betteruiux.core.doc.TagSpecs.HTML_FLAGS.contains(key) ? dev.magyul.betteruiux.core.xml.UiNode.flagValue(value) : Boolean.parseBoolean(value.trim());
     }
 
-    private void toggleBool(String key, String current) {
-        boolean def = BOOLS.getOrDefault(key, false);
-        boolean now = boolOn(key, current);
+    /** 켬/끔을 바꾼다: 기본값과 같아지면 속성을 지우고, 아니면 명시 값({@code muted="false"})을 쓴다. */
+    private void toggleBool(String tag, String key, String current) {
+        boolean def = PropertyModel.boolDefault(tag, key);
+        boolean now = boolOn(tag, key, current);
         boolean next = !now;
         applyValue(key, next == def ? "" : Boolean.toString(next));
     }

@@ -155,8 +155,9 @@ The listener runs on the client thread before the first layout; an exception in 
 | `narration(el)`, `setNarrator(consumer)` | What the narrator reads for an element; where narration goes |
 | `close()` | Close the screen |
 
-`UiEvent.Type` is `CLICK`, `PRESS`, `RELEASE`, `HOVER_ENTER`, `HOVER_LEAVE` or `CHANGE`. A `UiEvent` has `target()`, `currentTarget()`, `x()`, `y()`,
-`button()` and `stopPropagation()`.
+`UiEvent.Type` is `CLICK`, `PRESS`, `RELEASE`, `HOVER_ENTER`, `HOVER_LEAVE`, `CHANGE` or `SLOT_CLICK` (a slot filled with `items` was clicked,
+[Built-in Tags](Built-in-Tags#slots-filled-by-a-script-or-java)). A `UiEvent` has `target()`, `currentTarget()`, `x()`, `y()`,
+`button()`, `slot()` and `shift()` (`SLOT_CLICK`) and `stopPropagation()`.
 
 `UiElement` reads and changes one element: `attr`/`setAttr`, `text`/`setText`, `addClass`/`removeClass`/`toggleClass`, `setStyle(prop, value)`,
 `setVisible`, `setEnabled`, `parent`, `children`, `query`, `closest`, `appendChild(xml)`, `remove`, `on(type, handler)`, and the laid-out box

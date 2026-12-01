@@ -15,6 +15,48 @@ function test(name, fn) {
   }
 }
 
+// F10f: 팩 셰이더(.fsh) — uniform 읽기(선언 순서, 주석 무시), shader("경로", …) 안 인자 위치
+const glsl = require('../glsl');
+test('glsl: uniform 을 선언 순서대로 읽고 주석은 무시한다', () => {
+  const us = glsl.uniforms(['uniform float speed = 1.5; // uniform vec4 fake;', '/* uniform int no; */',
+    'uniform vec4 tint, glow = vec4(1.0, 0.5, 0.0, 1.0);', 'uniform sampler2D noise;'].join('\n'));
+  assert.deepStrictEqual(us.map((u) => u.name + ':' + u.type), ['speed:float', 'tint:vec4', 'glow:vec4', 'noise:sampler2D']);
+  assert.strictEqual(us[0].init, '1.5');
+  assert.strictEqual(us[2].init, 'vec4(1.0, 0.5, 0.0, 1.0)');
+});
+test('glsl: shader("경로", …) 안의 인자 번호', () => {
+  const t = '#a { background-image: shader("fx/plasma.fsh", 2, #FF0000); }';
+  assert.strictEqual(glsl.shaderCallAt(t, t.indexOf('2,') + 1).arg, 0);
+  assert.deepStrictEqual(glsl.shaderCallAt(t, t.indexOf('#FF') + 1), { path: 'fx/plasma.fsh', arg: 1 });
+  assert.strictEqual(glsl.shaderCallAt(t, t.indexOf('fx/')), null, '경로 안은 인자가 아니다');
+  assert.strictEqual(glsl.shaderCallAt(t, t.length - 1), null, '닫힌 뒤는 아니다');
+  const nested = 'shader("a.fsh", calc(1 + 2), url(x.png), ';
+  assert.strictEqual(glsl.shaderCallAt(nested, nested.length).arg, 2, '괄호 안 쉼표는 세지 않는다');
+});
+
+// F10h: 게임(core UiParserXmlCasesTest)과 같은 표. ok 는 오류가 없고 strictify 가 strict 를 만든다, bad 는 오류가 있다
+const xmlCases = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'core', 'src', 'test', 'resources', 'uiml-xml-cases.json'), 'utf8'));
+const uimlXml = require('../uimlXml');
+test('uimlXml: 게임과 같은 표(느슨한 꼴, 엄격한 꼴, 거절)', () => {
+  for (const c of xmlCases.ok) {
+    assert.deepStrictEqual(uimlXml.check(c.lenient), [], c.name + ' (lenient)');
+    assert.deepStrictEqual(uimlXml.check(c.strict), [], c.name + ' (strict)');
+    assert.strictEqual(uimlXml.strictify(c.lenient), c.strict, c.name);
+    assert.strictEqual(uimlXml.strictify(c.strict), c.strict, c.name + ': 두 번 바꿔도 같다');
+  }
+  for (const c of xmlCases.bad) assert.ok(uimlXml.check(c.xml).length > 0, c.name);
+});
+
+test('uimlXml.check: 문제 위치', () => {
+  const xml = '<screen>\n  <label text="a & b"/>\n</screen>';
+  const p = uimlXml.check(xml);
+  assert.strictEqual(p.length, 1);
+  assert.strictEqual(xml[p[0].offset], '&');
+  assert.deepStrictEqual(uimlXml.positionAt(xml, p[0].offset), { line: 1, character: 17 });
+  const mis = uimlXml.check('<screen><row></column></screen>');
+  assert.ok(mis.some((m) => m.message.includes('</column>')), JSON.stringify(mis));
+});
+
 test('parseUiml: script src, 인라인, script: 참조, id', () => {
   const xml = `<screen>
   <!-- <script src="commented.uijs"/> onClick="script:ghost" -->
