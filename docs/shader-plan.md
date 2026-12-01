@@ -158,4 +158,7 @@ vec4 effect(vec2 uv, vec4 color) {          // uv 0~1(요소 안), color = 텍�
 | S3 | 매개변수 전달 | **정함(2026-11-30, 사용자, `--shader-*` 에서 바꿈): `shader(경로, 값…)` 인자 → 제작자 `uniform` 선언 순서.** `var()` 를 인자에 쓸 수 있고, 움직임은 `shader()` 값 보간과 `@property`(F10c) 로 |
 
 ## 진행
-- [x] 0 조사·예제 관문(2026-12-01)  - [~] 1 core(값·보간·image-shader 끝, lint/XSD/.d.ts 남음)  - [x] 2 backend(그리기·상한 조절·설정·서버 거르기·동의 2026-12-01, NeoForge 실행 확인 남음)  - [ ] 3 텍스트 에디터  - [ ] 4 테스트  - [ ] 5 문서
+- [x] 0 조사·예제 관문(2026-12-01)  - [x] 1 core(값·보간·image-shader·XSD. 셰이더 인자 개수·타입 lint 는 그리기 때 경고로 대신)  - [x] 2 backend(그리기·상한 조절·설정·서버 거르기·동의, NeoForge 손 확인 2026-12-01)
+- [x] 3 텍스트 에디터(게임 안 코드 편집기 GLSL·파일 목록, VS Code `glsl` 언어·완성·설명·`shader()` 인자 힌트. 게임 컴파일 오류를 VS Code 진단으로 보내기는 남음)
+- [x] 4 테스트(core·애드온 단위, GT `ShaderProto`·`DedicatedServer`)  - [x] 5 문서(위키 Shaders 영·한, 관련 쪽)
+- 남은 것(나중): 게임 컴파일 오류 → VS Code 진단, glsl-transformer 가 품은 `org.apache.commons.collections4` 클래스를 다른 패키지로 옮기기(다른 모드와 겹칠 때 대비), `.d.ts` 에 셰이더 없음(CSS 값이라 해당 없음)
