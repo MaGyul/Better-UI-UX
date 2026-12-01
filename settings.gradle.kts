@@ -15,5 +15,7 @@ include("core")
 include("shaded-jaad")
 // 선택 모듈: JavaScript(GraalJS) 스크립트 런타임. 없으면 <script> 는 무시되고 경고만 나온다.
 include("script-graal")
+// 선택 모듈(AGPL-3.0): 팩 GLSL 셰이더 검사·변환(glsl-transformer). 없으면 셰이더는 쓰지 않는다(docs/shader-plan.md S5).
+include("shader-glsl")
 include("fabric")
 include("neoforge")
