@@ -39,7 +39,8 @@ tasks.register<Jar>("bundleJar") {
     archiveClassifier = "bundle"
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from(sourceSets.main.get().output)
-    from(layout.projectDirectory.file("LICENSE")) { into("META-INF") }
+    from(layout.projectDirectory.file("LICENSE")) { into("META-INF") }   // AGPL-3.0 전문
+    from(layout.projectDirectory.file("NOTICE")) { into("META-INF") }    // 이 애드온만 AGPL 인 이유와 묶은 라이브러리
     from(layout.projectDirectory.dir("bundle-meta")) {
         filesMatching(listOf("fabric.mod.json", "META-INF/neoforge.mods.toml")) { expand("version" to project.version.toString()) }
     }
