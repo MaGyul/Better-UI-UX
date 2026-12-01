@@ -10,6 +10,7 @@
 - [Replacing Vanilla Screens](Replacing-Vanilla-Screens)
 - [HUD](HUD)
 - [Images, Video and Audio](Images-Video-Audio)
+- [Shaders](Shaders)
 - [Scripting](Scripting)
 - [Translations](Translations)
 - [Server Sync](Server-Sync)

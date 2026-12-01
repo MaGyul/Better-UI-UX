@@ -69,6 +69,12 @@ while a real mistake (an unclosed tag, `&` in a normal attribute) is an error. O
 - A warning for unknown properties, with a "did you mean" suggestion (`--variables` are not checked).
 - Colour previews and a colour picker. Colours are `#RRGGBBAA` — **alpha last**, as in the game.
 - `var(--x)` goes to the variable's definition: first in the same file, then in the pack's other `.uicss` files.
+- Inside `shader("file.fsh", …)` (also in `.uiml` style attributes) the shader's `uniform`s show as argument hints, in order, with the value each takes ([Shaders](Shaders)).
+
+### `.fsh` / `.glsl` shaders
+
+Pack shaders open as `glsl`: highlighting, completion and hovers for the mod's inputs and helpers (`uTime`, `uPixel`, `uRadii`, `noise2`, …) and an `effect()` snippet.
+Compile errors are shown in the game's error overlay, not in VS Code yet.
 
 ### `manifest.json`
 

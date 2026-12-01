@@ -169,7 +169,8 @@ While editing, animations and hover effects are paused and hot reload of the edi
 
 ## Code editor
 
-**File → Edit in game: name** opens the document (`.uiml`) or a file it loads (`.uicss`, `.uijs`, fragments) in a full-screen code editor.
+**File → Edit in game: name** opens the document (`.uiml`) or a file it loads (`.uicss`, `.uijs`, fragments, shaders used by `shader("…")`) in a full-screen code editor.
+Shaders (`.fsh`, `.glsl`) are coloured as GLSL and reload in the screen within half a second after saving ([Shaders](Shaders)).
 With `[editor] externalEditor = "ingame"`, **Ctrl+E**, **Ctrl+Shift+E** and the `»` buttons open this instead of an outside editor.
 
 | Action | Keys |

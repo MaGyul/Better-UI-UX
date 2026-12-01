@@ -125,9 +125,15 @@ public final class ServerSync {
         var built = dev.magyul.betteruiux.core.sync.ServerBundleBuilder.build(base.resolve("server-ui"), cfg.bool("server.sharePacks", true), packsDir,
                 // 이 모드 자신의 팩(동의 창 등)은 배포하지 않는다: 서버 UI 를 쓰는 클라이언트는 이 모드가 있으니 이미 가지고 있다
                 modRoots.stream().filter(r -> !r.modId().equals("better_uiux")).toList());
+        // 팩 GLSL 셰이더(F10f S4·S5): 애드온이 없으면 셰이더 팩을 빼고, 오류·확실한 무한 반복이 있는 팩도 뺀다. 증명 못 한 반복은 기억한다(클라이언트 확인 창)
+        java.util.Map<String, byte[]> files = new java.util.LinkedHashMap<>(built.files());
+        java.util.List<String> shaderWarnings = new java.util.ArrayList<>();
+        unprovenShaders = java.util.Set.copyOf(dev.magyul.betteruiux.core.shader.ShaderBundleFilter.filter(files,
+                dev.magyul.betteruiux.core.shader.ShaderChecker.find(), shaderWarnings));
         for (String w : built.warnings()) LOG.warn("[better-uiux] server UI bundle: {}", w);
+        for (String w : shaderWarnings) LOG.warn("[better-uiux] server UI bundle: {}", w);
         try {
-            CORE.setBundle(built.files());
+            CORE.setBundle(files);
             long shared = built.files().keySet().stream().filter(p -> p.startsWith(Bundle.SHARED_PACKS + "/")).count();
             LOG.info("[better-uiux] server UI bundle: {} files ({} from uiuxpacks/mod packs), hash {}", built.files().size(), shared,
                     CORE.bundle().manifest().hash().substring(0, 8));
@@ -149,6 +155,11 @@ public final class ServerSync {
         var b = CORE.bundle();
         return I18n.msg("better_uiux.server.cmd.reloaded", b.files().size(), b.manifest().hash().substring(0, 8));
     }
+
+    private static volatile java.util.Set<String> unprovenShaders = java.util.Set.of();
+
+    /** 보내는 셰이더 중 끝남을 증명하지 못한 반복이 있는 것의 번들 경로(F10f S4). */
+    public static java.util.Set<String> unprovenShaders() { return unprovenShaders; }
 
     /** 배포할 번들을 읽었는가(비어 있어도 읽었으면 true). */
     public static boolean bundleLoaded() { return baseDir != null; }

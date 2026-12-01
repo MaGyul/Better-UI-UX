@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "name": "Shader Demo",
+  "version": "1.0.0",
+  "description": "Examples of pack GLSL shaders made with effect() only (needs the shader-glsl addon)",
+  "entry": "index.uiml"
+}

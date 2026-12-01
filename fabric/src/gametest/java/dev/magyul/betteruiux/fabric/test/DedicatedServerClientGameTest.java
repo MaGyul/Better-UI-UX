@@ -69,6 +69,7 @@ public class DedicatedServerClientGameTest implements FabricClientGameTest {
                 commandReplies(ctx, server, name);
                 paramsAndCloseHook(ctx, server, name);
                 reloadCommand(ctx, server);
+                serverShaders(ctx, server, name);
                 publish(ctx, server, name);
             }
         } catch (IOException e) {
@@ -155,6 +156,49 @@ public class DedicatedServerClientGameTest implements FabricClientGameTest {
         String prefix = expected.substring(0, expected.indexOf('X'));
         check(said.startsWith(prefix), "다시 읽기 명령의 답: " + said);
         ctx.waitFor(mc -> UiPacks.get("server:gt_ded2") != null);
+    }
+
+    /**
+     * F10f(S4·S5): 서버 팩의 셰이더. 증명된 반복만 있는 팩·증명 못 한 반복이 있는 팩은 보내고(후자는 서버가 기억한다), 확실한 무한 반복이 있는 팩은
+     * 보내지 않는다. 클라이언트는 증명 못 한 반복이 든 서버 셰이더를 처음 그리려 할 때 동의 창을 띄우고, 허용하면 원래 화면으로 돌아와 그린다.
+     */
+    private void serverShaders(ClientGameTestContext ctx, TestDedicatedServerContext server, String name) {
+        try {
+            Files.deleteIfExists(base.resolve("server-shader-consent.toml"));
+            write(base.resolve("server-ui/gt_shd/manifest.json"), "{\"format\": 1}");
+            write(base.resolve("server-ui/gt_shd/fx/ok.fsh"), "vec4 effect(vec2 uv, vec4 color) { for (int i = 0; i < 4; i++) color.g -= 0.1; return color; }");
+            write(base.resolve("server-ui/gt_shd/fx/spin.fsh"), "vec4 effect(vec2 uv, vec4 color) { float x = 0.0; while (x < 2.0) { x += uv.x * 0.0; } return vec4(x); }");
+            write(base.resolve("server-ui/gt_shd/index.uiml"), "<screen use=\"none\"><row anchor=\"center\" gap=\"8\">"
+                    + "<panel id=\"ok\" width=\"60\" height=\"40\" style=\"background-image: shader('fx/ok.fsh')\"/>"
+                    + "<panel id=\"spin\" width=\"60\" height=\"40\" style=\"background-image: shader('fx/spin.fsh')\"/></row></screen>");
+            write(base.resolve("server-ui/gt_shdinf/manifest.json"), "{\"format\": 1}");
+            write(base.resolve("server-ui/gt_shdinf/fx/forever.fsh"), "vec4 effect(vec2 uv, vec4 color) { while (true) { color.r += 0.1; } return color; }");
+            write(base.resolve("server-ui/gt_shdinf/index.uiml"), "<screen/>");
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        command(server, "serverui reload");
+        ctx.waitFor(mc -> UiPacks.get("server:gt_shd") != null);
+        check(!ctx.computeOnClient(mc -> UiPacks.get("server:gt_shdinf") != null), "확실한 무한 반복이 있는 팩은 보내지 않는다");
+        java.util.Set<String> unproven = server.computeOnServer(s -> ServerSync.unprovenShaders());
+        check(unproven.stream().anyMatch(p -> p.endsWith("gt_shd/fx/spin.fsh")) && unproven.stream().noneMatch(p -> p.endsWith("ok.fsh")),
+                "서버는 증명 못 한 반복이 있는 셰이더만 기억한다: " + unproven);
+        command(server, "serverui open " + name + " server:gt_shd");
+        ctx.waitFor(mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiScreen s
+                && s.uiId().equals(dev.magyul.betteruiux.mc26.script.ShaderConsent.SCREEN_ID), 200);
+        ctx.takeScreenshot("dedicated-shader-consent");
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.script.ShaderConsent.answer(true));
+        ctx.waitFor(mc -> mc.gui.screen() instanceof dev.magyul.betteruiux.mc26.screen.UiScreen s && s.uiId().equals("server:gt_shd"));
+        check(ctx.computeOnClient(mc -> dev.magyul.betteruiux.mc26.script.ShaderConsent.allowed()), "허용하면 이 접속에서 그린다");
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("dedicated-shader-allowed");
+        String remembered = "";
+        try {
+            remembered = Files.readString(base.resolve("server-shader-consent.toml"));
+        } catch (IOException ignored) {
+        }
+        check(remembered.contains("allow"), "선택을 서버마다 기억한다: " + remembered);
+        command(server, "serverui close " + name + " server:gt_shd");
     }
 
     /** F9e(발행): zip 이 차지한 이름과 대소문자만 다른 경로는 거절하고, 팩이 아닌 zip 옆의 폴더로는 받는다. */
@@ -256,7 +300,7 @@ public class DedicatedServerClientGameTest implements FabricClientGameTest {
         Path ui = base.resolve("server-ui");
         deleteTree(base.resolve("ui/gt_dedref.uiml"));
         deleteTree(ui.resolve("gt_dedref.uiml"));
-        for (String n : List.of("gt_ded", "gt_ded2", "GT_DED", "gt_dedzip", "gt_dedicons")) {
+        for (String n : List.of("gt_ded", "gt_ded2", "GT_DED", "gt_dedzip", "gt_dedicons", "gt_shd", "gt_shdinf")) {
             deleteTree(ui.resolve(n));
             deleteTree(packs.resolve(n));
         }

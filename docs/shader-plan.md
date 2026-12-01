@@ -102,6 +102,30 @@ vec4 effect(vec2 uv, vec4 color) {          // uv 0~1(요소 안), color = 텍�
    - (c) **텍스처: 칸이 3개다.** `TextureSetup` 은 텍스처 3장(`texure0`~`2`)이다. `image-shader` 는 `uImage` + `url()` 2장, `background-image` 는 `url()` 3장. 위 상한을 고쳤다.
    - 다른 길로 본 것: 그림 속 그림(`PictureInPictureRenderer`)은 요소마다 화면 밖 텍스처에 자유롭게 그릴 수 있지만 축에 맞춘 사각형으로만 붙여 회전·기울임 변환을 따르지 못하고
      요소마다 텍스처가 든다. 정점 속성만으로는 칸이 모자란다(색 4바이트, UV 2쌍, 법선, 선 두께). 둘 다 쓰지 않는다.
+   **0단계 시제품 결과(2026-12-01, 브랜치 `feat/f10f-shader-proto`)**
+   - 렌더(`mc26/render/PackShaders`, GT `ShaderProto`): 모드 `ShaderSource` 로 컴파일해 `PipelineCache` 에 넣기, 값 블록 `UiuxShader`(std140, `MappableRingBuffer`,
+     `GuiRenderer.draw` 앞에서 올리고 `executeDraw` 의 `drawIndexed` 바로 앞에서 묶음), 요소 번호는 바닐라 `BlitRenderState` 의 정점 색 빨강·불투명도는 알파
+     (사용자 정의 정점 형식·렌더 상태가 필요 없다. 그래서 위 (b) 의 `UV3` 안은 쓰지 않는다)가 된다: 움직이는 플라스마, 같은 파이프라인의 둘째 요소가 제 크기·불투명도로 그려짐.
+   - 오류: 장치는 컴파일 오류를 로그에만 남기고 "파이프라인 없음" 만 준다. 26.3 의 CPU GLSL 컴파일러 `GlslCompiler`(shaderc, 공개 생성자)로 먼저 컴파일해
+     오류 문구를 받고, 붙인 앞부분 줄 수를 빼 제작자 줄로 옮긴다. 같은 소스는 다시 컴파일하지 않는다.
+   - 반복 상한: 손으로 넣은 `while (true)` 가 상한 256 에서 끝나 게임이 멈추지 않음.
+   - GPU 시간: `GpuDevice.createTimestampQueryPool` + `RenderPass.writeTimestamp`(그리기마다 앞뒤), 4 프레임 고리로 읽는다. Fabric GT 에서 요소 셋에 약 23µs, 4 프레임 늦게 온다.
+   - 애드온(`shader-glsl` 모듈, `LoopGuard`, 단위 시험): `glsl-transformer` 2.0.2 의 `SingleASTTransformer` 로 `For`·`While`·`DoWhile` 반복 몸체 앞에 상한 줄을 넣는다
+     (중괄호 없는 몸체는 블록으로 감싼다, 주석 안의 반복은 반복이 아니다). pom 이 ANTLR 도구(icu4j 13MB)를 끌어오므로 빼고 런타임만 쓴다: 묶음 약 1MB.
+   - **예제 관문 통과(2026-12-01)**: 내장 팩 `better_uiux:shader_demo`(흐르는 그라디언트, 노이즈 물결, 마우스를 따라가는 빛, 빛나는 둥근 테두리, 호버 물결,
+     `shader()` 값끼리 전환, 이미지 물결 왜곡, `@property --progress` 디졸브, 마스크 텍스처)가 모두 `effect()` 만으로 경고 없이 그려진다(GT `ShaderProto`, 호버 스크린샷).
+     관문에서 더한 넣는 값: `uHoverTime`(호버가 바뀐 뒤 지난 초), `uPressed`. 찾은 빠진 점: `transition: --이름` 을 문법 검사가 막고 있었다(F10c 의 빠짐, 고침).
+   - 1·2단계 구현(같은 브랜치): core `ShaderValues`(값 읽기)·`Backgrounds`·`UiPainter`(`image-shader`)·`PackAssets`(경로)·`Interpolator`(보간), api `ShaderSpec`·`drawShader`·`drawImageShader`,
+     core `ShaderChecker` 인터페이스, 애드온 `GlslShaderChecker`(상한 넣기, uniform 지우고 목록), backend `ShaderDraws`(파일·핫리로드·인자 잇기·텍스처) ·`PackShaders`(값 블록·상한 조절).
+     glsl-transformer 2.0.2 는 `#line` 을 내지 않아, 제작자 줄의 오류는 원본(숫자 uniform 의 `uniform` 낱말만 뗀 것)을 먼저 컴파일해 받는다.
+   - 2단계 나머지(2026-12-01): 예제 팩을 애드온으로 옮김(설치하면 `better_uiux_shader:shader_demo`), 애드온 모드 메타(Fabric·NeoForge, id `better_uiux_shader`, 양쪽,
+     AGPL-3.0-only)·`LICENSE` 안내문·`bundleJar`(약 1MB). `[shaders] enabled`·`serverShaders`(설정 화면 Screens 탭). 반복 분류(`LoopKinds`: 증명됨·증명 못 함·확실한 무한,
+     무한은 오류). 번들이 `.fsh`·`.glsl` 을 받고, 서버는 `ShaderBundleFilter` 로 애드온 없음·오류·무한 반복이 있는 팩을 빼고 증명 못 한 셰이더를 기억한다.
+     **바뀐 점(확인 창 시점)**: 확인 창은 "접속 전" 이 아니라 "증명 못 한 반복이 든 서버 셰이더를 처음 그리려 할 때" 한 번 뜬다(`ShaderConsent`, 동의 팩 `shaders.uiml`,
+     `server-shader-consent.toml`). 접속 전 요청(`ScriptConsent.Request`)은 뒤에 남는 바이트를 거절해서 넓히면 이전 판 클라이언트가 접속하지 못하고, 셰이더는
+     클라이언트에서만 돌아 서버가 답을 알 필요가 없기 때문이다(프로토콜 그대로).
+   - 아직: NeoForge 실행 확인(Prism, 애드온 포함), 애드온 `LICENSE` 전문(받기 전 사용자 확인), glsl-transformer 가 품은 `org.apache.commons.collections4`
+     클래스가 다른 모드와 겹치는지(NeoForge 같은 패키지 금지), 서버 셰이더 동의 GameTest(전용 서버), 3단계 텍스트 에디터, 5단계 위키.
    - 남은 0단계: 위 방식으로 시제품(파이프라인 하나, 값 버퍼, 믹스인)을 만들어 예제 묶음이 `effect()` 만으로 되는지 본다. 같은 시제품에서 S4 의 반복 상한 넣기와
      GPU 타임스탬프 측정(결과가 몇 프레임 늦게 오는지, 26.3 의 `GpuQueryPool` 이 두 로더에서 되는지)을 확인한다. 파서는 애드온의 `glsl-transformer` 2.0.2(S5): 애드온 jar 크기(ANTLR 런타임 포함),
    두 로더에서 애드온을 찾는 방법을 본다.
@@ -134,4 +158,7 @@ vec4 effect(vec2 uv, vec4 color) {          // uv 0~1(요소 안), color = 텍�
 | S3 | 매개변수 전달 | **정함(2026-11-30, 사용자, `--shader-*` 에서 바꿈): `shader(경로, 값…)` 인자 → 제작자 `uniform` 선언 순서.** `var()` 를 인자에 쓸 수 있고, 움직임은 `shader()` 값 보간과 `@property`(F10c) 로 |
 
 ## 진행
-- [~] 0 조사·예제 관문(조사 끝 2026-12-01, 시제품·예제 남음)  - [ ] 1 core  - [ ] 2 backend  - [ ] 3 텍스트 에디터  - [ ] 4 테스트  - [ ] 5 문서
+- [x] 0 조사·예제 관문(2026-12-01)  - [x] 1 core(값·보간·image-shader·XSD. 셰이더 인자 개수·타입 lint 는 그리기 때 경고로 대신)  - [x] 2 backend(그리기·상한 조절·설정·서버 거르기·동의, NeoForge 손 확인 2026-12-01)
+- [x] 3 텍스트 에디터(게임 안 코드 편집기 GLSL·파일 목록, VS Code `glsl` 언어·완성·설명·`shader()` 인자 힌트. 게임 컴파일 오류를 VS Code 진단으로 보내기는 남음)
+- [x] 4 테스트(core·애드온 단위, GT `ShaderProto`·`DedicatedServer`)  - [x] 5 문서(위키 Shaders 영·한, 관련 쪽)
+- 남은 것(나중): 게임 컴파일 오류 → VS Code 진단, glsl-transformer 가 품은 `org.apache.commons.collections4` 클래스를 다른 패키지로 옮기기(다른 모드와 겹칠 때 대비), `.d.ts` 에 셰이더 없음(CSS 값이라 해당 없음)

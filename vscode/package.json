@@ -18,7 +18,8 @@
     "workspaceContains:**/*.uijs",
     "workspaceContains:**/manifest.json",
     "onLanguage:uicss",
-    "onLanguage:uiml"
+    "onLanguage:uiml",
+    "onLanguage:glsl"
   ],
   "contributes": {
     "languages": [
@@ -49,6 +50,18 @@
           ".uicss"
         ],
         "configuration": "./uicss-language-configuration.json"
+      },
+      {
+        "id": "glsl",
+        "aliases": [
+          "GLSL",
+          "glsl"
+        ],
+        "extensions": [
+          ".fsh",
+          ".glsl"
+        ],
+        "configuration": "./glsl-language-configuration.json"
       }
     ],
     "typescriptServerPlugins": [
@@ -135,6 +148,11 @@
           "meta.embedded.block.javascript": "javascript",
           "meta.embedded.block.uicss": "uicss"
         }
+      },
+      {
+        "language": "glsl",
+        "scopeName": "source.glsl.uiux",
+        "path": "./syntaxes/glsl.tmLanguage.json"
       }
     ],
     "menus": {

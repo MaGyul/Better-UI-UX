@@ -10,6 +10,7 @@ Download from **[GitHub Releases](https://github.com/MaGyul/Better-UI-UX/release
 |---|---|---|
 | `better-uiux-fabric-<version>.jar` or `better-uiux-neoforge-<version>.jar` | The mod | Yes |
 | `better-uiux-script-graal-<version>.jar` | The JavaScript runtime (GraalJS, about 37 MB, mod id `better_uiux_script`). Works on both loaders. It has its own version, raised only when the runtime changes, so it can be older than the mod | Only for packs that use scripts ([Scripting](Scripting)) |
+| `better-uiux-shader-glsl-<version>.jar` | The pack shader addon (mod id `better_uiux_shader`, about 1 MB, both loaders, **AGPL-3.0**). Install it on servers too if their packs use shaders | Only for packs that use shaders ([Shaders](Shaders)) |
 | `better-uiux-<version>.vsix` | The VS Code extension ([VS Code Extension](VS-Code-Extension)) | Only for pack authors |
 | `better-uiux-core-<version>.jar`, `better-uiux-api-<version>.jar` | Compile-time jars for mods that use the [Java API](Java-API) | Only for mod developers |
 
