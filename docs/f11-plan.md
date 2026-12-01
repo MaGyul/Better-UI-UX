@@ -1,0 +1,113 @@
+# F11 계획 (2026-12-02)
+
+> 이 문서가 기준 계획이다. 구현 중 설계가 바뀌면 코드보다 먼저 이 문서를 고친다. [code-fix-plan.md](code-fix-plan.md) 의 F10 다음 단계.
+> 범위: beta.5 뒤 사용자 요청 다섯 가지 + 남은 것 정리(code-issues 8.10~8.16 대조, F10 작은 항목 확인, F10f 에서 미룬 것).
+
+## 묶음
+
+| 단계 | 묶음 | 크기 | 테스트 |
+|---|---|---|---|
+| F11a | 남은 것 대조(코드는 바꾸지 않음) | M | — |
+| F11b | CONTRIBUTING.md | S | — |
+| F11c | slide_menu 설정 버튼 | S | GT `SlideMenu` |
+| F11d | 인게임 텍스트 편집 마우스 | M | GT `Editor`, 단위 |
+| F11e | `<item-grid items>` 의 `slotclick` 에서 든 아이템·누른 칸 조작 | M | core 단위, GT `InventoryWidgets` |
+| F11f | F11a 에서 남은 버그 고치기 | M~L | 항목마다 |
+| F11g | F10f 에서 미룬 것(셰이더 오류 → VS Code, 애드온 패키지 옮기기) | M | vscode `npm test`, 묶음 jar 검사 |
+| F11h | 위키 미리보기 이미지(일반 월드) | M | GT `WikiShots`(이미지만 만든다) |
+
+순서(추천): F11a → F11b → F11c → F11d → F11e → F11f → F11g → F11h. 위키 이미지는 UI 가 바뀐 뒤에 찍어야 다시 찍지 않으므로 마지막.
+릴리스(추천): F11 전부 뒤 1.0.0-beta.6.
+
+## F11a 남은 것 대조
+
+코드는 바꾸지 않고, 지금 코드와 대조해 `docs/code-issues.md` 에 표시만 한다(`— 고침(<커밋>)`, `— 이미 해결(<단계>)`, `— 남음`, `— 버림(이유)`). 결과로 F11f 의 목록을 만든다.
+- **8.10~8.16**(F3~F9 마지막 리뷰에서 남긴 것): "고침" 표시가 없는 항목 약 70 개. 일부는 F10(특히 F10e·F10d)에서 함께 풀렸을 수 있다.
+- **F10 작은 항목**(진행 기록에 흔적이 없는 것):
+  - D21 `6-https-size`: https 크기 상한이 확장자가 아니라 태그를 따르는가(`<audio src="https://….webm">`).
+  - D23 `6-editor-scripts`: 위키 문장("편집 캔버스에서는 스크립트가 돌지 않고, 원래 화면 스크립트는 계속 돈다")이 들어갔는가. 지금 In-Game-Editor 쪽에는 없다.
+  - `7-remote-media-javadoc`, `7-media-players-javadoc`, `7-wrapper-comments`: 주석·javadoc.
+  - 확인됨(남길 것 없음): D24(`&#10;`, 위키 UIML·한계), D29(Ctrl+B, 위키 에디터·한계), 8.6-10(F10b).
+
+## F11b CONTRIBUTING.md
+
+저장소 맨 위 `CONTRIBUTING.md`(영어) + `docs/CONTRIBUTING-ko.md`(한국어, D40). 내용:
+- 모듈 구조(`api`, `core`, `backend-mc26`, `fabric`, `neoforge`, `script-graal`, `shader-glsl`, `shaded-jaad`, `vscode`, `wiki`)와 각 모듈의 라이선스(본체 Apache-2.0, `shader-glsl` AGPL-3.0).
+- 빌드: JDK 25, `./gradlew build`, 애드온 `bundleJar`, vsix `npm run package`.
+- 테스트: core 단위 `:core:test`, 애드온 `:script-graal:test`·`:shader-glsl:test`, GameTest 한 개 `-PgameTests=Name`(고치는 동안), 전체 GameTest(끝날 때 한 번), 서버 스모크
+  `:fabric:runServerSmoke :neoforge:runServerSmoke`, VS Code `cd vscode && npm test`. TagSpecs 를 바꾸면 `:core:generateUimlSchema` 로 XSD 를 다시 만든다.
+- 코드 스타일: 들여쓰기 4칸, 한 줄 160자 안팎, 주석·javadoc 은 이유를 쓴다(무엇은 코드가 말한다). 사용자에게 보이는 글은 언어 파일(`en_us`·`ko_kr` 둘 다)에.
+  26.x 는 난독화가 없어 리플렉션은 이름으로 하되 실패하면 한 번 경고하고 기능을 끈다. 새 Minecraft API 를 쓰기 전에 javap 로 시그니처 확인.
+- 문서: 기능을 바꾸면 위키 영어·한국어(`wiki/X.md`, `wiki/ko/X-ko.md`)를 같은 커밋에. 설계가 큰 것은 `docs/*-plan.md` 를 먼저 고친다.
+- 커밋·PR: 기능 브랜치 → `develop` PR → 릴리스 때 `develop` → `main`. 커밋 제목은 `feat(범위): …`·`fix(범위): …`·`docs(…)`·`test(…)`·`chore(…)` 꼴.
+- 이슈 신고 방법(로그 위치, 오류 화면 복사).
+
+## F11c slide_menu 설정 버튼
+
+slide_menu 팩(`better_uiux:slide_menu`)의 왼쪽 레일 하단, 나가기 버튼(`rail-btn exit`) 바로 위에 **Better UI/UX 설정** 버튼.
+- 누르면 설정 화면(`ConfigScreen`)을 연다. 부모는 지금 일시정지 화면(닫으면 돌아온다). 새 내장 액션 `better_uiux:open_config` 를 둔다(다른 팩도 쓸 수 있게, 위키 액션 목록).
+- 아이콘: 레일의 다른 아이콘과 같은 모양(12px). 지금 아이콘들의 출처(`assets/img`, 라이선스 표기)와 같은 세트의 설정(톱니) 아이콘을 쓴다 — 출처를 확인하고, 받아야 하면 받기 전에 사용자 확인.
+- 툴팁·내레이터 이름은 언어 파일(`slide_menu.settings`).
+- 테스트: GT `SlideMenu` 에 버튼이 나가기 위에 있고 누르면 설정 화면, Esc 로 일시정지로 돌아옴.
+
+## F11d 인게임 텍스트 편집 마우스
+
+사용자 보고: "인게임 텍스트 에디터가 vim 처럼 키보드 조작으로만 된다". 확인한 것: 인게임 **코드 편집기**(`CodeEditorOverlay`)는 코드상 클릭(캐럿), 끌기(선택), 더블 클릭(낱말),
+휠을 받고 위키에도 그렇게 적혀 있다. 그래서 먼저 어느 편집기인지 정한다(**D35**).
+- 후보: (a) 코드 편집기에서 마우스가 실제로는 안 먹는다(버그: 좌표·GUI 배율·스크롤 뒤 줄 계산 등), (b) 비주얼 에디터(F8)의 속성 칸·글자 칸, (c) 문서의 `<textfield>`/`<textarea>` 위젯.
+- 할 일(대상이 정해진 뒤): 클릭으로 캐럿, 끌기 선택(화면 밖으로 끌면 스크롤), 더블 클릭 낱말·세 번 클릭 줄, Shift+클릭 선택 넓히기, 휠·스크롤 막대 끌기,
+  오른쪽 클릭 메뉴(잘라내기·복사·붙여넣기·모두 선택). 키보드 동작은 그대로.
+- 테스트: GT `Editor` 에 실제 마우스 입력으로 캐럿·선택 확인(GUI 배율 2·3), 단위로 좌표 → 줄·열 변환.
+
+## F11e `slotclick` 에서 든 아이템·누른 칸 조작
+
+지금 `items="{binding}"` 칸을 누르면 `slotclick`(`index`, `button`, `shift`, `item`)만 오고, 목록을 바꾸려면 `document.data` 를 통째로 다시 넣어야 한다.
+요청: 이벤트 안에서 **마우스에 든(집은) 아이템**과 **누른 칸의 아이템**을 바로 조작.
+- **D36(추천 a)**: 마우스에 든 아이템이 무엇인가.
+  - (a) **문서마다 가상 커서**(데이터 아이템): 게임 인벤토리와 상관없는 "든 아이템" 을 문서가 가진다. 마우스에 바닐라처럼 그리고(개수·장식), 데이터 칸끼리 집고 놓기를
+    스크립트·Java 가 한 줄로 쓴다. 서버 권한·복제 문제가 없다(게임 인벤토리를 건드리지 않음).
+  - (b) 플레이어의 실제 커서 아이템(`inventoryMenu.getCarried()`): 데이터 칸이 게임 아이템과 섞여 복제·소실 위험이 크고 서버 확인이 필요하다. 추천하지 않음.
+- API(a 기준):
+  - 스크립트: `e.carried`(지금 든 것, 없으면 null), `e.setCarried(item|null)`, `e.setItem(item|null)`(누른 칸의 목록 원소를 바꾼다 — `items` 바인딩이 가리키는 목록을 고쳐
+    다시 그린다), `document.slotCursor`(이벤트 밖에서도 읽고 쓰기). 아이템 값은 지금과 같은 꼴(id 글자, `{id, count, name, enchanted, damage}`, null).
+  - Java: `UiEvent` 의 `carried()`, `setCarried(Object)`, `setItem(Object)`, `UiDocument.slotCursor()`/`setSlotCursor(Object)`.
+  - **D37(추천: 넣는다)**: 스크립트 없이 바닐라처럼 집고 놓는 기본 동작 `<item-grid items="{…}" pickup="true">`(좌클릭 집기·놓기·바꾸기, 우클릭 하나·절반, Shift 는 이벤트만).
+    기본 동작은 `slotclick` 뒤에 돌고 `preventDefault()` 로 막는다. 같은 문서의 데이터 칸끼리만 오간다.
+- 커서 그리기: 문서에 커서 아이템이 있으면 마우스에 그리고, 칸 툴팁은 감춘다(바닐라와 같다). 화면이 닫히면 커서는 비운다(되돌리기는 스크립트 몫, 위키에 적는다).
+- 테스트: core 단위(커서·setItem 이 목록 경로를 고침, 바인딩 다시 그리기), GT `InventoryWidgets`(스크립트로 집고 놓기, `pickup="true"` 로 바꾸기, 게임 인벤토리는 그대로).
+
+## F11f 남은 버그 고치기
+
+F11a 가 "남음" 으로 남긴 것을 영역별로 묶어 고친다(묶음마다 리뷰 → 고치기 → 마지막 리뷰). 목록과 묶음은 F11a 뒤 이 문서에 적는다.
+
+## F11g F10f 에서 미룬 것
+
+1. **셰이더 컴파일 오류 → VS Code 진단**: 게임이 셰이더 오류(파일·줄·문구)를 브리지(`live.js` 연결)로 보내고, 확장이 그 파일의 진단으로 보인다(파일을 고치면 지운다).
+   브리지 메시지 하나 더함(이전 판 확장은 모르는 메시지를 무시하는지 확인).
+2. **애드온 패키지 옮기기**: `shader-glsl` 묶음 jar 안의 glsl-transformer·ANTLR·commons-collections4 클래스를 우리 패키지 아래로 옮긴다(다른 모드가 같은 패키지를
+   가질 때 NeoForge 의 "같은 패키지 두 모듈" 오류, Fabric 의 다른 판 충돌 방지). **D39(추천: Gradle Shadow 플러그인의 relocate)** — 빌드 플러그인을 새로 받는다.
+   대안: 직접 ASM 으로 옮기기(플러그인 없음, 코드가 늘어남). 옮긴 뒤 묶음 jar 의 클래스가 `dev/magyul/betteruiux/shader/` 아래에만 있는지 빌드에서 검사(script-graal 처럼).
+
+## F11h 위키 미리보기 이미지
+
+위키 쪽마다 맨 위에 그 기능을 보여 주는 그림. 평지가 아니라 **일반 월드**에서 찍는다(보는 사람에게 실제 게임처럼).
+- **D38(추천: GameTest 로 자동)**: 고정 시드·좌표·시각·날씨의 일반 월드를 만들어 기능별 화면을 찍는 GT `WikiShots`(평소 GameTest 에서는 건너뛰고 `-PgameTests=WikiShots`
+  로만). UI 가 바뀌면 다시 돌려 같은 구도로 다시 찍는다. 대안: 손으로 찍기(구도는 좋지만 다시 찍기 어렵다).
+- 찍을 것(안): Home(slide_menu 일시정지 + 월드), Replacing Vanilla Screens(대체한 타이틀·옵션·인벤토리·상자 꾸미기 모드), HUD, Images-Video-Audio(영상·컨트롤),
+  Shaders(shader_demo), In-Game Editor(F8 편집 중), Error Overlay, Built-in Tags(api_demo 의 위젯들), MC Viewer, Server Sync(서버 화면), Configuration(설정 화면).
+- 이미지: `wiki/images/<쪽>-<이름>.png`, 1280x720 으로 줄이고 PNG 최적화(한 장 300KB 안팎 목표). 영어·한국어 쪽이 같은 그림을 쓴다(글자가 든 그림은 영어 UI 로).
+- 시드·좌표: 숲·물가·마을이 보이는 곳을 한 번 고른다(D38 에서 함께 정해도 된다).
+
+## 정할 것
+
+| 번호 | 질문 | 추천 |
+|---|---|---|
+| D35 | "키보드로만 되는" 인게임 텍스트 편집기는 어느 것인가 | 사용자 확인 필요(코드 편집기는 코드상 마우스를 받는다). 코드 편집기라면 실제 게임에서 재현해 고친다 |
+| D36 | `slotclick` 의 "마우스에 든 아이템" | **(a) 문서마다 가상 커서**(게임 인벤토리와 따로) |
+| D37 | 스크립트 없는 기본 집기·놓기 `pickup="true"` | **넣는다**(`preventDefault()` 로 막을 수 있게) |
+| D38 | 위키 이미지 찍는 방법 | **GameTest 로 자동**(고정 시드 일반 월드), 시드·좌표는 처음 한 번 고르기 |
+| D39 | 애드온 패키지 옮기기 | **Gradle Shadow 플러그인 relocate**(새 빌드 플러그인 받기) |
+| D40 | CONTRIBUTING 언어 | **영어 `CONTRIBUTING.md` + 한국어 `docs/CONTRIBUTING-ko.md`** |
+
+## 진행
+- [ ] F11a  - [ ] F11b  - [ ] F11c  - [ ] F11d  - [ ] F11e  - [ ] F11f  - [ ] F11g  - [ ] F11h
