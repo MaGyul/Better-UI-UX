@@ -109,11 +109,16 @@ public final class McGfx implements UiGfx {
     }
 
     /** 외부 이미지/영상(file:, UI 팩, https) 또는 요소별 재생기({@code media:번호})의 동적 텍스처인가. */
-    private static boolean isExternal(String texture) { return MediaPlayers.handles(texture) || ExternalImages.handles(texture); }
+    static boolean isExternal(String texture) { return MediaPlayers.handles(texture) || ExternalImages.handles(texture); }
 
     @Override
     public boolean drawShader(dev.magyul.betteruiux.api.ShaderSpec spec, int x, int y, int w, int h, int tl, int tr, int br, int bl, float opacity) {
         return ShaderDraws.draw(g, spec, x, y, w, h, new int[] {tl, tr, br, bl}, opacity);   // 팩 GLSL 셰이더(F10f)
+    }
+
+    @Override
+    public boolean drawImageShader(dev.magyul.betteruiux.api.ShaderSpec spec, String texture, int x, int y, int w, int h, int tl, int tr, int br, int bl, float opacity) {
+        return ShaderDraws.draw(g, spec, texture, x, y, w, h, new int[] {tl, tr, br, bl}, opacity);   // image-shader(F10f)
     }
 
     static ExternalImages.Frame externalFrame(String texture, int w, int h) {

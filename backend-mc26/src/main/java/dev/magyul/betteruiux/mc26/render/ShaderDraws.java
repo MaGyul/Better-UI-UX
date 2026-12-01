@@ -66,6 +66,8 @@ public final class ShaderDraws {
     private record Loaded(String text, long stamp, long checkedAt, ShaderChecker.Result result) {}
 
     private static final Map<String, Loaded> FILES = new HashMap<>();
+    /** 자리 → {호버 0/1, 마지막으로 바뀐 시각}. */
+    private static final Map<String, long[]> HOVER = new HashMap<>();
 
     private static long stampOf(String src) {
         if (UiPacks.isAsset(src)) return UiPacks.assetStamp(src);
@@ -178,6 +180,13 @@ public final class ShaderDraws {
      * @param radii tl, tr, br, bl
      */
     public static boolean draw(GuiGraphicsExtractor g, ShaderSpec spec, int x, int y, int w, int h, int[] radii, float opacity) {
+        return draw(g, spec, null, x, y, w, h, radii, opacity);
+    }
+
+    /**
+     * @param image {@code image-shader} 면 그 이미지의 텍스처 주소(텍스처 0번 칸 = {@code uImage}, {@code url()} 인자는 1·2번 칸), 배경이면 null(0~2번 칸)
+     */
+    public static boolean draw(GuiGraphicsExtractor g, ShaderSpec spec, String image, int x, int y, int w, int h, int[] radii, float opacity) {
         if (w <= 0 || h <= 0) return false;
         ShaderChecker c = checker();
         if (c == null) {
@@ -195,7 +204,8 @@ public final class ShaderDraws {
         StringBuilder defs = new StringBuilder();
         float[] args = new float[PackShaders.ARGS * 4];
         String[] images = new String[3];
-        int k = 0, img = 0;
+        int k = 0, img = image == null ? 0 : 1;
+        if (image != null) images[0] = image;
         List<ShaderSpec.Arg> given = spec.args();
         for (int i = 0; i < r.uniforms().size(); i++) {
             ShaderChecker.Uniform u = r.uniforms().get(i);
@@ -252,7 +262,17 @@ public final class ShaderDraws {
             mx = (float) mc.mouseHandler.getScaledXPos(mc.getWindow());
             my = (float) mc.mouseHandler.getScaledYPos(mc.getWindow());
         }
-        return PackShaders.draw(g, p, x, y, w, h, opacity, mx, my, PackShaders.iterMax(), radii, args, ts);
+        boolean hover = mx >= x && my >= y && mx < x + w && my < y + h;
+        String hk = spec.src() + "@" + x + "," + y + "," + w + "," + h;          // 같은 자리의 같은 셰이더 = 같은 요소로 본다(호버가 바뀐 시각)
+        long now = System.currentTimeMillis();
+        long[] hs = HOVER.computeIfAbsent(hk, q -> new long[] {hover ? 1 : 0, now});
+        if ((hs[0] == 1) != hover) {
+            hs[0] = hover ? 1 : 0;
+            hs[1] = now;
+        }
+        if (HOVER.size() > 512) HOVER.clear();
+        boolean pressed = hover && mc.mouseHandler.isLeftPressed();
+        return PackShaders.draw(g, p, x, y, w, h, opacity, mx, my, PackShaders.iterMax(), radii, args, ts, image != null, (now - hs[1]) / 1000f, pressed);
     }
 
     /** 이미지 인자 → 텍스처 칸 3 개. 아직 읽는 중이거나 없으면 흰 1x1. */
@@ -264,8 +284,13 @@ public final class ShaderDraws {
         for (int i = 0; i < 3; i++) {
             var t = white;
             if (images[i] != null) {
-                ExternalImages.Frame f = McGfx.externalFrame(images[i], w, h);
-                if (f != null) t = tm.getTexture(f.id());
+                if (McGfx.isExternal(images[i])) {
+                    ExternalImages.Frame f = McGfx.externalFrame(images[i], w, h);
+                    if (f != null) t = tm.getTexture(f.id());
+                } else {                                                    // 게임 텍스처(minecraft:textures/...)
+                    var id = net.minecraft.resources.Identifier.tryParse(images[i]);
+                    if (id != null) t = tm.getTexture(id);
+                }
             }
             views[i] = t.getTextureView();
             samplers[i] = t.getSampler();

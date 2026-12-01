@@ -58,7 +58,7 @@ public final class Stylesheet {
             "transform", "transform-origin", "translate", "filter", "backdrop-filter", "clip-path",
             "counter-reset", "counter-increment", "counter-set",
             "background-size", "background-position", "background-repeat", "background-origin", "background-clip",
-            "object-fit", "object-position",
+            "object-fit", "object-position", "image-shader",
             "border-image", "border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat",
             "transition-property", "transition-duration", "transition-timing-function", "transition-delay",
             "animation-name", "animation-duration", "animation-timing-function", "animation-delay",

@@ -54,7 +54,7 @@ public final class PackShaders {
     static final String PIPELINE_PREFIX = "packshader/";
     /** 요소 기록 하나의 vec4 수, 한 프레임 최대 요소 수(블록 크기 = 16 * 2 * 128 = 4KB). */
     /** 기록 하나 = 머리 vec4 3 개(시간·크기 / 마우스·상한·호버 / 모서리 반지름) + 인자 {@link #ARGS} 개. 블록은 16KB(GL 이 보장하는 최소) 안에. */
-    static final int HEADER = 3, ARGS = 16, VEC4_PER_RECORD = HEADER + ARGS, MAX_RECORDS = 48;
+    static final int HEADER = 4, ARGS = 16, VEC4_PER_RECORD = HEADER + ARGS, MAX_RECORDS = 48;
     static final int UBO_SIZE = 16 * VEC4_PER_RECORD * MAX_RECORDS;
 
     /** 모드 uniform 블록 하나: 요소 기록 배열. */
@@ -94,10 +94,49 @@ public final class PackShaders {
             float uHover;
             float uOpacity;
             vec4 uRadii;
+            float uHoverTime;
+            float uPressed;
             int uIterMax;
             int _uiuxIter = 0;
             int _uiuxBase = 0;
             #define uiuxArg(k) uiuxRec[_uiuxBase + %d + (k)]
+            #define uImage Sampler0
+
+            // ---- 도우미(docs/shader-plan.md S1) ----
+            float hash12(vec2 p) {
+                vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                return fract((p3.x + p3.y) * p3.z);
+            }
+            float noise2(vec2 p) {
+                vec2 i = floor(p), f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+            }
+            float fbm(vec2 p) {
+                float v = 0.0, a = 0.5;
+                for (int i = 0; i < 5; i++) { v += a * noise2(p); p = p * 2.0 + vec2(17.0, 9.0); a *= 0.5; }
+                return v;
+            }
+            float sdCircle(vec2 p, float r) { return length(p) - r; }
+            float sdRoundBox(vec2 p, vec2 halfSize, float r) {
+                vec2 q = abs(p) - halfSize + r;
+                return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+            }
+            vec3 hsv2rgb(vec3 c) {
+                vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+                return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
+            }
+            vec3 rgb2hsv(vec3 c) {
+                vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+                vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+                vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+                float d = q.x - min(q.w, q.y);
+                return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x);
+            }
+            mat2 rot2(float a) { float s = sin(a), c = cos(a); return mat2(c, -s, s, c); }
+            float easeInOut(float t) { t = clamp(t, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+            
             """.formatted(VEC4_PER_RECORD * MAX_RECORDS, HEADER);
 
     private static final String MAIN = """
@@ -115,6 +154,9 @@ public final class PackShaders {
                 vec4 a = uiuxRec[_uiuxBase];
                 vec4 b = uiuxRec[_uiuxBase + 1];
                 uRadii = uiuxRec[_uiuxBase + 2];
+                vec4 d = uiuxRec[_uiuxBase + 3];
+                uHoverTime = d.x;
+                uPressed = d.y;
                 uTime = a.x;
                 uSize = a.yz;
                 uPixel = texCoord0 * uSize;
@@ -122,7 +164,7 @@ public final class PackShaders {
                 uMouse = b.xy;
                 uIterMax = int(b.z);
                 uHover = b.w;
-                vec4 c = effect(texCoord0, vec4(1.0));
+                vec4 c = effect(texCoord0, a.w > 0.5 ? texture(Sampler0, texCoord0) : vec4(1.0));   // image-shader 면 그 픽셀의 이미지 색
                 c.a *= uOpacity * _uiuxCover((texCoord0 - 0.5) * uSize);
                 if (c.a <= 0.0) discard;
                 fragColor = c * ColorModulator;
@@ -277,7 +319,7 @@ public final class PackShaders {
      * 셰이더 사각형 하나를 올린다(x, y, w, h 는 GUI 좌표, 지금 pose·scissor 를 따른다). 이번 프레임 요소가 {@link #MAX_RECORDS} 를 넘거나 올릴 수 없으면 false.
      */
     public static boolean draw(GuiGraphicsExtractor g, RenderPipeline p, int x, int y, int w, int h, float opacity, float mouseX, float mouseY, int iterMax) {
-        return draw(g, p, x, y, w, h, opacity, mouseX, mouseY, iterMax, new int[4], new float[ARGS * 4], null);
+        return draw(g, p, x, y, w, h, opacity, mouseX, mouseY, iterMax, new int[4], new float[ARGS * 4], null, false);
     }
 
     /**
@@ -286,7 +328,13 @@ public final class PackShaders {
      * @param textures 텍스처 칸 3 개(null 이면 흰 1x1)
      */
     public static boolean draw(GuiGraphicsExtractor g, RenderPipeline p, int x, int y, int w, int h, float opacity, float mouseX, float mouseY, int iterMax,
-                               int[] radii, float[] args, TextureSetup textures) {
+                               int[] radii, float[] args, TextureSetup textures, boolean image) {
+        return draw(g, p, x, y, w, h, opacity, mouseX, mouseY, iterMax, radii, args, textures, image, 0f, false);
+    }
+
+    /** @param hoverTime 호버가 마지막으로 바뀐 뒤 지난 초, @param pressed 요소 위에서 왼쪽 단추를 누르고 있다 */
+    public static boolean draw(GuiGraphicsExtractor g, RenderPipeline p, int x, int y, int w, int h, float opacity, float mouseX, float mouseY, int iterMax,
+                               int[] radii, float[] args, TextureSetup textures, boolean image, float hoverTime, boolean pressed) {
         if (p == null) return false;
         if (uploaded) {                                                    // 새 프레임의 첫 요소: 지난 프레임 기록을 비운다
             RECORDS.clear();
@@ -299,7 +347,8 @@ public final class PackShaders {
         float[] rec = new float[VEC4_PER_RECORD * 4];
         float mx = mouseX < 0 ? -1 : mouseX - x, my = mouseY < 0 ? -1 : mouseY - y;
         boolean hover = mx >= 0 && my >= 0 && mx < w && my < h;
-        float[] head = {time, w, h, 0, hover ? mx : -1, hover ? my : -1, iterMax, hover ? 1 : 0, radii[0], radii[1], radii[2], radii[3]};
+        float[] head = {time, w, h, image ? 1 : 0, hover ? mx : -1, hover ? my : -1, iterMax, hover ? 1 : 0, radii[0], radii[1], radii[2], radii[3],
+                hoverTime, pressed && hover ? 1 : 0, 0, 0};
         System.arraycopy(head, 0, rec, 0, head.length);
         System.arraycopy(args, 0, rec, HEADER * 4, Math.min(args.length, ARGS * 4));
         RECORDS.add(rec);
