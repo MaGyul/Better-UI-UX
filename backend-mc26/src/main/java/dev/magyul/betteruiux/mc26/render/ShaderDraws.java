@@ -1,0 +1,280 @@
+package dev.magyul.betteruiux.mc26.render;
+
+import dev.magyul.betteruiux.api.ShaderSpec;
+import dev.magyul.betteruiux.core.doc.UiDocument;
+import dev.magyul.betteruiux.core.doc.source.UiPacks;
+import dev.magyul.betteruiux.core.i18n.I18n;
+import dev.magyul.betteruiux.core.shader.ShaderChecker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.render.TextureSetup;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * CSS {@code shader("경로", 값…)} 를 그린다(F10f, docs/shader-plan.md). 파일 읽기(팩 {@code uipack://} 또는 사용자 폴더 {@code shaders/}),
+ * 애드온 {@link ShaderChecker} 로 검사·다시 쓰기(S4·S5: 애드온이 없으면 그리지 않는다), 제작자 {@code uniform} → 값 버퍼 칸·텍스처 칸 잇기,
+ * 그리고 {@link PackShaders} 로 그리기.
+ */
+public final class ShaderDraws {
+    private ShaderDraws() {}
+
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("better-uiux");
+
+    /** 셰이더 파일 크기 상한(docs/shader-plan.md "안전"). */
+    static final int MAX_BYTES = 64 * 1024;
+
+    private static Path baseDir;
+
+    /** {@code <gameDir>/config/better-uiux}: 팩이 아닌 사용자 문서의 셰이더는 그 아래 {@code shaders/} 에서 읽는다. */
+    public static void init(Path configBaseDir) { baseDir = configBaseDir; }
+
+    // ---- 애드온 ----
+
+    private static ShaderChecker checker;
+    private static boolean checkerTried;
+
+    /** 애드온의 검사기(없으면 null). */
+    static ShaderChecker checker() {
+        if (!checkerTried) {
+            checkerTried = true;
+            try {
+                checker = (ShaderChecker) Class.forName(ShaderChecker.IMPLEMENTATION).getDeclaredConstructor().newInstance();
+                LOG.info("[better-uiux] pack shaders enabled (shader-glsl addon found)");
+            } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
+                LOG.info("[better-uiux] pack shaders are off: the shader-glsl addon is not installed");
+            }
+        }
+        return checker;
+    }
+
+    /** GameTest 용: 애드온이 있는가. */
+    public static boolean addonPresent() { return checker() != null; }
+
+    // ---- 파일 ----
+
+    /** 읽은 셰이더: 원문, 그 시각의 표시(바뀌면 다시 읽는다), 검사 결과. */
+    private record Loaded(String text, long stamp, long checkedAt, ShaderChecker.Result result) {}
+
+    private static final Map<String, Loaded> FILES = new HashMap<>();
+
+    private static long stampOf(String src) {
+        if (UiPacks.isAsset(src)) return UiPacks.assetStamp(src);
+        Path f = userFile(src);
+        try {
+            return f == null || !Files.isRegularFile(f) ? -1 : Files.getLastModifiedTime(f).toMillis() ^ Files.size(f);
+        } catch (java.io.IOException e) {
+            return -1;
+        }
+    }
+
+    /** 사용자 폴더의 셰이더 파일({@code config/better-uiux/shaders/<이름>}). 폴더 밖을 가리키면 null. */
+    private static Path userFile(String src) {
+        if (baseDir == null || src.indexOf(':') >= 0) return null;
+        Path root = baseDir.resolve("shaders").normalize();
+        Path f = root.resolve(src).normalize();
+        return f.startsWith(root) ? f : null;
+    }
+
+    private static String read(String src) throws java.io.IOException {
+        byte[] bytes;
+        if (UiPacks.isAsset(src)) {
+            bytes = UiPacks.readAsset(src, MAX_BYTES + 1L);
+        } else {
+            Path f = userFile(src);
+            if (f == null || !Files.isRegularFile(f)) return null;
+            if (Files.size(f) > MAX_BYTES) throw new java.io.IOException(I18n.tr("better_uiux.shader.too_big", MAX_BYTES / 1024));
+            bytes = Files.readAllBytes(f);
+        }
+        if (bytes == null) return null;
+        if (bytes.length > MAX_BYTES) throw new java.io.IOException(I18n.tr("better_uiux.shader.too_big", MAX_BYTES / 1024));
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    /** 원문을 읽고 검사한다. 파일 표시는 0.5초마다 본다(핫리로드). 읽지 못하면 null(이유는 알렸다). */
+    private static Loaded load(String src, ShaderChecker c) {
+        long now = System.currentTimeMillis();
+        Loaded l = FILES.get(src);
+        if (l != null && now - l.checkedAt < 500) return l;
+        long stamp = stampOf(src);
+        if (l != null && l.stamp == stamp) {
+            l = new Loaded(l.text, stamp, now, l.result);
+            FILES.put(src, l);
+            return l;
+        }
+        try {
+            String text = read(src);
+            if (text == null) {
+                report(I18n.tr("better_uiux.shader.missing", src));
+                FILES.remove(src);
+                return null;
+            }
+            l = new Loaded(text, stamp, now, c.check(text));
+            FILES.put(src, l);
+            return l;
+        } catch (java.io.IOException e) {
+            report(I18n.tr("better_uiux.shader.read_failed", src, e.getMessage()));
+            return null;
+        }
+    }
+
+    // ---- 그리기 ----
+
+    /** 숫자 uniform 의 타입 → 값 버퍼 칸에서 꺼내는 식. 모르는 타입이면 null. */
+    static String accessor(String type, int k) {
+        String v = "uiuxArg(" + k + ")";
+        return switch (type) {
+            case "float" -> v + ".x";
+            case "vec2" -> v + ".xy";
+            case "vec3" -> v + ".xyz";
+            case "vec4" -> v;
+            case "int" -> "int(" + v + ".x)";
+            case "ivec2" -> "ivec2(" + v + ".xy)";
+            case "ivec3" -> "ivec3(" + v + ".xyz)";
+            case "ivec4" -> "ivec4(" + v + ")";
+            case "bool" -> "(" + v + ".x != 0.0)";
+            default -> null;
+        };
+    }
+
+    private static final Pattern NUMBER = Pattern.compile("-?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?");
+
+    /** 초기값 식의 숫자들(예 {@code 1.5f}, {@code vec4(1.0f, 0.0f, 0.0f, 1.0f)}). 하나뿐이면 모든 성분에. */
+    static float[] defaults(String init) {
+        float[] out = new float[4];
+        if (init == null) return out;
+        Matcher m = NUMBER.matcher(init);
+        List<Float> nums = new ArrayList<>();
+        while (m.find() && nums.size() < 4) {
+            try {
+                nums.add(Float.parseFloat(m.group()));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (init.trim().toLowerCase(Locale.ROOT).startsWith("true")) nums = List.of(1f);
+        for (int i = 0; i < 4; i++) out[i] = nums.isEmpty() ? 0 : nums.size() == 1 && init.contains("(") ? nums.get(0) : i < nums.size() ? nums.get(i) : 0;
+        return out;
+    }
+
+    /** 원본에서 숫자 uniform 의 {@code uniform} 낱말만 뗀다(줄은 그대로): 오류를 제작자 줄로 받는 검사용. sampler 는 그대로 둔다. */
+    static String checkSource(String text) { return UNIFORM_WORD.matcher(text).replaceAll(""); }
+
+    private static final Pattern UNIFORM_WORD = Pattern.compile("\\buniform\\s+(?!(?:lowp|mediump|highp)?\\s*sampler)");
+
+    private static void report(String message) { UiDocument.reportResource(message); }
+
+    /**
+     * 셰이더 층 하나를 그린다. 그리지 못하면(애드온 없음, 파일 없음, 오류, 인자 타입) 이유를 알리고 false.
+     *
+     * @param radii tl, tr, br, bl
+     */
+    public static boolean draw(GuiGraphicsExtractor g, ShaderSpec spec, int x, int y, int w, int h, int[] radii, float opacity) {
+        if (w <= 0 || h <= 0) return false;
+        ShaderChecker c = checker();
+        if (c == null) {
+            report(I18n.tr("better_uiux.shader.no_addon"));
+            return false;
+        }
+        Loaded l = load(spec.src(), c);
+        if (l == null) return false;
+        ShaderChecker.Result r = l.result;
+        if (!r.ok()) {
+            report(I18n.tr("better_uiux.shader.error", name(spec.src()), String.join("; ", r.errors())));
+            return false;
+        }
+        // uniform ↔ 인자(선언 순서, S3)
+        StringBuilder defs = new StringBuilder();
+        float[] args = new float[PackShaders.ARGS * 4];
+        String[] images = new String[3];
+        int k = 0, img = 0;
+        List<ShaderSpec.Arg> given = spec.args();
+        for (int i = 0; i < r.uniforms().size(); i++) {
+            ShaderChecker.Uniform u = r.uniforms().get(i);
+            ShaderSpec.Arg a = i < given.size() ? given.get(i) : null;
+            if (u.type().startsWith("sampler")) {
+                if (!u.type().equals("sampler2D") || img >= 3) {
+                    report(I18n.tr("better_uiux.shader.uniform_unsupported", u.name(), u.type()));
+                    return false;
+                }
+                if (a != null && !(a instanceof ShaderSpec.Image)) {
+                    report(I18n.tr("better_uiux.shader.arg_type", i + 1, u.name(), u.type()));
+                    return false;
+                }
+                images[img] = a instanceof ShaderSpec.Image im ? im.src() : null;
+                defs.append("#define ").append(u.name()).append(" Sampler").append(img).append('\n');
+                img++;
+                continue;
+            }
+            String acc = accessor(u.type(), k);
+            if (acc == null || k >= PackShaders.ARGS) {
+                report(I18n.tr("better_uiux.shader.uniform_unsupported", u.name(), u.type()));
+                return false;
+            }
+            float[] v;
+            if (a == null) v = defaults(u.init());
+            else if (a instanceof ShaderSpec.Num n) {
+                v = new float[4];
+                float[] src = n.values();
+                for (int j = 0; j < 4; j++) v[j] = j < src.length ? src[j] : src.length == 1 && !u.type().equals("float") ? src[0] : 0;
+            } else if (a instanceof ShaderSpec.Color col) {
+                int argb = col.argb();
+                v = new float[] {(argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f, (argb >>> 24) / 255f};
+            } else {
+                report(I18n.tr("better_uiux.shader.arg_type", i + 1, u.name(), u.type()));
+                return false;
+            }
+            System.arraycopy(v, 0, args, k * 4, 4);
+            defs.append("#define ").append(u.name()).append(" (").append(acc).append(")\n");
+            k++;
+        }
+        if (given.size() > r.uniforms().size()) report(I18n.tr("better_uiux.shader.extra_args", given.size(), r.uniforms().size()));
+        String userCode = defs + r.code();
+        String key = Integer.toHexString((spec.src() + "\n" + userCode).hashCode()) + "_" + Integer.toHexString(l.text.hashCode());
+        var p = PackShaders.pipeline(key, userCode, checkSource(l.text));
+        if (p == null) {
+            String err = PackShaders.error(key);
+            report(I18n.tr("better_uiux.shader.error", name(spec.src()), err == null ? "?" : err.replace(key + ":", "line ")));
+            return false;
+        }
+        TextureSetup ts = textures(images, w, h);
+        Minecraft mc = Minecraft.getInstance();
+        float mx = -1, my = -1;
+        if (mc.gui.screen() != null) {
+            mx = (float) mc.mouseHandler.getScaledXPos(mc.getWindow());
+            my = (float) mc.mouseHandler.getScaledYPos(mc.getWindow());
+        }
+        return PackShaders.draw(g, p, x, y, w, h, opacity, mx, my, PackShaders.iterMax(), radii, args, ts);
+    }
+
+    /** 이미지 인자 → 텍스처 칸 3 개. 아직 읽는 중이거나 없으면 흰 1x1. */
+    private static TextureSetup textures(String[] images, int w, int h) {
+        var tm = Minecraft.getInstance().getTextureManager();
+        var white = tm.getTexture(RoundPipelines.WHITE);
+        var views = new com.mojang.renderpearl.api.textures.GpuTextureView[3];
+        var samplers = new com.mojang.renderpearl.api.textures.GpuSampler[3];
+        for (int i = 0; i < 3; i++) {
+            var t = white;
+            if (images[i] != null) {
+                ExternalImages.Frame f = McGfx.externalFrame(images[i], w, h);
+                if (f != null) t = tm.getTexture(f.id());
+            }
+            views[i] = t.getTextureView();
+            samplers[i] = t.getSampler();
+        }
+        return new TextureSetup(views[0], views[1], views[2], samplers[0], samplers[1], samplers[2]);
+    }
+
+    private static String name(String src) {
+        int slash = src.lastIndexOf('/');
+        return slash >= 0 ? src.substring(slash + 1) : src;
+    }
+}
