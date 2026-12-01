@@ -65,6 +65,13 @@ public interface UiGfx {
     default boolean fillRoundGradient(int x, int y, int w, int h, int tl, int tr, int br, int bl, GradientSpec spec) { return false; }
 
     /**
+     * 팩 GLSL 셰이더로 둥근 사각형을 채운다(F10f, {@link ShaderSpec}). 지원하지 않거나(셰이더 애드온 없음, 끔) 셰이더를 쓸 수 없으면 아무것도 그리지 않고 false.
+     *
+     * @param opacity 요소의 불투명도(0~1)
+     */
+    default boolean drawShader(ShaderSpec spec, int x, int y, int w, int h, int tl, int tr, int br, int bl, float opacity) { return false; }
+
+    /**
      * 텍스처(이미지/영상) 전체를 둥근 사각형 모양으로 잘라 그린다(부드러운 가장자리). 텍스처의 일부 영역(uv)은 지원하지 않는다.
      * 지원하지 않으면 아무것도 그리지 않고 false.
      */

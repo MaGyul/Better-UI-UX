@@ -243,6 +243,7 @@
   "better_uiux.diag.badge_errors": "%s error(s)",
   "better_uiux.diag.badge_warnings": "%s warning(s)",
   "better_uiux.diag.none": "No recent UI errors",
+  "better_uiux.shader.bad_value": "shader(): %s",
   "better_uiux.diag.resource_failed": "Cannot load '%s': %s",
   "better_uiux.diag.resource_bad_id": "Invalid %s id '%s'",
   "better_uiux.doc.import_cycle": "Style: @import '%s' is circular or nested too deeply",

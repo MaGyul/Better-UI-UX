@@ -27,6 +27,8 @@ public sealed interface DrawCommand {
 
     record FillGradient(int x, int y, int w, int h, int topArgb, int bottomArgb) implements DrawCommand {}
 
+    record DrawShader(ShaderSpec spec, int x, int y, int w, int h, int tl, int tr, int br, int bl, float opacity) implements DrawCommand {}
+
     record DrawTexture(String texture, int x, int y, int w, int h,
                        float u, float v, int regionW, int regionH, int texW, int texH, int argb) implements DrawCommand {}
 

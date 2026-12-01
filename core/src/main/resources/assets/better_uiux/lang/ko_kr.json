@@ -243,6 +243,7 @@
   "better_uiux.diag.badge_errors": "오류 %s",
   "better_uiux.diag.badge_warnings": "경고 %s",
   "better_uiux.diag.none": "최근 UI 오류가 없습니다",
+  "better_uiux.shader.bad_value": "shader(): %s",
   "better_uiux.diag.resource_failed": "'%s' 을(를) 불러오지 못했습니다: %s",
   "better_uiux.diag.resource_bad_id": "잘못된 %s id '%s'",
   "better_uiux.doc.import_cycle": "스타일: @import '%s' 가 순환하거나 너무 깊습니다",
