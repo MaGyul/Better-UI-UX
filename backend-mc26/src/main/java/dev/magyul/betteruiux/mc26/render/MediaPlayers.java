@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>안전망: 1.5초 넘게 그려지지 않은 문서(닫는 경로에서 {@link #release} 를 못 부른 경우)는 {@link #tick} 이 정리한다.
  *       그 문서가 다시 그려지면(HUD 를 F1 로 숨겼다 켬 등) Host 가 다시 등록되고 재생기를 새로 만든다(처음부터 재생).</li>
  *   <li>속성: {@code autoplay loop muted volume category}. {@code <video>} 는 예전과 같게 속성이 없으면 자동·반복 재생 + 음소거,
- *       {@code <audio>} 는 HTML 처럼 속성을 써야 켜진다. 값 {@code "false"}/{@code "0"} 은 끔, 그 밖(빈 값 포함)은 켬.</li>
+ *       {@code <audio>} 는 HTML 처럼 속성을 써야 켜진다. 값 {@code "false"}/{@code "0"}/{@code "off"}/{@code "no"}(대소문자 무시)는 끔, 그 밖(빈 값 포함)은 켬({@code BuiltinWidgets.MediaAttrs.flag}).</li>
  * </ul>
  */
 public final class MediaPlayers {

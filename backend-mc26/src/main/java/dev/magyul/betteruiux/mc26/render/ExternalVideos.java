@@ -37,14 +37,14 @@ import org.slf4j.LoggerFactory;
  *   <li>상한: 동시에 최대 {@value #MAX_ACTIVE}개 재생(해독 스레드는 쫓겨난 항목 것까지 전역으로 센다), 해독 크기는 가장 긴 변 {@value #MAX_SIDE}px 이하로 줄인다.
  *       계속 반복(loop) 재생한다.</li>
  *   <li>다시 열면(쉬었다 다시 그릴 때, 실패 뒤 다시 시도) 그때 고른 해독기의 크기를 쓴다: 프레임마다 크기를 실어 바뀌면 텍스처를 다시 만든다.</li>
- *   <li>실패한 영상은 그리는 동안 {@value #RETRY_MS}ms 마다(https 는 다시 받으므로 {@value #REMOTE_RETRY_MS}ms 부터 두 배씩 늘려), 그리고 FFmpeg 가 준비될 때({@link #retryFailures()}) 다시 연다.</li>
+ *   <li>실패한 영상은 그리는 동안 {@value #RETRY_MS}ms 마다(https 는 다시 받으므로 30초부터 두 배씩 늘려, {@link dev.magyul.betteruiux.core.net.RemoteMedia#retryDelayMs}), 그리고 FFmpeg 가 준비될 때({@link #retryFailures()}) 다시 연다.</li>
  *   <li>캐시는 {@value #MAX_ENTRIES}개 안팎. 프레임 끝({@link RenderFrames#endFrame()})에 그 프레임에 그리지 않은 것만 오래된 것부터 쫓아낸다.</li>
  * </ul>
  */
 public final class ExternalVideos {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     static final int MAX_ACTIVE = 3, MAX_ENTRIES = 6, MAX_SIDE = 960, QUEUE = 4;
-    private static final long IDLE_STOP_MS = 2500, RETRY_MS = 5000, REMOTE_RETRY_MS = 30_000, REMOTE_RETRY_MAX_MS = 600_000;
+    private static final long IDLE_STOP_MS = 2500, RETRY_MS = 5000;
     private static final String PREFIX = "file:";
 
     private static Path baseDir;
@@ -155,11 +155,11 @@ public final class ExternalVideos {
 
     /**
      * 실패한 영상을 다시 열 때까지 기다릴 시간. 로컬 파일은 {@value #RETRY_MS}ms. https 는 다시 열 때마다 파일을 다시 받으므로
-     * (성공한 것만 캐시한다) {@value #REMOTE_RETRY_MS}ms 부터 실패할 때마다 두 배로, 최대 {@value #REMOTE_RETRY_MAX_MS}ms.
+     * (성공한 것만 캐시한다) {@link dev.magyul.betteruiux.core.net.RemoteMedia#retryDelayMs}: 30초부터 실패할 때마다 두 배로, 최대 10분.
      */
     private static long retryDelay(Entry e) {
         if (!RemoteUrl.looksRemote(e.name)) return RETRY_MS;
-        return Math.min(REMOTE_RETRY_MAX_MS, REMOTE_RETRY_MS << Math.min(10, Math.max(0, e.failures - 1)));
+        return dev.magyul.betteruiux.core.net.RemoteMedia.retryDelayMs(e.failures);
     }
 
     /** FFmpeg 가 새로 준비됐다: 실패한 영상을 다음에 그릴 때 바로 다시 연다(렌더 스레드). */

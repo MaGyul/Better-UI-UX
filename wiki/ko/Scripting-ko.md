@@ -67,7 +67,7 @@ maxWaitMillis  = 5000     # 계속 바뀌어도 첫 변경 뒤 이만큼 지나�
 - 이벤트 속성 값이 `script:이름` 이면(`onClick`, `onChange`, `onSubmit`, `onPress` — [UIML 레퍼런스](UIML-Reference-ko#이벤트와-액션)) 전역 함수 `이름` 을
   `fn.call(요소, event)` 로 부른다. `this` 는 그 요소, `event.type` 은 `'action'` 이다. 에디터의 이벤트 칸은 스크립트 함수를 자동 완성한다.
 - `function onInit()` 을 두면(선택) 맨 위 코드를 실행한 뒤 한 번 불린다. 이어서 `window` 에 `DOMContentLoaded` 와 `load` 이벤트가 온다.
-- 핫리로드나 문서가 바뀌면 스크립트는 처음부터 다시 시작한다. [인게임 에디터](In-Game-Editor-ko) 안에서는 스크립트가 돌지 않는다(문서 구조만 편집한다).
+- 핫리로드나 문서가 바뀌면 스크립트는 처음부터 다시 시작한다. [인게임 에디터](In-Game-Editor-ko)의 편집 캔버스에서는 스크립트가 돌지 않는다(문서 구조의 사본을 편집한다). 에디터를 연 원래 화면의 스크립트는 에디터가 열린 동안에도 계속 돈다.
 
 ```js
 function onInit() {                                // 맨 위 코드 실행 뒤 한 번

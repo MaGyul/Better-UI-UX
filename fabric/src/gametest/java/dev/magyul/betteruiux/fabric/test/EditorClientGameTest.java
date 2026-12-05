@@ -254,6 +254,15 @@ public class EditorClientGameTest implements FabricClientGameTest {
         check(find(ctx, "복구") == null, "대소문자만 다른 id 가 예전 이름으로 남긴 임시 저장본을 복구하라고 묻지 않아야 한다");
         check(editor(ctx, ed -> ed.text().contains("own case") && !ed.isDirty()), "자기 글 그대로여야 한다");
         check(Files.exists(oldCase), "예전 파일은 건드리지 않는다");
+
+        // 실행 폴더에 시험 팩을 남기지 않는다(code-issues 8.13-6: 브리지 팩 목록에 보였다)
+        Path pack = FabricLoader.getInstance().getGameDir().resolve("uiuxpacks/gt_autoname");
+        try (var files = Files.walk(pack)) {
+            for (Path p : files.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
+        } catch (java.io.IOException e) {
+            throw new AssertionError("시험 팩을 지우지 못함: " + e);
+        }
+        ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.reloadPacks());
     }
 
     /**

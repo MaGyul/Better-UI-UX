@@ -39,7 +39,7 @@ public final class MediaSources {
     private static final Logger LOG = LoggerFactory.getLogger("better_uiux");
     private static final String PREFIX = "file:";
     static final long CACHE_LIMIT_BYTES = 512L * 1024 * 1024;
-    private static final long RETRY_MS = 5000, REMOTE_RETRY_MS = 30_000, REMOTE_RETRY_MAX_MS = 600_000;
+    private static final long RETRY_MS = 5000;
 
     private static volatile Path baseDir;
     private static final ExecutorService PROBE = Executors.newSingleThreadExecutor(r -> {
@@ -184,12 +184,12 @@ public final class MediaSources {
     private record Probe(MediaDecoder.Info info, long failedAt, List<Runnable> waiting, int failures) {}
 
     /**
-     * 실패한 알아보기를 다시 할 때까지의 시간. 파일·팩은 {@value #RETRY_MS}ms, https 는 다시 내려받으므로 {@value #REMOTE_RETRY_MS}ms 부터
-     * 두 배씩, 최대 {@value #REMOTE_RETRY_MAX_MS}ms({@code ExternalVideos} 와 같다, code-issues 8.12-9).
+     * 실패한 알아보기를 다시 할 때까지의 시간. 파일·팩은 {@value #RETRY_MS}ms, https 는 다시 내려받으므로 {@link RemoteMedia#retryDelayMs}
+     * (30초부터 두 배씩, 최대 10분. {@code ExternalVideos} 와 같다, code-issues 8.12-9).
      */
     static long retryMs(String src, int failures) {
         if (!RemoteUrl.looksRemote(src)) return RETRY_MS;
-        return Math.min(REMOTE_RETRY_MAX_MS, REMOTE_RETRY_MS << Math.min(10, Math.max(0, failures - 1)));
+        return RemoteMedia.retryDelayMs(failures);
     }
 
     private static final Map<String, Probe> INFO = new ConcurrentHashMap<>();
