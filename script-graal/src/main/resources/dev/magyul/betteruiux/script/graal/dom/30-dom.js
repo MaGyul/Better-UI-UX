@@ -930,6 +930,24 @@
   const document = Object.create(Document.prototype);
   Object.defineProperty(globalThis, 'document', {value: document, writable: false, configurable: true});
 
+  // ---- document.slotCursor: items 칸끼리 집고 놓는 문서의 가상 커서(F11e). 게임 인벤토리와 상관없다 ----
+  Object.defineProperty(Document.prototype, 'slotCursor', {
+    get: function () {
+      const json = D.slotCursorGet();
+      return json == null ? null : R.jsonParse(json);
+    },
+    set: function (v) {
+      if (v == null) {
+        D.slotCursorSet(null);
+        return;
+      }
+      const json = R.jsonStringify(v);
+      if (json === undefined) throw new TypeError('document.slotCursor: value is not JSON-serializable');
+      D.slotCursorSet(json);
+    },
+    enumerable: true, configurable: true
+  });
+
   // ---- document.data: 문서의 {이름} 바인딩에 값을 준다 ----
   // 값은 JSON 으로 보내고, 읽을 때는 문서의 지금 값(양방향 바인딩 {=이름} 으로 바뀐 것 포함)의 얼린 복사본을 돌려준다
   // (제자리에서 고쳐도 문서에 반영되지 않으므로 아예 막는다 → 다시 대입한다). 같은 값이면 같은 객체를 돌려준다.

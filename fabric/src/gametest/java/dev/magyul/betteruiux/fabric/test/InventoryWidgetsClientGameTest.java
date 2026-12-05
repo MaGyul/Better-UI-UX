@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.fabric.test;
 
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
+import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.magyul.betteruiux.core.diag.UiDiagnostic;
@@ -89,6 +90,24 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                   </column>
                 </screen>
                 """);
+        // F11e(D36, D37): 데이터 칸끼리 문서의 가상 커서로 집고 놓기. #bag 은 pickup="true", #script 는 스크립트가 e.setItem/e.setCarried 로 바꾼다
+        write(packs.resolve("gt_inv/pickup.uiml"), """
+                <screen>
+                  <script>
+                    document.data.bag = [{id: 'minecraft:emerald', count: 12}, null, 'minecraft:apple', null];
+                    document.data.box = ['minecraft:stone'];
+                    var events = 0;
+                    document.getElementById('bag').addEventListener('slotclick', function () { events++; document.data.events = events; });
+                    document.getElementById('script').addEventListener('slotclick', function (e) {
+                      var was = e.item; e.setItem(e.carried); e.setCarried(was);
+                    });
+                  </script>
+                  <column anchor="center" gap="4">
+                    <item-grid id="bag" items="{bag}" count="4" columns="4" pickup="true"/>
+                    <item-grid id="script" items="{box}" count="1"/>
+                  </column>
+                </screen>
+                """);
         // F10e-6(screen-replace-plan 8.6 2단계): interactive 칸만 인벤토리 클릭을 보낸다. #look 은 표시만, #craft 는 제작 칸(거절)
         write(packs.resolve("gt_inv/interactive.uiml"), """
                 <screen>
@@ -131,6 +150,7 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
                 prepare(ctx, world);
                 stacksPainted(ctx);
                 dataItems(ctx);
+                pickupCells(ctx);
                 tooltips(ctx);
                 editorSelectionNoTooltip(ctx);
                 overVanillaChest(ctx, world);
@@ -476,6 +496,93 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
         check(clicked.equals(List.of(3)), "누른 칸의 목록 번호로 SLOT_CLICK: " + clicked);
         check(ctx.computeOnClient(mc -> mc.player.getInventory().countItem(Items.DIAMOND)) == diamonds, "게임 인벤토리는 바뀌지 않는다");
         openDisplay(ctx);                                                  // 다음 시험(툴팁)이 보는 화면으로 돌아간다
+    }
+
+    /**
+     * F11e(D36, D37): {@code pickup="true"} 데이터 칸을 실제 마우스로: 왼쪽 집기 → 오른쪽 하나 놓기 → 다른 아이템과 바꾸기 → 빈 칸에 놓기.
+     * 스크립트 칸은 {@code e.setItem}/{@code e.setCarried} 로 커서와 바꾼다. 커서는 마우스에 그려지고, 게임 인벤토리는 그대로, 닫으면 비워진다.
+     */
+    private void pickupCells(ClientGameTestContext ctx) {
+        config(Map.of("scripting.enabled", "true"));
+        ctx.runOnClient(mc -> UiApi.configChanged());
+        try {
+            pickupCellsWithScripts(ctx);
+        } finally {
+            config(Map.of("scripting.enabled", "false"));
+            ctx.runOnClient(mc -> UiApi.configChanged());
+        }
+    }
+
+    private void pickupCellsWithScripts(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> UiApi.open("packs:gt_inv/pickup"));
+        waitReady(ctx);
+        waitUntil(ctx, mc -> doc(mc).evaluate("bag") instanceof List<?>, "스크립트가 bag 을 채운다");
+        ctx.waitTicks(3);
+        int inventoryItems = ctx.computeOnClient(mc -> {
+            int n = 0;
+            var inv = mc.player.getInventory();
+            for (int i = 0; i < inv.getContainerSize(); i++) n += inv.getItem(i).getCount();
+            return n;
+        });
+        int[] bag = ctx.computeOnClient(mc -> {
+            var e = doc(mc).query("#bag");
+            return new int[] {e.x(), e.y()};
+        });
+        java.util.function.IntFunction<int[]> cell = k -> new int[] {bag[0] + k * 18 + 9, bag[1] + 9};
+
+        clickCell(ctx, cell.apply(0), MOUSE_BUTTON_LEFT);                  // 에메랄드 12 집기
+        check(state(ctx).equals("-,-,apple1,-|emerald12"), "왼쪽 클릭은 집는다: " + state(ctx));
+        hover(ctx, cell.apply(1));
+        ctx.takeScreenshot("inv-widgets-pickup-cursor");
+        clickCell(ctx, cell.apply(1), MOUSE_BUTTON_RIGHT);                 // 하나 놓기
+        check(state(ctx).equals("-,emerald1,apple1,-|emerald11"), "오른쪽 클릭은 하나 놓는다: " + state(ctx));
+        clickCell(ctx, cell.apply(2), MOUSE_BUTTON_LEFT);                  // 사과와 바꾸기
+        check(state(ctx).equals("-,emerald1,emerald11,-|apple1"), "다른 아이템이면 바꾼다: " + state(ctx));
+        clickCell(ctx, cell.apply(1), MOUSE_BUTTON_LEFT);                  // 사과(다름) ↔ 에메랄드 1
+        clickCell(ctx, cell.apply(2), MOUSE_BUTTON_LEFT);                  // 에메랄드 1 을 11 에 합치기
+        check(state(ctx).equals("-,apple1,emerald12,-|-"), "같은 아이템은 합친다: " + state(ctx));
+        check(ctx.computeOnClient(mc -> doc(mc).evaluate("events")) instanceof Number n && n.intValue() == 5, "slotclick 은 기본 동작 전에 스크립트로 간다");
+
+        int[] box = center(ctx, "#script");
+        clickCell(ctx, cell.apply(1), MOUSE_BUTTON_LEFT);                  // 사과 집기
+        clickCell(ctx, box, MOUSE_BUTTON_LEFT);                            // 스크립트: 돌과 바꾼다
+        check(state(ctx).equals("-,-,emerald12,-|stone1"), "스크립트의 setItem/setCarried: " + state(ctx));
+        check("minecraft:apple".equals(ctx.computeOnClient(mc -> String.valueOf(((List<?>) doc(mc).evaluate("box")).get(0)))), "스크립트 칸에 사과");
+
+        int after = ctx.computeOnClient(mc -> {
+            int n = 0;
+            var inv = mc.player.getInventory();
+            for (int i = 0; i < inv.getContainerSize(); i++) n += inv.getItem(i).getCount();
+            return n;
+        });
+        check(after == inventoryItems, "게임 인벤토리는 그대로: " + inventoryItems + " → " + after);
+        UiDocument d = ctx.computeOnClient(InventoryWidgetsClientGameTest::doc);
+        ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);
+        waitUntil(ctx, mc -> mc.gui.screen() == null, "닫힌다");
+        check(d.slotCursor() == null, "닫으면 가상 커서를 비운다");
+        openDisplay(ctx);
+    }
+
+    private static void clickCell(ClientGameTestContext ctx, int[] at, int button) {
+        hover(ctx, at);
+        ctx.getInput().pressMouse(button);
+        ctx.waitTicks(3);
+    }
+
+    /** {@code #bag} 네 칸과 커서: {@code "-,emerald1,apple1,-|emerald11"}. */
+    private static String state(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> {
+            UiDocument d = doc(mc);
+            StringBuilder b = new StringBuilder();
+            var cells = ContainerWidgets.painted(d.query("#bag"));
+            for (int k = 0; k < cells.length; k++) b.append(k == 0 ? "" : ",").append(name(cells[k] == null ? null : cells[k].stack()));
+            return b.append('|').append(name(ContainerWidgets.stackOf(null, d.slotCursor()))).toString();
+        });
+    }
+
+    private static String name(ItemStack s) {
+        if (s == null || s.isEmpty()) return "-";
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()).getPath() + s.getCount();
     }
 
     /**

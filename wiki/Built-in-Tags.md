@@ -283,7 +283,19 @@ document.querySelector('item-grid').addEventListener('slotclick', e => console.l
   or a binding/data source. An unknown id leaves the slot empty with one warning. At most 1024 entries.
 - Slots draw like inventory slots: count, durability bar, enchantment glint, the vanilla tooltip on hover, and they fade with `opacity`.
 - Clicking a slot sends `slotclick` to scripts (`index` in the list, `button`, `shift`, `item` as given; it bubbles) and `UiEvent.Type.SLOT_CLICK` to Java
-  (`ev.slot()`, `ev.button()`, `ev.shift()`). Clicks between slots go to the elements behind.
+  (`ev.slot()`, `ev.button()`, `ev.shift()`, `ev.item()`). Clicks between slots go to the elements behind.
+- The game inventory never changes. Inside the handler you change the list yourself:
+  - `e.setItem(value)` replaces the clicked entry in the list the `items` binding points at (no need to assign `document.data` again; past the end, the list grows with empty slots).
+  - The document has a **virtual cursor** for moving items between these slots: `e.carried` / `e.setCarried(value)`, or `document.slotCursor` anywhere.
+    While it holds an item, the item follows the mouse like a carried item and slot tooltips are hidden. It is emptied when the screen closes; giving the item back is up to your script.
+  - Java: `ev.carried()`, `ev.setCarried(v)`, `ev.setItem(v)`, `doc.slotCursor()` / `doc.setSlotCursor(v)`. `setItem` writes script data paths, or changes a modifiable `List` from a Java binding in place.
+- **`pickup="true"`** gives the slots vanilla-like pick-up and place without a script: left click picks up, places, merges the same item up to its stack size, or swaps;
+  right click picks up half or places one. Shift+click only sends the event. It runs after `slotclick`, and `e.preventDefault()` cancels it.
+  Items move only between data slots of the same document.
+
+```html
+<item-grid items="{bag}" count="9" pickup="true"/>
+```
 - On a replaced container screen these elements are never used for the menu's slots.
 - Set `count` when the list length changes: the grid's size is measured at layout.
 

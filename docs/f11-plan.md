@@ -78,6 +78,8 @@ slide_menu 팩(`better_uiux:slide_menu`)의 왼쪽 레일 하단, 나가기 버�
     기본 동작은 `slotclick` 뒤에 돌고 `preventDefault()` 로 막는다. 같은 문서의 데이터 칸끼리만 오간다.
 - 커서 그리기: 문서에 커서 아이템이 있으면 마우스에 그리고, 칸 툴팁은 감춘다(바닐라와 같다). 화면이 닫히면 커서는 비운다(되돌리기는 스크립트 몫, 위키에 적는다).
 - 테스트: core 단위(커서·setItem 이 목록 경로를 고침, 바인딩 다시 그리기), GT `InventoryWidgets`(스크립트로 집고 놓기, `pickup="true"` 로 바꾸기, 게임 인벤토리는 그대로).
+- 결과(2026-12-06): 계획대로. `slotclick` 은 이제 취소할 수 있다(`pickup` 기본 동작). Java 처리기는 `UiEvent.preventDefault()`. 단위 `SlotCursorTest`(core), `SlotClickScriptTest`(script-graal),
+  GT `InventoryWidgets.pickupCells`(실제 마우스, 커서 그리기 스크린샷), VS Code 타입 `SlotClickEvent`·`document.slotCursor`.
 
 ## F11f 남은 버그 고치기
 
@@ -126,4 +128,4 @@ F11a(2026-12-05, [code-issues 8.17](code-issues.md))가 "남음" 으로 남긴 �
 | D40 | CONTRIBUTING 언어 | **정함(추천대로): 영어 `CONTRIBUTING.md` + 한국어 `docs/CONTRIBUTING-ko.md`** |
 
 ## 진행
-- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [x] F11c  - [x] F11d  - [ ] F11e  - [ ] F11f  - [ ] F11g  - [ ] F11h
+- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [x] F11c  - [x] F11d  - [x] F11e  - [ ] F11f  - [ ] F11g  - [ ] F11h
