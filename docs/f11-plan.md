@@ -59,6 +59,8 @@ slide_menu 팩(`better_uiux:slide_menu`)의 왼쪽 레일 하단, 나가기 버�
 - 할 일: 클릭으로 캐럿, 끌기 선택(화면 밖으로 끌면 스크롤), 더블 클릭 낱말·세 번 클릭 줄, Shift+클릭 선택 넓히기, 휠·스크롤 막대 끌기,
   오른쪽 클릭 메뉴(잘라내기·복사·붙여넣기·모두 선택). 키보드 동작은 그대로.
 - 테스트: GT `Editor` 에 실제 마우스 입력으로 캐럿·선택 확인(GUI 배율 2·3), 단위로 좌표 → 줄·열 변환.
+- 결과(2026-12-05): 원인은 `CodeEditorOverlay.mousePressed` 가 영역을 뒤에서부터 보다가 화면 전체를 덮는 첫 영역(action 없음, 처음 만들 때부터)에서 멈춰 본문 클릭이 닿지 않은 것.
+  누를 것(action 있는 영역)만 먼저 받게 고치고, 세 번 클릭·Shift+클릭·옆으로 끌기·스크롤 막대·오른쪽 클릭 메뉴를 더했다. GT `Editor`(배율 1·2·3 실제 마우스), 단위 `EditorCodeTest.mouseDrivesTheCodeEditor`.
 
 ## F11e `slotclick` 에서 든 아이템·누른 칸 조작
 
@@ -124,4 +126,4 @@ F11a(2026-12-05, [code-issues 8.17](code-issues.md))가 "남음" 으로 남긴 �
 | D40 | CONTRIBUTING 언어 | **정함(추천대로): 영어 `CONTRIBUTING.md` + 한국어 `docs/CONTRIBUTING-ko.md`** |
 
 ## 진행
-- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [x] F11c  - [ ] F11d  - [ ] F11e  - [ ] F11f  - [ ] F11g  - [ ] F11h
+- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [x] F11c  - [x] F11d  - [ ] F11e  - [ ] F11f  - [ ] F11g  - [ ] F11h

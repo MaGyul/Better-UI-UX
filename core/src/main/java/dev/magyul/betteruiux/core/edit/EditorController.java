@@ -947,7 +947,7 @@ public final class EditorController {
     }
 
     public boolean mousePressed(int x, int y, int button) {
-        if (code.isOpen()) return code.mousePressed(x, y, button);
+        if (code.isOpen()) return code.mousePressed(x, y, button, shiftDown);
         mouseX = x;
         mouseY = y;
         if (button == 1) {                                  // 가운데 버튼: 화면 이동
@@ -1993,6 +1993,15 @@ public final class EditorController {
 
     /** 코드 편집기의 글(열려 있지 않으면 빈 글). */
     public String codeText() { return code.text(); }
+
+    /** 시험용: 코드 편집기의 선택 {@code [시작, 끝]}(선택이 없으면 둘 다 커서). */
+    public int[] codeSelection() { return code.selection(); }
+
+    /** 시험용: 코드 편집기의 맨 위 줄(0부터). */
+    public int codeTopLine() { return code.topLine(); }
+
+    /** 시험용: 코드 편집기에서 글자 번호 {@code offset} 이 그려진 화면 자리 {@code [x, y]}. */
+    public int[] codePointOf(int offset) { return code.pointOf(offset); }
 
     /** 코드 편집기의 알림 줄. */
     public String codeMessage() { return code.message(); }

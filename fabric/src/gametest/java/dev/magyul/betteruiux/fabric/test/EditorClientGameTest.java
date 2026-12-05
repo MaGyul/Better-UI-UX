@@ -366,7 +366,10 @@ public class EditorClientGameTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> ((UiScreen) mc.gui.screen()).editor().openCode("gt_code.uijs", 3));
         ctx.waitTicks(2);
         ctx.takeScreenshot("15-code-editor-js");
+        codeEditorMouse(ctx);
         ctx.getInput().pressKey(KEY_ESCAPE);
+        ctx.waitTicks(2);
+        if (editor(ctx, EditorController::isCodeOpen)) ctx.getInput().pressKey(KEY_ESCAPE);   // 고친 채 닫을 때 한 번 더 묻는다
         ctx.waitTicks(2);
         check(editor(ctx, ed -> !ed.isCodeOpen()), "닫혀야 한다");
         ctx.getInput().pressKey(KEY_ESCAPE);
@@ -650,6 +653,81 @@ public class EditorClientGameTest implements FabricClientGameTest {
                     .orElseThrow(() -> new AssertionError("요소 #" + elementId + " 없음")).node.sourceIndex();
             ed.select(idx);
         });
+    }
+
+    /**
+     * F11d: 코드 편집기를 실제 마우스로 다룬다(gt_code.uijs). 클릭 → 커서, 더블 클릭 → 낱말, 끌기 → 선택, 휠 → 굴리기.
+     * 지금 GUI 배율(1)과 배율 2·3 에서 모두 확인한다.
+     */
+    private void codeEditorMouse(ClientGameTestContext ctx) {
+        int startScale = ctx.computeOnClient(mc -> mc.options.guiScale().get());
+        try {
+            for (int scale : new int[] {1, 2, 3}) {
+                ctx.runOnClient(mc -> {
+                    mc.options.guiScale().set(scale);
+                    mc.resizeGui();
+                });
+                ctx.waitTicks(3);
+                String text = editorGet(ctx, EditorController::codeText);
+                int buy = text.indexOf("buy");
+                check(buy > 0, "gt_code.uijs 에 buy 가 있어야 한다: " + text);
+                int fn = text.indexOf("function");
+
+                int[] p = editorGet(ctx, ed -> ed.codePointOf(buy + 1));
+                click(ctx, p[0] + 1, p[1]);
+                int[] sel = editorGet(ctx, EditorController::codeSelection);
+                check(sel[0] == buy + 1 && sel[1] == buy + 1, "배율 " + scale + ": 클릭한 자리에 커서: " + java.util.Arrays.toString(sel) + " 기대 " + (buy + 1));
+
+                click(ctx, p[0] + 1, p[1]);                                 // 350ms 안의 두 번째: 낱말
+                sel = editorGet(ctx, EditorController::codeSelection);
+                check(sel[0] == buy && sel[1] == buy + 3, "배율 " + scale + ": 더블 클릭은 낱말 선택: " + java.util.Arrays.toString(sel));
+                ctx.waitTicks(8);
+
+                int[] a = editorGet(ctx, ed -> ed.codePointOf(fn));
+                int[] b = editorGet(ctx, ed -> ed.codePointOf(buy + 3));
+                double gs = ctx.computeOnClient(mc -> (double) mc.getWindow().getGuiScale());
+                TestInput in = ctx.getInput();
+                in.setCursorPos((a[0] + 0.5) * gs, a[1] * gs);
+                ctx.waitTick();
+                in.holdMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+                ctx.waitTick();
+                in.setCursorPos((a[0] + b[0]) / 2.0 * gs, a[1] * gs);
+                ctx.waitTick();
+                in.setCursorPos((b[0] + 0.5) * gs, b[1] * gs);
+                ctx.waitTick();
+                in.releaseMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+                ctx.waitTicks(8);
+                sel = editorGet(ctx, EditorController::codeSelection);
+                check(sel[0] == fn && sel[1] == buy + 3, "배율 " + scale + ": 끌기로 선택: " + java.util.Arrays.toString(sel) + " 기대 [" + fn + ", " + (buy + 3) + "]");
+            }
+            ctx.takeScreenshot("15b-code-editor-mouse");
+
+            // 휠: 줄이 화면보다 많을 때 굴린다(위에 빈 줄 80 개를 넣으면 커서를 따라 아래로 굴러 있다)
+            int[] start = editorGet(ctx, ed -> ed.codePointOf(0));
+            click(ctx, start[0] + 1, start[1]);
+            ctx.waitTicks(8);
+            for (int i = 0; i < 80; i++) ctx.getInput().pressKey(KEY_ENTER);
+            ctx.waitTicks(2);
+            int topBefore = editorGet(ctx, EditorController::codeTopLine);
+            double gs = ctx.computeOnClient(mc -> (double) mc.getWindow().getGuiScale());
+            int[] somewhere = editorGet(ctx, ed -> ed.codePointOf(ed.codeSelection()[0]));
+            ctx.getInput().setCursorPos((somewhere[0] + 20) * gs, somewhere[1] * gs);
+            ctx.waitTick();
+            ctx.getInput().scroll(1);
+            ctx.waitTicks(2);
+            int topAfter = editorGet(ctx, EditorController::codeTopLine);
+            check(topBefore > 0 && topAfter < topBefore, "휠을 올리면 위로 굴러야 한다: " + topBefore + " → " + topAfter);
+        } finally {
+            ctx.runOnClient(mc -> {
+                mc.options.guiScale().set(startScale);
+                mc.resizeGui();
+            });
+            ctx.waitTicks(2);
+        }
+    }
+
+    private <T> T editorGet(ClientGameTestContext ctx, java.util.function.Function<EditorController, T> f) {
+        return ctx.computeOnClient(mc -> f.apply(((UiScreen) mc.gui.screen()).editor()));
     }
 
     private boolean editor(ClientGameTestContext ctx, java.util.function.Predicate<EditorController> p) {
