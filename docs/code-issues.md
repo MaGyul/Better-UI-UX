@@ -465,13 +465,13 @@ F3(보안)를 고치며 리뷰가 찾았지만 이번에 고치지 않은 것.
 
 F4(컨테이너 돌아오기·닫기)를 고치며 리뷰가 찾았지만 이번에 고치지 않은 것.
 
-1. **누른 채 화면을 떠나면 문서 자신의 누름 상태가 남는다** — 확인(리뷰). 호스트의 `docPressed` 는 이제 지우지만 `UiDocument` 의 `pressNode`·`pressButton`·`pressWidget`·`buttonsDown`·`popupDrag` 는 `doMouseReleased` 에서만 지워진다. 돌아온 뒤 그 누름의 `pointerup` 이 오지 않는다. 고칠 방향: 코어에 누름 취소(`pointercancel`) 진입점을 두고 호스트의 `added()`/`removed()` 가 부른다.
-2. **`UiScreen.closeLikeOriginal` 은 원래 화면의 `onClose` 뒤 `mc.gui.screen() == null` 일 때만 커서를 돌려놓는다** — 확인(리뷰). 그 `setScreen(null)` 안에서 다른 모드의 닫기 리스너가 새 화면을 열면 커서·2x2 칸 아이템이 서버에 남는다. 계획 3.1 은 앞에서 부르라고 했지만 원래 화면이 어디로 갈지 미리 알 수 없어 뒤로 옮겼다.
+1. **누른 채 화면을 떠나면 문서 자신의 누름 상태가 남는다** — 고침(F11f, 2026-12-06: `UiDocument.cancelPress()` 가 누름 상태를 지우고 `pointercancel` 을 보낸다. 두 호스트의 `removed()` 가 부른다). — 확인(리뷰). 호스트의 `docPressed` 는 이제 지우지만 `UiDocument` 의 `pressNode`·`pressButton`·`pressWidget`·`buttonsDown`·`popupDrag` 는 `doMouseReleased` 에서만 지워진다. 돌아온 뒤 그 누름의 `pointerup` 이 오지 않는다. 고칠 방향: 코어에 누름 취소(`pointercancel`) 진입점을 두고 호스트의 `added()`/`removed()` 가 부른다.
+2. **`UiScreen.closeLikeOriginal` 은 원래 화면의 `onClose` 뒤 `mc.gui.screen() == null` 일 때만 커서를 돌려놓는다** — 고침(F11f, 2026-12-06: 미루지 않은 `setScreen(null)` 을 `ScreenClose.wentToGame` 로 적어 그 안에서 다른 화면이 열려도 돌려놓는다). — 확인(리뷰). 그 `setScreen(null)` 안에서 다른 모드의 닫기 리스너가 새 화면을 열면 커서·2x2 칸 아이템이 서버에 남는다. 계획 3.1 은 앞에서 부르라고 했지만 원래 화면이 어디로 갈지 미리 알 수 없어 뒤로 옮겼다.
 3. **NeoForge 화면 층**: 다른 모드가 팩 화면을 층으로 올린 채 부모 없이 Esc 로 닫으면 아래 컨테이너도 서버에서 닫힌다(계획 3.1 의 남는 위험, 위키 Known-Limitations 에 적음). NeoForge 에서 `ContainerGuard` 의 `ClientTickEvent.Pre`, 화면 층 아래의 `repositionElements` 는 실행해 보지 않았다(R1).
 4. **`UiOpener` 의 새 문서(NewDocs) 분기는 GameTest 가 없다** — 파싱 오류 분기만 시험한다.
-5. **슬롯 자리 되돌리기의 틈** — 확인(리뷰). (a) `HOME` 은 `WeakHashMap` 이라 `equals` 를 값으로 재정의한 모드 `Slot` 은 다른 메뉴의 슬롯과 자리를 나눌 수 있다. (b) 더 새 호스트가 같은 메뉴에 놓은 뒤 옛 호스트(NeoForge 고아 호스트 등)가 닫히면 새 배치를 다음 배치 변경까지 되돌린다. 계획 5.0·5.3(실제 값 비교)이 닫는다.
+5. **슬롯 자리 되돌리기의 틈** — 고침(F11f, 2026-12-06: (a) `HOME` 을 동일성으로 찾는 약한 지도(`SlotHomes`)로. (b) 배치가 매 프레임 실제 `Slot.x/y` 와 비교하므로(5.0) 새 호스트가 다음 프레임에 다시 놓는다). — 확인(리뷰). (a) `HOME` 은 `WeakHashMap` 이라 `equals` 를 값으로 재정의한 모드 `Slot` 은 다른 메뉴의 슬롯과 자리를 나눌 수 있다. (b) 더 새 호스트가 같은 메뉴에 놓은 뒤 옛 호스트(NeoForge 고아 호스트 등)가 닫히면 새 배치를 다음 배치 변경까지 되돌린다. 계획 5.0·5.3(실제 값 비교)이 닫는다.
 6. **모드 원래 화면의 `onClose` 로 넘기면 호스트의 번들 호버 되돌리기(`onStopHovering`)가 돌지 않는다**, 그리고 `onClose` 를 찾다 `LinkageError` 가 나면 그 클래스가 재정의하지 않은 것으로 본다 — 확인(리뷰, 낮음).
-7. **`ShadowScreen.init` 은 화면이 바뀐 뒤에도 원래 화면의 위젯을 분류한다** — 추정(리뷰). 호스트는 멈추지만 그사이 `AFTER_INIT` 으로 붙은 모드 위젯이 `onForeignChanged` 를 부를 수 있다.
+7. **`ShadowScreen.init` 은 화면이 바뀐 뒤에도 원래 화면의 위젯을 분류한다** — 고침(F11f, 2026-12-06: init 이 다른 화면을 열었으면 분류하지 않는다). — 추정(리뷰). 호스트는 멈추지만 그사이 `AFTER_INIT` 으로 붙은 모드 위젯이 `onForeignChanged` 를 부를 수 있다.
 8. **브리지의 `reload` 는 대체된 컨테이너 화면을 다시 읽지 않는다** — 확인. `UiHostScreen.reloadNow()` 는 이제 `boolean` 이고 컨테이너 호스트는 false 를 돌려 "열린 UI 화면이 없다" 로 답한다. 계획 6.2 가 true 를 돌려주게 한다.
 9. **사용자 입력 판정은 처음 누른 키를 세지 않는다** — 정함(F4 마지막 리뷰 뒤). 화면이 열리기 전부터 누르던 키의 자동 반복이 `keyPressed` 로 오므로(바닐라 `KeyboardHandler` 는 REPEAT 도 화면에 넘긴다), 문서가 뗌을 본 키만 센다. 마우스 떼기는 그 문서에서 누른 버튼만, 글자는 따로 세지 않는다. 그래서 스크립트가 입력 없이 연 화면에서 키보드만으로 인벤토리를 바꾸려면 키를 한 번 떼고 다시 눌러야 한다. `uiux:clipboard` 쓰기 등 다른 WRITE 모듈은 아직 이 판정을 쓰지 않는다. 더함(2026-11-21, D30): HUD 문서 자체는 키보드를 받지 않고, HUD 마우스 키(기본 왼쪽 Alt)를 누른 채 누름을 실제로 받은 문서만 사용자 입력이 된다.
 10. **작은 것**: `GameModule` 에 `VanillaScreens.isTitle` 과 같은 타이틀 검사가 따로 있다(타이틀 인스턴스를 꺼내야 해서). 3.6 의 `resized` 를 닫힌 스크립트에 보내지 않는지는 테스트가 없다(고치기 전에도 실패하지 않아 넣지 않음).
@@ -514,20 +514,20 @@ F7(컨테이너 배치·입력·그리기·개발 도구, 12묶음 a~e)을 고�
 
 1. **NeoForge 실행 확인(R1)** — 확인(모든 묶음). NeoForge 는 컴파일만 했다. 따로 볼 것: 효과 아이콘의 `Foreground` 이벤트, `containerKey` 가 NeoForge 의 `isActiveAndMatches` 대신 `matches` 를 쓰는 것, `Init.Post` 의 쌍둥이 짝짓기, 컨테이너 핫리로드, `McGfx` 의 `pushMatrix`.
 2. **손으로 볼 것** — 확인. 실제 SDL IME(한글 조합창 자리·지우기)와 내레이터 말하기는 GameTest 가 흉내만 낸다.
-3. **문서 리스너가 휠을 다 먹는다** — 정할 것(계획 4.5 휠). 슬롯 밖에서는 문서가 휠을 먼저 받아, `wheel` 리스너가 있는 뿌리는 바닐라(레시피 책 쪽 넘기기 등)에 휠을 주지 않는다. 누름처럼 `pressTargetAt` 같은 기준이 필요한지 정한다.
-4. **HUD `mousePressedLayered` 가 누름을 너무 받는다** — 확인. 컨테이너의 `pressTargetAt` 기준을 HUD 에도 쓸 수 있다.
+3. **문서 리스너가 휠을 다 먹는다** — 정함·고침(F11f, 2026-12-06: 누름과 같은 기준. `UiDocument.wheelTargetAt` — 뿌리 아래의 휠 위젯·`wheel` 리스너 위면 문서 먼저, 아니면 바닐라 먼저 그다음 문서. 위키 Scripting). — 정할 것(계획 4.5 휠). 슬롯 밖에서는 문서가 휠을 먼저 받아, `wheel` 리스너가 있는 뿌리는 바닐라(레시피 책 쪽 넘기기 등)에 휠을 주지 않는다. 누름처럼 `pressTargetAt` 같은 기준이 필요한지 정한다.
+4. **HUD `mousePressedLayered` 가 누름을 너무 받는다** — 고침(F11f, 2026-12-06: HUD 는 `pressTargetAt` 이 참인 문서에서만 멈춘다. 뿌리·빈 곳의 누름은 아래 문서로도 간다. 위키 HUD). — 확인. 컨테이너의 `pressTargetAt` 기준을 HUD 에도 쓸 수 있다.
 5. **보간기는 `%` 불투명도와 섞인 각도 단위를 전환하지 않는다** — 확인(F7a). `opacity: 50%` → `100%`, `deg` ↔ `turn` 은 끝값으로 뛴다.
 6. **push/pop 에 try/finally 가 없는 곳** — 확인(F7a). `<textarea>` 위젯 밖에도 에디터 덮개 그리기에 남았다.
 7. **`container-area` lint 오탐과 XSD·TagSpecs** — 고침(F8, 2026-11-22). — F8a 로. 번호 매기기와 `count` 자르기는 F8b.
 8. **`use="vanilla"` 의 `<player-model>` 은 마우스를 따르지 않는다** — 고침(F8, 2026-11-22). — 확인(F7e).
 9. **쌍둥이 짝짓기는 어림이다** — 정함(F7c4). 같은 종류·GUI 원점에서 가장 가까운 자리로 하나씩 짝짓는다. 같은 자리에 같은 종류를 둘 붙이는 모드는 틀릴 수 있다.
-10. **덮개·툴팁 순서의 남은 틈** — 확인(F7c4). popover 의 포인터 막기 사각형은 조상의 변환을 보지 않는다. 레시피 책 단추·효과·모드 위젯의 툴팁은 아직 모달 위에 그려진다. `<mod-widgets>` 를 대화상자·popover 에서 처음 놓거나 뺄 때 한 프레임은 원래 자리에도 보이거나 사라진다(덮개 층이 호스트 그리기 뒤에 놓는다). `<scroll>` 밖으로 다 밀린 `<mod-widgets>` 는 잘려 놓기가 풀리고 위젯이 모드의 원래 자리로 돌아간다(쌍둥이·외래 같음, 그리기가 아니라 배치 때 놓아야 고쳐진다).
+10. **덮개·툴팁 순서의 남은 틈** — 일부 고침(F11f, 2026-12-06: popover 막기 사각형이 조상의 변환을 따른다(`screenBounds`), 모달 밖·열린 드롭다운이면 레시피 책·효과·모드 위젯에 마우스를 넘기지 않아 그 툴팁이 덮개 위에 뜨지 않는다(꾸미기 모드 빼고). 남음: `<mod-widgets>` 한 프레임, `<scroll>` 밖으로 밀린 `<mod-widgets>`). — 확인(F7c4). popover 의 포인터 막기 사각형은 조상의 변환을 보지 않는다. 레시피 책 단추·효과·모드 위젯의 툴팁은 아직 모달 위에 그려진다. `<mod-widgets>` 를 대화상자·popover 에서 처음 놓거나 뺄 때 한 프레임은 원래 자리에도 보이거나 사라진다(덮개 층이 호스트 그리기 뒤에 놓는다). `<scroll>` 밖으로 다 밀린 `<mod-widgets>` 는 잘려 놓기가 풀리고 위젯이 모드의 원래 자리로 돌아간다(쌍둥이·외래 같음, 그리기가 아니라 배치 때 놓아야 고쳐진다).
 11. **진단과 검사의 비용·수명** — 확인(F7b). 실행 중 진단은 6초 뒤 사라진다. `vanilla-slots` 경고 검사가 매 프레임 돈다. 둥근 모서리·`clip-path` 잘라내기는 슬롯 잘림 검사에 들어가지 않는다.
-12. **`textEntryFocused` 는 읽기 전용·비활성 칸도 친다** — 확인(F7c2). 그런 칸에 포커스가 있으면 키가 컨테이너로 가지 않는다. 컨테이너의 `overlayPressed` 는 `blurDoc()` 이 아닌 `doc.blur()` 를 불러, 맨 위 외래 위젯이 입력 칸이고 keep-focus 연결 칸이 있으면 글 입력이 연결 칸으로 간다.
+12. **`textEntryFocused` 는 읽기 전용·비활성 칸도 친다** — 고침(F11f, 2026-12-06: 비활성 칸과 읽기 전용 `<number>` 는 글을 받지 않는다. `overlayPressed` 뒤 `blurDoc()`). — 확인(F7c2). 그런 칸에 포커스가 있으면 키가 컨테이너로 가지 않는다. 컨테이너의 `overlayPressed` 는 `blurDoc()` 이 아닌 `doc.blur()` 를 불러, 맨 위 외래 위젯이 입력 칸이고 keep-focus 연결 칸이 있으면 글 입력이 연결 칸으로 간다.
 13. **`<shortcut>` 의 `{…}` 중괄호 어림** — 확인(F7b, 8.3-7). 풀리지 않은 식은 꺼짐으로 본다(D11). 글자 그대로의 중괄호가 든 키 이름은 없지만 판단은 문자열 모양에 기댄다.
 14. **스크립트·F8 안내의 남은 것** — 고침(F11f, 2026-12-06: 믿지 않는 팩의 핫리로드는 옛 문서를 두고 `untrusted_pack` 오류, GameBridge 주석, 동의 창을 열지 못하면 `server_prompt_failed`, 편집기를 켤 수 없는 화면에서는 F8 에 묶은 게임 키가 이긴다). — 확인(F7d). 스크립트를 믿지 않는 팩을 핫리로드하면 스크립트가 돌 수 없는 문서로 바꾼다. `GameBridge` 에 낡은 주석이 있다. 핫리로드 뒤의 안내는 아직 `[scripting]` 을 가리킨다(`ScriptBridge` 의 예비 문구). 열기에 실패한 동의 안내는 `server_declined` 로 나온다. 바닐라 키를 F8 에 묶었으면 F8(편집기 안내)이 그 키를 덮는다.
-15. **불안정한 GameTest** — 확인. `stalePlacement` 는 원인을 찾아 고침(F8 확인 중, 44fc5a5): 앞 시험이 클라이언트 화면만 닫히길 기다려, 서버가 상자를 닫기 전에 준 번들이 상자 메뉴 id 로 가서 버려지고 `transferState` 뒤 다시 보내지지 않았다. `keysSetup` 도 서버가 닫길 기다린다. 나머지는 그대로다. `stalePlacement`("번들을 받아야 한다"), `selectOverSlots`, `activeEffectsShownOnce`(화소 59개 차이) 가 가끔 한 번 실패하고 다시 돌리면 지난다. 닫기 패킷 경쟁으로 보인다: 기다림을 넣는다.
-16. **컨테이너 감시·글 입력의 작은 틈** — 확인(F7c·d). 자식 화면이 열린 동안 컨테이너 감시가 닫힌다. 숨은 레시피 검색 칸이 리로드 뒤에도 SDL 글 입력을 쥔다. `UiScreen` 의 `preeditUpdated` 는 연결 `EditBox`·`<number>` 로 가지 않는다. `<number>` 에는 IME 조합창이 없다.
+15. **불안정한 GameTest** — 확인. `stalePlacement` 는 원인을 찾아 고침(F8 확인 중, 44fc5a5): 앞 시험이 클라이언트 화면만 닫히길 기다려, 서버가 상자를 닫기 전에 준 번들이 상자 메뉴 id 로 가서 버려지고 `transferState` 뒤 다시 보내지지 않았다. `keysSetup` 도 서버가 닫길 기다린다. 나머지는 그대로다. `stalePlacement`("번들을 받아야 한다"), `selectOverSlots`, `activeEffectsShownOnce`(화소 59개 차이) 가 가끔 한 번 실패하고 다시 돌리면 지난다. 닫기 패킷 경쟁으로 보인다: 기다림을 넣는다. F11f(2026-12-06): `InventoryWidgets` 의 Shift+클릭 빠른 이동이 묶어 돌릴 때 한 번 실패(혼자·다시 돌리면 통과).
+16. **컨테이너 감시·글 입력의 작은 틈** — 일부 고침(F11f, 2026-12-06: 숨은 레시피 책의 검색 칸은 글 입력을 쥐지 않는다. 남음: 자식 화면 동안의 감시(돌아온 뒤의 변경만 본다), 연결 칸·`<number>` 의 조합창). — 확인(F7c·d). 자식 화면이 열린 동안 컨테이너 감시가 닫힌다. 숨은 레시피 검색 칸이 리로드 뒤에도 SDL 글 입력을 쥔다. `UiScreen` 의 `preeditUpdated` 는 연결 `EditBox`·`<number>` 로 가지 않는다. `<number>` 에는 IME 조합창이 없다.
 17. **그리기의 작은 틈** — 확인(F7e). `use="none"` 과 아래 층 `extractBackground` 를 같이 쓰면 세계가 두 번 어두워진다. 자유 배치의 `use="vanilla"` 는 `vanilla-paint` 길에서 경고하지 않는다. `::before`/`::after` 가 주인 상자 밖으로 나가면(음수 inset) 그 바깥은 덮개로 치지 않는다(`hit()` 과 같다).
 18. **받아들이지 않은 리뷰** — 정함. "`<mod-widgets>` 에 놓인 쌍둥이에 휠이 가지 않는다"(F7 두 번째 마지막 리뷰): 바닐라 `AbstractContainerScreen.mouseScrolled` 는 자식에게 휠을 주지 않으므로(슬롯 마우스 동작만) 회귀가 아니다.
 

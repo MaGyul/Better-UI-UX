@@ -368,6 +368,8 @@ interface ElementEventMap {
   mouseleave: MouseEvent;
   pointerdown: PointerEvent;
   pointerup: PointerEvent;
+  /** 누른 채 화면을 떠나 뗌이 오지 않는다(누른 요소에, click 없음). */
+  pointercancel: PointerEvent;
   pointermove: PointerEvent;
   pointerover: PointerEvent;
   pointerout: PointerEvent;
@@ -424,6 +426,7 @@ interface UiuxEventHandlers<T> {
   onmouseleave: ((this: T, ev: MouseEvent) => any) | null;
   onpointerdown: ((this: T, ev: PointerEvent) => any) | null;
   onpointerup: ((this: T, ev: PointerEvent) => any) | null;
+  onpointercancel: ((this: T, ev: PointerEvent) => any) | null;
   onpointermove: ((this: T, ev: PointerEvent) => any) | null;
   onpointerover: ((this: T, ev: PointerEvent) => any) | null;
   onpointerout: ((this: T, ev: PointerEvent) => any) | null;

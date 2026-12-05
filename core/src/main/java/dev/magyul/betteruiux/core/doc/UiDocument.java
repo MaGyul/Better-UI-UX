@@ -2085,6 +2085,25 @@ public final class UiDocument {
     }
 
     /**
+     * 덮개가 이 점의 아래(문서 밖의 바닐라 부분: 레시피 책, 효과 목록, 모드 위젯)를 가리는가: 열린 팝업(드롭다운)이 있거나, 입력을 막는 모달 대화상자가
+     * 있고 점이 그 상자 밖이다. 호스트는 그러면 그 부분에 마우스를 넘기지 않는다: 그 툴팁이 모달 위에 그려지지 않게(code-issues 8.14-10).
+     * 모달 안({@code <mod-widgets>} 를 둔 대화상자)은 가리지 않는다.
+     */
+    public boolean overlayHidesBelow(int x, int y) {
+        lock.lock();
+        try {
+            if (layout == null) return false;
+            if (popupNode != null) return true;
+            LayoutBox modal = modalDialog();
+            if (modal == null) return false;
+            int[] r = screenBounds(modal);
+            return !(x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * 화면 좌표 (x, y) 를 요소 {@code el} 의 (변환 전) 레이아웃 좌표로 옮긴다: 뿌리에서 그 요소까지 마지막으로 그린 변환을 거꾸로 적용한다
      * (hit 판정과 같다). 위젯이 그리기 중에 마우스 아래 칸을 고를 때 쓴다(screen-replace-plan 8.5·8.10). 요소가 놓이지 않았으면 그대로.
      */
@@ -2106,7 +2125,7 @@ public final class UiDocument {
             List<int[]> out = new ArrayList<>();
             for (UiNode p : UiPopovers.open(root)) {
                 LayoutBox b = boxes.get(p);
-                if (b != null && b.visible()) out.add(new int[] {b.x, b.y, b.w, b.h});
+                if (b != null && b.visible()) out.add(screenBounds(b));
             }
             return out.toArray(new int[0][]);
         } finally {
@@ -2334,6 +2353,34 @@ public final class UiDocument {
      * 화면 좌표 (x, y) 를 상자 {@code b} 의 (변환 전) 좌표로 옮긴다: 루트에서 b 까지 걸린 변환을 차례로 거꾸로 적용한다.
      * 변환된 상자 안의 위젯이 자기 사각형 기준으로 마우스를 판정할 수 있게 한다. 변환이 없으면 그대로.
      */
+    /**
+     * 상자가 화면에 그려진 자리 {x, y, w, h}: 자신과 조상의 변환을 건 네 모서리를 감싸는 사각형({@link #local} 의 반대).
+     * 변환이 없으면 레이아웃 자리 그대로다(code-issues 8.14-10: popover 의 포인터 막기가 조상의 변환을 보지 않았다).
+     */
+    private static int[] screenBounds(LayoutBox b) {
+        boolean any = false;
+        for (LayoutBox p = b; p != null && !any; p = p.parent) any = p.paintMatrix != null;
+        if (!any) return new int[] {b.x, b.y, b.w, b.h};
+        double[][] pts = {{b.x, b.y}, {b.x + b.w, b.y}, {b.x, b.y + b.h}, {b.x + b.w, b.y + b.h}};
+        for (LayoutBox p = b; p != null; p = p.parent) {
+            if (p.paintMatrix == null) continue;
+            for (double[] q : pts) {
+                double nx = p.paintMatrix.x(q[0], q[1]), ny = p.paintMatrix.y(q[0], q[1]);
+                q[0] = nx;
+                q[1] = ny;
+            }
+        }
+        double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (double[] q : pts) {
+            minX = Math.min(minX, q[0]);
+            minY = Math.min(minY, q[1]);
+            maxX = Math.max(maxX, q[0]);
+            maxY = Math.max(maxY, q[1]);
+        }
+        int x0 = (int) Math.floor(minX), y0 = (int) Math.floor(minY);
+        return new int[] {x0, y0, (int) Math.ceil(maxX) - x0, (int) Math.ceil(maxY) - y0};
+    }
+
     private static int[] local(LayoutBox b, int x, int y) {
         boolean any = false;
         for (LayoutBox p = b; p != null && !any; p = p.parent) any = p.paintMatrix != null;
@@ -2680,7 +2727,8 @@ public final class UiDocument {
         lock.lock();
         try {
             LayoutBox b = focusNode == null ? null : boxes.get(focusNode);
-            return b != null && b.widget != null && b.widget.acceptsText();
+            // 비활성·읽기 전용 칸은 글을 받지 않는다: 키가 컨테이너(E 닫기, 1-9)로 간다(code-issues 8.14-12)
+            return b != null && b.widget != null && b.enabled() && b.widget.acceptsText();
         } finally {
             lock.unlock();
         }
@@ -2849,6 +2897,26 @@ public final class UiDocument {
         }
     }
 
+    /**
+     * 휠을 바닐라보다 문서에 먼저 줄 곳인가({@link #pressTargetAt} 의 휠판, code-issues 8.14-3): 뿌리 아래의 요소 중 휠을 받는 위젯(scroll, slider 등)이나
+     * {@code wheel} 리스너가 있는 요소 위. 뿌리·document·window 의 리스너나 빈 곳이면 false 라서 호스트가 바닐라(레시피 책 쪽 넘기기 등)에 먼저 준다.
+     */
+    public boolean wheelTargetAt(int x, int y) {
+        lock.lock();
+        try {
+            if (layout == null || popupNode != null) return false;
+            if (fullscreenBox() != null) return true;
+            LayoutBox hit = hitTest(x, y);
+            if (hit == null || hit == layout) return false;
+            ScriptEvents se = scriptEvents;
+            if (se != null && se.wantsOnElement("wheel", hit.node)) return true;
+            for (LayoutBox b = hit; b != null && b != layout; b = b.parent) if (b.widget != null && b.enabled()) return true;
+            return false;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** 스크립트가 바쁠 때 이 문서가 휠을 받을지 어림한다({@link #doMouseScrolled}). 락을 잡고. */
     private boolean predictsScroll(int x, int y) {
         if (layout == null || popupNode != null) return false;
@@ -2862,6 +2930,29 @@ public final class UiDocument {
 
     /** {@link #mousePressedLayered} 로 처리 중인 버튼(아니면 -1). 렌더 스레드 전용. */
     private int takeButton = -1;
+
+    /**
+     * 누름을 취소한다: 누른 채 화면을 떠났다(호스트의 {@code removed()}). 뗌이 이 문서에 오지 않으므로 누름 상태(누른 요소·버튼·위젯,
+     * 팝업 끌기, 눌린 버튼 비트)를 지우고 누른 요소에 {@code pointercancel} 을 보낸다. click·onclick 은 없다(code-issues 8.11-1).
+     */
+    public void cancelPress() {
+        input(() -> {
+            UiNode down = pressNode;
+            boolean any = down != null || pressWidget != null || popupDrag != null || fullscreenPress != null || buttonsDown != 0;
+            pressNode = null;
+            pressButton = null;
+            pressWidget = null;
+            popupDrag = null;
+            fullscreenPress = null;
+            buttonsDown = 0;
+            userButtonsDown = 0;
+            takeButton = -1;
+            if (!any) return false;
+            if (down != null && layout != null) fire("pointercancel", down, pointerFields(down, mouseX, mouseY, 0, 0), false, null);
+            applyDirty();
+            return true;
+        });
+    }
 
     /** {@link #mousePressedLayered} 의 누름을 이 문서가 받았다: 지금 실제 입력으로 친다(한 번만). */
     private void takePress() {

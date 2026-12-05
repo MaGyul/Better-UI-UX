@@ -2742,16 +2742,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(2);
             String back = ctx.computeOnClient(mc -> diff(home, positions(mc.player.containerMenu)));
             check(back.isEmpty(), "옮긴 배치에서 1대1 로 다시 읽으면 슬롯이 바닐라 자리여야 한다:" + back);
-            check(ctx.computeOnClient(mc -> {
-                try {
-                    var f = UiContainerScreen.class.getDeclaredField("HOME");
-                    f.setAccessible(true);
-                    Map<?, ?> saved = (Map<?, ?>) f.get(null);
-                    return mc.player.containerMenu.slots.stream().noneMatch(saved::containsKey);
-                } catch (ReflectiveOperationException e) {
-                    throw new AssertionError(e);
-                }
-            }), "1대1 로 되돌리면 옮기기 전 자리(HOME)에 이 메뉴의 슬롯이 남지 않아야 한다");
+            check(ctx.computeOnClient(mc -> mc.player.containerMenu.slots.stream().noneMatch(UiContainerScreen::homeHas)), "1대1 로 되돌리면 옮기기 전 자리(HOME)에 이 메뉴의 슬롯이 남지 않아야 한다");
             closeSynced(ctx, world);
         } finally {
             config(Map.of("errors.overlay", "\"auto\""));
