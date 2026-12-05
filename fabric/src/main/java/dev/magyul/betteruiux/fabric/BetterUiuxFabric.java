@@ -60,6 +60,7 @@ public final class BetterUiuxFabric implements ModInitializer {
         ServerCommands.registerDemoActions();
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> ServerCommands.register(dispatcher));
         ServerLifecycleEvents.SERVER_STARTING.register(server -> ServerSync.loadBundle(FabricLoader.getInstance().getConfigDir().resolve("better-uiux")));
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ServerSync.onServerStopped());
     }
 
     private static java.util.List<dev.magyul.betteruiux.core.doc.source.UiPacks.ModRoot> modRoots;

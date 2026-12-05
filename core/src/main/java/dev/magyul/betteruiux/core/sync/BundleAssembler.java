@@ -63,6 +63,9 @@ public final class BundleAssembler {
         return c.path();
     }
 
+    /** 요청한 파일인가(완성되었어도). resync 뒤 옛 요청의 조각을 가려낼 때 쓴다. */
+    public boolean wants(String path) { return wanted.containsKey(path); }
+
     /** 모든 요청한 파일을 받았는가. */
     public boolean complete() { return done.size() == wanted.size(); }
 

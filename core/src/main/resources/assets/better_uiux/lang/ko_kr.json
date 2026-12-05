@@ -1000,6 +1000,7 @@
   "better_uiux.server.cmd.not_open": "%s 화면은 %s 에게 열려 있지 않습니다",
   "better_uiux.server.cmd.opened": "%s 화면을 열었습니다",
   "better_uiux.server.cmd.reloaded": "server-ui/ 와 [server] 설정을 다시 읽었습니다: 파일 %s개, 해시 %s",
+  "better_uiux.server.cmd.state_queued": "%s 값을 %s 에게 남겼습니다: 클라이언트가 접속을 마치면 보냅니다",
   "better_uiux.server.cmd.state_set": "%s 값을 %s 에게 보냈습니다",
   "better_uiux.style.bad_value": "'%s: %s' - %s",
   "better_uiux.style.media.and_without_condition": "'and' 뒤에 조건이 없습니다: %s",

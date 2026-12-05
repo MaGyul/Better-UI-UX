@@ -173,6 +173,15 @@ public final class ServerSync {
         }, System::nanoTime));
     }
 
+    /**
+     * 서버가 멈췄다(싱글플레이 월드를 나갈 때도): 멈춘 서버와 남은 세션을 놓는다. 전에는 정적 필드가 멈춘 내장 서버를
+     * 다음 월드까지 잡고 있었다(code-issues 8.10-4).
+     */
+    public static void onServerStopped() {
+        server = null;
+        SESSIONS.clear();
+    }
+
     public static void onDisconnect(ServerPlayer p) {
         ServerConsent.forget(p.getGameProfile());
         SESSIONS.remove(p.getUUID());
@@ -198,7 +207,8 @@ public final class ServerSync {
     /**
      * 플레이어별 값을 설정한다(문서에서 {@code {server.키}} 로 읽는다).
      *
-     * @return 그 플레이어 클라이언트에 보냈으면 true. 모드가 없거나 서버 기능이 꺼졌으면 false(세션이 인사 전이면 값은 남겨 두었다가 인사 뒤에 보낸다)
+     * @return 그 플레이어 클라이언트에 지금 보냈으면 true. 모드가 없거나 서버 기능이 꺼졌으면 false. 세션이 인사 전이어도 false 지만 값은 남겨 두었다가
+     *         인사 뒤에 보낸다({@code session(p).awaitingHello()} 로 구분한다)
      * @throws SyncException 키가 너무 많거나, 값의 형식이 맞지 않거나 너무 길 때
      */
     public static boolean set(ServerPlayer p, String key, Object value) throws SyncException {
