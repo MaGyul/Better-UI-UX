@@ -295,6 +295,7 @@ function fakeBridge(onSocket, opts = {}) {
       });
       if (onSocket) onSocket(sock);
     });
+    srv.on('error', () => { });
     srv.listen(0, '127.0.0.1', () => resolve(srv));
   });
 }
@@ -324,6 +325,21 @@ async function asyncTests() {
   n++;
   await new Promise((r) => srv.close(r));
   await chunkedOversizedReply();
+  await oversizedNotice();
+}
+
+/** 8.16-7: 답이 아닌 넘친 줄(알림)도 버렸다고 알린다('oversize'), 연결은 그대로. */
+async function oversizedNotice() {
+  const srv = await fakeBridge((sock) => setTimeout(() => sock.write('{"t":"console","line":"' + 'x'.repeat(500) + '"}\n'), 100));
+  const c = new bc.BridgeClient({ file: '', pid: 1, port: /** @type {any} */ (srv.address()).port, token: 't', gameDir: '', packs: [] });
+  c.lines = new bc.LineSplitter(200);
+  const over = new Promise((r) => c.once('oversize', r));
+  await c.connect(2000);
+  assert.strictEqual(await over, 200);
+  assert.ok(c.connected);
+  n++;
+  c.close();
+  await new Promise((r) => srv.close(r));
 }
 
 /** 8.6-8: 넘친 답이 실제 소켓으로 여러 덩이('data' 여럿)에 나뉘어 와도 그 답만 버리고, 다시 붙거나 lang 을 다시 묻지 않는다. */

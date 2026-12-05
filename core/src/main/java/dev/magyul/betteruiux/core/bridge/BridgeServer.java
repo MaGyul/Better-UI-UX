@@ -40,10 +40,12 @@ import java.util.function.Supplier;
  * <p>요청 {@code {"t":"이름","id":n,...}} 은 {@code handler} 가 처리하고 결과를 {@code {"t":"reply","id":n,"ok":…,...}} 로 돌려준다.
  * 요청은 연결마다 온 차례로 처리한다. 다만 오래 걸리는 요청(사람의 답을 기다리는 {@code link} 등, 생성자의 {@code slow})은
  * 따로 스레드에서 처리해 그 연결의 다른 요청을 막지 않는다(연결마다 {@link #MAX_SLOW} 개까지, 넘으면 바로 실패로 답한다).
+ * 연결이 끊기면 그 연결의 오래 걸리는 요청 스레드를 인터럽트한다(처리기는 기다리기를 그만둔다).
  * 게임이 먼저 보내는 알림은 {@link #broadcast}.
  *
  * <p>보내기는 연결마다 쓰기 스레드가 한다: {@link #broadcast} 와 답은 큐에 넣기만 해서, 렌더·스크립트 스레드가 소켓에 막히지 않는다.
- * 편집기가 읽기를 멈춰 큐가 {@link #MAX_QUEUED} 글자를 넘으면 그 연결을 끊는다.
+ * 편집기가 읽기를 멈춰 쌓인 보통 줄이 {@link #MAX_QUEUED} 글자를 넘으면 그 연결을 끊는다. 그보다 긴 줄 하나(큰 {@code lang} 답 등)는
+ * 따로 세어 한 번에 하나까지 받는다({@code Client.send}).
  */
 public final class BridgeServer implements AutoCloseable {
     /** 프로토콜 형식. 찾기 파일과 hello 에서 맞춰 본다. */
@@ -163,6 +165,7 @@ public final class BridgeServer implements AutoCloseable {
 
     private void serve(Socket s) {
         Client c = null;
+        Set<Thread> slowThreads = java.util.concurrent.ConcurrentHashMap.newKeySet();
         try (s) {
             BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
             // hello 는 줄 전체에 기한을 둔다(읽기마다가 아니라: 한 바이트씩 보내 붙잡아 두지 못하게)
@@ -202,10 +205,12 @@ public final class BridgeServer implements AutoCloseable {
                     try {
                         answer(cc, type, req);
                     } finally {
+                        slowThreads.remove(Thread.currentThread());
                         slowNow.decrementAndGet();
                     }
                 }, "better-uiux-bridge-request");
                 t.setDaemon(true);
+                slowThreads.add(t);
                 t.start();
             }
         } catch (SocketTimeoutException e) {
@@ -218,6 +223,8 @@ public final class BridgeServer implements AutoCloseable {
                 clients.remove(c);
                 c.close();
             }
+            // 끊긴 연결의 오래 걸리는 요청(link 의 확인 창 기다리기, 최대 120초)을 멈춘다(code-issues 8.10-7). 답할 곳이 없다
+            for (Thread t : slowThreads) t.interrupt();
         }
     }
 

@@ -379,7 +379,24 @@ public final class GameBridge {
     /** GameTest: 연결 확인 창 대기 시간을 바꾼다. */
     public static void setLinkTimeoutForTest(long seconds) { LINK_TIMEOUT_SECONDS = seconds; }
 
+    /** 확인 창은 한 번에 하나(code-issues 8.10-7): 같은 연결이나 다른 연결의 link 둘이 창을 겹쳐 띄우면 앞 창의 "전 화면" 이 뒤 창이 된다. */
+    private static final java.util.concurrent.locks.ReentrantLock LINK_LOCK = new java.util.concurrent.locks.ReentrantLock(true);
+
     private static Map<String, Object> link(Minecraft mc, Map<String, Object> req) {
+        try {
+            LINK_LOCK.lockInterruptibly();                        // 연결이 끊기면 브리지가 인터럽트한다
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalArgumentException("link cancelled");
+        }
+        try {
+            return linkLocked(mc, req);
+        } finally {
+            LINK_LOCK.unlock();
+        }
+    }
+
+    private static Map<String, Object> linkLocked(Minecraft mc, Map<String, Object> req) {
         Path dir = folderArg(req);
         if (!Files.isDirectory(dir)) throw new IllegalArgumentException("not a folder: " + dir);
         try {

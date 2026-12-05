@@ -128,4 +128,4 @@ F11a(2026-12-05, [code-issues 8.17](code-issues.md))가 "남음" 으로 남긴 �
 | D40 | CONTRIBUTING 언어 | **정함(추천대로): 영어 `CONTRIBUTING.md` + 한국어 `docs/CONTRIBUTING-ko.md`** |
 
 ## 진행
-- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [x] F11c  - [x] F11d  - [x] F11e  - [ ] F11f(f1·f2·f3·f4 2026-12-06)  - [ ] F11g  - [ ] F11h
+- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [x] F11c  - [x] F11d  - [x] F11e  - [ ] F11f(f1·f2·f3·f4·f5 2026-12-06)  - [ ] F11g  - [ ] F11h
