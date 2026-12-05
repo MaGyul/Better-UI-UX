@@ -19,7 +19,7 @@ When the user changes it, `onChange` runs. All of them accept `enabled="false"`.
 | `toggle` | `text` `checked` `required` `onChange` | On/off switch with the same value as a checkbox. Click, Enter, Space; ← turns off, → turns on |
 | `radio` | `text` `checked` `group` `required` `onChange` | Only one radio of the same `group` is on |
 | `slider` | `min` (0) `max` (100) `step` (1) `value` `text` `show-value` `required` `onChange` | Drag, or when focused ←/→ (Shift ×10), Home/End, mouse wheel. Shows `text: value`; with `show-value="false"` only `text` (when your text already contains the value) |
-| `number` | `value` `min` `max` `step` (1) `required` `onChange` `onSubmit` | Number field with +/− buttons, wheel, ↑/↓ (Shift ×10), Home/End (min/max). Typed numbers are snapped to range and step on Enter or when focus leaves; Esc cancels. From a value off the step grid, one step goes to the next valid value in that direction |
+| `number` | `value` `min` `max` `step` (1) `readonly` `required` `onChange` `onSubmit` | Number field with +/− buttons, wheel, ↑/↓ (Shift ×10), Home/End (min/max). Typed numbers are snapped to range and step on Enter or when focus leaves; Esc cancels. From a value off the step grid, one step goes to the next valid value in that direction |
 | `textfield` | `value` `placeholder` `maxlength` (256) `readonly` `required` `onChange` `onSubmit` | One-line text. Selection, copy/paste and IME work as in the chat box. Enter runs `onSubmit` |
 | `textarea` | `value` `placeholder` `rows` (4) `maxlength` (2048) `readonly` `required` `onChange` `onSubmit` | Multi-line text. Long lines wrap at words and the box scrolls (wheel). Enter adds a line, **Ctrl+Enter runs `onSubmit`**. ↑/↓ move by visible line, Home/End to the line's start/end (with Ctrl: the whole text) |
 | `select` | `options` `values` `value` `placeholder` `required` `onChange` | Drop-down. `options` is a comma-separated list. With `values`, `options` are the labels shown and `value` gets the matching entry of `values` — so labels can be translated with `{t:key}` while the value stays the same. ↑/↓ change the value directly |
@@ -40,6 +40,9 @@ but typing, pasting, cutting, deleting, new lines and IME input don't change the
 `:read-write` matches only an enabled `<textfield>` or `<textarea>` without `readonly`. Everything else matches `:read-only`, including `<textfield enabled="false">` and every `<number>`.
 Selectors read a one-way bound `readonly="{locked}"` as off (see above), so that field matches `:read-write`. Write `readonly="{=locked}"` if styles should follow.
 Adding or removing `readonly` while the field has focus takes effect from the next frame: typing and IME switch on or off without refocusing.
+
+`readonly` on `<number>` keeps the value as it is: typing, the +/− buttons, the wheel and the arrow keys don't change it.
+A read-only field gets no `beforeinput` event. Scripts read and set the flag with `el.readOnly`.
 
 **Keyboard**: Tab / Shift+Tab move focus (buttons too — Enter or Space presses them), Esc releases focus. A `<scroll>`/`<list>` scrolls so that the element Tab moves to is fully visible.
 

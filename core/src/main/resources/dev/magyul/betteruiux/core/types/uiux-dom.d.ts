@@ -744,6 +744,8 @@ declare abstract class Element extends Node {
   checked: boolean;
   /** `enabled="false"` 또는 `disabled` 속성. */
   disabled: boolean;
+  /** `readonly` 속성(HTML 식: "false" 가 아니면 참). 글자 칸·`<number>`·`<textarea>` 가 편집을 거절한다. */
+  readOnly: boolean;
   /** 인라인 스타일 `visible: false`. */
   hidden: boolean;
   title: string;

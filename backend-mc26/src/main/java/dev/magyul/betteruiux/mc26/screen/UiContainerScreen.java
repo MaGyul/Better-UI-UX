@@ -157,8 +157,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         popoverAreas = doc.popoverAreas();
         UiNode root = doc.root();
         oneToOne = shadow != null && shadow.original instanceof AbstractContainerScreen<?> && root != null
-                && "true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-slots")).trim());
-        decorate = oneToOne && "true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-input")).trim());
+                && dev.magyul.betteruiux.core.xml.UiNode.boolAttr(root.attr("vanilla-slots"), "vanilla-slots", false);
+        decorate = oneToOne && dev.magyul.betteruiux.core.xml.UiNode.boolAttr(root.attr("vanilla-input"), "vanilla-input", false);
         var before = book;
         book = oneToOne ? resolveBook() : null;
         bookNarrow = book != null && Boolean.TRUE.equals(get(NARROW, shadow.original));

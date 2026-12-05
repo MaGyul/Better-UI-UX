@@ -631,9 +631,12 @@ public final class EditorController {
         g.fillRect(x, y, boxW, h, 0xD0000000);
         int textW = tm.width(text), inner = boxW - 12;
         g.pushClip(x + 6, y, inner, h);
-        int offset = textW > inner ? marqueeOffset(textW - inner, clock.getAsLong()) : 0;
-        g.drawText(text, x + 6 - offset, y + 3, color, false);
-        g.popClip();
+        try {
+            int offset = textW > inner ? marqueeOffset(textW - inner, clock.getAsLong()) : 0;
+            g.drawText(text, x + 6 - offset, y + 3, color, false);
+        } finally {
+            g.popClip();
+        }
     }
 
     /** 처음에 잠깐 멈추고 → 끝까지 천천히 → 잠깐 멈추고 → 되돌아온다. */
@@ -664,8 +667,11 @@ public final class EditorController {
         g.fillRect(x - 1, y - 1, w + 2, h + 2, withAlpha(color, a * 0.8f));
         g.fillRect(x, y, w, h, withAlpha(0xFF101018, a * 0.95f));
         g.pushClip(x + 1, y, w - 2, h);
-        g.drawText(status, x + 7, y + 4, withAlpha(color, a), false);
-        g.popClip();
+        try {
+            g.drawText(status, x + 7, y + 4, withAlpha(color, a), false);
+        } finally {
+            g.popClip();
+        }
     }
 
     /** 팬 계산용: 끄는 중이 아닐 때의 "가운데 작업 영역"(패널이 접혀 있으면 그만큼 넓다). */
@@ -2604,8 +2610,11 @@ public final class EditorController {
     public void paintDocument(UiGfx g) {
         doc.forcePseudo(selected, previewState == 1, previewState == 2, previewState == 3);   // 상태 미리보기(선택한 요소만)
         g.pushTransform(panX, panY, 1f, 0f, 0f, 0f);
-        doc.paint(g, -1, -1, -panX, -panY, viewW, viewH);      // 화면을 옮긴 만큼 보이는 영역도 옮긴다(문서 좌표)
-        g.popTransform();
+        try {
+            doc.paint(g, -1, -1, -panX, -panY, viewW, viewH);      // 화면을 옮긴 만큼 보이는 영역도 옮긴다(문서 좌표)
+        } finally {
+            g.popTransform();
+        }
     }
 
     public void paint(UiGfx g) {
@@ -2633,8 +2642,11 @@ public final class EditorController {
             paintBlankPicker(g);                             // 화면이 없으니 캔버스 대신 고르는 목록
         } else {
             g.pushTransform(panX, panY, 1f, 0f, 0f, 0f);
-            paintCanvasOverlay(g);
-            g.popTransform();
+            try {
+                paintCanvasOverlay(g);
+            } finally {
+                g.popTransform();
+            }
         }
         if (leftVisible()) paintLeftPanel(g);
         if (rightVisible()) paintProperties(g);
@@ -2978,39 +2990,42 @@ public final class EditorController {
         outliner.scroll = Math.max(0, Math.min(outliner.scroll, Math.max(0, rows.size() - visible)));
         int top = rowsTop();
         g.pushClip(0, top - 1, LEFT_W - 1, viewH - top + 1);
-        for (int i = outliner.scroll; i < rows.size() && i < outliner.scroll + visible; i++) {
-            Outliner.Row row = rows.get(i);
-            LayoutBox b = row.box();
-            int y = top + (i - outliner.scroll) * ROW_H;
-            int idx = b.node.sourceIndex();
-            boolean sel = idx == selected || multi.contains(idx);
-            boolean hot = mouseX >= 0 && mouseX < LEFT_W && mouseY >= y - 1 && mouseY < y - 1 + ROW_H && dnd == null;
-            if (sel) g.fillRect(0, y - 1, LEFT_W - 1, ROW_H, C_ROW_SEL);
-            else if (hot || idx == hoverIndex) g.fillRect(0, y - 1, LEFT_W - 1, ROW_H, C_ROW_HOVER);
-            int x = 3 + row.depth() * 8;
-            if (row.hasKids()) {
-                g.fillRect(x, y + 1, 7, 7, 0xFF2A2D3E);
-                g.drawText(row.collapsed() ? "+" : "-", x + 1, y, C_TEXT, false);
-            }
-            int chip = x + 9;
-            g.fillRect(chip, y + 1, 3, 7, tagColor(b.tag()));
-            g.drawText(fit(rowLabel(b), LEFT_W - chip - 10), chip + 6, y, sel ? C_SEL : C_TEXT, false);
-            Rect rowRect = new Rect(0, y - 1, LEFT_W, ROW_H);
-            regions.add(new Region(rowRect, () -> {
-                if (ctrlDown || shiftDown) {                                  // Ctrl/Shift+클릭: 여러 개 선택
-                    toggleMulti(idx);
-                    return;
+        try {
+            for (int i = outliner.scroll; i < rows.size() && i < outliner.scroll + visible; i++) {
+                Outliner.Row row = rows.get(i);
+                LayoutBox b = row.box();
+                int y = top + (i - outliner.scroll) * ROW_H;
+                int idx = b.node.sourceIndex();
+                boolean sel = idx == selected || multi.contains(idx);
+                boolean hot = mouseX >= 0 && mouseX < LEFT_W && mouseY >= y - 1 && mouseY < y - 1 + ROW_H && dnd == null;
+                if (sel) g.fillRect(0, y - 1, LEFT_W - 1, ROW_H, C_ROW_SEL);
+                else if (hot || idx == hoverIndex) g.fillRect(0, y - 1, LEFT_W - 1, ROW_H, C_ROW_HOVER);
+                int x = 3 + row.depth() * 8;
+                if (row.hasKids()) {
+                    g.fillRect(x, y + 1, 7, 7, 0xFF2A2D3E);
+                    g.drawText(row.collapsed() ? "+" : "-", x + 1, y, C_TEXT, false);
                 }
-                if (!multi.contains(idx) || idx == selected) multi.clear();
-                select(idx);
-                dnd = new Dnd(false, "", idx, mouseX, mouseY);
-            }));
-            if (row.hasKids()) {
-                final String key = row.key();
-                regions.add(new Region(new Rect(x - 1, y - 1, 10, ROW_H), () -> outliner.toggle(key)));
+                int chip = x + 9;
+                g.fillRect(chip, y + 1, 3, 7, tagColor(b.tag()));
+                g.drawText(fit(rowLabel(b), LEFT_W - chip - 10), chip + 6, y, sel ? C_SEL : C_TEXT, false);
+                Rect rowRect = new Rect(0, y - 1, LEFT_W, ROW_H);
+                regions.add(new Region(rowRect, () -> {
+                    if (ctrlDown || shiftDown) {                                  // Ctrl/Shift+클릭: 여러 개 선택
+                        toggleMulti(idx);
+                        return;
+                    }
+                    if (!multi.contains(idx) || idx == selected) multi.clear();
+                    select(idx);
+                    dnd = new Dnd(false, "", idx, mouseX, mouseY);
+                }));
+                if (row.hasKids()) {
+                    final String key = row.key();
+                    regions.add(new Region(new Rect(x - 1, y - 1, 10, ROW_H), () -> outliner.toggle(key)));
+                }
             }
+        } finally {
+            g.popClip();
         }
-        g.popClip();
     }
 
     private static String rowLabel(LayoutBox b) {
@@ -3057,9 +3072,12 @@ public final class EditorController {
                 int color = drop.valid() ? C_DROP_OK : C_DROP_BAD;
                 boolean doc = drop.onCanvas();            // 캔버스 위 표시는 문서 좌표 → 팬 변환 안에서 그린다
                 if (doc) g.pushTransform(panX, panY, 1f, 0f, 0f, 0f);
-                if (drop.highlight() != null) outline(g, drop.highlight(), color);
-                if (drop.line() != null) g.fillRect(drop.line().x(), drop.line().y(), drop.line().w(), drop.line().h(), color);
-                if (doc) g.popTransform();
+                try {
+                    if (drop.highlight() != null) outline(g, drop.highlight(), color);
+                    if (drop.line() != null) g.fillRect(drop.line().x(), drop.line().y(), drop.line().w(), drop.line().h(), color);
+                } finally {
+                    if (doc) g.popTransform();
+                }
             }
         }
 
@@ -3111,11 +3129,14 @@ public final class EditorController {
         int y = top + 3 - propScroll;
         Rect panel = new Rect(x0, top, RIGHT_W, viewH - top);
         g.pushClip(x0, top, RIGHT_W, viewH - top);
-        for (PropRow row : vis) {
-            if (y + ROW_H > top && y < viewH) paintPropRow(g, row, panel, x0, y, fieldX, fieldW);
-            y += rowH;
+        try {
+            for (PropRow row : vis) {
+                if (y + ROW_H > top && y < viewH) paintPropRow(g, row, panel, x0, y, fieldX, fieldW);
+                y += rowH;
+            }
+        } finally {
+            g.popClip();
         }
-        g.popClip();
         if (propMaxScroll > 0) {                                   // 스크롤 막대
             int trackH = viewH - top - 4, thumbH = Math.max(8, trackH * (viewH - top) / (vis.size() * rowH + 6));
             int thumbY = top + 2 + (trackH - thumbH) * propScroll / propMaxScroll;

@@ -3254,6 +3254,10 @@ public final class UiDocument {
             f.put("data", String.valueOf(c));
             f.put("inputType", "insertText");
             f.put("isComposing", false);
+            if (focusNode != null && UiNode.flagValue(focusNode.attr("readonly"))) {   // 읽기 전용 칸: HTML 처럼 beforeinput 이 없다(code-issues 8.15-6)
+                def.run();
+                return used[0];
+            }
             boolean sent = fire("beforeinput", keyTarget(), f, true, def);
             return used[0] || sent && defaults.size() > 0;
         });

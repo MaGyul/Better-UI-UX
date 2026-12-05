@@ -104,6 +104,16 @@ class AttrBindingTest {
     }
 
     @Test
+    void setStyleKeepsImportantOnOtherInlineDeclarations() throws Exception {
+        // code-issues 8.12-2: 다른 속성을 써도 인라인의 !important 가 남는다
+        UiDocument d = doc("<panel id='p' style='color: red !important; width: 10px'/>");
+        d.query("#p").setStyle("height", "5px");
+        String style = d.query("#p").attr("style");
+        assertTrue(style.contains("color: red !important"), style);
+        assertTrue(style.contains("height: 5px"), style);
+    }
+
+    @Test
     void twoWayBindingFollowsDataAndWritesBack() throws Exception {
         UiDocument d = doc("<textfield id='name' value='{=draft}'/><checkbox id='snd' checked='{=opt.sound}'/><slider id='vol' value='{=vol}'/>");
         UiElement name = d.query("#name");

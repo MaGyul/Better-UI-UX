@@ -721,46 +721,52 @@ final class CodeEditorOverlay {
         int[] bracket = text.matchingBracket();
         int selS = text.selStart(), selE = text.selEnd();
         g.pushClip(0, textY, viewW, textH);
-        for (int i = 0; i < rows + 1 && top + i < text.lineCount(); i++) {
-            int line = top + i, ly = textY + i * lineH;
-            int ls = text.lineStart(line), le = text.lineEnd(line);
-            String raw = text.line(line);
-            if (line == ln) g.fillRect(textX - 2, ly - 1, textW + 2, lineH, CUR_LINE);
-            if (line == errorLine) g.fillRect(0, ly - 1, viewW, lineH, ERR_LINE);
-            String num = Integer.toString(line + 1);
-            g.drawText(num, gutterW - 5 - tm.width(num), ly, line == ln ? C_TEXT : line == errorLine ? C_ERR : C_DIM, false);
-            g.pushClip(textX, textY, textW, textH);
-            int baseX = textX - hscroll;
-            if (selS < selE && selS <= le && selE >= ls) {                 // 선택 영역
-                int a = Math.max(selS, ls) - ls, b = Math.min(selE, le) - ls;
-                int x0 = baseX + xOf(raw, a), x1 = baseX + xOf(raw, b) + (selE > le ? 4 : 0);
-                g.fillRect(x0, ly - 1, Math.max(1, x1 - x0), lineH, SELECTION);
-            }
-            if (bracket != null) {
-                for (int b : bracket) {
-                    if (b >= ls && b < le) {
-                        int bx0 = baseX + xOf(raw, b - ls), bw = Math.max(2, xOf(raw, b - ls + 1) - xOf(raw, b - ls));
-                        g.fillRect(bx0 - 1, ly + lineH - 3, bw + 1, 1, BRACKET);
+        try {
+            for (int i = 0; i < rows + 1 && top + i < text.lineCount(); i++) {
+                int line = top + i, ly = textY + i * lineH;
+                int ls = text.lineStart(line), le = text.lineEnd(line);
+                String raw = text.line(line);
+                if (line == ln) g.fillRect(textX - 2, ly - 1, textW + 2, lineH, CUR_LINE);
+                if (line == errorLine) g.fillRect(0, ly - 1, viewW, lineH, ERR_LINE);
+                String num = Integer.toString(line + 1);
+                g.drawText(num, gutterW - 5 - tm.width(num), ly, line == ln ? C_TEXT : line == errorLine ? C_ERR : C_DIM, false);
+                g.pushClip(textX, textY, textW, textH);
+                try {
+                    int baseX = textX - hscroll;
+                    if (selS < selE && selS <= le && selE >= ls) {                 // 선택 영역
+                        int a = Math.max(selS, ls) - ls, b = Math.min(selE, le) - ls;
+                        int x0 = baseX + xOf(raw, a), x1 = baseX + xOf(raw, b) + (selE > le ? 4 : 0);
+                        g.fillRect(x0, ly - 1, Math.max(1, x1 - x0), lineH, SELECTION);
                     }
+                    if (bracket != null) {
+                        for (int b : bracket) {
+                            if (b >= ls && b < le) {
+                                int bx0 = baseX + xOf(raw, b - ls), bw = Math.max(2, xOf(raw, b - ls + 1) - xOf(raw, b - ls));
+                                g.fillRect(bx0 - 1, ly + lineH - 3, bw + 1, 1, BRACKET);
+                            }
+                        }
+                    }
+                    CodeHighlighter.Line toks = CodeHighlighter.tokenize(lang, raw, line < states.length ? states[line] : 0);
+                    for (CodeHighlighter.Span s : toks.spans()) {
+                        String part = raw.substring(s.start(), s.end());
+                        if (part.isBlank()) continue;
+                        int sx = baseX + xOf(raw, s.start());
+                        if (sx > textX + textW) break;
+                        String shown = display(raw.substring(0, s.end())).substring(display(raw.substring(0, s.start())).length());
+                        if (sx + tm.width(shown) < textX) continue;
+                        g.drawText(shown, sx, ly, color(s.kind()), false);
+                    }
+                    if (line == ln && barFocus == 0) {                              // 커서
+                        int cx = baseX + xOf(raw, col);
+                        g.fillRect(cx, ly - 1, 1, lineH, C_SEL);
+                    }
+                } finally {
+                    g.popClip();
                 }
             }
-            CodeHighlighter.Line toks = CodeHighlighter.tokenize(lang, raw, line < states.length ? states[line] : 0);
-            for (CodeHighlighter.Span s : toks.spans()) {
-                String part = raw.substring(s.start(), s.end());
-                if (part.isBlank()) continue;
-                int sx = baseX + xOf(raw, s.start());
-                if (sx > textX + textW) break;
-                String shown = display(raw.substring(0, s.end())).substring(display(raw.substring(0, s.start())).length());
-                if (sx + tm.width(shown) < textX) continue;
-                g.drawText(shown, sx, ly, color(s.kind()), false);
-            }
-            if (line == ln && barFocus == 0) {                              // 커서
-                int cx = baseX + xOf(raw, col);
-                g.fillRect(cx, ly - 1, 1, lineH, C_SEL);
-            }
+        } finally {
             g.popClip();
         }
-        g.popClip();
         if (text.lineCount() > rows) {                                      // 세로 막대
             int trackH = textH, thumbH = Math.max(8, trackH * rows / text.lineCount());
             int thumbY = textY + (trackH - thumbH) * Math.min(top, Math.max(1, text.lineCount() - rows)) / Math.max(1, text.lineCount() - rows);
