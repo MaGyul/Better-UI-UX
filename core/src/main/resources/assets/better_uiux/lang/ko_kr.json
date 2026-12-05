@@ -204,6 +204,7 @@
   "better_uiux.widget.interactive_off.creative": "<%s interactive=\"true\"> 는 크리에이티브에서는 보이기만 한다: 누르려면 서바이벌이나 모험 모드로",
   "better_uiux.widget.interactive_off.paused": "<%s interactive=\"true\"> 는 싱글플레이가 일시정지된 동안 보이기만 한다(pause=\"true\" 나 대체한 일시정지 화면)",
   "better_uiux.widget.items_not_binding": "items=\"%s\" 는 문서의 값이 아니다. items=\"{이름}\" 으로 쓰고 스크립트에서 document.data.이름 = [...] 로 넣는다(스크립트 변수는 문서가 볼 수 없다)",
+  "better_uiux.widget.pickup_readonly": "pickup=\"true\" 가 목록 %s 을(를) 바꿀 수 없습니다: 스크립트 데이터 경로(document.data)나 바꿀 수 있는 Java 목록을 쓰세요",
   "better_uiux.widget.unknown_item": "items 에 모르는 아이템 id: %s",
   "better_uiux.widget.grid_clamped": "<item-grid>: count %s / columns %s 가 너무 크다. 칸은 %s 개(그 번호 체계의 칸 수), 열은 %s 개까지 쓴다",
   "better_uiux.widget.player_model_scale": "<player-model>: scale %s 가 범위 밖이다. %s..%s 로 자른다",

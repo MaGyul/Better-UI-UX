@@ -278,7 +278,18 @@ document.querySelector('item-grid').addEventListener('slotclick', e => console.l
   나 바인딩·데이터 소스. 모르는 id 는 빈 칸이고 경고를 한 번 낸다. 1024개까지.
 - 인벤토리 칸처럼 그린다: 개수, 내구도 막대, 인챈트 광택, 마우스를 올리면 바닐라 툴팁, `opacity` 로 흐려짐.
 - 칸을 누르면 스크립트에 `slotclick`(목록의 `index`, `button`, `shift`, 준 그대로의 `item`, 버블링), Java 에 `UiEvent.Type.SLOT_CLICK`
-  (`ev.slot()`, `ev.button()`, `ev.shift()`)이 간다. 칸 사이를 누르면 뒤의 요소가 받는다.
+  (`ev.slot()`, `ev.button()`, `ev.shift()`, `ev.item()`)이 간다. 칸 사이를 누르면 뒤의 요소가 받는다.
+- 게임 인벤토리는 바뀌지 않는다. 처리기 안에서 목록을 직접 바꾼다:
+  - `e.setItem(값)` 은 `items` 바인딩이 가리키는 목록에서 누른 칸을 바꾼다(`document.data` 를 다시 넣지 않아도 되고, 목록 끝보다 뒤면 빈 칸으로 늘어난다).
+  - 문서에는 이 칸들 사이에서 아이템을 옮기는 **가상 커서**가 있다: `e.carried` / `e.setCarried(값)`, 어디서나 `document.slotCursor`.
+    아이템이 든 동안 마우스를 따라 그려지고 칸 툴팁은 감춰진다. 화면이 닫히면 비워지며, 아이템을 되돌리는 것은 스크립트 몫이다.
+  - Java: `ev.carried()`, `ev.setCarried(v)`, `ev.setItem(v)`, `doc.slotCursor()` / `doc.setSlotCursor(v)`. `setItem` 은 스크립트 데이터 경로에 쓰고, Java 바인딩이 준 바꿀 수 있는 `List` 는 제자리에서 고친다.
+- **`pickup="true"`** 면 스크립트 없이 바닐라처럼 집고 놓는다: 왼쪽 클릭은 집기·놓기·같은 아이템 합치기(묶음 최대까지)·바꾸기, 오른쪽 클릭은 절반 집기·하나 놓기.
+  Shift+클릭은 이벤트만 보낸다. `slotclick` 뒤에 돌고 `e.preventDefault()` 로 막는다. 같은 문서의 데이터 칸끼리만 오간다.
+
+```html
+<item-grid items="{bag}" count="9" pickup="true"/>
+```
 - 대체된 컨테이너 화면에서도 이 요소는 메뉴 슬롯에 쓰이지 않는다.
 - 목록 길이가 바뀌면 `count` 를 적는다: 격자 크기는 배치할 때 잰다.
 

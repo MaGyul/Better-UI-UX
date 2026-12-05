@@ -847,24 +847,129 @@ public final class UiDocument {
      */
     /**
      * {@code items} 로 채운 칸을 눌렀다(F10g-3): Java 처리기에 {@link UiEvent.Type#SLOT_CLICK}, 스크립트에 {@code slotclick}
-     * ({@code index, button, shift, item}, 버블링)을 보낸다. 게임 인벤토리는 바뀌지 않는다: 옮기기 같은 규칙은 받는 쪽이 목록을 바꿔서 한다. 렌더 스레드에서.
+     * ({@code index, button, shift, item, carried}, 버블링, 취소할 수 있다)을 보낸다. 게임 인벤토리는 바뀌지 않는다: 처리기는
+     * {@link UiEvent#setItem}·{@link UiEvent#setCarried}(스크립트 {@code e.setItem}·{@code e.setCarried})로 칸과 문서의 가상 커서를 고친다(F11e).
+     * 렌더 스레드에서.
      *
      * @param item 그 칸의 값(목록의 원소 그대로, 빈 칸이면 null)
+     * @param def  기본 동작({@code pickup="true"} 의 집기·놓기, 없으면 null). Java 처리기나 스크립트가 {@code preventDefault()} 하면 돌지 않는다
      */
-    public void fireSlotClick(UiNode target, int index, int button, Object item) {
+    public void fireSlotClick(UiNode target, int index, int button, Object item, Runnable def) {
         if (!handlers.isEmpty()) {
             UiEvent ev = new UiEvent(UiEvent.Type.SLOT_CLICK, element(target), mouseX, mouseY, button);
             ev.setSlot(index, modShift);
+            ev.setSlotItem(item);
             dispatch(ev, target);
+            if (ev.isDefaultPrevented()) def = null;
         }
-        if (scriptEvents == null) return;
+        if (scriptEvents == null) {
+            perform(def);
+            return;
+        }
         Map<String, Object> f = new LinkedHashMap<>();
         f.put("index", index);
         f.put("button", button);
         f.put("shift", modShift);
         f.put("item", item);
-        fire("slotclick", target, f, false, null);
+        fire("slotclick", target, f, true, def);
     }
+
+    /** {@link #fireSlotClick(UiNode, int, int, Object, Runnable)} 에 기본 동작 없이. */
+    public void fireSlotClick(UiNode target, int index, int button, Object item) { fireSlotClick(target, index, button, item, null); }
+
+    // ---- 데이터 칸의 가상 커서(F11e, D36) ----
+
+    private Object slotCursor;
+
+    /**
+     * 문서의 가상 커서에 든 아이템: {@code items} 칸끼리 집고 놓을 때 쓰는, 게임 인벤토리와 상관없는 값(아이템 id 글자, {@code {id, count, …}} 맵,
+     * {@code ItemStack}). 없으면 null. 화면이 닫히면 비운다. 어느 스레드에서나.
+     */
+    public Object slotCursor() {
+        lock.lock();
+        try {
+            return slotCursor;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 가상 커서의 아이템을 바꾼다(null·빈 글자면 비운다). 어느 스레드에서나. */
+    public void setSlotCursor(Object item) {
+        lock.lock();
+        try {
+            slotCursor = item == null || "".equals(item) ? null : item;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * {@code items} 로 채운 칸 {@code node} 의 목록에서 {@code index} 번 값을 바꾼다. 목록보다 뒤면 빈 칸(null)으로 늘린다(최대 1024 칸).
+     * 스크립트 데이터 경로면 그 자리를 바꾼 새 목록으로({@link #writePath}), Java 바인딩이 바꿀 수 있는 {@code List} 를 주면 제자리에서 고친다.
+     * 어느 스레드에서나.
+     *
+     * @return 썼으면 true(바인딩 식이 아니거나, 계산한 값이거나, 바꿀 수 없는 Java 목록이면 false)
+     */
+    @SuppressWarnings("unchecked")
+    public boolean setSlotItem(UiNode node, int index, Object item) {
+        if (node == null || index < 0 || index >= 1024) return false;
+        String raw = node.attr("items");
+        if (raw == null) return false;
+        raw = raw.trim();
+        String expr = (raw.startsWith("{") && raw.endsWith("}") ? raw.substring(1, raw.length() - 1) : raw).trim();
+        if (expr.isEmpty() || expr.contains(":") || !SLOT_PATH.matcher(expr).matches()) return false;
+        Object value = "".equals(item) ? null : item;
+        lock.lock();
+        try {
+            Object now = evaluate(expr);
+            List<Object> copy = new ArrayList<>();
+            if (now instanceof List<?> l) copy.addAll(l);
+            else if (now instanceof Object[] a) copy.addAll(java.util.Arrays.asList(a));
+            else if (now != null && !"".equals(now)) copy.add(now);
+            while (copy.size() <= index) copy.add(null);
+            copy.set(index, value);
+            if (writePath(expr, java.util.Collections.unmodifiableList(copy))) return true;
+            Object java = javaBindingValue(expr);                          // Java 바인딩이 준 바꿀 수 있는 목록: 제자리에서
+            if (java instanceof List<?> l) {
+                try {
+                    List<Object> live = (List<Object>) l;
+                    while (live.size() <= index) live.add(null);
+                    live.set(index, value);
+                    pathCache.clear();
+                    placeDirty = true;
+                    dataVersion++;
+                    return true;
+                } catch (UnsupportedOperationException | ClassCastException e) {
+                    return false;
+                }
+            }
+            return false;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 경로를 덮는 Java 바인딩의 지금 값(공급자를 바로 부른다, 없으면 null). */
+    private Object javaBindingValue(String path) {
+        for (int dot = path.length(); dot > 0; dot = path.lastIndexOf('.', dot - 1)) {
+            Supplier<?> sup = bindings.get(path.substring(0, dot));
+            if (sup == null) continue;
+            Object base;
+            try {
+                base = sup.get();
+            } catch (RuntimeException e) {
+                return null;
+            }
+            if (sup instanceof JsonBinding jb) base = jb.parsed(base);
+            Object v = dot == path.length() ? base : walk(base, path.substring(dot + 1));
+            return v == MISSING ? null : v;
+        }
+        return null;
+    }
+
+    /** {@link #setSlotItem} 이 쓸 수 있는 {@code items} 식: 이름과 점·숫자 경로만(계산식은 아니다). */
+    private static final java.util.regex.Pattern SLOT_PATH = java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_\\-]*(\\.[A-Za-z0-9_\\-]+)*");
 
     // ---- 영상 전체 화면(F10g-1) ----
 
@@ -1023,6 +1128,9 @@ public final class UiDocument {
     }
 
     private boolean modShift, modCtrl, modAlt, modMeta;
+
+    /** 마지막 입력에서 Shift 를 누르고 있었는가(데이터 칸의 기본 동작이 Shift 누르기를 건너뛰는 데 쓴다). */
+    public boolean modShift() { return modShift; }
     /** 마지막 누름 순간의 Shift. 누름의 기본 동작은 스크립트가 붙잡는 동안 늦게 돌 수 있고, 그 사이 키 이벤트가 {@code modShift} 를 바꾼다. */
     private boolean pressShift;
     private int buttonsDown;

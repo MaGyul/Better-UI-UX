@@ -159,7 +159,7 @@ Events travel capture → target → bubble (`stopPropagation`, `stopImmediatePr
 | Keyboard | `keydown`, `keyup` (focused element, or the root) | `key` (`"Enter"`, `"a"`, `"ArrowLeft"`) `code` (`"KeyA"`), modifiers |
 | Text | `beforeinput` (before text is inserted, cancellable) | `data` `inputType` (`"insertText"`) |
 | Values | `input`, `change` (a widget's value changed), `submit` (Enter in a field, or a `<form>` — `event.detail` holds the form values), `reset` | |
-| Slots | `slotclick` (a slot filled with `items` was clicked: `index`, `button`, `shift`, `item`) | [Built-in Tags](Built-in-Tags#slots-filled-by-a-script-or-java) |
+| Slots | `slotclick` (a slot filled with `items` was clicked: `index`, `button`, `shift`, `item`, `carried`, `setItem()`, `setCarried()`) | [Built-in Tags](Built-in-Tags#slots-filled-by-a-script-or-java) |
 | Focus | `focus`, `blur` (don't bubble), `focusin`, `focusout` | |
 | Popover | `toggle` | `newState` (`open` / `closed`) |
 | Window | `load`, `DOMContentLoaded`, `storage` | |

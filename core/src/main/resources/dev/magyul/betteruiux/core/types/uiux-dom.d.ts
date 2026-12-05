@@ -272,6 +272,26 @@ declare class ErrorEvent extends Event {
 }
 
 /** `<popover>` 가 열리고 닫힐 때의 `toggle` 이벤트(전역 클래스는 없다). */
+/** 데이터 칸의 값: 빈 칸 null, 아이템 id, 또는 `{id, count, name, enchanted, damage}`. */
+type SlotItem = string | { id: string; count?: number; name?: string; enchanted?: boolean; damage?: number } | null;
+
+/** `items` 로 채운 `<item-grid>`/`<item-slot>` 의 칸을 눌렀다. 취소하면 `pickup="true"` 의 집기·놓기를 막는다. */
+interface SlotClickEvent extends Event {
+  /** 목록의 번호. */
+  readonly index: number;
+  /** 0 왼쪽, 1 가운데, 2 오른쪽. */
+  readonly button: number;
+  readonly shift: boolean;
+  /** 누른 칸의 값(`setItem` 뒤에는 새 값). */
+  readonly item: SlotItem;
+  /** 문서의 가상 커서에 든 아이템(`document.slotCursor`). 게임 인벤토리와 상관없다. */
+  readonly carried: SlotItem;
+  /** 가상 커서의 아이템을 바꾼다(null 이면 비운다). */
+  setCarried(item: SlotItem): void;
+  /** `items` 바인딩이 가리키는 목록의 이 칸을 바꾼다. 썼으면 true. */
+  setItem(item: SlotItem): boolean;
+}
+
 interface ToggleEvent extends Event {
   readonly newState: 'open' | 'closed';
 }
@@ -377,6 +397,7 @@ interface ElementEventMap {
   seeked: Event;
   volumechange: Event;
   ratechange: Event;
+  slotclick: SlotClickEvent;
 }
 
 interface DocumentEventMap extends ElementEventMap {
@@ -894,6 +915,8 @@ declare abstract class Document extends Node {
   readonly defaultView: typeof globalThis;
   /** `{이름}` 바인딩 값. */
   readonly data: DocumentData;
+  /** 데이터 칸끼리 집고 놓는 가상 커서에 든 아이템(없으면 null). 화면이 닫히면 비워진다. */
+  slotCursor: SlotItem;
   getElementById(elementId: string): Element | null;
   getElementsByClassName(classNames: string): HTMLCollection;
   getElementsByTagName(qualifiedName: string): HTMLCollection;
