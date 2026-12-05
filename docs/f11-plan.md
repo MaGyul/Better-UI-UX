@@ -102,6 +102,8 @@ F11a(2026-12-05, [code-issues 8.17](code-issues.md))가 "남음" 으로 남긴 �
 
 1. **셰이더 컴파일 오류 → VS Code 진단**: 게임이 셰이더 오류(파일·줄·문구)를 브리지(`live.js` 연결)로 보내고, 확장이 그 파일의 진단으로 보인다(파일을 고치면 지운다).
    브리지 메시지 하나 더함(이전 판 확장은 모르는 메시지를 무시하는지 확인).
+   — 됨(2026-12-06): 새 메시지 없이 기존 `diagnostics` 를 쓴다. 셰이더 오류 진단에 셰이더 파일의 절대 경로·제작자 줄(`SourcePos`)을 달고(`ShaderDraws.reportShader`, `UiPacks.assetFile`),
+     `GameBridge.item` 이 이미 절대 경로인 파일을 `absolute` 로 보낸다. 확장은 바꾸지 않음(절대 경로면 어느 파일이든 보인다). zip·jar 팩 안의 셰이더는 파일이 없어 오류 화면에만. 심각도는 경고 유지(오류면 개발 모드 오류 화면이 막는다). GT ShaderProto 가 위치 검사.
 2. **애드온 패키지 옮기기**: `shader-glsl` 묶음 jar 안의 glsl-transformer·ANTLR·commons-collections4 클래스를 우리 패키지 아래로 옮긴다(다른 모드가 같은 패키지를
    가질 때 NeoForge 의 "같은 패키지 두 모듈" 오류, Fabric 의 다른 판 충돌 방지). **D39(추천: Gradle Shadow 플러그인의 relocate)** — 빌드 플러그인을 새로 받는다.
    대안: 직접 ASM 으로 옮기기(플러그인 없음, 코드가 늘어남). 옮긴 뒤 묶음 jar 의 클래스가 `dev/magyul/betteruiux/shader/` 아래에만 있는지 빌드에서 검사(script-graal 처럼).

@@ -525,8 +525,13 @@ public final class UiDocument {
      * 매 프레임 불려도 한 항목(횟수는 그대로)이고, 더 이상 불리지 않으면 잠시 뒤 사라진다.
      */
     public static void reportResource(String message) {
+        reportResource(UiDiagnostic.warning(UiDiagnostic.Kind.RESOURCE, message));
+    }
+
+    /** {@link #reportResource(String)} 와 같고, 진단을 직접 준다(파일 위치가 있는 셰이더 오류 등: 편집기가 그 파일에 표시한다). */
+    public static void reportResource(UiDiagnostic diagnostic) {
         UiDocument d = PAINTING.get();
-        if (d != null) d.diagnostics.touch(UiDiagnostic.warning(UiDiagnostic.Kind.RESOURCE, message), d.clock.nowMillis());
+        if (d != null) d.diagnostics.touch(diagnostic, d.clock.nowMillis());
     }
 
     /** 실행 중 생긴 오류/경고를 남긴다(어느 스레드에서 불러도 된다). */

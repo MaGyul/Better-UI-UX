@@ -370,6 +370,12 @@ public final class UiPacks {
         return bytes;
     }
 
+    /** 자산이 디스크의 파일이면 그 경로(폴더 팩·연결한 팩). zip·모드 팩이거나 없으면 빈 값. 편집기 진단이 파일을 가리키는 데 쓴다. */
+    public static java.util.Optional<Path> assetFile(String url) {
+        Asset a = asset(url);
+        return a == null ? java.util.Optional.empty() : a.source().file(a.path());
+    }
+
     /** 파일의 수정 시각(바뀌면 다시 불러오는 데 쓴다). 없으면 0. */
     public static long assetStamp(String url) {
         Asset a = asset(url);
