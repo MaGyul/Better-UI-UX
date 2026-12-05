@@ -156,6 +156,7 @@ public final class EditorController {
 
     // ---- 외부 스타일시트(.uicss) 편집: 파일에 바로 쓰고, 되돌리기는 문서 편집과 순서를 맞춘다 ----
     private record ExtEdit(String href, String before, String after) {}
+    private static final int MAX_EXT_UNDO = 200;
 
     /** 되돌리기 순서: true = 외부 파일 편집, false = 문서(XML) 편집. */
     private final java.util.ArrayDeque<Boolean> hist = new java.util.ArrayDeque<>(), redoHist = new java.util.ArrayDeque<>();
@@ -193,6 +194,10 @@ public final class EditorController {
         }
         hist.push(true);
         extUndo.push(new ExtEdit(href, before, next));
+        while (extUndo.size() > MAX_EXT_UNDO) {                    // 문서 세션처럼 200단계(code-issues 8.13-2): 단계마다 파일 전체의 앞뒤 글을 둔다
+            extUndo.removeLast();
+            hist.removeLastOccurrence(Boolean.TRUE);
+        }
         redoHist.clear();
         extRedo.clear();
         session.clearRedo();
@@ -358,6 +363,8 @@ public final class EditorController {
     private java.util.Map<String, String> lastPrefs = java.util.Map.of();
     private String diskBase;
     private boolean overwriteArmed;
+    /** 덮어쓰기를 물을 때의 디스크 글. 그 뒤 밖에서 또 바뀌면 다시 묻는다(code-issues 8.13-1, 코드 창의 {@link #codeArmedDisk} 와 같다). */
+    private String overwriteArmedDisk;
 
     private java.util.Map<String, String> currentPrefs() {
         return java.util.Map.of("leftCollapsed", Boolean.toString(leftCollapsed),
@@ -683,16 +690,19 @@ public final class EditorController {
 
     // ---- 문서 다시 만들기 / 편집 적용 ----
 
-    private boolean reload() {
+    private boolean reload() { return reload(session.text()); }
+
+    /** {@code text} 로 문서를 만든다. 만들지 못하면 지금 문서를 그대로 두고 오류를 알린다(false). */
+    private boolean reload(String text) {
         try {
             sheetCache.clear();
-            UiDocument d = host.load(session.text());
+            UiDocument d = host.load(text);
             d.setAnimationsEnabled(false);
             d.layout(docW(), docH());
             if (applyTabs(d)) d.layout(docW(), docH());
             if (applyScrolls(d)) d.layout(docW(), docH());
             doc = d;
-            int count = XmlSource.parse(session.text()).all().size();
+            int count = XmlSource.parse(text).all().size();
             if (selected >= count) selected = -1;
             return true;
         } catch (UiParseException e) {
@@ -793,30 +803,15 @@ public final class EditorController {
     /** 텍스트 패치를 Undo 가능한 한 단계로 적용하고 화면을 갱신한다. 실패하면 되돌린다. */
     private boolean applyEdit(Function<XmlSource, String> patch) {
         int countBefore = XmlSource.parse(session.text()).all().size();
-        if (!session.edit(patch)) return false;
+        // 새 글로 문서를 먼저 만들어 보고, 만들어질 때만 세션에 쌓는다. 쌓은 뒤 되돌리면 200단계가 찬 세션은 가장 오래된 단계를
+        // 잃고 다시 실행 목록도 비워진다(code-issues 8.13-3)
+        if (!session.edit(patch, this::reload)) return false;
         if (XmlSource.parse(session.text()).all().size() != countBefore) multi.clear();   // 요소가 늘거나 줄면 번호가 밀린다
-        if (!reload()) {
-            rollbackFailedEdit();
-            return false;
-        }
         hist.push(false);
         redoHist.clear();
         extRedo.clear();
         setStatus("", false);
         return true;
-    }
-
-    /**
-     * 방금 한 문서 편집이 문서를 만들지 못했다: 되돌리고 다시 실행 목록을 비운다. {@code session.undo()} 가 깨진 글을
-     * 다시 실행 목록에 넣으므로, 비우지 않으면 Ctrl+Y 가 그 글을 돌려놓고 저장하면 깨진 문서가 쓰인다. 편집이 이미
-     * 세션의 다시 실행 목록을 비웠으므로 순서 기록에서도 문서 단계만 지운다. 실패한 편집은 스타일시트 파일을 건드리지
-     * 않았으니 외부 스타일시트 다시 실행은 그대로 둔다(파일이 바뀌었는지는 다시 실행할 때 {@link #writeExt} 가 본다).
-     */
-    private void rollbackFailedEdit() {
-        session.undo();
-        session.clearRedo();
-        redoHist.removeIf(Boolean.FALSE::equals);
-        reload();
     }
 
     // ---- 박스 조회 (문서 좌표) ----
@@ -1869,8 +1864,10 @@ public final class EditorController {
         }
         commitFieldQuietly();
         String disk = host.diskText();
-        if (!overwriteArmed && !java.util.Objects.equals(disk, diskBase)) {       // 에디터 밖에서 파일이 바뀌었다
+        if (!java.util.Objects.equals(disk, diskBase)                           // 에디터 밖에서 파일이 바뀌었다
+                && !(overwriteArmed && java.util.Objects.equals(disk, overwriteArmedDisk))) {
             overwriteArmed = true;
+            overwriteArmedDisk = disk;
             setStatus(I18n.tr("better_uiux.editor.status.changed_on_disk"), true);
             return false;
         }
@@ -1916,7 +1913,7 @@ public final class EditorController {
                 if (!reload()) {                                    // 밖에서 깨진 XML 을 저장했다: 지금 화면을 유지하고 reload 가 오류를 알린다
                     session.undo();
                     session.clearRedo();
-                    redoHist.removeIf(Boolean.FALSE::equals);       // rollbackFailedEdit 과 같다: 지운 세션 다시 실행의 순서 표시만 뺀다
+                    redoHist.removeIf(Boolean.FALSE::equals);       // 세션의 다시 실행을 비웠으니 순서 기록에서도 문서 단계만 뺀다
                     session.markSaved();
                     reload();
                     if (docCode) codeExternalChanged(disk);         // 코드 창에서는 깨진 글을 보고 고칠 수 있다
@@ -2045,28 +2042,26 @@ public final class EditorController {
         }
         if (!t.equals(session.text())) {
             int before = XmlSource.parse(session.text()).all().size();
-            if (session.edit(s -> t)) {
-                if (XmlSource.parse(t).all().size() != before) {
-                    multi.clear();
-                    selected = -1;
-                }
-                if (!reload()) {
-                    rollbackFailedEdit();
-                    return CodeEditorOverlay.SaveResult.fail(status, 0);
-                }
-                hist.push(false);
-                redoHist.clear();
-                extRedo.clear();
+            if (!session.edit(s -> t, this::reload)) return CodeEditorOverlay.SaveResult.fail(status, 0);   // 문서를 만들지 못함(reload 가 알렸다)
+            if (XmlSource.parse(t).all().size() != before) {
+                multi.clear();
+                selected = -1;
             }
+            hist.push(false);
+            redoHist.clear();
+            extRedo.clear();
         }
         boolean armed = overwriteArmed;
+        String armedDisk = overwriteArmedDisk;
         overwriteArmed = true;                                      // 바깥 변경은 위에서 코드 창 기준으로 이미 물었다: save() 가 다시 묻지 않는다
+        overwriteArmedDisk = host.diskText();
         boolean ok = save();
         if (ok) {
             codeBase = host.diskText();
             codeOverwriteArmed = false;
         } else {
             overwriteArmed = armed;
+            overwriteArmedDisk = armedDisk;
         }
         return ok ? CodeEditorOverlay.SaveResult.ok(status) : CodeEditorOverlay.SaveResult.fail(status, 0);
     }

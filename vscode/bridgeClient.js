@@ -184,6 +184,9 @@ class BridgeClient extends EventEmitter {
             this.pending.delete(Number(m[1]));
             clearTimeout(p.timer);
             p.reject(new Error(`bridge: reply too long (over ${this.lines.max} chars)`));
+          } else if (!m) {
+            // 답이 아닌 줄(상태·진단·콘솔 알림)도 버린 것을 알린다(code-issues 8.16-7): 전에는 말없이 사라졌다
+            this.emit('oversize', this.lines.max);
           }
         }
         for (const line of lines) {

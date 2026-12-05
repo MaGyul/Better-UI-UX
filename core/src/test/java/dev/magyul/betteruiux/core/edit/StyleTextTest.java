@@ -143,6 +143,21 @@ class StyleTextTest {
     }
 
     @Test
+    void entityQuotesInAnInlineStyleAreStrings() {
+        // code-issues 8.12-3: CDATA 가 아닌 <style> 은 엔진이 엔티티를 푼 글을 읽는다. &quot; 도 따옴표이고, 날것의 따옴표와 짝을 이룬다
+        String xml = "<screen><style>.a::before { content: &quot;}&quot;; color: red } .b { content: &apos;{'; color: blue }"
+                + " [title=&quot;x y&quot;] &gt; .c { width: 1 }</style></screen>";
+        List<StyleText.Rule> rules = StyleText.rules(src(xml));
+        assertEquals(List.of(".a::before", ".b", "[title=\"x y\"] > .c"), rules.stream().map(StyleText.Rule::selector).toList());
+        assertEquals(List.of("content", "color"), props(rules.get(0)));
+        assertEquals(List.of("content", "color"), props(rules.get(1)));
+        assertEquals(xml.replace("color: red", "color: green"), StyleText.setDecl(src(xml), 0, "color", "green"));
+        // CDATA 안에서는 엔티티가 글자 그대로다(엔진도 풀지 않는다)
+        String cdata = "<screen><style><![CDATA[.a { content: &quot;; color: red } .b { color: blue }]]></style></screen>";
+        assertEquals(List.of(".a", ".b"), StyleText.rules(src(cdata)).stream().map(StyleText.Rule::selector).toList());
+    }
+
+    @Test
     void escapedQuoteKeepsTheParentDeclarationBesideANestedRule() {
         String css = ".a { content: \"a\\\"b\"; &:hover { color: red } }";
         List<StyleText.Rule> rules = StyleText.cssRules(css);
