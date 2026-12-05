@@ -160,7 +160,10 @@ public final class ScriptConsentClient {
                 reply.accept(ScriptConsent.encodeReply(ScriptConsent.replyOf(decision)));
                 return;
             }
-            if (!open(mc, request, reply, key, server, address)) reply.accept(ScriptConsent.encodeReply(ScriptConsent.DECLINED));
+            if (!open(mc, request, reply, key, server, address)) {
+                SESSION.promptFailed();                                     // 안내는 "거절했다" 가 아니라 창을 열지 못했다고(code-issues 8.14-14)
+                reply.accept(ScriptConsent.encodeReply(ScriptConsent.DECLINED));
+            }
         });
     }
 

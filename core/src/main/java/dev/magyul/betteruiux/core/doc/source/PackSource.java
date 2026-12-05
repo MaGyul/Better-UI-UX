@@ -131,6 +131,9 @@ public final class PackSource implements UiSource {
         // 서버가 보낸 팩은 그 서버가 배포한 팩만 참조할 수 있다(클라이언트의 로컬 파일을 끌어다 쓰지 못하게)
         if (other != null && other != pack && pack.kind() == UiPack.Kind.SERVER
                 && other.kind() != UiPack.Kind.SERVER && !UiPacks.offeredByServer(other.id())) other = null;
+        // 거꾸로 로컬 팩은 서버가 보낸 팩을 참조하지 못한다: 의존 팩이 로컬에 없으면 서버가 같은 id 로 배포한 팩이 잡히는데, 그 컴포넌트의 <script> 가
+        // 로컬 문서로 끌어올려져 로컬 신뢰로 돌 수 있었다(code-issues 8.10-2). 그 의존은 없는 것으로 본다(로컬에 설치하면 된다)
+        if (other != null && other != pack && pack.kind() != UiPack.Kind.SERVER && other.kind() == UiPack.Kind.SERVER) other = null;
         String p = other == null ? null : normalize("", x.path());
         return p == null ? null : new UiLocation(other.source(), p);
     }

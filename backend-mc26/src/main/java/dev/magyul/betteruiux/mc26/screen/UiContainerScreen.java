@@ -793,6 +793,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             if (!next.queryAll("script").isEmpty() && !ScriptBridge.runtimeAvailable()) {
                 // 처음 대체할 때(ScreenReplacer)처럼 스크립트로 동작하는 문서를 죽은 채로 띄우지 않는다: 옛 문서를 둔다
                 error = UiDiagnostic.error(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.script.host.no_runtime", "script-graal"));
+            } else if (UiScreen.untrustedScripts(shadow != null, options, next)) {
+                // 스크립트를 믿지 않는 팩(규칙 C)도 처음 대체할 때처럼 옛 문서를 둔다(code-issues 8.14-14)
+                error = UiDiagnostic.error(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.script.host.untrusted_pack", "config.toml"));
             } else {
                 bindMenu(next, menu, title);                                       // 첫 배치·모드 훅부터 이 메뉴의 번호와 {menu.*} 로(처음 대체할 때와 같다)
                 UiApi.fireOpened(id, next);                                 // 모드의 초기화 훅을 새 문서에도(처음 대체할 때와 같다)
@@ -1623,7 +1626,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             if (event.key() == InputConstants.KEY_ESCAPE) ScreenClosing.finishNow(this.minecraft);
             return true;
         }
-        if (event.key() == InputConstants.KEY_F8) {                         // 제자리 편집기(screen-replace-plan 6.4 2단계). 오류 패널보다 먼저
+        if (editor != null ? event.key() == InputConstants.KEY_F8 : UiScreen.editorKey(options, event)) {   // 제자리 편집기(screen-replace-plan 6.4 2단계). 오류 패널보다 먼저
             if (editor != null) editor.requestExit();                      // 저장하지 않은 변경이 있으면 먼저 묻는다
             else toggleEditor();
             return true;

@@ -317,7 +317,7 @@ public final class GameBridge {
                 yield Map.of("queued", true);
             }
             case "reload" -> onMain(mc, () -> {
-                // 다시 읽지 못하는 화면(대체된 컨테이너, 6.2 전)은 "" 라서 확장이 열린 UI 화면이 없다고 보인다(다시 읽었다고 속이지 않는다)
+                // 열린 화면이 UI 화면이 아니면 "" 라서 확장이 열린 UI 화면이 없다고 보인다(다시 읽었다고 속이지 않는다). 대체된 컨테이너도 다시 읽는다(screen-replace-plan 6.2)
                 if (mc.gui.screen() instanceof UiHostScreen u && u.reloadNow()) return Map.of("reloaded", u.uiId());
                 return Map.of("reloaded", "");
             });
