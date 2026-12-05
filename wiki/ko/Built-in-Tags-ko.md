@@ -19,7 +19,7 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 | `toggle` | `text` `checked` `required` `onChange` | 켜고 끄는 스위치. 값은 체크박스와 같다. 클릭, Enter, Space, ←(끄기) →(켜기) |
 | `radio` | `text` `checked` `group` `required` `onChange` | 같은 `group` 안에서 하나만 켜진다 |
 | `slider` | `min`(0) `max`(100) `step`(1) `value` `text` `show-value` `required` `onChange` | 끌어서 조절. 포커스가 있으면 ←/→(Shift ×10), Home/End, 휠. `text: 값` 을 보여 주고, `show-value="false"` 면 `text` 만 보인다(글에 값을 직접 넣을 때) |
-| `number` | `value` `min` `max` `step`(1) `required` `onChange` `onSubmit` | 수 입력. +/− 단추, 휠, ↑/↓(Shift ×10), Home/End(최소·최대). 친 숫자는 Enter 나 포커스를 잃을 때 범위와 간격에 맞춰 확정하고 Esc 는 취소한다. 간격에 맞지 않는 값에서 한 칸 움직이면 그 방향의 다음 맞는 값으로 간다 |
+| `number` | `value` `min` `max` `step`(1) `readonly` `required` `onChange` `onSubmit` | 수 입력. +/− 단추, 휠, ↑/↓(Shift ×10), Home/End(최소·최대). 친 숫자는 Enter 나 포커스를 잃을 때 범위와 간격에 맞춰 확정하고 Esc 는 취소한다. 간격에 맞지 않는 값에서 한 칸 움직이면 그 방향의 다음 맞는 값으로 간다 |
 | `textfield` | `value` `placeholder` `maxlength`(256) `readonly` `required` `onChange` `onSubmit` | 한 줄 입력. 선택·복사·붙여넣기·IME 는 채팅창과 같다. Enter 는 `onSubmit` |
 | `textarea` | `value` `placeholder` `rows`(4) `maxlength`(2048) `readonly` `required` `onChange` `onSubmit` | 여러 줄 입력. 긴 줄은 낱말 단위로 접고 상자는 세로로 스크롤한다(휠). Enter 는 줄바꿈, **Ctrl+Enter 는 `onSubmit`**. ↑/↓ 는 보이는 줄 단위, Home/End 는 줄의 처음·끝(Ctrl 을 누르면 글 전체) |
 | `select` | `options` `values` `value` `placeholder` `required` `onChange` | 드롭다운. `options` 는 쉼표로 나눈 목록이다. `values` 를 주면 `options` 는 보여 줄 문구이고 `value` 에는 `values` 의 같은 자리 값이 들어간다. 그래서 문구를 `{t:키}` 로 번역해도 값은 그대로다. ↑/↓ 로 바로 바꾼다 |
@@ -40,6 +40,9 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 `:read-write` 는 켜져 있고 `readonly` 가 없는 `<textfield>`·`<textarea>` 에만 맞는다. 그 밖은 모두 `:read-only` 다. `<textfield enabled="false">` 와 모든 `<number>` 도 그렇다.
 선택자는 한쪽 바인딩 `readonly="{locked}"` 를 꺼짐으로 본다(위 참고). 그래서 그 칸은 `:read-write` 에 맞는다. 스타일도 따라야 하면 `readonly="{=locked}"` 로 쓴다.
 포커스가 있는 칸에 `readonly` 를 붙이거나 떼면 다음 프레임부터 적용된다. 다시 누르지 않아도 글자 입력과 IME 가 켜지거나 꺼진다.
+
+`<number>` 의 `readonly` 는 값을 그대로 둔다. 글 입력, +/− 단추, 휠, 방향키가 값을 바꾸지 않는다.
+읽기 전용 칸에는 `beforeinput` 이벤트가 오지 않는다. 스크립트는 `el.readOnly` 로 읽고 쓴다.
 
 **키보드**: Tab / Shift+Tab 으로 포커스를 옮긴다(단추도 된다. Enter 나 Space 로 누른다). Esc 는 포커스를 푼다. Tab 으로 옮긴 요소가 다 보이게 감싸는 `<scroll>`/`<list>` 가 스크롤한다.
 

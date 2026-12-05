@@ -105,6 +105,20 @@ class AtRulesTest {
     }
 
     @Test
+    void quotedBracesAndSemicolonsDoNotSplitRules() {
+        // code-issues 8.12-4: 선택자 따옴표 안의 '{' 와 @import 주소 안의 ';' 는 규칙을 나누지 않는다
+        Stylesheet s = Stylesheet.parse("""
+            @import "a;b.uicss";
+            [title="{"] { color: red }
+            .b { color: blue }
+            """);
+        assertEquals(1, s.imports().size());
+        assertEquals("a;b.uicss", s.imports().get(0).href());
+        assertEquals(2, s.rules().size(), s.rules().toString());
+        assertEquals("red", s.rules().get(0).declarations().get(0).value());
+    }
+
+    @Test
     void importedSheetComesBeforeImporter(@TempDir Path dir) throws Exception {
         Files.writeString(dir.resolve("base.uicss"), "panel { width: 5; height: 6 }");
         Files.writeString(dir.resolve("loop.uicss"), "@import 'loop.uicss'; panel { height: 7 }");

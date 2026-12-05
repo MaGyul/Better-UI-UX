@@ -219,12 +219,19 @@ public final class MediaPlayers {
             }
         }
 
-        private void scan(UiDocument doc) {
+        private static String unquote(String v) {
+        if (v.length() >= 2 && (v.charAt(0) == '"' || v.charAt(0) == '\'') && v.charAt(v.length() - 1) == v.charAt(0)) return v.substring(1, v.length() - 1);
+        return v;
+    }
+
+    private void scan(UiDocument doc) {
             Set<Integer> seen = new HashSet<>();
             for (String tag : new String[] {"video", "audio"}) {
                 for (UiElement el : doc.queryAll(tag)) {
                     UiNode n = el.node();
-                    String src = doc.assetUrl(n.attr("src"));             // 팩 본 문서의 상대 경로: 그리기(스타일의 src)와 같은 주소로
+                    // 그리기와 같은 값: 계산된 스타일의 src(시트 규칙이 속성을 덮을 수 있다, code-issues 8.12-7). 아직 놓이지 않았으면 속성(팩 본 문서의 상대 경로를 푼다)
+                    String styled = el.style("src");
+                    String src = styled != null && !styled.isBlank() ? unquote(styled.trim()) : doc.assetUrl(n.attr("src"));
                     if (src == null || src.isBlank()) {
                         if (players.containsKey(n.uid())) seen.add(n.uid());   // CSS 의 src 로 그려지는 <video>
                         continue;

@@ -161,6 +161,7 @@ final class MoreWidgets {
         }
 
         private void set(double v) {
+            if (readOnly()) return;                                    // readonly: 단추·휠·화살표·Home/End 도 값을 바꾸지 않는다(code-issues 8.15-6)
             double nv = snap(v);
             String text = fmt(nv);
             if (!text.equals(el.attr("value"))) {
@@ -221,11 +222,13 @@ final class MoreWidgets {
                     return true;
                 }
                 case BACKSPACE -> {
+                    if (readOnly()) return true;
                     startEdit();
                     model.backspace(ctrl);
                     return true;
                 }
                 case DELETE -> {
+                    if (readOnly()) return true;
                     startEdit();
                     model.delete(ctrl);
                     return true;
@@ -243,7 +246,7 @@ final class MoreWidgets {
 
         @Override
         public boolean charTyped(UiElement e, char c) {
-            if (!enabled() || !(Character.isDigit(c) || c == '.' || c == '-' || c == 'e' || c == 'E')) return c != ' ' && !Character.isISOControl(c);
+            if (!enabled() || readOnly() || !(Character.isDigit(c) || c == '.' || c == '-' || c == 'e' || c == 'E')) return c != ' ' && !Character.isISOControl(c);
             startEdit();
             model.insert(String.valueOf(c), 32);
             return true;

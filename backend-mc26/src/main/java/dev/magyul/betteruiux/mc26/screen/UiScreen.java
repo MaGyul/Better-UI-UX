@@ -695,7 +695,7 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
     private boolean vanillaInput() {
         if (shadow == null || editor != null) return false;
         dev.magyul.betteruiux.core.doc.UiElement root = doc.query("screen");
-        return root != null && "true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-input")).trim());
+        return root != null && dev.magyul.betteruiux.core.xml.UiNode.boolAttr(root.attr("vanilla-input"), "vanilla-input", false);
     }
 
     @Override
@@ -847,7 +847,7 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
     @Override
     public boolean isPauseScreen() {
         String p = doc.root().attr("pause");
-        if (p != null) return p.trim().equalsIgnoreCase("true");
+        if (p != null) return dev.magyul.betteruiux.core.xml.UiNode.boolAttr(p, "pause", false);   // lint 의 BOOL 과 같게(code-issues 8.15-3)
         return shadow != null && shadow.original.isPauseScreen();
     }
 }

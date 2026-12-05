@@ -105,7 +105,7 @@ public final class TagSpecs {
         builtin(TagSpec.of("checkbox", Kind.LEAF, text, checked, required, onChange));
         builtin(TagSpec.of("toggle", Kind.LEAF, text, checked, required, onChange));
         builtin(TagSpec.of("number", Kind.LEAF, AttrSpec.of("value", Type.NUMBER), AttrSpec.of("min", Type.NUMBER), AttrSpec.of("max", Type.NUMBER),
-                AttrSpec.of("step", Type.NUMBER), required, onChange, AttrSpec.of("onSubmit", Type.ACTION)));
+                AttrSpec.of("step", Type.NUMBER), readonly, required, onChange, AttrSpec.of("onSubmit", Type.ACTION)));   // readonly: code-issues 8.15-6
         builtin(TagSpec.of("radio", Kind.LEAF, text, checked, AttrSpec.of("group", Type.STRING), required, onChange));
         builtin(TagSpec.of("slider", Kind.LEAF, AttrSpec.of("min", Type.NUMBER), AttrSpec.of("max", Type.NUMBER), AttrSpec.of("step", Type.NUMBER),
                 AttrSpec.of("value", Type.NUMBER), text, AttrSpec.of("show-value", Type.BOOL), required, onChange));

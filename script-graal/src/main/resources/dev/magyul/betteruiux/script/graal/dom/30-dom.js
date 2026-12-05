@@ -572,6 +572,9 @@
       if (v) this.setAttribute('enabled', 'false');
       else { this.removeAttribute('enabled'); this.removeAttribute('disabled'); }
     }
+    // 위젯과 같은 HTML 식 읽기(code-issues 8.15-6)
+    get readOnly() { return D.flag(this[UID], 'readonly'); }
+    set readOnly(v) { if (v) this.setAttribute('readonly', 'true'); else this.removeAttribute('readonly'); }
     get hidden() { return this.style.getPropertyValue('visible') === 'false'; }
     set hidden(v) { this.style.setProperty('visible', v ? 'false' : null); }
     get title() { return this.getAttribute('title') || ''; }

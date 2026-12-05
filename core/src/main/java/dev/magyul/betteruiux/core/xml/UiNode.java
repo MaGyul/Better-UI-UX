@@ -120,6 +120,16 @@ public final class UiNode {
      * <p>풀리지 않은 바인딩({@code {이름}} 이 남은 값)은 거짓이다(단축키 {@code enabled} 와 같은 규칙, code-issues 8.3-7, D11). 그래서 문서 없이 날것의 값을
      * 읽는 곳(선택자)은 {@code checked="{x}"} 를 꺼짐으로 보고, 문서가 있는 곳은 {@link #flagValue(String, UnaryOperator)} 로 먼저 푼다.
      */
+    /**
+     * 작성 검사(lint)·XSD 의 BOOL 과 같은 읽기(code-issues 8.15-3): 빈 값·{@code true}·{@code 1}·속성 이름({@code loop="loop"})은 참,
+     * 그 밖의 값은 거짓, 없으면 {@code def}. 대소문자와 앞뒤 공백은 가리지 않는다.
+     */
+    public static boolean boolAttr(String value, String name, boolean def) {
+        if (value == null) return def;
+        String t = value.trim();
+        return t.isEmpty() || t.equalsIgnoreCase("true") || t.equals("1") || name != null && t.equalsIgnoreCase(name);
+    }
+
     public static boolean flagValue(String value) {
         return value != null && !value.trim().equalsIgnoreCase("false") && !UNRESOLVED.matcher(value).find();
     }
