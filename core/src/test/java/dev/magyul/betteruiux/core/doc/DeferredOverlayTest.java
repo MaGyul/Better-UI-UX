@@ -128,6 +128,24 @@ class DeferredOverlayTest {
     }
 
     @Test
+    void popoverAreaFollowsAncestorTransforms() throws Exception {
+        // code-issues 8.14-10: <for> 가 펼친 popover 는 뿌리로 옮겨지지 않아 조상의 변환 아래에 있다. 막는 사각형도 그려진 자리여야 한다
+        UiDocument d = doc("<button id='b' x='10' y='10' text='b' width='20' height='10'/>"
+                + "<panel x='0' y='0' width='300' height='200' style='translate: 100px 50px'>"
+                + "<for each='xs' as='x'><popover id='p' width='60' height='30'><label text='menu'/></popover></for></panel>");
+        d.setScriptData("xs", java.util.List.of(1.0));
+        paint(d, -1, -1);
+        UiElement p = d.query("#p");
+        d.openPopover(p, null, null);
+        paint(d, -1, -1);
+        int[] r = d.popoverAreas()[0];
+        assertEquals(p.x() + 100, r[0], "이동한 자리");
+        assertEquals(p.y() + 50, r[1]);
+        assertTrue(d.pointerBlocked(p.x() + 100 + 5, p.y() + 50 + 5), "그려진 자리를 막는다");
+        assertFalse(d.pointerBlocked(p.x() + 2, p.y() + 2) && p.x() + 2 < p.x() + 100, "레이아웃 자리(그려지지 않은 곳)는 막지 않는다");
+    }
+
+    @Test
     void deferredOverlaysLeaveThePaintAndComeFromPaintOverlays() throws Exception {
         UiDocument d = doc(SELECT + "<button id='b' x='150' y='10' text='b' width='20' height='10'/>"
                 + "<popover id='p' for='#b' width='60' height='30'><label text='menuitem'/></popover>"

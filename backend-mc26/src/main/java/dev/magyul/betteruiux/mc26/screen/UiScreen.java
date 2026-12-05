@@ -358,6 +358,7 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
         wasRemoved = true;
         UiApi.fireClosed(id, doc);                                         // 모드의 닫힘 훅(5.5-close-hook)
         doc.cancelClosing();                               // 다른 화면으로 갔다: 돌아올 때 닫히는 모양이 남지 않게
+        doc.cancelPress();                                                 // 누른 채 떠났다: 뗌이 오지 않으므로 문서의 누름 상태를 지운다(pointercancel, code-issues 8.11-1)
         closeScheduled = false;
         if (shadow != null) {
             shadow.removed();
@@ -826,12 +827,15 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
     }
 
     /**
-     * 원래 화면의 {@code onClose}. 그것이 게임으로 갔을 때만(화면이 없어짐) 커서·제작 칸을 돌려놓는다. 부모 화면(대체된 인벤토리 등)으로
+     * 원래 화면의 {@code onClose}. 그것이 게임으로 갔을 때만({@code setScreen(null)}) 커서·제작 칸을 돌려놓는다. 부모 화면(대체된 인벤토리 등)으로
      * 돌아가면 커서 아이템은 그대로 있어야 한다. 원래 화면이 어디로 갈지는 미리 알 수 없어서 닫은 뒤에 본다(닫기 패킷은 화면과 상관없이 처리된다).
      */
     private void closeLikeOriginal() {
+        ScreenClose.wentToGame = false;
         shadow.original.onClose();
-        if (this.minecraft.gui.screen() == null) ScreenClose.returnCursor(this.minecraft);
+        // setScreen(null) 안에서 다른 모드의 닫기 리스너가 새 화면을 열었어도 게임으로 간 것이다(code-issues 8.11-2). 새 컨테이너가 열렸으면 returnCursor 가 건너뛴다
+        if (ScreenClose.wentToGame || this.minecraft.gui.screen() == null) ScreenClose.returnCursor(this.minecraft);
+        ScreenClose.wentToGame = false;
     }
 
     @Override

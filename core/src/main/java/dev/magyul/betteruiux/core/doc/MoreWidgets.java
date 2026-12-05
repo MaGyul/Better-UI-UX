@@ -124,7 +124,7 @@ final class MoreWidgets {
         @Override public boolean focusable() { return enabled(); }
 
         /** 숫자를 글로 친다(숫자·{@code . - e}). 포커스가 있으면 E·숫자 키가 컨테이너 단축키로 가지 않는다(screen-replace-plan 4.2). */
-        @Override public boolean acceptsText() { return true; }
+        @Override public boolean acceptsText() { return !readOnly(); }   // 읽기 전용 칸은 키를 컨테이너에 넘긴다(code-issues 8.14-12)
 
         @Override public Cursor cursor() { return enabled() ? Cursor.TEXT : null; }
 

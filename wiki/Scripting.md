@@ -154,7 +154,7 @@ Events travel capture → target → bubble (`stopPropagation`, `stopImmediatePr
 
 | Kind | Events | Main fields |
 |---|---|---|
-| Pointer | `pointerdown/up/move/over/out/enter/leave` (also as `mouse*`), `click`, `dblclick`, `contextmenu` | `clientX/Y` `offsetX/Y` `button` `buttons` `shiftKey` `ctrlKey` `altKey` `metaKey` |
+| Pointer | `pointerdown/up/move/over/out/enter/leave` (also as `mouse*`), `click`, `dblclick`, `contextmenu`, `pointercancel` (the button was still held when the screen was left; no `click` follows) | `clientX/Y` `offsetX/Y` `button` `buttons` `shiftKey` `ctrlKey` `altKey` `metaKey` |
 | Wheel | `wheel` | `deltaY` (positive when scrolling down) |
 | Keyboard | `keydown`, `keyup` (focused element, or the root) | `key` (`"Enter"`, `"a"`, `"ArrowLeft"`) `code` (`"KeyA"`), modifiers |
 | Text | `beforeinput` (before text is inserted, cancellable) | `data` `inputType` (`"insertText"`) |
@@ -165,7 +165,7 @@ Events travel capture → target → bubble (`stopPropagation`, `stopImmediatePr
 | Window | `load`, `DOMContentLoaded`, `storage` | |
 | Media | `play`, `pause`, `ended`, `timeupdate` … ([below](#video-and-audio)) | |
 
-> **Replaced container screens.** In a replaced inventory/chest/furnace screen, pointer listeners on `document`, `window` or the root element do not stop vanilla handling. A click on empty space (or on an element that does not take the press itself) goes to vanilla first, so clicking outside the GUI still drops the held item, and mod buttons on the screen still work. Your listeners then receive the same `pointerdown`/`pointerup`/`click` events. Only elements that take the press themselves (widgets, `<button>`/`onClick`, `context-menu`, or an element with its own pointer listener, on itself or an ancestor below the root) keep the click from vanilla. Mod widgets that other mods add to the screen get clicks before the UIML underneath them ([Container screens](Replacing-Vanilla-Screens#container-screens)).
+> **Replaced container screens.** In a replaced inventory/chest/furnace screen, pointer listeners on `document`, `window` or the root element do not stop vanilla handling. A click on empty space (or on an element that does not take the press itself) goes to vanilla first, so clicking outside the GUI still drops the held item, and mod buttons on the screen still work. Your listeners then receive the same `pointerdown`/`pointerup`/`click` events. Only elements that take the press themselves (widgets, `<button>`/`onClick`, `context-menu`, or an element with its own pointer listener, on itself or an ancestor below the root) keep the click from vanilla. The mouse wheel works the same way: over a scroll area, a widget that takes the wheel or an element with its own `wheel` listener (below the root) the document gets it first; elsewhere vanilla gets it first (turning recipe book pages) and `wheel` listeners on the root, `document` or `window` get it only if vanilla doesn't use it. Mod widgets that other mods add to the screen get clicks before the UIML underneath them ([Container screens](Replacing-Vanilla-Screens#container-screens)).
 
 ### Cancelling the default action: `await event.cancel()`
 

@@ -62,7 +62,7 @@ Hold **Use Mouse on HUD (hold)** (default **Left Alt**; change it under Options 
   the mouse is captured again when you come back to the window.
 - Moving, hover styles, clicks, dragging (sliders, scroll bars) and the mouse wheel go to the HUD. The wheel gets every scroll amount, even steps smaller than one notch
   (touchpads, low wheel sensitivity).
-- Documents later in the list are on top and get a press or wheel first; one that lands on nothing in a document goes on to the document below. While a document's
+- Documents later in the list are on top and get a press or wheel first; one that lands on nothing in a document goes on to the document below. So does a press on a document's root or empty space, even when the root has a pointer listener (that listener still gets it): only an element below the root that takes the press (the same rule as [replaced container screens](Scripting#events)) stops it, so a full-screen HUD doesn't hide the buttons of the HUD under it. While a document's
   script is busy, whether it takes the press or wheel is decided from its current layout, so empty space still lets it through to lower HUDs.
 - While the key is held, clicks and the wheel never reach the game, even over empty space: no attacking, using items, picking blocks or changing the hotbar slot.
   The keyboard still controls the game; HUD documents never get key presses. If you bind the key to a mouse button, that button still goes to the game.

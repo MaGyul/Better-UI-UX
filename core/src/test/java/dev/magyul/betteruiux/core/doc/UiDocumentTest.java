@@ -70,6 +70,23 @@ class UiDocumentTest {
     }
 
     @Test
+    void cancelPressForgetsThePressSoALaterReleaseDoesNotClick() throws Exception {
+        // code-issues 8.11-1: 누른 채 화면을 떠났다(호스트 removed) → 돌아와 뗀 것은 클릭이 아니다
+        UiDocument d = doc();
+        List<String> actions = new ArrayList<>();
+        d.setActionHandler((a, src) -> actions.add(a));
+        var ok = d.findById("ok");
+        int cx = ok.x + ok.w / 2, cy = ok.y + ok.h / 2;
+        assertTrue(d.mousePressed(cx, cy, 0));
+        d.cancelPress();
+        d.mouseReleased(cx, cy, 0);
+        assertEquals(List.of(), actions);
+        assertTrue(d.mousePressed(cx, cy, 0));                // 다음 누름은 그대로
+        assertTrue(d.mouseReleased(cx, cy, 0));
+        assertEquals(List.of("mymod:ok"), actions);
+    }
+
+    @Test
     void relayoutFollowsViewSize() throws Exception {
         UiDocument d = doc();
         int x1 = d.findById("ok").x;
