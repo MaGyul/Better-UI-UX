@@ -1,5 +1,7 @@
 # Shaders
 
+![The shader_demo pack](images/Shaders-demo.png)
+
 UI packs can draw element backgrounds and images with their own GLSL fragment shaders: flowing gradients, noise, a light that follows the mouse,
 glowing borders, image waves and dissolves. You write one function, `effect()`; the mod adds everything around it.
 

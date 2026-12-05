@@ -2,6 +2,8 @@
 
 # Images, Video and Audio
 
+![A video with controls and an image](images/Images-Video-Audio-player.png)
+
 Documents can show your own pictures with `<image>`, play video with `<video>` and sound with `<audio>`. The files come from the config folder,
 from a [UI pack](UI-Packs), or from an `https://` address. This page covers formats, limits and behaviour; the tags' attributes are listed in
 [Built-in Tags](Built-in-Tags#media-and-3d).

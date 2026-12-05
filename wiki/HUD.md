@@ -2,6 +2,8 @@
 
 # HUD
 
+![A HUD document with health and food bars and coordinates](images/HUD-demo.png)
+
 A HUD document is a `.uiml` file drawn on the game screen all the time while you play — health, coordinates, a clock, anything built from
 [built-in tags](Built-in-Tags) and live values. It is display-only by default. While you hold the **Use Mouse on HUD** key (Left Alt unless you change it),
 it takes mouse input — see [Using the mouse on a HUD](#using-the-mouse-on-a-hud). It never takes keyboard input.

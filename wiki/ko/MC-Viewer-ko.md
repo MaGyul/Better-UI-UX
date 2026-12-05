@@ -2,6 +2,8 @@
 
 # mc-viewer
 
+![mc-viewer 안의 작은 장면](images/MC-Viewer-scene.png)
+
 `<mc-viewer>` 는 스크립트가 만든 **가상 월드**를 실제 마인크래프트처럼(블록 모델, 텍스처, 라이팅, 엔티티 모델) 보여 준다.
 Create 의 Ponder 같은 설명 화면, 전시, 작은 장면이나 미니 게임을 만들 수 있다. `/uiux open mc-viewer` 로 데모를 볼 수 있다.
 

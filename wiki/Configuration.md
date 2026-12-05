@@ -2,6 +2,8 @@
 
 # Configuration
 
+![The in-game config screen](images/Configuration-screen.png)
+
 All settings live in `config/better-uiux/config.toml`. The file is created with comments and default values the first time the game starts.
 You can edit it with any text editor or change most settings in the game's config screen.
 

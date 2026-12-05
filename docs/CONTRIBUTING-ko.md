@@ -48,6 +48,7 @@ cd vscode && npm install && npm run package   # .vsix
 | 클라이언트 GameTest 전체 | `./gradlew :fabric:runClientGameTest` | 끝날 때 한 번(약 8분) |
 | 전용 서버 스모크 | `./gradlew :fabric:runServerSmoke :neoforge:runServerSmoke` | 서버 동기화, 명령, 서버에서 읽히는 것을 바꿀 때 |
 | VS Code 확장 | `cd vscode && npm test` | `vscode` 를 바꿀 때 |
+| 위키 이미지 | `./gradlew :fabric:runClientGameTest -PgameTests=WikiShots` | 미리보기 그림이 있는 쪽의 보이는 UI 를 바꾼 뒤. `wiki/images/*.png` 를 다시 만든다(영어 UI, 고정 시드 월드). 전체 실행에서는 빠진다 |
 | UIML 스키마 | `./gradlew :core:generateUimlSchema` | 태그·속성(`TagSpecs`)을 바꾼 뒤. 다시 만든 XSD 도 커밋 |
 
 - 버그를 고치면, 할 수 있는 한 고치기 전에는 실패하는 테스트를 함께 넣습니다.

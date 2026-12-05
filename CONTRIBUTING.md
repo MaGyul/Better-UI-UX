@@ -48,6 +48,7 @@ Run what fits your change, in this order:
 | All client GameTests | `./gradlew :fabric:runClientGameTest` | Once, when you are done (about 8 minutes) |
 | Dedicated server smoke | `./gradlew :fabric:runServerSmoke :neoforge:runServerSmoke` | Changes to server sync, commands or anything loaded on a server |
 | VS Code extension | `cd vscode && npm test` | Changes in `vscode` |
+| Wiki images | `./gradlew :fabric:runClientGameTest -PgameTests=WikiShots` | After a visible UI change on a page with a preview image. Rewrites `wiki/images/*.png` (English UI, fixed seed world); left out of the full run |
 | UIML schema | `./gradlew :core:generateUimlSchema` | After changing tags or attributes (`TagSpecs`); commit the regenerated XSD |
 
 - A bug fix comes with a test that fails without the fix, where that is practical.

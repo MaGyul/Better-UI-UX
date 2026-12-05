@@ -2,6 +2,8 @@
 
 # 내장 태그
 
+![내장 API 데모의 위젯들](images/Built-in-Tags-widgets.png)
+
 Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이다. 그려지는 태그는 모두
 [공통 속성](UIML-Reference-ko#공통-속성)(`id class style tooltip enabled visible onClick context-menu name type container-area`)과 모든 CSS 속성을 속성으로 받는다.
 이벤트·바인딩·재사용·지시자 같은 언어 자체는 [UIML 레퍼런스](UIML-Reference-ko)에 있다.

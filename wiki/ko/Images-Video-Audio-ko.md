@@ -2,6 +2,8 @@
 
 # 이미지·영상·소리
 
+![컨트롤이 있는 영상과 이미지](images/Images-Video-Audio-player.png)
+
 문서는 `<image>` 로 내 그림을 보여 주고, `<video>` 로 영상을, `<audio>` 로 소리를 재생한다. 파일은 설정 폴더, [UI 팩](UI-Packs-ko),
 `https://` 주소에서 가져온다. 이 문서는 형식·상한·동작을 다룬다. 태그의 속성 목록은 [내장 태그](Built-in-Tags-ko#미디어와-3d)에 있다.
 

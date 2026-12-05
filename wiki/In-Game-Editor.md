@@ -2,6 +2,8 @@
 
 # In-Game Editor
 
+![Editing a screen with F8](images/In-Game-Editor-editing.png)
+
 With a UI screen open, press **F8** to edit it with the mouse. Edits are applied to the original XML text, so **comments,
 indentation and attribute order are kept** when you save.
 
