@@ -107,6 +107,9 @@ F11a(2026-12-05, [code-issues 8.17](code-issues.md))가 "남음" 으로 남긴 �
 2. **애드온 패키지 옮기기**: `shader-glsl` 묶음 jar 안의 glsl-transformer·ANTLR·commons-collections4 클래스를 우리 패키지 아래로 옮긴다(다른 모드가 같은 패키지를
    가질 때 NeoForge 의 "같은 패키지 두 모듈" 오류, Fabric 의 다른 판 충돌 방지). **D39(추천: Gradle Shadow 플러그인의 relocate)** — 빌드 플러그인을 새로 받는다.
    대안: 직접 ASM 으로 옮기기(플러그인 없음, 코드가 늘어남). 옮긴 뒤 묶음 jar 의 클래스가 `dev/magyul/betteruiux/shader/` 아래에만 있는지 빌드에서 검사(script-graal 처럼).
+   — 됨(2026-12-06): `bundleJar` 가 Shadow(shaded-jaad 와 같은 9.6.1, 새로 받지 않음)의 `shadowJar` 로 세 라이브러리를 `dev.magyul.betteruiux.shader.lib.*` 로 옮기고,
+     그 밖의 클래스가 있으면 빌드가 멈춘다. `bundleTest`(check 에 걸림)가 옮긴 jar 로 단위 시험을 다시 돌린다(원래 jar 가 섞이면 멈춤).
+     묶음을 mods 로 넣은 GT ShaderProto(`-PscriptFromMods`, build/gametest-mods) 통과. NOTICE 에 commons-collections4·옮김 안내.
 
 ## F11h 위키 미리보기 이미지
 
@@ -130,4 +133,4 @@ F11a(2026-12-05, [code-issues 8.17](code-issues.md))가 "남음" 으로 남긴 �
 | D40 | CONTRIBUTING 언어 | **정함(추천대로): 영어 `CONTRIBUTING.md` + 한국어 `docs/CONTRIBUTING-ko.md`** |
 
 ## 진행
-- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [x] F11c  - [x] F11d  - [x] F11e  - [x] F11f(2026-12-06, f1~f7)  - [ ] F11g  - [ ] F11h
+- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [x] F11c  - [x] F11d  - [x] F11e  - [x] F11f(2026-12-06, f1~f7)  - [x] F11g(2026-12-06)  - [ ] F11h
