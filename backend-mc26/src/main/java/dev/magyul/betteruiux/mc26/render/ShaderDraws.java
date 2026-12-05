@@ -199,6 +199,24 @@ public final class ShaderDraws {
 
     private static void report(String message) { UiDocument.reportResource(message); }
 
+    private static final java.util.regex.Pattern LINE = java.util.regex.Pattern.compile("\\bline ([0-9]+)");
+
+    /**
+     * 셰이더 오류를 알린다. 셰이더가 디스크의 파일(사용자 폴더, 폴더 팩·연결한 팩)이면 그 파일과 오류 문구의 첫 줄 번호({@code line N})를 붙여,
+     * 편집기 브리지가 VS Code 에서 그 파일의 진단으로 보이게 한다(F11g, shader-plan 의 미룬 것). 줄을 모르면 1번 줄.
+     */
+    private static void reportShader(String src, String message, String detail) {
+        java.util.Optional<Path> file = UiPacks.isAsset(src) ? UiPacks.assetFile(src) : java.util.Optional.ofNullable(userFile(src));
+        if (file.isEmpty()) {
+            report(message);
+            return;
+        }
+        java.util.regex.Matcher m = LINE.matcher(detail);
+        int line = m.find() ? Integer.parseInt(m.group(1)) : 1;
+        UiDocument.reportResource(dev.magyul.betteruiux.core.diag.UiDiagnostic.warning(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.RESOURCE, message)
+                .at(new dev.magyul.betteruiux.core.diag.SourcePos(file.get().toAbsolutePath().normalize().toString(), Math.max(1, line), 0)));
+    }
+
     /**
      * 셰이더 층 하나를 그린다. 그리지 못하면(애드온 없음, 파일 없음, 오류, 인자 타입) 이유를 알리고 false.
      *
@@ -223,7 +241,8 @@ public final class ShaderDraws {
         if (l == null) return false;
         ShaderChecker.Result r = l.result;
         if (!r.ok()) {
-            report(I18n.tr("better_uiux.shader.error", name(spec.src()), String.join("; ", r.errors())));
+            String detail = String.join("; ", r.errors());
+            reportShader(spec.src(), I18n.tr("better_uiux.shader.error", name(spec.src()), detail), detail);
             return false;
         }
         // 서버가 보낸 셰이더에 끝남을 증명하지 못한 반복이 있으면 그 서버를 허용해야 그린다(S4, 한 번 묻는다)
@@ -283,7 +302,8 @@ public final class ShaderDraws {
         var p = PackShaders.pipeline(key, userCode, checkSource(l.text));
         if (p == null) {
             String err = PackShaders.error(key);
-            report(I18n.tr("better_uiux.shader.error", name(spec.src()), err == null ? "?" : err.replace(key + ":", "line ")));
+            String detail = err == null ? "?" : err.replace(key + ":", "line ");
+            reportShader(spec.src(), I18n.tr("better_uiux.shader.error", name(spec.src()), detail), detail);
             return false;
         }
         TextureSetup ts = textures(images, w, h);
