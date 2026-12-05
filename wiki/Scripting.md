@@ -69,7 +69,7 @@ script is ready only shows a "preparing" warning.
 - An event attribute whose value is `script:name` (`onClick`, `onChange`, `onSubmit`, `onPress` — [UIML Reference](UIML-Reference#events-and-actions))
   calls the global function `name` as `fn.call(element, event)`: `this` is the element, `event.type` is `'action'`. The editor's event fields autocomplete script functions.
 - `function onInit()` (optional) runs once after the top-level code. Then `DOMContentLoaded` and `load` fire on `window`.
-- Hot reload or a changed document restarts the scripts from scratch. Scripts don't run inside the [In-Game Editor](In-Game-Editor) (it edits the structure only).
+- Hot reload or a changed document restarts the scripts from scratch. Scripts don't run on the [In-Game Editor](In-Game-Editor) canvas (it edits a copy of the structure). The scripts of the screen you opened the editor from keep running while the editor is open.
 
 ```js
 function onInit() {                                // once, after the top-level code

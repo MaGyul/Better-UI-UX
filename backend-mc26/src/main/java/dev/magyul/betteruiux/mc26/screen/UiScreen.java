@@ -402,10 +402,6 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
     public UiDiagnostic loadError() { return error; }
 
     /**
-     * 다시 읽은 대체 화면 문서에 스크립트가 생겼는데 그 팩의 스크립트를 돌릴 수 없는가({@code "*"} 로만 들어온 팩이고 {@code [scripting] enabled} 가 꺼짐).
-     * 처음 대체할 때는 이런 문서를 바닐라로 둔다(ScreenReplacer): 다시 읽을 때도 죽은 문서로 바꾸지 않는다.
-     */
-    /**
      * F8 을 편집기가 가져가는가(편집기가 닫혀 있을 때). 편집기를 켤 수 있는 화면이면 늘 가져가고, 아니면("편집기가 꺼져 있다" 안내만 낼 때)
      * 게임·다른 모드의 키를 F8 에 묶어 두었으면 그 키에 넘긴다(code-issues 8.14-14).
      */
@@ -416,6 +412,10 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
         return true;
     }
 
+    /**
+     * 다시 읽은 대체 화면 문서에 스크립트가 생겼는데 그 팩의 스크립트를 돌릴 수 없는가({@code "*"} 로만 들어온 팩이고 {@code [scripting] enabled} 가 꺼짐).
+     * 처음 대체할 때는 이런 문서를 바닐라로 둔다(ScreenReplacer): 다시 읽을 때도 죽은 문서로 바꾸지 않는다.
+     */
     static boolean untrustedScripts(boolean replacement, Options options, UiDocument next) {
         return replacement && !options.scripting() && !options.serverUi() && !next.queryAll("script").isEmpty();
     }

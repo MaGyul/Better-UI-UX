@@ -141,7 +141,7 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 - `6-https-size`: https 주소의 크기 상한이 태그가 아니라 확장자를 따른다(`<audio src="https://….webm">` 는 영상 상한 64MB). 정함(D21): 태그를 따른다. 고침(F11f, 2026-12-06: `<video>`·`<audio>` 재생기와 배경 영상이 태그의 상한으로 받는다. 크기 알아보기만 확장자를 따른다).
 - `6-quickmove` (고침 F4, 2026-11-21): `uiux:inventory` 의 `quickMove` 는 `FUNCTIONS` 에 있지만 Java 쪽 분기가 없고 JS 래퍼가 `click(index, 0, 'quick_move')` 로 바꿔 동작한다. 정리 대상. 정함(D22): `FUNCTIONS`(`host.call` 허용 목록)에서 뺀다. `.d.ts`·위키에는 영향이 없다.
-- `6-editor-scripts`: "에디터 안에서는 스크립트가 돌지 않는다" 는 문서 문장: `UiScreen.bind` 는 에디터와 상관없이 스크립트를 붙인다. 에디터 캔버스가 문서 사본을 쓰는지 확인. 확인함(2026-11-20): 캔버스는 사본이라 스크립트가 없지만 원래 화면의 스크립트는 에디터가 열린 동안에도 돈다. 정함(D23): 위키를 "편집 캔버스에서는 돌지 않고, 원래 화면 스크립트는 계속 돈다" 로 고친다.
+- `6-editor-scripts`: "에디터 안에서는 스크립트가 돌지 않는다" 는 문서 문장: `UiScreen.bind` 는 에디터와 상관없이 스크립트를 붙인다. 에디터 캔버스가 문서 사본을 쓰는지 확인. 확인함(2026-11-20): 캔버스는 사본이라 스크립트가 없지만 원래 화면의 스크립트는 에디터가 열린 동안에도 돈다. 정함(D23): 위키를 "편집 캔버스에서는 돌지 않고, 원래 화면 스크립트는 계속 돈다" 로 고친다. 고침(F11f, 2026-12-06: 위키 Scripting·MC-Viewer EN+KO).
 - `6-tooltip-newline`: 툴팁의 `\n` 은 실제 줄바꿈 문자(`&#10;`, 번역 문자열의 `\n`)만 줄을 바꾼다. XML 에 친 글자 `\n` 도 받을지 결정. 정함(D24): 받지 않는다(`&#10;` 만). 위키에 적는다.
 - `6-xsd-class-prefix`: XSD/IDE 에서는 `class:이름` 이 정의되지 않은 XML 네임스페이스 접두어로 오류가 난다(게임은 받음). 위키는 `class.이름` 을 권한다. — 고침(F8, 2026-11-22). 스키마에 맞출지 결정. 정함(D25): `class.이름` 을 표준으로 굳힌다. XSD 는 그대로 두고 lint 가 `class:` 에 안내한다.
 
@@ -149,9 +149,9 @@ GitHub Wiki 를 쓰면서([wiki-plan.md](wiki-plan.md)) 문서를 코드와 대�
 
 동작에는 문제없지만 고칠 때 같이 정리한다.
 
-- `7-media-players-javadoc`: `MediaPlayers` Javadoc: 끄는 값이 `"false"`, `"0"` 뿐이라고 하지만 `BuiltinWidgets.MediaAttrs.flag` 는 `off`, `no` 도 받는다.
-- `7-remote-media-javadoc`: `RemoteMedia` Javadoc: 허용 응답 형식에 `application/ogg` 가 빠졌다.
-- `7-wrapper-comments`: 스크립트 래퍼 주석: `game.info`(`versionText`), `screen.info`(`open`), `options.languages`(`label`) 필드가 빠졌다(코드와 `.d.ts` 는 맞다).
+- `7-media-players-javadoc`: `MediaPlayers` Javadoc: 끄는 값이 `"false"`, `"0"` 뿐이라고 하지만 `BuiltinWidgets.MediaAttrs.flag` 는 `off`, `no` 도 받는다. 고침(F11f, 2026-12-06: `MediaPlayers` 주석).
+- `7-remote-media-javadoc`: `RemoteMedia` Javadoc: 허용 응답 형식에 `application/ogg` 가 빠졌다. 고침(F11f, 2026-12-06: `RemoteMedia` 주석).
+- `7-wrapper-comments`: 스크립트 래퍼 주석: `game.info`(`versionText`), `screen.info`(`open`), `options.languages`(`label`) 필드가 빠졌다(코드와 `.d.ts` 는 맞다). 고침(F11f, 2026-12-06: 세 래퍼 주석).
 - `7-container-comments`: 컨테이너 대체·태그 쪽 주석과 데모: `player.uijs:36-48`(열린 메뉴의 핫바를 36-44 로 박아 둠), `InventoryModule.java:62`, `ContainerWidgets.java:10-17`, `VanillaScreens.java:15-16`, `UiContainerScreen.java:38`, `ScreenReplaceClientGameTest.java:425`. — 고침(F8, 2026-11-22). [계획](screen-replace-plan.md) 10.3.
 
 ## 8. 2차 전체 점검 (2026-11-19)
@@ -456,8 +456,8 @@ F3(보안)를 고치며 리뷰가 찾았지만 이번에 고치지 않은 것.
 5. **서버의 `openUis` 는 다른 화면을 열어도 앞 화면 id 를 지우지 않는다** — 고침(F11f, 2026-12-06: 다른 화면은 클라이언트가 `removed()` 에서 닫힘을 알린다. 남은 버그는 같은 id 로 다시 열 때 옛 화면의 닫힘이 새 화면을 지우던 것: 그 닫힘을 센다). — 확인(예전부터). 동작을 `uiIds` 로 묶어도 앞 화면이 "열림" 으로 남아 있으면 받는다.
 6. **번들 요청이 resync 뒤 새 매니페스트로 처리되는 경쟁** — 고침(F11f, 2026-12-06: 서버는 바뀌기 전 목록의 경로 요청을 위반으로 세지 않고, 클라이언트는 지금 목록에서 요청하지 않은 파일의 조각을 버린다. 프로토콜은 그대로, 테스트 2개). — 확인(리뷰, 예전부터). 옛 매니페스트로 보낸 need 가 resync 뒤에 오면 새 내용으로 보내고, 클라이언트 캐시에 이미 새 파일이 있으면 해시가 어긋난다. 테스트도 없다.
 7. **브리지: 느린 요청(link) 스레드가 연결이 끊겨도 최대 120초 남고, 같은 연결의 link 두 개가 확인 창을 겹쳐 띄운다** — 고침(F11f, 2026-12-06: 연결이 끊기면 브리지가 그 연결의 오래 걸리는 요청을 인터럽트해 확인 창을 닫고, 확인 창은 한 번에 하나(`GameBridge.LINK_LOCK`). POSIX 권한 테스트가 Windows 에서 건너뛰는 것은 그대로). — 확인(리뷰). 끊길 때 대기를 취소하고, 확인 창이 떠 있으면 다음 link 는 기다리게 한다. POSIX 권한 테스트는 Windows 에서 건너뛰어 "600 으로 만든다" 를 고정하지 못한다.
-8. **`UiActions.unregister(String)` 이 `unregister(String, handler)` 로 바뀌었다** — 확인. 첫 릴리스 전이라 그대로 두었다(옛 시그니처로 컴파일된 모드는 NoSuchMethodError). 백엔드가 서버 화면 문서에 `markServerUi()` 를 붙이는 세 경로(ClientSync 열기, `UiScreen.bind`, 핫리로드)는 테스트가 없다.
-9. **작은 것**: 닫는 따옴표 바로 앞이 `\` 인 설정 값(`"D:\packs\"`) 뒤 주석에 따옴표가 홀수 개면 값이 그 따옴표까지 이어진다.
+8. **`UiActions.unregister(String)` 이 `unregister(String, handler)` 로 바뀌었다** — 일부 고침(F11f, 2026-12-06: GT `UiPacks` 가 서버 화면을 열 때와 다시 읽을 때 문서의 `isServerUi()` 를 본다. `unregister` 시그니처는 그대로). — 확인. 첫 릴리스 전이라 그대로 두었다(옛 시그니처로 컴파일된 모드는 NoSuchMethodError). 백엔드가 서버 화면 문서에 `markServerUi()` 를 붙이는 세 경로(ClientSync 열기, `UiScreen.bind`, 핫리로드)는 테스트가 없다.
+9. **작은 것**: 정함(F11f, 2026-12-06: `"say \" #hi\""` 의 읽기와 겹쳐 가릴 수 없다. 위키 Configuration 에 경로는 `/` 로 쓰라고 적었다). — 닫는 따옴표 바로 앞이 `\` 인 설정 값(`"D:\packs\"`) 뒤 주석에 따옴표가 홀수 개면 값이 그 따옴표까지 이어진다.
 10. **미디어 캐시 파일을 Windows 에서 "다른 프로세스가 사용 중" 으로 못 여는 때가 있다** — 고침(F11f, 2026-12-06: 캐시 폴더의 확인·쓰기·옮기기를 한 번에 하나씩 해, 같은 내용을 함께 푼 두 재생기가 막 연 파일 위로 옮기지 않는다, `MediaSources.cache`). — 확인(한 번 재현). 2026-11-20 전체 GameTest 에서 `MediaClientGameTest` 의 데모 재생기 넷 중 하나가 `cache/media/<해시>.mp4` 를 열지 못해 FAILED 였고, 혼자 다시 돌리면 통과했다. 같은 캐시 파일을 내려받기·다른 재생기가 잡고 있는 동안 여는 경쟁으로 보인다(F3 변경과 무관한 미디어 코드).
    고칠 방향: 캐시 파일을 공유 읽기로 열고, 쓰기는 임시 파일에 한 뒤 옮기며, 열기가 공유 위반이면 잠깐 뒤 다시 시도한다.
 
@@ -468,13 +468,13 @@ F4(컨테이너 돌아오기·닫기)를 고치며 리뷰가 찾았지만 이번
 1. **누른 채 화면을 떠나면 문서 자신의 누름 상태가 남는다** — 고침(F11f, 2026-12-06: `UiDocument.cancelPress()` 가 누름 상태를 지우고 `pointercancel` 을 보낸다. 두 호스트의 `removed()` 가 부른다). — 확인(리뷰). 호스트의 `docPressed` 는 이제 지우지만 `UiDocument` 의 `pressNode`·`pressButton`·`pressWidget`·`buttonsDown`·`popupDrag` 는 `doMouseReleased` 에서만 지워진다. 돌아온 뒤 그 누름의 `pointerup` 이 오지 않는다. 고칠 방향: 코어에 누름 취소(`pointercancel`) 진입점을 두고 호스트의 `added()`/`removed()` 가 부른다.
 2. **`UiScreen.closeLikeOriginal` 은 원래 화면의 `onClose` 뒤 `mc.gui.screen() == null` 일 때만 커서를 돌려놓는다** — 고침(F11f, 2026-12-06: 미루지 않은 `setScreen(null)` 을 `ScreenClose.wentToGame` 로 적어 그 안에서 다른 화면이 열려도 돌려놓는다). — 확인(리뷰). 그 `setScreen(null)` 안에서 다른 모드의 닫기 리스너가 새 화면을 열면 커서·2x2 칸 아이템이 서버에 남는다. 계획 3.1 은 앞에서 부르라고 했지만 원래 화면이 어디로 갈지 미리 알 수 없어 뒤로 옮겼다.
 3. **NeoForge 화면 층**: 다른 모드가 팩 화면을 층으로 올린 채 부모 없이 Esc 로 닫으면 아래 컨테이너도 서버에서 닫힌다(계획 3.1 의 남는 위험, 위키 Known-Limitations 에 적음). NeoForge 에서 `ContainerGuard` 의 `ClientTickEvent.Pre`, 화면 층 아래의 `repositionElements` 는 실행해 보지 않았다(R1).
-4. **`UiOpener` 의 새 문서(NewDocs) 분기는 GameTest 가 없다** — 파싱 오류 분기만 시험한다.
+4. **`UiOpener` 의 새 문서(NewDocs) 분기는 GameTest 가 없다** — 고침(F11f, 2026-12-06: GT `ScreenClose.unsavedNewDocumentOpensAsChild`). — 파싱 오류 분기만 시험한다.
 5. **슬롯 자리 되돌리기의 틈** — 고침(F11f, 2026-12-06: (a) `HOME` 을 동일성으로 찾는 약한 지도(`SlotHomes`)로. (b) 배치가 매 프레임 실제 `Slot.x/y` 와 비교하므로(5.0) 새 호스트가 다음 프레임에 다시 놓는다). — 확인(리뷰). (a) `HOME` 은 `WeakHashMap` 이라 `equals` 를 값으로 재정의한 모드 `Slot` 은 다른 메뉴의 슬롯과 자리를 나눌 수 있다. (b) 더 새 호스트가 같은 메뉴에 놓은 뒤 옛 호스트(NeoForge 고아 호스트 등)가 닫히면 새 배치를 다음 배치 변경까지 되돌린다. 계획 5.0·5.3(실제 값 비교)이 닫는다.
 6. **모드 원래 화면의 `onClose` 로 넘기면 호스트의 번들 호버 되돌리기(`onStopHovering`)가 돌지 않는다**, 그리고 `onClose` 를 찾다 `LinkageError` 가 나면 그 클래스가 재정의하지 않은 것으로 본다 — 고침(F11f, 2026-12-06: 넘기기 전에 호스트가 번들 호버를 되돌린다(`stopHovering`), `onClose` 를 찾다 `LinkageError` 가 나면 재정의한 것으로 보고 넘긴다). — 확인(리뷰, 낮음).
 7. **`ShadowScreen.init` 은 화면이 바뀐 뒤에도 원래 화면의 위젯을 분류한다** — 고침(F11f, 2026-12-06: init 이 다른 화면을 열었으면 분류하지 않는다). — 추정(리뷰). 호스트는 멈추지만 그사이 `AFTER_INIT` 으로 붙은 모드 위젯이 `onForeignChanged` 를 부를 수 있다.
 8. **브리지의 `reload` 는 대체된 컨테이너 화면을 다시 읽지 않는다** — 확인. `UiHostScreen.reloadNow()` 는 이제 `boolean` 이고 컨테이너 호스트는 false 를 돌려 "열린 UI 화면이 없다" 로 답한다. 계획 6.2 가 true 를 돌려주게 한다.
 9. **사용자 입력 판정은 처음 누른 키를 세지 않는다** — 정함(F4 마지막 리뷰 뒤). 화면이 열리기 전부터 누르던 키의 자동 반복이 `keyPressed` 로 오므로(바닐라 `KeyboardHandler` 는 REPEAT 도 화면에 넘긴다), 문서가 뗌을 본 키만 센다. 마우스 떼기는 그 문서에서 누른 버튼만, 글자는 따로 세지 않는다. 그래서 스크립트가 입력 없이 연 화면에서 키보드만으로 인벤토리를 바꾸려면 키를 한 번 떼고 다시 눌러야 한다. `uiux:clipboard` 쓰기 등 다른 WRITE 모듈은 아직 이 판정을 쓰지 않는다. 더함(2026-11-21, D30): HUD 문서 자체는 키보드를 받지 않고, HUD 마우스 키(기본 왼쪽 Alt)를 누른 채 누름을 실제로 받은 문서만 사용자 입력이 된다.
-10. **작은 것**: `GameModule` 에 `VanillaScreens.isTitle` 과 같은 타이틀 검사가 따로 있다(타이틀 인스턴스를 꺼내야 해서). 3.6 의 `resized` 를 닫힌 스크립트에 보내지 않는지는 테스트가 없다(고치기 전에도 실패하지 않아 넣지 않음).
+10. **작은 것**: 정함(F11f, 2026-12-06: `GameModule` 은 타이틀 인스턴스가 필요해 따로 둔다. `resized` 테스트는 고치기 전에도 지나 넣지 않는다). — `GameModule` 에 `VanillaScreens.isTitle` 과 같은 타이틀 검사가 따로 있다(타이틀 인스턴스를 꺼내야 해서). 3.6 의 `resized` 를 닫힌 스크립트에 보내지 않는지는 테스트가 없다(고치기 전에도 실패하지 않아 넣지 않음).
 11. **HUD 마우스 키(D30)의 남은 것** — 정함·확인(리뷰). (a) NeoForge 는 스모크 클라이언트로 믹스인이 붙는 것만 보았고 Alt+클릭·휠·다시 잡기는 실행해 보지 않았다(R1). (b) 켜는 순간 바닐라 `releaseMouse()` 가 커서를 창 가운데로 옮기고, 켜는 그 입력의 누름은 버린다. (c) 가로 휠은 게임으로 보내지 않지만 문서에도 주지 않는다(`mouseScrolled` 가 세로만 받음). (d) 스크립트가 바쁜 HUD 문서가 누름·휠을 받을지는 지금 레이아웃으로 어림한다(`predictsPress`/`predictsScroll`): 위젯이 있지만 그 누름을 쓰지 않는 자리, 줄 선 앞 입력이 바꿀 상태는 실제와 다를 수 있다.
 
 ### 8.12 F5 리뷰에서 남은 것 (2026-11-21)
@@ -495,7 +495,7 @@ F5(UIML 문서 처리·스타일·애니메이션·셰이더·미디어)를 고�
 12. **일시 정지 중 끝난 소리의 칸은 스트림 끝 6초 뒤에 준다** — 정함(구현). 일시 정지 동안 엔진이 UI·음악 말고는 멈춘 채널을 치우지 않아(`tickMusicWhenPaused`) 끝난 뒤 정해진 시간(`FINISHED_TAIL_MS`)이 지나면 칸을 준다. 멈춘 다른 범주의 소리가 나중에 이어지면 잠깐 소프트 상한 4개를 넘을 수 있다.
 13. **손으로 확인할 것(R1 관문)** — (a) FFmpeg 준비 전환: 게임을 끈 채 `config/better-uiux/natives` 를 지우고 켜서, FFmpeg 를 내려받는 동안 `background-image: url(file:x.webm)` 이나 `<image src="file:x.webm">` 을 띄운다. 순수 Java 해독기로 실패했다가 로그에 "FFmpeg … 준비됨" 이 뜨면 화면을 다시 열지 않아도 바로 재생돼야 한다(GameTest 실행 폴더에는 FFmpeg 가 이미 있어 시험하지 못함). (b) 서버 스크립트를 허용한 실제 서버가 보낸 팩 화면: 스크립트의 미디어 `src` 쓰기(`file:` 거절 포함). GameTest 는 서버 UI 를 로컬에서 흉내만 낸다(ClientSync 경로 없음). (c) NeoForge 실행: `RenderFrameEvent.Post` 가 매 프레임 불려 `RenderFrames.endFrame` 이 도는지(캐시가 한도에 머무는지), `border-radius` 애니메이션 뒤 둥근 모양·그라디언트가 맞게 그려지는지, 파이프라인 재활용과 modifier transform 캐시 경로(복사본 찾기, 못 읽으면 처음부터 재활용 끄기), 소리 칸. 모두 컴파일만 했다. (d) Vulkan 렌더러: 쫓겨난 파이프라인은 `VulkanRenderPipeline.close` 로 지움 대기열에 들어간다(바이트코드로 확인). `border-radius` 애니메이션을 눈으로 본다.
 14. **상태 규칙 애니메이션의 남은 틈** — 확인·정함(구현). `transition`/`animation` longhand 를 shorthand 에 합친 값의 순위는 shorthand 선언만 따라서, longhand 만 쓴 더 구체적인 규칙이 상태 규칙에 진다(드묾). `transition*` 만 쓴 상태 규칙은 레이아웃 상태 규칙으로 보지 않는다(정함: `:hover { transition: all … }` 이 호버마다 전체 레이아웃이 되므로).
-15. **작은 것**: `docs/uiml-plan.md:79` 가 아직 옛 이름 `UiParser.escapeExpressionAttrs` 를 쓴다(지금은 `escapeLenientXml`). CDATA 가 아닌 `<style>` 의 홀로 있는 `<` 는 전에는 우연히 이스케이프돼 읽혔지만 이제 보통의 파싱 오류다. `MediaClientGameTest.remoteRetryTimers` 는 첫 30초 재시도만 보고 두 배 늘리기·10분 상한은 보지 않는다(작은 정적 함수로 빼 JUnit 으로). `PipelineTransformsTest.chainedCopiesAreFollowedByIdentityAndDropped` 는 이름으로도 맞아 identity 추적을 실제로 시험하지 않는다. `UiDocumentLoaderTest.serverPackParametersCannotBorrowALocalFragmentPacksPermissions` 는 `@import` 경우만 옛 코드에서 실패한다. Media GameTest 를 고침을 되돌린 채 실패하는지는 시작 멈춤 때문에 보지 못했다. 이번에 손댄 render 파일의 남은 한국어 로그는 F10 에서. 8.10-10(미디어 캐시 파일 공유 위반)은 a47fadc 가 같은 파일을 동시에 풀 때 옮기기 실패만 고쳤다. F5j 실행에서 본 캐시 파일 열기 실패가 그것인지는 확인하지 않았다.
+15. **작은 것**: 고침(F11f, 2026-12-06: uiml-plan 의 옛 이름, 재시도 간격을 `RemoteMedia.retryDelayMs` 로 빼 JUnit, PipelineTransformsTest 주석(같은 객체 추적은 copyWithCustomName 이 본다). 나머지는 기록으로 둔다). — `docs/uiml-plan.md:79` 가 아직 옛 이름 `UiParser.escapeExpressionAttrs` 를 쓴다(지금은 `escapeLenientXml`). CDATA 가 아닌 `<style>` 의 홀로 있는 `<` 는 전에는 우연히 이스케이프돼 읽혔지만 이제 보통의 파싱 오류다. `MediaClientGameTest.remoteRetryTimers` 는 첫 30초 재시도만 보고 두 배 늘리기·10분 상한은 보지 않는다(작은 정적 함수로 빼 JUnit 으로). `PipelineTransformsTest.chainedCopiesAreFollowedByIdentityAndDropped` 는 이름으로도 맞아 identity 추적을 실제로 시험하지 않는다. `UiDocumentLoaderTest.serverPackParametersCannotBorrowALocalFragmentPacksPermissions` 는 `@import` 경우만 옛 코드에서 실패한다. Media GameTest 를 고침을 되돌린 채 실패하는지는 시작 멈춤 때문에 보지 못했다. 이번에 손댄 render 파일의 남은 한국어 로그는 F10 에서. 8.10-10(미디어 캐시 파일 공유 위반)은 a47fadc 가 같은 파일을 동시에 풀 때 옮기기 실패만 고쳤다. F5j 실행에서 본 캐시 파일 열기 실패가 그것인지는 확인하지 않았다.
 
 ### 8.13 F6 리뷰에서 남은 것 (2026-11-22)
 
@@ -506,7 +506,7 @@ F6(에디터 데이터 손실: 8.6-1·2·4·5·13·15)을 고치며 리뷰와 �
 3. **200단계가 찬 상태에서 실패한 편집·만들 수 없는 다시 실행은 가장 오래된 되돌리기 한 단계를 잃는다** — 고침(F11f, 2026-12-06: 새 글로 문서를 먼저 만들어 보고 만들어질 때만 세션에 쌓는다(`EditSession.edit(patch, accept)`). 실패한 편집은 다시 실행 목록도 건드리지 않는다. 다시 실행은 세션 단계를 버리지 않는다). — 확인(F6b 리뷰). `EditSession.push` 가 맨 아래 단계를 버린 뒤 되돌리므로 돌아오지 않는다. `hist` 와 세션은 맞게 남아 어긋나지는 않는다. Ctrl+Y 를 누르고 있으면(키 반복) 만들 수 없는 다시 실행마다 한 단계씩 준다. 고칠 방향: 글을 만들 수 있는지 먼저 보고 세션을 바꾼다.
 4. **예전 이름의 임시 저장 파일은 읽지도 지우지도 않는다** — 정함(F6c). 새 이름은 늘 `~` 로 시작해(`EditorHost.autosaveName`) 대소문자를 가리지 않는 파일 시스템에서 다른 id 의 예전 파일을 읽지 않는다. 그래서 업데이트 전에 남은 `config/better-uiux/autosave/*.uiml`(`~` 없음)은 복구하라고 묻지 않고 그대로 남는다. 지우면 업데이트 전의 저장하지 않은 글을 버리므로 두었다.
 5. **섞인 줄바꿈 파일의 줄 맞추기 한도** — 정함(F6a 고치기). `CodeText.matchBase` 는 바뀐 가운데 덩어리가 100만 칸(약 1000×1000줄)을 넘으면 LCS 를 건너뛰고 같은 글·자리로만 맞춘다. 저장할 때만 돈다(`isDirty` 는 LF 글로 비교, 1170bb3).
-6. **작은 것**: Editor GameTest 가 GameTest 실행 폴더에 `uiuxpacks/gt_autoname` 팩을 남긴다(브리지 팩 목록에 보이지만 지금 테스트에는 상관없다). 게임 안 코드 편집기의 바깥 변경 처리는 JUnit(컨트롤러 수준)으로만 시험한다. NeoForge 는 컴파일만 했다(R1).
+6. **작은 것**: 고침(F11f, 2026-12-06: Editor GT 가 `gt_autoname` 팩을 지운다). — Editor GameTest 가 GameTest 실행 폴더에 `uiuxpacks/gt_autoname` 팩을 남긴다(브리지 팩 목록에 보이지만 지금 테스트에는 상관없다). 게임 안 코드 편집기의 바깥 변경 처리는 JUnit(컨트롤러 수준)으로만 시험한다. NeoForge 는 컴파일만 했다(R1).
 
 ### 8.14 F7 리뷰에서 남은 것 (2026-11-22)
 
@@ -524,9 +524,9 @@ F7(컨테이너 배치·입력·그리기·개발 도구, 12묶음 a~e)을 고�
 10. **덮개·툴팁 순서의 남은 틈** — 일부 고침(F11f, 2026-12-06: popover 막기 사각형이 조상의 변환을 따른다(`screenBounds`), 모달 밖·열린 드롭다운이면 레시피 책·효과·모드 위젯에 마우스를 넘기지 않아 그 툴팁이 덮개 위에 뜨지 않는다(꾸미기 모드 빼고). 남음: `<mod-widgets>` 한 프레임, `<scroll>` 밖으로 밀린 `<mod-widgets>`). — 확인(F7c4). popover 의 포인터 막기 사각형은 조상의 변환을 보지 않는다. 레시피 책 단추·효과·모드 위젯의 툴팁은 아직 모달 위에 그려진다. `<mod-widgets>` 를 대화상자·popover 에서 처음 놓거나 뺄 때 한 프레임은 원래 자리에도 보이거나 사라진다(덮개 층이 호스트 그리기 뒤에 놓는다). `<scroll>` 밖으로 다 밀린 `<mod-widgets>` 는 잘려 놓기가 풀리고 위젯이 모드의 원래 자리로 돌아간다(쌍둥이·외래 같음, 그리기가 아니라 배치 때 놓아야 고쳐진다).
 11. **진단과 검사의 비용·수명** — 정함(F11f, 2026-12-06: 6초 진단은 그대로. `vanilla-slots` 검사는 배치의 일부이고 경고는 한 번만 낸다. 둥근 모서리·`clip-path` 는 슬롯 잘림 검사의 한계로 둔다). — 확인(F7b). 실행 중 진단은 6초 뒤 사라진다. `vanilla-slots` 경고 검사가 매 프레임 돈다. 둥근 모서리·`clip-path` 잘라내기는 슬롯 잘림 검사에 들어가지 않는다.
 12. **`textEntryFocused` 는 읽기 전용·비활성 칸도 친다** — 고침(F11f, 2026-12-06: 비활성 칸과 읽기 전용 `<number>` 는 글을 받지 않는다. `overlayPressed` 뒤 `blurDoc()`). — 확인(F7c2). 그런 칸에 포커스가 있으면 키가 컨테이너로 가지 않는다. 컨테이너의 `overlayPressed` 는 `blurDoc()` 이 아닌 `doc.blur()` 를 불러, 맨 위 외래 위젯이 입력 칸이고 keep-focus 연결 칸이 있으면 글 입력이 연결 칸으로 간다.
-13. **`<shortcut>` 의 `{…}` 중괄호 어림** — 확인(F7b, 8.3-7). 풀리지 않은 식은 꺼짐으로 본다(D11). 글자 그대로의 중괄호가 든 키 이름은 없지만 판단은 문자열 모양에 기댄다.
+13. **`<shortcut>` 의 `{…}` 중괄호 어림** — 정함(F11f, 2026-12-06: 키 이름에 중괄호가 없어 그대로 둔다). — 확인(F7b, 8.3-7). 풀리지 않은 식은 꺼짐으로 본다(D11). 글자 그대로의 중괄호가 든 키 이름은 없지만 판단은 문자열 모양에 기댄다.
 14. **스크립트·F8 안내의 남은 것** — 고침(F11f, 2026-12-06: 믿지 않는 팩의 핫리로드는 옛 문서를 두고 `untrusted_pack` 오류, GameBridge 주석, 동의 창을 열지 못하면 `server_prompt_failed`, 편집기를 켤 수 없는 화면에서는 F8 에 묶은 게임 키가 이긴다). — 확인(F7d). 스크립트를 믿지 않는 팩을 핫리로드하면 스크립트가 돌 수 없는 문서로 바꾼다. `GameBridge` 에 낡은 주석이 있다. 핫리로드 뒤의 안내는 아직 `[scripting]` 을 가리킨다(`ScriptBridge` 의 예비 문구). 열기에 실패한 동의 안내는 `server_declined` 로 나온다. 바닐라 키를 F8 에 묶었으면 F8(편집기 안내)이 그 키를 덮는다.
-15. **불안정한 GameTest** — 확인. `stalePlacement` 는 원인을 찾아 고침(F8 확인 중, 44fc5a5): 앞 시험이 클라이언트 화면만 닫히길 기다려, 서버가 상자를 닫기 전에 준 번들이 상자 메뉴 id 로 가서 버려지고 `transferState` 뒤 다시 보내지지 않았다. `keysSetup` 도 서버가 닫길 기다린다. 나머지는 그대로다. `stalePlacement`("번들을 받아야 한다"), `selectOverSlots`, `activeEffectsShownOnce`(화소 59개 차이) 가 가끔 한 번 실패하고 다시 돌리면 지난다. 닫기 패킷 경쟁으로 보인다: 기다림을 넣는다. F11f(2026-12-06): `InventoryWidgets` 의 Shift+클릭 빠른 이동이 묶어 돌릴 때 한 번 실패(혼자·다시 돌리면 통과).
+15. **불안정한 GameTest** — 일부 고침(F11f, 2026-12-06: `InventoryWidgets` Shift+클릭 전에 클라이언트 메뉴 동기화를 기다린다. 나머지 셋은 그대로). — 확인. `stalePlacement` 는 원인을 찾아 고침(F8 확인 중, 44fc5a5): 앞 시험이 클라이언트 화면만 닫히길 기다려, 서버가 상자를 닫기 전에 준 번들이 상자 메뉴 id 로 가서 버려지고 `transferState` 뒤 다시 보내지지 않았다. `keysSetup` 도 서버가 닫길 기다린다. 나머지는 그대로다. `stalePlacement`("번들을 받아야 한다"), `selectOverSlots`, `activeEffectsShownOnce`(화소 59개 차이) 가 가끔 한 번 실패하고 다시 돌리면 지난다. 닫기 패킷 경쟁으로 보인다: 기다림을 넣는다. F11f(2026-12-06): `InventoryWidgets` 의 Shift+클릭 빠른 이동이 묶어 돌릴 때 한 번 실패(혼자·다시 돌리면 통과).
 16. **컨테이너 감시·글 입력의 작은 틈** — 일부 고침(F11f, 2026-12-06: 숨은 레시피 책의 검색 칸은 글 입력을 쥐지 않는다. 남음: 자식 화면 동안의 감시(돌아온 뒤의 변경만 본다), 연결 칸·`<number>` 의 조합창). — 확인(F7c·d). 자식 화면이 열린 동안 컨테이너 감시가 닫힌다. 숨은 레시피 검색 칸이 리로드 뒤에도 SDL 글 입력을 쥔다. `UiScreen` 의 `preeditUpdated` 는 연결 `EditBox`·`<number>` 로 가지 않는다. `<number>` 에는 IME 조합창이 없다.
 17. **그리기의 작은 틈** — 정함(F11f, 2026-12-06: 작아서 그대로 둔다. 어두워짐 두 번은 작성자가 고를 일). — 확인(F7e). `use="none"` 과 아래 층 `extractBackground` 를 같이 쓰면 세계가 두 번 어두워진다. 자유 배치의 `use="vanilla"` 는 `vanilla-paint` 길에서 경고하지 않는다. `::before`/`::after` 가 주인 상자 밖으로 나가면(음수 inset) 그 바깥은 덮개로 치지 않는다(`hit()` 과 같다).
 18. **받아들이지 않은 리뷰** — 정함. "`<mod-widgets>` 에 놓인 쌍둥이에 휠이 가지 않는다"(F7 두 번째 마지막 리뷰): 바닐라 `AbstractContainerScreen.mouseScrolled` 는 자식에게 휠을 주지 않으므로(슬롯 마우스 동작만) 회귀가 아니다.
@@ -554,7 +554,7 @@ F9(나머지 중간: a·b 스크립트 호스트, c·g HUD, d·e·f·l 서버 �
 2. **`ServerSync.set` 의 false 가 넓다** — 고침(F11f, 2026-12-06: `awaitingHello()` 로 구분해 "남겼다" 답, 실패 답은 `sendFailure`). — 확인(F9l). 인사(hello)를 마치기 전의 세션은 값을 저장하고 인사 뒤 스냅숏으로 보내지만 `set` 은 false 를 돌려주어, `/serverui state` 가 모드 있는 플레이어에게도 "server UI 를 지원하지 않는다" 고 답한다. 실패 답(`no_client`, `not_open`)은 `sendFailure` 가 아니라 `sendSuccess` 로 가서 빨갛지 않고 `sendCommandFeedback` 이 끄면 숨는다.
 3. **폴더·zip 판정의 드문 경우** — 정함(F9e). `folderWins` 는 디스크의 폴더 manifest 와 번들의 manifest 를 바이트로 비교한다. 관리자가 zip 과 똑같은 manifest(`{"format": 1}`)를 폴더에 직접 넣으면 폴더가 이기는 것으로 본다(재시작하면 실제로 폴더가 이기므로 해는 작다). 폴더 manifest 가 올발랐는데 시작 때 상한으로 빠진 경우도 틀리게 볼 수 있다. 공유 팩(`uiuxpacks`·모드)은 문서대로 상한을 넘으면 팩째 빠진다(`server-ui/` 는 파일마다).
 4. **렌더 작업 기한의 남은 틈** — 정함(F9a). 기한(250 ms)에 이미 돌고 있는 작업은 30 ms 를 더 기다린다. 그 뒤에도 돌면 스크립트는 `TimeoutError` 를 받고 작업은 끝까지 돈다. 감시 시간(300 ms)은 스크립트 호출 전체를 세므로, 앞서 20 ms 넘게 쓴 스크립트는 잡을 수 있는 `TimeoutError` 대신 감시에 끊긴다. 렌더 스레드가 작업을 맡은 뒤 `started` 를 적기 전에 30 ms 넘게 멈추면(GC 등) Promise 가 `TimeoutError` 로 거부되고 작업은 돈다. `ModuleSessionsTest` 의 두 시간 시험은 여유가 약 20 ms 라 Windows 타이머(15.6 ms)·바쁜 기계에서 가끔 실패할 수 있다.
-5. **HUD 레이어의 남은 것** — 확인(F9c·F9g). NeoForge 의 `VanillaGuiLayers` 를 리플렉션으로 못 읽으면 `minecraft:` 로 시작하는 모든 id 를 받는다(경고를 남기고, `HIDDEN` 키는 스크립트 정리 때 지운다). NeoForge 바닐라 레이어 이름(`VanillaGuiLayers`)이 위키의 Fabric 이름(`minecraft:health_bar`)과 다를 수 있다. 새 `VanillaGuiLayers` 훅으로 그리기 전에 숨기기와 `<hud hide>` 의 NeoForge 모드 레이어는 R1 에서 본다. F9g 뒤로 설정을 읽을 때 옛 폴더 `config/better-uiux/ui` 가 없어 감시자가 없는 `[hud]` id 는 파일이 생겨도 `/uiux packs reload`·설정 저장 뒤에야 불러온다. GT `ApiDemo` 가 등록한 `better-uiux-test:gt_late` 레이어는 지울 수 없어 같은 실행 내내 남는다. GT `UiPacks` 의 `still.count() == 1` 검사는 늘 참이고 시각 비교만 회귀를 잡는다.
+5. **HUD 레이어의 남은 것** — 일부 고침(F11f, 2026-12-06: GT `UiPacks` 의 늘 참인 `count()` 검사를 뺐다. 나머지는 NeoForge 손 확인·기록). — 확인(F9c·F9g). NeoForge 의 `VanillaGuiLayers` 를 리플렉션으로 못 읽으면 `minecraft:` 로 시작하는 모든 id 를 받는다(경고를 남기고, `HIDDEN` 키는 스크립트 정리 때 지운다). NeoForge 바닐라 레이어 이름(`VanillaGuiLayers`)이 위키의 Fabric 이름(`minecraft:health_bar`)과 다를 수 있다. 새 `VanillaGuiLayers` 훅으로 그리기 전에 숨기기와 `<hud hide>` 의 NeoForge 모드 레이어는 R1 에서 본다. F9g 뒤로 설정을 읽을 때 옛 폴더 `config/better-uiux/ui` 가 없어 감시자가 없는 `[hud]` id 는 파일이 생겨도 `/uiux packs reload`·설정 저장 뒤에야 불러온다. GT `ApiDemo` 가 등록한 `better-uiux-test:gt_late` 레이어는 지울 수 없어 같은 실행 내내 남는다. GT `UiPacks` 의 `still.count() == 1` 검사는 늘 참이고 시각 비교만 회귀를 잡는다.
 6. **영상 실패 셈의 남은 것** — 정함(F9j). 실패 셈은 실제로 1초 넘게 재생해야 0 으로 돌아간다. 멈춘 영상(`autoplay="false"`, 끝에 선 영상)은 셈이 줄지 않아, 서로 무관한 일시적 실패 세 번이면 FAILED 가 된다. 파일 바뀜은 `크기:수정 시각` 으로 보므로 크기와 시각이 같은 교체는 못 알아챈다. 몇 프레임 뒤 늘 실패하는 반복 영상은 FAILED 가 되지 않고 2초 간격으로 다시 열며 WARN 을 남긴다. 멈춘 FFmpeg 내려받기를 끊을 때 `Thread.interrupted()` 가 이미 와 있던 진짜 interrupt(종료)도 지운다. HUD `<audio autoplay>` 를 F1 로 2초 넘게 숨겼다 다시 보이는 것(처음부터 재생, 그 뒤 HUD 변경이 소리를 멈춤)은 GT 가 `tick(now+2000)` 으로 흉내만 낸다(R1 손 확인).
 7. **브리지 줄 상한의 남은 것** — 일부 고침(F11f, 2026-12-06: 답이 아닌 넘친 줄은 확장이 출력 창에 알린다(`oversize`), `BridgeServer` javadoc, 가짜 서버의 `error` 리스너. 답 판정(줄 끝 `"id":N}`)과 큰 답 하나·32M 건너뛰기는 그대로, `lang` 줄이기는 하지 않는다(선택)). — 확인(F9i). 너무 긴 줄 가운데 응답이 아닌 것(상태·진단 이벤트)은 로그 없이 버린다. 응답인지는 줄 끝 64자의 `"id":N}` 로만 본다. 게임은 큐가 비었을 때 `MAX_QUEUED`(8M)보다 긴 응답 하나를 보내고, 확장은 32M 자보다 긴 줄을 끊지 않고 건너뛴다. `BridgeServer` 클래스 javadoc 의 `MAX_QUEUED` 문장이 낡았다. 통합 시험의 가짜 서버 소켓에 `'error'` 리스너가 없다. `lang` 응답에서 지금 언어와 같은 `en_us` 값을 빼면 응답이 반으로 준다(선택).
 8. **8.9-7 은 더 재현되지 않는다** — 확인(F9b). `renderThreadPaintsWhileTheScriptWritesWithoutErrors` 는 F9 의 `:core:test` 전체 실행 세 번에서 약 2.5초에 통과했다.
@@ -573,19 +573,19 @@ F9(나머지 중간: a·b 스크립트 호스트, c·g HUD, d·e·f·l 서버 �
 | 8.10-5 `openUis` 가 앞 화면 id 를 남김 | 해결 | F11f f2 |
 | 8.10-6 resync 뒤 번들 요청 경쟁 | 해결 | F11f f2 |
 | 8.10-7 브리지 link 스레드·확인 창 겹침 | 해결 | F11f f5 |
-| 8.10-8 `UiActions.unregister` 시그니처 | 버림 | 이미 공개(beta.1~5). `markServerUi` 세 경로 테스트만 f7 |
-| 8.10-9 설정 값의 `\"` 뒤 주석 따옴표 | 남음 | f7 |
+| 8.10-8 `UiActions.unregister` 시그니처 | 버림 | 이미 공개(beta.1~5). `markServerUi` 테스트는 F11f f7(UiPacks GT: 열기·다시 읽기) |
+| 8.10-9 설정 값의 `\"` 뒤 주석 따옴표 | 정함 | F11f f7 |
 | 8.10-10 미디어 캐시 공유 위반 | 해결 | F11f f6 |
 | 8.11-1 화면을 떠난 누름 상태 | 해결 | F11f f3 |
 | 8.11-2 `closeLikeOriginal` 커서 되돌리기 시점 | 해결 | F11f f3 |
 | 8.11-3 NeoForge 화면 층 Esc | 손 | 위키 한계에 적음. NeoForge 층 실행 확인만 |
-| 8.11-4 NewDocs 분기 GameTest 없음 | 남음 | f7 |
+| 8.11-4 NewDocs 분기 GameTest 없음 | 해결 | F11f f7 |
 | 8.11-5 슬롯 자리 되돌리기 틈 | 해결 | F11f f3 |
 | 8.11-6 모드 `onClose` 의 번들 호버 | 해결 | F11f f3 |
 | 8.11-7 `ShadowScreen.init` 바뀐 뒤 분류 | 해결 | F11f f3 |
 | 8.11-8 브리지 reload 가 컨테이너를 안 읽음 | 해결 | `UiContainerScreen.reloadNow()` 가 다시 읽고 true |
 | 8.11-9 첫 키 판정 | 정함 | |
-| 8.11-10 타이틀 검사 중복·`resized` 테스트 | 남음 | f7 |
+| 8.11-10 타이틀 검사 중복·`resized` 테스트 | 정함 | F11f f7 |
 | 8.11-11 HUD 마우스 키 | 손 | (a) NeoForge Alt+클릭·휠. (b)~(d) 정함 |
 | 8.12-1 끝난 `animate()` 확정 | 정함 | |
 | 8.12-2 `setStyle` 이 `!important` 를 지움 | 해결 | F11f f4 |
@@ -596,18 +596,18 @@ F9(나머지 중간: a·b 스크립트 호스트, c·g HUD, d·e·f·l 서버 �
 | 8.12-7 미디어 `src` 속성·스타일 | 해결 | F11f f4 |
 | 8.12-8 `ExternalImages` 남은 것 | 해결 | F11f f6 |
 | 8.12-9 `MediaSources.info` 5초 재시도 | 해결 | F11f f6 |
-| 8.12-10 셰이더 변형 컴파일 | 남음 | F10f 의 값 버퍼(`PackShaders`) 방식으로 둥근 모양·필터 값을 uniform 으로 옮길 수 있다. f4(큰 것, 선택) |
+| 8.12-10 셰이더 변형 컴파일 | 남음 | F10f 의 값 버퍼(`PackShaders`) 방식으로 둥근 모양·필터 값을 uniform 으로 옮길 수 있다. 선택(큰 것): F11f 에서 하지 않고 나중으로 미룸 |
 | 8.12-11 NeoForge modifier 복사본 | 정함 | F11f f6 |
 | 8.12-12 일시 정지 중 소리 칸 | 정함 | |
 | 8.12-13 손 확인(R1) | 손 | (a) FFmpeg 준비 전환 (b) 서버 스크립트 허용 뒤. R1 기록에 없음 |
 | 8.12-14 상태 규칙 애니메이션 | 정함 | |
-| 8.12-15 작은 것 | 남음 | 낡은 이름·테스트. f7 |
+| 8.12-15 작은 것 | 해결 | F11f f7 |
 | 8.13-1 `overwriteArmed` 두 번째 변경 | 해결 | F11f f5 |
 | 8.13-2 `extUndo` 상한 없음 | 해결 | F11f f5 |
 | 8.13-3 200단계에서 실패한 편집 | 해결 | F11f f5 |
 | 8.13-4 예전 임시 저장 이름 | 정함 | |
 | 8.13-5 줄 맞추기 한도 | 정함 | |
-| 8.13-6 작은 것(남는 `gt_autoname`) | 남음 | f7 |
+| 8.13-6 작은 것(남는 `gt_autoname`) | 해결 | F11f f7 |
 | 8.14-1 NeoForge 실행 확인 | 해결 | R1 NeoForge 클라이언트 확인(2026-11-28) |
 | 8.14-2 IME·내레이터 손 확인 | 해결 | R1(2026-11-28) |
 | 8.14-3 문서 리스너가 휠을 먹음 | 해결 | F11f f3 |
@@ -618,9 +618,9 @@ F9(나머지 중간: a·b 스크립트 호스트, c·g HUD, d·e·f·l 서버 �
 | 8.14-10 덮개·툴팁 순서 | 일부 | F11f f3 |
 | 8.14-11 진단 비용·수명 | 정함 | F11f f4 |
 | 8.14-12 `textEntryFocused` 읽기 전용 칸 | 해결 | F11f f3 |
-| 8.14-13 `<shortcut>` 중괄호 | 남음 | f7 |
+| 8.14-13 `<shortcut>` 중괄호 | 정함 | F11f f7 |
 | 8.14-14 스크립트·F8 안내 | 해결 | F11f f1 |
-| 8.14-15 불안정한 GameTest | 남음 | `diamondInChest0` 등. f7 |
+| 8.14-15 불안정한 GameTest | 일부 | F11f f7 |
 | 8.14-16 컨테이너 감시·글 입력 | 일부 | F11f f3 |
 | 8.14-17 그리기 작은 틈 | 정함 | F11f f4 |
 | 8.14-18 받아들이지 않은 리뷰 | 정함 | |
@@ -638,11 +638,11 @@ F9(나머지 중간: a·b 스크립트 호스트, c·g HUD, d·e·f·l 서버 �
 | 8.16-2 `ServerSync.set` 의 false·실패 답 | 해결 | F11f f2 |
 | 8.16-3 폴더·zip 판정 | 정함 | |
 | 8.16-4 렌더 작업 기한 | 정함 | |
-| 8.16-5 HUD 레이어(NeoForge 이름) | 남음 | f7 |
+| 8.16-5 HUD 레이어(NeoForge 이름) | 일부 | F11f f7 |
 | 8.16-6 영상 실패 셈 | 정함 | |
 | 8.16-7 브리지 줄 상한 | 일부 | F11f f5 |
 | 8.16-8 8.9-7 재현 안 됨 | 버림 | 더 재현되지 않음 |
 | D21 `6-https-size` | 해결 | F11f f6: `MediaSources.resolve(src, kind)` |
-| D23 `6-editor-scripts` | 남음 | 위키 문장 없음. f7 |
-| `7-remote-media-javadoc`·`7-media-players-javadoc`·`7-wrapper-comments` | 남음 | f7 |
+| D23 `6-editor-scripts` | 해결 | F11f f7: 위키 Scripting·MC-Viewer |
+| `7-remote-media-javadoc`·`7-media-players-javadoc`·`7-wrapper-comments` | 해결 | F11f f7 |
 | D24·D29·8.6-10 | 해결 | 위키·F10b |

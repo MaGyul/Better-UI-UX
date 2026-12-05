@@ -624,6 +624,10 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
         for (int i = 0; i < 40 && !server.apply(4).is(Items.DIAMOND); i++) ctx.waitTick();
         check(server.apply(4).is(Items.DIAMOND) && server.apply(4).getCount() == 3 && server.apply(0).isEmpty(), "서버 인벤토리에서 0번 → 4번으로 옮겨졌다: " + server.apply(4));
 
+        // 묶어 돌릴 때 한 번 실패했다(code-issues 8.14-15): 클라이언트 메뉴가 서버의 동기화(상태 번호)를 받은 뒤에 Shift+클릭을 보낸다
+        waitUntil(ctx, mc -> mc.player.inventoryMenu.getSlot(36 + 4).getItem().is(Items.DIAMOND) && mc.player.inventoryMenu.getCarried().isEmpty(),
+                "클라이언트 메뉴도 4번에 다이아몬드");
+        ctx.waitTicks(3);
         int[] at4 = cell.apply("#hot", 4);                                // Fabric 시험 입력의 마우스 누름은 수정키를 싣지 않는다: 문서에 Shift 와 함께 직접 누른다
         ctx.runOnClient(mc -> {
             UiDocument d = doc(mc);
