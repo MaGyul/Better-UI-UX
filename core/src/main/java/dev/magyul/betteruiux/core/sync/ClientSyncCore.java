@@ -72,6 +72,11 @@ public final class ClientSyncCore {
     private BundleAssembler assembler;
     private final Map<String, Object> state = new LinkedHashMap<>();
     private boolean manifestSwitched;
+    /**
+     * 받는 중에 지금 목록으로 바뀌었다(지금 목록이 끝날 때까지 유지). 서버는 바뀌기 전에 보낸 요청에도 새 내용으로 답하므로,
+     * 지금 목록에서 요청하지 않은 파일(캐시에 이미 있는 새 파일)의 조각이 올 수 있다: 버린다(code-issues 8.10-6).
+     */
+    private boolean resynced;
     private java.util.ArrayDeque<BundleChunk> publishQueue;
     private boolean publishWaiting;
     private int publishTotal;
@@ -216,6 +221,7 @@ public final class ClientSyncCore {
         List<String> need = new java.util.ArrayList<>(Bundle.missing(b, cache.fileHashes()));
         need.removeIf(path -> !cache.wanted(path));                               // 이미 가진 UI 팩의 파일은 받지 않는다
         manifestSwitched = pendingManifest != null || assembler != null;      // 받는 중에 새 목록이 왔다: 이전 목록의 조각이 아직 도착할 수 있다
+        resynced = manifestSwitched;
         pendingManifest = b;
         assembler = null;
         if (need.isEmpty()) {
@@ -234,6 +240,7 @@ public final class ClientSyncCore {
             if (manifestSwitched) return;                                     // 목록이 바뀌기 전의 조각: 조용히 버린다
             throw new SyncException("요청하지 않은 번들 조각");
         }
+        if (resynced && !assembler.wants(c.path())) return;                  // 옛 요청에 대한 새 내용: 이 목록은 그 파일을 이미 가졌다
         try {
             assembler.accept(c);
         } catch (SyncException e) {
