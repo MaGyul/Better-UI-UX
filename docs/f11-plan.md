@@ -49,6 +49,7 @@ slide_menu 팩(`better_uiux:slide_menu`)의 왼쪽 레일 하단, 나가기 버�
 - 아이콘: 레일의 다른 아이콘과 같은 모양(12px). 지금 아이콘들의 출처(`assets/img`, 라이선스 표기)와 같은 세트의 설정(톱니) 아이콘을 쓴다 — 출처를 확인하고, 받아야 하면 받기 전에 사용자 확인.
 - 툴팁·내레이터 이름은 언어 파일(`slide_menu.settings`).
 - 테스트: GT `SlideMenu` 에 버튼이 나가기 위에 있고 누르면 설정 화면, Esc 로 일시정지로 돌아옴.
+- 결과(2026-12-05): 아이콘은 받지 않고 모드 아이콘의 창·커서 모양을 레일 아이콘(Remix 꼴, 흰 단색 64px)처럼 그려 만들었다(`art/icon/make_settings_icon.py` → `uiux-settings.png`, 우리 것이라 출처 표기 없음). GT `SlideMenu` 통과.
 
 ## F11d 인게임 텍스트 편집 마우스
 
@@ -123,4 +124,4 @@ F11a(2026-12-05, [code-issues 8.17](code-issues.md))가 "남음" 으로 남긴 �
 | D40 | CONTRIBUTING 언어 | **정함(추천대로): 영어 `CONTRIBUTING.md` + 한국어 `docs/CONTRIBUTING-ko.md`** |
 
 ## 진행
-- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [ ] F11c  - [ ] F11d  - [ ] F11e  - [ ] F11f  - [ ] F11g  - [ ] F11h
+- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [x] F11c  - [ ] F11d  - [ ] F11e  - [ ] F11f  - [ ] F11g  - [ ] F11h

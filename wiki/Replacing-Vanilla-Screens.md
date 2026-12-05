@@ -30,6 +30,7 @@ foreignWidgets = "overlay"        # where other mods' buttons go when the screen
 
 `better_uiux:slide_menu` replaces the pause menu with a side panel that slides in from the left and slides back out when it closes
 (see "Close animation" in [UICSS Reference](UICSS-Reference)). Its tiles are bound to the vanilla pause buttons with `vanilla-place="element"`.
+The button above the exit button on the left rail opens the Better UI/UX settings (`onClick="better_uiux:open_config"`).
 Turn it on with `packs = "better_uiux:slide_menu"` (or put it before `better_uiux:vanilla` to keep the other rebuilt screens).
 
 ### The built-in vanilla pack
