@@ -237,7 +237,7 @@ public final class ExternalVideos {
     private static void decodeLoop(Entry e, Minecraft mc) {
         String src = e.name.startsWith("file:") || RemoteUrl.looksRemote(e.name) || UiPacks.isAsset(e.name) ? e.name : PREFIX + e.name;
         var opts = new dev.magyul.betteruiux.core.media.MediaDecoder.Options(MAX_SIDE, true, false);   // 배경 영상은 소리 없이
-        try (var dec = dev.magyul.betteruiux.core.media.MediaDecoders.open(MediaSources.resolve(src),
+        try (var dec = dev.magyul.betteruiux.core.media.MediaDecoders.open(MediaSources.resolve(src, dev.magyul.betteruiux.core.net.RemoteMedia.Kind.VIDEO),
                 dev.magyul.betteruiux.core.media.MediaFormats.extension(src), opts)) {
             var info = dec.info();                                   // 다시 열 때도 지금 고른 해독기의 정보(크기가 처음과 다를 수 있다)
             if (!info.hasVideo()) throw new IOException("영상 트랙이 없습니다");
