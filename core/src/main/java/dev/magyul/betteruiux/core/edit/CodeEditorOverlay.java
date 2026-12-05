@@ -66,9 +66,10 @@ final class CodeEditorOverlay {
     private int textX, textY, textW, textH, lineH = 10, rows = 1;
     private final List<Region> regions = new ArrayList<>();
     private Rect queryRect, replaceRect;
-    private boolean dragging;
+    private boolean dragging, scrollDragging;
     private long lastClick;
-    private int lastClickOffset = -1;
+    private int lastClickX, lastClickY, clickCount;
+    private final MenuOverlay menu = new MenuOverlay();
     private int mouseX, mouseY;
 
     CodeEditorOverlay(TextMetrics tm, EditorHost host, LongSupplier clock) {
@@ -125,6 +126,18 @@ final class CodeEditorOverlay {
 
     /** 시험용: 지금 커서(글자 번호)와 줄(0부터). */
     int caret() { return text.caret(); }
+
+    /** 시험용: 선택 {@code [시작, 끝]}(선택이 없으면 둘 다 커서). */
+    int[] selection() { return new int[] {text.selStart(), text.selEnd()}; }
+
+    /** 시험용: 맨 위에 보이는 줄(0부터). */
+    int topLine() { return top; }
+
+    /** 시험용: 글자 번호 {@code offset} 의 화면 자리 {@code [x, 줄 가운데 y]}(마지막으로 그린 배치 기준). */
+    int[] pointOf(int offset) {
+        int ln = text.lineOf(offset);
+        return new int[] {textX - hscroll + xOf(text.line(ln), text.colOf(offset)), textY + (ln - top) * lineH + lineH / 2};
+    }
 
     int errorLine() { return errorLine; }
 
@@ -409,44 +422,115 @@ final class CodeEditorOverlay {
         return open;
     }
 
-    boolean mousePressed(int x, int y, int button) {
+    boolean mousePressed(int x, int y, int button) { return mousePressed(x, y, button, false); }
+
+    /**
+     * 마우스 누르기. 왼쪽: 누를 것(단추·칸·메뉴), 스크롤 막대, 본문(한 번 커서, 두 번 낱말, 세 번 줄, Shift 는 선택 넓히기, 누른 채 끌면 선택).
+     * 오른쪽: 본문에서 잘라내기·복사·붙여넣기·모두 선택 메뉴.
+     */
+    boolean mousePressed(int x, int y, int button, boolean shift) {
         if (!open) return false;
         mouseX = x;
         mouseY = y;
+        if (button == 2 && !menu.isOpen() && inText(x, y)) {           // 오른쪽(26.x SDL: 2): 선택 밖을 누르면 커서를 먼저 옮긴다
+            int off = offsetAt(x, y);
+            if (off < text.selStart() || off > text.selEnd() || text.selStart() == text.selEnd()) text.setCaret(off, false);
+            barFocus = 0;
+            openContextMenu(x, y);
+            return true;
+        }
         if (button != 0) return true;
         for (int i = regions.size() - 1; i >= 0; i--) {
             Region r = regions.get(i);
-            if (r.rect().contains(x, y)) {
-                if (r.action() != null) r.action().run();
+            // 첫 영역은 화면 전체를 덮는 막이(action 없음)라 본문 클릭까지 먹었다(F11d). 누를 것만 여기서 받고 본문은 아래로
+            if (r.action() != null && r.rect().contains(x, y)) {
+                r.action().run();
                 return true;
             }
         }
+        if (onScrollbar(x, y)) {
+            scrollDragging = true;
+            scrollTo(y);
+            return true;
+        }
         if (inText(x, y)) {
             barFocus = 0;
+            escArmed = false;
             int off = offsetAt(x, y);
             long now = clock.getAsLong();
-            if (off == lastClickOffset && now - lastClick < 350_000_000L) {
+            boolean again = now - lastClick < 350_000_000L && Math.abs(x - lastClickX) <= 3 && Math.abs(y - lastClickY) <= 3;
+            clickCount = again ? clickCount % 3 + 1 : 1;
+            lastClick = now;
+            lastClickX = x;
+            lastClickY = y;
+            if (shift && clickCount == 1) {
+                text.setCaret(off, true);
+                dragging = true;
+            } else if (clickCount == 2) {
                 text.selectWord(off);
-                lastClick = 0;
+            } else if (clickCount == 3) {
+                int ln = text.lineOf(off);
+                text.select(text.lineStart(ln), ln + 1 < text.lineCount() ? text.lineStart(ln + 1) : text.lineEnd(ln));
             } else {
                 text.setCaret(off, false);
-                lastClick = now;
-                lastClickOffset = off;
                 dragging = true;
             }
-            escArmed = false;
         }
         return true;
+    }
+
+    private void openContextMenu(int x, int y) {
+        boolean sel = text.selStart() < text.selEnd();
+        List<MenuOverlay.Item> items = new ArrayList<>();
+        if (sel) items.add(new MenuOverlay.Item("cut", I18n.tr("better_uiux.editor.code.menu.cut")));
+        if (sel) items.add(new MenuOverlay.Item("copy", I18n.tr("better_uiux.editor.code.menu.copy")));
+        items.add(new MenuOverlay.Item("paste", I18n.tr("better_uiux.editor.code.menu.paste")));
+        items.add(new MenuOverlay.Item("all", I18n.tr("better_uiux.editor.code.menu.select_all")));
+        menu.openItems(new Rect(x, y, 1, 1), items, this::contextAction);
+    }
+
+    /** 오른쪽 클릭 메뉴의 항목(키보드 Ctrl+X/C/V/A 와 같다). */
+    void contextAction(String id) {
+        switch (id) {
+            case "cut" -> {
+                host.setClipboard(text.cut());
+                afterEdit();
+            }
+            case "copy" -> host.setClipboard(text.copyText());
+            case "paste" -> {
+                text.paste(host.clipboard());
+                afterEdit();
+            }
+            case "all" -> text.selectAll();
+            default -> { }
+        }
+    }
+
+    private boolean onScrollbar(int x, int y) {
+        return text.lineCount() > rows && x >= textX + textW && y >= textY && y < textY + textH;
+    }
+
+    /** 스크롤 막대의 {@code y} 가 손잡이 가운데가 되게 굴린다. */
+    private void scrollTo(int y) {
+        int max = Math.max(0, text.lineCount() - rows);
+        int thumbH = Math.max(8, textH * rows / Math.max(1, text.lineCount()));
+        int span = Math.max(1, textH - thumbH);
+        top = Math.max(0, Math.min(max, Math.round((float) (y - textY - thumbH / 2) * max / span)));
     }
 
     boolean mouseDragged(int x, int y) {
         if (!open) return false;
         mouseX = x;
         mouseY = y;
-        if (dragging) {
+        if (scrollDragging) {
+            scrollTo(y);
+        } else if (dragging) {
             if (y < textY) top = Math.max(0, top - 1);                 // 위/아래로 끌면 굴린다
-            else if (y > textY + textH) top = Math.min(Math.max(0, text.lineCount() - 1), top + 1);
+            else if (y >= textY + textH) top = Math.min(Math.max(0, text.lineCount() - rows), top + 1);
             text.setCaret(offsetAt(x, Math.max(textY, Math.min(textY + textH - 1, y))), true);
+            int cx = xOf(text.line(text.lineOf(text.caret())), text.colOf(text.caret()));   // 옆으로 끌면 가로로 민다
+            if (x >= textX + textW) hscroll = Math.max(hscroll, cx - textW + 12);
+            else if (x < textX) hscroll = Math.max(0, Math.min(hscroll, cx - 12));
         }
         return true;
     }
@@ -454,6 +538,7 @@ final class CodeEditorOverlay {
     boolean mouseReleased(int x, int y, int button) {
         if (!open) return false;
         dragging = false;
+        scrollDragging = false;
         return true;
     }
 
@@ -682,6 +767,7 @@ final class CodeEditorOverlay {
             g.fillRect(viewW - 3, textY, 2, trackH, 0x30FFFFFF);
             g.fillRect(viewW - 3, thumbY, 2, thumbH, 0xA0FFFFFF);
         }
+        menu.paint(g, tm, viewW, viewH, lineH + 2, mouseX, mouseY, regions);   // 오른쪽 클릭 메뉴(맨 위)
         int[] c = caretScreen();                                            // IME 조합 창 자리: 커서가 움직였을 때만 알린다
         if (c != null && (c[0] != imeX || c[1] != imeY)) {
             imeX = c[0];
