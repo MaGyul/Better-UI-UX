@@ -2,6 +2,8 @@
 
 # Better UI/UX
 
+![내장 slide_menu 팩이 대신한 일시정지 화면](images/Home-slide-menu.png)
+
 Better UI/UX 는 마인크래프트 화면을 웹 페이지처럼 만드는 모드다. 배치는 마크업(`.uiml`), 모양은 CSS(`.uicss`), 동작은 JavaScript(`.uijs`)로 적는다.
 화면은 **UI 팩**이라는 폴더로 묶고, 파일을 저장하면 바로 다시 읽히며, 게임 안에서 직접 고칠 수 있다.
 

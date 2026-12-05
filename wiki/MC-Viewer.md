@@ -2,6 +2,8 @@
 
 # MC Viewer
 
+![A small scene in an mc-viewer](images/MC-Viewer-scene.png)
+
 `<mc-viewer>` shows a **virtual world** that a script builds, drawn like real Minecraft: block models, textures, lighting, entity models.
 Use it for Ponder-style explanations, showcases, mini scenes or small games. `/uiux open mc-viewer` opens a demo.
 

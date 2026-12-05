@@ -2,6 +2,8 @@
 
 # 설정
 
+![게임 안 설정 화면](images/Configuration-screen.png)
+
 모든 설정은 `config/better-uiux/config.toml` 에 있다. 게임을 처음 켤 때 주석과 기본값이 든 파일이 만들어진다.
 아무 텍스트 편집기로 고쳐도 되고, 대부분의 설정은 게임 안의 설정 화면에서도 바꿀 수 있다.
 

@@ -2,6 +2,8 @@
 
 # Error Overlay
 
+![The error panel for an XML error](images/Error-Overlay-panel.png)
+
 When something goes wrong while you build a UI, Better UI/UX covers the screen with an error panel, much like Vite's error overlay. It shows:
 
 - the kind of problem (XML, CSS, Script, Runtime, Resource, Screen),

@@ -120,6 +120,11 @@ F11a(2026-12-05, [code-issues 8.17](code-issues.md))가 "남음" 으로 남긴 �
   Shaders(shader_demo), In-Game Editor(F8 편집 중), Error Overlay, Built-in Tags(api_demo 의 위젯들), MC Viewer, Server Sync(서버 화면), Configuration(설정 화면).
 - 이미지: `wiki/images/<쪽>-<이름>.png`, 1280x720 으로 줄이고 PNG 최적화(한 장 300KB 안팎 목표). 영어·한국어 쪽이 같은 그림을 쓴다(글자가 든 그림은 영어 UI 로).
 - 시드·좌표: 숲·물가·마을이 보이는 곳을 한 번 고른다(D38 에서 함께 정해도 된다).
+- — 됨(2026-12-06): GT `WikiShots`(이름으로 고를 때만 돈다: 전체 실행의 진입점 목록에서 빠짐, 영어 UI 자동). 시드 1234567, 첫 마을(608, -240) 남쪽 40 블록·12 블록 위에서
+  북쪽(yaw 180, pitch 20), 시각 1000·맑음, 서바이벌 비행, GUI 배율 3. 12 장: Home(slide_menu), Replacing-Vanilla-Screens(타이틀·인벤토리·상자), HUD, Images-Video-Audio,
+  Shaders, In-Game-Editor, Error-Overlay, Built-in-Tags, MC-Viewer, Configuration. 1280x720 으로 줄인 뒤 256 색(median cut + 반 세기 디더링) PNG, 장당 약 170~490KB(합 3.4MB).
+  Server-Sync 는 뺐다(전용 서버·EULA 가 필요). 위키 EN·KO 쪽 맨 위(컨테이너는 그 절)에 넣음. 찍다가 본 것: 너비가 auto 인 `<row>` 안의 `width="fill"` 끼리는
+  행이 간격만큼으로 줄어 0 폭으로 겹친다(행에 `width="fill"` 을 주면 나눈다) — 기존 동작, 따로 볼 것.
 
 ## 정할 것
 
@@ -133,4 +138,4 @@ F11a(2026-12-05, [code-issues 8.17](code-issues.md))가 "남음" 으로 남긴 �
 | D40 | CONTRIBUTING 언어 | **정함(추천대로): 영어 `CONTRIBUTING.md` + 한국어 `docs/CONTRIBUTING-ko.md`** |
 
 ## 진행
-- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [x] F11c  - [x] F11d  - [x] F11e  - [x] F11f(2026-12-06, f1~f7)  - [x] F11g(2026-12-06)  - [ ] F11h
+- [x] F11a(2026-12-05, code-issues 8.17)  - [x] F11b  - [x] F11c  - [x] F11d  - [x] F11e  - [x] F11f(2026-12-06, f1~f7)  - [x] F11g(2026-12-06)  - [x] F11h(2026-12-06)

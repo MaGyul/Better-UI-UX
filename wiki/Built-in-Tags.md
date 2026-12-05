@@ -2,6 +2,8 @@
 
 # Built-in Tags
 
+![Widgets from the built-in API demo](images/Built-in-Tags-widgets.png)
+
 Every tag built into Better UI/UX, with its own attributes and behaviour. All drawn tags also take the
 [common attributes](UIML-Reference#common-attributes) (`id class style tooltip enabled visible onClick context-menu name type container-area`) and any CSS property as an attribute.
 The language itself — events, bindings, reuse, directives — is in [UIML Reference](UIML-Reference).

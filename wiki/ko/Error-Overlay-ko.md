@@ -2,6 +2,8 @@
 
 # 오류 화면
 
+![XML 오류의 오류 패널](images/Error-Overlay-panel.png)
+
 UI 를 만드는 중에 무언가 잘못되면 Better UI/UX 는 Vite 의 오류 화면처럼 화면을 오류 패널로 덮는다. 보여 주는 것은 다음과 같다.
 
 - 문제의 종류(XML, CSS, 스크립트, 실행, 리소스, 화면)

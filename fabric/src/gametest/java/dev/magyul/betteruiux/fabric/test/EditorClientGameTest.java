@@ -687,7 +687,7 @@ public class EditorClientGameTest implements FabricClientGameTest {
                 int[] sel = editorGet(ctx, EditorController::codeSelection);
                 check(sel[0] == buy + 1 && sel[1] == buy + 1, "배율 " + scale + ": 클릭한 자리에 커서: " + java.util.Arrays.toString(sel) + " 기대 " + (buy + 1));
 
-                click(ctx, p[0] + 1, p[1]);                                 // 350ms 안의 두 번째: 낱말
+                doubleClick(ctx, p[0] + 1, p[1]);                           // 350ms 안의 두 번째: 낱말(두 번을 한 틱에: 느린 프레임이 사이를 벌리지 않게)
                 sel = editorGet(ctx, EditorController::codeSelection);
                 check(sel[0] == buy && sel[1] == buy + 3, "배율 " + scale + ": 더블 클릭은 낱말 선택: " + java.util.Arrays.toString(sel));
                 ctx.waitTicks(8);
@@ -760,6 +760,17 @@ public class EditorClientGameTest implements FabricClientGameTest {
         in.setCursorPos(x * scale, y * scale);
         ctx.waitTick();
         in.pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);   // 26.x(SDL) 는 좌클릭이 1
+        ctx.waitTick();
+    }
+
+    /** 같은 자리를 한 틱 안에 두 번 누른다(더블 클릭은 350ms 안: 틱 사이 기다림이 길어지는 느린 실행에서도 더블 클릭으로 잡히게). */
+    private void doubleClick(ClientGameTestContext ctx, int x, int y) {
+        double scale = ctx.computeOnClient(mc -> (double) mc.getWindow().getGuiScale());
+        TestInput in = ctx.getInput();
+        in.setCursorPos(x * scale, y * scale);
+        ctx.waitTick();
+        in.pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
+        in.pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
         ctx.waitTick();
     }
 

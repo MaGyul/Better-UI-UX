@@ -2,6 +2,8 @@
 
 # Better UI/UX
 
+![The built-in slide menu pack replacing the pause screen](images/Home-slide-menu.png)
+
 Better UI/UX is a Minecraft mod for building game screens the way you build a web page: markup for the layout (`.uiml`),
 CSS for the look (`.uicss`) and JavaScript for behaviour (`.uijs`). Screens are packed into folders called **UI packs**,
 reload the moment you save a file, and can be edited live inside the game.
