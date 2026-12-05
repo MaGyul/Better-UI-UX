@@ -1434,6 +1434,16 @@ public final class UiDocument {
         }
     }
 
+    /** 스크립트가 {@code document.data} 로 준 값이 하나라도 있는가. */
+    public boolean hasScriptData() {
+        lock.lock();
+        try {
+            return !scriptData.isEmpty();
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** 스크립트 데이터 하나를 JSON 으로(없으면 null). 양방향 바인딩이 바꾼 값도 보인다. */
     public String scriptDataJson(String name) {
         lock.lock();

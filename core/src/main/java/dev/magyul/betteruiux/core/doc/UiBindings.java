@@ -103,9 +103,16 @@ final class UiBindings {
             String text = doc.interpolate(s.getValue());
             // 값 하나만 받는다: 데이터(스크립트가 dataSet 으로 쓸 수 있다)에 든 ';' '{' '}' 로 선언을 더 끼워 넣지 못하게 한다
             String v = text == null || text.isBlank() || text.contains("{") || text.contains("}") || text.contains(";") ? null : text.trim();
+            // 스크립트 데이터가 있는 문서: 값에 든 이미지 주소는 스크립트가 직접 쓴 스타일과 같은 검사를 지나야 한다(url(file:…) 등, code-issues 8.10-3)
+            if (v != null && !v.equals(s.getValue().trim()) && doc.hasScriptData()
+                    && !dev.magyul.betteruiux.core.script.ScriptDom.safeStyleValue(v)) {
+                if (warned.add("url|" + s.getKey() + "|" + v)) doc.directiveWarning(n, I18n.tr("better_uiux.doc.bound_style_unsafe_image", n.tag(), s.getKey(), v));
+                v = null;
+            }
             if (java.util.Objects.equals(v, b.appliedStyles.get(s.getKey())) && b.appliedStyles.containsKey(s.getKey())) continue;
             b.appliedStyles.put(s.getKey(), v);
-            write(() -> doc.elementOf(n).setStyle(s.getKey(), v));
+            String fv = v;
+            write(() -> doc.elementOf(n).setStyle(s.getKey(), fv));
         }
         for (Map.Entry<String, String> t : b.twoWay.entrySet()) {
             String attr = t.getKey();

@@ -483,7 +483,7 @@ public final class ScriptDom {
      * {@code var()} 는 글자 그대로 치환되므로 앞뒤에 붙인 글자와 이어져 함수 이름이 되지 않게 홀로 선 토큰이어야 한다
      * ({@code ur} 인 변수 + {@code var(--a)l(file:x)} 같은 우회).
      */
-    static boolean safeStyleValue(String value) {
+    public static boolean safeStyleValue(String value) {
         if (value == null) return true;
         java.util.regex.Matcher m = STYLE_IMAGE_FN.matcher(value);
         while (m.find()) {
