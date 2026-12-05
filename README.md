@@ -25,7 +25,7 @@ bundled into UI packs, with hot reload and a live in-game editor (F8).
 ./gradlew :neoforge:runClient       # NeoForge dev client
 ```
 
-Requires JDK 25.
+Requires JDK 25. Tests, code style and pull requests: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 한국어
 
@@ -34,6 +34,7 @@ Requires JDK 25.
 
 - **받기:** [GitHub Releases](https://github.com/MaGyul/Better-UI-UX/releases)
 - **문서:** [위키](https://github.com/MaGyul/Better-UI-UX/wiki/Home-ko) — [빠른 시작](https://github.com/MaGyul/Better-UI-UX/wiki/Quick-Start-ko)부터 보세요
+- **기여:** [기여 안내](docs/CONTRIBUTING-ko.md)
 
 ## License
 
