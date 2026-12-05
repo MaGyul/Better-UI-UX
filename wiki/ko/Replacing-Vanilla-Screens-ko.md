@@ -29,6 +29,7 @@ foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 화
 
 `better_uiux:slide_menu` 는 일시정지 메뉴를 왼쪽에서 미끄러져 나오고 닫힐 때 다시 들어가는 사이드 패널로 바꾼다
 ([UICSS 레퍼런스](UICSS-Reference-ko)의 "닫힘 애니메이션"). 타일은 `vanilla-place="element"` 로 바닐라 일시정지 버튼에 묶인다.
+왼쪽 레일의 나가기 버튼 위 단추는 Better UI/UX 설정을 연다(`onClick="better_uiux:open_config"`).
 `packs = "better_uiux:slide_menu"` 로 켠다(다른 다시 만든 화면도 쓰려면 `better_uiux:vanilla` 앞에 둔다).
 
 ### 내장 바닐라 팩
