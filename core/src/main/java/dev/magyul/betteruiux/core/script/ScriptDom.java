@@ -483,7 +483,7 @@ public final class ScriptDom {
      * {@code var()} 는 글자 그대로 치환되므로 앞뒤에 붙인 글자와 이어져 함수 이름이 되지 않게 홀로 선 토큰이어야 한다
      * ({@code ur} 인 변수 + {@code var(--a)l(file:x)} 같은 우회).
      */
-    static boolean safeStyleValue(String value) {
+    public static boolean safeStyleValue(String value) {
         if (value == null) return true;
         java.util.regex.Matcher m = STYLE_IMAGE_FN.matcher(value);
         while (m.find()) {
@@ -1404,6 +1404,34 @@ public final class ScriptDom {
             throw err("DataCloneError", I18n.tr("better_uiux.script.data.not_json", name));
         }
         return doc.setScriptData(name, value);
+    }
+
+    // ---- 데이터 칸의 가상 커서와 칸 값(F11e): document.slotCursor, slotclick 의 e.setCarried / e.setItem ----
+
+    /** {@code document.slotCursor} 읽기: JSON(비었으면 null). */
+    public String slotCursorGet() {
+        Object v = doc.slotCursor();
+        if (v == null) return null;
+        try {
+            return Json.write(v);
+        } catch (RuntimeException e) {
+            return Json.write(String.valueOf(v));
+        }
+    }
+
+    /** {@code document.slotCursor = 값}: JSON(null 이면 비운다). */
+    public void slotCursorSet(String json) { doc.setSlotCursor(json == null ? null : parseItem(json)); }
+
+    /** {@code e.setItem(값)}: {@code items} 칸 {@code uid} 의 목록에서 {@code index} 번을 바꾼다. 썼으면 true. */
+    public boolean slotSetItem(int uid, int index, String json) { return doc.setSlotItem(node(uid), index, json == null ? null : parseItem(json)); }
+
+    private static Object parseItem(String json) {
+        if (json.length() > MAX_DATA_JSON) throw err("QuotaExceededError", I18n.tr("better_uiux.script.data.too_large", "slot", MAX_DATA_JSON));
+        try {
+            return Json.parse(json);
+        } catch (IllegalArgumentException e) {
+            throw err("DataCloneError", I18n.tr("better_uiux.script.data.not_json", "slot"));
+        }
     }
 
     /** {@code document.data.이름} 읽기: JSON(없으면 null). */

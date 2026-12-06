@@ -93,6 +93,7 @@ UIML(`.uiml`)은 화면과 HUD 를 짜는 마크업 언어다. 이 문서는 언
 | 형식 | 실행하는 것 |
 |---|---|
 | `close` | 내장 액션: 화면을 닫는다 |
+| `better_uiux:open_config` | 이 화면 위에 Better UI/UX 설정 화면을 연다. 설정을 닫으면 여기로 돌아온다. 서버가 연 화면에서는 쓸 수 없다 |
 | `script:이름` | 문서 스크립트의 함수 `이름`([스크립트](Scripting-ko)) |
 | `server:이름` | 서버 API 로 등록한 서버 액션([서버 UI 동기화](Server-Sync-ko)) |
 | `mymod:buy` | 모드가 등록한 액션([Java API](Java-API-ko)) |

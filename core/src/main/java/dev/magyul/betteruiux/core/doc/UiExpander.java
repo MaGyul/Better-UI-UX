@@ -324,7 +324,7 @@ public final class UiExpander {
                 if (!st.tag().equals("style") && !st.tag().equals("link") && !st.tag().equals("script")) continue;
                 st.detach();
                 String scoped = st.tag().equals("style") ? st.attributes().remove("scoped") : null;
-                if (scoped != null && !scoped.equalsIgnoreCase("false")) {       // <style scoped="true">: 이 컴포넌트의 인스턴스 안으로 좁힌다
+                if (dev.magyul.betteruiux.core.xml.UiNode.boolAttr(scoped, "scoped", false)) {   // lint 의 BOOL 과 같게(code-issues 8.15-3)       // <style scoped="true">: 이 컴포넌트의 인스턴스 안으로 좁힌다
                     String scopeTag = as;
                     String cls = scopeOf.computeIfAbsent(key, k -> "uiux-c-" + scopeTag);
                     if (firstUse) st.setText(ScopedCss.scope(st.text(), cls));

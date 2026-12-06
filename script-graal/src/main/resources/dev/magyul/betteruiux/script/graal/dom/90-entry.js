@@ -29,11 +29,35 @@
     init.composed = true;
     const Cls = type === 'submit' && fields.detail !== undefined ? C.CustomEvent : classFor(type);   // <form> 의 submit: detail = 입력 값(클릭의 detail 은 횟수라 빼고)
     const ev = new Cls(type, init);
+    if (type === 'slotclick') slotMethods(ev, path, fields);
     for (const k of Object.keys(fields)) {                  // 그 클래스가 모르는 필드(toggle 의 newState 등)는 읽기 전용 속성으로
       if (!(k in ev)) Object.defineProperty(ev, k, {value: fields[k], enumerable: true});
     }
     R.trust(ev, id);
     return R.dispatch(ev, path);
+  }
+
+  /**
+   * slotclick(F11e): e.item(누른 칸의 값, setItem 뒤에는 새 값), e.carried(문서의 가상 커서), e.setCarried(v), e.setItem(v).
+   * setItem 은 items 바인딩이 가리키는 목록의 그 번호를 바꾼다(document.data 를 다시 넣지 않아도 된다).
+   */
+  function slotMethods(ev, path, fields) {
+    const uid = path.length ? R.uidOf(path[0]) : -1;
+    let item = fields.item === undefined ? null : fields.item;
+    Object.defineProperty(ev, 'item', {get: function () { return item; }, enumerable: true});
+    Object.defineProperty(ev, 'carried', {get: function () { return R.document.slotCursor; }, enumerable: true});
+    Object.defineProperty(ev, 'setCarried', {value: function (v) { R.document.slotCursor = v === undefined ? null : v; }});
+    Object.defineProperty(ev, 'setItem', {value: function (v) {
+      if (uid < 0) return false;
+      let json = null;
+      if (v != null) {
+        json = R.jsonStringify(v);
+        if (json === undefined) throw new TypeError('setItem: value is not JSON-serializable');
+      }
+      const ok = D.slotSetItem(uid, fields.index | 0, json);
+      if (ok) item = v == null ? null : R.jsonParse(json);
+      return ok;
+    }});
   }
 
   /** 렌더 스레드에서 온 DOM 이벤트. */

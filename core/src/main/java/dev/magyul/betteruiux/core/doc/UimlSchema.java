@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -93,6 +94,7 @@ public final class UimlSchema {
         StringBuilder b = new StringBuilder();
         for (char c : word.toCharArray()) {
             if (Character.isLetter(c)) b.append('[').append(Character.toLowerCase(c)).append(Character.toUpperCase(c)).append(']');
+            else if (".+*?()[]{}|\\^$".indexOf(c) >= 0) b.append('\\').append(c);   // 정규식 글자는 글자 그대로 맞게
             else b.append(c);
         }
         return b.toString();
@@ -109,7 +111,13 @@ public final class UimlSchema {
             case ENUM -> {
                 x.append(">\n        <xs:simpleType><xs:union memberTypes=\"binding\"><xs:simpleType><xs:restriction base=\"xs:string\">");
                 for (String v : a.values()) x.append("<xs:enumeration value=\"").append(v).append("\"/>");
-                x.append("</xs:restriction></xs:simpleType></xs:union></xs:simpleType>\n      </xs:attribute>\n");
+                // 작성 검사처럼 대소문자·앞뒤 공백을 가리지 않고 CSS 전역 키워드와 var(...) 도 받는다(code-issues 8.15-5). 위의 정해진 값은 IDE 자동 완성용이다
+                StringBuilder alts = new StringBuilder();
+                for (String v : a.values()) alts.append(alts.isEmpty() ? "" : "|").append(anyCase(v));
+                for (String g : List.of("inherit", "initial", "unset", "revert")) alts.append('|').append(anyCase(g));
+                alts.append("|var\\(.*\\)");
+                x.append("</xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base=\"xs:string\"><xs:pattern value=\"\\s*(")
+                        .append(alts).append(")\\s*\"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>\n      </xs:attribute>\n");
             }
             default -> x.append(" type=\"xs:string\"/>\n");
         }

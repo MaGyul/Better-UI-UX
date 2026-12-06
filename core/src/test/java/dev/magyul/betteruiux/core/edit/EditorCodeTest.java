@@ -420,4 +420,118 @@ class EditorCodeTest {
         e.keyPressed(EditorKey.C, true, false);
         assertEquals("panel", h.clip, "찾은 글이 골라져 있다");
     }
+
+    /** F11d: 코드 편집기의 마우스(클릭 커서, 두 번 낱말, 세 번 줄, Shift+클릭, 끌기, 휠, 스크롤 막대, 오른쪽 클릭 메뉴). */
+    @Test
+    void mouseDrivesTheCodeEditor() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode("theme.uicss", 1);
+        paint(e);
+        String text = e.codeText();
+        int pad = text.indexOf("padding");
+        assertTrue(pad > 0);
+
+        int[] p = e.codePointOf(pad + 2);
+        e.mousePressed(p[0] + 1, p[1], 0);
+        e.mouseReleased(p[0] + 1, p[1], 0);
+        assertEquals(pad + 2, e.codeSelection()[0], "클릭한 글자 사이에 커서(화면 전체 막이 본문 클릭을 먹던 문제)");
+        assertEquals(pad + 2, e.codeSelection()[1]);
+
+        e.mousePressed(p[0] + 1, p[1], 0);
+        e.mouseReleased(p[0] + 1, p[1], 0);
+        assertEquals("padding", text.substring(e.codeSelection()[0], e.codeSelection()[1]), "두 번 누르면 낱말");
+        e.mousePressed(p[0] + 1, p[1], 0);
+        e.mouseReleased(p[0] + 1, p[1], 0);
+        assertEquals("  padding: 4;\n", text.substring(e.codeSelection()[0], e.codeSelection()[1]), "세 번 누르면 줄");
+
+        int[] start = e.codePointOf(0);
+        e.mousePressed(start[0] + 40, start[1] + 30, 0);           // 다른 자리: 여러 번 누르기로 묶이지 않는다
+        e.mouseReleased(start[0] + 40, start[1] + 30, 0);
+        e.mousePressed(start[0], start[1], 0);
+        e.mouseReleased(start[0], start[1], 0);
+        assertEquals(0, e.codeSelection()[1]);
+        int[] q = e.codePointOf(pad + 7);
+        e.setModifiers(false, true);
+        e.mousePressed(q[0], q[1], 0);
+        e.mouseReleased(q[0], q[1], 0);
+        e.setModifiers(false, false);
+        assertEquals(0, e.codeSelection()[0], "Shift+클릭은 선택을 넓힌다");
+        assertEquals(pad + 7, e.codeSelection()[1]);
+
+        int[] a = e.codePointOf(pad);
+        int[] b = e.codePointOf(pad + 7);
+        e.mousePressed(a[0], a[1] + 40, 0);                         // 두 번 누르기로 묶이지 않게 먼저 다른 자리
+        e.mouseReleased(a[0], a[1] + 40, 0);
+        e.mousePressed(a[0], a[1], 0);
+        e.mouseDragged((a[0] + b[0]) / 2, a[1]);
+        e.mouseDragged(b[0], b[1]);
+        e.mouseReleased(b[0], b[1], 0);
+        assertEquals(pad, e.codeSelection()[0], "끌어서 선택");
+        assertEquals(pad + 7, e.codeSelection()[1]);
+
+        // 오른쪽 클릭 메뉴: 선택이 있으면 잘라내기·복사, 복사는 클립보드로
+        e.mousePressed(a[0] + 2, a[1], 2);
+        DrawList menu = paint(e);
+        assertTrue(drawn(menu, "better_uiux.editor.code.menu.copy") || drawn(menu, I18n.tr("better_uiux.editor.code.menu.copy")), "메뉴가 그려진다");
+        int[] copy = textAt(menu, I18n.tr("better_uiux.editor.code.menu.copy"));
+        assertNotNull(copy);
+        e.mouseMoved(copy[0] + 2, copy[1] + 2);
+        e.mousePressed(copy[0] + 2, copy[1] + 2, 0);
+        assertEquals("padding", h.clip, "메뉴의 복사");
+
+        // 긴 글: 휠과 스크롤 막대
+        e.keyPressed(EditorKey.A, true, false);
+        type(e, "x\n".repeat(200));
+        paint(e);
+        e.keyPressed(EditorKey.HOME, true, false);                 // Ctrl+Home: 맨 위
+        paint(e);
+        assertEquals(0, e.codeTopLine());
+        e.mouseScrolled(start[0] + 20, start[1] + 20, -1);
+        assertEquals(3, e.codeTopLine(), "휠 한 칸에 세 줄");
+        e.mousePressed(639, 300, 0);                               // 오른쪽 끝의 스크롤 막대를 아래쪽에서 누른다
+        paint(e);
+        int top = e.codeTopLine();
+        assertTrue(top > 50, "막대를 누른 자리로 굴린다: " + top);
+        e.mouseDragged(639, 60);
+        e.mouseReleased(639, 60, 0);
+        assertTrue(e.codeTopLine() < top, "막대를 위로 끌면 위로: " + e.codeTopLine());
+    }
+
+    /** NeoForge 손 시험: Shift+휠과 가로 휠은 긴 줄을 가로로 민다(끝 너머로는 밀지 않는다). */
+    @Test
+    void shiftWheelScrollsLongLinesSideways() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode("theme.uicss", 1);
+        paint(e);
+        e.keyPressed(EditorKey.A, true, false);
+        type(e, "x".repeat(300) + "\nend");
+        e.keyPressed(EditorKey.HOME, true, false);
+        paint(e);
+        int[] o = e.codePointOf(0);
+        e.mouseScrolled(o[0] + 20, o[1], 0, -1, true);
+        paint(e);
+        int[] after = e.codePointOf(0);
+        assertTrue(after[0] < o[0], "Shift+휠 아래 = 오른쪽으로: " + o[0] + " -> " + after[0]);
+        assertEquals(0, e.codeTopLine(), "Shift+휠은 세로로 굴리지 않는다");
+        e.mouseScrolled(o[0] + 20, o[1], 1, 0, true);               // 드라이버가 Shift+휠에 덧붙이는 가로 이벤트는 무시한다
+        paint(e);
+        assertEquals(after[0], e.codePointOf(0)[0], "Shift 중의 가로 이벤트가 되돌리지 않는다");
+        e.keyPressed(EditorKey.OTHER, false, true);                  // Shift 를 누른 채면 Shift 키가 반복해 들어온다
+        paint(e);
+        assertEquals(after[0], e.codePointOf(0)[0], "처리하지 않는 키는 화면을 커서로 되돌리지 않는다");
+        for (int i = 0; i < 200; i++) e.mouseScrolled(o[0] + 20, o[1], -1, 0, false);
+        paint(e);
+        int[] end = e.codePointOf(300);
+        assertTrue(end[0] > 0 && end[0] < 640, "가로 휠은 줄 끝이 보이는 데서 멈춘다: " + end[0]);
+        for (int i = 0; i < 200; i++) e.mouseScrolled(o[0] + 20, o[1], 0, 1, true);
+        paint(e);
+        assertEquals(o[0], e.codePointOf(0)[0], "왼쪽 끝으로 돌아온다");
+    }
+
+    private static int[] textAt(DrawList l, String text) {
+        return l.commands().stream().filter(c -> c instanceof DrawCommand.DrawText d && d.text().equals(text))
+                .map(c -> (DrawCommand.DrawText) c).reduce((x, y) -> y).map(d -> new int[] {d.x(), d.y()}).orElse(null);
+    }
 }

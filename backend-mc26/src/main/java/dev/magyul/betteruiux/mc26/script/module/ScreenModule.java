@@ -40,7 +40,7 @@ public final class ScreenModule implements ScriptModule {
         return """
                 'use strict';
                 const out = {
-                  /** 이 화면의 정보: {id, replaces, title, width, height, pause}. */
+                  /** 이 화면의 정보: {id, replaces, title, width, height, pause, open, params}. */
                   get info() { return host.call('info'); },
                   get id() { return host.call('info').id; },
                   /** 대신하고 있는 원래 화면의 id(minecraft:title ...). 대체 화면이 아니면 null. */

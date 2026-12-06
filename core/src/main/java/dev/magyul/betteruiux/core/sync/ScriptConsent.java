@@ -111,19 +111,30 @@ public final class ScriptConsent {
     public static final class ClientSession {
         /** {@code unreadable}: 이번 접속의 마지막 요청을 읽지 못해 거절했다({@link #scriptsOffReason} 가 "서버가 묻지 않았다" 와 구분한다). */
         private volatile boolean requested, allowed, unreadable;
+        /** 확인 창을 열지 못해 거절로 답했다(사용자가 거절한 것이 아니다, code-issues 8.14-14). */
+        private volatile boolean promptFailed;
 
         /** 새 접속(configuration 시작) 또는 끊김: 이번 접속의 요청과 허용을 잊는다. */
         public void reset() {
             requested = false;
             allowed = false;
             unreadable = false;
+            promptFailed = false;
         }
 
         /** 서버의 동의 요청이 왔다. 답은 {@link #answered} 로 따로 알린다. */
         public void requested() {
             allowed = false;
             unreadable = false;
+            promptFailed = false;
             requested = true;
+        }
+
+        /** 확인 창을 열지 못해 거절로 답했다. 안내가 "거절했다" 가 아니라 창을 열지 못했다고 알린다. */
+        public void promptFailed() {
+            if (!requested) return;
+            allowed = false;
+            promptFailed = true;
         }
 
         /**
@@ -166,6 +177,7 @@ public final class ScriptConsent {
                 return I18n.msg("better_uiux.script.host.server_setting_off", "config/better-uiux/config.toml", "[server] allowScripts = \"ask\"");
             if (unreadable) return I18n.msg("better_uiux.script.host.server_request_unreadable");
             if (!requested) return I18n.msg("better_uiux.script.host.server_not_asked");
+            if (promptFailed) return I18n.msg("better_uiux.script.host.server_prompt_failed");
             return I18n.msg("better_uiux.script.host.server_declined", "/uiux consent reset");
         }
     }

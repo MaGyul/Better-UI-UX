@@ -2,6 +2,8 @@
 
 # Replacing Vanilla Screens
 
+![The title screen replaced by the built-in vanilla pack](images/Replacing-Vanilla-Screens-title.png)
+
 A UI pack can swap Minecraft's own screens (title, pause, options, inventory, ...) for `.uiml` screens.
 Buttons and overlays that other mods add to those screens do not disappear: the original screen keeps running invisibly behind the replacement.
 
@@ -30,6 +32,7 @@ foreignWidgets = "overlay"        # where other mods' buttons go when the screen
 
 `better_uiux:slide_menu` replaces the pause menu with a side panel that slides in from the left and slides back out when it closes
 (see "Close animation" in [UICSS Reference](UICSS-Reference)). Its tiles are bound to the vanilla pause buttons with `vanilla-place="element"`.
+The button above the exit button on the left rail opens the Better UI/UX settings (`onClick="better_uiux:open_config"`).
 Turn it on with `packs = "better_uiux:slide_menu"` (or put it before `better_uiux:vanilla` to keep the other rebuilt screens).
 
 ### The built-in vanilla pack
@@ -287,6 +290,8 @@ following vanilla across game versions. This is the built-in chat screen:
 - `uiux:screen.openVanilla(id)` opens a vanilla screen without replacing it ([uiux:screen](Script-Modules#uiuxscreen)). It also stays vanilla when its sub-screens return to it (for example Options -> Video Settings -> Done).
 
 ## Container screens
+
+<img src="images/Replacing-Vanilla-Screens-inventory.png" alt="The inventory replaced by the vanilla pack" width="49%"> <img src="images/Replacing-Vanilla-Screens-chest.png" alt="A chest replaced by the vanilla pack" width="49%">
 
 Screens with a menu — inventory, chests, furnaces, mod containers — become a container screen that uses the same menu. Slot clicks, drag-splitting, double-click
 collecting, number keys, dropping, and drawing items, tooltips and the carried item are all **done by vanilla**. The document only decides where slots go,

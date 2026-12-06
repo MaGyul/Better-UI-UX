@@ -44,51 +44,53 @@ final class StyleText {
             int from = el.startTagEnd, to = el.endTagStart;
             String content = src.text().substring(from, to);
             String lead = content.stripLeading();
+            boolean xml = true;                                         // CDATA 가 아니면 엔진은 엔티티를 푼 글을 읽는다(&quot; 는 따옴표)
             if (lead.startsWith("<![CDATA[")) {                       // CDATA 안쪽만
+                xml = false;
                 int s = from + content.indexOf("<![CDATA[") + 9;
                 int e = src.text().lastIndexOf("]]>", to);
                 if (e < s) continue;
                 from = s;
                 to = e;
             }
-            scan(src.text(), from, to, out, kfOut, null);
+            scan(src.text(), from, to, out, kfOut, null, xml);
         }
     }
 
     /** 외부 스타일시트(.uicss) 글 전체의 규칙들. */
     static List<Rule> cssRules(String css) {
         List<Rule> out = new ArrayList<>();
-        scan(css, 0, css.length(), out, null, null);
+        scan(css, 0, css.length(), out, null, null, false);
         return out;
     }
 
     /** 외부 스타일시트 글 전체의 {@code @keyframes} 블록들. */
     static List<Kf> cssKeyframes(String css) {
         List<Kf> out = new ArrayList<>();
-        scan(css, 0, css.length(), null, out, null);
+        scan(css, 0, css.length(), null, out, null, false);
         return out;
     }
 
     /** {@code @keyframes 이름 { ... }}: 본문({@code { }} 안쪽) 범위와 지점들(from / 50% / to 를 선택자로 가진 규칙). */
     record Kf(String name, int bodyStart, int bodyEnd, List<Rule> stops) {}
 
-    private static void scan(String text, int from, int to, List<Rule> out, List<Kf> kfOut, String media) {
-        char[] m = mask(text, from, to);
+    private static void scan(String text, int from, int to, List<Rule> out, List<Kf> kfOut, String media, boolean xml) {
+        char[] m = mask(text, from, to, xml);
         int i = from;
         while (i < to) {
             int open = indexOf(m, '{', i, to);
             if (open < 0) break;
             int close = matching(m, open, to);
             if (close < 0) break;
-            String selector = new String(m, i, open - i).trim();
+            String selector = plain(m, text, i, open, xml).trim();
             if (!selector.isEmpty() && !selector.startsWith("@")) {
-                if (out != null) addRule(m, text, selector, open + 1, close, media, out, 0);
+                if (out != null) addRule(m, text, selector, open + 1, close, media, out, 0, xml);
             } else if (selector.startsWith("@media") || selector.startsWith("@supports")) {
                 // 조건 블록 안의 규칙도 편집 대상. @media 의 조건은 규칙에 붙여 두었다가 패널에서 지금 켜져 있는지 보여 준다.
-                scan(text, open + 1, close, out, kfOut, selector.startsWith("@media") ? selector.substring(6).trim() : media);
+                scan(text, open + 1, close, out, kfOut, selector.startsWith("@media") ? selector.substring(6).trim() : media, xml);
             } else if (kfOut != null && selector.startsWith("@keyframes")) {
                 List<Rule> stops = new ArrayList<>();
-                scan(text, open + 1, close, stops, null, null);
+                scan(text, open + 1, close, stops, null, null, xml);
                 kfOut.add(new Kf(selector.substring("@keyframes".length()).trim(), open + 1, close, stops));
             }
             i = close + 1;
@@ -99,7 +101,7 @@ final class StyleText {
      * 규칙 하나를 목록에 더한다. 본문에 CSS 중첩 규칙({@code &:hover { }}, {@code .child { }}, {@code @media { }})이 있으면 부모의 선언만 부모 규칙으로 두고,
      * 중첩 규칙은 부모와 합친 선택자(예: {@code a:hover})의 규칙으로 따로 더한다(위치는 원문 그대로라 값 고치기·선언 추가가 중첩 블록 안에서 일어난다).
      */
-    private static void addRule(char[] m, String text, String selector, int bodyStart, int bodyEnd, String media, List<Rule> out, int depth) {
+    private static void addRule(char[] m, String text, String selector, int bodyStart, int bodyEnd, String media, List<Rule> out, int depth, boolean xml) {
         dev.magyul.betteruiux.core.style.NestedCss.Split sp =
                 dev.magyul.betteruiux.core.style.NestedCss.split(new String(m, bodyStart, bodyEnd - bodyStart), bodyStart);
         if (sp.nested().isEmpty() || depth > 8) {
@@ -113,11 +115,11 @@ final class StyleText {
         List<Decl> own = decls(masked, bodyStart, bodyEnd);
         if (!own.isEmpty()) out.add(new Rule(selector, bodyStart, bodyEnd, own, media));
         for (dev.magyul.betteruiux.core.style.NestedCss.Nested nst : sp.nested()) {
-            String pre = nst.prelude(), low = pre.toLowerCase();
+            String pre = xml ? plain(m, text, nst.preludeStart(), nst.bodyStart() - 1, true).trim() : nst.prelude(), low = pre.toLowerCase();
             if (low.startsWith("@media")) {
                 out.add(new Rule(selector, nst.bodyStart(), nst.bodyEnd(), decls(m, nst.bodyStart(), nst.bodyEnd()), pre.substring(6).trim()));
             } else if (!pre.startsWith("@") && !pre.isEmpty()) {
-                addRule(m, text, dev.magyul.betteruiux.core.style.NestedCss.combine(selector, pre), nst.bodyStart(), nst.bodyEnd(), media, out, depth + 1);
+                addRule(m, text, dev.magyul.betteruiux.core.style.NestedCss.combine(selector, pre), nst.bodyStart(), nst.bodyEnd(), media, out, depth + 1, xml);
             }
         }
     }
@@ -126,11 +128,26 @@ final class StyleText {
      * 주석({@code /* *}{@code /})을 같은 길이의 공백으로 바꾼 사본(위치를 그대로 쓰려고).
      * 따옴표 문자열 안의 {@code /*} 는 주석이 아니다({@code content: "/*"}): 엔진({@link Stylesheet})과 같이 건너뛴다.
      */
-    private static char[] mask(String text, int from, int to) {
+    private static char[] mask(String text, int from, int to, boolean xml) {
         char[] m = text.toCharArray();
         int i = from;
         while (i < to - 1) {
-            if (m[i] == '"' || m[i] == '\'') {
+            if (xml && quoteLen(text, i, true) > 0) {
+                // CDATA 가 아닌 <style> 은 엔진이 엔티티를 푼 글을 읽는다: &quot; 는 " 와 같고 문자열을 열고 닫는다(code-issues 8.12-3).
+                // 같은 길이를 지키려고 엔티티를 따옴표 + 빈칸으로 바꿔, 아래 구조 찾기(matching·decls)가 날것의 따옴표처럼 건너뛰게 한다
+                char q = quoteChar(text, i);
+                int end = to;
+                quoteOut(text, m, i);
+                for (int k = i + quoteLen(text, i, true); k < to; ) {
+                    char c = text.charAt(k);
+                    if (c == '\\') { k += 1 + Math.max(1, quoteLen(text, k + 1, true)); continue; }
+                    if (c == '\n') { end = k; break; }
+                    int l = quoteLen(text, k, true);
+                    if (l > 0 && quoteChar(text, k) == q) { quoteOut(text, m, k); end = k + l; break; }
+                    k += Math.max(1, l);
+                }
+                i = Math.min(end, to);
+            } else if (m[i] == '"' || m[i] == '\'') {
                 i = stringEnd(text, i, to);
             } else if (m[i] == '/' && m[i + 1] == '*') {
                 int e = text.indexOf("*/", i + 2);
@@ -142,6 +159,44 @@ final class StyleText {
             }
         }
         return m;
+    }
+
+    /** {@code i} 의 따옴표 토큰 길이: 날것 따옴표 1, {@code xml} 이면 {@code &quot;}·{@code &apos;} 6, 아니면 0. */
+    private static int quoteLen(String text, int i, boolean xml) {
+        if (i >= text.length()) return 0;
+        char c = text.charAt(i);
+        if (c == '"' || c == '\'') return 1;
+        return xml && (text.startsWith("&quot;", i) || text.startsWith("&apos;", i)) ? 6 : 0;
+    }
+
+    private static char quoteChar(String text, int i) {
+        char c = text.charAt(i);
+        return c == '&' ? (text.charAt(i + 1) == 'q' ? '"' : '\'') : c;
+    }
+
+    /** 엔티티 따옴표면 사본에서 따옴표 + 빈칸으로 바꾼다(길이는 그대로). */
+    private static void quoteOut(String text, char[] m, int i) {
+        if (text.charAt(i) != '&') return;
+        m[i] = quoteChar(text, i);
+        for (int k = i + 1; k < i + 6; k++) m[k] = ' ';
+    }
+
+    /**
+     * 선택자 글자: 주석을 지운 {@code m} 의 글자. {@code xml} 이면 엔진처럼 엔티티를 푼다({@code [title=&quot;a&quot;]} → {@code [title="a"]},
+     * {@code a &gt; b} → {@code a > b}).
+     */
+    private static String plain(char[] m, String text, int from, int to, boolean xml) {
+        if (!xml) return new String(m, from, to - from);
+        StringBuilder b = new StringBuilder(to - from);
+        for (int k = from; k < to; k++) {
+            if (text.charAt(k) == '&' && m[k] != '&' && m[k] != ' ' && k + 6 <= to) {    // quoteOut 이 바꾼 엔티티: 원래 글로
+                b.append(text, k, k + 6);
+                k += 5;
+            } else {
+                b.append(m[k]);
+            }
+        }
+        return XmlSource.unescape(b.toString());
     }
 
     private static int indexOf(char[] m, char c, int from, int to) {

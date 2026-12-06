@@ -12,6 +12,7 @@
   "[bridge] connected: pid {0}, {1}": "[브리지] 연결됨: pid {0}, {1}",
   "[bridge] disconnected": "[브리지] 끊김",
   "[bridge] could not get the translation table: {0}": "[브리지] 번역 표를 받지 못함: {0}",
+  "[bridge] skipped a message longer than {0} characters": "[브리지] {0}자보다 긴 메시지를 건너뜀",
   "[bridge] connection failed (pid {0}): {1}": "[브리지] 연결 실패(pid {0}): {1}",
   "Better UI/UX: the running game doesn't know this pack folder. Link it to the game? (allow it once in the game)": "Better UI/UX: 실행 중인 게임이 이 팩 폴더를 모릅니다. 게임에 연결할까요? (게임 화면에서 한 번 허락)",
   "[bridge] could not open: {0} — {1}": "[브리지] 열지 못함: {0} — {1}",

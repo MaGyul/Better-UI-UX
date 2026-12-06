@@ -92,5 +92,6 @@ public final class BetterUiuxNeoForge {
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> ServerSync.tick());
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> ServerCommands.register(e.getDispatcher()));
         NeoForge.EVENT_BUS.addListener((ServerStartingEvent e) -> ServerSync.loadBundle(FMLPaths.CONFIGDIR.get().resolve("better-uiux")));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> ServerSync.onServerStopped());
     }
 }

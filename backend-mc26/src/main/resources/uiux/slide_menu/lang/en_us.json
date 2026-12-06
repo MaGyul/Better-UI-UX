@@ -2,5 +2,6 @@
   "slide_menu.pack.name": "Slide Menu",
   "slide_menu.pack.description": "A side panel that slides in from the left in place of the pause menu",
   "slide_menu.level": "Level {player.xpLevel}",
-  "slide_menu.position": "XYZ {player.x} / {player.y} / {player.z}"
+  "slide_menu.position": "XYZ {player.x} / {player.y} / {player.z}",
+  "slide_menu.settings": "Better UI/UX settings"
 }

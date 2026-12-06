@@ -2,6 +2,7 @@ package dev.magyul.betteruiux.core.edit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.magyul.betteruiux.api.DrawCommand;
@@ -159,14 +160,38 @@ class EditorExternalStyleTest {
         assertEquals(XML, e.text());
         assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"));
         host.failOn = "anchor=\"center\"";
-        e.alignSelected("center");                               // 문서를 만들 수 없는 편집: 되돌린다
+        e.alignSelected("center");                               // 문서를 만들 수 없는 편집: 쌓지 않는다
         assertEquals(XML, e.text());
         host.failOn = null;
-        e.redo();                                                // 파일은 건드리지 않았으니 파일 편집은 다시 실행된다
-        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"), "실패한 문서 편집이 파일 다시 실행을 지우지 않는다");
-        assertEquals(XML, e.text(), "실패한 편집이 비운 문서 다시 실행은 돌아오지 않는다");
+        // 실패한 편집은 아무 일도 없던 것이다(code-issues 8.13-3): 다시 실행 순서가 그대로 남는다
         e.redo();
-        assertEquals(XML, e.text());
+        assertNotEquals(XML, e.text(), "문서 다시 실행이 남아 있다");
+        assertEquals(".card { padding: 8; }\n", host.files.get("t.uicss"));
+        e.redo();
+        assertEquals(".card { padding: 16; }\n", host.files.get("t.uicss"), "실패한 문서 편집이 파일 다시 실행을 지우지 않는다");
+    }
+
+    @Test
+    void failedEditAtTheStepLimitKeepsTheOldestStep() throws Exception {
+        // code-issues 8.13-3: 200단계가 찬 뒤 만들 수 없는 편집이 가장 오래된 단계를 버리지 않는다
+        Host host = new Host();
+        EditorController e = selected(host);
+        for (int i = 0; i < 200; i++) e.alignSelected(i % 2 == 0 ? "bottom-right" : "top-left");
+        host.failOn = "anchor=\"center\"";
+        for (int i = 0; i < 3; i++) e.alignSelected("center");
+        host.failOn = null;
+        for (int i = 0; i < 200; i++) e.undo();
+        assertEquals(XML, e.text(), "200단계를 모두 되돌릴 수 있다");
+    }
+
+    @Test
+    void sheetUndoIsCappedLikeTheDocument() throws Exception {
+        // code-issues 8.13-2: 파일 편집 기록도 200단계. 버린 단계는 순서 기록에서도 빠진다
+        Host host = new Host();
+        EditorController e = selected(host);
+        for (int i = 0; i < 202; i++) editPadding(e, String.valueOf(10 + i));
+        for (int i = 0; i < 205; i++) e.undo();
+        assertEquals(".card { padding: 11; }\n", host.files.get("t.uicss"), "가장 오래된 두 단계는 버렸다");
     }
 
     @Test

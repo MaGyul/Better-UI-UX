@@ -102,7 +102,9 @@ public final class HudInput {
             UiDocument d = docs.get(i);
             got.add(d);
             d.setModifiers(info.hasShiftDown(), info.hasControlDown(), info.hasAltDown(), false);
-            if (d.mousePressedLayered(x, y, button)) break;               // 받은 문서만 사용자 입력으로 친다
+            boolean target = d.pressTargetAt(x, y, button);              // 뿌리 아래의 상호작용 요소(컨테이너 호스트와 같은 기준, code-issues 8.14-4)
+            // 받은 문서만 사용자 입력으로 친다. 뿌리·빈 곳에서 받은 누름(뿌리 리스너)은 아래 문서도 받는다: 화면을 덮는 HUD 가 아래 HUD 의 버튼을 가리지 않게
+            if (d.mousePressedLayered(x, y, button) && target) break;
         }
         PRESSED.put(button, got);
         return true;                                                           // 아무 문서도 소비하지 않아도 게임(공격·사용·마우스 잡기)으로 보내지 않는다

@@ -121,6 +121,13 @@ public final class GraalDomBridge {
 
     @HostAccess.Export public String dataGet(String name) { return d().dataGet(name); }
 
+    // 데이터 칸의 가상 커서(F11e)
+    @HostAccess.Export public String slotCursorGet() { return d().slotCursorGet(); }
+
+    @HostAccess.Export public void slotCursorSet(String json) { d().slotCursorSet(json); }
+
+    @HostAccess.Export public boolean slotSetItem(int uid, int index, String json) { return d().slotSetItem(uid, index, json); }
+
     @HostAccess.Export public ProxyArray dataKeys() { return strings(d().dataKeys()); }
 
     @HostAccess.Export public ProxyArray rect(int uid) { return doubles(d().rect(uid)); }

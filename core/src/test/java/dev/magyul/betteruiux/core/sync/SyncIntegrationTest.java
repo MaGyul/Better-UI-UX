@@ -527,4 +527,90 @@ class SyncIntegrationTest {
         assertTrue(s.bundle().files().isEmpty());
         assertTrue(l.rec.publishResults.contains("0:false"));
     }
+
+    /** 인사와 첫 목록까지 주고받고, 클라이언트가 보낸 요청은 서버에 아직 보내지 않는다(resync 와 엇갈린 요청). */
+    private static List<SyncMessage> joinHoldingNeeds(Link l) {
+        l.client.connected();
+        l.ss.onMessage(l.toServer.remove(0));                                 // hello
+        while (!l.toClient.isEmpty()) l.client.onMessage(l.toClient.remove(0));
+        List<SyncMessage> held = new ArrayList<>(l.toServer);
+        l.toServer.clear();
+        assertFalse(held.isEmpty(), "첫 목록의 요청");
+        return held;
+    }
+
+    @Test
+    void needSentBeforeResyncForARemovedFileIsNotAViolation() throws Exception {
+        // code-issues 8.10-6: 옛 목록으로 보낸 요청이 resync 뒤에 와도 위반이 아니고, 새 목록을 끝까지 받는다
+        ServerSyncCore s = new ServerSyncCore(0);
+        s.setBundle(files("a.uiml", "<a1/>", "b.uiml", "<b/>"));
+        Link l = new Link(s);
+        List<SyncMessage> held = joinHoldingNeeds(l);
+        s.setBundle(files("a.uiml", "<a2/>"));
+        l.ss.resync();
+        l.toServer.addAll(0, held);                                            // 옛 요청이 새 목록보다 먼저 서버에 닿는다
+        l.pump();
+        assertEquals(0, l.ss.violationCount());
+        assertEquals(0, l.rec.disabled);
+        assertEquals(s.bundle().manifest().hash(), l.cache.hash);
+        assertEquals("<a2/>", new String(l.cache.files.get("a.uiml"), StandardCharsets.UTF_8));
+        assertNull(l.cache.files.get("b.uiml"));
+    }
+
+    @Test
+    void lateNeedForAFileTheClientAlreadyHasIsDropped() throws Exception {
+        // 클라이언트 캐시에 새 목록의 파일이 이미 있다: 옛 요청 때문에 서버가 보낸 그 파일의 조각은 버리고 끊지 않는다
+        ServerSyncCore s = new ServerSyncCore(0);
+        s.setBundle(files("a.uiml", "<a1/>", "b.uiml", "<b/>"));
+        Link l = new Link(s);
+        l.cache.files.put("a.uiml", "<a2/>".getBytes(StandardCharsets.UTF_8));
+        List<SyncMessage> held = joinHoldingNeeds(l);
+        s.setBundle(files("a.uiml", "<a2/>", "c.uiml", "<c/>"));
+        l.ss.resync();
+        l.toServer.addAll(0, held);
+        l.pump();
+        assertEquals(0, l.ss.violationCount());
+        assertEquals(0, l.rec.disabled, l.rec.disabledReason);
+        assertEquals(s.bundle().manifest().hash(), l.cache.hash);
+        assertEquals("<c/>", new String(l.cache.files.get("c.uiml"), StandardCharsets.UTF_8));
+        assertEquals("<a2/>", new String(l.cache.files.get("a.uiml"), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void reopeningTheSameScreenKeepsItOpenAfterTheOldOneCloses() throws Exception {
+        // code-issues 8.10-5: 열린 화면을 같은 id 로 다시 열면 클라이언트는 옛 화면의 닫힘을 알린다. 새 화면의 동작은 계속 받는다
+        ServerSyncCore s = new ServerSyncCore(0);
+        List<Object> got = new ArrayList<>();
+        s.registerAction("ping", ActionSchema.none(), (p, ui, a) -> got.add(ui));
+        Link l = new Link(s);
+        l.client.connected();
+        l.pump();
+        l.ss.open("ui", Map.of());
+        l.pump();
+        l.ss.open("ui", Map.of("page", 2.0));                                  // 다시 연다
+        l.pump();
+        l.client.closedUi("ui");                                               // 옛 화면이 바뀌며 닫혔다
+        l.pump();
+        assertTrue(l.ss.openUis().contains("ui"));
+        l.client.sendAction("ui", "ping", Map.of());
+        l.pump();
+        assertEquals(List.of("ui"), got);
+        assertEquals(0, l.ss.violationCount());
+        l.client.closedUi("ui");                                               // 새 화면도 닫혔다
+        l.pump();
+        assertFalse(l.ss.openUis().contains("ui"));
+    }
+
+    @Test
+    void setBeforeHelloIsQueuedAndTheSessionSaysSo() throws Exception {
+        // code-issues 8.16-2: 인사 전의 set 은 false 지만 값은 남는다. 명령은 awaitingHello 로 "모드가 없다" 와 구분한다
+        ServerSyncCore s = new ServerSyncCore(0);
+        Link l = new Link(s);
+        assertTrue(l.ss.awaitingHello());
+        assertFalse(l.ss.set("coins", 5L));
+        l.client.connected();
+        l.pump();
+        assertFalse(l.ss.awaitingHello());
+        assertEquals(5L, ((Number) l.rec.state.get("coins")).longValue());
+    }
 }

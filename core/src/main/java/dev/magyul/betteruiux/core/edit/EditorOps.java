@@ -56,7 +56,7 @@ public final class EditorOps {
 
     private static Map<String, String> declarations(String styleAttr) {
         Map<String, String> m = new LinkedHashMap<>();
-        for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(styleAttr)) m.put(d.prop(), d.value());
+        for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(styleAttr)) m.put(d.prop(), d.important() ? d.value() + " !important" : d.value());   // code-issues 8.12-2
         return m;
     }
 

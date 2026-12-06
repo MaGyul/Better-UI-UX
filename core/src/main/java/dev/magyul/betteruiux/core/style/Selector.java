@@ -586,8 +586,9 @@ public final class Selector {
 
     /** 형제 중 (같은 타입만) 몇 번째인지(1부터, fromEnd 면 뒤에서)가 an+b (n>=0) 에 맞는지. */
     private static boolean isInput(UiNode n) {
+        // 폼이 값을 모으는 입력(UiForms.INPUTS)과 같다: required 가 동작하는 칸은 :required/:optional/:valid 에도 맞는다(code-issues 8.15-4)
         return switch (n.tag()) {
-            case "textfield", "checkbox", "radio", "slider", "select" -> true;
+            case "textfield", "number", "select", "slider", "checkbox", "toggle", "radio", "textarea", "color-input", "keybind" -> true;
             default -> false;
         };
     }

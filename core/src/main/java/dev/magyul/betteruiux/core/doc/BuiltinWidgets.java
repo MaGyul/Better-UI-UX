@@ -88,7 +88,7 @@ public final class BuiltinWidgets {
             }
         }
 
-        boolean flag(String name) { return "true".equalsIgnoreCase(attr(name, "").trim()); }
+        boolean flag(String name) { return UiNode.boolAttr(attr(name, null), name, false); }   // lint 의 BOOL 과 같게(code-issues 8.15-3)
 
         /** {@code checked}: HTML 식({@link UiNode#flagValue}, 결정 D9). 선택자·폼·내레이터와 같게 읽는다. */
         boolean checked() { return UiNode.flagValue(attr("checked", null)); }

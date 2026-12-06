@@ -42,6 +42,17 @@ class RemoteMediaTest {
     }
 
     @Test
+    void retryDelayDoublesUpToTenMinutes() {
+        // code-issues 8.12-15: GameTest 는 첫 30초만 본다
+        assertEquals(30_000, RemoteMedia.retryDelayMs(0));
+        assertEquals(30_000, RemoteMedia.retryDelayMs(1));
+        assertEquals(60_000, RemoteMedia.retryDelayMs(2));
+        assertEquals(480_000, RemoteMedia.retryDelayMs(5));
+        assertEquals(600_000, RemoteMedia.retryDelayMs(6), "10분이 상한");
+        assertEquals(600_000, RemoteMedia.retryDelayMs(1000), "넘치지 않는다");
+    }
+
+    @Test
     void urlRules() throws Exception {
         assertEquals("https://cdn.example.com/a.png", RemoteUrl.parse("https://cdn.example.com/a.png").uri().toString());
         String h = "ab".repeat(32);

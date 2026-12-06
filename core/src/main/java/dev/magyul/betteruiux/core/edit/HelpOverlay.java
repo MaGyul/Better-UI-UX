@@ -64,8 +64,11 @@ final class HelpOverlay {
         String title = I18n.tr(lines.size() > rows ? "better_uiux.editor.help.title_scroll" : "better_uiux.editor.help.title");
         g.drawText(title, x + 6, y + 5, C_SEL, false);
         g.pushClip(x + 4, y + 16, w - 8, h - 18);
-        for (int i = 0; i < rows; i++) g.drawText(lines.get(scroll + i), x + 6, y + 18 + i * lh, C_TEXT, false);
-        g.popClip();
+        try {
+            for (int i = 0; i < rows; i++) g.drawText(lines.get(scroll + i), x + 6, y + 18 + i * lh, C_TEXT, false);
+        } finally {
+            g.popClip();
+        }
         if (lines.size() > rows) {                                   // 스크롤 막대
             int trackH = h - 20, thumbH = Math.max(8, trackH * rows / lines.size());
             int thumbY = y + 16 + (trackH - thumbH) * scroll / Math.max(1, lines.size() - rows);

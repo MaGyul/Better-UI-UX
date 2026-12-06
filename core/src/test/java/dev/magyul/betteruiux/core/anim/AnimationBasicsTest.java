@@ -162,4 +162,14 @@ class AnimationBasicsTest {
         e.apply(kept, to, 100);
         assertEquals("0.5", e.apply(kept, to, 150).get("opacity"), "남은 노드의 전환 상태는 그대로 이어진다");
     }
+
+    @Test
+    void percentAndMixedAngleUnitsInterpolate() {
+        // code-issues 8.14-5: % 불투명도와 섞인 각도 단위는 끝값으로 뛰지 않는다
+        assertEquals("75%", Interpolator.lerp("50%", "100%", 0.5));
+        assertEquals("135deg", Interpolator.lerp("90deg", "0.5turn", 0.5));
+        assertEquals("rotate(135deg)", Interpolator.lerp("rotate(90deg)", "rotate(0.5turn)", 0.5));
+        assertEquals("15em", Interpolator.lerp("10em", "20em", 0.5));
+        assertEquals("10%", Interpolator.lerp("10%", "30px", 0.2), "단위가 다른 길이는 그대로 중간에서 바뀐다");
+    }
 }

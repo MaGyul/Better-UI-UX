@@ -267,6 +267,17 @@ public final class GameBridge {
         return out;
     }
 
+    /** 진단 위치가 이미 디스크의 절대 경로인 기존 파일인가(문서 소스 기준 상대 경로가 아니다). */
+    private static boolean isAbsoluteFile(String file) {
+        if (file == null || file.isEmpty()) return false;
+        try {
+            java.nio.file.Path p = java.nio.file.Path.of(file);
+            return p.isAbsolute() && java.nio.file.Files.isRegularFile(p);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     private static Map<String, Object> item(String source, UiDiagnostic d, UiLocation loc, int count) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("source", source);
@@ -277,7 +288,8 @@ public final class GameBridge {
         if (d.pos() != null) {
             String file = d.pos().file();
             String abs = null;
-            if (loc != null && !file.isEmpty()) abs = loc.source().file(file).map(p -> p.toAbsolutePath().normalize().toString()).orElse(null);
+            if (isAbsoluteFile(file)) abs = file;   // 이미 디스크 경로(셰이더 오류 등: 문서 소스 밖의 파일)
+            else if (loc != null && !file.isEmpty()) abs = loc.source().file(file).map(p -> p.toAbsolutePath().normalize().toString()).orElse(null);
             m.put("file", abs != null ? abs : file);
             m.put("absolute", abs != null);
             m.put("line", d.pos().line());
@@ -317,7 +329,7 @@ public final class GameBridge {
                 yield Map.of("queued", true);
             }
             case "reload" -> onMain(mc, () -> {
-                // 다시 읽지 못하는 화면(대체된 컨테이너, 6.2 전)은 "" 라서 확장이 열린 UI 화면이 없다고 보인다(다시 읽었다고 속이지 않는다)
+                // 열린 화면이 UI 화면이 아니면 "" 라서 확장이 열린 UI 화면이 없다고 보인다(다시 읽었다고 속이지 않는다). 대체된 컨테이너도 다시 읽는다(screen-replace-plan 6.2)
                 if (mc.gui.screen() instanceof UiHostScreen u && u.reloadNow()) return Map.of("reloaded", u.uiId());
                 return Map.of("reloaded", "");
             });
@@ -379,7 +391,24 @@ public final class GameBridge {
     /** GameTest: 연결 확인 창 대기 시간을 바꾼다. */
     public static void setLinkTimeoutForTest(long seconds) { LINK_TIMEOUT_SECONDS = seconds; }
 
+    /** 확인 창은 한 번에 하나(code-issues 8.10-7): 같은 연결이나 다른 연결의 link 둘이 창을 겹쳐 띄우면 앞 창의 "전 화면" 이 뒤 창이 된다. */
+    private static final java.util.concurrent.locks.ReentrantLock LINK_LOCK = new java.util.concurrent.locks.ReentrantLock(true);
+
     private static Map<String, Object> link(Minecraft mc, Map<String, Object> req) {
+        try {
+            LINK_LOCK.lockInterruptibly();                        // 연결이 끊기면 브리지가 인터럽트한다
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalArgumentException("link cancelled");
+        }
+        try {
+            return linkLocked(mc, req);
+        } finally {
+            LINK_LOCK.unlock();
+        }
+    }
+
+    private static Map<String, Object> linkLocked(Minecraft mc, Map<String, Object> req) {
         Path dir = folderArg(req);
         if (!Files.isDirectory(dir)) throw new IllegalArgumentException("not a folder: " + dir);
         try {

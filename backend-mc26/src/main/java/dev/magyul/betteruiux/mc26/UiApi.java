@@ -331,6 +331,7 @@ public final class UiApi {
     /** {@link #onDocumentClosed} 의 처리기들을 부른다(백엔드 내부용). */
     public static void fireClosed(String id, UiDocument doc) {
         if (doc == null) return;
+        doc.setSlotCursor(null);                                           // 데이터 칸의 가상 커서는 화면과 함께 비운다(F11e)
         for (BiConsumer<String, UiDocument> l : CLOSED) {
             try {
                 l.accept(id, doc);

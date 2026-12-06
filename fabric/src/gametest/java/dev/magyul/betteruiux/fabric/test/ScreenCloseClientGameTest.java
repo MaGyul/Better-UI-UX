@@ -96,6 +96,7 @@ public class ScreenCloseClientGameTest implements FabricClientGameTest {
             parentlessPackScreenOverVanillaChest(ctx, world);
             childOverReplacedChestResumes(ctx, world);
             replacedMenuScreenReturnsCursorOnlyToGame(ctx, world);
+            unsavedNewDocumentOpensAsChild(ctx);
         } finally {
             config(Map.of("screens.packs", "\"\"", "scripting.enabled", "false", "hud.ids", "\"\""));
             ctx.runOnClient(mc -> {
@@ -258,6 +259,34 @@ public class ScreenCloseClientGameTest implements FabricClientGameTest {
      * 대체된 메뉴 화면(그림자 분기, {@code closeLikeOriginal}): 대체된 일시정지 화면에서 커서에 흙을 든다. 거기서 연 (대체된) 옵션 화면의 Esc 는
      * 원래 화면처럼 일시정지로 돌아가므로 커서를 돌려놓지 않는다. 일시정지의 Esc 는 게임으로 가므로 흙이 인벤토리로 돌아온다.
      */
+    /**
+     * 에디터에서 새로 만들고 아직 저장하지 않은 화면(NewDocs)도 하위 화면으로 열리고 Esc 가 부모로 돌아간다(code-issues 8.11-4: 파싱 오류 분기만 시험했다).
+     */
+    private void unsavedNewDocumentOpensAsChild(ClientGameTestContext ctx) {
+        String id = "gt_unsaved_new", parent = "packs:gt_close/panel";
+        var loc = dev.magyul.betteruiux.core.doc.source.UiLocation.legacy(base.resolve("ui"), id + ".uiml");
+        try {
+            Files.deleteIfExists(base.resolve("ui/" + id + ".uiml"));
+        } catch (IOException e) {
+            throw new AssertionError(e);
+        }
+        dev.magyul.betteruiux.mc26.NewDocs.put(loc, "<screen><label id=\"u\" text=\"unsaved\"/></screen>");
+        try {
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiOpener.open(parent, base));
+            ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals(parent));
+            ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiOpener.openChild(id, mc.gui.screen()));
+            ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals(id));
+            check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiScreen s && "unsaved".equals(s.document().query("#u").attr("text"))),
+                    "저장하지 않은 새 화면의 글로 열려야 한다");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals(parent));
+            ctx.runOnClient(mc -> mc.gui.setScreen(null));
+            ctx.waitTicks(2);
+        } finally {
+            dev.magyul.betteruiux.mc26.NewDocs.remove(loc);
+        }
+    }
+
     private void replacedMenuScreenReturnsCursorOnlyToGame(ClientGameTestContext ctx, TestSingleplayerContext world) {
         giveDirt(ctx, world);
         ctx.runOnClient(mc -> mc.gui.setScreen(new PauseScreen(true)));

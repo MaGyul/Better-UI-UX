@@ -95,21 +95,24 @@ final class ItemPickerOverlay {
         int gx = x + 5, gy = y + 20;
         String hoverId = null;
         g.pushClip(gx, gy, cols * cell, rows * cellH);
-        for (int r = 0; r < rows; r++) {
-            for (int c = 0; c < cols; c++) {
-                int i = (scrollRow + r) * cols + c;
-                if (i >= items.size()) break;
-                String id = items.get(i);
-                Rect box = new Rect(gx + c * cell, gy + r * cellH, cell, cellH);
-                boolean hot = box.contains(mouseX, mouseY);
-                if (hot && !textMode) hoverId = id;
-                g.fillRect(box.x() + 1, box.y() + 1, cell - 2, cellH - 2, hot ? 0xFF3A4A80 : id.equals(current) ? 0xFF2E5A3A : 0xFF222536);
-                if (textMode) g.drawText(id, box.x() + 4, box.y() + 2, C_TEXT, false);
-                else g.drawItem(id, box.x() + 1, box.y() + 1, 1);
-                regions.add(new Region(box, () -> pick.accept(id)));
+        try {
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    int i = (scrollRow + r) * cols + c;
+                    if (i >= items.size()) break;
+                    String id = items.get(i);
+                    Rect box = new Rect(gx + c * cell, gy + r * cellH, cell, cellH);
+                    boolean hot = box.contains(mouseX, mouseY);
+                    if (hot && !textMode) hoverId = id;
+                    g.fillRect(box.x() + 1, box.y() + 1, cell - 2, cellH - 2, hot ? 0xFF3A4A80 : id.equals(current) ? 0xFF2E5A3A : 0xFF222536);
+                    if (textMode) g.drawText(id, box.x() + 4, box.y() + 2, C_TEXT, false);
+                    else g.drawItem(id, box.x() + 1, box.y() + 1, 1);
+                    regions.add(new Region(box, () -> pick.accept(id)));
+                }
             }
+        } finally {
+            g.popClip();
         }
-        g.popClip();
         if (textMode && ids.isEmpty()) {                                                     // 파일이 하나도 없을 때 이유를 알려 준다
             String[] hint = new String[4];                                                  // 좁은 상자에 맞춰 네 줄로 나눈 안내
             for (int i = 0; i < hint.length; i++) hint[i] = I18n.tr("better_uiux.editor.picker.no_files.line" + (i + 1));

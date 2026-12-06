@@ -104,11 +104,18 @@ public final class ShadowScreen {
     void init(int width, int height) {
         initializing = original;
         earlySnapshot = null;
+        var gui = net.minecraft.client.Minecraft.getInstance().gui;
+        net.minecraft.client.gui.screens.Screen before = gui.screen();
         try {
             if (original.width == 0 && original.height == 0) original.init(width, height);
             else original.resize(width, height);
         } finally {
             initializing = null;
+        }
+        if (gui.screen() != before) {
+            // 원래 화면의 init 이 다른 화면을 열었다: 호스트는 대체를 포기한다. 그 화면의 위젯을 분류해 onForeignChanged 를 부르지 않는다(code-issues 8.11-7)
+            earlySnapshot = null;
+            return;
         }
         originAtInit = originOf(original);                                 // 모드의 init 후 훅이 위젯 자리를 잰 기준({@link #twins})
         List<GuiEventListener> base = earlySnapshot;

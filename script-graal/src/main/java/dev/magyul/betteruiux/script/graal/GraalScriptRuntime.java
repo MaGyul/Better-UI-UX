@@ -364,7 +364,10 @@ public final class GraalScriptRuntime implements ScriptRuntime {
         wrappers.clear();
         Value bindings = context.getBindings("js");
         bindings.putMember("__bridge", bridge);
-        for (Source s : BOOT_SOURCES) context.eval(s);
+        for (Source s : BOOT_SOURCES) {                               // 부트스트랩은 팩 코드가 아니다: 파일마다 문장 수 한도를 새로 센다
+            context.eval(s);                                          // (작은 한도로 만든 런타임이 부트스트랩에서 멈추지 않게)
+            context.resetLimits();
+        }
         this.entry = bindings.getMember("__entry");
         bindings.removeMember("__entry");
         needsRebuild = false;
