@@ -346,7 +346,7 @@ Better UI/UX 가 더한 것:
   문서 API 다리뿐이고, `getClass` 같은 리플렉션은 보이지 않는다. `eval` 과 `new Function` 은 `EvalError` 다.
 - **보호 규칙**(속성, `style`, 인라인 스타일, UIML 조각 모두 같다):
   - `template` 속성은 바꿀 수 없다.
-  - 주소 속성(`src`, `poster`, `<link href>`, `<import src>`)에는 게임 텍스처 id(`minecraft:textures/...`)와 GUI 스프라이트(`sprite:...`)만 넣을 수 있다. 파일·네트워크·팩 주소는 문서에만 쓸 수 있다. 다만 `<video>`/`<audio>` 의 `src`·`poster` 에는 문서가 든 팩의 경로와 `file:<이름>` 도 된다(서버가 연 화면에서는 `file:` 이 안 된다). 네트워크 주소는 계속 막힌다([영상과 소리](#영상과-소리)).
+  - 주소 속성(`src`, `poster`, `<link href>`, `<import src>`)에는 게임 텍스처 id(`minecraft:textures/...`)와 GUI 스프라이트(`sprite:...`)만 넣을 수 있다. 파일·네트워크·팩 주소는 문서에만 쓸 수 있다. 다만 `<video>`/`<audio>` 의 `src`·`poster` 와 `<image>` 의 `src` 에는 문서가 든 팩의 경로와 `file:<이름>` 도 된다(서버가 연 화면에서는 `file:` 이 안 된다). 네트워크 주소는 계속 막힌다([영상과 소리](#영상과-소리)).
   - 이벤트·동작 속성(`onClick`, `onChange`, `onSubmit`, `onPress` ...)에는 `script:` 값만 넣을 수 있다.
   - 스크립트가 쓴 스타일의 이미지(`url()`, `minecraft()`, `sprite()`)는 속성 이름과 상관없이(`--변수` 포함) 게임 텍스처 id 와 스프라이트만 된다. 상대 `url("a.png")` 는 막힌다.
   - 데이터 바인딩: 스크립트는 보통 속성(`value`, `checked`, `text` ..., `data-*`, `aria-*`)만 `bind:이름` 이나 `{=경로}` 로 묶을 수 있다. 주소·이벤트 속성, `style`, CSS 속성으로 들어가는 속성은 묶을 수 없다. 스크립트가 쓰는 `style:속성` / `style.속성` 은 고정 값이어야 한다(`{경로}` 는 안 된다). `class:이름` 바인딩은 된다. 데이터로 스타일을 바꾸려면 스크립트가 `element.style` 에 직접 쓴다.

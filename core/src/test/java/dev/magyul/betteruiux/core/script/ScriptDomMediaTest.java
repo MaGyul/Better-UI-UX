@@ -112,6 +112,30 @@ class ScriptDomMediaTest {
         assertEquals("media/next.mp4", doc.query("#v").attr("src"));
     }
 
+    /** F12c(D45): {@code <image>} 의 src 도 미디어와 같은 규칙. 팩 안 경로·{@code file:}·텍스처 id 는 되고, 원격·다른 팩·바인딩은 막는다. 서버 화면은 {@code file:} 도. */
+    @Test void scriptsMaySetLocalImageAddresses() throws Exception {
+        UiDocument doc = UiDocument.parse("<screen><image id=\"i\" src=\"pic.png\"/><column id=\"top\"/></screen>", new FixedMetrics());
+        ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
+        int i = dom.handle(doc.query("#i").node()), top = dom.handle(doc.query("#top").node());
+        for (String ok : List.of("spin.gif", "img/a b.png", "/img/a.png", "file:demo.png", "minecraft:textures/block/dirt.png", "sprite:minecraft:widget/button", "")) {
+            dom.setAttr(i, "src", ok);
+            assertEquals(ok, doc.query("#i").attr("src"));
+        }
+        dom.setInnerXml(top, "<image src=\"pic.png\"/><image SRC=\"file:p.png\"/>");
+        for (String bad : List.of("https://evil.example/a.png", "//evil.example/a.png", "uipack://packs/other/a.png", "file:../a.png", "{url}", "a\b.png")) {
+            denied(() -> dom.setAttr(i, "src", bad));
+        }
+        denied(() -> dom.setStyle(i, "background-image", "url(pic.png)"));    // 스타일 url() 은 그대로 텍스처·스프라이트만
+
+        UiDocument server = UiDocument.parse("<screen><image id=\"i\" src=\"pic.png\"/></screen>", new FixedMetrics());
+        server.markServerUi();
+        ScriptDom sdom = new ScriptDom(server, CommandPolicy.denyAll(), null);
+        int si = sdom.handle(server.query("#i").node());
+        sdom.setAttr(si, "src", "spin.gif");
+        assertEquals("spin.gif", server.query("#i").attr("src"));
+        denied(() -> sdom.setAttr(si, "src", "file:demo.png"));
+    }
+
     /** 스크립트 런타임을 준비하는 동안(아직 ScriptEvents 가 없다) 난 재생 이벤트는 모아 두었다가 init 뒤에 보낸다. 포기하면 버린다. */
     @Test void mediaEventsWaitForPendingScripts() throws Exception {
         UiDocument doc = UiDocument.parse("<screen><audio id=\"a\" src=\"file:x.ogg\"/></screen>", new FixedMetrics());
