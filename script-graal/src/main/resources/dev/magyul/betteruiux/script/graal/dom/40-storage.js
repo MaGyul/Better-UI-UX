@@ -1,4 +1,4 @@
-// 부트스트랩 5: 영구 저장소(storage = localStorage, globalStorage)와 MutationObserver.
+// 부트스트랩 5: 영구 저장소(storage = localStorage, globalStorage, worldStorage)와 MutationObserver.
 // 저장소는 JS 원시값을 타입 그대로 담는다(브라우저처럼 문자열로 바꾸지 않는다). 객체·함수·symbol 은 TypeError.
 (function () {
   'use strict';
@@ -86,11 +86,15 @@
     });
   }
 
-  const local = storageProxy(0), global = storageProxy(1);
-  R.storageAreas = [local, global];
+  const local = storageProxy(0), global = storageProxy(1), world = storageProxy(2);
+  R.storageAreas = [local, global, world];
+  /** area 의 저장소 객체. 월드 밖이면 worldStorage 는 null(F12a). */
+  R.storageArea = function (area) { return area === 2 ? (D.worldPresent() ? world : null) : R.storageAreas[area]; };
   Object.defineProperty(globalThis, 'storage', {value: local, writable: false, configurable: true});
   Object.defineProperty(globalThis, 'localStorage', {value: local, writable: false, configurable: true});
   Object.defineProperty(globalThis, 'globalStorage', {value: global, writable: false, configurable: true});
+  // 월드마다 따로(F12a): 월드 밖에서는 null. 월드를 오가면 window 에 storage 이벤트(key === null)
+  Object.defineProperty(globalThis, 'worldStorage', {get: function () { return R.storageArea(2); }, configurable: true});
   Object.defineProperty(globalThis, 'Storage', {value: Storage, writable: true, configurable: true});
 
   // ---- MutationObserver ----

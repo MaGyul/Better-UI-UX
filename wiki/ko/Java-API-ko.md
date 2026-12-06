@@ -202,6 +202,23 @@ UiApi.registerFilter("bars", (value, args) -> "|".repeat((int) Math.round(((Numb
 // {mymod.mana | bars}
 ```
 
+## 월드 저장소
+
+월드(싱글 세이브, 멀티는 서버)마다 따로인 저장소다. 팩의 문서는 그 스크립트의 `worldStorage` 와 같은 파일을 읽고 쓴다([스크립트](Scripting-ko#저장소)).
+모드는 팩 없이 자기 파일을 둘 수 있다.
+
+```java
+doc.worldData().ifPresent(w -> w.set("visits", w.getNumber("visits", 0) + 1));     // 팩의 파일(worldStorage 와 같다)
+UiApi.worldData("mymod").ifPresent(w -> w.set("lastBiome", biomeName));             // 모드 자신의 파일
+```
+
+- 월드 밖에서는 둘 다 빈 값이다. 다른 월드에 들어간 뒤에는 다시 얻는다. 예전 `WorldData` 는 나간 월드를 가리킨다.
+- 값은 원시값: `String`, `Number`(double 로 저장), `Boolean`, `BigInteger`. `set(키, null)` 은 지운다. 그 밖의 값이나 `[scripting.storage]` 한도를 넘으면
+  `IllegalArgumentException`.
+- 읽기는 `get`, `getString`·`getNumber`·`getBoolean`(없을 때 값), `has`, `keys`, `size`. Java 가 바꾸면 같은 파일을 쓰는 스크립트에 `storage` 이벤트가 간다.
+- 모드 파일은 싱글에서 `<세이브 폴더>/better-uiux/mods/<모드 id>.uidat`, 멀티에서 `config/better-uiux/storage/world/<서버>/mods/<모드 id>.uidat`.
+- 보통 클라이언트 스레드에서 부르지만, 메서드 자체는 어느 스레드에서나 안전하다.
+
 ## 커스텀 위젯
 
 `registerWidget` 로 자기 태그를 더한다. 내장 태그(게임 백엔드가 그리는 `rich-text`, `item-slot`, `item-grid`, `player-model`, `mc-viewer`, `mod-widgets` 포함)와 다른 모드가 이미 등록한 태그는 등록할 수 없고 `IllegalArgumentException` 이 난다. 태그 이름에 자기 모드 id 를 넣는다(예: `mymod-mana-bar`). 자기 태그를 지우려면 등록할 때 넘긴 그 팩토리 객체로 `UiWidgets.unregister(tag, factory)` 를 부른다.

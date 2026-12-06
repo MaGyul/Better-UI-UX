@@ -78,9 +78,11 @@ Better UI/UX 는 아직 초기 개발 단계(0.1.x)다. 아직 안 되거나 기
 ### 스크립트
 
 - JavaScript 런타임은 스크립트의 메모리 사용을 제한할 수 없다. 믿을 수 있는 팩에서만 스크립트를 켠다([한계와 보안](Scripting-ko#한계와-보안)).
-- 스크립트는 `src` 에 파일·팩·네트워크 주소를 쓸 수 없고, `<script>`, `<include>`, `<link>`, 지시자를 만들 수 없으며, `eval`/`new Function` 을 쓸 수 없다([한계와 보안](Scripting-ko#한계와-보안)).
+- 스크립트는 `src` 에 네트워크 주소를 쓸 수 없고, 파일·팩 주소는 `<image>`·`<video>`·`<audio>` 에만 쓸 수 있으며(서버가 연 화면에서는 `file:` 이 안 된다), `<script>`, `<include>`, `<link>`, 지시자를 만들 수 없으며, `eval`/`new Function` 을 쓸 수 없다([한계와 보안](Scripting-ko#한계와-보안)).
 - Worker 에는 `document`, 저장소, 내장 모듈이 없다([모듈과 Worker](Scripting-ko#모듈과-worker)).
 - `document.data` 에는 변경 이벤트가 없다. 입력 요소의 `change` 이벤트를 듣는다([document.data](Scripting-ko#documentdata)).
+- 멀티플레이의 `worldStorage` 는 입력한 서버 주소를 따른다. 같은 서버라도 다른 주소로 들어가거나 서버가 옮기면 빈 저장소로 시작한다.
+  한 서버의 차원·월드는 저장소 하나를 같이 쓴다([저장소](Scripting-ko#저장소)).
 
 ### 인게임 에디터
 

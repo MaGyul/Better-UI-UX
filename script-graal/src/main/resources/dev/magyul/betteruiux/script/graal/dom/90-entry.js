@@ -104,7 +104,7 @@
       key: key == null ? null : String(key),
       oldValue: R.decodeStored(oldValue),
       newValue: R.decodeStored(newValue),
-      storageArea: R.storageAreas[area]
+      storageArea: R.storageArea(area)
     });
     R.trust(ev, 0);
     R.dispatch(ev, [R.windowTarget]);

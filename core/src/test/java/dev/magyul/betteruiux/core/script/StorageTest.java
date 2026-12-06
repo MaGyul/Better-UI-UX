@@ -3,6 +3,7 @@ package dev.magyul.betteruiux.core.script;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -279,6 +280,61 @@ class StorageTest {
         Path serverGlobal = StorageLocations.global(arena.source(), config, key);
         assertTrue(serverLocal.startsWith(config.resolve("storage/server/play.example.com_25565")), serverLocal.toString());
         assertEquals(config.resolve("storage/server/play.example.com_25565/global.uidat"), serverGlobal, "서버 팩은 로컬 전역 저장소를 못 본다");
+    }
+
+    @Test
+    void worldStorageLivesInTheSaveOrPerServerAndPerPack() throws Exception {
+        Path config = tmp.resolve("config");
+        Path packs = tmp.resolve("uiuxpacks");
+        Files.createDirectories(packs.resolve("shop"));
+        Files.writeString(packs.resolve("shop/manifest.json"), "{\"format\": 1, \"name\": \"Shop\"}");
+        Files.writeString(packs.resolve("shop/index.uiml"), "<screen/>");
+        UiPacks.rescan(packs, List.of());
+        UiPack shop = UiPacks.get("packs:shop");
+        Path save = tmp.resolve("saves/My World");
+        var sp = StorageLocations.WorldKey.singleplayer(save.resolve("."));
+        var mp = StorageLocations.WorldKey.multiplayer(StorageLocations.serverKey("play.example.com:25565"));
+
+        assertEquals(save.toAbsolutePath().normalize().resolve("better-uiux/packs_shop.uidat"), StorageLocations.world(shop.source(), config, sp), "싱글: 세이브 폴더 안");
+        assertEquals(config.resolve("storage/world/play.example.com_25565/packs_shop.uidat"), StorageLocations.world(shop.source(), config, mp), "멀티: 서버마다");
+        assertEquals(save.toAbsolutePath().normalize().resolve("better-uiux/ui.uidat"), StorageLocations.world(new LegacyDirSource(config.resolve("ui")), config, sp));
+        assertEquals(config.resolve("storage/world/play.example.com_25565/mods/my_mod.uidat"), StorageLocations.worldMod("my_mod", config, mp), "모드(D42)");
+        assertEquals(sp, StorageLocations.WorldKey.singleplayer(save), "세이브 경로는 정규화해 비교한다");
+
+        Path serverRoot = tmp.resolve("server-cache");
+        Files.createDirectories(serverRoot.resolve("arena"));
+        Files.writeString(serverRoot.resolve("arena/manifest.json"), "{\"format\": 1, \"name\": \"Arena\"}");
+        Files.writeString(serverRoot.resolve("arena/index.uiml"), "<screen/>");
+        UiPacks.setServerRoot(serverRoot, Set.of());
+        UiPack arena = UiPacks.all().stream().filter(p -> p.kind() == UiPack.Kind.SERVER).findFirst().orElseThrow();
+        Path mpArena = StorageLocations.world(arena.source(), config, mp);
+        assertTrue(mpArena.startsWith(config.resolve("storage/server/play.example.com_25565/world")), "서버 팩은 서버 자리 아래 world/: " + mpArena);
+        Path spArena = StorageLocations.world(arena.source(), config, sp);
+        assertTrue(spArena.startsWith(save.toAbsolutePath().normalize().resolve("better-uiux/server")), "싱글의 서버 팩은 로컬 팩과 섞이지 않는다: " + spArena);
+    }
+
+    @Test
+    void closingWorldStoresSavesAndReopensFromDisk() throws Exception {
+        StorageRegistry.resetForTests();
+        Path a = tmp.resolve("a/better-uiux/x.uidat"), b = tmp.resolve("b/better-uiux/x.uidat");
+        ScriptStorage sa = StorageRegistry.world(a);
+        sa.set("coins", 5.0, null);
+        StorageRegistry.world(b).set("coins", 1.0, null);
+        StorageRegistry.close(p -> p.startsWith(tmp.resolve("a").toAbsolutePath().normalize()));
+        assertTrue(Files.isRegularFile(a), "나가는 월드는 바로 쓴다");
+        ScriptStorage again = StorageRegistry.world(a);
+        assertNotSame(sa, again, "닫은 저장소는 잊고 다시 읽는다");
+        assertEquals(5.0, again.get("coins"));
+        assertSame(StorageRegistry.world(b), StorageRegistry.world(b), "다른 월드는 그대로");
+        var data = new WorldData(again);
+        data.set("name", "Steve");
+        data.set("n", 3);
+        assertEquals("Steve", data.getString("name", null));
+        assertEquals(3.0, data.getNumber("n", 0));
+        data.set("name", null);
+        assertFalse(data.has("name"));
+        assertThrows(IllegalArgumentException.class, () -> data.set("o", new Object()));
+        StorageRegistry.resetForTests();
     }
 
     @Test
