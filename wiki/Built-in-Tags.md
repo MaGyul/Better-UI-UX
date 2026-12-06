@@ -287,7 +287,7 @@ document.querySelector('item-grid').addEventListener('slotclick', e => console.l
 - Entries: `null` (empty), an item id, or `{id, count, name, enchanted, damage}`. From Java also an `ItemStack`: `doc.set("shop.items", List.of(...))`
   or a binding/data source. An unknown id leaves the slot empty with one warning. At most 1024 entries.
 - Slots draw like inventory slots: count, durability bar, enchantment glint, the vanilla tooltip on hover, and they fade with `opacity`.
-- Clicking a slot sends `slotclick` to scripts (`index` in the list, `button`, `shift`, `item` as given; it bubbles) and `UiEvent.Type.SLOT_CLICK` to Java
+- Clicking a slot sends `slotclick` to scripts (`index` in the list, `button` 0 left / 1 middle / 2 right as in the DOM, `shift`, `item` as given; it bubbles) and `UiEvent.Type.SLOT_CLICK` to Java
   (`ev.slot()`, `ev.button()`, `ev.shift()`, `ev.item()`). Clicks between slots go to the elements behind.
 - The game inventory never changes. Inside the handler you change the list yourself:
   - `e.setItem(value)` replaces the clicked entry in the list the `items` binding points at (no need to assign `document.data` again; past the end, the list grows with empty slots).

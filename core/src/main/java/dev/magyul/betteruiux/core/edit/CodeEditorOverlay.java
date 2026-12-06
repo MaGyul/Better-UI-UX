@@ -310,7 +310,9 @@ final class CodeEditorOverlay {
                     afterEdit();
                 }
             }
-            default -> { }
+            default -> {
+                return true;                                // Shift 같은 처리 안 한 키는 화면을 커서로 되돌리지 않는다(Shift+휠 가로 스크롤 중 Shift 키 반복)
+            }
         }
         reveal();
         return true;                                        // 열려 있는 동안 모든 키를 먹는다(비주얼 에디터 단축키가 돌지 않게)
@@ -542,10 +544,27 @@ final class CodeEditorOverlay {
         return true;
     }
 
-    boolean mouseScrolled(int x, int y, double amount) {
+    /**
+     * 휠: 세로는 세 줄씩. Shift+휠이나 가로 휠(터치패드)은 가로로 민다. Shift 를 누른 동안은 세로 값만 본다: 어떤 마우스 드라이버는 Shift+휠에
+     * 가로 휠 이벤트를 하나 더 보내는데, 둘 다 쓰면 한 칸 갔다가 바로 되돌아온다(NeoForge 손 시험).
+     */
+    boolean mouseScrolled(int x, int y, double amountX, double amountY, boolean shift) {
         if (!open) return false;
-        top = Math.max(0, Math.min(Math.max(0, text.lineCount() - rows), top - (int) Math.signum(amount) * 3));
+        if (shift && amountY == 0) return true;
+        double h = shift ? amountY : amountX;
+        if (h != 0) {
+            hscroll = Math.max(0, Math.min(maxHscroll(), hscroll - (int) Math.signum(h) * Math.max(12, textW / 6)));
+            return true;
+        }
+        top = Math.max(0, Math.min(Math.max(0, text.lineCount() - rows), top - (int) Math.signum(amountY) * 3));
         return true;
+    }
+
+    /** 보이는 줄 가운데 가장 긴 줄을 끝까지 볼 수 있는 가로 밀기. */
+    private int maxHscroll() {
+        int widest = 0;
+        for (int ln = top, end = Math.min(text.lineCount(), top + Math.max(1, rows)); ln < end; ln++) widest = Math.max(widest, tm.width(display(text.line(ln))));
+        return Math.max(hscroll, Math.max(0, widest - textW + 20));
     }
 
     // ---- 좌표 ----
@@ -614,7 +633,7 @@ final class CodeEditorOverlay {
 
     // ---- 그리기 ----
 
-    private static final int BG = 0xF60E0F16, GUTTER = 0xFF14151F, CUR_LINE = 0xFF1C1F2E, SELECTION = 0xFF2F4B86,
+    private static final int BG = 0xFF0E0F16, GUTTER = 0xFF14151F, CUR_LINE = 0xFF1C1F2E, SELECTION = 0xFF2F4B86,
             ERR_LINE = 0x60FF3030, BRACKET = 0xFF8090C0, HEADER = 0xFF1A1C28;
 
     private static int color(CodeHighlighter.Kind k) {

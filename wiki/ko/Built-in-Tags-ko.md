@@ -282,7 +282,7 @@ document.querySelector('item-grid').addEventListener('slotclick', e => console.l
 - 원소: `null`(빈 칸), 아이템 id, 또는 `{id, count, name, enchanted, damage}`. Java 에서는 `ItemStack` 도 된다: `doc.set("shop.items", List.of(...))`
   나 바인딩·데이터 소스. 모르는 id 는 빈 칸이고 경고를 한 번 낸다. 1024개까지.
 - 인벤토리 칸처럼 그린다: 개수, 내구도 막대, 인챈트 광택, 마우스를 올리면 바닐라 툴팁, `opacity` 로 흐려짐.
-- 칸을 누르면 스크립트에 `slotclick`(목록의 `index`, `button`, `shift`, 준 그대로의 `item`, 버블링), Java 에 `UiEvent.Type.SLOT_CLICK`
+- 칸을 누르면 스크립트에 `slotclick`(목록의 `index`, DOM 처럼 0 왼쪽·1 가운데·2 오른쪽인 `button`, `shift`, 준 그대로의 `item`, 버블링), Java 에 `UiEvent.Type.SLOT_CLICK`
   (`ev.slot()`, `ev.button()`, `ev.shift()`, `ev.item()`)이 간다. 칸 사이를 누르면 뒤의 요소가 받는다.
 - 게임 인벤토리는 바뀌지 않는다. 처리기 안에서 목록을 직접 바꾼다:
   - `e.setItem(값)` 은 `items` 바인딩이 가리키는 목록에서 누른 칸을 바꾼다(`document.data` 를 다시 넣지 않아도 되고, 목록 끝보다 뒤면 빈 칸으로 늘어난다).

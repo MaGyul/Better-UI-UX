@@ -97,6 +97,14 @@ F11a(2026-12-05, [code-issues 8.17](code-issues.md))가 "남음" 으로 남긴 �
 | 손 확인 | 8.11-3 NeoForge 화면 층, 8.11-11(a) NeoForge HUD 키, 8.12-13 FFmpeg 준비 전환·서버 스크립트 |
 
 묶음 순서(추천): f1 → f2 → f3 → f4 → f5 → f6 → f7. 손 확인은 beta.6 전에 Prism 에서 한 번에.
+- 손 확인 — 됨(2026-12-06, Prism NeoForge + `neoforge/run` 개발 서버): 셰이더 애드온, 셰이더 오류 위치, 서버 정지(월드 두 개 오가기), slide_menu 설정 버튼,
+  코드 편집기 마우스, `pickup`·`slotclick`, HUD Alt+클릭·휠, FFmpeg 준비 전환, 서버 스크립트 미디어 src, OpenGL·Vulkan 그리기. 8.11-3(화면 층)은 층을 여는 다른 모드가 있어야 해 못 봄.
+  손 확인에서 고친 것: 오류 창 경로를 가운데 줄이기(파일 이름·줄 번호 남김), 코드 편집기 Shift+휠·가로 휠 가로 스크롤(처음엔 Shift 를 누른 채면 반복해
+  들어오는 Shift 키가 커서 보이기로 화면을 되돌렸다: 처리 안 한 키는 이제 화면을 옮기지 않는다. Shift 중에는 세로 값만 본다), 편집기 배경 불투명, 위키에 `slotclick` 의 `button` 번호(DOM: 2 = 오른쪽).
+- beta.6 뒤로(사용자, 2026-12-06): 월드별 저장소(`worldStorage`·Java `doc.worldData()`: 싱글은 세이브 폴더 `<world>/better-uiux/<pack>.uidat`,
+  멀티는 `storage/world/<server>/`, 월드 밖에서는 null, 들어가고 나갈 때 `storage` 이벤트)와 `pickup="true"` 의 끌어서 나누기·더블클릭 모으기를 함께 한다.
+  스크립트가 `<image>` 의 `src` 에도 문서 팩 안 경로를 쓸 수 있게 한다(지금은 텍스처 id·스프라이트만. `<video>`/`<audio>` 와 같은 규칙: 원격·다른 팩은 막고,
+  서버 화면은 `file:` 도 막는다. 9b 에서 문서대로 막힌 것을 보고 정함).
 
 ## F11g F10f 에서 미룬 것
 

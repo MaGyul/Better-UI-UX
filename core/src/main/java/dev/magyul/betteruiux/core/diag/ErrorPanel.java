@@ -199,7 +199,7 @@ public final class ErrorPanel {
         if (item.count() > 1) out.add(row(I18n.tr("better_uiux.diag.repeated", item.count()), DIM, 0));
         if (d.pos() != null && !d.pos().toString().isEmpty()) {
             out.add(row("", TEXT, 0));
-            Row link = row(fit(tm, d.pos().toString(), width - 4), LINK, 0);
+            Row link = row(fitPath(tm, d.pos().toString(), width - 4), LINK, 0);
             link.link = true;
             out.add(link);
         }
@@ -260,6 +260,36 @@ public final class ErrorPanel {
             out.add(rest);
         }
         return out;
+    }
+
+    /**
+     * 경로를 폭에 맞춘다: 가운데 폴더를 줄여 첫 마디(드라이브·뿌리)와 파일 이름·줄 번호는 남긴다({@code C:\...\shaders\bad.fsh:4}).
+     * 파일 이름마저 넘치면 끝을 남기고 앞을 줄인다.
+     */
+    static String fitPath(TextMetrics tm, String text, int maxWidth) {
+        if (maxWidth <= 0) return "";
+        if (tm.width(text) <= maxWidth) return text;
+        String ellipsis = "...";
+        int first = -1;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '/' || c == '\\') {
+                first = i;
+                break;
+            }
+        }
+        if (first >= 0) {
+            String head = text.substring(0, first + 1);
+            for (int i = first + 1; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (c != '/' && c != '\\') continue;
+                String s = head + ellipsis + text.substring(i);
+                if (tm.width(s) <= maxWidth) return s;
+            }
+        }
+        int start = 0;
+        while (start < text.length() && tm.width(ellipsis + text.substring(start)) > maxWidth) start++;
+        return ellipsis + text.substring(start);
     }
 
     static String fit(TextMetrics tm, String text, int maxWidth) {

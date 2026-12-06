@@ -1156,8 +1156,11 @@ public final class EditorController {
     }
 
     /** 휠: 왼쪽 구조 트리 위에서는 목록 스크롤, 캔버스에서는 화면 이동. */
-    public boolean mouseScrolled(int x, int y, double amount) {
-        if (code.isOpen()) return code.mouseScrolled(x, y, amount);
+    public boolean mouseScrolled(int x, int y, double amount) { return mouseScrolled(x, y, 0, amount, false); }
+
+    /** 휠(가로 {@code amountX}, Shift 를 누른 채인가): 코드 편집기는 Shift+휠·가로 휠로 가로 스크롤. 나머지는 세로만 쓴다. */
+    public boolean mouseScrolled(int x, int y, double amountX, double amount, boolean shift) {
+        if (code.isOpen()) return code.mouseScrolled(x, y, amountX, amount, shift);
         if (itemPicker.isOpen()) {
             itemPicker.scroll(amount);
             return true;
