@@ -3,7 +3,7 @@ package dev.magyul.betteruiux.core.doc;
 /** 요소에 발생한 입력 이벤트. 대상(target)에서 부모 방향으로 버블링한다. */
 public final class UiEvent {
     /** {@code SLOT_CLICK}: {@code items} 로 채운 {@code <item-grid>}/{@code <item-slot>} 의 칸을 눌렀다({@link #slot()} 이 목록의 번호, F10g-3). */
-    public enum Type { CLICK, PRESS, RELEASE, HOVER_ENTER, HOVER_LEAVE, CHANGE, SLOT_CLICK }
+    public enum Type { CLICK, PRESS, RELEASE, HOVER_ENTER, HOVER_LEAVE, CHANGE, SLOT_CLICK, SLOT_DRAG }
 
     /** 이벤트 핸들러. */
     @FunctionalInterface
@@ -19,6 +19,8 @@ public final class UiEvent {
     private int slot = -1;
     private boolean shift, defaultPrevented;
     private Object item;
+    private int detail = 1;
+    private int[] slots = new int[0];
 
     UiEvent(Type type, UiElement target, int x, int y, int button) {
         this.type = type;
@@ -58,6 +60,16 @@ public final class UiEvent {
 
     void setSlotItem(Object item) { this.item = item; }
 
+    void setDetail(int detail) { this.detail = detail; }
+
+    void setSlots(int[] slots) { this.slots = slots.clone(); }
+
+    /** {@link Type#SLOT_CLICK}: 누른 횟수(1, 같은 칸을 250ms 안에 다시 누르면 2: {@code pickup="true"} 는 같은 아이템을 모은다, F12b). */
+    public int detail() { return detail; }
+
+    /** {@link Type#SLOT_DRAG}: 아이템을 든 채 끈 칸들({@code items} 목록의 번호, 끈 순서, F12b). 그 밖의 이벤트는 빈 배열. */
+    public int[] slots() { return slots.clone(); }
+
     /** {@link Type#SLOT_CLICK}: 누른 칸의 값(목록의 원소 그대로, 빈 칸이면 null). {@link #setItem} 뒤에는 새 값. */
     public Object item() { return item; }
 
@@ -86,7 +98,7 @@ public final class UiEvent {
         return true;
     }
 
-    /** {@link Type#SLOT_CLICK}: {@code pickup="true"} 의 기본 동작(집기·놓기)을 막는다. */
+    /** {@link Type#SLOT_CLICK}·{@link Type#SLOT_DRAG}: {@code pickup="true"} 의 기본 동작(집기·놓기·모으기, 나누기)을 막는다. */
     public void preventDefault() { defaultPrevented = true; }
 
     public boolean isDefaultPrevented() { return defaultPrevented; }

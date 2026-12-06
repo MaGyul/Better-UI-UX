@@ -85,4 +85,24 @@ class SlotCursorTest {
         d.fireSlotClick(grid.node(), 0, 0, null, defaults::incrementAndGet);
         assertEquals(1, defaults.get(), "preventDefault 면 기본 동작을 건너뛴다");
     }
+
+    @Test
+    void slotDragAndDoubleClickReachJavaHandlers() throws Exception {
+        UiDocument d = doc("{shop.items}");
+        UiElement grid = d.query("#g");
+        AtomicInteger defaults = new AtomicInteger();
+        List<String> seen = new ArrayList<>();
+        Runnable stop = grid.on(UiEvent.Type.SLOT_DRAG, e -> seen.add(Arrays.toString(e.slots()) + ":" + e.button()));
+        grid.on(UiEvent.Type.SLOT_CLICK, e -> seen.add("click " + e.slot() + " x" + e.detail()));
+        d.fireSlotDrag(grid.node(), new int[] {2, 0, 4}, 0, defaults::incrementAndGet);
+        d.fireSlotClick(grid.node(), 1, 0, null, 2, defaults::incrementAndGet);
+        d.fireSlotClick(grid.node(), 1, 0, null, defaults::incrementAndGet);
+        assertEquals(List.of("[2, 0, 4]:0", "click 1 x2", "click 1 x1"), seen);
+        assertEquals(3, defaults.get());
+
+        stop.run();
+        grid.on(UiEvent.Type.SLOT_DRAG, UiEvent::preventDefault);
+        d.fireSlotDrag(grid.node(), new int[] {0, 1}, 2, defaults::incrementAndGet);
+        assertEquals(3, defaults.get(), "preventDefault 면 나누지 않는다");
+    }
 }

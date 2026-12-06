@@ -543,6 +543,25 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
         check(state(ctx).equals("-,apple1,emerald12,-|-"), "같은 아이템은 합친다: " + state(ctx));
         check(ctx.computeOnClient(mc -> doc(mc).evaluate("events")) instanceof Number n && n.intValue() == 5, "slotclick 은 기본 동작 전에 스크립트로 간다");
 
+        // F12b(D43, D44): 든 채 끌어서 나누기(왼쪽 고르게, 오른쪽 하나씩)와 더블 클릭 모으기
+        clickCell(ctx, cell.apply(2), MOUSE_BUTTON_LEFT);                  // 에메랄드 12 집기
+        check(state(ctx).equals("-,apple1,-,-|emerald12"), "다시 집는다: " + state(ctx));
+        dragCells(ctx, MOUSE_BUTTON_LEFT, cell.apply(0), cell.apply(2), cell.apply(3));
+        check(state(ctx).equals("emerald4,apple1,emerald4,emerald4|-"), "왼쪽 끌기는 고르게 나눈다(사과 칸은 건너뜀): " + state(ctx));
+        clickCell(ctx, cell.apply(0), MOUSE_BUTTON_LEFT);                  // 4 집기
+        dragCells(ctx, MOUSE_BUTTON_RIGHT, cell.apply(2), cell.apply(3));
+        check(state(ctx).equals("-,apple1,emerald5,emerald5|emerald2"), "오른쪽 끌기는 하나씩 두고 나머지는 든다: " + state(ctx));
+        clickCell(ctx, cell.apply(0), MOUSE_BUTTON_LEFT);                  // 2 내려놓기
+        check(state(ctx).equals("emerald2,apple1,emerald5,emerald5|-"), "내려놓는다: " + state(ctx));
+        ctx.waitTicks(10);                                                 // 앞 누름과 더블 클릭으로 묶이지 않게
+        hover(ctx, cell.apply(0));                                         // 250ms 안에 두 번: 집고, 든 채 다시 누르면 모은다(바닐라 PICKUP_ALL)
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+        ctx.waitTicks(3);
+        check(state(ctx).equals("-,apple1,-,-|emerald12"), "더블 클릭은 같은 아이템을 모은다: " + state(ctx));
+        clickCell(ctx, cell.apply(2), MOUSE_BUTTON_LEFT);                  // 내려놓기
+        check(state(ctx).equals("-,apple1,emerald12,-|-"), "제자리: " + state(ctx));
+
         int[] box = center(ctx, "#script");
         clickCell(ctx, cell.apply(1), MOUSE_BUTTON_LEFT);                  // 사과 집기
         clickCell(ctx, box, MOUSE_BUTTON_LEFT);                            // 스크립트: 돌과 바꾼다
@@ -561,6 +580,16 @@ public class InventoryWidgetsClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> mc.gui.screen() == null, "닫힌다");
         check(d.slotCursor() == null, "닫으면 가상 커서를 비운다");
         openDisplay(ctx);
+    }
+
+    /** 첫 칸에서 누르고, 나머지 칸을 지나서 마지막 칸에서 뗀다(F12b). */
+    private static void dragCells(ClientGameTestContext ctx, int button, int[]... at) {
+        hover(ctx, at[0]);
+        ctx.getInput().holdMouse(button);
+        ctx.waitTicks(2);
+        for (int i = 1; i < at.length; i++) hover(ctx, at[i]);
+        ctx.getInput().releaseMouse(button);
+        ctx.waitTicks(3);
     }
 
     private static void clickCell(ClientGameTestContext ctx, int[] at, int button) {

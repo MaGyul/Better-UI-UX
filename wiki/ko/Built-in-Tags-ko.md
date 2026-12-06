@@ -291,6 +291,10 @@ document.querySelector('item-grid').addEventListener('slotclick', e => console.l
   - Java: `ev.carried()`, `ev.setCarried(v)`, `ev.setItem(v)`, `doc.slotCursor()` / `doc.setSlotCursor(v)`. `setItem` 은 스크립트 데이터 경로에 쓰고, Java 바인딩이 준 바꿀 수 있는 `List` 는 제자리에서 고친다.
 - **`pickup="true"`** 면 스크립트 없이 바닐라처럼 집고 놓는다: 왼쪽 클릭은 집기·놓기·같은 아이템 합치기(묶음 최대까지)·바꾸기, 오른쪽 클릭은 절반 집기·하나 놓기.
   Shift+클릭은 이벤트만 보낸다. `slotclick` 뒤에 돌고 `e.preventDefault()` 로 막는다. 같은 문서의 데이터 칸끼리만 오간다.
+  - 아이템을 든 채 같은 격자의 칸들을 **끌고** 떼면 왼쪽은 고르게 나누고 오른쪽은 하나씩 둔다(바닐라처럼). 끄는 동안 칸에 결과가, 커서에 남을 개수가 보인다.
+    스크립트에 `slotdrag`(끈 순서대로의 `indices`, `button`, `carried`, `setCarried()`), Java 에 `UiEvent.Type.SLOT_DRAG`(`ev.slots()`). `e.preventDefault()` 로 나누기를 막는다.
+  - **더블 클릭**: 묶음을 눌러 집고 250ms 안에 다시 누르면 문서의 `pickup="true"` 칸 전부에서 같은 아이템을 묶음 최대까지 모은다(덜 찬 칸 먼저).
+    두 번째 누름은 `detail` 2 인 `slotclick`(Java `ev.detail()`).
 
 ```html
 <item-grid items="{bag}" count="9" pickup="true"/>

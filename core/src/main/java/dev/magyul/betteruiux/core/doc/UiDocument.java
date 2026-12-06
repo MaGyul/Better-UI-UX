@@ -859,11 +859,18 @@ public final class UiDocument {
      * @param item 그 칸의 값(목록의 원소 그대로, 빈 칸이면 null)
      * @param def  기본 동작({@code pickup="true"} 의 집기·놓기, 없으면 null). Java 처리기나 스크립트가 {@code preventDefault()} 하면 돌지 않는다
      */
-    public void fireSlotClick(UiNode target, int index, int button, Object item, Runnable def) {
+    public void fireSlotClick(UiNode target, int index, int button, Object item, Runnable def) { fireSlotClick(target, index, button, item, 1, def); }
+
+    /**
+     * {@link #fireSlotClick(UiNode, int, int, Object, Runnable)} 에 누른 횟수를 붙여서(F12b): 같은 칸을 250ms 안에 다시 누르면 {@code detail} 2
+     * (스크립트 {@code e.detail}, Java {@link UiEvent#detail()}).
+     */
+    public void fireSlotClick(UiNode target, int index, int button, Object item, int detail, Runnable def) {
         if (!handlers.isEmpty()) {
             UiEvent ev = new UiEvent(UiEvent.Type.SLOT_CLICK, element(target), mouseX, mouseY, button);
             ev.setSlot(index, modShift);
             ev.setSlotItem(item);
+            ev.setDetail(detail);
             dispatch(ev, target);
             if (ev.isDefaultPrevented()) def = null;
         }
@@ -876,7 +883,34 @@ public final class UiDocument {
         f.put("button", button);
         f.put("shift", modShift);
         f.put("item", item);
+        f.put("detail", detail);
         fire("slotclick", target, f, true, def);
+    }
+
+    /**
+     * {@code pickup="true"} 칸에서 아이템을 든 채 여러 칸을 끌고 뗐다(F12b, D44): Java 처리기에 {@link UiEvent.Type#SLOT_DRAG}, 스크립트에
+     * {@code slotdrag}({@code indices}, {@code button}, {@code carried}, 버블링, 취소할 수 있다)를 보낸다. 취소하지 않으면 {@code def}(나누기)가 돈다.
+     * 렌더 스레드에서.
+     *
+     * @param indices 끈 칸들({@code items} 목록의 번호, 끈 순서)
+     */
+    public void fireSlotDrag(UiNode target, int[] indices, int button, Runnable def) {
+        if (!handlers.isEmpty()) {
+            UiEvent ev = new UiEvent(UiEvent.Type.SLOT_DRAG, element(target), mouseX, mouseY, button);
+            ev.setSlots(indices);
+            dispatch(ev, target);
+            if (ev.isDefaultPrevented()) def = null;
+        }
+        if (scriptEvents == null) {
+            perform(def);
+            return;
+        }
+        Map<String, Object> f = new LinkedHashMap<>();
+        List<Object> list = new ArrayList<>();
+        for (int i : indices) list.add(i);
+        f.put("indices", list);
+        f.put("button", button);
+        fire("slotdrag", target, f, true, def);
     }
 
     /** {@link #fireSlotClick(UiNode, int, int, Object, Runnable)} 에 기본 동작 없이. */
