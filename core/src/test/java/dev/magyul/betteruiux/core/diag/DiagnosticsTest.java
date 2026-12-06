@@ -139,4 +139,15 @@ class DiagnosticsTest {
         assertEquals(List.of("aaaa bbbb", "cccc dddd"), lines);
         assertNotNull(ErrorPanel.badgeText(1, 2));
     }
+
+    /** NeoForge 손 시험: 긴 절대 경로는 가운데 폴더를 줄여 파일 이름과 줄 번호를 남긴다. */
+    @Test
+    void longPathsKeepTheFileNameAndLine() {
+        FixedMetrics tm = new FixedMetrics();
+        String path = "C:\\Users\\someone\\AppData\\Roaming\\Launcher\\instances\\Test\\minecraft\\config\\better-uiux\\shaders\\nf_bad.fsh:4";
+        String shown = ErrorPanel.fitPath(tm, path, tm.width("C:\\...\\better-uiux\\shaders\\nf_bad.fsh:4"));
+        assertEquals("C:\\...\\better-uiux\\shaders\\nf_bad.fsh:4", shown);
+        assertEquals(path, ErrorPanel.fitPath(tm, path, tm.width(path)), "들어가면 그대로");
+        assertTrue(ErrorPanel.fitPath(tm, "/srv/x/very_long_file_name.fsh:4", tm.width("...name.fsh:4")).endsWith(".fsh:4"), "파일 이름도 넘치면 끝을 남긴다");
+    }
 }

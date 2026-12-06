@@ -181,7 +181,7 @@ With `[editor] externalEditor = "ingame"`, **Ctrl+E**, **Ctrl+Shift+E** and the 
 | Find / replace / go to line | **Ctrl+F** (Enter next, Shift+Enter previous, `Aa` match case) / **Ctrl+H** (Tab moves between fields, Enter replaces, Ctrl+Enter replaces all) / **Ctrl+G** |
 | Edit | Undo **Ctrl+Z**, redo **Ctrl+Y** (**Ctrl+Shift+Z**), duplicate line **Ctrl+D**; **Ctrl+C/X** with no selection take the whole line; **Tab/Shift+Tab** indent (each line of a multi-line selection) |
 | Move | Arrows, **Ctrl+←/→** by word, **Home** (first character ↔ line start), **Ctrl+Home/End**, **PageUp/Down** |
-| Mouse | Click places the caret, drag selects (dragging past the edge scrolls), double-click selects a word and triple-click the line, **Shift+click** extends the selection; wheel or drag the scroll bar on the right; right-click for cut, copy, paste and select all |
+| Mouse | Click places the caret, drag selects (dragging past the edge scrolls), double-click selects a word and triple-click the line, **Shift+click** extends the selection; wheel or drag the scroll bar on the right, **Shift+wheel** (or a sideways touchpad swipe) scrolls long lines sideways; right-click for cut, copy, paste and select all |
 
 - Enter keeps the indentation and adds a level after `{ [ (` or an opening XML tag; typing `}` on a blank line removes one. The indent unit (tab, 2 or 4 spaces)
   and line endings are detected from the file and kept: in a file that mixes CRLF and LF, lines you did not touch (including lines you moved) keep their own ending, and new lines use the more common one. If only the line endings change outside, the editor follows the file.

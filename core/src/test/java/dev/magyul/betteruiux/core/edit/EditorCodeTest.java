@@ -498,6 +498,38 @@ class EditorCodeTest {
         assertTrue(e.codeTopLine() < top, "막대를 위로 끌면 위로: " + e.codeTopLine());
     }
 
+    /** NeoForge 손 시험: Shift+휠과 가로 휠은 긴 줄을 가로로 민다(끝 너머로는 밀지 않는다). */
+    @Test
+    void shiftWheelScrollsLongLinesSideways() throws Exception {
+        Host h = new Host();
+        EditorController e = editor(h);
+        e.openCode("theme.uicss", 1);
+        paint(e);
+        e.keyPressed(EditorKey.A, true, false);
+        type(e, "x".repeat(300) + "\nend");
+        e.keyPressed(EditorKey.HOME, true, false);
+        paint(e);
+        int[] o = e.codePointOf(0);
+        e.mouseScrolled(o[0] + 20, o[1], 0, -1, true);
+        paint(e);
+        int[] after = e.codePointOf(0);
+        assertTrue(after[0] < o[0], "Shift+휠 아래 = 오른쪽으로: " + o[0] + " -> " + after[0]);
+        assertEquals(0, e.codeTopLine(), "Shift+휠은 세로로 굴리지 않는다");
+        e.mouseScrolled(o[0] + 20, o[1], 1, 0, true);               // 드라이버가 Shift+휠에 덧붙이는 가로 이벤트는 무시한다
+        paint(e);
+        assertEquals(after[0], e.codePointOf(0)[0], "Shift 중의 가로 이벤트가 되돌리지 않는다");
+        e.keyPressed(EditorKey.OTHER, false, true);                  // Shift 를 누른 채면 Shift 키가 반복해 들어온다
+        paint(e);
+        assertEquals(after[0], e.codePointOf(0)[0], "처리하지 않는 키는 화면을 커서로 되돌리지 않는다");
+        for (int i = 0; i < 200; i++) e.mouseScrolled(o[0] + 20, o[1], -1, 0, false);
+        paint(e);
+        int[] end = e.codePointOf(300);
+        assertTrue(end[0] > 0 && end[0] < 640, "가로 휠은 줄 끝이 보이는 데서 멈춘다: " + end[0]);
+        for (int i = 0; i < 200; i++) e.mouseScrolled(o[0] + 20, o[1], 0, 1, true);
+        paint(e);
+        assertEquals(o[0], e.codePointOf(0)[0], "왼쪽 끝으로 돌아온다");
+    }
+
     private static int[] textAt(DrawList l, String text) {
         return l.commands().stream().filter(c -> c instanceof DrawCommand.DrawText d && d.text().equals(text))
                 .map(c -> (DrawCommand.DrawText) c).reduce((x, y) -> y).map(d -> new int[] {d.x(), d.y()}).orElse(null);

@@ -1662,7 +1662,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      */
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-        if (editor != null) return editor.mouseScrolled((int) x, (int) y, scrollY);
+        if (editor != null) {
+            boolean shift = net.minecraft.client.Minecraft.getInstance().hasShiftDown();
+            return editor.mouseScrolled((int) x, (int) y, scrollX, scrollY, shift);
+        }
         if (decorate && !doc.isClosing()) {
             if (docTakes(x, y, 0) && doc.mouseScrolled((int) x, (int) y, scrollY)) return true;
             return shadow.original.mouseScrolled(x, y, scrollX, scrollY);

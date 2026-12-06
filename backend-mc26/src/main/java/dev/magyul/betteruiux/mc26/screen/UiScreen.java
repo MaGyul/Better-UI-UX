@@ -791,7 +791,10 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
         if (editor == null && doc.isClosing()) return true;
         if (editor == null && devErrors && errorView.mouseScrolled(scrollY)) return true;
-        if (editor != null) return editor.mouseScrolled((int) x, (int) y, scrollY);
+        if (editor != null) {
+            boolean shift = net.minecraft.client.Minecraft.getInstance().hasShiftDown();
+            return editor.mouseScrolled((int) x, (int) y, scrollX, scrollY, shift);
+        }
         if (vanillaInput() && shadow.original.mouseScrolled(x, y, scrollX, scrollY)) return true;
         if (shadow != null && shadow.binding.mouseScrolled(x, y, scrollX, scrollY)) return true;
         return doc.mouseScrolled((int) x, (int) y, scrollY) || super.mouseScrolled(x, y, scrollX, scrollY);
