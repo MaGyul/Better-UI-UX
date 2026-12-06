@@ -438,7 +438,7 @@ public final class ScriptDom {
     private static final Pattern FILE_NAME = Pattern.compile("[A-Za-z0-9_./ -]{1,160}");
 
     /**
-     * 스크립트가 {@code <audio>}/{@code <video>} 의 {@code src}·{@code poster} 로 넣어도 되는 값인가(code-issues 2.1, D3).
+     * 스크립트가 {@code <audio>}/{@code <video>} 의 {@code src}·{@code poster}, {@code <image>} 의 {@code src}(F12c, D45) 로 넣어도 되는 값인가(code-issues 2.1, D3).
      * 텍스처 id·스프라이트({@link #safeImageSource}), 문서 기준 팩 상대 경로({@code clip.mp4}, {@code /media/a.ogg}), {@code file:이름}.
      * http(s) 같은 원격 주소와 다른 팩 주소는 막는다(핀 해시 검사는 요청이 나간 뒤라, 스크립트가 만든 주소가 자료를 밖으로 내보내는 통로가 된다).
      * 서버가 연 화면은 {@code file:} 도 막는다(플레이어 컴퓨터의 파일). 팩 상대 경로는 {@link UiDocument#assetUrl} 이 그 팩 안으로만 푼다.
@@ -455,7 +455,9 @@ public final class ScriptDom {
     }
 
     private static boolean isMediaAddress(String tag, String lower) {
-        return (lower.equals("src") || lower.equals("poster")) && isMediaTag(tag.toLowerCase(Locale.ROOT));
+        String t = tag.toLowerCase(Locale.ROOT);
+        if (lower.equals("src") && t.equals("image")) return true;           // F12c(D45): <image src> 도 팩 안 경로·file:(스타일 url() 은 그대로 텍스처만)
+        return (lower.equals("src") || lower.equals("poster")) && isMediaTag(t);
     }
 
     /**
@@ -572,7 +574,7 @@ public final class ScriptDom {
         TagSpec.Type type = attrType(tag, lower);
         // 동작 속성(onClick, onPress ...)은 script: 만(server:·모드 동작은 문서에만 쓸 수 있다)
         if (type == TagSpec.Type.ACTION) return value.startsWith("script:") ? null : I18n.tr("better_uiux.script.event_attr_value");
-        // 미디어 요소의 src·poster 는 팩 상대·file:·텍스처 id(원격은 막는다, 서버 화면은 file: 도), 그 밖의 주소 속성(src, href ...)은
+        // 미디어 요소의 src·poster 와 <image src> 는 팩 상대·file:·텍스처 id(원격은 막는다, 서버 화면은 file: 도), 그 밖의 주소 속성(src, href ...)은
         // 게임 텍스처와 스프라이트만(파일·네트워크·팩 주소는 문서에만 쓸 수 있다)
         if (type == TagSpec.Type.SRC && isMediaAddress(tag, lower)) {
             return safeMediaSource(value, serverUi) ? null : I18n.tr("better_uiux.script.attr_protected", name);

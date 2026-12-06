@@ -80,6 +80,7 @@ NeoForge 손 시험 6번: 데이터 칸의 `pickup="true"` 는 집기·놓기·�
 - 범위(D45, 정함): `<image src>` 만. 스타일의 `url(…)`(`background-image` 등)과 `<link href>`·`<import src>` 는 지금처럼 텍스처·스프라이트만.
 - 위키 Scripting 의 보호 규칙(EN·KO), `innerHTML` 검사(`check`)도 같은 규칙인지 확인.
 - 테스트: `ScriptDom` 단위(허용·거절 표), script-graal 으로 서버 화면 흉내(`serverUi = true`)에서 `file:` 거절.
+- — 됨(2026-12-07): `ScriptDom.isMediaAddress` 가 `<image src>` 도 미디어 규칙으로 본다(`setAttr`·`innerHTML`·`el.src` 모두 `attrViolation` 하나를 지난다). 상대 경로는 그리기 때 `StyleResolver` 의 `inlineAssets` 가 문서 팩으로 푼다. 단위 `ScriptDomMediaTest.scriptsMaySetLocalImageAddresses`(로컬·서버 화면·스타일 `url()` 거절), `ScriptDomSecurityTest` 의 옛 기대(`<image src="p.png">` 거절)를 고침. 위키 Scripting EN·KO.
 
 ## F12d 작은 것
 
@@ -114,4 +115,4 @@ NeoForge 손 시험 6번: 데이터 칸의 `pickup="true"` 는 집기·놓기·�
 | D46 | VS Code 확장 버전 | **정함(추천대로): 확장이 바뀐 릴리스마다 올린다**(다음은 0.2.0) |
 
 ## 진행
-- [ ] F12a  - [ ] F12b  - [ ] F12c  - [ ] F12d  - [ ] F12e(선택)
+- [ ] F12a  - [ ] F12b  - [x] F12c(2026-12-07)  - [ ] F12d  - [ ] F12e(선택)

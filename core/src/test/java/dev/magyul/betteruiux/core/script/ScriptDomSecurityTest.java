@@ -90,8 +90,8 @@ class ScriptDomSecurityTest {
         ScriptDom dom = new ScriptDom(doc, CommandPolicy.denyAll(), null);
         int v = dom.handle(doc.query("#v").node());
         denied(() -> dom.setAttr(v, "poster", "https://evil.example/?d=secret#sha256=00"));
-        denied(() -> dom.setAttr(dom.create("image"), "SRC", "file:p.png"));
-        denied(() -> dom.setAttr(dom.create("image"), "src", "p.png"));       // 미디어가 아닌 요소는 팩 상대 경로도 문서에만
+        denied(() -> dom.setAttr(dom.create("image"), "SRC", "https://evil.example/p.png"));   // <image src> 는 미디어와 같은 규칙(F12c): 원격은 막는다
+        denied(() -> dom.setAttr(dom.create("icon"), "src", "p.png"));        // 그 밖의 요소는 팩 상대 경로도 문서에만
         denied(() -> dom.setAttr(v, "poster", "uipack://other/p.png"));
         dom.setAttr(v, "poster", "minecraft:textures/block/dirt.png");
         dom.setAttr(v, "poster", null);
@@ -100,7 +100,7 @@ class ScriptDomSecurityTest {
         int top = dom.handle(doc.query("#top").node());
         denied(() -> dom.setInnerXml(top, "<video poster=\"https://evil.example/p.png\"/>"));
         denied(() -> dom.setInnerXml(top, "<import src=\"uipack://other/w.uiml\" as=\"w\"/>"));
-        denied(() -> dom.insertAdjacent(top, "beforeend", "<image SRC=\"file:p.png\"/>"));
+        denied(() -> dom.insertAdjacent(top, "beforeend", "<image SRC=\"//evil.example/p.png\"/>"));
         dom.setInnerXml(top, "<video poster=\"sprite:minecraft:widget/button\"/>");
     }
 
