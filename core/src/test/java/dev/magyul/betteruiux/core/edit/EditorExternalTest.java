@@ -186,6 +186,26 @@ class EditorExternalTest {
     }
 
     @Test
+    void visualSaveAsksAgainWhenTheDiskChangesAfterItAsked() throws Exception {
+        // code-issues 8.13-1: 한 번 물은 뒤 또 바뀐 디스크 글은 말없이 덮어쓰지 않는다
+        Host h = new Host(XML);
+        EditorController e = editor(h);
+        e.select(1);
+        e.duplicate();
+        String mine = e.text();
+        h.disk = XML.replace("Buy", "Sell");
+        e.externalChanged();
+        assertFalse(e.save(), "처음에는 묻는다");
+        String second = XML.replace("Buy", "Trade");
+        h.disk = second;
+        e.externalChanged();
+        assertFalse(e.save(), "물은 뒤 또 바뀌었으면 다시 묻는다");
+        assertEquals(second, h.disk);
+        assertTrue(e.save());
+        assertEquals(mine, h.disk);
+    }
+
+    @Test
     void linkedFileChangeRedrawsButOwnWritesStayQuiet() throws Exception {
         Host h = new Host(XML);
         EditorController e = editor(h);

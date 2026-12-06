@@ -59,6 +59,12 @@ public final class ScreenClose {
      * 플레이어 인벤토리 메뉴가 열린 채(컨테이너 없음) 팩 화면이 스스로 닫힐 때: 커서나 2x2 제작 칸에 아이템이 있으면 서버에 닫기 패킷을 보내
      * 인벤토리로 돌려놓게 한다(서버는 닫기 패킷을 받을 때만 돌려놓는다). 비어 있으면 아무것도 보내지 않는다. 렌더 스레드에서.
      */
+    /**
+     * 미루지 않은 {@code setScreen(null)} 이 있었다(GuiScreenMixin → {@link ScreenClosing#deferToGame}). 원래 화면의 {@code onClose} 가
+     * 게임으로 갔는지 볼 때 쓴다: 그 안에서 다른 모드의 닫기 리스너가 새 화면을 열어도 게임으로 간 것은 남는다. 렌더 스레드 전용.
+     */
+    static boolean wentToGame;
+
     public static void returnCursor(Minecraft mc) {
         LocalPlayer p = mc.player;
         if (p == null || mc.getConnection() == null) return;

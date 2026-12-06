@@ -157,8 +157,8 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         popoverAreas = doc.popoverAreas();
         UiNode root = doc.root();
         oneToOne = shadow != null && shadow.original instanceof AbstractContainerScreen<?> && root != null
-                && "true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-slots")).trim());
-        decorate = oneToOne && "true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-input")).trim());
+                && dev.magyul.betteruiux.core.xml.UiNode.boolAttr(root.attr("vanilla-slots"), "vanilla-slots", false);
+        decorate = oneToOne && dev.magyul.betteruiux.core.xml.UiNode.boolAttr(root.attr("vanilla-input"), "vanilla-input", false);
         var before = book;
         book = oneToOne ? resolveBook() : null;
         bookNarrow = book != null && Boolean.TRUE.equals(get(NARROW, shadow.original));
@@ -405,7 +405,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     private void syncTextInput() {
         if (wasRemoved || shadow == null) return;
         var rb = book;
-        if (rb != null && rb.capturesInput()) return;
+        if (rb != null && rb.isVisible() && rb.capturesInput()) return;   // 숨은 책(리로드한 문서가 책을 두지 않음)의 검색 칸은 글 입력을 쥐지 않는다(code-issues 8.14-16)
         shadow.binding.syncTextInput();
     }
 
@@ -425,9 +425,52 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     /**
      * 옮기기 전 슬롯 자리 {x, y}(렌더 스레드 전용). 화면보다 오래 사는 슬롯은 공유 {@code player.inventoryMenu} 것뿐이라, 닫을 때 되돌리지 않으면
      * 옮긴 자리가 그 뒤의 바닐라 {@code InventoryScreen} 에 남는다(screen-replace-plan 5.2, code-issues 8.5-3). 화면마다 두지 않고 공유한다:
-     * 앞 호스트가 되돌리지 않은 자리를 원래 자리로 적지 않게. {@code Slot} 은 동일성으로 비교하고, 새 {@code LocalPlayer} 가 생기면 항목이 빠진다.
+     * 앞 호스트가 되돌리지 않은 자리를 원래 자리로 적지 않게. {@code Slot} 은 동일성으로 비교하고(모드 슬롯이 {@code equals} 를 값으로
+     * 재정의해도 다른 메뉴의 슬롯과 자리를 나누지 않는다, code-issues 8.11-5), 새 {@code LocalPlayer} 가 생기면 항목이 빠진다(약한 참조).
      */
-    private static final Map<Slot, int[]> HOME = new java.util.WeakHashMap<>();
+    private static final SlotHomes HOME = new SlotHomes();
+
+    /** GameTest 훅: 이 슬롯의 옮기기 전 자리가 남아 있는가. 렌더 스레드에서. */
+    public static boolean homeHas(Slot s) { return HOME.containsKey(s); }
+
+    /** 동일성으로 찾는 약한 키 지도(슬롯 → 원래 자리). {@code WeakHashMap} 은 {@code equals} 로 찾는다. 렌더 스레드 전용. */
+    static final class SlotHomes {
+        private record Entry(java.lang.ref.WeakReference<Slot> slot, int[] pos) { }
+
+        private final Map<Integer, List<Entry>> byHash = new java.util.HashMap<>();
+        private int puts;
+
+        boolean isEmpty() { return byHash.isEmpty(); }
+
+        int[] get(Slot s) {
+            List<Entry> l = byHash.get(System.identityHashCode(s));
+            if (l != null) for (Entry e : l) if (e.slot().get() == s) return e.pos();
+            return null;
+        }
+
+        boolean containsKey(Slot s) { return get(s) != null; }
+
+        void put(Slot s, int[] pos) {
+            if (++puts % 256 == 0) purge();
+            List<Entry> l = byHash.computeIfAbsent(System.identityHashCode(s), k -> new java.util.ArrayList<>(1));
+            l.removeIf(e -> e.slot().get() == s || e.slot().get() == null);
+            l.add(new Entry(new java.lang.ref.WeakReference<>(s), pos));
+        }
+
+        void remove(Slot s) {
+            int h = System.identityHashCode(s);
+            List<Entry> l = byHash.get(h);
+            if (l == null) return;
+            l.removeIf(e -> e.slot().get() == s || e.slot().get() == null);
+            if (l.isEmpty()) byHash.remove(h);
+        }
+
+        /** 버려진 슬롯(지난 플레이어의 메뉴 등)의 항목을 지운다. */
+        private void purge() {
+            byHash.values().forEach(l -> l.removeIf(e -> e.slot().get() == null));
+            byHash.values().removeIf(List::isEmpty);
+        }
+    }
 
     /** 이 메뉴에서 옮긴 슬롯을 원래 자리로 되돌린다. 다음 배치는 실제 {@code Slot.x/y} 와 비교하므로 다시 놓는다(screen-replace-plan 5.0). */
     private void restoreSlots() {
@@ -793,6 +836,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             if (!next.queryAll("script").isEmpty() && !ScriptBridge.runtimeAvailable()) {
                 // 처음 대체할 때(ScreenReplacer)처럼 스크립트로 동작하는 문서를 죽은 채로 띄우지 않는다: 옛 문서를 둔다
                 error = UiDiagnostic.error(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.script.host.no_runtime", "script-graal"));
+            } else if (UiScreen.untrustedScripts(shadow != null, options, next)) {
+                // 스크립트를 믿지 않는 팩(규칙 C)도 처음 대체할 때처럼 옛 문서를 둔다(code-issues 8.14-14)
+                error = UiDiagnostic.error(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.script.host.untrusted_pack", "config.toml"));
             } else {
                 bindMenu(next, menu, title);                                       // 첫 배치·모드 훅부터 이 메뉴의 번호와 {menu.*} 로(처음 대체할 때와 같다)
                 UiApi.fireOpened(id, next);                                 // 모드의 초기화 훅을 새 문서에도(처음 대체할 때와 같다)
@@ -877,6 +923,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
         UiApi.fireClosed(id, doc);                                         // 모드의 닫힘 훅(5.5-close-hook)
         doc.cancelClosing();                                               // 다른 화면으로 갔다(서버가 다른 상자를 열었다 등): 닫히는 모양을 지운다
+        doc.cancelPress();                                                 // 누른 채 떠났다: 뗌이 오지 않으므로 문서의 누름 상태를 지운다(pointercancel, code-issues 8.11-1)
         closeScheduled = false;
         // menu.removed 는 그림자의 원래 화면이 removed 에서 부른다(바닐라처럼 원래 화면을 거쳐 한 번, screen-replace-plan 3.3)
         if (shadow == null || !shadow.container) super.removed();
@@ -939,8 +986,33 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
     @Override
     public void onClose() {
         ContainerGuard.disarm();
-        if (closesThroughOriginal()) shadow.original.onClose();
-        else super.onClose();
+        if (closesThroughOriginal()) {
+            stopHovering();                                                // super.onClose 를 거치지 않으므로 번들 호버 되돌리기를 직접(code-issues 8.11-6)
+            shadow.original.onClose();
+        } else super.onClose();
+    }
+
+    private static final java.lang.reflect.Method STOP_HOVERING = findStopHovering();
+
+    private static java.lang.reflect.Method findStopHovering() {
+        try {
+            var m = AbstractContainerScreen.class.getDeclaredMethod("onStopHovering", Slot.class);
+            m.setAccessible(true);
+            return m;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.debug("[better-uiux] AbstractContainerScreen.onStopHovering not found: {}", e.toString());
+            return null;
+        }
+    }
+
+    /** 바닐라 {@code AbstractContainerScreen.onClose} 의 호버 되돌리기(번들의 고른 칸 등): 호스트가 받은 마우스의 칸에. */
+    private void stopHovering() {
+        if (hoveredSlot == null || STOP_HOVERING == null) return;
+        try {
+            STOP_HOVERING.invoke(this, hoveredSlot);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOG.debug("[better-uiux] onStopHovering failed: {}", e.toString());
+        }
     }
 
     /**
@@ -960,8 +1032,12 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
                 try {
                     c.getDeclaredMethod("onClose");
                     return true;
-                } catch (NoSuchMethodException | LinkageError e) {
+                } catch (NoSuchMethodException e) {
                     // 조상에서 찾는다
+                } catch (LinkageError e) {
+                    // 클래스의 메서드를 읽지 못했다(없는 선택 의존성 등): 재정의했다고 본다. 원래 화면의 onClose 로 가는 것이
+                    // 대체되지 않은 화면과 같고, 재정의하지 않았어도 바닐라 닫기가 돈다(code-issues 8.11-6)
+                    return true;
                 }
             }
             return false;
@@ -1358,6 +1434,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         // 닫히는 중(close-anim-plan 2단계): 문서만(extractBackground). 서버는 이미 닫았으니 남은 클라이언트 메뉴의 슬롯·든 아이템·툴팁, 레시피 책, 효과 목록, 외래 위젯은 그리지 않는다
         if (doc.isClosing()) return;
         int mx = underPanel(mouseX), my = underPanel(mouseY);              // 패널 아래(효과 목록, 레시피 책, 외래 위젯)는 호버·툴팁이 없다
+        if (!decorate && doc.overlayHidesBelow(mouseX, mouseY)) mx = my = -1;   // 꾸미기 모드는 든 아이템도 이 좌표로 그린다. 모달 밖·열린 드롭다운: 그 아래 바닐라 부분의 툴팁이 덮개 위에 뜨지 않게(code-issues 8.14-10)
         var rb = book;
         if (decorate) {                                                    // 꾸미기 모드: 원래 화면이 슬롯·글자·위젯·툴팁·든 아이템(NeoForge Foreground 포함)을 그린다
             shadow.original.extractRenderState(graphics, mx, my, a);
@@ -1454,7 +1531,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         // 전에는 #f 의 캐럿이 남은 채 키를 삼켰다(screen-replace-plan 4.3, code-issues 8.5-22)
         if (shadow != null && shadow.overlayPressed(event, doubleClick)) {
             pressedOutsideDoc(x, y);
-            doc.blur();
+            blurDoc();                                                     // 글 입력도 맞춘다: 외래 입력 칸이 받았는데 keep-focus 연결 칸이 SDL 글 입력을 쥐지 않게(code-issues 8.14-12)
             return true;
         }
         var rb = book;
@@ -1585,7 +1662,10 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
      */
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-        if (editor != null) return editor.mouseScrolled((int) x, (int) y, scrollY);
+        if (editor != null) {
+            boolean shift = net.minecraft.client.Minecraft.getInstance().hasShiftDown();
+            return editor.mouseScrolled((int) x, (int) y, scrollX, scrollY, shift);
+        }
         if (decorate && !doc.isClosing()) {
             if (docTakes(x, y, 0) && doc.mouseScrolled((int) x, (int) y, scrollY)) return true;
             return shadow.original.mouseScrolled(x, y, scrollX, scrollY);
@@ -1600,8 +1680,9 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         if (shadow != null && shadow.binding.mouseScrolled(x, y, scrollX, scrollY)) return true;   // 연결한 바닐라 위젯(목록, 슬라이더). UiScreen 과 같다(screen-replace-plan 4.2)
         // 슬롯 위: 바닐라 먼저(번들 고르기만 true), 그다음 문서. 슬롯으로 꽉 찬 스크롤 격자도 칸 위에서 스크롤된다(screen-replace-plan 4.0·5.3)
         if (slotAt(x, y)) return super.mouseScrolled(x, y, scrollX, scrollY) || doc.mouseScrolled((int) x, (int) y, scrollY);
-        if (doc.mouseScrolled((int) x, (int) y, scrollY)) return true;
-        return super.mouseScrolled(x, y, scrollX, scrollY);
+        // 슬롯 밖: 뿌리 아래의 휠 대상(scroll, wheel 리스너가 있는 요소) 위면 문서 먼저, 아니면 바닐라 먼저(레시피 책 쪽 넘기기 등, code-issues 8.14-3)
+        if (doc.wheelTargetAt((int) x, (int) y)) return doc.mouseScrolled((int) x, (int) y, scrollY) || super.mouseScrolled(x, y, scrollX, scrollY);
+        return super.mouseScrolled(x, y, scrollX, scrollY) || doc.mouseScrolled((int) x, (int) y, scrollY);
     }
 
     /**
@@ -1623,7 +1704,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
             if (event.key() == InputConstants.KEY_ESCAPE) ScreenClosing.finishNow(this.minecraft);
             return true;
         }
-        if (event.key() == InputConstants.KEY_F8) {                         // 제자리 편집기(screen-replace-plan 6.4 2단계). 오류 패널보다 먼저
+        if (editor != null ? event.key() == InputConstants.KEY_F8 : UiScreen.editorKey(options, event)) {   // 제자리 편집기(screen-replace-plan 6.4 2단계). 오류 패널보다 먼저
             if (editor != null) editor.requestExit();                      // 저장하지 않은 변경이 있으면 먼저 묻는다
             else toggleEditor();
             return true;

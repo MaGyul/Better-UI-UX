@@ -16,6 +16,7 @@ import dev.magyul.betteruiux.core.sync.SyncMessage.StateSet;
 import dev.magyul.betteruiux.core.sync.SyncMessage.StateSnapshot;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -127,12 +128,22 @@ public final class ServerSyncCore {
         private long lastViolation;
         private final LongSupplier nanos;
         private final Set<String> openUis = new HashSet<>();
+        /**
+         * 열려 있는 화면을 같은 id 로 다시 열면 클라이언트는 옛 화면을 닫으며 닫힘을 알린다. 그 닫힘이 새로 연 화면을 지우지 않도록
+         * id 마다 그런 닫힘이 몇 번 올지 센다(code-issues 8.10-5). 다른 id 의 화면은 클라이언트가 바꿀 때 닫힘을 알리므로 따로 지우지 않는다.
+         */
+        private final Map<String, Integer> replacedCloses = new HashMap<>();
         private final Map<String, Object> state = new LinkedHashMap<>();
         private final Deque<BundleChunk> pending = new ArrayDeque<>();
         private long pendingBytes;
         private BundleManifest sentManifest;
         private BundleAssembler publishAssembler;
         private Set<String> allowedNeed = Set.of();
+        /**
+         * resync 전 목록의 경로. 그 목록으로 보낸 요청이 resync 뒤에 도착할 수 있다: 지금 목록에 없는 경로면 위반이 아니라 조용히 넘긴다
+         * (지금 목록에도 있는 경로는 새 내용으로 보내고, 클라이언트가 필요 없으면 버린다, code-issues 8.10-6).
+         */
+        private Set<String> staleNeed = Set.of();
         /** 지금 매니페스트에서 이미 요청받은(보냈거나 대기 중인) 경로. 같은 파일을 거듭 요청해 메모리를 채우지 못하게 한다. */
         private final Set<String> requested = new HashSet<>();
 
@@ -151,7 +162,13 @@ public final class ServerSyncCore {
 
         public boolean disabled() { return disabled; }
 
+        /** 아직 인사(hello)를 받지 않았다: {@link #set} 한 값은 남겨 두었다가 인사 뒤 스냅숏으로 보낸다(code-issues 8.16-2). */
+        public boolean awaitingHello() { return !helloSeen && !disabled; }
+
         public Set<String> openUis() { return Set.copyOf(openUis); }
+
+        /** 지금까지 센 위반 수(테스트용). */
+        int violationCount() { return violations; }
 
         private void violation(String why) {
             long now = nanos.getAsLong();
@@ -171,6 +188,7 @@ public final class ServerSyncCore {
 
         /** 새 매니페스트를 보낸다: 그 목록의 파일만, 파일마다 한 번씩 요청할 수 있다. */
         private void sendManifest(BundleManifest m) {
+            staleNeed = sentManifest == null ? Set.of() : allowedNeed;
             sentManifest = m;
             allowedNeed = new HashSet<>();
             for (var f : m.files()) allowedNeed.add(f.path());
@@ -192,7 +210,7 @@ public final class ServerSyncCore {
                 case ClientHello h -> hello(h);
                 case BundleNeed n -> need(n);
                 case Action a -> action(a);
-                case SyncMessage.UiClosed c -> openUis.remove(c.id());
+                case SyncMessage.UiClosed c -> uiClosed(c.id());
                 case SyncMessage.PublishBegin p -> publishBegin(p.manifest());
                 case BundleChunk c -> publishChunk(c);
                 default -> violation("클라이언트가 보낼 수 없는 메시지: " + m.getClass().getSimpleName());
@@ -280,6 +298,7 @@ public final class ServerSyncCore {
             Set<String> paths = new java.util.LinkedHashSet<>();
             for (String p : n.paths()) {
                 if (!allowedNeed.contains(p)) {
+                    if (staleNeed.contains(p)) continue;                        // 바뀌기 전 목록의 요청이 늦게 왔다
                     violation("매니페스트에 없는 파일 요청: " + p);
                     return;
                 }
@@ -355,7 +374,7 @@ public final class ServerSyncCore {
         public boolean open(String id, Map<String, Object> params) throws SyncException {
             if (!UiIds.valid(id)) throw new SyncException(I18n.msg("better_uiux.sync.ui_id_invalid", id));
             if (!active()) return false;
-            openUis.add(id);
+            if (!openUis.add(id)) replacedCloses.merge(id, 1, Integer::sum);   // 옛 화면의 닫힘이 한 번 온다
             out.send(new OpenUi(id, params));
             return true;
         }
@@ -363,12 +382,27 @@ public final class ServerSyncCore {
         public boolean close(String id) {
             if (!active()) return false;
             openUis.remove(id);
+            replacedCloses.remove(id);
             out.send(new CloseUi(id));
             return true;
         }
 
         /** 클라이언트가 화면을 닫았음을 서버가 알게 되었을 때(예: 접속 종료) 열림 표시를 지운다. */
-        public void forgetUi(String id) { openUis.remove(id); }
+        public void forgetUi(String id) {
+            openUis.remove(id);
+            replacedCloses.remove(id);
+        }
+
+        /** 클라이언트가 화면을 닫았다. 같은 id 로 다시 열어 옛 화면이 닫힌 것이면 새 화면은 열린 채로 둔다. */
+        private void uiClosed(String id) {
+            Integer n = replacedCloses.get(id);
+            if (n != null) {
+                if (n <= 1) replacedCloses.remove(id);
+                else replacedCloses.put(id, n - 1);
+                return;
+            }
+            openUis.remove(id);
+        }
 
         /**
          * 값을 설정한다. 키 수/값 크기 상한은 인코딩에서 강제된다. 인사 전이면 값만 남겨 두고 인사가 끝날 때 한꺼번에 보낸다.

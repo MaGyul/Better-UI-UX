@@ -227,8 +227,8 @@ public final class Stylesheet {
             if (s.charAt(i) == '@') {                       // 블록이 없는 문장: @import / @charset / @namespace
                 String word = s.substring(i, Math.min(n, i + 10)).toLowerCase();
                 if (word.startsWith("@import") || word.startsWith("@charset") || word.startsWith("@namespace")) {
-                    int semi = s.indexOf(';', i);
-                    int brace = s.indexOf('{', i);
+                    int semi = indexOfUnquoted(s, ';', i);     // 따옴표 안의 ';' '{' 는 건너뛴다(code-issues 8.12-4)
+                    int brace = indexOfUnquoted(s, '{', i);
                     if (semi >= 0 && (brace < 0 || semi < brace)) {
                         sheet.statement(s.substring(i, semi).trim(), media, at.applyAsInt(i));
                         i = semi + 1;
@@ -236,7 +236,7 @@ public final class Stylesheet {
                     }
                 }
             }
-            int open = s.indexOf('{', i);
+            int open = indexOfUnquoted(s, '{', i);         // 선택자 [title="{"] 의 따옴표 안은 블록 시작이 아니다
             if (open < 0) {
                 if (!s.substring(i).isBlank()) sheet.warn(at.applyAsInt(i), I18n.tr("better_uiux.style.warn.unclosed_rule", s.substring(i).trim()));
                 break;
@@ -439,7 +439,7 @@ public final class Stylesheet {
         List<Keyframes.Stop> stops = new ArrayList<>();
         int i = 0, n = body.length();
         while (i < n) {
-            int open = body.indexOf('{', i);
+            int open = indexOfUnquoted(body, '{', i);
             if (open < 0) break;
             int close = matchingBrace(body, open);
             if (close < 0) {
@@ -554,6 +554,16 @@ public final class Stylesheet {
     }
 
     /** {@code open} 의 '{' 를 닫는 '}' 위치. 따옴표 문자열 안의 중괄호는 세지 않는다({@code content: "}"}). */
+    /** {@code from} 부터 따옴표 밖의 {@code ch} 자리(없으면 -1). */
+    private static int indexOfUnquoted(String s, char ch, int from) {
+        for (int i = from; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\'') i = stringEnd(s, i) - 1;
+            else if (c == ch) return i;
+        }
+        return -1;
+    }
+
     private static int matchingBrace(String s, int open) {
         int depth = 0;
         for (int i = open; i < s.length(); i++) {

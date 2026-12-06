@@ -21,6 +21,12 @@ public final class ScreenClosing {
      * {@code Gui.setScreen} 의 맨 앞(로더 믹스인). 이 열기를 미뤘으면 true(호출을 취소한다). 렌더 스레드에서.
      */
     public static boolean deferToGame(Screen next) {
+        boolean deferred = deferToGame0(next);
+        if (next == null && !deferred) ScreenClose.wentToGame = true;   // 미루지 않은 "게임으로" 닫기(closeLikeOriginal 이 본다, code-issues 8.11-2)
+        return deferred;
+    }
+
+    private static boolean deferToGame0(Screen next) {
         if (next != null || bypass) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || mc.player.isDeadOrDying()) return false;   // 월드 밖이면 타이틀, 죽었으면 사망 화면으로 간다

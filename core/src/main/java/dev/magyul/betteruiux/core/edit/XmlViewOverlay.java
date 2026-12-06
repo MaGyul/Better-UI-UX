@@ -31,13 +31,16 @@ final class XmlViewOverlay {
         scroll = Math.max(0, Math.min(scroll, Math.max(0, lines.length - rows)));
         g.drawText(I18n.tr("better_uiux.editor.xmlview.title"), x + 4, y0 + 3, C_DIM, false);
         g.pushClip(x, y0 + 14, w, h - 14);
-        for (int i = 0; i < rows && scroll + i < lines.length; i++) {
-            int ln = scroll + i;
-            int ly = y0 + 15 + i * lh;
-            if (ln >= selStart && ln <= selEnd) g.fillRect(x + 1, ly - 1, w - 2, lh, 0xFF26304F);
-            g.drawText(String.format("%3d", ln + 1), x + 3, ly, C_DIM, false);
-            g.drawText(lines[ln].replace("\t", "  "), x + 26, ly, C_TEXT, false);
+        try {
+            for (int i = 0; i < rows && scroll + i < lines.length; i++) {
+                int ln = scroll + i;
+                int ly = y0 + 15 + i * lh;
+                if (ln >= selStart && ln <= selEnd) g.fillRect(x + 1, ly - 1, w - 2, lh, 0xFF26304F);
+                g.drawText(String.format("%3d", ln + 1), x + 3, ly, C_DIM, false);
+                g.drawText(lines[ln].replace("\t", "  "), x + 26, ly, C_TEXT, false);
+            }
+        } finally {
+            g.popClip();
         }
-        g.popClip();
     }
 }

@@ -67,7 +67,7 @@ maxWaitMillis  = 5000     # 계속 바뀌어도 첫 변경 뒤 이만큼 지나�
 - 이벤트 속성 값이 `script:이름` 이면(`onClick`, `onChange`, `onSubmit`, `onPress` — [UIML 레퍼런스](UIML-Reference-ko#이벤트와-액션)) 전역 함수 `이름` 을
   `fn.call(요소, event)` 로 부른다. `this` 는 그 요소, `event.type` 은 `'action'` 이다. 에디터의 이벤트 칸은 스크립트 함수를 자동 완성한다.
 - `function onInit()` 을 두면(선택) 맨 위 코드를 실행한 뒤 한 번 불린다. 이어서 `window` 에 `DOMContentLoaded` 와 `load` 이벤트가 온다.
-- 핫리로드나 문서가 바뀌면 스크립트는 처음부터 다시 시작한다. [인게임 에디터](In-Game-Editor-ko) 안에서는 스크립트가 돌지 않는다(문서 구조만 편집한다).
+- 핫리로드나 문서가 바뀌면 스크립트는 처음부터 다시 시작한다. [인게임 에디터](In-Game-Editor-ko)의 편집 캔버스에서는 스크립트가 돌지 않는다(문서 구조의 사본을 편집한다). 에디터를 연 원래 화면의 스크립트는 에디터가 열린 동안에도 계속 돈다.
 
 ```js
 function onInit() {                                // 맨 위 코드 실행 뒤 한 번
@@ -151,18 +151,18 @@ label.normalize();                             // 이웃한 텍스트 노드를 
 
 | 종류 | 이벤트 | 주요 필드 |
 |---|---|---|
-| 포인터 | `pointerdown/up/move/over/out/enter/leave`(`mouse*` 로도 온다), `click`, `dblclick`, `contextmenu` | `clientX/Y` `offsetX/Y` `button` `buttons` `shiftKey` `ctrlKey` `altKey` `metaKey` |
+| 포인터 | `pointerdown/up/move/over/out/enter/leave`(`mouse*` 로도 온다), `click`, `dblclick`, `contextmenu`, `pointercancel`(누른 채 화면을 떠났다. 뒤에 `click` 은 없다) | `clientX/Y` `offsetX/Y` `button` `buttons` `shiftKey` `ctrlKey` `altKey` `metaKey` |
 | 휠 | `wheel` | `deltaY`(아래로 굴리면 양수) |
 | 키보드 | `keydown`, `keyup`(포커스 요소, 없으면 루트) | `key`(`"Enter"`, `"a"`, `"ArrowLeft"`) `code`(`"KeyA"`), 수정키 |
 | 글자 | `beforeinput`(넣기 전, 취소 가능) | `data` `inputType`(`"insertText"`) |
 | 값 | `input`, `change`(위젯 값이 바뀜), `submit`(글자 칸의 Enter 또는 `<form>` — `event.detail` 에 폼 값), `reset` | |
-| 칸 | `slotclick`(`items` 로 채운 칸을 누름: `index`, `button`, `shift`, `item`) | [내장 태그](Built-in-Tags-ko#스크립트java-가-채우는-칸) |
+| 칸 | `slotclick`(`items` 로 채운 칸을 누름: `index`, `button`, `shift`, `item`, `carried`, `setItem()`, `setCarried()`) | [내장 태그](Built-in-Tags-ko#스크립트java-가-채우는-칸) |
 | 포커스 | `focus`, `blur`(버블 안 함), `focusin`, `focusout` | |
 | popover | `toggle` | `newState`(`open` / `closed`) |
 | 창 | `load`, `DOMContentLoaded`, `storage` | |
 | 영상·소리 | `play`, `pause`, `ended`, `timeupdate` …([아래](#영상과-소리)) | |
 
-> **대체된 컨테이너 화면.** 대체된 인벤토리·상자·화로 화면에서는 `document`·`window`·뿌리 요소의 포인터 리스너가 바닐라 처리를 막지 않는다. 빈 곳(또는 누름을 스스로 받지 않는 요소)을 누르면 바닐라가 먼저 받는다. 그래서 GUI 밖을 누르면 든 아이템이 그대로 떨어지고, 화면에 붙은 모드 단추도 눌린다. 리스너는 그 누름의 `pointerdown`/`pointerup`/`click` 을 그대로 받는다. 누름을 스스로 받는 요소(위젯, `<button>`/`onClick`, `context-menu`, 자신이나 뿌리 아래 조상에 포인터 리스너가 있는 요소)만 바닐라보다 먼저 클릭을 가진다. 다른 모드가 화면에 붙인 위젯은 그 아래의 UIML 보다 먼저 클릭을 받는다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
+> **대체된 컨테이너 화면.** 대체된 인벤토리·상자·화로 화면에서는 `document`·`window`·뿌리 요소의 포인터 리스너가 바닐라 처리를 막지 않는다. 빈 곳(또는 누름을 스스로 받지 않는 요소)을 누르면 바닐라가 먼저 받는다. 그래서 GUI 밖을 누르면 든 아이템이 그대로 떨어지고, 화면에 붙은 모드 단추도 눌린다. 리스너는 그 누름의 `pointerdown`/`pointerup`/`click` 을 그대로 받는다. 누름을 스스로 받는 요소(위젯, `<button>`/`onClick`, `context-menu`, 자신이나 뿌리 아래 조상에 포인터 리스너가 있는 요소)만 바닐라보다 먼저 클릭을 가진다. 휠도 같다: 스크롤 영역, 휠을 받는 위젯, 자신의 `wheel` 리스너가 있는 요소(뿌리 아래) 위에서는 문서가 먼저 받고, 그 밖에서는 바닐라(레시피 책 쪽 넘기기)가 먼저 받으며 뿌리·`document`·`window` 의 `wheel` 리스너는 바닐라가 쓰지 않았을 때만 받는다. 다른 모드가 화면에 붙인 위젯은 그 아래의 UIML 보다 먼저 클릭을 받는다([컨테이너 화면](Replacing-Vanilla-Screens-ko#컨테이너-화면)).
 
 ### 기본 동작 취소: `await event.cancel()`
 

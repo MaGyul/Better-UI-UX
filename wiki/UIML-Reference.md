@@ -94,6 +94,7 @@ The value is an action:
 | Form | Runs |
 |---|---|
 | `close` | The built-in action: closes the screen |
+| `better_uiux:open_config` | Opens the Better UI/UX settings screen over this screen; closing the settings returns here. Not available on screens a server opened |
 | `script:name` | The function `name` in the document's scripts ([Scripting](Scripting)) |
 | `server:name` | A server action registered with the server API ([Server Sync](Server-Sync)) |
 | `mymod:buy` | An action a mod registered ([Java API](Java-API)) |

@@ -189,7 +189,8 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
             long missing = lastHudError(source).last();
             ctx.waitTicks(30);
             var still = lastHudError(source);
-            check(still != null && still.last() == missing && still.count() == 1, "없는 HUD 를 매 프레임 다시 읽지 않는다: " + missing + " → " + still);
+            // HudManager 는 보고하기 전에 그 출처를 지우므로 count() 는 늘 1 이다(code-issues 8.16-5). 다시 읽었는지는 보고 시각(last)으로 본다
+            check(still != null && still.last() == missing, "없는 HUD 를 매 프레임 다시 읽지 않는다: " + missing + " → " + still);
 
             write(file, "<hud><label text=\"broken\"</hud>\n");                // 감시자가 알린다: 한 번 다시 읽고 파싱 오류
             ctx.waitFor(mc -> lastHudError(source) != null && lastHudError(source).last() != missing);
@@ -254,6 +255,9 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         check("#55FFFFFF".equals(style(ctx, "title", "color")), "서버 팩의 상대 경로 스타일: " + style(ctx, "title", "color"));
         ctx.waitFor(mc -> box(mc, "img") != null && box(mc, "img").w == 6);            // 번들에 실려 온 이미지
         ctx.takeScreenshot("packs-9-server-pack");
+        // 다시 읽은 서버 화면의 새 문서에도 표시가 붙는다(code-issues 8.10-8: 핫리로드 경로)
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiScreen s && s.reloadNow() && s.document().isServerUi()),
+                "다시 읽은 서버 화면의 문서도 isServerUi 여야 한다");
 
         actionAfterRespawn(ctx, "server:gt_srvpack");
 
@@ -366,6 +370,8 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         });
         ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.isServerUi() && s.uiId().equals(id));
         ctx.waitTicks(3);
+        // 문서에도 서버 화면 표시가 붙어 모드의 클라이언트 액션을 막는다(code-issues 8.10-8: ClientSync 열기 → UiScreen.bind)
+        check(ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiScreen s && s.document().isServerUi()), "서버 화면의 문서는 isServerUi 여야 한다: " + id);
     }
 
     /** 스크립트 동의 창(이 모드의 모드 팩 better_uiux:consent): 필수/선택에 따라 안내와 거절 버튼이 달라지고, 누르면 답이 서버로 간다. */

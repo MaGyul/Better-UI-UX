@@ -99,6 +99,7 @@ function register(context, workspacePacks, onLang) {
         render();
       });
       c.on('diagnostics', (m) => showDiagnostics(m.items));
+      c.on('oversize', (max) => out.appendLine(l10n.t("[bridge] skipped a message longer than {0} characters", max)));
       c.on('console', (m) => {
         const line = `[${m.screen}] ${m.line}`;
         consoleLines.push(line);

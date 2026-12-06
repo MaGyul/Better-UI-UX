@@ -85,6 +85,17 @@ public final class ConfigScreen {
         out.put("better_uiux:config_cancel", ctx -> back());
         out.put("better_uiux:config_folder", ctx -> openFolder());
         out.put("better_uiux:config_screens", ctx -> syncScreens(ctx.document()));
+        // 다른 화면(slide_menu 레일 등)에서 설정 화면을 연다. 닫으면 지금 화면으로 돌아온다
+        out.put("better_uiux:open_config", ctx -> openOver());
+    }
+
+    /** 지금 화면을 부모로 설정 화면을 연다. 이미 설정 화면이면 아무것도 하지 않는다. */
+    private static void openOver() {
+        Minecraft mc = Minecraft.getInstance();
+        Open o = open;
+        Screen current = mc.gui.screen();
+        if (o != null && current == o.screen()) return;
+        mc.gui.setScreen(create(current));
     }
 
     private static Path file() { return baseDir.resolve("config.toml"); }

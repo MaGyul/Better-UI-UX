@@ -156,6 +156,7 @@ public final class EditorController {
 
     // ---- 외부 스타일시트(.uicss) 편집: 파일에 바로 쓰고, 되돌리기는 문서 편집과 순서를 맞춘다 ----
     private record ExtEdit(String href, String before, String after) {}
+    private static final int MAX_EXT_UNDO = 200;
 
     /** 되돌리기 순서: true = 외부 파일 편집, false = 문서(XML) 편집. */
     private final java.util.ArrayDeque<Boolean> hist = new java.util.ArrayDeque<>(), redoHist = new java.util.ArrayDeque<>();
@@ -193,6 +194,10 @@ public final class EditorController {
         }
         hist.push(true);
         extUndo.push(new ExtEdit(href, before, next));
+        while (extUndo.size() > MAX_EXT_UNDO) {                    // 문서 세션처럼 200단계(code-issues 8.13-2): 단계마다 파일 전체의 앞뒤 글을 둔다
+            extUndo.removeLast();
+            hist.removeLastOccurrence(Boolean.TRUE);
+        }
         redoHist.clear();
         extRedo.clear();
         session.clearRedo();
@@ -358,6 +363,8 @@ public final class EditorController {
     private java.util.Map<String, String> lastPrefs = java.util.Map.of();
     private String diskBase;
     private boolean overwriteArmed;
+    /** 덮어쓰기를 물을 때의 디스크 글. 그 뒤 밖에서 또 바뀌면 다시 묻는다(code-issues 8.13-1, 코드 창의 {@link #codeArmedDisk} 와 같다). */
+    private String overwriteArmedDisk;
 
     private java.util.Map<String, String> currentPrefs() {
         return java.util.Map.of("leftCollapsed", Boolean.toString(leftCollapsed),
@@ -631,9 +638,12 @@ public final class EditorController {
         g.fillRect(x, y, boxW, h, 0xD0000000);
         int textW = tm.width(text), inner = boxW - 12;
         g.pushClip(x + 6, y, inner, h);
-        int offset = textW > inner ? marqueeOffset(textW - inner, clock.getAsLong()) : 0;
-        g.drawText(text, x + 6 - offset, y + 3, color, false);
-        g.popClip();
+        try {
+            int offset = textW > inner ? marqueeOffset(textW - inner, clock.getAsLong()) : 0;
+            g.drawText(text, x + 6 - offset, y + 3, color, false);
+        } finally {
+            g.popClip();
+        }
     }
 
     /** 처음에 잠깐 멈추고 → 끝까지 천천히 → 잠깐 멈추고 → 되돌아온다. */
@@ -664,8 +674,11 @@ public final class EditorController {
         g.fillRect(x - 1, y - 1, w + 2, h + 2, withAlpha(color, a * 0.8f));
         g.fillRect(x, y, w, h, withAlpha(0xFF101018, a * 0.95f));
         g.pushClip(x + 1, y, w - 2, h);
-        g.drawText(status, x + 7, y + 4, withAlpha(color, a), false);
-        g.popClip();
+        try {
+            g.drawText(status, x + 7, y + 4, withAlpha(color, a), false);
+        } finally {
+            g.popClip();
+        }
     }
 
     /** 팬 계산용: 끄는 중이 아닐 때의 "가운데 작업 영역"(패널이 접혀 있으면 그만큼 넓다). */
@@ -677,16 +690,19 @@ public final class EditorController {
 
     // ---- 문서 다시 만들기 / 편집 적용 ----
 
-    private boolean reload() {
+    private boolean reload() { return reload(session.text()); }
+
+    /** {@code text} 로 문서를 만든다. 만들지 못하면 지금 문서를 그대로 두고 오류를 알린다(false). */
+    private boolean reload(String text) {
         try {
             sheetCache.clear();
-            UiDocument d = host.load(session.text());
+            UiDocument d = host.load(text);
             d.setAnimationsEnabled(false);
             d.layout(docW(), docH());
             if (applyTabs(d)) d.layout(docW(), docH());
             if (applyScrolls(d)) d.layout(docW(), docH());
             doc = d;
-            int count = XmlSource.parse(session.text()).all().size();
+            int count = XmlSource.parse(text).all().size();
             if (selected >= count) selected = -1;
             return true;
         } catch (UiParseException e) {
@@ -787,30 +803,15 @@ public final class EditorController {
     /** 텍스트 패치를 Undo 가능한 한 단계로 적용하고 화면을 갱신한다. 실패하면 되돌린다. */
     private boolean applyEdit(Function<XmlSource, String> patch) {
         int countBefore = XmlSource.parse(session.text()).all().size();
-        if (!session.edit(patch)) return false;
+        // 새 글로 문서를 먼저 만들어 보고, 만들어질 때만 세션에 쌓는다. 쌓은 뒤 되돌리면 200단계가 찬 세션은 가장 오래된 단계를
+        // 잃고 다시 실행 목록도 비워진다(code-issues 8.13-3)
+        if (!session.edit(patch, this::reload)) return false;
         if (XmlSource.parse(session.text()).all().size() != countBefore) multi.clear();   // 요소가 늘거나 줄면 번호가 밀린다
-        if (!reload()) {
-            rollbackFailedEdit();
-            return false;
-        }
         hist.push(false);
         redoHist.clear();
         extRedo.clear();
         setStatus("", false);
         return true;
-    }
-
-    /**
-     * 방금 한 문서 편집이 문서를 만들지 못했다: 되돌리고 다시 실행 목록을 비운다. {@code session.undo()} 가 깨진 글을
-     * 다시 실행 목록에 넣으므로, 비우지 않으면 Ctrl+Y 가 그 글을 돌려놓고 저장하면 깨진 문서가 쓰인다. 편집이 이미
-     * 세션의 다시 실행 목록을 비웠으므로 순서 기록에서도 문서 단계만 지운다. 실패한 편집은 스타일시트 파일을 건드리지
-     * 않았으니 외부 스타일시트 다시 실행은 그대로 둔다(파일이 바뀌었는지는 다시 실행할 때 {@link #writeExt} 가 본다).
-     */
-    private void rollbackFailedEdit() {
-        session.undo();
-        session.clearRedo();
-        redoHist.removeIf(Boolean.FALSE::equals);
-        reload();
     }
 
     // ---- 박스 조회 (문서 좌표) ----
@@ -947,7 +948,7 @@ public final class EditorController {
     }
 
     public boolean mousePressed(int x, int y, int button) {
-        if (code.isOpen()) return code.mousePressed(x, y, button);
+        if (code.isOpen()) return code.mousePressed(x, y, button, shiftDown);
         mouseX = x;
         mouseY = y;
         if (button == 1) {                                  // 가운데 버튼: 화면 이동
@@ -1155,8 +1156,11 @@ public final class EditorController {
     }
 
     /** 휠: 왼쪽 구조 트리 위에서는 목록 스크롤, 캔버스에서는 화면 이동. */
-    public boolean mouseScrolled(int x, int y, double amount) {
-        if (code.isOpen()) return code.mouseScrolled(x, y, amount);
+    public boolean mouseScrolled(int x, int y, double amount) { return mouseScrolled(x, y, 0, amount, false); }
+
+    /** 휠(가로 {@code amountX}, Shift 를 누른 채인가): 코드 편집기는 Shift+휠·가로 휠로 가로 스크롤. 나머지는 세로만 쓴다. */
+    public boolean mouseScrolled(int x, int y, double amountX, double amount, boolean shift) {
+        if (code.isOpen()) return code.mouseScrolled(x, y, amountX, amount, shift);
         if (itemPicker.isOpen()) {
             itemPicker.scroll(amount);
             return true;
@@ -1863,8 +1867,10 @@ public final class EditorController {
         }
         commitFieldQuietly();
         String disk = host.diskText();
-        if (!overwriteArmed && !java.util.Objects.equals(disk, diskBase)) {       // 에디터 밖에서 파일이 바뀌었다
+        if (!java.util.Objects.equals(disk, diskBase)                           // 에디터 밖에서 파일이 바뀌었다
+                && !(overwriteArmed && java.util.Objects.equals(disk, overwriteArmedDisk))) {
             overwriteArmed = true;
+            overwriteArmedDisk = disk;
             setStatus(I18n.tr("better_uiux.editor.status.changed_on_disk"), true);
             return false;
         }
@@ -1910,7 +1916,7 @@ public final class EditorController {
                 if (!reload()) {                                    // 밖에서 깨진 XML 을 저장했다: 지금 화면을 유지하고 reload 가 오류를 알린다
                     session.undo();
                     session.clearRedo();
-                    redoHist.removeIf(Boolean.FALSE::equals);       // rollbackFailedEdit 과 같다: 지운 세션 다시 실행의 순서 표시만 뺀다
+                    redoHist.removeIf(Boolean.FALSE::equals);       // 세션의 다시 실행을 비웠으니 순서 기록에서도 문서 단계만 뺀다
                     session.markSaved();
                     reload();
                     if (docCode) codeExternalChanged(disk);         // 코드 창에서는 깨진 글을 보고 고칠 수 있다
@@ -1994,6 +2000,15 @@ public final class EditorController {
     /** 코드 편집기의 글(열려 있지 않으면 빈 글). */
     public String codeText() { return code.text(); }
 
+    /** 시험용: 코드 편집기의 선택 {@code [시작, 끝]}(선택이 없으면 둘 다 커서). */
+    public int[] codeSelection() { return code.selection(); }
+
+    /** 시험용: 코드 편집기의 맨 위 줄(0부터). */
+    public int codeTopLine() { return code.topLine(); }
+
+    /** 시험용: 코드 편집기에서 글자 번호 {@code offset} 이 그려진 화면 자리 {@code [x, y]}. */
+    public int[] codePointOf(int offset) { return code.pointOf(offset); }
+
     /** 코드 편집기의 알림 줄. */
     public String codeMessage() { return code.message(); }
 
@@ -2030,28 +2045,26 @@ public final class EditorController {
         }
         if (!t.equals(session.text())) {
             int before = XmlSource.parse(session.text()).all().size();
-            if (session.edit(s -> t)) {
-                if (XmlSource.parse(t).all().size() != before) {
-                    multi.clear();
-                    selected = -1;
-                }
-                if (!reload()) {
-                    rollbackFailedEdit();
-                    return CodeEditorOverlay.SaveResult.fail(status, 0);
-                }
-                hist.push(false);
-                redoHist.clear();
-                extRedo.clear();
+            if (!session.edit(s -> t, this::reload)) return CodeEditorOverlay.SaveResult.fail(status, 0);   // 문서를 만들지 못함(reload 가 알렸다)
+            if (XmlSource.parse(t).all().size() != before) {
+                multi.clear();
+                selected = -1;
             }
+            hist.push(false);
+            redoHist.clear();
+            extRedo.clear();
         }
         boolean armed = overwriteArmed;
+        String armedDisk = overwriteArmedDisk;
         overwriteArmed = true;                                      // 바깥 변경은 위에서 코드 창 기준으로 이미 물었다: save() 가 다시 묻지 않는다
+        overwriteArmedDisk = host.diskText();
         boolean ok = save();
         if (ok) {
             codeBase = host.diskText();
             codeOverwriteArmed = false;
         } else {
             overwriteArmed = armed;
+            overwriteArmedDisk = armedDisk;
         }
         return ok ? CodeEditorOverlay.SaveResult.ok(status) : CodeEditorOverlay.SaveResult.fail(status, 0);
     }
@@ -2595,8 +2608,11 @@ public final class EditorController {
     public void paintDocument(UiGfx g) {
         doc.forcePseudo(selected, previewState == 1, previewState == 2, previewState == 3);   // 상태 미리보기(선택한 요소만)
         g.pushTransform(panX, panY, 1f, 0f, 0f, 0f);
-        doc.paint(g, -1, -1, -panX, -panY, viewW, viewH);      // 화면을 옮긴 만큼 보이는 영역도 옮긴다(문서 좌표)
-        g.popTransform();
+        try {
+            doc.paint(g, -1, -1, -panX, -panY, viewW, viewH);      // 화면을 옮긴 만큼 보이는 영역도 옮긴다(문서 좌표)
+        } finally {
+            g.popTransform();
+        }
     }
 
     public void paint(UiGfx g) {
@@ -2624,8 +2640,11 @@ public final class EditorController {
             paintBlankPicker(g);                             // 화면이 없으니 캔버스 대신 고르는 목록
         } else {
             g.pushTransform(panX, panY, 1f, 0f, 0f, 0f);
-            paintCanvasOverlay(g);
-            g.popTransform();
+            try {
+                paintCanvasOverlay(g);
+            } finally {
+                g.popTransform();
+            }
         }
         if (leftVisible()) paintLeftPanel(g);
         if (rightVisible()) paintProperties(g);
@@ -2969,39 +2988,42 @@ public final class EditorController {
         outliner.scroll = Math.max(0, Math.min(outliner.scroll, Math.max(0, rows.size() - visible)));
         int top = rowsTop();
         g.pushClip(0, top - 1, LEFT_W - 1, viewH - top + 1);
-        for (int i = outliner.scroll; i < rows.size() && i < outliner.scroll + visible; i++) {
-            Outliner.Row row = rows.get(i);
-            LayoutBox b = row.box();
-            int y = top + (i - outliner.scroll) * ROW_H;
-            int idx = b.node.sourceIndex();
-            boolean sel = idx == selected || multi.contains(idx);
-            boolean hot = mouseX >= 0 && mouseX < LEFT_W && mouseY >= y - 1 && mouseY < y - 1 + ROW_H && dnd == null;
-            if (sel) g.fillRect(0, y - 1, LEFT_W - 1, ROW_H, C_ROW_SEL);
-            else if (hot || idx == hoverIndex) g.fillRect(0, y - 1, LEFT_W - 1, ROW_H, C_ROW_HOVER);
-            int x = 3 + row.depth() * 8;
-            if (row.hasKids()) {
-                g.fillRect(x, y + 1, 7, 7, 0xFF2A2D3E);
-                g.drawText(row.collapsed() ? "+" : "-", x + 1, y, C_TEXT, false);
-            }
-            int chip = x + 9;
-            g.fillRect(chip, y + 1, 3, 7, tagColor(b.tag()));
-            g.drawText(fit(rowLabel(b), LEFT_W - chip - 10), chip + 6, y, sel ? C_SEL : C_TEXT, false);
-            Rect rowRect = new Rect(0, y - 1, LEFT_W, ROW_H);
-            regions.add(new Region(rowRect, () -> {
-                if (ctrlDown || shiftDown) {                                  // Ctrl/Shift+클릭: 여러 개 선택
-                    toggleMulti(idx);
-                    return;
+        try {
+            for (int i = outliner.scroll; i < rows.size() && i < outliner.scroll + visible; i++) {
+                Outliner.Row row = rows.get(i);
+                LayoutBox b = row.box();
+                int y = top + (i - outliner.scroll) * ROW_H;
+                int idx = b.node.sourceIndex();
+                boolean sel = idx == selected || multi.contains(idx);
+                boolean hot = mouseX >= 0 && mouseX < LEFT_W && mouseY >= y - 1 && mouseY < y - 1 + ROW_H && dnd == null;
+                if (sel) g.fillRect(0, y - 1, LEFT_W - 1, ROW_H, C_ROW_SEL);
+                else if (hot || idx == hoverIndex) g.fillRect(0, y - 1, LEFT_W - 1, ROW_H, C_ROW_HOVER);
+                int x = 3 + row.depth() * 8;
+                if (row.hasKids()) {
+                    g.fillRect(x, y + 1, 7, 7, 0xFF2A2D3E);
+                    g.drawText(row.collapsed() ? "+" : "-", x + 1, y, C_TEXT, false);
                 }
-                if (!multi.contains(idx) || idx == selected) multi.clear();
-                select(idx);
-                dnd = new Dnd(false, "", idx, mouseX, mouseY);
-            }));
-            if (row.hasKids()) {
-                final String key = row.key();
-                regions.add(new Region(new Rect(x - 1, y - 1, 10, ROW_H), () -> outliner.toggle(key)));
+                int chip = x + 9;
+                g.fillRect(chip, y + 1, 3, 7, tagColor(b.tag()));
+                g.drawText(fit(rowLabel(b), LEFT_W - chip - 10), chip + 6, y, sel ? C_SEL : C_TEXT, false);
+                Rect rowRect = new Rect(0, y - 1, LEFT_W, ROW_H);
+                regions.add(new Region(rowRect, () -> {
+                    if (ctrlDown || shiftDown) {                                  // Ctrl/Shift+클릭: 여러 개 선택
+                        toggleMulti(idx);
+                        return;
+                    }
+                    if (!multi.contains(idx) || idx == selected) multi.clear();
+                    select(idx);
+                    dnd = new Dnd(false, "", idx, mouseX, mouseY);
+                }));
+                if (row.hasKids()) {
+                    final String key = row.key();
+                    regions.add(new Region(new Rect(x - 1, y - 1, 10, ROW_H), () -> outliner.toggle(key)));
+                }
             }
+        } finally {
+            g.popClip();
         }
-        g.popClip();
     }
 
     private static String rowLabel(LayoutBox b) {
@@ -3048,9 +3070,12 @@ public final class EditorController {
                 int color = drop.valid() ? C_DROP_OK : C_DROP_BAD;
                 boolean doc = drop.onCanvas();            // 캔버스 위 표시는 문서 좌표 → 팬 변환 안에서 그린다
                 if (doc) g.pushTransform(panX, panY, 1f, 0f, 0f, 0f);
-                if (drop.highlight() != null) outline(g, drop.highlight(), color);
-                if (drop.line() != null) g.fillRect(drop.line().x(), drop.line().y(), drop.line().w(), drop.line().h(), color);
-                if (doc) g.popTransform();
+                try {
+                    if (drop.highlight() != null) outline(g, drop.highlight(), color);
+                    if (drop.line() != null) g.fillRect(drop.line().x(), drop.line().y(), drop.line().w(), drop.line().h(), color);
+                } finally {
+                    if (doc) g.popTransform();
+                }
             }
         }
 
@@ -3102,11 +3127,14 @@ public final class EditorController {
         int y = top + 3 - propScroll;
         Rect panel = new Rect(x0, top, RIGHT_W, viewH - top);
         g.pushClip(x0, top, RIGHT_W, viewH - top);
-        for (PropRow row : vis) {
-            if (y + ROW_H > top && y < viewH) paintPropRow(g, row, panel, x0, y, fieldX, fieldW);
-            y += rowH;
+        try {
+            for (PropRow row : vis) {
+                if (y + ROW_H > top && y < viewH) paintPropRow(g, row, panel, x0, y, fieldX, fieldW);
+                y += rowH;
+            }
+        } finally {
+            g.popClip();
         }
-        g.popClip();
         if (propMaxScroll > 0) {                                   // 스크롤 막대
             int trackH = viewH - top - 4, thumbH = Math.max(8, trackH * (viewH - top) / (vis.size() * rowH + 6));
             int thumbY = top + 2 + (trackH - thumbH) * propScroll / propMaxScroll;

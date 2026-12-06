@@ -102,7 +102,6 @@ tasks.named<ProcessResources>("processGametestResources") {
     inputs.property("gameTests", only.orElse(""))
     doLast {
         val wanted = only.orNull?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
-        if (wanted.isNullOrEmpty()) return@doLast
         val f = destinationDir.resolve("fabric.mod.json")
         @Suppress("UNCHECKED_CAST")
         val json = groovy.json.JsonSlurper().parse(f) as MutableMap<String, Any>
@@ -110,6 +109,12 @@ tasks.named<ProcessResources>("processGametestResources") {
         val entrypoints = json["entrypoints"] as MutableMap<String, Any>
         @Suppress("UNCHECKED_CAST")
         val all = entrypoints["fabric-client-gametest"] as List<String>
+        // WikiShots(위키 이미지 찍기, F11h)는 이름으로 고를 때만 돈다(전체 실행에서는 뺀다)
+        if (wanted.isNullOrEmpty()) {
+            entrypoints["fabric-client-gametest"] = all.filter { !it.endsWith(".WikiShotsClientGameTest") }
+            f.writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json)))
+            return@doLast
+        }
         val kept = all.filter { c -> wanted.any { c.substringAfterLast('.').contains(it, ignoreCase = true) } }
         if (kept.isEmpty()) throw GradleException("-PgameTests=${only.get()} 에 맞는 GameTest 가 없다: ${all.map { it.substringAfterLast('.') }}")
         entrypoints["fabric-client-gametest"] = kept
@@ -123,7 +128,10 @@ tasks.named<ProcessResources>("processGametestResources") {
 tasks.matching { it.name == "runClientGameTest" }.configureEach {
     (this as JavaExec).args("--width", "1920", "--height", "1080")
     // GameTest 는 화면의 문구(한국어)를 단정한다: 게임 언어와 상관없이 모드의 문구를 한국어로 고정한다(-Plang=en_us 로 바꿀 수 있다).
-    (this as JavaExec).jvmArgs("-Dbetteruiux.lang=" + (project.findProperty("lang") ?: "ko_kr"))
+    // WikiShots(위키 이미지)는 영어 UI 로 찍는다(영어·한국어 쪽이 같은 그림을 쓴다, F11h)
+    val wikiShots = providers.gradleProperty("gameTests").orNull?.contains("WikiShots", ignoreCase = true) == true
+    (this as JavaExec).jvmArgs("-Dbetteruiux.lang=" + (project.findProperty("lang") ?: if (wikiShots) "en_us" else "ko_kr"))
+    if (wikiShots) (this as JavaExec).jvmArgs("-Dbetteruiux.wikiImages=" + rootProject.layout.projectDirectory.dir("wiki/images").asFile.absolutePath)
     // 편집기 브리지의 찾기 파일을 사용자 홈(~/.better-uiux/bridges)이 아니라 빌드 폴더에 쓴다(GameTest 가 탐침으로 붙는다)
     (this as JavaExec).environment("BETTERUIUX_BRIDGE_DIR", layout.buildDirectory.dir("run/clientGameTest/bridges").get().asFile.absolutePath)
     // -PgfxBackend=vulkan|opengl : 그래픽 백엔드를 실행 인자로 고정해서 같은 GameTest(픽셀 검사 포함)를 돌린다(없으면 게임 기본값).

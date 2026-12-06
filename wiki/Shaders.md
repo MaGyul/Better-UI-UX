@@ -1,5 +1,7 @@
 # Shaders
 
+![The shader_demo pack](images/Shaders-demo.png)
+
 UI packs can draw element backgrounds and images with their own GLSL fragment shaders: flowing gradients, noise, a light that follows the mouse,
 glowing borders, image waves and dissolves. You write one function, `effect()`; the mod adds everything around it.
 
@@ -128,4 +130,4 @@ packs and shaders you write are yours.
 - Shaders draw backgrounds and images only. Reading what is behind the element or its children (refraction, post-processing) is not supported.
 - One pass per shader. `#include` and function-like macros are not supported in a way that is checked.
 - With CSS `filter` on the element, shader layers are not drawn.
-- Compile errors are not sent to VS Code yet; they appear in the game's error overlay.
+- Compile errors of a shader file on disk (your `config/better-uiux/shaders/` folder, a folder pack or a linked pack) also show up in VS Code on that file, at the reported line, while the extension is connected. Shaders inside a zip or jar pack only show them in the game's error overlay.

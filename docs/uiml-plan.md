@@ -76,7 +76,7 @@ UIML 은 레이아웃·스타일(.uicss)·스크립트(.uijs)는 많이 갖췄�
 - 표시(marker)는 트리에 남긴다(`LayoutEngine.isMeta`, `Selector.isMeta` 에 지시자 태그 추가). 계획의 "display: contents" 는 쓰지 않았다.
 - 다시 펼치는 시점: `refreshBindings` 끝에서 `directives.update(dataVersion)`. `dataVersion` 은 Java 바인딩 글자·스크립트 데이터가 바뀔 때 는다.
   구조 변경은 `insertNode/removeNode` 로 하므로 `markDirty` 와 MutationObserver 알림이 그대로 된다.
-- `test/each/key` 의 `<`, `&&` 는 `UiParser.escapeExpressionAttrs` 가 엔티티로 바꿔 읽는다(`<style>` 의 `&` 와 같은 방식).
+- `test/each/key` 의 `<`, `&&` 는 `UiParser.escapeLenientXml` 가 엔티티로 바꿔 읽는다(`<style>` 의 `&` 와 같은 방식).
 - 지시자는 문서를 만들 때만 연결된다 → 스크립트가 `<for>` 등을 만들면 `SecurityError`(`ScriptDom.BAD_TAGS`).
 - 경고(고아 `else`, 식 오류, 목록 아님, 상한, 겹친 key)는 `directiveWarning`(XML, 위치 포함). 문서를 만드는 동안 난 것은 첫 갱신 때 보낸다(파일 이름을 그때 안다).
 - 에디터: 펼친 복사본은 틀의 `sourceIndex` 를 물려받는다. 선택·편집 연동은 7단계.

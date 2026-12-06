@@ -124,7 +124,7 @@ final class MoreWidgets {
         @Override public boolean focusable() { return enabled(); }
 
         /** 숫자를 글로 친다(숫자·{@code . - e}). 포커스가 있으면 E·숫자 키가 컨테이너 단축키로 가지 않는다(screen-replace-plan 4.2). */
-        @Override public boolean acceptsText() { return true; }
+        @Override public boolean acceptsText() { return !readOnly(); }   // 읽기 전용 칸은 키를 컨테이너에 넘긴다(code-issues 8.14-12)
 
         @Override public Cursor cursor() { return enabled() ? Cursor.TEXT : null; }
 
@@ -161,6 +161,7 @@ final class MoreWidgets {
         }
 
         private void set(double v) {
+            if (readOnly()) return;                                    // readonly: 단추·휠·화살표·Home/End 도 값을 바꾸지 않는다(code-issues 8.15-6)
             double nv = snap(v);
             String text = fmt(nv);
             if (!text.equals(el.attr("value"))) {
@@ -221,11 +222,13 @@ final class MoreWidgets {
                     return true;
                 }
                 case BACKSPACE -> {
+                    if (readOnly()) return true;
                     startEdit();
                     model.backspace(ctrl);
                     return true;
                 }
                 case DELETE -> {
+                    if (readOnly()) return true;
                     startEdit();
                     model.delete(ctrl);
                     return true;
@@ -243,7 +246,7 @@ final class MoreWidgets {
 
         @Override
         public boolean charTyped(UiElement e, char c) {
-            if (!enabled() || !(Character.isDigit(c) || c == '.' || c == '-' || c == 'e' || c == 'E')) return c != ' ' && !Character.isISOControl(c);
+            if (!enabled() || readOnly() || !(Character.isDigit(c) || c == '.' || c == '-' || c == 'e' || c == 'E')) return c != ' ' && !Character.isISOControl(c);
             startEdit();
             model.insert(String.valueOf(c), 32);
             return true;

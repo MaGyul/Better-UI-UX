@@ -267,7 +267,7 @@ public final class ContainerWidgets {
     private static final java.util.Map<UiNode, java.util.Set<String>> WARNED = new java.util.WeakHashMap<>();
 
     private static void warnOnce(UiElement el, String kind, java.util.function.Supplier<String> message) {
-        if (el.document() == null) return;
+        if (el == null || el.document() == null) return;
         boolean first;
         synchronized (WARNED) { first = WARNED.computeIfAbsent(el.node(), n -> new java.util.HashSet<>()).add(kind); }
         if (first) el.document().warn(message.get());
@@ -314,6 +314,7 @@ public final class ContainerWidgets {
     static boolean tooltipAllowed(UiElement el, UiWidget.Frame frame, Cells c) {
         if (frame.mouseX() < 0 || frame.mouseY() < 0 || !frame.hovered() || c.carrying()) return false;
         UiDocument d = el.document();
+        if (d != null && d.slotCursor() != null) return false;               // 가상 커서에 든 동안(F11e): 바닐라처럼 칸 툴팁을 감춘다
         if (d == null || !(Minecraft.getInstance().gui.screen() instanceof UiHostScreen h) || h.document() != d) return false;
         if (d.overlayBlocks(el)) return false;
         for (UiNode n = el.node(); n != null; n = n.parent()) if (n.attr("tooltip") != null) return false;
@@ -417,7 +418,7 @@ public final class ContainerWidgets {
      * 목록 원소 → 스택. {@code null}·빈 글자는 빈 칸, 글자는 아이템 id(1개), {@code ItemStack} 은 그대로(복사), 맵은
      * {@code {id, count, name, enchanted, damage}}. 모르는 id 는 빈 칸(요소마다 한 번 경고).
      */
-    static ItemStack stackOf(UiElement el, Object v) {
+    public static ItemStack stackOf(UiElement el, Object v) {
         if (v == null) return ItemStack.EMPTY;
         if (v instanceof ItemStack s) return s.copy();
         String id;
@@ -480,9 +481,74 @@ public final class ContainerWidgets {
         int k = dataCellAt(el, x, y);
         if (k < 0) return false;
         Cells c = cells(el);
-        long n = c.cells().number(k);
-        el.document().fireSlotClick(el.node(), (int) n, button, c.dataItem(k));
+        int n = (int) c.cells().number(k);
+        UiDocument d = el.document();
+        Runnable def = pickupAttr(el) && !d.modShift() && (button == 0 || button == 2) ? () -> pickup(el, n, button) : null;
+        d.fireSlotClick(el.node(), n, button, c.dataItem(k), def);
         return true;
+    }
+
+    // ---- 데이터 칸끼리 집고 놓기(F11e, D37: pickup="true") ----
+
+    /** {@code pickup} 속성이 참인가(바인딩이면 푼다). */
+    static boolean pickupAttr(UiElement el) {
+        String v = el.attr("pickup");
+        if (v == null || !dataBacked(el)) return false;
+        if (v.indexOf('{') >= 0 && el.document() != null) v = el.document().resolveText(v);
+        return "true".equalsIgnoreCase(v.trim());
+    }
+
+    /**
+     * {@code pickup="true"} 의 기본 동작: 문서의 가상 커서와 칸 {@code n} 사이에서 바닐라처럼 집고 놓는다. 스크립트가 바꾼 뒤일 수 있어 지금 값을 다시 읽는다.
+     * 왼쪽: 집기 / 놓기 / 같은 아이템이면 합치기(최대 묶음까지) / 다르면 바꾸기. 오른쪽: 빈 커서면 절반(올림) 집기, 든 것이 있으면 하나 놓기(다르면 바꾸기).
+     * 게임 인벤토리는 건드리지 않는다.
+     */
+    static void pickup(UiElement el, int n, int button) {
+        UiDocument d = el.document();
+        if (d == null) return;
+        java.util.List<?> list = dataList(el);
+        Object cell = n >= 0 && n < list.size() ? list.get(n) : null;
+        Object cur = d.slotCursor();
+        ItemStack cs = stackOf(el, cell), hs = stackOf(el, cur);
+        if (cs.isEmpty() && hs.isEmpty()) return;
+        boolean same = !cs.isEmpty() && !hs.isEmpty() && ItemStack.isSameItemSameComponents(cs, hs);
+        int max = cs.isEmpty() ? hs.getMaxStackSize() : cs.getMaxStackSize();
+        Object newCell = cell, newCur = cur;
+        if (hs.isEmpty()) {                                                  // 집기: 전부(왼쪽) 또는 절반 올림(오른쪽)
+            int take = button == 2 ? (cs.getCount() + 1) / 2 : cs.getCount();
+            newCur = withCount(cell, take);
+            newCell = cs.getCount() - take <= 0 ? null : withCount(cell, cs.getCount() - take);
+        } else if (cs.isEmpty() || same) {                                  // 놓기·합치기: 전부(왼쪽) 또는 하나(오른쪽), 묶음 최대까지
+            int room = max - (cs.isEmpty() ? 0 : cs.getCount());
+            int put = Math.min(button == 2 ? 1 : hs.getCount(), room);
+            if (put <= 0) return;
+            newCell = withCount(cs.isEmpty() ? cur : cell, (cs.isEmpty() ? 0 : cs.getCount()) + put);
+            newCur = hs.getCount() - put <= 0 ? null : withCount(cur, hs.getCount() - put);
+        } else {                                                            // 다른 아이템: 바꾸기
+            newCell = cur;
+            newCur = cell;
+        }
+        if (!d.setSlotItem(el.node(), n, newCell)) {
+            warnOnce(el, "pickup-readonly", () -> I18n.tr("better_uiux.widget.pickup_readonly", el.attr("items")));
+            return;
+        }
+        d.setSlotCursor(newCur);
+    }
+
+    /** 값의 개수만 바꾼 복사본: 맵은 {@code count} 를, 글자(id)는 1 이 아니면 {@code {id, count}} 맵으로, {@code ItemStack} 은 그 개수로. */
+    static Object withCount(Object v, int count) {
+        if (v instanceof ItemStack s) return s.copyWithCount(count);
+        if (v instanceof java.util.Map<?, ?> m) {
+            java.util.Map<String, Object> copy = new java.util.LinkedHashMap<>();
+            m.forEach((k, x) -> copy.put(String.valueOf(k), x));
+            copy.put("count", count);
+            return copy;
+        }
+        if (count == 1) return v;
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("id", String.valueOf(v));
+        m.put("count", count);
+        return m;
     }
 
     // ---- 누를 수 있는 칸(F10e-6, screen-replace-plan 8.6 2단계) ----
@@ -823,6 +889,17 @@ public final class ContainerWidgets {
             java.util.List<UiElement> drawn = DRAWING.remove(doc);
             if (drawn == null) DRAWN.remove(doc);
             else DRAWN.put(doc, drawn);
+        }
+        Object virtual = doc == null ? null : doc.slotCursor();
+        if (virtual != null && mouseX >= 0) {                               // 데이터 칸의 가상 커서(F11e): 게임 커서 대신 이것을 그린다
+            ItemStack shown = stackOf(null, virtual);
+            if (!shown.isEmpty()) {
+                if (interactiveFrame == doc) interactiveFrame = null;
+                g.nextStratum();
+                g.item(shown, mouseX - 8, mouseY - 8);
+                g.itemDecorations(Minecraft.getInstance().font, shown, mouseX - 8, mouseY - 8);
+                return;
+            }
         }
         if (interactiveFrame != doc || doc == null) return;
         interactiveFrame = null;

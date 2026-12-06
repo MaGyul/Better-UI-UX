@@ -131,7 +131,9 @@ public final class StyleResolver {
                 String key = e.getKey().toLowerCase();
                 // <player-model scale="30"> 의 scale 은 모델 크기다(CSS scale 이 아니다). 전에는 CSS scale: 30 도 걸렸는데 모델(그림 속 그림)이 변환을
                 // 따르지 않아 보이지 않았다. 모델이 변환을 따르게 되면서 30배로 커지므로 이 속성은 스타일로 옮기지 않는다(code-issues 8.5-44)
-                if (key.equals("scale") && box.tag().equals("player-model")) continue;
+                // 같은 까닭으로 백엔드 태그(item-slot·item-grid·player-model)가 따로 선언한 속성(columns·count·frame·scale…)은 백엔드가 속성으로 읽는다.
+                // 스타일로 옮기면 CSS 이름과 겹치는 것(columns·count)이 엉뚱한 스타일 항목이 되므로 건너뛴다(code-issues 8.15-8)
+                if (backendAttr(box.tag(), key)) continue;
                 put(base, key, asset(key, e.getValue()));
             }
         }
@@ -509,6 +511,15 @@ public final class StyleResolver {
             if (a.decl().important()) important.add(ALIASES.getOrDefault(a.decl().prop(), a.decl().prop()));
         }
         return important;
+    }
+
+    private static final Set<String> BACKEND_ATTR_TAGS = Set.of("item-slot", "item-grid", "player-model");
+
+    /** 백엔드 태그가 자기 속성으로 선언한 이름인가(공통 속성은 아니다). 이런 속성은 스타일로 옮기지 않는다. */
+    static boolean backendAttr(String tag, String key) {
+        if (!BACKEND_ATTR_TAGS.contains(tag) || dev.magyul.betteruiux.core.doc.TagSpecs.COMMON.containsKey(key)) return false;
+        dev.magyul.betteruiux.core.doc.TagSpec spec = dev.magyul.betteruiux.core.doc.TagSpecs.get(tag);
+        return spec != null && spec.attrs().containsKey(key);
     }
 
     private static void put(StyleMap m, String key, String value) {

@@ -105,7 +105,7 @@ public final class TagSpecs {
         builtin(TagSpec.of("checkbox", Kind.LEAF, text, checked, required, onChange));
         builtin(TagSpec.of("toggle", Kind.LEAF, text, checked, required, onChange));
         builtin(TagSpec.of("number", Kind.LEAF, AttrSpec.of("value", Type.NUMBER), AttrSpec.of("min", Type.NUMBER), AttrSpec.of("max", Type.NUMBER),
-                AttrSpec.of("step", Type.NUMBER), required, onChange, AttrSpec.of("onSubmit", Type.ACTION)));
+                AttrSpec.of("step", Type.NUMBER), readonly, required, onChange, AttrSpec.of("onSubmit", Type.ACTION)));   // readonly: code-issues 8.15-6
         builtin(TagSpec.of("radio", Kind.LEAF, text, checked, AttrSpec.of("group", Type.STRING), required, onChange));
         builtin(TagSpec.of("slider", Kind.LEAF, AttrSpec.of("min", Type.NUMBER), AttrSpec.of("max", Type.NUMBER), AttrSpec.of("step", Type.NUMBER),
                 AttrSpec.of("value", Type.NUMBER), text, AttrSpec.of("show-value", Type.BOOL), required, onChange));
@@ -130,9 +130,9 @@ public final class TagSpecs {
         builtin(TagSpec.of("mod-widgets", Kind.LEAF, AttrSpec.of("mod", Type.STRING), AttrSpec.of("exclude", Type.STRING),
                 AttrSpec.oneOf("direction", "column", "row"), AttrSpec.of("fill", Type.BOOL)));
         // items="{바인딩}": 게임 메뉴가 아니라 스크립트·Java 가 준 목록으로 칸을 채운다(F10g-3, D32)
-        builtin(TagSpec.of("item-slot", Kind.LEAF, AttrSpec.of("slot", Type.INT), numbering, AttrSpec.of("frame", Type.BOOL), AttrSpec.of("items", Type.STRING), AttrSpec.of("interactive", Type.BOOL)));
+        builtin(TagSpec.of("item-slot", Kind.LEAF, AttrSpec.of("slot", Type.INT), numbering, AttrSpec.of("frame", Type.BOOL), AttrSpec.of("items", Type.STRING), AttrSpec.of("interactive", Type.BOOL), AttrSpec.of("pickup", Type.BOOL)));
         builtin(TagSpec.of("item-grid", Kind.LEAF, AttrSpec.of("from", Type.INT), AttrSpec.of("count", Type.INT), AttrSpec.of("columns", Type.INT),
-                numbering, AttrSpec.of("frame", Type.BOOL), AttrSpec.of("items", Type.STRING), AttrSpec.of("interactive", Type.BOOL)));
+                numbering, AttrSpec.of("frame", Type.BOOL), AttrSpec.of("items", Type.STRING), AttrSpec.of("interactive", Type.BOOL), AttrSpec.of("pickup", Type.BOOL)));
         builtin(TagSpec.of("player-model", Kind.LEAF, AttrSpec.of("scale", Type.INT)));
 
         // 문서 조립

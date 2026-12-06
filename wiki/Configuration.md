@@ -2,6 +2,8 @@
 
 # Configuration
 
+![The in-game config screen](images/Configuration-screen.png)
+
 All settings live in `config/better-uiux/config.toml`. The file is created with comments and default values the first time the game starts.
 You can edit it with any text editor or change most settings in the game's config screen.
 
@@ -17,7 +19,7 @@ commands = "say, tellraw"
 
 The file uses a small part of TOML: `[section]` headers, one `key = value` per line, and `#` comments.
 
-- Text values go in double quotes. Escapes are not supported, so a value cannot contain `"`. Inside quotes, ` #` is part of the text; after the closing quote, ` #` starts a comment (`message = "See #rules" # note` reads `See #rules`). If other text follows the closing quote, the value is read as before: everything up to ` #`, outer quotes removed.
+- Text values go in double quotes. Escapes are not supported, so a value cannot contain `"`. Inside quotes, ` #` is part of the text; after the closing quote, ` #` starts a comment (`message = "See #rules" # note` reads `See #rules`). If other text follows the closing quote, the value is read as before: everything up to ` #`, outer quotes removed. A `\` right before a quote keeps that quote inside the text, so write folder paths with `/` (`"D:/packs/"`) rather than ending them in `\`.
 - On/off values: `true`, `on`, `yes`, `1` mean on, and `false`, `off`, `no`, `0` mean off (any case, spaces ignored). Anything else uses the default and logs a warning.
 - Word values such as `[media] remote`, `[screens] foreignWidgets` and `[server] policy` ignore case and surrounding spaces (`" Off "` is `off`). An unknown word uses the default and logs a warning.
 - Lists inside a text value are comma separated (`"say, tellraw"`), except `[editor] linkedPacks`, which uses `|`.

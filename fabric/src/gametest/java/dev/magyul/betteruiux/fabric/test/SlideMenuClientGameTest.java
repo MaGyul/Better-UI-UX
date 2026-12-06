@@ -7,6 +7,7 @@ import dev.magyul.betteruiux.core.doc.UiConfig;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.mc26.UiApi;
+import dev.magyul.betteruiux.mc26.config.ConfigScreen;
 import dev.magyul.betteruiux.mc26.screen.UiHostScreen;
 import dev.magyul.betteruiux.mc26.screen.UiScreen;
 import java.io.IOException;
@@ -55,6 +56,24 @@ public class SlideMenuClientGameTest implements FabricClientGameTest {
             waitUntil(ctx, mc -> mc.gui.screen() instanceof StatsScreen, "통계 타일을 누르면 통계 화면이 열려야 한다");
             ctx.getInput().pressKey(KEY_ESCAPE);
             waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen s && "minecraft:pause".equals(s.replacedScreenId()), "통계에서 돌아오면 메뉴여야 한다");
+            ctx.waitTicks(10);
+
+            // 레일의 설정 버튼: 나가기 바로 위, 누르면 Better UI/UX 설정 화면, Esc 로 메뉴에 돌아온다(F11c)
+            int[] rail = ctx.computeOnClient(mc -> {
+                UiElement s = doc(mc).query(".rail-btn.settings");
+                UiElement e = doc(mc).query(".rail-btn.exit");
+                return new int[] {s.x() + s.width() / 2, s.y() + s.height() / 2, s.y() + s.height(), e.y(), s.x(), e.x(), s.width()};
+            });
+            check(rail[6] > 0 && rail[2] <= rail[3] && rail[3] - rail[2] <= 8 && rail[4] == rail[5],
+                    "설정 버튼이 나가기 바로 위에 있어야 한다: " + java.util.Arrays.toString(rail));
+            ctx.getInput().setCursorPos(rail[0] * gs, rail[1] * gs);
+            ctx.waitTicks(2);
+            ctx.getInput().pressMouse(MOUSE_BUTTON_LEFT);
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen s && ConfigScreen.SCREEN_ID.equals(s.uiId()), "설정 버튼을 누르면 설정 화면이 열려야 한다");
+            ctx.waitTicks(5);
+            ctx.takeScreenshot("slide-menu-config");
+            ctx.getInput().pressKey(KEY_ESCAPE);
+            waitUntil(ctx, mc -> mc.gui.screen() instanceof UiScreen s && "minecraft:pause".equals(s.replacedScreenId()), "설정에서 Esc 면 메뉴로 돌아와야 한다");
             ctx.waitTicks(10);
 
             // Esc: 닫힘 애니메이션(패널이 왼쪽으로) 뒤 게임

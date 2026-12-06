@@ -43,7 +43,7 @@ public final class GameModule implements ScriptModule {
         return """
                 'use strict';
                 const out = {
-                  /** {version, launchedVersion, inWorld, singleplayer, multiplayerServer, demo, multiplayerAllowed, paused}. */
+                  /** {version, launchedVersion, inWorld, singleplayer, multiplayerServer, demo, multiplayerAllowed, paused, versionText}. */
                   get info() { return host.call('info'); },
                   /** 타이틀 화면의 스플래시 문구(원래 타이틀 화면이 고른 것과 같다). 옵션에서 껐거나 타이틀 화면이 아니면 null. */
                   splash() { return host.call('splash'); },

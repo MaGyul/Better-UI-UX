@@ -317,7 +317,10 @@ public final class ScriptBridge {
                 host.setThreading(handle.scriptThread, handle.render); // 스크립트는 전용 스레드, 명령/경고는 렌더 스레드(awaitInit 중이면 기다리는 쪽이 돌린다)
                 // 내장 모듈(require('uiux:...')): 서버가 연 화면은 READ 모듈만, 사용자는 [scripting] modules 로 고른다
                 String origin = loc.id();
-                host.setModules(ScriptModules.global(), ModulePolicy.parse(configString("scripting.modules")),
+                // 이 모드의 내장 팩(better_uiux:vanilla 의 title.uijs 등)은 사용자가 modules 를 좁혀도 그대로 돈다: 막으면 대체한 화면이 빈 채 열린다(code-issues 8.10-1).
+                // 서버가 연 화면은 아래 ModuleOrigin.server 가 따로 막는다
+                boolean builtin = !options.serverUi() && origin.startsWith("better_uiux:");
+                host.setModules(ScriptModules.global(), builtin ? ModulePolicy.allowAll() : ModulePolicy.parse(configString("scripting.modules")),
                         options.serverUi() ? ModuleOrigin.server(origin) : ModuleOrigin.local(origin));
                 doc.setDefaultHoldMillis(configNumber("scripting.defaultHoldMillis", 250, 0, 5_000));
                 attachStorage(handle, host, loc);
