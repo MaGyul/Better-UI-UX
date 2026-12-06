@@ -618,10 +618,15 @@ public class McViewerClientGameTest implements FabricClientGameTest {
             }
             System.out.println("[mc-viewer test] viewer a vs b diff=" + viewDiff);
             check(viewDiff > 1500, "뷰어마다 카메라가 달라 같은 월드가 다르게 보여야 한다(달라진 픽셀 " + viewDiff + ")");
+            // 경고는 한 번만 나고 6초 뒤 사라진다(Diagnostics.TTL_MS): 느린 실행에서는 위의 기다림·스크린샷 사이에 지나가므로, 다시 열고 경고가 나기를 기다린다
+            ctx.runOnClient(mc -> UiOpener.open("gt_mcv9", base, false));
+            ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen scr && scr.uiId().equals("gt_mcv9")
+                    && scr.document().warnings().stream().anyMatch(m -> m.contains("id=\"stray\"")), 200);
             java.util.List<String> viewerWarnings = ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).document().warnings());
             System.out.println("[mc-viewer test] warnings=" + viewerWarnings);
             check(viewerWarnings.stream().anyMatch(m -> m.contains("id=\"stray\"")), "연결 안 된 뷰어(stray)에 경고가 나야 한다: " + viewerWarnings);
-            // 각 뷰어의 project 좌표를 클릭하면 이벤트에 그 뷰어 id 가 실려 온다.
+            // 각 뷰어의 project 좌표를 클릭하면 이벤트에 그 뷰어 id 가 실려 온다(다시 열었으므로 스크립트가 좌표를 쓸 때까지 기다린다).
+            ctx.waitFor(mc -> text(mc, "#pa").contains(",") && text(mc, "#pb").contains(","), 200);
             double scale9 = ctx.computeOnClient(mc -> (double) mc.getWindow().getGuiScale());
             var in9 = ctx.getInput();
             for (String id : new String[] {"a", "b"}) {
@@ -1145,6 +1150,10 @@ public class McViewerClientGameTest implements FabricClientGameTest {
         ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen scr && scr.uiId().equals(id));
         ctx.waitTicks(waitTicks);
         return read(ctx.takeScreenshot(shotName));
+    }
+
+    private static String text(net.minecraft.client.Minecraft mc, String selector) {
+        return mc.gui.screen() instanceof UiScreen s && s.document().query(selector) != null ? s.document().query(selector).text() : "";
     }
 
     private static String text(ClientGameTestContext ctx, String selector) {

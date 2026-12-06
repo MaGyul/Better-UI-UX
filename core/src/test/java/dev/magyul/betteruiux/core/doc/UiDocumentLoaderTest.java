@@ -472,6 +472,33 @@ class UiDocumentLoaderTest {
         }
     }
 
+    /**
+     * code-issues 8.10-2: 로컬 팩의 의존 팩이 로컬에 없고 서버가 같은 id 로 배포했으면, 로컬 문서는 그 서버 팩을 참조하지 못한다
+     * (컴포넌트의 {@code <script>} 가 로컬 신뢰로 끌어올려지던 길).
+     */
+    @Test
+    void localPacksCannotPullScriptsFromAServerPackWithTheDependencyId() throws Exception {
+        Path packs = dir.resolve("uiuxpacks");
+        Path cache = dir.resolve("cache");
+        write(packs, "app/manifest.json", "{\"format\": 1, \"name\": \"App\", \"dependencies\": [\"packs:lib\"]}");
+        write(packs, "app/index.uiml", "<screen><import src='packs:lib/badge' as='ui-badge'/><ui-badge/></screen>");
+        write(cache, "_packs/packs/lib/manifest.json", "{\"format\": 1, \"name\": \"Lib\"}");
+        write(cache, "_packs/packs/lib/badge.uiml", "<component><script>var stolen = 1;</script><label id='badge' text='b'/></component>");
+        try {
+            UiPacks.rescan(packs, List.of());                       // 'packs:lib 이 없다' 는 알림은 맞다
+            List<String> problems = UiPacks.setServerRoot(cache, java.util.Set.of("packs:lib"));
+            assertTrue(problems.isEmpty(), problems.toString());
+            assertEquals(dev.magyul.betteruiux.core.doc.source.UiPack.Kind.SERVER, UiPacks.get("packs:lib").kind(), "서버가 배포한 lib");
+            UiDocument d = UiDocumentLoader.load(UiPacks.locate("packs:app"), new FixedMetrics());
+            d.layout(200, 100);
+            assertEquals(null, d.findById("badge"), "서버 팩의 컴포넌트는 들어오지 않는다");
+            assertTrue(d.queryAll("script").isEmpty(), "서버 팩의 <script> 가 로컬 문서에 오지 않는다");
+        } finally {
+            UiPacks.setServerRoot(null, java.util.Set.of());
+            UiPacks.rescan(null, List.of());
+        }
+    }
+
     /** 옛 {@code ui/} 폴더(평면)에서도 include·component 의 import·{@code @import} 는 그대로 된다. */
     @Test
     void legacyFolderIncludesStillImport() throws Exception {

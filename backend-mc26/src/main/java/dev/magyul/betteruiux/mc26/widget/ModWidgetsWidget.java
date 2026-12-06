@@ -104,7 +104,7 @@ public final class ModWidgetsWidget implements UiWidget {
         }
         if (!(gfx.unwrapped() instanceof McGfx mc)) return;
         int gap = intAttr("gap", 4);
-        boolean row = row(), fill = "true".equalsIgnoreCase(String.valueOf(el.attr("fill")).trim());
+        boolean row = row(), fill = dev.magyul.betteruiux.core.xml.UiNode.boolAttr(el.attr("fill"), "fill", false);
         int cx = x, cy = y, lineH = 0;
         for (ShadowScreen.Foreign f : widgets()) {
             AbstractWidget wd = f.widget();

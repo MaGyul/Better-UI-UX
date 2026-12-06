@@ -115,7 +115,8 @@ public final class UiElement {
 
     private void setStyleRaw(String prop, String value) {
         Map<String, String> m = new LinkedHashMap<>();
-        for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(node.attr("style"))) m.put(d.prop(), d.value());
+        // 다른 선언의 !important 는 그대로 둔다: 전에는 값만 다시 써 지워졌다(code-issues 8.12-2). 새로 쓰는 값은 그 값 그대로(!important 를 적으면 그것도)
+        for (Stylesheet.Declaration d : Stylesheet.parseDeclarations(node.attr("style"))) m.put(d.prop(), d.important() ? d.value() + " !important" : d.value());
         String key = Stylesheet.propName(prop);          // --변수 는 대소문자를 구분한다
         if (value == null) m.remove(key);
         else m.put(key, value);

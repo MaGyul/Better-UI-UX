@@ -38,6 +38,20 @@ class PlayerModelBoxTest {
     }
 
     @Test
+    void backendSlotTagAttributesDoNotBecomeStyle() throws Exception {
+        // code-issues 8.15-8: item-grid 의 columns·count, item-slot 의 frame 은 백엔드가 속성으로 읽는다. 공통 속성(width)과 다른 태그는 그대로
+        UiDocument d = UiDocument.parse("<screen><item-grid id=\"g\" columns=\"3\" count=\"6\" frame=\"false\" width=\"40\"/>"
+                + "<item-slot id=\"s\" slot=\"2\" frame=\"false\"/><grid id=\"lay\" columns=\"3\"/></screen>", new FixedMetrics());
+        d.layout(300, 200);
+        assertNull(d.query("#g").box().style.get("columns"));
+        assertNull(d.query("#g").box().style.get("count"));
+        assertNull(d.query("#g").box().style.get("frame"));
+        assertEquals("40", d.query("#g").box().style.get("width"));
+        assertNull(d.query("#s").box().style.get("frame"));
+        assertEquals("3", d.query("#lay").box().style.get("columns"), "<grid columns> 는 레이아웃 스타일이다");
+    }
+
+    @Test
     void noMouseLooksAtTheBoxCenter() {
         PlayerModelBox.Placed p = PlayerModelBox.place(null, 10, 20, 50, 70, 30);
         assertEquals(35f, p.lookX(-1));

@@ -32,6 +32,7 @@ declare var onmouseenter: ((this: typeof globalThis, ev: MouseEvent) => any) | n
 declare var onmouseleave: ((this: typeof globalThis, ev: MouseEvent) => any) | null;
 declare var onpointerdown: ((this: typeof globalThis, ev: PointerEvent) => any) | null;
 declare var onpointerup: ((this: typeof globalThis, ev: PointerEvent) => any) | null;
+declare var onpointercancel: ((this: typeof globalThis, ev: PointerEvent) => any) | null;
 declare var onpointermove: ((this: typeof globalThis, ev: PointerEvent) => any) | null;
 declare var onpointerover: ((this: typeof globalThis, ev: PointerEvent) => any) | null;
 declare var onpointerout: ((this: typeof globalThis, ev: PointerEvent) => any) | null;

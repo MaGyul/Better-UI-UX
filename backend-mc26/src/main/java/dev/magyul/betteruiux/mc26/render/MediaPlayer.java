@@ -138,7 +138,7 @@ final class MediaPlayer {
         Minecraft mc = Minecraft.getInstance();
         Thread t = new Thread(() -> {
             try {
-                Path f = MediaSources.resolve(src);
+                Path f = MediaSources.resolve(src, video ? dev.magyul.betteruiux.core.net.RemoteMedia.Kind.VIDEO : dev.magyul.betteruiux.core.net.RemoteMedia.Kind.AUDIO);   // 크기 상한은 태그를 따른다(D21)
                 MediaDecoder.Info i;
                 try (MediaDecoder d = MediaDecoders.open(f, ext, new MediaDecoder.Options(MediaSources.PLAYER_MAX_SIDE, video, true))) {
                     i = d.info();

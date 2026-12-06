@@ -572,6 +572,9 @@
       if (v) this.setAttribute('enabled', 'false');
       else { this.removeAttribute('enabled'); this.removeAttribute('disabled'); }
     }
+    // 위젯과 같은 HTML 식 읽기(code-issues 8.15-6)
+    get readOnly() { return D.flag(this[UID], 'readonly'); }
+    set readOnly(v) { if (v) this.setAttribute('readonly', 'true'); else this.removeAttribute('readonly'); }
     get hidden() { return this.style.getPropertyValue('visible') === 'false'; }
     set hidden(v) { this.style.setProperty('visible', v ? 'false' : null); }
     get title() { return this.getAttribute('title') || ''; }
@@ -929,6 +932,24 @@
 
   const document = Object.create(Document.prototype);
   Object.defineProperty(globalThis, 'document', {value: document, writable: false, configurable: true});
+
+  // ---- document.slotCursor: items 칸끼리 집고 놓는 문서의 가상 커서(F11e). 게임 인벤토리와 상관없다 ----
+  Object.defineProperty(Document.prototype, 'slotCursor', {
+    get: function () {
+      const json = D.slotCursorGet();
+      return json == null ? null : R.jsonParse(json);
+    },
+    set: function (v) {
+      if (v == null) {
+        D.slotCursorSet(null);
+        return;
+      }
+      const json = R.jsonStringify(v);
+      if (json === undefined) throw new TypeError('document.slotCursor: value is not JSON-serializable');
+      D.slotCursorSet(json);
+    },
+    enumerable: true, configurable: true
+  });
 
   // ---- document.data: 문서의 {이름} 바인딩에 값을 준다 ----
   // 값은 JSON 으로 보내고, 읽을 때는 문서의 지금 값(양방향 바인딩 {=이름} 으로 바뀐 것 포함)의 얼린 복사본을 돌려준다

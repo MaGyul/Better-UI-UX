@@ -43,6 +43,8 @@ public final class Interpolator {
         if (ca != null && cb != null) return color(ca, cb, t);
         Double na = number(a), nb = number(b);
         if (na != null && nb != null) return format(na + (nb - na) * t);
+        String one = single(a, b, t);
+        if (one != null) return one;
         String sh = shaders(a, b, t);
         if (sh != null) return sh;
         String fn = functions(a, b, t);
@@ -80,7 +82,11 @@ public final class Interpolator {
                 if (!ux.equals(uy)) {                              // 0 은 단위가 없어도 된다
                     if (x == 0 && ux.isEmpty()) ux = uy;
                     else if (y == 0 && uy.isEmpty()) uy = ux;
-                    else return null;
+                    else if (angle(ux) && angle(uy)) {             // deg ↔ turn 등: 도로 맞춘다(code-issues 8.14-5)
+                        x = toDeg(x, ux);
+                        y = toDeg(y, uy);
+                        ux = uy = "deg";
+                    } else return null;
                 }
                 if (k > 1) out.append(", ");
                 out.append(format(x + (y - x) * t)).append(ux);
@@ -229,6 +235,36 @@ public final class Interpolator {
     }
 
     /** 숫자 + 선택적 단위({@code px % deg}). */
+    /**
+     * 단위가 붙은 숫자 하나끼리(code-issues 8.14-5): 단위가 같으면 그 단위로({@code opacity: 50%} → {@code 100%}, {@code 10em} → {@code 20em}),
+     * 둘 다 각도면 도로 바꿔 보간한다({@code 90deg} ↔ {@code 0.5turn}). 해당하지 않으면 null.
+     */
+    private static String single(String a, String b, double t) {
+        String ta = a.trim(), tb = b.trim();
+        if (ta.isEmpty() || tb.isEmpty() || ta.indexOf(' ') >= 0 || tb.indexOf(' ') >= 0 || ta.contains("(") || tb.contains("(")) return null;
+        String ua = unit(ta), ub = unit(tb);
+        if (ua.isEmpty() && ub.isEmpty()) return null;
+        Double x = unitNumber(ta), y = unitNumber(tb);
+        if (x == null || y == null) return null;
+        if (ua.equals(ub)) return format(x + (y - x) * t) + ua;
+        if (angle(ua) && angle(ub)) {
+            double dx = toDeg(x, ua), dy = toDeg(y, ub);
+            return format(dx + (dy - dx) * t) + "deg";
+        }
+        return null;
+    }
+
+    private static boolean angle(String u) { return u.equals("deg") || u.equals("turn") || u.equals("rad") || u.equals("grad"); }
+
+    private static double toDeg(double v, String u) {
+        return switch (u) {
+            case "turn" -> v * 360;
+            case "rad" -> Math.toDegrees(v);
+            case "grad" -> v * 0.9;
+            default -> v;
+        };
+    }
+
     private static Double unitNumber(String s) {
         String u = unit(s);
         try {

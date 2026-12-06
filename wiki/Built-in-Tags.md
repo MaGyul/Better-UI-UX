@@ -2,6 +2,8 @@
 
 # Built-in Tags
 
+![Widgets from the built-in API demo](images/Built-in-Tags-widgets.png)
+
 Every tag built into Better UI/UX, with its own attributes and behaviour. All drawn tags also take the
 [common attributes](UIML-Reference#common-attributes) (`id class style tooltip enabled visible onClick context-menu name type container-area`) and any CSS property as an attribute.
 The language itself — events, bindings, reuse, directives — is in [UIML Reference](UIML-Reference).
@@ -19,7 +21,7 @@ When the user changes it, `onChange` runs. All of them accept `enabled="false"`.
 | `toggle` | `text` `checked` `required` `onChange` | On/off switch with the same value as a checkbox. Click, Enter, Space; ← turns off, → turns on |
 | `radio` | `text` `checked` `group` `required` `onChange` | Only one radio of the same `group` is on |
 | `slider` | `min` (0) `max` (100) `step` (1) `value` `text` `show-value` `required` `onChange` | Drag, or when focused ←/→ (Shift ×10), Home/End, mouse wheel. Shows `text: value`; with `show-value="false"` only `text` (when your text already contains the value) |
-| `number` | `value` `min` `max` `step` (1) `required` `onChange` `onSubmit` | Number field with +/− buttons, wheel, ↑/↓ (Shift ×10), Home/End (min/max). Typed numbers are snapped to range and step on Enter or when focus leaves; Esc cancels. From a value off the step grid, one step goes to the next valid value in that direction |
+| `number` | `value` `min` `max` `step` (1) `readonly` `required` `onChange` `onSubmit` | Number field with +/− buttons, wheel, ↑/↓ (Shift ×10), Home/End (min/max). Typed numbers are snapped to range and step on Enter or when focus leaves; Esc cancels. From a value off the step grid, one step goes to the next valid value in that direction |
 | `textfield` | `value` `placeholder` `maxlength` (256) `readonly` `required` `onChange` `onSubmit` | One-line text. Selection, copy/paste and IME work as in the chat box. Enter runs `onSubmit` |
 | `textarea` | `value` `placeholder` `rows` (4) `maxlength` (2048) `readonly` `required` `onChange` `onSubmit` | Multi-line text. Long lines wrap at words and the box scrolls (wheel). Enter adds a line, **Ctrl+Enter runs `onSubmit`**. ↑/↓ move by visible line, Home/End to the line's start/end (with Ctrl: the whole text) |
 | `select` | `options` `values` `value` `placeholder` `required` `onChange` | Drop-down. `options` is a comma-separated list. With `values`, `options` are the labels shown and `value` gets the matching entry of `values` — so labels can be translated with `{t:key}` while the value stays the same. ↑/↓ change the value directly |
@@ -40,6 +42,9 @@ but typing, pasting, cutting, deleting, new lines and IME input don't change the
 `:read-write` matches only an enabled `<textfield>` or `<textarea>` without `readonly`. Everything else matches `:read-only`, including `<textfield enabled="false">` and every `<number>`.
 Selectors read a one-way bound `readonly="{locked}"` as off (see above), so that field matches `:read-write`. Write `readonly="{=locked}"` if styles should follow.
 Adding or removing `readonly` while the field has focus takes effect from the next frame: typing and IME switch on or off without refocusing.
+
+`readonly` on `<number>` keeps the value as it is: typing, the +/− buttons, the wheel and the arrow keys don't change it.
+A read-only field gets no `beforeinput` event. Scripts read and set the flag with `el.readOnly`.
 
 **Keyboard**: Tab / Shift+Tab move focus (buttons too — Enter or Space presses them), Esc releases focus. A `<scroll>`/`<list>` scrolls so that the element Tab moves to is fully visible.
 
@@ -282,8 +287,20 @@ document.querySelector('item-grid').addEventListener('slotclick', e => console.l
 - Entries: `null` (empty), an item id, or `{id, count, name, enchanted, damage}`. From Java also an `ItemStack`: `doc.set("shop.items", List.of(...))`
   or a binding/data source. An unknown id leaves the slot empty with one warning. At most 1024 entries.
 - Slots draw like inventory slots: count, durability bar, enchantment glint, the vanilla tooltip on hover, and they fade with `opacity`.
-- Clicking a slot sends `slotclick` to scripts (`index` in the list, `button`, `shift`, `item` as given; it bubbles) and `UiEvent.Type.SLOT_CLICK` to Java
-  (`ev.slot()`, `ev.button()`, `ev.shift()`). Clicks between slots go to the elements behind.
+- Clicking a slot sends `slotclick` to scripts (`index` in the list, `button` 0 left / 1 middle / 2 right as in the DOM, `shift`, `item` as given; it bubbles) and `UiEvent.Type.SLOT_CLICK` to Java
+  (`ev.slot()`, `ev.button()`, `ev.shift()`, `ev.item()`). Clicks between slots go to the elements behind.
+- The game inventory never changes. Inside the handler you change the list yourself:
+  - `e.setItem(value)` replaces the clicked entry in the list the `items` binding points at (no need to assign `document.data` again; past the end, the list grows with empty slots).
+  - The document has a **virtual cursor** for moving items between these slots: `e.carried` / `e.setCarried(value)`, or `document.slotCursor` anywhere.
+    While it holds an item, the item follows the mouse like a carried item and slot tooltips are hidden. It is emptied when the screen closes; giving the item back is up to your script.
+  - Java: `ev.carried()`, `ev.setCarried(v)`, `ev.setItem(v)`, `doc.slotCursor()` / `doc.setSlotCursor(v)`. `setItem` writes script data paths, or changes a modifiable `List` from a Java binding in place.
+- **`pickup="true"`** gives the slots vanilla-like pick-up and place without a script: left click picks up, places, merges the same item up to its stack size, or swaps;
+  right click picks up half or places one. Shift+click only sends the event. It runs after `slotclick`, and `e.preventDefault()` cancels it.
+  Items move only between data slots of the same document.
+
+```html
+<item-grid items="{bag}" count="9" pickup="true"/>
+```
 - On a replaced container screen these elements are never used for the menu's slots.
 - Set `count` when the list length changes: the grid's size is measured at layout.
 

@@ -49,14 +49,20 @@ public final class EditSession {
      *
      * @return 텍스트가 바뀌었으면 true
      */
-    public boolean edit(Function<XmlSource, String> patch) {
+    public boolean edit(Function<XmlSource, String> patch) { return edit(patch, t -> true); }
+
+    /**
+     * {@link #edit(Function)} 와 같지만 새 글을 {@code accept} 가 받아들일 때만 쌓는다(에디터: 그 글로 문서를 만들 수 있을 때).
+     * 받아들이지 않으면 되돌리기·다시 실행 목록을 건드리지 않는다. 쌓은 뒤 되돌리면 단계가 찬 목록은 가장 오래된 단계를 잃는다.
+     */
+    public boolean edit(Function<XmlSource, String> patch, java.util.function.Predicate<String> accept) {
         String next;
         try {
             next = patch.apply(XmlSource.parse(text));
         } catch (IllegalArgumentException e) {
             return false;
         }
-        if (next == null || next.equals(text)) return false;
+        if (next == null || next.equals(text) || !accept.test(next)) return false;
         push(text);
         text = next;
         redo.clear();

@@ -110,7 +110,9 @@ public final class ExternalImages {
             if (known != null) return known;
         }
         Entry e = entry(name, onReady);
-        return e.state == State.READY ? new int[] {e.image.width(), e.image.height()} : null;
+        if (e.state == State.READY) return new int[] {e.image.width(), e.image.height()};
+        // 쫓겨난 뒤 다시 보여 해독하는 동안에도 기억해 둔 크기로 놓는다: 아니면 스크롤할 때 아래 내용이 잠깐 올라갔다 내려온다(code-issues 8.12-8 b)
+        return e.state == State.LOADING ? knownSize(name) : null;
     }
 
     /**
@@ -249,6 +251,8 @@ public final class ExternalImages {
      * 그 프레임에 그린 것은 상한을 넘어도 둔다(쫓아내면 다음 프레임에 또 해독해 끝없이 돈다). 불러오는 중인 것도 둔다.
      */
     static void endFrame(long ended) {
+        for (Entry x : RETIRED) release(x);                         // 파일이 바뀌어 버린 항목: 그 프레임의 그리기가 다 쓴 뒤에 닫는다
+        RETIRED.clear();
         long total = 0;
         for (Entry x : CACHE.values()) total += x.cost();
         Iterator<Entry> it = CACHE.values().iterator();
@@ -268,10 +272,17 @@ public final class ExternalImages {
     /** 지금까지 시작한 불러오기 수(GameTest 용: 쫓아내기·다시 해독이 반복되지 않는지). */
     public static int loadCount() { return loads; }
 
+    /**
+     * 파일이 바뀌어 다시 불러올 항목을 뺀다. 텍스처는 프레임 끝({@link #endFrame})에 닫는다: 같은 프레임에 앞서 줄 선 그리기가
+     * 그 텍스처를 쓸 수 있다(영상과 같다, code-issues 8.12-8 a).
+     */
     private static void discard(String name, Entry e) {
-        release(e);
+        if (e.texture != null) RETIRED.add(e);
         CACHE.remove(name);
     }
+
+    /** 프레임 끝에 닫을, 버린 항목. 렌더 스레드만 쓴다. */
+    private static final List<Entry> RETIRED = new ArrayList<>();
 
     private static void release(Entry e) {
         if (e.texture != null) {

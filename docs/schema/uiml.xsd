@@ -201,7 +201,7 @@
       <xs:attribute name="title" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -223,7 +223,7 @@
       <xs:attribute name="use" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -243,7 +243,7 @@
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -263,7 +263,7 @@
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -283,7 +283,7 @@
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -303,7 +303,7 @@
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -323,7 +323,7 @@
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -342,11 +342,11 @@
     <xs:complexType mixed="true">
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="direction">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="vertical"/><xs:enumeration value="horizontal"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="vertical"/><xs:enumeration value="horizontal"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([vV][eE][rR][tT][iI][cC][aA][lL]|[hH][oO][rR][iI][zZ][oO][nN][tT][aA][lL]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -371,7 +371,7 @@
       <xs:attribute name="item-height" type="int"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -392,7 +392,7 @@
       <xs:attribute name="columns" type="int"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -413,7 +413,7 @@
       <xs:attribute name="title" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -434,7 +434,7 @@
       <xs:attribute name="modal" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -455,11 +455,11 @@
       <xs:attribute name="for" type="xs:string"/>
       <xs:attribute name="open" type="bool"/>
       <xs:attribute name="placement">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="bottom"/><xs:enumeration value="top"/><xs:enumeration value="left"/><xs:enumeration value="right"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="bottom"/><xs:enumeration value="top"/><xs:enumeration value="left"/><xs:enumeration value="right"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][oO][tT][tT][oO][mM]|[tT][oO][pP]|[lL][eE][fF][tT]|[rR][iI][gG][hH][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -480,7 +480,7 @@
       <xs:attribute name="onSubmit" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -501,7 +501,7 @@
       <xs:attribute name="text" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -522,7 +522,7 @@
       <xs:attribute name="text" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -545,7 +545,7 @@
       <xs:attribute name="tex" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -565,7 +565,7 @@
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -585,7 +585,7 @@
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -608,7 +608,7 @@
       <xs:attribute name="size" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -633,7 +633,7 @@
       <xs:attribute name="tex" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -657,7 +657,7 @@
       <xs:attribute name="text" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -681,7 +681,7 @@
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -705,7 +705,7 @@
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -727,12 +727,13 @@
       <xs:attribute name="min" type="number"/>
       <xs:attribute name="max" type="number"/>
       <xs:attribute name="step" type="number"/>
+      <xs:attribute name="readonly" type="flag-readonly"/>
       <xs:attribute name="required" type="flag-required"/>
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="onSubmit" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -757,7 +758,7 @@
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -785,7 +786,7 @@
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -812,7 +813,7 @@
       <xs:attribute name="onSubmit" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -840,7 +841,7 @@
       <xs:attribute name="onSubmit" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -864,7 +865,7 @@
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -888,7 +889,7 @@
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -914,7 +915,7 @@
       <xs:attribute name="onChange" type="xs:string"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -944,7 +945,7 @@
       <xs:attribute name="preservespitch" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -974,7 +975,7 @@
       <xs:attribute name="preservespitch" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -998,7 +999,7 @@
       <xs:attribute name="shadow" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -1017,11 +1018,11 @@
     <xs:complexType mixed="true">
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="light">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="3d"/><xs:enumeration value="flat"/><xs:enumeration value="entity"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="3d"/><xs:enumeration value="flat"/><xs:enumeration value="entity"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*(3[dD]|[fF][lL][aA][tT]|[eE][nN][tT][iI][tT][yY]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -1042,12 +1043,12 @@
       <xs:attribute name="mod" type="xs:string"/>
       <xs:attribute name="exclude" type="xs:string"/>
       <xs:attribute name="direction">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="column"/><xs:enumeration value="row"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="column"/><xs:enumeration value="row"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([cC][oO][lL][uU][mM][nN]|[rR][oO][wW]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="fill" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -1067,14 +1068,15 @@
       <xs:sequence><xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
       <xs:attribute name="slot" type="int"/>
       <xs:attribute name="numbering">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="menu"/><xs:enumeration value="inventory"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="menu"/><xs:enumeration value="inventory"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([mM][eE][nN][uU]|[iI][nN][vV][eE][nN][tT][oO][rR][yY]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="frame" type="bool"/>
       <xs:attribute name="items" type="xs:string"/>
       <xs:attribute name="interactive" type="bool"/>
+      <xs:attribute name="pickup" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -1096,14 +1098,15 @@
       <xs:attribute name="count" type="int"/>
       <xs:attribute name="columns" type="int"/>
       <xs:attribute name="numbering">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="menu"/><xs:enumeration value="inventory"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="menu"/><xs:enumeration value="inventory"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([mM][eE][nN][uU]|[iI][nN][vV][eE][nN][tT][oO][rR][yY]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="frame" type="bool"/>
       <xs:attribute name="items" type="xs:string"/>
       <xs:attribute name="interactive" type="bool"/>
+      <xs:attribute name="pickup" type="bool"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>
@@ -1124,7 +1127,7 @@
       <xs:attribute name="scale" type="int"/>
       <xs:attribute name="name" type="xs:string"/>
       <xs:attribute name="type">
-        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
+        <xs:simpleType><xs:union memberTypes="binding"><xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="button"/><xs:enumeration value="submit"/><xs:enumeration value="reset"/></xs:restriction></xs:simpleType><xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([bB][uU][tT][tT][oO][nN]|[sS][uU][bB][mM][iI][tT]|[rR][eE][sS][eE][tT]|[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT]|var\(.*\))\s*"/></xs:restriction></xs:simpleType></xs:union></xs:simpleType>
       </xs:attribute>
       <xs:attribute name="id" type="xs:string"/>
       <xs:attribute name="class" type="xs:string"/>

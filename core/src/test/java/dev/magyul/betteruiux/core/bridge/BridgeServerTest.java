@@ -246,6 +246,29 @@ class BridgeServerTest {
         }
     }
 
+    @Test
+    void aSlowRequestIsInterruptedWhenItsConnectionCloses() throws Exception {
+        // code-issues 8.10-7: 끊긴 연결의 link 가 확인 창을 120초 동안 붙잡지 않는다
+        CountDownLatch started = new CountDownLatch(1), interrupted = new CountDownLatch(1);
+        BridgeServer.Handler h = (type, req) -> {
+            started.countDown();
+            try {
+                Thread.sleep(30_000);
+            } catch (InterruptedException e) {
+                interrupted.countDown();
+            }
+            return Map.of();
+        };
+        try (BridgeServer srv = new BridgeServer(h, Map::of, Set.of("wait"))) {
+            Conn c = new Conn(srv.port());
+            hello(c, srv);
+            c.send("{\"t\":\"wait\",\"id\":1}");
+            assertTrue(started.await(3, TimeUnit.SECONDS));
+            c.close();
+            assertTrue(interrupted.await(3, TimeUnit.SECONDS), "연결이 끊기면 기다리는 요청을 멈춘다");
+        }
+    }
+
     /**
      * 서버가 끊을 때까지 기다린 밀리초({@code waitMs} 안에 끊지 않으면 -1). 줄이 오면 실패.
      */

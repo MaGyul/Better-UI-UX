@@ -13,3 +13,7 @@ stays under the Apache License 2.0 (see ../LICENSE).
 Bundled third-party code:
 - glsl-transformer 2.0.2 (AGPL-3.0) - https://github.com/IrisShaders/glsl-transformer
 - ANTLR 4 runtime 4.13.1 (BSD-3-Clause) - https://www.antlr.org
+- Apache Commons Collections 4 (the classes glsl-transformer ships, Apache-2.0) - https://commons.apache.org/proper/commons-collections/
+
+In the addon jar these libraries are moved (relocated, unmodified otherwise) under
+dev.magyul.betteruiux.shader.lib so they cannot clash with another mod's copy.

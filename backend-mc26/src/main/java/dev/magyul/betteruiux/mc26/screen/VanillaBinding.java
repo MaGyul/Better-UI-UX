@@ -503,7 +503,7 @@ public final class VanillaBinding {
             List<Object> ab = new ArrayList<>();
             UiNode root = doc.root();
             boolean bookOff = shadow.host() instanceof UiContainerScreen && shadow.original instanceof net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen<?>
-                    && (root == null || !"true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-slots")).trim()));
+                    && (root == null || !dev.magyul.betteruiux.core.xml.UiNode.boolAttr(root.attr("vanilla-slots"), "vanilla-slots", false));
             for (UiElement e : doc.queryAll("[vanilla]")) {
                 String sel = String.valueOf(e.attr("vanilla")).trim();
                 if (sel.equals("screen")) {                                        // 원래 화면 자신(컨테이너의 GUI 영역)
@@ -517,7 +517,7 @@ public final class VanillaBinding {
                     continue;
                 }
                 Object t = findTarget(all, entries, sel);
-                boolean render = "true".equalsIgnoreCase(String.valueOf(e.attr("vanilla-render")).trim());
+                boolean render = dev.magyul.betteruiux.core.xml.UiNode.boolAttr(e.attr("vanilla-render"), "vanilla-render", false);
                 if (t == null) {
                     visible(e, false);
                     continue;

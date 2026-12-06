@@ -74,7 +74,9 @@ public final class RichTextWidget implements UiWidget {
         if (!(gfx.unwrapped() instanceof McGfx mc)) return;
         String c = frame.element() == null ? null : frame.element().style("color");
         int color = c == null ? 0xFFFFFFFF : Colors.parse(c, 0xFFFFFFFF);
-        boolean shadow = !"false".equalsIgnoreCase(String.valueOf(el.attr("shadow")).trim());
+        // 글자 그리기(UiPainter)와 같은 읽기: 계산된 스타일의 shadow(상속, 시트로도 끈다), StyleMap.bool 규칙(code-issues 8.15-3)
+        String sv = el.style("shadow");
+        boolean shadow = dev.magyul.betteruiux.core.layout.StyleMap.boolValue(sv != null ? sv : el.attr("shadow"), true);
         boolean center = "center".equalsIgnoreCase(String.valueOf(frame.element() == null ? null : frame.element().style("text-align")).trim());
         int lh = font().lineHeight, cy = y;
         for (FormattedCharSequence line : lines(w)) {
