@@ -282,6 +282,8 @@ interface SlotClickEvent extends Event {
   /** 0 왼쪽, 1 가운데, 2 오른쪽. */
   readonly button: number;
   readonly shift: boolean;
+  /** 누른 횟수. `pickup="true"` 칸을 든 채 250ms 안에 두 번 누르면 2(기본 동작은 같은 아이템 모으기). */
+  readonly detail: number;
   /** 누른 칸의 값(`setItem` 뒤에는 새 값). */
   readonly item: SlotItem;
   /** 문서의 가상 커서에 든 아이템(`document.slotCursor`). 게임 인벤토리와 상관없다. */
@@ -290,6 +292,18 @@ interface SlotClickEvent extends Event {
   setCarried(item: SlotItem): void;
   /** `items` 바인딩이 가리키는 목록의 이 칸을 바꾼다. 썼으면 true. */
   setItem(item: SlotItem): boolean;
+}
+
+/** `slotdrag`: `pickup="true"` 칸에서 아이템을 든 채 여러 칸을 끌고 뗐다. `preventDefault()` 하면 나누지 않는다. */
+interface SlotDragEvent extends Event {
+  /** 끈 칸들(목록의 번호, 끈 순서). */
+  readonly indices: number[];
+  /** 0 왼쪽(고르게 나누기), 2 오른쪽(하나씩). */
+  readonly button: number;
+  /** 문서의 가상 커서에 든 아이템(`document.slotCursor`). */
+  readonly carried: SlotItem;
+  /** 가상 커서의 아이템을 바꾼다(null 이면 비운다). */
+  setCarried(item: SlotItem): void;
 }
 
 interface ToggleEvent extends Event {
@@ -400,6 +414,7 @@ interface ElementEventMap {
   volumechange: Event;
   ratechange: Event;
   slotclick: SlotClickEvent;
+  slotdrag: SlotDragEvent;
 }
 
 interface DocumentEventMap extends ElementEventMap {

@@ -297,6 +297,11 @@ document.querySelector('item-grid').addEventListener('slotclick', e => console.l
 - **`pickup="true"`** gives the slots vanilla-like pick-up and place without a script: left click picks up, places, merges the same item up to its stack size, or swaps;
   right click picks up half or places one. Shift+click only sends the event. It runs after `slotclick`, and `e.preventDefault()` cancels it.
   Items move only between data slots of the same document.
+  - While holding an item, **drag** across slots of the same grid and release: left spreads the stack evenly, right puts one in each (as in vanilla).
+    The slots show the result while you drag, and the cursor shows what is left. Scripts get `slotdrag` (`indices` in the order you dragged, `button`,
+    `carried`, `setCarried()`), Java gets `UiEvent.Type.SLOT_DRAG` (`ev.slots()`); `e.preventDefault()` cancels the split.
+  - **Double-click**: click a stack to pick it up, then click again within 250 ms to collect the same item from every `pickup="true"` slot
+    of the document, up to the stack size (partial stacks first). The second click is a `slotclick` with `detail` 2 (Java `ev.detail()`).
 
 ```html
 <item-grid items="{bag}" count="9" pickup="true"/>

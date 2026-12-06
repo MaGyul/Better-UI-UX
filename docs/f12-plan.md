@@ -69,6 +69,12 @@ NeoForge 손 시험 6번: 데이터 칸의 `pickup="true"` 는 집기·놓기·�
 **테스트**: core 단위(나누기 셈, 최대 묶음, 다른 아이템 칸 건너뛰기, 모으기 순서), GT `InventoryWidgets` 에 끌기·더블 클릭.
 위키 Built-in-Tags 의 `pickup` 절(EN·KO).
 
+**한 일(2026-12-07)**: core `SlotMath`(나누기·모으기 셈), `UiDocument.fireSlotDrag`·`fireSlotClick(..., detail, def)`, `UiEvent` 의
+`SLOT_DRAG`·`detail()`·`slots()`, 런타임 `slotdrag`(`indices` 는 진짜 배열, `carried`/`setCarried`), d.ts. 백엔드 `ContainerWidgets.DataInput`:
+빈 커서로 누르면 바로 집고, 든 채 누르면 뗄 때 정한다(바닐라 QUICK_CRAFT·PICKUP_ALL 과 같은 순서). 끌기는 누른 요소 안의 칸만 모은다
+(격자 둘을 건너 나누지 않는다). 미리보기는 칸에 나눈 뒤 개수, 커서에 남을 개수(0 이면 노란 0). 다른 아이템 칸은 받지 않는다.
+시험: `SlotMathTest`, `SlotCursorTest`, `SlotClickScriptTest`, GT `InventoryWidgets`(왼쪽·오른쪽 끌기, 더블 클릭).
+
 ## F12c 스크립트가 `<image>` 의 `src` 에 팩 안 경로 쓰기
 
 9b 손 시험: 서버 팩 화면에서 `img.src = 'spin.gif'` 가 SecurityError 였다. 문서대로다: 스크립트는 `<video>`/`<audio>` 의 `src`·`poster` 에만
@@ -115,4 +121,4 @@ NeoForge 손 시험 6번: 데이터 칸의 `pickup="true"` 는 집기·놓기·�
 | D46 | VS Code 확장 버전 | **정함(추천대로): 확장이 바뀐 릴리스마다 올린다**(다음은 0.2.0) |
 
 ## 진행
-- [ ] F12a  - [ ] F12b  - [x] F12c(2026-12-07)  - [ ] F12d  - [ ] F12e(선택)
+- [ ] F12a  - [x] F12b(2026-12-07)  - [x] F12c(2026-12-07)  - [ ] F12d  - [ ] F12e(선택)

@@ -156,7 +156,7 @@ label.normalize();                             // 이웃한 텍스트 노드를 
 | 키보드 | `keydown`, `keyup`(포커스 요소, 없으면 루트) | `key`(`"Enter"`, `"a"`, `"ArrowLeft"`) `code`(`"KeyA"`), 수정키 |
 | 글자 | `beforeinput`(넣기 전, 취소 가능) | `data` `inputType`(`"insertText"`) |
 | 값 | `input`, `change`(위젯 값이 바뀜), `submit`(글자 칸의 Enter 또는 `<form>` — `event.detail` 에 폼 값), `reset` | |
-| 칸 | `slotclick`(`items` 로 채운 칸을 누름: `index`, `button`, `shift`, `item`, `carried`, `setItem()`, `setCarried()`) | [내장 태그](Built-in-Tags-ko#스크립트java-가-채우는-칸) |
+| 칸 | `slotclick`(`items` 로 채운 칸을 누름: `index`, `button`, `shift`, `detail`, `item`, `carried`, `setItem()`, `setCarried()`), `slotdrag`(`pickup="true"` 칸을 든 채 끎: `indices`, `button`, `carried`, `setCarried()`) | [내장 태그](Built-in-Tags-ko#스크립트java-가-채우는-칸) |
 | 포커스 | `focus`, `blur`(버블 안 함), `focusin`, `focusout` | |
 | popover | `toggle` | `newState`(`open` / `closed`) |
 | 창 | `load`, `DOMContentLoaded`, `storage` | |

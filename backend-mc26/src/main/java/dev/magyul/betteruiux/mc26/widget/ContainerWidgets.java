@@ -4,6 +4,7 @@ package dev.magyul.betteruiux.mc26.widget;
 import dev.magyul.betteruiux.mc26.render.McGfx;
 import dev.magyul.betteruiux.mc26.screen.UiHostScreen;
 import dev.magyul.betteruiux.api.UiGfx;
+import dev.magyul.betteruiux.core.doc.SlotMath;
 import dev.magyul.betteruiux.core.doc.UiDocument;
 import dev.magyul.betteruiux.core.doc.UiElement;
 import dev.magyul.betteruiux.core.doc.UiWidget;
@@ -447,10 +448,13 @@ public final class ContainerWidgets {
     }
 
     /** 데이터 칸 하나: 틀, 스택과 장식(개수·내구도), 마우스가 위면 바닐라 아이템 툴팁. 반투명은 F10c 처럼 칸의 불투명도. */
-    private static Painted paintDataCell(UiGfx gfx, UiElement el, Object entry, int fx, int fy, boolean framed, boolean tooltip, UiWidget.Frame frame) {
+    private static Painted paintDataCell(UiGfx gfx, UiElement el, Object entry, int n, int fx, int fy, boolean framed, boolean tooltip, UiWidget.Frame frame) {
         if (framed) frame(gfx, fx, fy);
         if (!(gfx.unwrapped() instanceof McGfx mc)) return null;
-        ItemStack stack = stackOf(el, entry);
+        noteDataDrawn(el);
+        ItemStack real = stackOf(el, entry);
+        ItemStack pre = DATA.preview(el, n);   // 끄는 중(F12b): 나눈 뒤 개수를 미리 보인다
+        ItemStack stack = pre != null ? pre : real;
         if (stack.isEmpty()) return new Painted(ItemStack.EMPTY, null);
         var g = mc.graphics();
         var font = Minecraft.getInstance().font;
@@ -483,8 +487,11 @@ public final class ContainerWidgets {
         Cells c = cells(el);
         int n = (int) c.cells().number(k);
         UiDocument d = el.document();
-        Runnable def = pickupAttr(el) && !d.modShift() && (button == 0 || button == 2) ? () -> pickup(el, n, button) : null;
-        d.fireSlotClick(el.node(), n, button, c.dataItem(k), def);
+        if (pickupAttr(el) && !d.modShift() && (button == 0 || button == 2)) {   // 끌어서 나누기·더블 클릭 모으기는 뗄 때 정한다(F12b)
+            DATA.press(el, n, button, c.dataItem(k));
+            return true;
+        }
+        d.fireSlotClick(el.node(), n, button, c.dataItem(k), null);
         return true;
     }
 
@@ -549,6 +556,216 @@ public final class ContainerWidgets {
         m.put("id", String.valueOf(v));
         m.put("count", count);
         return m;
+    }
+
+    // ---- pickup="true" 의 끌어서 나누기·더블 클릭 모으기(F12b, D43/D44) ----
+
+    /** 이번 프레임에 그린 {@code pickup="true"} 데이터 칸 요소(더블 클릭 모으기와 끌기가 찾는 목록). {@link #DRAWING} 처럼 {@link #paintCarried} 에서 넘긴다. */
+    private static final java.util.Map<UiDocument, java.util.LinkedHashSet<UiElement>> DATA_DRAWING = new java.util.WeakHashMap<>();
+    private static final java.util.Map<UiDocument, java.util.LinkedHashSet<UiElement>> DATA_DRAWN = new java.util.WeakHashMap<>();
+
+    private static void noteDataDrawn(UiElement el) {
+        if (el.document() != null && pickupAttr(el)) DATA_DRAWING.computeIfAbsent(el.document(), d -> new java.util.LinkedHashSet<>()).add(el);
+    }
+
+    /** 마우스 아래의 데이터 칸 번호({@code items} 목록 번호, 없으면 -1). */
+    private static int dataNumberAtMouse(UiElement el) {
+        UiDocument d = el.document();
+        if (d == null || d.overlayBlocks(el)) return -1;
+        Minecraft mc = Minecraft.getInstance();
+        var window = mc.getWindow();
+        int[] p = d.localPoint(el, (int) mc.mouseHandler.getScaledXPos(window), (int) mc.mouseHandler.getScaledYPos(window));
+        int k = dataCellAt(el, p[0], p[1]);
+        return k < 0 ? -1 : (int) cells(el).cells().number(k);
+    }
+
+    private static Object dataEntry(UiElement el, int n) {
+        java.util.List<?> list = dataList(el);
+        return n >= 0 && n < list.size() ? list.get(n) : null;
+    }
+
+    /**
+     * 데이터 칸의 바닐라식 끌기(AbstractContainerScreen 의 QUICK_CRAFT·PICKUP_ALL 을 문서의 가상 커서로 옮겼다). 빈 커서로 누르면 바로 {@code slotclick}
+     * (기본 동작 = 집기). 든 채 누르면 끌기를 시작하고 뗄 때 정한다: 끈 칸이 둘 이상이면 {@code slotdrag}(기본 동작 = 나누기), 같은 칸을 250ms 안에
+     * 다시 눌렀으면 {@code slotclick} {@code detail} 2(기본 동작 = 모으기), 아니면 뗀 칸에 {@code slotclick}(기본 동작 = 놓기). 끌기는 누른 요소 안의 칸만 모은다.
+     * 맨 위 화면 하나만 입력을 받으므로 상태도 하나다.
+     */
+    static final class DataInput {
+        UiDocument doc;
+        UiElement el;
+        boolean dragging, doubleclick, skipRelease;
+        int dragButton = -1;
+        final java.util.LinkedHashSet<Integer> cells = new java.util.LinkedHashSet<>();
+        dev.magyul.betteruiux.core.xml.UiNode lastNode;
+        int lastN = -1, lastButton = -1;
+        long lastTime;
+
+        void press(UiElement e, int n, int button, Object item) {
+            UiDocument d = e.document();
+            if (d != doc) {
+                doc = d;
+                dragging = false;
+                cells.clear();
+                lastNode = null;
+            }
+            if (dragging && button != dragButton) return;                   // 끄는 동안 다른 단추: 바닐라처럼 무시
+            long now = System.currentTimeMillis();
+            doubleclick = e.node() == lastNode && n == lastN && button == lastButton && button == 0 && now - lastTime < 250;
+            lastNode = e.node();
+            lastN = n;
+            lastButton = button;
+            lastTime = doubleclick ? 0 : now;                               // 세 번째 누름은 다시 한 번 누름
+            el = e;
+            cells.clear();
+            if (d.slotCursor() == null) {
+                dragging = false;
+                skipRelease = true;
+                d.fireSlotClick(e.node(), n, button, item, () -> pickup(e, n, button));
+                return;
+            }
+            dragging = true;
+            skipRelease = false;
+            dragButton = button;
+            add(e, n);                                                      // 누른 칸부터(바닐라처럼 그 칸에 머물다 떼면 보통 클릭)
+        }
+
+        void dragged(UiElement e) {
+            if (dragging && e == el) add(e, dataNumberAtMouse(e));
+        }
+
+        /** 든 아이템을 받을 수 있는 칸이면 끈 칸에 넣는다: 비었거나 같은 아이템이고 덜 찼으며, 든 개수가 끈 칸 수보다 많을 때. */
+        private void add(UiElement e, int n) {
+            if (n < 0 || cells.contains(n)) return;
+            ItemStack hs = stackOf(e, doc.slotCursor());
+            if (hs.isEmpty() || hs.getCount() <= cells.size()) return;
+            ItemStack cs = stackOf(e, dataEntry(e, n));
+            if (!cs.isEmpty() && (!ItemStack.isSameItemSameComponents(cs, hs) || cs.getCount() >= cs.getMaxStackSize())) return;
+            cells.add(n);
+        }
+
+        void released(UiElement e, int button) {
+            if (e != el) return;
+            if (skipRelease) {
+                skipRelease = false;
+                return;
+            }
+            if (!dragging) return;
+            dragging = false;
+            UiDocument d = doc;
+            if (button != dragButton || d == null) {
+                cells.clear();
+                return;
+            }
+            if (doubleclick && button == 0) {
+                doubleclick = false;
+                int n = lastN;
+                cells.clear();
+                d.fireSlotClick(e.node(), n, 0, dataEntry(e, n), 2, () -> gather(d));
+                return;
+            }
+            if (cells.size() >= 2) {
+                int[] ns = cells.stream().mapToInt(Integer::intValue).toArray();
+                cells.clear();
+                d.fireSlotDrag(e.node(), ns, button, () -> split(e, ns, button));
+                return;
+            }
+            cells.clear();
+            int n = dataNumberAtMouse(e);
+            if (n >= 0) d.fireSlotClick(e.node(), n, button, dataEntry(e, n), () -> pickup(e, n, button));
+        }
+
+        /** 끄는 중 칸 {@code n} 에 보일 예측 스택(끈 칸이 둘 이상일 때만, 아니면 null). */
+        ItemStack preview(UiElement e, int n) {
+            if (!dragging || e != el || cells.size() < 2 || !cells.contains(n)) return null;
+            int[] ns = cells.stream().mapToInt(Integer::intValue).toArray();
+            ItemStack hs = stackOf(e, doc.slotCursor());
+            if (hs.isEmpty()) return null;
+            int[] have = haves(e, ns, hs);
+            int[] add = SlotMath.split(hs.getCount(), have, hs.getMaxStackSize(), dragButton == 0);
+            for (int i = 0; i < ns.length; i++) if (ns[i] == n) return hs.copyWithCount(Math.max(1, have[i] + add[i]));
+            return null;
+        }
+
+        /** 끄는 중 커서에 남을 개수(끌지 않으면 -1). */
+        int remainder(UiDocument d) {
+            if (!dragging || d != doc || el == null || cells.size() < 2) return -1;
+            int[] ns = cells.stream().mapToInt(Integer::intValue).toArray();
+            ItemStack hs = stackOf(el, doc.slotCursor());
+            if (hs.isEmpty()) return -1;
+            int left = hs.getCount();
+            for (int a : SlotMath.split(hs.getCount(), haves(el, ns, hs), hs.getMaxStackSize(), dragButton == 0)) left -= a;
+            return Math.max(0, left);
+        }
+    }
+
+    private static final DataInput DATA = new DataInput();
+
+    /** 칸마다 이미 든 개수. 다른 아이템이 든 칸은 묶음 최대로 셈해(받지 않는다) 나누기에서 빠진다. */
+    private static int[] haves(UiElement el, int[] ns, ItemStack held) {
+        int[] have = new int[ns.length];
+        for (int i = 0; i < ns.length; i++) {
+            ItemStack cs = stackOf(el, dataEntry(el, ns[i]));
+            have[i] = cs.isEmpty() ? 0 : ItemStack.isSameItemSameComponents(cs, held) ? cs.getCount() : held.getMaxStackSize();
+        }
+        return have;
+    }
+
+    /** 끌어서 나누기의 기본 동작: 가상 커서의 아이템을 끈 칸들에 나눈다(왼쪽 고르게, 오른쪽 하나씩). 스크립트가 바꾼 뒤일 수 있어 지금 값을 다시 읽는다. */
+    static void split(UiElement el, int[] ns, int button) {
+        UiDocument d = el.document();
+        if (d == null) return;
+        Object cur = d.slotCursor();
+        ItemStack hs = stackOf(el, cur);
+        if (hs.isEmpty()) return;
+        int[] have = haves(el, ns, hs);
+        int[] add = SlotMath.split(hs.getCount(), have, hs.getMaxStackSize(), button == 0);
+        int used = 0;
+        for (int i = 0; i < ns.length; i++) {
+            if (add[i] <= 0) continue;
+            Object cell = dataEntry(el, ns[i]);
+            Object next = withCount(have[i] == 0 ? cur : cell, have[i] + add[i]);
+            if (!d.setSlotItem(el.node(), ns[i], next)) {
+                warnOnce(el, "pickup-readonly", () -> I18n.tr("better_uiux.widget.pickup_readonly", el.attr("items")));
+                break;
+            }
+            used += add[i];
+        }
+        int left = hs.getCount() - used;
+        d.setSlotCursor(left <= 0 ? null : withCount(cur, left));
+    }
+
+    /**
+     * 더블 클릭 모으기의 기본 동작(D43): 같은 문서의 {@code pickup="true"} 칸 전부에서 가상 커서와 같은 아이템을 묶음 최대까지 가져온다
+     * (바닐라처럼 덜 찬 칸 먼저, 그린 순서대로).
+     */
+    static void gather(UiDocument d) {
+        Object cur = d.slotCursor();
+        ItemStack hs = stackOf(null, cur);
+        if (hs.isEmpty()) return;
+        java.util.List<UiElement> els = new java.util.ArrayList<>();
+        java.util.List<Integer> ns = new java.util.ArrayList<>();
+        java.util.List<Integer> counts = new java.util.ArrayList<>();
+        for (UiElement e : DATA_DRAWN.getOrDefault(d, new java.util.LinkedHashSet<>())) {
+            if (e.document() != d || !pickupAttr(e)) continue;
+            java.util.List<?> list = dataList(e);
+            for (int n = 0; n < list.size(); n++) {
+                ItemStack cs = stackOf(e, list.get(n));
+                if (cs.isEmpty() || !ItemStack.isSameItemSameComponents(cs, hs)) continue;
+                els.add(e);
+                ns.add(n);
+                counts.add(cs.getCount());
+            }
+        }
+        int[] take = SlotMath.gather(hs.getCount(), counts.stream().mapToInt(Integer::intValue).toArray(), hs.getMaxStackSize());
+        int got = 0;
+        for (int i = 0; i < take.length; i++) {
+            if (take[i] <= 0) continue;
+            UiElement e = els.get(i);
+            int n = ns.get(i), left = counts.get(i) - take[i];
+            if (!d.setSlotItem(e.node(), n, left <= 0 ? null : withCount(dataEntry(e, n), left))) continue;
+            got += take[i];
+        }
+        if (got > 0) d.setSlotCursor(withCount(cur, hs.getCount() + got));
     }
 
     // ---- 누를 수 있는 칸(F10e-6, screen-replace-plan 8.6 2단계) ----
@@ -890,14 +1107,21 @@ public final class ContainerWidgets {
             if (drawn == null) DRAWN.remove(doc);
             else DRAWN.put(doc, drawn);
         }
+        if (doc != null) {
+            java.util.LinkedHashSet<UiElement> data = DATA_DRAWING.remove(doc);
+            if (data == null) DATA_DRAWN.remove(doc);
+            else DATA_DRAWN.put(doc, data);
+        }
         Object virtual = doc == null ? null : doc.slotCursor();
         if (virtual != null && mouseX >= 0) {                               // 데이터 칸의 가상 커서(F11e): 게임 커서 대신 이것을 그린다
             ItemStack shown = stackOf(null, virtual);
             if (!shown.isEmpty()) {
                 if (interactiveFrame == doc) interactiveFrame = null;
+                int left = DATA.remainder(doc);                             // 끄는 중(F12b): 바닐라처럼 남을 개수(0 이면 노란 0)
+                ItemStack drawn = left < 0 ? shown : shown.copyWithCount(Math.max(1, left));
                 g.nextStratum();
-                g.item(shown, mouseX - 8, mouseY - 8);
-                g.itemDecorations(Minecraft.getInstance().font, shown, mouseX - 8, mouseY - 8);
+                g.item(drawn, mouseX - 8, mouseY - 8);
+                g.itemDecorations(Minecraft.getInstance().font, drawn, mouseX - 8, mouseY - 8, left == 0 ? net.minecraft.ChatFormatting.YELLOW + "0" : null);
                 return;
             }
         }
@@ -928,9 +1152,15 @@ public final class ContainerWidgets {
             return dataBacked(el) ? dataPress(el, x, y, button) : slotPress(el, x, y, button);
         }
 
-        @Override public void mouseDragged(UiElement e, int x, int y) { if (!dataBacked(el)) INPUT.dragged(el.document()); }
+        @Override public void mouseDragged(UiElement e, int x, int y) {
+            if (dataBacked(el)) DATA.dragged(el);
+            else INPUT.dragged(el.document());
+        }
 
-        @Override public void mouseReleased(UiElement e, int x, int y, int button) { if (!dataBacked(el)) INPUT.released(el.document(), button); }
+        @Override public void mouseReleased(UiElement e, int x, int y, int button) {
+            if (dataBacked(el)) DATA.released(el, button);
+            else INPUT.released(el.document(), button);
+        }
 
         @Override public int intrinsicWidth() { return 18; }
 
@@ -948,7 +1178,7 @@ public final class ContainerWidgets {
             }
             boolean lit = !c.data() && interactiveHover(el, frame, x, y, false) == 0;
             boolean live = !c.data() && interactiveNow(el);
-            Painted p = c.data() ? paintDataCell(gfx, el, c.dataItem(0), fx, fy, framed(el), tooltip, frame)
+            Painted p = c.data() ? paintDataCell(gfx, el, c.dataItem(0), (int) c.cells().number(0), fx, fy, framed(el), tooltip, frame)
                     : paintCell(gfx, c.target(0), fx, fy, framed(el), tooltip, lit, live, frame);
             PAINTED.put(el.node(), new Painted[] {p});
         }
@@ -967,9 +1197,15 @@ public final class ContainerWidgets {
             return dataBacked(el) ? dataPress(el, x, y, button) : slotPress(el, x, y, button);
         }
 
-        @Override public void mouseDragged(UiElement e, int x, int y) { if (!dataBacked(el)) INPUT.dragged(el.document()); }
+        @Override public void mouseDragged(UiElement e, int x, int y) {
+            if (dataBacked(el)) DATA.dragged(el);
+            else INPUT.dragged(el.document());
+        }
 
-        @Override public void mouseReleased(UiElement e, int x, int y, int button) { if (!dataBacked(el)) INPUT.released(el.document(), button); }
+        @Override public void mouseReleased(UiElement e, int x, int y, int button) {
+            if (dataBacked(el)) DATA.released(el, button);
+            else INPUT.released(el.document(), button);
+        }
 
         @Override public int intrinsicWidth() { return cells(el).cells().width(); }
 
@@ -990,7 +1226,7 @@ public final class ContainerWidgets {
             boolean live = !c.data() && interactiveNow(el);
             Painted[] out = new Painted[sc.count()];
             for (int k = 0; k < sc.count(); k++) {
-                out[k] = c.data() ? paintDataCell(gfx, el, c.dataItem(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, frame)
+                out[k] = c.data() ? paintDataCell(gfx, el, c.dataItem(k), (int) sc.number(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, frame)
                         : paintCell(gfx, c.target(k), x + sc.cellX(k), y + sc.cellY(k), framed, k == hover, k == lit, live, frame);
             }
             PAINTED.put(el.node(), out);
