@@ -237,10 +237,16 @@ Node 의 timers 와 같은 모양이다: `setTimeout(fn, ms, ...args)`, `setInte
 storage.visits = (storage.visits ?? 0) + 1;    // 숫자는 숫자 그대로 저장된다(브라우저처럼 문자열로 바꾸지 않는다)
 storage.setItem('best', 12345678901234567890n);
 globalStorage.theme = 'dark';                  // 모든 UI 가 같이 쓴다
+if (worldStorage) worldStorage.home = 'base';  // 이 팩, 이 월드만(월드 밖에서는 null)
 window.addEventListener('storage', (e) => console.log(e.key, e.oldValue, e.newValue));   // 다른 화면이 바꿨을 때
 ```
 
 `storage`(= `localStorage`)는 그 UI 팩의 것이고, `globalStorage` 는 모든 UI 가 같이 쓴다. 둘 다 게임을 꺼도 남는다.
+`worldStorage` 는 그 UI 팩**과 월드**의 것이다: 월드(싱글 세이브, 멀티는 서버)마다 따로다.
+
+- 월드 밖(타이틀 화면, 들어가기 전 메뉴)에서 `worldStorage` 는 `null` 이다. 월드에 들어가거나 나가면 열린 문서에 `storage` 이벤트가
+  `key === null`, `e.storageArea === worldStorage` 로 온다. 계속 열려 있는 HUD 가 값을 다시 읽을 수 있다. 앞 월드에서 잡아 둔 `worldStorage`
+  객체는 그 월드를 나간 뒤 쓰면 `InvalidStateError` 다.
 
 - 값은 **JS 원시값**만: 문자열, 숫자(`NaN`, `±Infinity`, `-0` 포함), 불리언, `null`, `undefined`, `bigint`. 꺼낼 때 같은 타입으로 돌아온다. 객체·함수는 `TypeError` 다(객체는 `JSON.stringify` 로).
 - 메서드: `getItem` `setItem` `removeItem` `clear` `key(i)` `length` `has(key)` `keys()`, 그리고 `bytesUsed` `bytesLimit` `persistent`. 속성 접근(`storage.x = 1`, `delete storage.x`, `'x' in storage`)도 된다. 없는 키의 `getItem` 은 `null` 이라, 저장된 `null` 과 구별하려면 `has()` 를 쓴다.
@@ -254,9 +260,16 @@ window.addEventListener('storage', (e) => console.log(e.key, e.oldValue, e.newVa
 | zip·모드 팩 | `config/better-uiux/storage/<팩 id>.uidat` | 같음 |
 | 서버가 보낸 팩 | `config/better-uiux/storage/server/<서버>/<팩 id>.uidat` | `…/storage/server/<서버>/global.uidat`(서버마다 따로) |
 
-그래서 남이 보낸 UI 는 로컬 UI 의 데이터를 읽을 수 없다.
+| 월드 | `worldStorage` |
+|---|---|
+| 싱글플레이(LAN 으로 열어도) | `<세이브 폴더>/better-uiux/<팩 id>.uidat`: 월드를 복사·백업하면 함께 간다 |
+| 멀티플레이 | `config/better-uiux/storage/world/<서버>/<팩 id>.uidat` |
+| 서버가 보낸 팩 | `<세이브 폴더>/better-uiux/server/<팩 id>.uidat` 또는 `…/storage/server/<서버>/world/<팩 id>.uidat` |
 
-- 데이터는 메모리에 있고, 디스크에는 **디바운스 + 최대 대기**로 묶어 쓴다(`[scripting.storage]`). 화면을 닫을 때, 서버를 떠날 때, 게임을 끌 때는 바로 쓴다.
+그래서 남이 보낸 UI 는 로컬 UI 의 데이터를 읽을 수 없다. `<팩 id>` 의 `:` 는 `_` 가 된다(`packs:shop` → `packs_shop.uidat`).
+`worldStorage` 의 한도는 `storage` 와 같다. Java 는 `doc.worldData()` 로 같은 파일을 읽고 쓴다([Java API](Java-API-ko#월드-저장소)).
+
+- 데이터는 메모리에 있고, 디스크에는 **디바운스 + 최대 대기**로 묶어 쓴다(`[scripting.storage]`). 화면을 닫을 때, 월드나 서버를 떠날 때, 게임을 끌 때는 바로 쓴다.
 - `.uidat` 는 CRC32C 체크섬이 있는 바이너리 형식이다. 임시 파일에 쓰고 디스크에 내린 뒤 바꿔 넣으며, 직전 파일을 `.bak` 으로 남긴다.
   깨진 파일은 `.bak` 으로 복구하고, 둘 다 깨졌으면 `.broken-<시각>` 으로 옮긴 뒤 빈 저장소로 시작한다(경고 표시).
 - 크기 한도는 실제 파일 바이트로 센다. 넘으면 `QuotaExceededError` 이고 데이터는 바뀌지 않는다. 한도를 낮춰도 기존 파일은 불러온다(늘리는 쓰기만 막힌다).

@@ -10,6 +10,7 @@ import dev.magyul.betteruiux.core.mcv.McvHost;
 import dev.magyul.betteruiux.core.script.CommandPolicy;
 import dev.magyul.betteruiux.core.script.ScriptHost;
 import dev.magyul.betteruiux.core.script.ScriptRuntime;
+import dev.magyul.betteruiux.core.script.ScriptStorage;
 import dev.magyul.betteruiux.core.script.api.ModuleOrigin;
 import dev.magyul.betteruiux.core.script.api.ModulePolicy;
 import dev.magyul.betteruiux.core.script.api.ScriptModules;
@@ -84,6 +85,8 @@ public final class ScriptBridge {
         });
         /** 이 문서가 쓰는 저장소 파일(닫을 때 바로 저장한다). */
         volatile Path localStore, globalStore;
+        /** 문서가 온 곳: 월드가 바뀌면 이걸로 새 월드 저장소를 찾는다(F12a). */
+        volatile UiLocation loc;
         /** {@code <mc-viewer>} 가 있는 문서에서만 만들어진다. 위젯이 이 월드들을 그린다. */
         volatile McvHost mcv;
         volatile UiDocument doc;
@@ -153,6 +156,8 @@ public final class ScriptBridge {
             if (h != null) h.close();
             scriptThread.shutdown();
             Path l = localStore, g = globalStore;
+            ScriptStorage w = h == null ? null : WorldStorage.storeFor(loc);
+            if (w != null) LOADER.execute(w::save);
             if (l != null || g != null) {
                 LOADER.execute(() -> dev.magyul.betteruiux.core.script.StorageRegistry.flush(p -> p.equals(l) || p.equals(g)));   // 디스크 쓰기는 렌더 스레드 밖에서
             }
@@ -187,7 +192,7 @@ public final class ScriptBridge {
     // mc-viewer 문서의 스크립트 한도: 큰 월드를 만들 수 있게 기본(300ms/50만 문장)보다 넉넉하게. 전용 스레드라 프레임은 멈추지 않는다.
     // config.toml 의 [scripting] maxCallMillis / maxStatements / maxHostCalls 로 바꿀 수 있고, 범위를 벗어난 값은 가까운 한계로 맞춘다.
     static final long DEFAULT_MCV_STATEMENTS = 5_000_000L, DEFAULT_MCV_MILLIS = 1_500L, DEFAULT_MCV_HOST_CALLS = 200_000L;
-    private static volatile Path configBaseDir;
+    static volatile Path configBaseDir;
 
     /** config.toml 의 숫자 설정. 없거나 숫자가 아니면 기본값, 범위 밖이면 {min,max} 로 맞춘다. */
     /** 화면이 처음 그리기 전에 스크립트의 onInit 을 기다리는 상한(ms, {@code [scripting] initWaitMillis}, 0 이면 기다리지 않는다). */
@@ -230,7 +235,7 @@ public final class ScriptBridge {
     /** 이보다 오래 걸린 스크립트 시작만 로그에 남긴다(ms). */
     private static final long SLOW_START_MILLIS = 300;
 
-    private static final java.util.concurrent.ExecutorService LOADER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    static final java.util.concurrent.ExecutorService LOADER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "better-uiux-script-loader");
         t.setDaemon(true);
         return t;
@@ -243,6 +248,7 @@ public final class ScriptBridge {
      * @return 핸들(스크립트가 없거나 꺼져 있으면 null)
      */
     public static Attached attach(UiDocument doc, UiLocation loc, UiScreen.Options options) {
+        WorldStorage.bind(doc, loc);                                   // Java 쪽 doc.worldData()(F12a): 스크립트가 없어도
         if (doc.queryAll("script").isEmpty()) return null;
         if (!options.scripting()) {
             // 서버 화면은 [scripting] enabled 가 아니라 서버 스크립트 동의로 정해진다: 그 까닭을 알린다(code-issues 5-script-consent-msg)
@@ -264,6 +270,7 @@ public final class ScriptBridge {
         if (mcvHost != null) mcvHost.setStructureLoader(name -> readStructure(loc, name));   // 문서가 UI 팩 안에 있으면 그 팩의 파일부터
         handle.mcv = mcvHost;
         handle.doc = doc;
+        handle.loc = loc;
         if (mcvHost != null) McViewerRegistry.put(doc, mcvHost, new McViewerRegistry.ScriptEvents() {
             @Override public void tick(int world, long tick) { handle.tick(world, tick); }
 
@@ -389,6 +396,16 @@ public final class ScriptBridge {
         handle.localStore = local.toAbsolutePath().normalize();
         handle.globalStore = global.toAbsolutePath().normalize();
         host.setStorage(dev.magyul.betteruiux.core.script.StorageRegistry.local(local), dev.magyul.betteruiux.core.script.StorageRegistry.global(global));
+        host.setWorldStorage(WorldStorage.storeFor(loc), false);
+    }
+
+    /** 월드에 들어가거나 나갔다(F12a): 열린 스크립트 문서에 새 월드 저장소를 넘기고 {@code storage} 이벤트로 알린다. 렌더 스레드에서. */
+    static void worldChanged() {
+        for (Attached a : LIVE) {
+            ScriptHost h = a.host;
+            if (h == null || a.closed || a.localStore == null) continue;   // 아직 준비 중이면 attachStorage 가 지금 월드를 읽는다
+            h.setWorldStorage(WorldStorage.storeFor(a.loc), true);
+        }
     }
 
     /** 서버 팩의 저장소({@code storage/server/...})를 지금 저장한다(저장 스레드에서). */

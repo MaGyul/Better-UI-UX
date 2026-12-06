@@ -920,6 +920,22 @@ public final class UiDocument {
 
     private Object slotCursor;
 
+    private volatile java.util.function.Supplier<java.util.Optional<dev.magyul.betteruiux.core.script.WorldData>> worldData = java.util.Optional::empty;
+
+    /**
+     * 이 문서의 월드 저장소(F12a): 스크립트 {@code worldStorage} 와 같은 파일(문서가 온 팩 기준). 월드 밖(타이틀 화면 등)이거나
+     * 게임이 아직 자리를 정해 주지 않은 문서면 빈 값. 월드를 오갈 때마다 다시 불러 쓴다.
+     */
+    public java.util.Optional<dev.magyul.betteruiux.core.script.WorldData> worldData() {
+        var v = worldData.get();
+        return v == null ? java.util.Optional.empty() : v;
+    }
+
+    /** 백엔드가 문서를 열 때 정한다: 지금 월드의 이 문서 저장소를 돌려주는 함수. */
+    public void setWorldDataSource(java.util.function.Supplier<java.util.Optional<dev.magyul.betteruiux.core.script.WorldData>> source) {
+        this.worldData = source == null ? java.util.Optional::empty : source;
+    }
+
     /**
      * 문서의 가상 커서에 든 아이템: {@code items} 칸끼리 집고 놓을 때 쓰는, 게임 인벤토리와 상관없는 값(아이템 id 글자, {@code {id, count, …}} 맵,
      * {@code ItemStack}). 없으면 null. 화면이 닫히면 비운다. 어느 스레드에서나.

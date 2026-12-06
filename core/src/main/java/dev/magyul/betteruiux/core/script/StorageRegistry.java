@@ -51,6 +51,25 @@ public final class StorageRegistry {
     /** 전역 저장소({@code globalStorage}). */
     public static ScriptStorage global(Path file) { return open(file, true); }
 
+    /** 월드 저장소({@code worldStorage}, F12a). 한도는 팩 저장소와 같다. */
+    public static ScriptStorage world(Path file) { return open(file, false); }
+
+    /** 고른 저장소를 지금 저장하고 잊는다(월드를 나갈 때: 다음에 같은 파일을 열면 디스크에서 다시 읽는다). */
+    public static void close(Predicate<Path> which) {
+        List<ScriptStorage> list = new ArrayList<>();
+        synchronized (StorageRegistry.class) {
+            var it = STORES.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<Path, ScriptStorage> e = it.next();
+                if (!which.test(e.getKey())) continue;
+                list.add(e.getValue());
+                it.remove();
+                GLOBAL_FILES.remove(e.getKey());
+            }
+        }
+        for (ScriptStorage s : list) s.save();
+    }
+
     private static synchronized ScriptStorage open(Path file, boolean global) {
         Path key = file.toAbsolutePath().normalize();
         if (global) GLOBAL_FILES.add(key);

@@ -248,6 +248,11 @@ declare var storage: Storage;
 declare var localStorage: Storage;
 /** 모든 UI 가 같이 쓰는 저장소(서버가 보낸 팩은 서버마다 따로). */
 declare var globalStorage: Storage;
+/**
+ * 이 UI(팩)의 월드별 저장소. 싱글은 세이브 폴더 안, 멀티는 서버마다. 월드 밖(타이틀 화면 등)에서는 null.
+ * 월드에 들어가거나 나가면 window 에 `storage` 이벤트(`key === null`)가 온다.
+ */
+declare var worldStorage: Storage | null;
 
 // ---- Worker ----
 

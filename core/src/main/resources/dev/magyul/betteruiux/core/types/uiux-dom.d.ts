@@ -249,7 +249,7 @@ declare class StorageEvent extends Event {
   readonly oldValue: StorageValue | null;
   readonly newValue: StorageValue | null;
   readonly url: string;
-  /** `storage` 또는 `globalStorage`. */
+  /** `storage`, `globalStorage` 또는 `worldStorage`(월드를 나간 뒤면 null). */
   readonly storageArea: Storage | null;
 }
 
@@ -422,7 +422,7 @@ interface DocumentEventMap extends ElementEventMap {
 }
 
 interface WindowEventMap extends DocumentEventMap {
-  /** 다른 화면이 `storage` / `globalStorage` 를 바꿨을 때. */
+  /** 다른 화면(또는 Java)이 `storage` / `globalStorage` / `worldStorage` 를 바꿨을 때, 월드에 들어가거나 나갈 때(`key === null`). */
   storage: StorageEvent;
   message: MessageEvent;
 }

@@ -49,6 +49,14 @@
 - script-graal: `worldStorage` 메서드, `storage` 이벤트.
 - GT: 월드 A 에 값을 쓰고 나가서 월드 B 에서는 없고, A 로 돌아오면 있는지. 열린 HUD 문서가 `storage` 이벤트를 받는지.
 
+
+**한 일(2026-12-07)**: core `StorageLocations.WorldKey`·`world()`·`worldMod()`, `StorageRegistry.world()`·`close()`, `WorldData`(Java 쪽),
+`UiDocument.worldData()`, `ScriptRuntime.setWorldStorage`, `ScriptHost.setWorldStorage(…, announce)`. 런타임 `worldStorage`(월드 밖 null, 나간 뒤 잡아 둔
+객체는 InvalidStateError), `storage` 이벤트의 `storageArea`. 백엔드 `WorldStorage`: 클라이언트 틱마다 월드 키를 보고(싱글 = `getWorldPath(ROOT)`, 멀티 =
+`serverKey()`), 바뀌면 앞 월드 파일을 저장·닫고 열린 스크립트 문서에 새 저장소를 넘긴다. 문서의 Java 쪽은 `ScriptBridge.attach` 에서 출처를 묶는다
+(스크립트가 없는 문서도). `UiApi.worldData(modId)` 는 같은 자리의 `mods/<모드 id>.uidat`. 서버 팩은 싱글에서 `<세이브>/better-uiux/server/`.
+시험: `StorageTest`(자리, 닫고 다시 읽기, WorldData), `RuntimeFeaturesTest`(월드 밖 null, 들어감·나감 이벤트, Java 변경 이벤트, 낡은 객체),
+GT `WorldStorage`(A 에 쓰고 나가면 세이브 폴더에, B 에는 없음, 살아 있는 HUD 가 이벤트 두 번 이상, 모드 저장소). 위키 Scripting·Java-API·Known-Limitations.
 ## F12b `pickup="true"` 의 끌어서 나누기·더블 클릭 모으기
 
 NeoForge 손 시험 6번: 데이터 칸의 `pickup="true"` 는 집기·놓기·합치기·바꾸기만 한다. 진짜 인벤토리 칸(`interactive="true"`)에는 끌어서 나누기와
@@ -121,4 +129,4 @@ NeoForge 손 시험 6번: 데이터 칸의 `pickup="true"` 는 집기·놓기·�
 | D46 | VS Code 확장 버전 | **정함(추천대로): 확장이 바뀐 릴리스마다 올린다**(다음은 0.2.0) |
 
 ## 진행
-- [ ] F12a  - [x] F12b(2026-12-07)  - [x] F12c(2026-12-07)  - [ ] F12d  - [ ] F12e(선택)
+- [x] F12a(2026-12-07)  - [x] F12b(2026-12-07)  - [x] F12c(2026-12-07)  - [ ] F12d  - [ ] F12e(선택)

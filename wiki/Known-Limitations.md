@@ -78,9 +78,11 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 ### Scripting
 
 - The JavaScript runtime cannot limit a script's memory use; enable scripting only for packs you trust ([Limits and security](Scripting#limits-and-security)).
-- Scripts can't write file, pack or network addresses into `src`, can't create `<script>`, `<include>`, `<link>` or directives, and can't use `eval`/`new Function` ([Limits and security](Scripting#limits-and-security)).
+- Scripts can't write network addresses into `src`, and file and pack addresses only into `<image>`, `<video>` and `<audio>` (`file:` not on screens a server opened). They can't create `<script>`, `<include>`, `<link>` or directives, and can't use `eval`/`new Function` ([Limits and security](Scripting#limits-and-security)).
 - Workers have no `document`, storage or built-in modules ([Modules and workers](Scripting#modules-and-workers)).
 - There is no change event on `document.data`; listen to the input's `change` event ([document.data](Scripting#documentdata)).
+- In multiplayer `worldStorage` follows the server address you typed: the same server under another address (or after it moves) starts with empty storage.
+  A server's dimensions and worlds share one storage ([Storage](Scripting#storage)).
 
 ### In-game editor
 
