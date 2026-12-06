@@ -2,6 +2,8 @@
 
 # 내장 태그
 
+![내장 API 데모의 위젯들](images/Built-in-Tags-widgets.png)
+
 Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이다. 그려지는 태그는 모두
 [공통 속성](UIML-Reference-ko#공통-속성)(`id class style tooltip enabled visible onClick context-menu name type container-area`)과 모든 CSS 속성을 속성으로 받는다.
 이벤트·바인딩·재사용·지시자 같은 언어 자체는 [UIML 레퍼런스](UIML-Reference-ko)에 있다.
@@ -19,7 +21,7 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 | `toggle` | `text` `checked` `required` `onChange` | 켜고 끄는 스위치. 값은 체크박스와 같다. 클릭, Enter, Space, ←(끄기) →(켜기) |
 | `radio` | `text` `checked` `group` `required` `onChange` | 같은 `group` 안에서 하나만 켜진다 |
 | `slider` | `min`(0) `max`(100) `step`(1) `value` `text` `show-value` `required` `onChange` | 끌어서 조절. 포커스가 있으면 ←/→(Shift ×10), Home/End, 휠. `text: 값` 을 보여 주고, `show-value="false"` 면 `text` 만 보인다(글에 값을 직접 넣을 때) |
-| `number` | `value` `min` `max` `step`(1) `required` `onChange` `onSubmit` | 수 입력. +/− 단추, 휠, ↑/↓(Shift ×10), Home/End(최소·최대). 친 숫자는 Enter 나 포커스를 잃을 때 범위와 간격에 맞춰 확정하고 Esc 는 취소한다. 간격에 맞지 않는 값에서 한 칸 움직이면 그 방향의 다음 맞는 값으로 간다 |
+| `number` | `value` `min` `max` `step`(1) `readonly` `required` `onChange` `onSubmit` | 수 입력. +/− 단추, 휠, ↑/↓(Shift ×10), Home/End(최소·최대). 친 숫자는 Enter 나 포커스를 잃을 때 범위와 간격에 맞춰 확정하고 Esc 는 취소한다. 간격에 맞지 않는 값에서 한 칸 움직이면 그 방향의 다음 맞는 값으로 간다 |
 | `textfield` | `value` `placeholder` `maxlength`(256) `readonly` `required` `onChange` `onSubmit` | 한 줄 입력. 선택·복사·붙여넣기·IME 는 채팅창과 같다. Enter 는 `onSubmit` |
 | `textarea` | `value` `placeholder` `rows`(4) `maxlength`(2048) `readonly` `required` `onChange` `onSubmit` | 여러 줄 입력. 긴 줄은 낱말 단위로 접고 상자는 세로로 스크롤한다(휠). Enter 는 줄바꿈, **Ctrl+Enter 는 `onSubmit`**. ↑/↓ 는 보이는 줄 단위, Home/End 는 줄의 처음·끝(Ctrl 을 누르면 글 전체) |
 | `select` | `options` `values` `value` `placeholder` `required` `onChange` | 드롭다운. `options` 는 쉼표로 나눈 목록이다. `values` 를 주면 `options` 는 보여 줄 문구이고 `value` 에는 `values` 의 같은 자리 값이 들어간다. 그래서 문구를 `{t:키}` 로 번역해도 값은 그대로다. ↑/↓ 로 바로 바꾼다 |
@@ -40,6 +42,9 @@ Better UI/UX 에 들어 있는 모든 태그와 각 태그의 속성·동작이�
 `:read-write` 는 켜져 있고 `readonly` 가 없는 `<textfield>`·`<textarea>` 에만 맞는다. 그 밖은 모두 `:read-only` 다. `<textfield enabled="false">` 와 모든 `<number>` 도 그렇다.
 선택자는 한쪽 바인딩 `readonly="{locked}"` 를 꺼짐으로 본다(위 참고). 그래서 그 칸은 `:read-write` 에 맞는다. 스타일도 따라야 하면 `readonly="{=locked}"` 로 쓴다.
 포커스가 있는 칸에 `readonly` 를 붙이거나 떼면 다음 프레임부터 적용된다. 다시 누르지 않아도 글자 입력과 IME 가 켜지거나 꺼진다.
+
+`<number>` 의 `readonly` 는 값을 그대로 둔다. 글 입력, +/− 단추, 휠, 방향키가 값을 바꾸지 않는다.
+읽기 전용 칸에는 `beforeinput` 이벤트가 오지 않는다. 스크립트는 `el.readOnly` 로 읽고 쓴다.
 
 **키보드**: Tab / Shift+Tab 으로 포커스를 옮긴다(단추도 된다. Enter 나 Space 로 누른다). Esc 는 포커스를 푼다. Tab 으로 옮긴 요소가 다 보이게 감싸는 `<scroll>`/`<list>` 가 스크롤한다.
 
@@ -277,8 +282,19 @@ document.querySelector('item-grid').addEventListener('slotclick', e => console.l
 - 원소: `null`(빈 칸), 아이템 id, 또는 `{id, count, name, enchanted, damage}`. Java 에서는 `ItemStack` 도 된다: `doc.set("shop.items", List.of(...))`
   나 바인딩·데이터 소스. 모르는 id 는 빈 칸이고 경고를 한 번 낸다. 1024개까지.
 - 인벤토리 칸처럼 그린다: 개수, 내구도 막대, 인챈트 광택, 마우스를 올리면 바닐라 툴팁, `opacity` 로 흐려짐.
-- 칸을 누르면 스크립트에 `slotclick`(목록의 `index`, `button`, `shift`, 준 그대로의 `item`, 버블링), Java 에 `UiEvent.Type.SLOT_CLICK`
-  (`ev.slot()`, `ev.button()`, `ev.shift()`)이 간다. 칸 사이를 누르면 뒤의 요소가 받는다.
+- 칸을 누르면 스크립트에 `slotclick`(목록의 `index`, DOM 처럼 0 왼쪽·1 가운데·2 오른쪽인 `button`, `shift`, 준 그대로의 `item`, 버블링), Java 에 `UiEvent.Type.SLOT_CLICK`
+  (`ev.slot()`, `ev.button()`, `ev.shift()`, `ev.item()`)이 간다. 칸 사이를 누르면 뒤의 요소가 받는다.
+- 게임 인벤토리는 바뀌지 않는다. 처리기 안에서 목록을 직접 바꾼다:
+  - `e.setItem(값)` 은 `items` 바인딩이 가리키는 목록에서 누른 칸을 바꾼다(`document.data` 를 다시 넣지 않아도 되고, 목록 끝보다 뒤면 빈 칸으로 늘어난다).
+  - 문서에는 이 칸들 사이에서 아이템을 옮기는 **가상 커서**가 있다: `e.carried` / `e.setCarried(값)`, 어디서나 `document.slotCursor`.
+    아이템이 든 동안 마우스를 따라 그려지고 칸 툴팁은 감춰진다. 화면이 닫히면 비워지며, 아이템을 되돌리는 것은 스크립트 몫이다.
+  - Java: `ev.carried()`, `ev.setCarried(v)`, `ev.setItem(v)`, `doc.slotCursor()` / `doc.setSlotCursor(v)`. `setItem` 은 스크립트 데이터 경로에 쓰고, Java 바인딩이 준 바꿀 수 있는 `List` 는 제자리에서 고친다.
+- **`pickup="true"`** 면 스크립트 없이 바닐라처럼 집고 놓는다: 왼쪽 클릭은 집기·놓기·같은 아이템 합치기(묶음 최대까지)·바꾸기, 오른쪽 클릭은 절반 집기·하나 놓기.
+  Shift+클릭은 이벤트만 보낸다. `slotclick` 뒤에 돌고 `e.preventDefault()` 로 막는다. 같은 문서의 데이터 칸끼리만 오간다.
+
+```html
+<item-grid items="{bag}" count="9" pickup="true"/>
+```
 - 대체된 컨테이너 화면에서도 이 요소는 메뉴 슬롯에 쓰이지 않는다.
 - 목록 길이가 바뀌면 `count` 를 적는다: 격자 크기는 배치할 때 잰다.
 

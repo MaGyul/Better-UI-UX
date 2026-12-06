@@ -7,10 +7,11 @@
   -->
   <stack class="shade" />
 
-  <!-- 왼쪽 얇은 줄: 위는 게임으로 돌아가기, 아래는 저장하고 나가기 / 연결 끊기 -->
+  <!-- 왼쪽 얇은 줄: 위는 게임으로 돌아가기, 아래는 Better UI/UX 설정과 저장하고 나가기 / 연결 끊기 -->
   <column class="rail">
     <stack class="rail-btn back" vanilla="menu.returnToGame" vanilla-place="element"><icon class="rail-icon" src="assets/img/arrow-go-back.png" size="12" /></stack>
     <stack class="rail-gap" />
+    <stack class="rail-btn settings" onclick="better_uiux:open_config" tooltip="{t:slide_menu.settings}"><icon class="rail-icon" src="assets/img/uiux-settings.png" size="12" /></stack>
     <stack class="rail-btn exit" vanilla="menu.returnToMenu|menu.disconnect" vanilla-place="element"><icon class="rail-icon" src="assets/img/logout-box.png" size="12" /></stack>
   </column>
 

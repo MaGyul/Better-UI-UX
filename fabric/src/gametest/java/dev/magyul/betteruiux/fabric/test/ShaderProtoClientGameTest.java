@@ -151,6 +151,12 @@ public class ShaderProtoClientGameTest implements FabricClientGameTest {
         check(warnings.stream().noneMatch(w -> w.contains("plasma.fsh") || w.contains("spin.fsh")), "plasma·spin 은 경고 없이 그려야 한다: " + warnings);
         check(bad.contains("nope") && bad.contains("line 4"), "오류는 제작자 줄(4)로 알린다: " + warnings);
         check(warnings.stream().anyMatch(w -> w.contains("forever.fsh") && w.contains("never ends")), "확실한 무한 반복은 거절한다: " + warnings);
+        // F11g: 폴더 팩의 셰이더 오류는 그 파일의 절대 경로·제작자 줄을 달아 편집기(VS Code)가 .fsh 파일에 표시한다
+        String pos = ctx.computeOnClient(mc -> ((UiScreen) mc.gui.screen()).document().diagnostics().stream()
+                .map(e -> e.diagnostic()).filter(d -> d.message().contains("bad.fsh") && d.pos() != null)
+                .map(d -> d.pos().file() + "@" + d.pos().line()).findFirst().orElse(""));
+        check(pos.endsWith("@4") && java.nio.file.Path.of(pos.substring(0, pos.lastIndexOf('@'))).isAbsolute()
+                && pos.replace('\\', '/').contains("fx/bad.fsh@"), "셰이더 오류는 파일 위치를 단다: " + pos);
         int iter = ctx.computeOnClient(mc -> PackShaders.iterMax());
         System.out.println("[shader-pack] iterMax after 30 ticks: " + iter + ", GPU " + ctx.computeOnClient(mc -> PackShaders.lastGpuNanos()) + " ns");
     }

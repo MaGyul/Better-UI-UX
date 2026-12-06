@@ -52,7 +52,8 @@ class PipelineTransformsTest {
 
     @Test
     void chainedCopiesAreFollowedByIdentityAndDropped() {
-        // 수정자 두 개를 쌓아 그리면 A -mod0-> B, B -mod1-> C 로 이어진다(NeoForge PipelineModifierStack.apply)
+        // 수정자 두 개를 쌓아 그리면 A -mod0-> B, B -mod1-> C 로 이어진다(NeoForge PipelineModifierStack.apply).
+        // 여기의 B 는 이름으로도 A 에서 나와 맞는다. 이름으로 맞지 않고 같은 객체로만 따라가는 경우는 아래 copyWithCustomName... 이 본다(code-issues 8.12-15)
         Pipe a = ours("round_1"), b = copy(a, "x:m0"), c = copy(b, "y:m1");
         Pipe other = ours("round_2"), otherCopy = copy(other, "x:m0");
         Map<Object, Object> m0 = xform(Map.entry(a, b), Map.entry(other, otherCopy));

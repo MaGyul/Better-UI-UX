@@ -63,14 +63,19 @@ public final class MediaSources {
 
     // ---- 파일로 ----
 
-    /** src → 로컬 파일. 네트워크/디스크를 기다리므로 백그라운드 스레드에서만 부른다. */
+    /** src → 로컬 파일. 원격 주소의 크기 상한은 확장자로 정한다(태그를 모를 때: 크기 알아보기). 백그라운드 스레드에서만 부른다. */
     public static Path resolve(String src) throws IOException {
+        return resolve(src, MediaFormats.isAudio(src.trim()) ? RemoteMedia.Kind.AUDIO : RemoteMedia.Kind.VIDEO);
+    }
+
+    /**
+     * src → 로컬 파일. 원격 주소의 크기 상한은 태그를 따른다(결정 D21): {@code <audio src="https://….webm">} 은 소리 상한이다.
+     * 네트워크/디스크를 기다리므로 백그라운드 스레드에서만 부른다.
+     */
+    public static Path resolve(String src, RemoteMedia.Kind kind) throws IOException {
         String s = src.trim();
         String ext = MediaFormats.extension(s);
-        if (RemoteUrl.looksRemote(s)) {
-            RemoteMedia.Kind kind = MediaFormats.isAudio(s) ? RemoteMedia.Kind.AUDIO : RemoteMedia.Kind.VIDEO;
-            return cache(RemoteAccess.fetch(s, kind), ext);
-        }
+        if (RemoteUrl.looksRemote(s)) return cache(RemoteAccess.fetch(s, kind), ext);
         if (UiPacks.isAsset(s)) return cache(UiPacks.readAsset(s, VideoSource.MAX_BYTES), ext);
         if (!s.startsWith(PREFIX)) throw new IOException("지원하지 않는 주소: " + s);
         String name = s.substring(PREFIX.length()).trim();
@@ -97,8 +102,21 @@ public final class MediaSources {
                 && name.matches("[A-Za-z0-9_./ -]+");
     }
 
-    /** 내용 해시 이름으로 캐시 폴더에 쓴다(이미 있으면 그대로). */
+    /** 캐시 폴더의 확인·쓰기·옮기기·정리를 한 번에 하나씩(code-issues 8.10-10). */
+    private static final Object CACHE_LOCK = new Object();
+
+    /**
+     * 내용 해시 이름으로 캐시 폴더에 쓴다(이미 있으면 그대로). 같은 내용을 두 재생기가 함께 풀면 전에는 둘 다 쓰고 뒤의 것이
+     * 앞의 것이 막 연 파일 위로 옮겨(REPLACE_EXISTING) Windows 에서 "다른 프로세스가 사용 중" 으로 열기가 실패할 수 있었다.
+     * 이제 확인부터 옮기기까지 잠그고, 있는 파일은 바꾸지 않는다.
+     */
     static Path cache(byte[] data, String ext) throws IOException {
+        synchronized (CACHE_LOCK) {
+            return cacheLocked(data, ext);
+        }
+    }
+
+    private static Path cacheLocked(byte[] data, String ext) throws IOException {
         Path base = baseDir;
         if (base == null) throw new IOException("미디어 캐시가 초기화되지 않았습니다");
         Path dir = base.resolve("cache").resolve("media");
@@ -116,10 +134,10 @@ public final class MediaSources {
         Path tmp = Files.createTempFile(dir, ".dl", ".tmp");
         Files.write(tmp, data);
         try {
+            // 같은 이름의 크기가 다른 파일(끊긴 예전 쓰기 등)만 바꾼다: 이름이 내용 해시라 크기가 같으면 위에서 이미 돌려줬다
             Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            // 같은 파일을 두 재생기가 동시에 풀면(한 문서에 같은 팩 영상 둘) 먼저 쓴 쪽이 이미 열어 두어 Windows 는 덮어쓰기를 거부한다.
-            // 이름이 내용 해시라 이미 있는 파일이 같은 내용이다
+            // 그 파일을 재생기가 열어 두어 Windows 가 덮어쓰기를 거부했다(다른 게임 인스턴스가 같은 폴더를 쓰는 등)
             Files.deleteIfExists(tmp);
             if (Files.isRegularFile(f) && Files.size(f) == data.length) return f;
             throw e;
@@ -163,13 +181,22 @@ public final class MediaSources {
 
     // ---- 정보(크기/길이) ----
 
-    private record Probe(MediaDecoder.Info info, long failedAt, List<Runnable> waiting) {}
+    private record Probe(MediaDecoder.Info info, long failedAt, List<Runnable> waiting, int failures) {}
+
+    /**
+     * 실패한 알아보기를 다시 할 때까지의 시간. 파일·팩은 {@value #RETRY_MS}ms, https 는 다시 내려받으므로 {@link RemoteMedia#retryDelayMs}
+     * (30초부터 두 배씩, 최대 10분. {@code ExternalVideos} 와 같다, code-issues 8.12-9).
+     */
+    static long retryMs(String src, int failures) {
+        if (!RemoteUrl.looksRemote(src)) return RETRY_MS;
+        return RemoteMedia.retryDelayMs(failures);
+    }
 
     private static final Map<String, Probe> INFO = new ConcurrentHashMap<>();
 
     /**
      * 영상/소리 정보(축소한 영상 크기, 길이 ...). 아직 모르면 null 을 돌려주고 백그라운드에서 알아본 뒤 {@code onReady} 를 렌더 스레드에서 한 번 부른다.
-     * 실패하면 null(5초 뒤 다시 알아본다).
+     * 실패하면 null(파일은 5초, https 는 30초부터 두 배씩 늘려 다시 알아본다).
      */
     public static MediaDecoder.Info info(String src, Runnable onReady) {
         String key = src.trim();
@@ -179,8 +206,9 @@ public final class MediaSources {
             if (onReady != null) synchronized (p.waiting()) { p.waiting().add(onReady); }
             return null;
         }
-        if (p != null && System.currentTimeMillis() - p.failedAt() < RETRY_MS) return null;
-        Probe fresh = new Probe(null, 0, new ArrayList<>());
+        if (p != null && System.currentTimeMillis() - p.failedAt() < retryMs(key, p.failures())) return null;
+        int failed = p == null ? 0 : p.failures();
+        Probe fresh = new Probe(null, 0, new ArrayList<>(), failed);
         if (onReady != null) fresh.waiting().add(onReady);
         INFO.put(key, fresh);
         PROBE.execute(() -> {
@@ -190,7 +218,7 @@ public final class MediaSources {
             } catch (IOException | RuntimeException | LinkageError e) {
                 LOG.warn("[better-uiux] could not open media '{}': {}", key, e.getMessage());
             }
-            INFO.put(key, new Probe(info, info == null ? System.currentTimeMillis() : 0, List.of()));
+            INFO.put(key, new Probe(info, info == null ? System.currentTimeMillis() : 0, List.of(), info == null ? failed + 1 : 0));
             List<Runnable> run;
             synchronized (fresh.waiting()) { run = new ArrayList<>(fresh.waiting()); }
             Minecraft.getInstance().execute(() -> run.forEach(Runnable::run));

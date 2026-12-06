@@ -454,6 +454,7 @@ final class UiDirectives {
 
         private void showEmpty(boolean on) {
             if (on && empty == null && !emptyTemplate.isEmpty()) {
+                if (!budget(marker, emptyTemplate)) return;                // <for-empty> 도 문서 상한을 본다(code-issues 8.12-6)
                 empty = new Block(emptyTemplate, Map.of(), null, null, 0);
                 place(emptyMarker != null && emptyMarker.parent() != null ? emptyMarker : marker, List.of(empty));
             } else if (!on && empty != null) {
@@ -482,8 +483,10 @@ final class UiDirectives {
         return false;
     }
 
+    /** 펼칠 때 생기는 노드 수. 안쪽 지시문은 틀을 빼고 표시 하나만 남으므로 그 안은 세지 않는다(펼칠 때 따로 센다, code-issues 8.12-6). */
     private static int size(UiNode n) {
         int s = 1;
+        if (!n.isText() && TAGS.contains(n.tag())) return s;
         for (UiNode c : n.childNodes()) s += size(c);
         return s;
     }

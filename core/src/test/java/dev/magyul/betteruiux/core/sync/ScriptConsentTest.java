@@ -98,6 +98,21 @@ class ScriptConsentTest {
     }
 
     @Test
+    void scriptsOffReasonWhenThePromptCouldNotOpenIsNotDeclined() {
+        // code-issues 8.14-14: 확인 창을 열지 못해 거절로 답한 접속은 "거절했다(/uiux consent reset)" 가 아니다
+        ClientSession s = new ClientSession();
+        s.reset();
+        s.promptFailed();              // 요청 전이면 무시한다
+        assertEquals("better_uiux.script.host.server_not_asked", s.scriptsOffReason(Setting.ASK, false, true).key());
+        s.requested();
+        s.promptFailed();
+        assertEquals("better_uiux.script.host.server_prompt_failed", s.scriptsOffReason(Setting.ASK, false, true).key());
+        s.requested();                 // 다음 요청은 새로
+        s.answered(false);
+        assertEquals("better_uiux.script.host.server_declined", s.scriptsOffReason(Setting.ASK, false, true).key());
+    }
+
+    @Test
     void consentFromAnAbortedConfigurationDoesNotCarryToTheNextServer() {
         // 8.2-2: A 서버에서 허용한 뒤 configuration 단계에서 끊기고, 요청을 보내지 않는(off) B 서버에 들어간다.
         ClientSession s = new ClientSession();

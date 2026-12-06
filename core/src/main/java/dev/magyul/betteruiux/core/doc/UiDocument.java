@@ -525,8 +525,13 @@ public final class UiDocument {
      * 매 프레임 불려도 한 항목(횟수는 그대로)이고, 더 이상 불리지 않으면 잠시 뒤 사라진다.
      */
     public static void reportResource(String message) {
+        reportResource(UiDiagnostic.warning(UiDiagnostic.Kind.RESOURCE, message));
+    }
+
+    /** {@link #reportResource(String)} 와 같고, 진단을 직접 준다(파일 위치가 있는 셰이더 오류 등: 편집기가 그 파일에 표시한다). */
+    public static void reportResource(UiDiagnostic diagnostic) {
         UiDocument d = PAINTING.get();
-        if (d != null) d.diagnostics.touch(UiDiagnostic.warning(UiDiagnostic.Kind.RESOURCE, message), d.clock.nowMillis());
+        if (d != null) d.diagnostics.touch(diagnostic, d.clock.nowMillis());
     }
 
     /** 실행 중 생긴 오류/경고를 남긴다(어느 스레드에서 불러도 된다). */
@@ -847,24 +852,129 @@ public final class UiDocument {
      */
     /**
      * {@code items} 로 채운 칸을 눌렀다(F10g-3): Java 처리기에 {@link UiEvent.Type#SLOT_CLICK}, 스크립트에 {@code slotclick}
-     * ({@code index, button, shift, item}, 버블링)을 보낸다. 게임 인벤토리는 바뀌지 않는다: 옮기기 같은 규칙은 받는 쪽이 목록을 바꿔서 한다. 렌더 스레드에서.
+     * ({@code index, button, shift, item, carried}, 버블링, 취소할 수 있다)을 보낸다. 게임 인벤토리는 바뀌지 않는다: 처리기는
+     * {@link UiEvent#setItem}·{@link UiEvent#setCarried}(스크립트 {@code e.setItem}·{@code e.setCarried})로 칸과 문서의 가상 커서를 고친다(F11e).
+     * 렌더 스레드에서.
      *
      * @param item 그 칸의 값(목록의 원소 그대로, 빈 칸이면 null)
+     * @param def  기본 동작({@code pickup="true"} 의 집기·놓기, 없으면 null). Java 처리기나 스크립트가 {@code preventDefault()} 하면 돌지 않는다
      */
-    public void fireSlotClick(UiNode target, int index, int button, Object item) {
+    public void fireSlotClick(UiNode target, int index, int button, Object item, Runnable def) {
         if (!handlers.isEmpty()) {
             UiEvent ev = new UiEvent(UiEvent.Type.SLOT_CLICK, element(target), mouseX, mouseY, button);
             ev.setSlot(index, modShift);
+            ev.setSlotItem(item);
             dispatch(ev, target);
+            if (ev.isDefaultPrevented()) def = null;
         }
-        if (scriptEvents == null) return;
+        if (scriptEvents == null) {
+            perform(def);
+            return;
+        }
         Map<String, Object> f = new LinkedHashMap<>();
         f.put("index", index);
         f.put("button", button);
         f.put("shift", modShift);
         f.put("item", item);
-        fire("slotclick", target, f, false, null);
+        fire("slotclick", target, f, true, def);
     }
+
+    /** {@link #fireSlotClick(UiNode, int, int, Object, Runnable)} 에 기본 동작 없이. */
+    public void fireSlotClick(UiNode target, int index, int button, Object item) { fireSlotClick(target, index, button, item, null); }
+
+    // ---- 데이터 칸의 가상 커서(F11e, D36) ----
+
+    private Object slotCursor;
+
+    /**
+     * 문서의 가상 커서에 든 아이템: {@code items} 칸끼리 집고 놓을 때 쓰는, 게임 인벤토리와 상관없는 값(아이템 id 글자, {@code {id, count, …}} 맵,
+     * {@code ItemStack}). 없으면 null. 화면이 닫히면 비운다. 어느 스레드에서나.
+     */
+    public Object slotCursor() {
+        lock.lock();
+        try {
+            return slotCursor;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 가상 커서의 아이템을 바꾼다(null·빈 글자면 비운다). 어느 스레드에서나. */
+    public void setSlotCursor(Object item) {
+        lock.lock();
+        try {
+            slotCursor = item == null || "".equals(item) ? null : item;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * {@code items} 로 채운 칸 {@code node} 의 목록에서 {@code index} 번 값을 바꾼다. 목록보다 뒤면 빈 칸(null)으로 늘린다(최대 1024 칸).
+     * 스크립트 데이터 경로면 그 자리를 바꾼 새 목록으로({@link #writePath}), Java 바인딩이 바꿀 수 있는 {@code List} 를 주면 제자리에서 고친다.
+     * 어느 스레드에서나.
+     *
+     * @return 썼으면 true(바인딩 식이 아니거나, 계산한 값이거나, 바꿀 수 없는 Java 목록이면 false)
+     */
+    @SuppressWarnings("unchecked")
+    public boolean setSlotItem(UiNode node, int index, Object item) {
+        if (node == null || index < 0 || index >= 1024) return false;
+        String raw = node.attr("items");
+        if (raw == null) return false;
+        raw = raw.trim();
+        String expr = (raw.startsWith("{") && raw.endsWith("}") ? raw.substring(1, raw.length() - 1) : raw).trim();
+        if (expr.isEmpty() || expr.contains(":") || !SLOT_PATH.matcher(expr).matches()) return false;
+        Object value = "".equals(item) ? null : item;
+        lock.lock();
+        try {
+            Object now = evaluate(expr);
+            List<Object> copy = new ArrayList<>();
+            if (now instanceof List<?> l) copy.addAll(l);
+            else if (now instanceof Object[] a) copy.addAll(java.util.Arrays.asList(a));
+            else if (now != null && !"".equals(now)) copy.add(now);
+            while (copy.size() <= index) copy.add(null);
+            copy.set(index, value);
+            if (writePath(expr, java.util.Collections.unmodifiableList(copy))) return true;
+            Object java = javaBindingValue(expr);                          // Java 바인딩이 준 바꿀 수 있는 목록: 제자리에서
+            if (java instanceof List<?> l) {
+                try {
+                    List<Object> live = (List<Object>) l;
+                    while (live.size() <= index) live.add(null);
+                    live.set(index, value);
+                    pathCache.clear();
+                    placeDirty = true;
+                    dataVersion++;
+                    return true;
+                } catch (UnsupportedOperationException | ClassCastException e) {
+                    return false;
+                }
+            }
+            return false;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 경로를 덮는 Java 바인딩의 지금 값(공급자를 바로 부른다, 없으면 null). */
+    private Object javaBindingValue(String path) {
+        for (int dot = path.length(); dot > 0; dot = path.lastIndexOf('.', dot - 1)) {
+            Supplier<?> sup = bindings.get(path.substring(0, dot));
+            if (sup == null) continue;
+            Object base;
+            try {
+                base = sup.get();
+            } catch (RuntimeException e) {
+                return null;
+            }
+            if (sup instanceof JsonBinding jb) base = jb.parsed(base);
+            Object v = dot == path.length() ? base : walk(base, path.substring(dot + 1));
+            return v == MISSING ? null : v;
+        }
+        return null;
+    }
+
+    /** {@link #setSlotItem} 이 쓸 수 있는 {@code items} 식: 이름과 점·숫자 경로만(계산식은 아니다). */
+    private static final java.util.regex.Pattern SLOT_PATH = java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_\\-]*(\\.[A-Za-z0-9_\\-]+)*");
 
     // ---- 영상 전체 화면(F10g-1) ----
 
@@ -1023,6 +1133,9 @@ public final class UiDocument {
     }
 
     private boolean modShift, modCtrl, modAlt, modMeta;
+
+    /** 마지막 입력에서 Shift 를 누르고 있었는가(데이터 칸의 기본 동작이 Shift 누르기를 건너뛰는 데 쓴다). */
+    public boolean modShift() { return modShift; }
     /** 마지막 누름 순간의 Shift. 누름의 기본 동작은 스크립트가 붙잡는 동안 늦게 돌 수 있고, 그 사이 키 이벤트가 {@code modShift} 를 바꾼다. */
     private boolean pressShift;
     private int buttonsDown;
@@ -1321,6 +1434,16 @@ public final class UiDocument {
                 placeDirty = true;
                 dataVersion++;
             }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** 스크립트가 {@code document.data} 로 준 값이 하나라도 있는가. */
+    public boolean hasScriptData() {
+        lock.lock();
+        try {
+            return !scriptData.isEmpty();
         } finally {
             lock.unlock();
         }
@@ -1967,6 +2090,25 @@ public final class UiDocument {
     }
 
     /**
+     * 덮개가 이 점의 아래(문서 밖의 바닐라 부분: 레시피 책, 효과 목록, 모드 위젯)를 가리는가: 열린 팝업(드롭다운)이 있거나, 입력을 막는 모달 대화상자가
+     * 있고 점이 그 상자 밖이다. 호스트는 그러면 그 부분에 마우스를 넘기지 않는다: 그 툴팁이 모달 위에 그려지지 않게(code-issues 8.14-10).
+     * 모달 안({@code <mod-widgets>} 를 둔 대화상자)은 가리지 않는다.
+     */
+    public boolean overlayHidesBelow(int x, int y) {
+        lock.lock();
+        try {
+            if (layout == null) return false;
+            if (popupNode != null) return true;
+            LayoutBox modal = modalDialog();
+            if (modal == null) return false;
+            int[] r = screenBounds(modal);
+            return !(x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * 화면 좌표 (x, y) 를 요소 {@code el} 의 (변환 전) 레이아웃 좌표로 옮긴다: 뿌리에서 그 요소까지 마지막으로 그린 변환을 거꾸로 적용한다
      * (hit 판정과 같다). 위젯이 그리기 중에 마우스 아래 칸을 고를 때 쓴다(screen-replace-plan 8.5·8.10). 요소가 놓이지 않았으면 그대로.
      */
@@ -1988,7 +2130,7 @@ public final class UiDocument {
             List<int[]> out = new ArrayList<>();
             for (UiNode p : UiPopovers.open(root)) {
                 LayoutBox b = boxes.get(p);
-                if (b != null && b.visible()) out.add(new int[] {b.x, b.y, b.w, b.h});
+                if (b != null && b.visible()) out.add(screenBounds(b));
             }
             return out.toArray(new int[0][]);
         } finally {
@@ -2216,6 +2358,34 @@ public final class UiDocument {
      * 화면 좌표 (x, y) 를 상자 {@code b} 의 (변환 전) 좌표로 옮긴다: 루트에서 b 까지 걸린 변환을 차례로 거꾸로 적용한다.
      * 변환된 상자 안의 위젯이 자기 사각형 기준으로 마우스를 판정할 수 있게 한다. 변환이 없으면 그대로.
      */
+    /**
+     * 상자가 화면에 그려진 자리 {x, y, w, h}: 자신과 조상의 변환을 건 네 모서리를 감싸는 사각형({@link #local} 의 반대).
+     * 변환이 없으면 레이아웃 자리 그대로다(code-issues 8.14-10: popover 의 포인터 막기가 조상의 변환을 보지 않았다).
+     */
+    private static int[] screenBounds(LayoutBox b) {
+        boolean any = false;
+        for (LayoutBox p = b; p != null && !any; p = p.parent) any = p.paintMatrix != null;
+        if (!any) return new int[] {b.x, b.y, b.w, b.h};
+        double[][] pts = {{b.x, b.y}, {b.x + b.w, b.y}, {b.x, b.y + b.h}, {b.x + b.w, b.y + b.h}};
+        for (LayoutBox p = b; p != null; p = p.parent) {
+            if (p.paintMatrix == null) continue;
+            for (double[] q : pts) {
+                double nx = p.paintMatrix.x(q[0], q[1]), ny = p.paintMatrix.y(q[0], q[1]);
+                q[0] = nx;
+                q[1] = ny;
+            }
+        }
+        double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (double[] q : pts) {
+            minX = Math.min(minX, q[0]);
+            minY = Math.min(minY, q[1]);
+            maxX = Math.max(maxX, q[0]);
+            maxY = Math.max(maxY, q[1]);
+        }
+        int x0 = (int) Math.floor(minX), y0 = (int) Math.floor(minY);
+        return new int[] {x0, y0, (int) Math.ceil(maxX) - x0, (int) Math.ceil(maxY) - y0};
+    }
+
     private static int[] local(LayoutBox b, int x, int y) {
         boolean any = false;
         for (LayoutBox p = b; p != null && !any; p = p.parent) any = p.paintMatrix != null;
@@ -2562,7 +2732,8 @@ public final class UiDocument {
         lock.lock();
         try {
             LayoutBox b = focusNode == null ? null : boxes.get(focusNode);
-            return b != null && b.widget != null && b.widget.acceptsText();
+            // 비활성·읽기 전용 칸은 글을 받지 않는다: 키가 컨테이너(E 닫기, 1-9)로 간다(code-issues 8.14-12)
+            return b != null && b.widget != null && b.enabled() && b.widget.acceptsText();
         } finally {
             lock.unlock();
         }
@@ -2731,6 +2902,26 @@ public final class UiDocument {
         }
     }
 
+    /**
+     * 휠을 바닐라보다 문서에 먼저 줄 곳인가({@link #pressTargetAt} 의 휠판, code-issues 8.14-3): 뿌리 아래의 요소 중 휠을 받는 위젯(scroll, slider 등)이나
+     * {@code wheel} 리스너가 있는 요소 위. 뿌리·document·window 의 리스너나 빈 곳이면 false 라서 호스트가 바닐라(레시피 책 쪽 넘기기 등)에 먼저 준다.
+     */
+    public boolean wheelTargetAt(int x, int y) {
+        lock.lock();
+        try {
+            if (layout == null || popupNode != null) return false;
+            if (fullscreenBox() != null) return true;
+            LayoutBox hit = hitTest(x, y);
+            if (hit == null || hit == layout) return false;
+            ScriptEvents se = scriptEvents;
+            if (se != null && se.wantsOnElement("wheel", hit.node)) return true;
+            for (LayoutBox b = hit; b != null && b != layout; b = b.parent) if (b.widget != null && b.enabled()) return true;
+            return false;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** 스크립트가 바쁠 때 이 문서가 휠을 받을지 어림한다({@link #doMouseScrolled}). 락을 잡고. */
     private boolean predictsScroll(int x, int y) {
         if (layout == null || popupNode != null) return false;
@@ -2744,6 +2935,29 @@ public final class UiDocument {
 
     /** {@link #mousePressedLayered} 로 처리 중인 버튼(아니면 -1). 렌더 스레드 전용. */
     private int takeButton = -1;
+
+    /**
+     * 누름을 취소한다: 누른 채 화면을 떠났다(호스트의 {@code removed()}). 뗌이 이 문서에 오지 않으므로 누름 상태(누른 요소·버튼·위젯,
+     * 팝업 끌기, 눌린 버튼 비트)를 지우고 누른 요소에 {@code pointercancel} 을 보낸다. click·onclick 은 없다(code-issues 8.11-1).
+     */
+    public void cancelPress() {
+        input(() -> {
+            UiNode down = pressNode;
+            boolean any = down != null || pressWidget != null || popupDrag != null || fullscreenPress != null || buttonsDown != 0;
+            pressNode = null;
+            pressButton = null;
+            pressWidget = null;
+            popupDrag = null;
+            fullscreenPress = null;
+            buttonsDown = 0;
+            userButtonsDown = 0;
+            takeButton = -1;
+            if (!any) return false;
+            if (down != null && layout != null) fire("pointercancel", down, pointerFields(down, mouseX, mouseY, 0, 0), false, null);
+            applyDirty();
+            return true;
+        });
+    }
 
     /** {@link #mousePressedLayered} 의 누름을 이 문서가 받았다: 지금 실제 입력으로 친다(한 번만). */
     private void takePress() {
@@ -3045,6 +3259,10 @@ public final class UiDocument {
             f.put("data", String.valueOf(c));
             f.put("inputType", "insertText");
             f.put("isComposing", false);
+            if (focusNode != null && UiNode.flagValue(focusNode.attr("readonly"))) {   // 읽기 전용 칸: HTML 처럼 beforeinput 이 없다(code-issues 8.15-6)
+                def.run();
+                return used[0];
+            }
             boolean sent = fire("beforeinput", keyTarget(), f, true, def);
             return used[0] || sent && defaults.size() > 0;
         });

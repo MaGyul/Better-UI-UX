@@ -2,6 +2,8 @@
 
 # 바닐라 화면 대체
 
+![내장 vanilla 팩이 대신한 타이틀 화면](images/Replacing-Vanilla-Screens-title.png)
+
 UI 팩이 마인크래프트의 기존 화면(타이틀, 일시정지, 옵션, 인벤토리 ...)을 `.uiml` 화면으로 바꿔 끼운다.
 원래 화면이 대체 화면 뒤에서 보이지 않게 계속 돌기 때문에, 다른 모드가 그 화면에 붙인 버튼과 오버레이는 사라지지 않는다.
 
@@ -29,6 +31,7 @@ foreignWidgets = "overlay"        # 다른 모드의 버튼을 둘 자리가 화
 
 `better_uiux:slide_menu` 는 일시정지 메뉴를 왼쪽에서 미끄러져 나오고 닫힐 때 다시 들어가는 사이드 패널로 바꾼다
 ([UICSS 레퍼런스](UICSS-Reference-ko)의 "닫힘 애니메이션"). 타일은 `vanilla-place="element"` 로 바닐라 일시정지 버튼에 묶인다.
+왼쪽 레일의 나가기 버튼 위 단추는 Better UI/UX 설정을 연다(`onClick="better_uiux:open_config"`).
 `packs = "better_uiux:slide_menu"` 로 켠다(다른 다시 만든 화면도 쓰려면 `better_uiux:vanilla` 앞에 둔다).
 
 ### 내장 바닐라 팩
@@ -284,6 +287,8 @@ HUD 예시 `hud.uiml` 도 들어 있으며, 따로 `[hud] ids = "better_uiux:van
 - `uiux:screen.openVanilla(id)` 는 대체하지 않고 바닐라 화면을 연다([uiux:screen](Script-Modules-ko#uiuxscreen)). 그 화면의 하위 화면에서 돌아와도 바닐라로 남는다(예: 옵션 -> 비디오 설정 -> 완료).
 
 ## 컨테이너 화면
+
+<img src="images/Replacing-Vanilla-Screens-inventory.png" alt="vanilla 팩이 대신한 인벤토리" width="49%"> <img src="images/Replacing-Vanilla-Screens-chest.png" alt="vanilla 팩이 대신한 상자" width="49%">
 
 인벤토리, 상자, 화로, 모드 컨테이너처럼 메뉴가 있는 화면은 같은 메뉴를 쓰는 컨테이너 화면으로 바뀐다. 슬롯 클릭, 드래그로 나누기, 더블클릭 모으기,
 숫자키, 버리기, 아이템·툴팁·손에 든 아이템 그리기는 **바닐라가 그대로 한다**. 문서는 `<item-slot>`, `<item-grid>`, `<player-model>` 로

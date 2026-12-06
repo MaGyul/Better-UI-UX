@@ -103,6 +103,23 @@ class MoreWidgetsTest {
     }
 
     @Test
+    void readonlyNumberKeepsItsValue() throws Exception {
+        // code-issues 8.15-6: 단추·휠·화살표·글 입력이 값을 바꾸지 않는다
+        UiDocument d = doc("<number id='n' x='20' y='20' width='60' value='5' min='0' max='10' readonly='readonly' onChange='changed'/>");
+        UiElement n = d.query("#n");
+        click(d, n.x() + n.width() - 3, n.y() + 2);
+        d.mouseScrolled(n.x() + 5, n.y() + 5, 1);
+        d.focus(n);
+        d.keyPressed(UiKey.UP, false, false);
+        d.keyPressed(UiKey.HOME, false, false);
+        for (char c : "7".toCharArray()) d.charTyped(c);
+        d.keyPressed(UiKey.BACKSPACE, false, false);
+        d.keyPressed(UiKey.ENTER, false, false);
+        assertEquals("5", n.attr("value"));
+        assertEquals(List.of(), actions);
+    }
+
+    @Test
     void numberTypingCommitsOnEnterAndBlur() throws Exception {
         UiDocument d = doc("<number id='n' x='20' y='20' value='1.5' min='0' max='100' step='0.5' onSubmit='changed'/>"
                 + "<textfield id='other' x='20' y='60'/>");

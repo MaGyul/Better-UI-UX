@@ -17,7 +17,8 @@ public final class UiEvent {
     private UiElement current;
     private boolean stopped;
     private int slot = -1;
-    private boolean shift;
+    private boolean shift, defaultPrevented;
+    private Object item;
 
     UiEvent(Type type, UiElement target, int x, int y, int button) {
         this.type = type;
@@ -54,6 +55,41 @@ public final class UiEvent {
         this.slot = slot;
         this.shift = shift;
     }
+
+    void setSlotItem(Object item) { this.item = item; }
+
+    /** {@link Type#SLOT_CLICK}: 누른 칸의 값(목록의 원소 그대로, 빈 칸이면 null). {@link #setItem} 뒤에는 새 값. */
+    public Object item() { return item; }
+
+    /**
+     * {@link Type#SLOT_CLICK}: 문서의 가상 커서에 든 아이템({@link UiDocument#slotCursor()}, 없으면 null). 게임 인벤토리의 커서와는 상관없다(F11e, D36).
+     */
+    public Object carried() {
+        UiDocument d = target == null ? null : target.document();
+        return d == null ? null : d.slotCursor();
+    }
+
+    /** {@link Type#SLOT_CLICK}: 문서의 가상 커서에 든 아이템을 바꾼다(null 이면 비운다). */
+    public void setCarried(Object item) {
+        UiDocument d = target == null ? null : target.document();
+        if (d != null) d.setSlotCursor(item);
+    }
+
+    /**
+     * {@link Type#SLOT_CLICK}: 누른 칸의 값을 바꾼다. {@code items} 바인딩이 가리키는 목록의 그 번호를 고친다(스크립트 데이터면 새 목록으로 바꾸고,
+     * Java 바인딩이면 바꿀 수 있는 {@code List} 일 때 제자리에서). 썼으면 true.
+     */
+    public boolean setItem(Object item) {
+        UiDocument d = target == null ? null : target.document();
+        if (d == null || slot < 0 || !d.setSlotItem(target.node(), slot, item)) return false;
+        this.item = item;
+        return true;
+    }
+
+    /** {@link Type#SLOT_CLICK}: {@code pickup="true"} 의 기본 동작(집기·놓기)을 막는다. */
+    public void preventDefault() { defaultPrevented = true; }
+
+    public boolean isDefaultPrevented() { return defaultPrevented; }
 
     /** 이후 조상 요소로의 전달을 막는다. */
     public void stopPropagation() { stopped = true; }

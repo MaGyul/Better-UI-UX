@@ -60,7 +60,7 @@ public final class OptionsModule implements ScriptModule {
                   setSlider(key, pos) { return host.call('setSlider', String(key), Number(pos)); },
                   /** options.txt 에 저장(대체한 옵션 화면은 닫힐 때 바닐라처럼 저장된다). */
                   save() { host.call('save'); },
-                  /** 언어 목록: [{code, name, region, selected}]. */
+                  /** 언어 목록: [{code, name, region, label, selected}]. */
                   languages() { return host.call('languages'); },
                   /** 언어를 바꾸고 리소스를 다시 읽는다(Promise, 끝나면 풀린다). */
                   setLanguage(code) { return host.call('setLanguage', String(code)); },

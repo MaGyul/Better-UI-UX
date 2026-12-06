@@ -358,6 +358,7 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
         wasRemoved = true;
         UiApi.fireClosed(id, doc);                                         // 모드의 닫힘 훅(5.5-close-hook)
         doc.cancelClosing();                               // 다른 화면으로 갔다: 돌아올 때 닫히는 모양이 남지 않게
+        doc.cancelPress();                                                 // 누른 채 떠났다: 뗌이 오지 않으므로 문서의 누름 상태를 지운다(pointercancel, code-issues 8.11-1)
         closeScheduled = false;
         if (shadow != null) {
             shadow.removed();
@@ -400,12 +401,37 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
     @Override
     public UiDiagnostic loadError() { return error; }
 
+    /**
+     * F8 을 편집기가 가져가는가(편집기가 닫혀 있을 때). 편집기를 켤 수 있는 화면이면 늘 가져가고, 아니면("편집기가 꺼져 있다" 안내만 낼 때)
+     * 게임·다른 모드의 키를 F8 에 묶어 두었으면 그 키에 넘긴다(code-issues 8.14-14).
+     */
+    static boolean editorKey(Options options, net.minecraft.client.input.KeyEvent event) {
+        if (event.key() != InputConstants.KEY_F8) return false;
+        if (options.editorEnabled() && options.editable()) return true;
+        for (net.minecraft.client.KeyMapping k : net.minecraft.client.Minecraft.getInstance().options.keyMappings) if (k.matches(event)) return false;
+        return true;
+    }
+
+    /**
+     * 다시 읽은 대체 화면 문서에 스크립트가 생겼는데 그 팩의 스크립트를 돌릴 수 없는가({@code "*"} 로만 들어온 팩이고 {@code [scripting] enabled} 가 꺼짐).
+     * 처음 대체할 때는 이런 문서를 바닐라로 둔다(ScreenReplacer): 다시 읽을 때도 죽은 문서로 바꾸지 않는다.
+     */
+    static boolean untrustedScripts(boolean replacement, Options options, UiDocument next) {
+        return replacement && !options.scripting() && !options.serverUi() && !next.queryAll("script").isEmpty();
+    }
+
     private void reload() {
         errorView.reset();                                                  // 다시 읽을 때마다 닫았던 오류도 다시 보인다(Vite 와 같다)
         UiDocument next = null;
         try {
             next = UiDocumentLoader.load(loc, metrics);
-            if (options.serverUi()) next.markServerUi();                       // 훅도 서버 화면인지 안다(bind 에서도 표시한다)
+            if (untrustedScripts(shadow != null, options, next)) {
+                // 처음 대체할 때(ScreenReplacer, 규칙 C)처럼 스크립트를 돌릴 수 없는 대체 화면을 띄우지 않는다: 옛 문서를 둔다(code-issues 8.14-14)
+                error = UiDiagnostic.error(UiDiagnostic.Kind.RUNTIME, I18n.tr("better_uiux.script.host.untrusted_pack", "config.toml"));
+                LOG.warn("[better-uiux] reload failed (keeping '{}'): {}", id, error.describe());
+                return;
+            }
+            if (options.serverUi()) next.markServerUi();                      // 훅도 서버 화면인지 안다(bind 에서도 표시한다)
             UiApi.fireOpened(id, next);   // 핫리로드로 새 문서가 만들어져도 모드의 초기화 훅을 다시 적용한다
             // 스크립트·그림자 화면을 잇기 전에 레이아웃한다: 여기까지 실패하면 옛 문서와 그 스크립트가 그대로 남는다(code-issues 8.5-9)
             next.layout(this.width, this.height);
@@ -624,7 +650,7 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
             if (event.key() == InputConstants.KEY_ESCAPE) ScreenClosing.finishNow(this.minecraft);
             return true;
         }
-        if (event.key() == InputConstants.KEY_F8) {
+        if (editor != null ? event.key() == InputConstants.KEY_F8 : editorKey(options, event)) {
             if (editor != null) editor.requestExit();   // 저장하지 않은 변경이 있으면 먼저 물어본다
             else toggleEditor();
             return true;
@@ -669,7 +695,7 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
     private boolean vanillaInput() {
         if (shadow == null || editor != null) return false;
         dev.magyul.betteruiux.core.doc.UiElement root = doc.query("screen");
-        return root != null && "true".equalsIgnoreCase(String.valueOf(root.attr("vanilla-input")).trim());
+        return root != null && dev.magyul.betteruiux.core.xml.UiNode.boolAttr(root.attr("vanilla-input"), "vanilla-input", false);
     }
 
     @Override
@@ -765,7 +791,10 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
         if (editor == null && doc.isClosing()) return true;
         if (editor == null && devErrors && errorView.mouseScrolled(scrollY)) return true;
-        if (editor != null) return editor.mouseScrolled((int) x, (int) y, scrollY);
+        if (editor != null) {
+            boolean shift = net.minecraft.client.Minecraft.getInstance().hasShiftDown();
+            return editor.mouseScrolled((int) x, (int) y, scrollX, scrollY, shift);
+        }
         if (vanillaInput() && shadow.original.mouseScrolled(x, y, scrollX, scrollY)) return true;
         if (shadow != null && shadow.binding.mouseScrolled(x, y, scrollX, scrollY)) return true;
         return doc.mouseScrolled((int) x, (int) y, scrollY) || super.mouseScrolled(x, y, scrollX, scrollY);
@@ -801,12 +830,15 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
     }
 
     /**
-     * 원래 화면의 {@code onClose}. 그것이 게임으로 갔을 때만(화면이 없어짐) 커서·제작 칸을 돌려놓는다. 부모 화면(대체된 인벤토리 등)으로
+     * 원래 화면의 {@code onClose}. 그것이 게임으로 갔을 때만({@code setScreen(null)}) 커서·제작 칸을 돌려놓는다. 부모 화면(대체된 인벤토리 등)으로
      * 돌아가면 커서 아이템은 그대로 있어야 한다. 원래 화면이 어디로 갈지는 미리 알 수 없어서 닫은 뒤에 본다(닫기 패킷은 화면과 상관없이 처리된다).
      */
     private void closeLikeOriginal() {
+        ScreenClose.wentToGame = false;
         shadow.original.onClose();
-        if (this.minecraft.gui.screen() == null) ScreenClose.returnCursor(this.minecraft);
+        // setScreen(null) 안에서 다른 모드의 닫기 리스너가 새 화면을 열었어도 게임으로 간 것이다(code-issues 8.11-2). 새 컨테이너가 열렸으면 returnCursor 가 건너뛴다
+        if (ScreenClose.wentToGame || this.minecraft.gui.screen() == null) ScreenClose.returnCursor(this.minecraft);
+        ScreenClose.wentToGame = false;
     }
 
     @Override
@@ -818,7 +850,7 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
     @Override
     public boolean isPauseScreen() {
         String p = doc.root().attr("pause");
-        if (p != null) return p.trim().equalsIgnoreCase("true");
+        if (p != null) return dev.magyul.betteruiux.core.xml.UiNode.boolAttr(p, "pause", false);   // lint 의 BOOL 과 같게(code-issues 8.15-3)
         return shadow != null && shadow.original.isPauseScreen();
     }
 }

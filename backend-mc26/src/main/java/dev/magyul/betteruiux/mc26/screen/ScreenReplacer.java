@@ -296,8 +296,8 @@ public final class ScreenReplacer {
             // 꾸미기 모드(F10e-5, screen-replace-plan 2.3 의 2단계): <screen vanilla-slots="true" vanilla-input="true"> 면 입력과 앞쪽 그리기는 원래 화면이 하므로
             // 자기 입력이 있는 화면(마법 부여대·석재 절단기·베틀·상인·제작기·모루)도 대체한다. vanilla-input 만 있으면 슬롯을 옮겨야 해서 받을 수 없다
             dev.magyul.betteruiux.core.xml.UiNode rootNode = doc.root();
-            boolean vSlots = rootNode != null && "true".equalsIgnoreCase(String.valueOf(rootNode.attr("vanilla-slots")).trim());
-            boolean vInput = rootNode != null && "true".equalsIgnoreCase(String.valueOf(rootNode.attr("vanilla-input")).trim());
+            boolean vSlots = rootNode != null && dev.magyul.betteruiux.core.xml.UiNode.boolAttr(rootNode.attr("vanilla-slots"), "vanilla-slots", false);
+            boolean vInput = rootNode != null && dev.magyul.betteruiux.core.xml.UiNode.boolAttr(rootNode.attr("vanilla-input"), "vanilla-input", false);
             if (vInput && !vSlots) {
                 if (REPORTED.add(id + "|input-without-slots")) LOG.warn("[better-uiux] keeping vanilla {}: vanilla-input on a container screen needs vanilla-slots=\"true\" ({})", id, r.location().id());
                 return Built.kept(original, "kept (vanilla-input needs vanilla-slots)");

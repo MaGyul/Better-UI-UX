@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>안전망: 1.5초 넘게 그려지지 않은 문서(닫는 경로에서 {@link #release} 를 못 부른 경우)는 {@link #tick} 이 정리한다.
  *       그 문서가 다시 그려지면(HUD 를 F1 로 숨겼다 켬 등) Host 가 다시 등록되고 재생기를 새로 만든다(처음부터 재생).</li>
  *   <li>속성: {@code autoplay loop muted volume category}. {@code <video>} 는 예전과 같게 속성이 없으면 자동·반복 재생 + 음소거,
- *       {@code <audio>} 는 HTML 처럼 속성을 써야 켜진다. 값 {@code "false"}/{@code "0"} 은 끔, 그 밖(빈 값 포함)은 켬.</li>
+ *       {@code <audio>} 는 HTML 처럼 속성을 써야 켜진다. 값 {@code "false"}/{@code "0"}/{@code "off"}/{@code "no"}(대소문자 무시)는 끔, 그 밖(빈 값 포함)은 켬({@code BuiltinWidgets.MediaAttrs.flag}).</li>
  * </ul>
  */
 public final class MediaPlayers {
@@ -219,12 +219,19 @@ public final class MediaPlayers {
             }
         }
 
-        private void scan(UiDocument doc) {
+        private static String unquote(String v) {
+        if (v.length() >= 2 && (v.charAt(0) == '"' || v.charAt(0) == '\'') && v.charAt(v.length() - 1) == v.charAt(0)) return v.substring(1, v.length() - 1);
+        return v;
+    }
+
+    private void scan(UiDocument doc) {
             Set<Integer> seen = new HashSet<>();
             for (String tag : new String[] {"video", "audio"}) {
                 for (UiElement el : doc.queryAll(tag)) {
                     UiNode n = el.node();
-                    String src = doc.assetUrl(n.attr("src"));             // 팩 본 문서의 상대 경로: 그리기(스타일의 src)와 같은 주소로
+                    // 그리기와 같은 값: 계산된 스타일의 src(시트 규칙이 속성을 덮을 수 있다, code-issues 8.12-7). 아직 놓이지 않았으면 속성(팩 본 문서의 상대 경로를 푼다)
+                    String styled = el.style("src");
+                    String src = styled != null && !styled.isBlank() ? unquote(styled.trim()) : doc.assetUrl(n.attr("src"));
                     if (src == null || src.isBlank()) {
                         if (players.containsKey(n.uid())) seen.add(n.uid());   // CSS 의 src 로 그려지는 <video>
                         continue;

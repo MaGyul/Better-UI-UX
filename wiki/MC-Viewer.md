@@ -2,6 +2,8 @@
 
 # MC Viewer
 
+![A small scene in an mc-viewer](images/MC-Viewer-scene.png)
+
 `<mc-viewer>` shows a **virtual world** that a script builds, drawn like real Minecraft: block models, textures, lighting, entity models.
 Use it for Ponder-style explanations, showcases, mini scenes or small games. `/uiux open mc-viewer` opens a demo.
 
@@ -78,7 +80,7 @@ world.detach('#top');                       // that viewer becomes an empty box
   Once `attach` is used, a viewer left unattached shows an empty box and the document warns (useful for typos in ids).
 - Ids may use letters, digits and `_ . : -` (up to 64 characters). Up to 32 viewers per document; a viewer without an id can't be addressed.
 - `light="3d|flat|entity"` on the element picks the default lighting ([Lighting](#lighting)).
-- In the [In-Game Editor](In-Game-Editor) scripts don't run, so a viewer shows an empty box there.
+- Scripts don't run on the [In-Game Editor](In-Game-Editor) canvas, so a viewer shows an empty box there.
 
 ### Structure files
 

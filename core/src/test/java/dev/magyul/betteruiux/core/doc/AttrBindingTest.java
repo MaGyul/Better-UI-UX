@@ -89,6 +89,30 @@ class AttrBindingTest {
         assertTrue(d.query("#bar").attr("style").contains("background: #FF0000"), d.query("#bar").attr("style"));
     }
 
+    /** code-issues 8.10-3: 스크립트 데이터가 style 바인딩으로 넣는 이미지 주소도 스크립트의 스타일 검사를 지난다. */
+    @Test
+    void styleBindingRejectsUnsafeImagesFromScriptData() throws Exception {
+        UiDocument d = doc("<panel id='p' style.background-image='{bg}'/>");
+        d.setScriptData("bg", "url(file:../../secret.png)");
+        d.layout(300, 200);
+        String style = d.query("#p").attr("style");
+        assertTrue(style == null || !style.contains("secret"), "file: 주소는 쓰지 않는다: " + style);
+        assertTrue(d.warnings().stream().anyMatch(w -> w.contains("secret.png")), d.warnings().toString());
+        d.setScriptData("bg", "url(minecraft:textures/block/dirt.png)");
+        d.layout(300, 200);
+        assertTrue(d.query("#p").attr("style").contains("dirt.png"), "텍스처 id 는 된다: " + d.query("#p").attr("style"));
+    }
+
+    @Test
+    void setStyleKeepsImportantOnOtherInlineDeclarations() throws Exception {
+        // code-issues 8.12-2: 다른 속성을 써도 인라인의 !important 가 남는다
+        UiDocument d = doc("<panel id='p' style='color: red !important; width: 10px'/>");
+        d.query("#p").setStyle("height", "5px");
+        String style = d.query("#p").attr("style");
+        assertTrue(style.contains("color: red !important"), style);
+        assertTrue(style.contains("height: 5px"), style);
+    }
+
     @Test
     void twoWayBindingFollowsDataAndWritesBack() throws Exception {
         UiDocument d = doc("<textfield id='name' value='{=draft}'/><checkbox id='snd' checked='{=opt.sound}'/><slider id='vol' value='{=vol}'/>");

@@ -26,7 +26,7 @@ import java.util.stream.Stream;
  * https 로 이미지/영상을 받아 디스크 캐시에 둔다(마인크래프트 비의존). 이 클래스를 부르는 쪽은 백그라운드 스레드여야 한다(네트워크를 기다린다).
  *
  * <p>안전 규칙: https 와 기본 포트만, 도메인 이름만(IP 직접 입력 금지), 이름이 풀린 주소가 하나라도 사설/루프백/링크로컬이면 거부,
- * 리다이렉트는 직접 따라가며 매번 같은 검사(최대 {@value #MAX_REDIRECTS}회), 응답 형식(image/*, video/*, audio/*)과 크기 상한, 핀(sha256) 확인.
+ * 리다이렉트는 직접 따라가며 매번 같은 검사(최대 {@value #MAX_REDIRECTS}회), 응답 형식(image/*, 영상·소리는 video/*·audio/*·application/ogg 를 서로 받는다)과 크기 상한, 핀(sha256) 확인.
  * 핀이 있으면 받은 내용이 그 해시와 다를 때 버리고, 캐시된 내용도 읽을 때 다시 확인한다.
  */
 public final class RemoteMedia {
@@ -49,6 +49,14 @@ public final class RemoteMedia {
     public static final long UNPINNED_TTL_MS = 24L * 3600 * 1000;
     /** 캐시 폴더 전체 상한(넘으면 오래된 것부터 지운다). */
     public static final long CACHE_LIMIT_BYTES = 256L * 1024 * 1024;
+
+    /** 실패한 https 미디어를 다시 받기까지의 시간: {@value #RETRY_MS}ms 부터 실패할 때마다 두 배로, 최대 {@value #RETRY_MAX_MS}ms. */
+    public static final long RETRY_MS = 30_000, RETRY_MAX_MS = 600_000;
+
+    /** {@code failures} 번 실패한 뒤 다시 받기까지 기다릴 시간(영상 재생기와 크기 알아보기가 함께 쓴다). */
+    public static long retryDelayMs(int failures) {
+        return Math.min(RETRY_MAX_MS, RETRY_MS << Math.min(10, Math.max(0, failures - 1)));
+    }
 
     private final Path cacheDir;
     private final Transport transport;

@@ -32,10 +32,11 @@ public final class ServerCommands {
                             String id = StringArgumentType.getString(c, "id").trim();   // 팩 화면 id(packs:shop/pages/buy)도 받는다
                             try {
                                 boolean ok = ServerSync.open(p, id, Map.of());
-                                reply(c.getSource(), ok ? I18n.msg("better_uiux.server.cmd.opened", id) : I18n.msg("better_uiux.server.cmd.no_client", p.getName().getString()));
+                                if (ok) reply(c.getSource(), I18n.msg("better_uiux.server.cmd.opened", id));
+                                else fail(c.getSource(), I18n.msg("better_uiux.server.cmd.no_client", p.getName().getString()));
                                 return ok ? 1 : 0;
                             } catch (SyncException e) {
-                                reply(c.getSource(), e.msg());
+                                fail(c.getSource(), e.msg());
                                 return 0;
                             }
                         }))))
@@ -46,11 +47,11 @@ public final class ServerCommands {
                             var s = ServerSync.session(p);
                             boolean wasOpen = s != null && s.openUis().contains(id);
                             if (!ServerSync.close(p, id)) {
-                                reply(c.getSource(), I18n.msg("better_uiux.server.cmd.no_client", p.getName().getString()));
+                                fail(c.getSource(), I18n.msg("better_uiux.server.cmd.no_client", p.getName().getString()));
                                 return 0;
                             }
-                            reply(c.getSource(), wasOpen ? I18n.msg("better_uiux.server.cmd.closed", id)
-                                    : I18n.msg("better_uiux.server.cmd.not_open", id, p.getName().getString()));
+                            if (wasOpen) reply(c.getSource(), I18n.msg("better_uiux.server.cmd.closed", id));
+                            else fail(c.getSource(), I18n.msg("better_uiux.server.cmd.not_open", id, p.getName().getString()));
                             return wasOpen ? 1 : 0;
                         }))))
                 .then(Commands.literal("state").then(Commands.argument("player", EntityArgument.player())
@@ -63,11 +64,15 @@ public final class ServerCommands {
                                     String key = StringArgumentType.getString(c, "key");
                                     try {
                                         boolean ok = ServerSync.set(p, key, v);
-                                        reply(c.getSource(), ok ? I18n.msg("better_uiux.server.cmd.state_set", key, p.getName().getString())
-                                                : I18n.msg("better_uiux.server.cmd.no_client", p.getName().getString()));
+                                        var session = ServerSync.session(p);
+                                        if (ok) reply(c.getSource(), I18n.msg("better_uiux.server.cmd.state_set", key, p.getName().getString()));
+                                        else if (session != null && session.awaitingHello()) {   // 인사 전: 값은 남았고 인사 뒤에 보낸다(code-issues 8.16-2)
+                                            reply(c.getSource(), I18n.msg("better_uiux.server.cmd.state_queued", key, p.getName().getString()));
+                                            return 1;
+                                        } else fail(c.getSource(), I18n.msg("better_uiux.server.cmd.no_client", p.getName().getString()));
                                         return ok ? 1 : 0;
                                     } catch (SyncException e) {
-                                        reply(c.getSource(), e.msg());
+                                        fail(c.getSource(), e.msg());
                                         return 0;
                                     }
                                 }))))));
@@ -76,6 +81,11 @@ public final class ServerCommands {
     /** 명령을 친 쪽(다른 언어의 클라이언트일 수 있다)이 자기 언어로 보도록 번역 컴포넌트로 보낸다. */
     private static void reply(CommandSourceStack src, dev.magyul.betteruiux.core.i18n.Msg msg) {
         src.sendSuccess(() -> Component.literal("[better-uiux] ").append(McI18n.component(msg)), false);
+    }
+
+    /** 실패 답: 빨갛게, {@code sendCommandFeedback} 이 꺼져도 보인다(code-issues 8.16-2). */
+    private static void fail(CommandSourceStack src, dev.magyul.betteruiux.core.i18n.Msg msg) {
+        src.sendFailure(Component.literal("[better-uiux] ").append(McI18n.component(msg)));
     }
 
     /** 샘플 서버 동작(XML 의 {@code onClick="server:demo:ping"}): 눌린 횟수를 {@code {server.clicks}} 로 돌려준다. */
