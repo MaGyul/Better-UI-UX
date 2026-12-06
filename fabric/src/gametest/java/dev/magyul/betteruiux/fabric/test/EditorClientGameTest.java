@@ -763,12 +763,16 @@ public class EditorClientGameTest implements FabricClientGameTest {
         ctx.waitTick();
     }
 
-    /** 같은 자리를 한 틱 안에 두 번 누른다(더블 클릭은 350ms 안: 틱 사이 기다림이 길어지는 느린 실행에서도 더블 클릭으로 잡히게). */
+    /**
+     * 같은 자리를 한 틱 안에 두 번 누른다(더블 클릭은 350ms 안: 틱 사이 기다림이 길어지는 느린 실행에서도 더블 클릭으로 잡히게).
+     * 먼저 400ms 를 기다려 바로 앞의 클릭과 이어지지 않게 한다(빠른 실행에서는 세 번 클릭이 되어 줄을 고른다).
+     */
     private void doubleClick(ClientGameTestContext ctx, int x, int y) {
         double scale = ctx.computeOnClient(mc -> (double) mc.getWindow().getGuiScale());
         TestInput in = ctx.getInput();
         in.setCursorPos(x * scale, y * scale);
-        ctx.waitTick();
+        long end = System.nanoTime() + 400_000_000L;                        // 앞의 클릭과 이어지지 않게(이어지면 세 번 클릭 = 줄 선택)
+        while (System.nanoTime() < end) ctx.waitTick();
         in.pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
         in.pressMouse(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT);
         ctx.waitTick();
