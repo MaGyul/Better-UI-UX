@@ -534,4 +534,23 @@ class EditorCodeTest {
         return l.commands().stream().filter(c -> c instanceof DrawCommand.DrawText d && d.text().equals(text))
                 .map(c -> (DrawCommand.DrawText) c).reduce((x, y) -> y).map(d -> new int[] {d.x(), d.y()}).orElse(null);
     }
+
+    @Test
+    void narrowWindowKeepsTheTitleOffTheButtonsAndTheStatusInside() throws Exception {
+        Host h = new Host();
+        h.ingame = true;
+        EditorController e = editor(h);
+        e.openCode("theme.uicss", 1);
+        type(e, "x");
+        int w = 200;
+        e.setView(w, 200);
+        DrawList l = paint(e);
+        var texts = l.commands().stream().filter(c -> c instanceof DrawCommand.DrawText).map(c -> (DrawCommand.DrawText) c).toList();
+        var fm = new FixedMetrics();
+        var title = texts.stream().filter(t -> t.x() == 6 && t.y() == 3).findFirst().orElseThrow();
+        int buttonsLeft = texts.stream().filter(t -> t.y() < 10 && t != title).mapToInt(DrawCommand.DrawText::x).min().orElseThrow();
+        assertTrue(6 + fm.width(title.text()) < buttonsLeft, "제목이 단추와 겹치지 않는다: " + title.text() + " / 단추 " + buttonsLeft);
+        assertTrue(title.text().endsWith("●") && title.text().contains("…"), "줄여도 바뀜 표시는 남는다: " + title.text());
+        for (var t : texts) assertTrue(t.x() + fm.width(t.text()) <= w, "창 밖으로 나가지 않는다: " + t.text() + " @" + t.x());
+    }
 }

@@ -105,6 +105,16 @@ NeoForge 손 시험 6번: 데이터 칸의 `pickup="true"` 는 집기·놓기·�
   먼저 잰다(파이프라인 만들기 시간 로그). 크면 리소스 다시 읽기 때 자주 쓰는 조합을 미리 만든다. 작거나 드라이버 쪽이면 Known-Limitations 에 적고 끝.
 - **코드 편집기 작은 창**: 손 시험에서 긴 줄은 Shift+휠로 해결. 머리줄(제목·저장·닫기)과 바닥줄이 아주 좁은 창에서 겹치는지 GT 로 한 번 본다.
 
+**한 일(2026-12-07)**
+- fill: 크기가 auto 인 행·열은 fill 자식을 내용 크기로 잰다(`intrinsicOuterW`, 세로는 auto 높이 열의 `height="fill"`). 나눌 때는 내용 크기를 바닥으로
+  삼고 남는 것을 무게대로(CSS 의 min-width: auto), 모자라면 내용에 비례해 줄인다(`fillWithFloors`). 크기가 정해진 행은 지금처럼 무게대로만.
+  시험 `LayoutEngineTest` 두 개.
+- VS Code 확장 0.2.0(package.json·lock).
+- Vulkan: 먼저 재기로. 새 둥근 모양·필터 조합을 만든 프레임이 250ms 를 넘으면 `slow frame: … ms while building N new shader variant(s) (백엔드)`
+  를 남긴다(처음 8번). 다음 손 시험에서 Vulkan 로그로 정한다(크면 미리 만들기·비동기, 작으면 Known-Limitations).
+- 코드 편집기: 좁은 창에서 제목을 단추 앞까지 줄이고(바뀜 표시 `●` 는 남김), 바닥줄 위치 글을 창 안으로 줄이며, 알림은 자리가 있을 때만.
+  시험 `EditorCodeTest.narrowWindowKeepsTheTitleOffTheButtonsAndTheStatusInside`.
+
 ## F12e code-issues 에 남은 것(선택)
 
 | 항목 | 남은 것 | 추천 |
@@ -129,4 +139,4 @@ NeoForge 손 시험 6번: 데이터 칸의 `pickup="true"` 는 집기·놓기·�
 | D46 | VS Code 확장 버전 | **정함(추천대로): 확장이 바뀐 릴리스마다 올린다**(다음은 0.2.0) |
 
 ## 진행
-- [x] F12a(2026-12-07)  - [x] F12b(2026-12-07)  - [x] F12c(2026-12-07)  - [ ] F12d  - [ ] F12e(선택)
+- [x] F12a(2026-12-07)  - [x] F12b(2026-12-07)  - [x] F12c(2026-12-07)  - [x] F12d(2026-12-07, Vulkan 은 손 시험 로그 대기)  - [ ] F12e(선택)

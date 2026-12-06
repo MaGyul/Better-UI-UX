@@ -58,6 +58,9 @@ public final class FilterPipelines {
 
     static void endFrame(long ended) { CACHE.endFrame(ended); }
 
+    /** 이번 프레임에 새로 만든 조합 수(느린 프레임 진단용). */
+    static int createdThisFrame() { return CACHE.createdThisFrame(); }
+
     /** 지금 들고 있는 조합 수(GameTest 용). */
     public static int cachedCount() { return CACHE.size(); }
 
