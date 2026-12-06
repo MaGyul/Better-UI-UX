@@ -71,6 +71,45 @@ class LayoutEngineTest {
     }
 
     @Test
+    void fillChildrenOfAnAutoRowTakeTheirContentWidth() throws Exception {
+        LayoutBox root = layout("""
+            <screen><column>
+              <row id='r' gap='4'>
+                <label id='a' text='abcd' width='fill'/>
+                <label id='b' text='ab' width='fill'/>
+              </row>
+              <column id='c'><label id='d' text='abc' width='fill'/></column>
+            </column></screen>""", 200, 200);
+        assertEquals(24 + 4 + 12, byId(root, "r").w, "auto 행은 fill 자식의 내용 너비로 잰다(F12d)");
+        assertEquals(24, byId(root, "a").w);
+        assertEquals(12, byId(root, "b").w);
+        assertEquals(byId(root, "a").x + 24 + 4, byId(root, "b").x, "겹치지 않는다");
+        assertEquals(18, byId(root, "c").w, "auto 열도 fill 자식의 내용 너비");
+        assertEquals(18, byId(root, "d").w);
+    }
+
+    @Test
+    void stretchedAutoRowSharesByWeightButKeepsContentAndShrinksProportionally() throws Exception {
+        LayoutBox root = layout("""
+            <screen><column width='100' align='stretch'>
+              <row id='r'>
+                <label id='a' text='abcdefghijkl' width='fill'/>
+                <label id='b' text='ab' width='fill'/>
+              </row>
+              <row id='n' max-width='42'>
+                <label id='c' text='abcdefghijkl' width='fill'/>
+                <label id='d' text='ab' width='fill'/>
+              </row>
+            </column></screen>""", 200, 200);
+        assertEquals(100, byId(root, "r").w);
+        assertEquals(72, byId(root, "a").w, "몫(50)이 내용(72)보다 작으면 내용 크기");
+        assertEquals(28, byId(root, "b").w, "나머지");
+        assertEquals(42, byId(root, "n").w);
+        assertEquals(36, byId(root, "c").w, "모자라면 내용에 비례해 줄인다(72:12)");
+        assertEquals(6, byId(root, "d").w);
+    }
+
+    @Test
     void justifyCenterAndAlignCenter() throws Exception {
         LayoutBox root = layout("""
             <screen><row width='100' height='30' justify='center' align='center'>

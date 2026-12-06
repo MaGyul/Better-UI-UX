@@ -119,4 +119,7 @@ public final class RoundPipelines {
     public static int compiledCount() { return PipelineLru.Compiled.count("round_"); }
 
     static void endFrame(long ended) { CACHE.endFrame(ended); }
+
+    /** 이번 프레임에 새로 만든 조합 수(느린 프레임 진단용). */
+    static int createdThisFrame() { return CACHE.createdThisFrame(); }
 }
