@@ -859,11 +859,18 @@ public final class UiDocument {
      * @param item 그 칸의 값(목록의 원소 그대로, 빈 칸이면 null)
      * @param def  기본 동작({@code pickup="true"} 의 집기·놓기, 없으면 null). Java 처리기나 스크립트가 {@code preventDefault()} 하면 돌지 않는다
      */
-    public void fireSlotClick(UiNode target, int index, int button, Object item, Runnable def) {
+    public void fireSlotClick(UiNode target, int index, int button, Object item, Runnable def) { fireSlotClick(target, index, button, item, 1, def); }
+
+    /**
+     * {@link #fireSlotClick(UiNode, int, int, Object, Runnable)} 에 누른 횟수를 붙여서(F12b): 같은 칸을 250ms 안에 다시 누르면 {@code detail} 2
+     * (스크립트 {@code e.detail}, Java {@link UiEvent#detail()}).
+     */
+    public void fireSlotClick(UiNode target, int index, int button, Object item, int detail, Runnable def) {
         if (!handlers.isEmpty()) {
             UiEvent ev = new UiEvent(UiEvent.Type.SLOT_CLICK, element(target), mouseX, mouseY, button);
             ev.setSlot(index, modShift);
             ev.setSlotItem(item);
+            ev.setDetail(detail);
             dispatch(ev, target);
             if (ev.isDefaultPrevented()) def = null;
         }
@@ -876,7 +883,34 @@ public final class UiDocument {
         f.put("button", button);
         f.put("shift", modShift);
         f.put("item", item);
+        f.put("detail", detail);
         fire("slotclick", target, f, true, def);
+    }
+
+    /**
+     * {@code pickup="true"} 칸에서 아이템을 든 채 여러 칸을 끌고 뗐다(F12b, D44): Java 처리기에 {@link UiEvent.Type#SLOT_DRAG}, 스크립트에
+     * {@code slotdrag}({@code indices}, {@code button}, {@code carried}, 버블링, 취소할 수 있다)를 보낸다. 취소하지 않으면 {@code def}(나누기)가 돈다.
+     * 렌더 스레드에서.
+     *
+     * @param indices 끈 칸들({@code items} 목록의 번호, 끈 순서)
+     */
+    public void fireSlotDrag(UiNode target, int[] indices, int button, Runnable def) {
+        if (!handlers.isEmpty()) {
+            UiEvent ev = new UiEvent(UiEvent.Type.SLOT_DRAG, element(target), mouseX, mouseY, button);
+            ev.setSlots(indices);
+            dispatch(ev, target);
+            if (ev.isDefaultPrevented()) def = null;
+        }
+        if (scriptEvents == null) {
+            perform(def);
+            return;
+        }
+        Map<String, Object> f = new LinkedHashMap<>();
+        List<Object> list = new ArrayList<>();
+        for (int i : indices) list.add(i);
+        f.put("indices", list);
+        f.put("button", button);
+        fire("slotdrag", target, f, true, def);
     }
 
     /** {@link #fireSlotClick(UiNode, int, int, Object, Runnable)} 에 기본 동작 없이. */
@@ -885,6 +919,22 @@ public final class UiDocument {
     // ---- 데이터 칸의 가상 커서(F11e, D36) ----
 
     private Object slotCursor;
+
+    private volatile java.util.function.Supplier<java.util.Optional<dev.magyul.betteruiux.core.script.WorldData>> worldData = java.util.Optional::empty;
+
+    /**
+     * 이 문서의 월드 저장소(F12a): 스크립트 {@code worldStorage} 와 같은 파일(문서가 온 팩 기준). 월드 밖(타이틀 화면 등)이거나
+     * 게임이 아직 자리를 정해 주지 않은 문서면 빈 값. 월드를 오갈 때마다 다시 불러 쓴다.
+     */
+    public java.util.Optional<dev.magyul.betteruiux.core.script.WorldData> worldData() {
+        var v = worldData.get();
+        return v == null ? java.util.Optional.empty() : v;
+    }
+
+    /** 백엔드가 문서를 열 때 정한다: 지금 월드의 이 문서 저장소를 돌려주는 함수. */
+    public void setWorldDataSource(java.util.function.Supplier<java.util.Optional<dev.magyul.betteruiux.core.script.WorldData>> source) {
+        this.worldData = source == null ? java.util.Optional::empty : source;
+    }
 
     /**
      * 문서의 가상 커서에 든 아이템: {@code items} 칸끼리 집고 놓을 때 쓰는, 게임 인벤토리와 상관없는 값(아이템 id 글자, {@code {id, count, …}} 맵,
@@ -2751,12 +2801,13 @@ public final class UiDocument {
         });
     }
 
-    /** 글자 입력 칸에 포커스가 있으면 글자 커서의 화면 위치 {x, y, 높이}(IME 조합창 위치), 아니면 null. */
+    /** 글자 입력 칸(textfield, textarea, number)에 포커스가 있으면 글자 커서의 화면 위치 {x, y, 높이}(IME 조합창 위치), 아니면 null. */
     public int[] caretScreen() {
         lock.lock();
         try {
             LayoutBox b = focusNode == null ? null : boxes.get(focusNode);
             if (b != null && b.widget instanceof MoreWidgets.TextArea ta) return ta.caret();
+            if (b != null && b.widget instanceof MoreWidgets.NumberInput n) return n.caret();
             return b != null && b.widget instanceof BuiltinWidgets.TextField t ? t.caret() : null;
         } finally {
             lock.unlock();

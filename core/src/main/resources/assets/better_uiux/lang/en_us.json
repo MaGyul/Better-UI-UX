@@ -978,6 +978,7 @@
   "better_uiux.script.statement_limit": "Execution limit exceeded (%s statements)",
   "better_uiux.script.storage.broken": "Could not read storage %s; starting empty (%s)",
   "better_uiux.script.storage.key_too_long": "Storage key is too long (max %s characters)",
+  "better_uiux.script.storage.no_world": "Not in a world: worldStorage is only available while a world is open",
   "better_uiux.script.storage.not_primitive": "Storage can only hold primitive values (string, number, boolean, null, undefined, bigint)",
   "better_uiux.script.storage.quota": "Exceeds the storage size limit (%s bytes)",
   "better_uiux.script.storage.restored": "Storage %s was corrupted and has been restored from its backup",

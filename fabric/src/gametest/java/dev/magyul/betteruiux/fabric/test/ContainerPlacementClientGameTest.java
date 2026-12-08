@@ -1620,13 +1620,19 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
                 return doc(mc).focusedElement() == null && hostPreedit(mc) == null;
             }), "글 입력을 끄면 바로 조합창을 지워야 한다");
 
-            // 캐럿이 없는 문서 입력 칸(<number>): 키와 글자처럼 그 칸의 것이다. 호스트는 그리지 않고 연결 칸에도 보내지 않는다
+            // <number>: 키와 글자처럼 그 칸의 것이다. 호스트가 값 글자 끝에 그리고 연결 칸에는 보내지 않는다(code-issues 8.14-16, 전에는 캐럿이 없어 조합창이 없었다)
             clickAt(ctx, center(ctx, "#n"), MOUSE_BUTTON_LEFT);
             check("n".equals(ctx.computeOnClient(mc -> doc(mc).focusedElement() == null ? null : doc(mc).focusedElement().id())) && ctx.computeOnClient(mc -> editBox(mc).isFocused()),
                     "#n 이 포커스를 받고 연결 칸도 포커스를 가져야 이 시험이 뜻이 있다");
             check(ctx.computeOnClient(mc -> mc.gui.screen().preeditUpdated(hangul)), "#n 의 조합은 호스트가 받아야 한다");
             ctx.waitTicks(2);
-            check(ctx.computeOnClient(mc -> editBoxPreedit(mc) == null && hostPreedit(mc) == null), "#n 의 조합이 연결 칸에 그려지면 안 된다");
+            check(ctx.computeOnClient(mc -> editBoxPreedit(mc) == null && hostPreedit(mc) == hangul), "#n 의 조합은 호스트가 그리고 연결 칸에 그려지면 안 된다");
+            check(ctx.computeOnClient(mc -> {
+                int[] c = doc(mc).caretScreen();
+                var n = doc(mc).query("#n");
+                return c != null && c[0] > n.x() && c[0] < n.x() + n.width() && c[1] == n.y();
+            }), "#n 의 조합창은 칸 안 값 글자 끝에 있어야 한다");
+            ctx.takeScreenshot("container-preedit-number");
             ctx.runOnClient(mc -> doc(mc).blur());
 
             // 연결 입력 칸: 그 EditBox 가 받아 스스로 그린다
@@ -1783,6 +1789,9 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
         clickAt(ctx, slot0, MOUSE_BUTTON_LEFT);
         waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().is(Items.DIAMOND), "팝오버 밖의 슬롯 누름은 슬롯으로 가야 한다: " + state(ctx));
         check("false".equals(ctx.computeOnClient(mc -> doc(mc).query("#pop").attr("open"))), "슬롯 누름이 팝오버를 닫아야 한다");
+        // 같은 칸을 250ms 안에 다시 누르면 바닐라는 더블 클릭(PICKUP_ALL)으로 보고 내려놓지 않는다. 두 누름 사이가 약 5틱이라 경계에 걸려
+        // 가끔 실패했다(code-issues 8.14-15)
+        ctx.waitTicks(10);
         clickAt(ctx, slot0, MOUSE_BUTTON_LEFT);
         waitUntil(ctx, mc -> mc.player.containerMenu.getCarried().isEmpty() && mc.player.containerMenu.getSlot(0).getItem().is(Items.DIAMOND), "다이아몬드를 되돌려 놓아야 한다: " + state(ctx));
         closeSynced(ctx, world);
@@ -2299,6 +2308,43 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
                 if (layer[1].equals("popover")) withDoc(ctx, d -> d.query("#layer").setAttr("open", "false"));
                 closeSynced(ctx, world);
             }
+
+            // (3) <scroll> 밖으로 다 밀린 <mod-widgets>(code-issues 8.14-10): 그리기는 건너뛰어도 자리는 놓인 것이다. GT Sort 와 잠금 단추가
+            // 모드의 원래 자리로 돌아가 그려지거나 눌리면 안 된다. 전에는 잘린 자리를 그리지 않아 놓기가 풀렸다
+            reopenWith(ctx, world, gridChest(SOLID_BACK
+                    + "  <scroll id=\"sc\" style=\"position: fixed; left: 4px; top: 30px; width: 70px; height: 20px\"><column>"
+                    + "<panel style=\"height: 200px\"/><mod-widgets id=\"mw\"/></column></scroll>"));
+            hover(ctx, new int[] {1, 1});
+            ctx.waitTicks(3);
+            int[] sortHome = sortRect(ctx);                                       // 처음부터 밀려 있어 한 번도 옮기지 않았다: 모드가 정한 자리
+            int[] lockHome = ctx.computeOnClient(mc -> {
+                int[] so = UiContainerScreen.origin((net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) ((UiContainerScreen) mc.gui.screen()).shadow().original);
+                return new int[] {so[0] + 70, Math.max(0, so[1] - 22)};
+            });
+            var scrolledImg = shot(ctx, "container-mod-widgets-scrolled-out");
+            int plain = px(ctx, scrolledImg, 2, 2);
+            for (int[] at : new int[][] {{sortHome[0] + 3, sortHome[1] + 3}, {lockHome[0] + 3, lockHome[1] + 3}}) {
+                int c = px(ctx, scrolledImg, at[0], at[1]);
+                check(maxChannelDiff(c, plain) <= 6, String.format("스크롤 밖으로 밀린 외래 위젯이 원래 자리(%d,%d)에 그려지면 안 된다: %06X vs 바탕 %06X", at[0], at[1], c, plain));
+            }
+            int pressesBefore = sortPresses.get();
+            clickAt(ctx, new int[] {sortHome[0] + 3, sortHome[1] + 3}, MOUSE_BUTTON_LEFT);
+            check(sortPresses.get() == pressesBefore, "스크롤 밖으로 밀린 GT Sort 가 원래 자리에서 눌리면 안 된다");
+            // 스크롤해 보이면 그 자리에 놓인다
+            ctx.runOnClient(mc -> {
+                var sc = doc(mc).query("#sc");
+                var mw = doc(mc).query("#mw");                                     // 한 번에 한 칸(12px): <mod-widgets> 의 맨 위가 보일 때까지
+                for (int i = 0; i < 40 && mw.y() >= sc.y() + sc.height() - 4; i++) doc(mc).mouseScrolled(sc.x() + 5, sc.y() + 5, -1);
+            });
+            ctx.waitTicks(3);
+            String shownAgain = ctx.computeOnClient(mc -> {
+                var sc = doc(mc).query("#sc");
+                var sb = (net.minecraft.client.gui.components.AbstractWidget) mc.gui.screen().children().stream().filter(ContainerPlacementClientGameTest::isSort).findFirst().orElseThrow();
+                int[] r = {sb.getX(), sb.getY()};
+                return r[1] >= sc.y() && r[1] < sc.y() + sc.height() ? "" : "sort=" + java.util.Arrays.toString(r) + " scroll y=" + sc.y();
+            });
+            check(shownAgain.isEmpty(), "스크롤해 보이면 GT Sort 가 스크롤 안에 놓여야 한다: " + shownAgain);
+            closeSynced(ctx, world);
         } finally {
             sortOn = false;
             iconsOn = false;
@@ -3084,13 +3130,14 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
      * 5.15(code-issues 8.5-41): 대체된 1대1 인벤토리는 원래 화면이 효과 목록을 그리므로 {@code showsActiveEffects()} 가 바닐라 인벤토리와 같다.
      * 전에는 늘 false 라 HUD 의 효과 아이콘이 함께 남아 효과가 두 번 보였다. 화소로도 본다: 효과가 있을 때와 없앤 뒤의 HUD 아이콘 자리가 같다.
      * 대조로 바닐라 상자(효과를 보이지 않는 화면)에서는 그 자리가 달라야 한다(HUD 가 아이콘을 그린다). 효과는 시야(FOV)·밝기를 바꾸지 않는 화염 저항이다.
+     * 입자를 숨겨 준다(code-issues 8.14-15): 효과 입자가 1인칭 화면 위쪽에 가끔 떠 아이콘 자리의 화소를 흔들었다(차이 59 로 한 번씩 실패).
      */
     private void activeEffectsShownOnce(ClientGameTestContext ctx, TestSingleplayerContext world) {
         write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\","
                 + " \"minecraft:inventory\": \"eff_inv.uiml\"}}");
         write(packs.resolve("gt_cont/eff_inv.uiml"), "<screen vanilla-slots=\"true\" use=\"none\"/>");
         ctx.runOnClient(mc -> UiApi.reloadPacks());
-        world.getServer().runCommand("effect give @a minecraft:fire_resistance 60");
+        fireResistanceWithoutParticles(world);
         try {
             ctx.waitFor(mc -> !mc.player.getActiveEffects().isEmpty());
             ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.screen.ScreenReplacer.openWithoutReplacing(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player)));
@@ -3112,7 +3159,7 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             ctx.waitFor(mc -> mc.gui.screen() == null);
             serverClosed(ctx, world);
 
-            world.getServer().runCommand("effect give @a minecraft:fire_resistance 60");
+            fireResistanceWithoutParticles(world);
             ctx.waitFor(mc -> !mc.player.getActiveEffects().isEmpty());
             var chestWith = vanillaShot(ctx, world, (id, inv, p) -> ChestMenu.threeRows(id, inv), "container-effects-vanilla-chest", new int[4]);
             world.getServer().runCommand("effect clear @a");
@@ -3126,6 +3173,12 @@ public class ContainerPlacementClientGameTest implements FabricClientGameTest {
             write(packs.resolve("gt_cont/manifest.json"), "{\"format\": 1, \"replaces\": {\"minecraft:container/generic_9x3\": \"chest.uiml\"}}");
             ctx.runOnClient(mc -> UiApi.reloadPacks());
         }
+    }
+
+    /** 화염 저항 60초: 입자는 끄고 HUD·인벤토리 아이콘은 켠다(명령의 hideParticles 는 아이콘도 숨긴다). */
+    private static void fireResistanceWithoutParticles(TestSingleplayerContext world) {
+        world.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).addEffect(
+                new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, 1200, 0, false, false, true)));
     }
 
     /**

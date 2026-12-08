@@ -149,6 +149,39 @@ class RuntimeFeaturesTest {
         }
     }
 
+    @Test
+    void worldStorageIsNullOutsideAWorldAndAnnouncesWorldChanges() throws Exception {
+        ScriptStorage worldA = new ScriptStorage(null, ScriptStorage.Limits.DEFAULT, System::currentTimeMillis);
+        ScriptStorage worldB = new ScriptStorage(null, ScriptStorage.Limits.DEFAULT, System::currentTimeMillis);
+        try (Harness h = new Harness("<screen/>")) {
+            h.start();
+            h.load("var ev = []; var kept = worldStorage;"
+                    + " window.addEventListener('storage', function (e) { ev.push(e.key + ':' + e.newValue + ':' + (e.storageArea === worldStorage) + ':' + (worldStorage === null)); });"
+                    + " function out() { return ev.join(' '); }"
+                    + " function outside() { return [worldStorage === null, kept === null].join(','); }"
+                    + " function put(k, v) { worldStorage[k] = v; return [worldStorage.getItem(k), worldStorage.length, worldStorage.persistent, typeof worldStorage.keys].join(','); }"
+                    + " function get(k) { return worldStorage === null ? 'null' : String(worldStorage.getItem(k)); }"
+                    + " var held; function hold() { held = worldStorage; } function useHeld() { try { held.setItem('a', 1); return 'ok'; } catch (e) { return e.name; } }");
+            assertEquals("true,true", h.call("outside"), "월드 밖이면 null");
+            h.host.setWorldStorage(worldA, true);
+            assertEquals("null:null:true:false", h.call("out"), "들어가면 key null 인 storage 이벤트");
+            assertEquals("7,1,true,function", h.call("put", "coins", 7));
+            assertEquals(7.0, worldA.get("coins"));
+            new dev.magyul.betteruiux.core.script.WorldData(worldA).set("coins", 8);
+            assertEquals("null:null:true:false coins:8:true:false", h.call("out"), "Java 가 바꾸면 스크립트가 받는다");
+            h.host.setWorldStorage(worldB, true);
+            assertEquals("null", h.call("get", "coins"), "다른 월드에는 없다");
+            h.call("hold");
+            h.host.setWorldStorage(null, true);
+            assertEquals("InvalidStateError", h.call("useHeld"), "나간 뒤 잡아 둔 객체로는 쓸 수 없다");
+            assertEquals("null", h.call("get", "coins"));
+            assertEquals("null:null:true:false coins:8:true:false null:null:true:false null:null:true:true", h.call("out"), "나가면 worldStorage 가 null(storageArea 도 null)");
+            h.host.setWorldStorage(worldA, false);
+            assertEquals("8", h.call("get", "coins"), "돌아오면 그대로");
+            assertEquals("null:null:true:false coins:8:true:false null:null:true:false null:null:true:true", h.call("out"), "announce=false 면 알리지 않는다");
+        }
+    }
+
     // ---- Worker ----
 
     @Test

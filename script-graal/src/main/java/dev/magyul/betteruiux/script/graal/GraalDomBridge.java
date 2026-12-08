@@ -15,6 +15,8 @@ import org.graalvm.polyglot.proxy.ProxyArray;
 public final class GraalDomBridge {
     private volatile ScriptDom dom;
     private volatile ScriptStorage local, global;
+    /** 월드 저장소(F12a). null 이면 월드 밖. */
+    private volatile ScriptStorage world;
     private final ScriptStorage memoryLocal = new ScriptStorage(null, ScriptStorage.Limits.DEFAULT, System::currentTimeMillis);
     private final ScriptStorage memoryGlobal = new ScriptStorage(null, ScriptStorage.Limits.DEFAULT, System::currentTimeMillis);
     /** 이 런타임이 바꾼 저장소 변경의 출처 표시(자기 변경으로는 storage 이벤트를 받지 않는다). */
@@ -27,7 +29,14 @@ public final class GraalDomBridge {
         this.global = g;
     }
 
+    void setWorldStorage(ScriptStorage w) { this.world = w; }
+
     ScriptStorage storage(int area) {
+        if (area == 2) {
+            ScriptStorage w = world;
+            if (w == null) throw new ScriptDom.DomError("InvalidStateError", I18n.tr("better_uiux.script.storage.no_world"));
+            return w;
+        }
         ScriptStorage s = area == 1 ? global : local;
         return s != null ? s : area == 1 ? memoryGlobal : memoryLocal;
     }
@@ -422,5 +431,8 @@ public final class GraalDomBridge {
 
     @HostAccess.Export public double storageLimit(int area) { return storage(area).limits().maxBytes(); }
 
-    @HostAccess.Export public boolean storagePersistent(int area) { return (area == 1 ? global : local) != null; }
+    @HostAccess.Export public boolean storagePersistent(int area) { return (area == 2 ? world : area == 1 ? global : local) != null; }
+
+    /** 월드 안인가({@code worldStorage} 가 null 이 아닌가, F12a). */
+    @HostAccess.Export public boolean worldPresent() { return world != null; }
 }

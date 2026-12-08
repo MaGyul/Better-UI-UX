@@ -423,6 +423,20 @@ public final class LayoutEngine {
 
     private int outerW(LayoutBox b) { return prefW(b) + margin(b).horizontal(); }
 
+    /**
+     * 내용 크기를 잴 때 자식 하나의 바깥 너비(F12d). {@code width="fill"} 은 평소 0 으로 재지만(남는 공간을 나눠 가진다), 너비가 auto 인
+     * 부모가 자기 크기를 정할 때는 내용 너비로 잰다(CSS flex 처럼). 그러지 않으면 auto 행 안의 fill 자식들이 0 폭으로 겹친다.
+     */
+    private int intrinsicOuterW(LayoutBox c) {
+        if (c.style.size("width", Size.AUTO).kind() == Size.Kind.FILL) return fillContent(c, true) + margin(c).horizontal();
+        return outerW(c);
+    }
+
+    /** fill 자식의 내용 크기(auto 였다면의 크기, min/max 적용). */
+    private int fillContent(LayoutBox c, boolean horiz) {
+        return horiz ? clamp(c, true, contentW(c) + padding(c).horizontal(), 0) : clamp(c, false, contentH(c) + padding(c).vertical(), 0);
+    }
+
     private int outerH(LayoutBox b) { return prefH(b) + margin(b).vertical(); }
 
     private int contentW(LayoutBox b) {
@@ -439,10 +453,10 @@ public final class LayoutEngine {
         int gap = b.style.integer("gap", 0);
         int v = 0;
         if (axisOf(b) == 1) {
-            for (LayoutBox c : kids) v += outerW(c);
+            for (LayoutBox c : kids) v += intrinsicOuterW(c);
             if (!kids.isEmpty()) v += b.style.integer("column-gap", gap) * (kids.size() - 1);
         } else {
-            for (LayoutBox c : kids) v = Math.max(v, outerW(c));
+            for (LayoutBox c : kids) v = Math.max(v, intrinsicOuterW(c));
         }
         return v;
     }
@@ -498,7 +512,8 @@ public final class LayoutEngine {
             return v + BuiltinWidgets.Scroll.barSpace(b.style);
         }
         if (axisOf(b) == 2 || b.tag().equals("scroll") || b.tag().equals("list")) {
-            for (LayoutBox c : kids) v += childOuterH(c, innerW, align);
+            for (LayoutBox c : kids) v += c.style.size("height", Size.AUTO).kind() == Size.Kind.FILL
+                    ? fillContent(c, false) + margin(c).vertical() : childOuterH(c, innerW, align);   // auto 높이 열 안의 height="fill" 도 내용 높이로(F12d)
             if (!kids.isEmpty()) v += b.style.integer("row-gap", gap) * (kids.size() - 1);
         } else if (axisOf(b) == 1) {
             for (LayoutBox c : kids) v = Math.max(v, childOuterH(c, innerW < 0 ? -1 : Math.min(prefW(c), innerW), align));
@@ -1209,6 +1224,60 @@ public final class LayoutEngine {
         }
     }
 
+    /**
+     * 크기가 auto 인 컨테이너의 fill 자식 나누기(F12d): 내용 크기를 바닥으로 삼고(CSS 의 min-width: auto), 남는 공간은 무게대로 나눈다.
+     * 공간이 내용 합보다 작으면 내용 크기에 비례해 줄인다(넘치지 않는다). 크기가 정해진 컨테이너는 지금처럼 무게대로만 나눈다.
+     */
+    private void fillWithFloors(List<LayoutBox> items, boolean horiz, int[] main, float[] weight, int free, int mainAvail) {
+        int n = items.size();
+        int[] floor = new int[n];
+        long sumFloor = 0;
+        for (int i = 0; i < n; i++) {
+            if (weight[i] <= 0) continue;
+            floor[i] = fillContent(items.get(i), horiz);
+            sumFloor += floor[i];
+        }
+        int lastFill = -1;
+        for (int i = 0; i < n; i++) if (weight[i] > 0) lastFill = i;
+        if (sumFloor >= free) {                                             // 모자라거나 딱 맞다: 내용 크기에 비례
+            int given = 0;
+            for (int i = 0; i < n; i++) {
+                if (weight[i] <= 0) continue;
+                int share = i == lastFill ? free - given : sumFloor == 0 ? 0 : (int) (free * (long) floor[i] / sumFloor);
+                main[i] = clamp(items.get(i), horiz, Math.max(0, share), mainAvail);
+                given += main[i];
+            }
+            return;
+        }
+        boolean[] frozen = new boolean[n];                                  // 무게대로 나눈 몫이 내용보다 작으면 내용 크기로 묶고 다시 나눈다
+        int pool = free;
+        for (boolean changed = true; changed; ) {
+            changed = false;
+            float total = 0;
+            for (int i = 0; i < n; i++) if (weight[i] > 0 && !frozen[i]) total += weight[i];
+            for (int i = 0; i < n; i++) {
+                if (weight[i] <= 0 || frozen[i] || pool * weight[i] / total >= floor[i]) continue;
+                frozen[i] = true;
+                main[i] = floor[i];
+                pool -= floor[i];
+                changed = true;
+            }
+        }
+        float total = 0;
+        int lastFree = -1;
+        for (int i = 0; i < n; i++) if (weight[i] > 0 && !frozen[i]) {
+            total += weight[i];
+            lastFree = i;
+        }
+        int given = 0;
+        for (int i = 0; i < n; i++) {
+            if (weight[i] <= 0 || frozen[i]) continue;
+            int share = i == lastFree ? pool - given : Math.round(pool * weight[i] / total);
+            main[i] = clamp(items.get(i), horiz, Math.max(0, share), mainAvail);
+            given += main[i];
+        }
+    }
+
     /** 한 줄(wrap 이 없으면 전체)을 주축으로 배치한다. 사각형 (cx,cy,cw,ch) 이 이 줄의 영역. */
     private void flowLine(LayoutBox b, List<LayoutBox> items, boolean horiz, int cx, int cy, int cw, int ch, int gap) {
         int n = items.size();
@@ -1252,7 +1321,12 @@ public final class LayoutEngine {
             used += main[i] + mm;
         }
         int free = mainAvail - used;
-        if (totalWeight > 0) {
+        boolean contentSized = b.style.size(mainKey, Size.AUTO).kind() == Size.Kind.AUTO;
+        if (totalWeight > 0 && contentSized) {
+            free = Math.max(0, free);
+            fillWithFloors(items, horiz, main, weight, free, mainAvail);
+            free = 0;
+        } else if (totalWeight > 0) {
             free = Math.max(0, free);
             int given = 0, lastFill = -1;
             for (int i = 0; i < n; i++) if (weight[i] > 0) lastFill = i;
