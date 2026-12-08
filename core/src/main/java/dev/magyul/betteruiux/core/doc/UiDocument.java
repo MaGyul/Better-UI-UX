@@ -2801,12 +2801,13 @@ public final class UiDocument {
         });
     }
 
-    /** 글자 입력 칸에 포커스가 있으면 글자 커서의 화면 위치 {x, y, 높이}(IME 조합창 위치), 아니면 null. */
+    /** 글자 입력 칸(textfield, textarea, number)에 포커스가 있으면 글자 커서의 화면 위치 {x, y, 높이}(IME 조합창 위치), 아니면 null. */
     public int[] caretScreen() {
         lock.lock();
         try {
             LayoutBox b = focusNode == null ? null : boxes.get(focusNode);
             if (b != null && b.widget instanceof MoreWidgets.TextArea ta) return ta.caret();
+            if (b != null && b.widget instanceof MoreWidgets.NumberInput n) return n.caret();
             return b != null && b.widget instanceof BuiltinWidgets.TextField t ? t.caret() : null;
         } finally {
             lock.unlock();

@@ -132,6 +132,14 @@ NeoForge 손 시험 6번: 데이터 칸의 `pickup="true"` 는 집기·놓기·�
 | 8.14-16 컨테이너 감시·글 입력 | 자식 화면 동안의 감시, 연결 칸·`<number>` 의 IME 조합창 | IME 조합창만 |
 | 8.16-7 브리지 줄 상한 | 응답 판정(줄 끝 `"id":N}`), 큰 응답 하나, `lang` 줄이기 | 그대로(정함) |
 
+**한 일(2026-12-08)**
+- 8.14-16 조합창: `UiScreen` 의 `preeditUpdated` 가 컨테이너 화면과 같은 순서(편집기, 문서 입력 칸, `vanilla-input` 원래 화면, 연결 칸, 바닐라)로 보낸다.
+  `<number>` 도 캐럿을 알린다(값 글자 끝, 읽기 전용이면 글 입력을 켜지 않는다). 시험 `BuiltinWidgetsTest.numberReportsACaretForTheImeWindow`,
+  GT `imePreedit`(`<number>`), `hudChatAdvancements`(대체한 채팅의 조합창).
+- 8.14-15: `activeEffectsShownOnce` 는 효과 입자가 원인(입자 없이 준다), `selectOverSlots` 는 바닐라 더블 클릭 경계(두 누름 사이 10틱).
+- 8.14-10: `<mod-widgets>` 가 맡을 위젯을 배치로 고른다(`ShadowScreen.expectPlacements`). 덮개 층의 첫·끝 프레임, 스크롤 밖으로 밀린 자리. GT `placedTwinFollowsDocument` (3).
+- 나머지(8.11-3, 8.12-6, 8.12-10, 8.16-7)는 표의 추천대로 그대로.
+
 ## 정할 것
 
 | 번호 | 질문 | 추천 |
@@ -144,4 +152,4 @@ NeoForge 손 시험 6번: 데이터 칸의 `pickup="true"` 는 집기·놓기·�
 | D46 | VS Code 확장 버전 | **정함(추천대로): 확장이 바뀐 릴리스마다 올린다**(다음은 0.2.0) |
 
 ## 진행
-- [x] F12a(2026-12-07)  - [x] F12b(2026-12-07)  - [x] F12c(2026-12-07)  - [x] F12d(2026-12-07, Vulkan 은 손 시험 로그 대기)  - [ ] F12e(선택)
+- [x] F12a(2026-12-07)  - [x] F12b(2026-12-07)  - [x] F12c(2026-12-07)  - [x] F12d(2026-12-07, Vulkan 은 손 시험 로그 대기)  - [x] F12e(2026-12-08)

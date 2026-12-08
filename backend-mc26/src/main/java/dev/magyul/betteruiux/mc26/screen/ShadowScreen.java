@@ -57,9 +57,20 @@ public final class ShadowScreen {
 
     public static ShadowScreen of(UiDocument doc) { return doc == null ? null : BY_DOC.get(doc); }
 
-    void bind(UiDocument doc) { if (doc != null) BY_DOC.put(doc, this); }
+    void bind(UiDocument doc) {
+        if (doc == null) return;
+        BY_DOC.put(doc, this);
+        boundDoc = doc;
+    }
 
-    void unbind(UiDocument doc) { if (doc != null) BY_DOC.remove(doc, this); }
+    void unbind(UiDocument doc) {
+        if (doc == null) return;
+        BY_DOC.remove(doc, this);
+        if (boundDoc == doc) boundDoc = null;
+    }
+
+    /** 지금 묶인 문서({@code <mod-widgets>} 가 이번 프레임에 놓을 위젯을 배치로 미리 고른다). */
+    private UiDocument boundDoc;
 
     // ---- 상태 ----
 
@@ -70,8 +81,13 @@ public final class ShadowScreen {
     private int nextId = 1;
     private List<Foreign> foreign = List.of();
     private final Set<AbstractWidget> claimed = Collections.newSetFromMap(new IdentityHashMap<>());
-    /** 지난 프레임에 놓인 위젯. 덮개 층(모달·popover)의 {@code <mod-widgets>} 는 {@link #paintOverlay} 뒤에야 놓으므로 그 앞의 판단은 이것도 본다. */
-    private final Set<AbstractWidget> claimedLast = Collections.newSetFromMap(new IdentityHashMap<>());
+    /**
+     * 이번 프레임에 보이는 {@code <mod-widgets>} 가 맡는 위젯(배치로 고른다, {@link #expectPlacements}). 그리기가 놓는 것({@link #claimed})만 보면
+     * 덮개 층(모달·popover)의 자리는 {@link #paintOverlay} 뒤에야 놓여, 처음 놓는 프레임에는 원래 자리에도 그려지고 빼는 프레임에는 어디에도 그려지지 않았다.
+     * {@code <scroll>} 밖으로 다 밀린 자리는 그리기가 건너뛰어 위젯이 모드의 원래 자리로 돌아갔다(code-issues 8.14-10). 이제는 놓였지만 잘린 위젯은 숨는다.
+     */
+    private final Set<AbstractWidget> expected = Collections.newSetFromMap(new IdentityHashMap<>());
+    private boolean expectedFresh;
     private final Map<AbstractWidget, int[]> home = new IdentityHashMap<>();       // 원래 화면이 정한 자리 [x, y, w]
     private AbstractWidget pressed;
     private Runnable onForeignChanged = () -> { };
@@ -286,19 +302,43 @@ public final class ShadowScreen {
 
     /** 프레임 시작: 이번 프레임에 {@code <mod-widgets>} 가 놓은 위젯 기록을 비운다. */
     void beginFrame() {
-        claimedLast.clear();
-        claimedLast.addAll(claimed);
         claimed.clear();
+        expectedFresh = false;
     }
 
-    /** 이 프레임이나 지난 프레임에 {@code <mod-widgets>} 가 놓았다. 덮개 층의 것은 이 프레임에 아직 놓이지 않았을 수 있다. */
-    private boolean placed(AbstractWidget w) { return claimed.contains(w) || claimedLast.contains(w); }
+    /**
+     * 문서를 그린 뒤(배치가 이번 프레임 것일 때) 보이는 {@code <mod-widgets>} 마다 맡을 위젯을 모은다. 보임은 {@link UiDocument#shown}
+     * (닫힌 대화상자·popover, {@code display:none}, 숨긴 조상이면 아니다)으로 본다. 스크롤에 잘렸는지는 보지 않는다: 잘린 자리의 위젯은 숨는다.
+     */
+    private void expectPlacements() {
+        if (expectedFresh) return;
+        expectedFresh = true;
+        expected.clear();
+        UiDocument d = boundDoc;
+        if (d == null) return;
+        d.lock().lock();                                                   // 스크립트 스레드가 트리를 바꾸는 중에 돌지 않게(shown 도 같은 잠금)
+        try {
+            for (dev.magyul.betteruiux.core.doc.UiElement e : d.queryAll("mod-widgets")) {
+                var box = e.box();
+                if (box != null && box.widget instanceof dev.magyul.betteruiux.mc26.widget.ModWidgetsWidget m && d.shown(e)) expected.addAll(m.claims());
+            }
+        } finally {
+            d.lock().unlock();
+        }
+    }
+
+    /** 이번 프레임에 {@code <mod-widgets>} 가 놓았거나 놓을 위젯(덮개 층의 것은 {@link #paintOverlay} 때 아직 놓이지 않았다). */
+    private boolean placed(AbstractWidget w) { return claimed.contains(w) || expected.contains(w); }
 
     /**
      * 호스트의 이 자식이 {@code <mod-widgets>} 에 놓인 쌍둥이인가. 그러면 문서가 그 자리에서 그리고(조상의 잘라내기·변환·불투명도, 덮개 층의 순서) 누름도 받으므로
      * 호스트는 그리지도({@link UiContainerScreen#extractContents}) 누름을 주지도({@code getChildAt}) 않는다(screen-replace-plan 5.11).
      */
-    boolean hostTwinPlaced(AbstractWidget w) { return movedHostWidgets.containsKey(w); }
+    boolean hostTwinPlaced(AbstractWidget w) {
+        if (movedHostWidgets.containsKey(w)) return true;
+        expectPlacements();                                                // 문서를 그린 뒤라 배치가 이번 프레임 것: 처음부터 스크롤 밖인 자리는 claim 이 오지 않는다
+        return expected.contains(w);
+    }
 
     /**
      * 프레임 끝(덮개 층까지 그린 뒤): 이번 프레임에 놓이지 않은 쌍둥이를 모드가 정한 자리로 되돌린다. 덮개 층 앞({@link #paintOverlay})에서 되돌리면
@@ -306,9 +346,10 @@ public final class ShadowScreen {
      */
     void endFrame() {
         if (movedHostWidgets.isEmpty()) return;
+        expectPlacements();
         for (var it = movedHostWidgets.entrySet().iterator(); it.hasNext(); ) {
             var e = it.next();
-            if (claimed.contains(e.getKey())) continue;
+            if (placed(e.getKey())) continue;                              // 스크롤에 잘린 자리의 쌍둥이도 놓인 채로 숨는다(호스트가 그리지도 누름을 주지도 않는다)
             e.getKey().setX(e.getValue()[0]);
             e.getKey().setY(e.getValue()[1]);
             e.getKey().setWidth(e.getValue()[2]);
@@ -335,9 +376,10 @@ public final class ShadowScreen {
 
     /**
      * {@code <mod-widgets>} 가 놓지 않은 외래 위젯을 원래 자리에 그린다(정책 overlay). 호스트 쌍둥이는 호스트가 자기 자식으로 그리므로 그리지 않는다.
-     * 지난 프레임에 놓인 것도 건너뛴다: 덮개 층의 {@code <mod-widgets>} 는 이 뒤에 놓으므로 전에는 원래 자리에도 한 번 더 그려졌다(누를 수 없는 그림자).
+     * 덮개 층의 {@code <mod-widgets>} 가 맡는 것도 건너뛴다: 그 자리는 이 뒤에 놓으므로 전에는 원래 자리에도 한 번 더 그려졌다(누를 수 없는 그림자).
      */
     void paintOverlay(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        expectPlacements();
         if (!overlayEnabled()) return;
         for (Foreign f : foreign()) {
             AbstractWidget w = f.widget();
@@ -382,7 +424,7 @@ public final class ShadowScreen {
         List<AbstractWidget> out = new ArrayList<>();
         if (!overlayEnabled()) return out;
         for (Foreign f : foreign()) {                                   // 호스트 쌍둥이는 호스트의 자식(getChildAt)이나 <mod-widgets> 가 받는다
-            // 지난 프레임에만 놓인 것도 뺀다: 그 프레임의 paintOverlay 는 그리지도 집으로 옮기지도 않아 옛 자리에 보이지 않는 위젯이 눌렸다
+            // <mod-widgets> 가 맡은 것(잘려 숨은 것 포함)은 뺀다: paintOverlay 가 그리지도 집으로 옮기지도 않아 옛 자리에 보이지 않는 위젯이 눌렸다
             if (!f.onHost() && !placed(f.widget()) && !binding.isBound(f.widget()) && f.widget().visible) out.add(f.widget());
         }
         return out;
