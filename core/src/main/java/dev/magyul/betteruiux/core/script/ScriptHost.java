@@ -166,6 +166,32 @@ public final class ScriptHost {
         }
     }
 
+    private Runnable worldSubscription;
+    private ScriptStorage worldStore;
+
+    /**
+     * 월드 저장소를 연결하거나 바꾼다(F12a). 같은 저장소면 아무 일도 하지 않는다. {@code announce} 면 바뀐 것을 window 의 {@code storage}
+     * 이벤트({@code key === null}, 통째로 바뀜)로 알린다: 월드를 넘어 살아 있는 문서(HUD)가 값을 다시 읽게.
+     */
+    public synchronized void setWorldStorage(ScriptStorage world, boolean announce) {
+        if (world == worldStore) return;
+        worldStore = world;
+        Runnable old = worldSubscription;
+        worldSubscription = null;
+        if (old != null) old.run();
+        runtime.setWorldStorage(world);
+        if (world != null) {
+            Object me = runtime.storageOrigin();
+            worldSubscription = world.addListener((storage, key, oldValue, newValue, origin) -> {
+                if (origin == me || broken) return;
+                send("storage", 2, key, encode(oldValue), encode(newValue));
+            });
+            String w = world.takeLoadWarning();
+            if (w != null) doc.warn(w);
+        }
+        if (announce && !broken) send("storage", 2, null, null, null);
+    }
+
     /** 저장소 값 → [태그, 값](없으면 null). 태그: u n b d s i. */
     static List<Object> encode(Object v) {
         if (v == null) return null;
@@ -550,6 +576,12 @@ public final class ScriptHost {
         doc.setMutationListener(null);                           // 실행기를 닫기 전에(ScriptBridge.Attached.close 는 이 뒤에 닫는다)
         observing = false;
         storageSubscriptions.forEach(Runnable::run);
+        Runnable world;
+        synchronized (this) {
+            world = worldSubscription;
+            worldSubscription = null;
+        }
+        if (world != null) world.run();
         ModuleSessions m = modules;
         if (m != null) m.close();
         if (!threaded) {

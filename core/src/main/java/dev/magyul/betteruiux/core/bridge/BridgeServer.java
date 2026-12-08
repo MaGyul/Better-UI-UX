@@ -64,6 +64,17 @@ public final class BridgeServer implements AutoCloseable {
     public interface Handler extends BiFunction<String, Map<String, Object>, Map<String, Object>> { }
 
     private final ServerSocket socket;
+
+    /** 편집기가 붙는 주소(찾기 파일에는 포트만 적고, 확장은 늘 이 주소로 붙는다). */
+    public static final InetAddress LOOPBACK_V4;
+
+    static {
+        try {
+            LOOPBACK_V4 = InetAddress.getByAddress("127.0.0.1", new byte[] {127, 0, 0, 1});
+        } catch (java.net.UnknownHostException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
     private final String token;
     private final Handler handler;
     private final Supplier<Map<String, Object>> welcome;
@@ -97,7 +108,9 @@ public final class BridgeServer implements AutoCloseable {
         this.token = HexFormat.of().formatHex(t);
         this.socket = new ServerSocket();
         // 받기 대기열: 한꺼번에 붙는 연결들로 차서 편집기의 연결이 거절되지 않을 만큼(hello 전 상한 + 인증 상한)
-        socket.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), MAX_PENDING + MAX_CLIENTS);
+        // IPv4 127.0.0.1 로 못박는다: NeoForge 는 -Djava.net.preferIPv6Addresses=system 으로 띄워 getLoopbackAddress() 가 ::1 이 되고,
+        // 127.0.0.1 로 붙는 VS Code 확장이 ECONNREFUSED 로 거절됐다
+        socket.bind(new InetSocketAddress(LOOPBACK_V4, 0), MAX_PENDING + MAX_CLIENTS);
         Thread accept = new Thread(this::acceptLoop, "better-uiux-bridge");
         accept.setDaemon(true);
         accept.start();

@@ -93,6 +93,7 @@ final class MoreWidgets {
         private static final int BTN = 10;
         private final TextEditModel model = new TextEditModel();
         private boolean editing;
+        private int textX;
 
         NumberInput(UiElement el, UiDocument doc, TextMetrics tm) { super(el, doc, tm); }
 
@@ -136,9 +137,10 @@ final class MoreWidgets {
             g.fillRect(x + 1, y + 1, w - 2, h - 2, style("background", C_BG));
             String text = editing ? model.text() : fmt(value());
             int ty = y + (h - styledLine()) / 2;
-            drawStyled(g, text, x + 4, ty, en ? style("color", C_TEXT) : C_DIM, false);
+            textX = x + 4;
+            drawStyled(g, text, textX, ty, en ? style("color", C_TEXT) : C_DIM, false);
             if (editing && focused() && (f.nowMillis() / 500) % 2 == 0) {
-                int cx = x + 4 + styledWidth(text.substring(0, Math.min(text.length(), model.cursor())));
+                int cx = textX + styledWidth(text.substring(0, Math.min(text.length(), model.cursor())));
                 g.fillRect(cx, ty - 1, 1, styledLine() + 1, C_TEXT);
             }
             int bx = x + w - BTN - 1, half = (h - 2) / 2;
@@ -263,10 +265,24 @@ final class MoreWidgets {
         @Override
         public void focusChanged(UiElement e, boolean focused) {
             if (!focused) commit();
-            // 글자는 SDL 글 입력이 켜져 있어야 온다: textfield 처럼 켜고 끈다(전에는 켜지 않아 다른 칸이 켜 두지 않으면 숫자를 칠 수 없었다, screen-replace-plan 4.2)
+            // 글자는 SDL 글 입력이 켜져 있어야 온다: textfield 처럼 켜고 끈다(전에는 켜지 않아 다른 칸이 켜 두지 않으면 숫자를 칠 수 없었다, screen-replace-plan 4.2).
+            // 읽기 전용 칸은 textfield 처럼 켜지 않는다: 조합창이 뜨지 않게
+            boolean typing = focused && !readOnly();
             LayoutBox b = box();
-            if (b != null) doc.textInput(focused, b.x, b.y, b.w, b.h);
-            else doc.textInput(focused, 0, 0, 0, 0);
+            if (b != null) doc.textInput(typing, b.x, b.y, b.w, b.h);
+            else doc.textInput(typing, 0, 0, 0, 0);
+        }
+
+        /**
+         * IME 조합창을 띄울 글자 커서 위치 {x, y, 높이}(textfield 와 같다, code-issues 8.14-16). 고치는 중이 아니면 값 글자의 끝:
+         * 조합을 확정하면 {@link #startEdit} 가 값을 고르고 바꾸지만, 조합하는 동안은 그 자리에 붙어 보인다. 읽기 전용이면 null.
+         */
+        int[] caret() {
+            LayoutBox b = box();
+            if (b == null || readOnly()) return null;
+            String text = editing ? model.text() : fmt(value());
+            int cur = editing ? Math.min(model.cursor(), text.length()) : text.length();
+            return new int[] {textX + styledWidth(text.substring(0, cur)), b.y, b.h};
         }
     }
 

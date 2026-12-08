@@ -159,7 +159,7 @@ Events travel capture → target → bubble (`stopPropagation`, `stopImmediatePr
 | Keyboard | `keydown`, `keyup` (focused element, or the root) | `key` (`"Enter"`, `"a"`, `"ArrowLeft"`) `code` (`"KeyA"`), modifiers |
 | Text | `beforeinput` (before text is inserted, cancellable) | `data` `inputType` (`"insertText"`) |
 | Values | `input`, `change` (a widget's value changed), `submit` (Enter in a field, or a `<form>` — `event.detail` holds the form values), `reset` | |
-| Slots | `slotclick` (a slot filled with `items` was clicked: `index`, `button`, `shift`, `item`, `carried`, `setItem()`, `setCarried()`) | [Built-in Tags](Built-in-Tags#slots-filled-by-a-script-or-java) |
+| Slots | `slotclick` (a slot filled with `items` was clicked: `index`, `button`, `shift`, `detail`, `item`, `carried`, `setItem()`, `setCarried()`), `slotdrag` (`pickup="true"` slots dragged while holding an item: `indices`, `button`, `carried`, `setCarried()`) | [Built-in Tags](Built-in-Tags#slots-filled-by-a-script-or-java) |
 | Focus | `focus`, `blur` (don't bubble), `focusin`, `focusout` | |
 | Popover | `toggle` | `newState` (`open` / `closed`) |
 | Window | `load`, `DOMContentLoaded`, `storage` | |
@@ -241,10 +241,16 @@ The returned `Timeout` has `ref()` `unref()` `hasRef()` `refresh()` `close()`, c
 storage.visits = (storage.visits ?? 0) + 1;    // numbers stay numbers (no string conversion as in browsers)
 storage.setItem('best', 12345678901234567890n);
 globalStorage.theme = 'dark';                  // shared by every UI
+if (worldStorage) worldStorage.home = 'base';  // this pack, this world only (null outside a world)
 window.addEventListener('storage', (e) => console.log(e.key, e.oldValue, e.newValue));   // another screen changed it
 ```
 
 `storage` (also `localStorage`) belongs to the UI pack; `globalStorage` is shared by all UI. Both survive restarts.
+`worldStorage` belongs to the UI pack **and the world**: each world (singleplayer save, or multiplayer server) has its own.
+
+- `worldStorage` is `null` outside a world (title screen, menus before joining). Entering or leaving a world sends `storage` to open documents
+  with `key === null` and `e.storageArea === worldStorage`, so a HUD that stays open can read its values again. A `worldStorage` object kept from an
+  earlier world throws `InvalidStateError` once you have left it.
 
 - Values are **JS primitives** only: strings, numbers (`NaN`, `±Infinity`, `-0` included), booleans, `null`, `undefined`, `bigint`. They come back with the same type. Objects and functions throw `TypeError` — use `JSON.stringify` for objects.
 - Methods: `getItem` `setItem` `removeItem` `clear` `key(i)` `length` `has(key)` `keys()`, plus `bytesUsed` `bytesLimit` `persistent`. Property access works as well (`storage.x = 1`, `delete storage.x`, `'x' in storage`). `getItem` returns `null` for a missing key; use `has()` to tell it from a stored `null`.
@@ -258,9 +264,16 @@ window.addEventListener('storage', (e) => console.log(e.key, e.oldValue, e.newVa
 | Zip or mod pack | `config/better-uiux/storage/<pack id>.uidat` | same |
 | Pack sent by a server | `config/better-uiux/storage/server/<server>/<pack id>.uidat` | `…/storage/server/<server>/global.uidat` (per server) |
 
-So a UI someone else sent can't read your local UI's data.
+| World | `worldStorage` |
+|---|---|
+| Singleplayer (also when you open it to LAN) | `<save folder>/better-uiux/<pack id>.uidat` — copied and backed up with the world |
+| Multiplayer | `config/better-uiux/storage/world/<server>/<pack id>.uidat` |
+| Pack sent by a server | `<save folder>/better-uiux/server/<pack id>.uidat`, or `…/storage/server/<server>/world/<pack id>.uidat` |
 
-- Data is kept in memory and written with a **debounce plus maximum wait** (`[scripting.storage]`). Closing the screen, leaving a server and quitting the game write immediately.
+So a UI someone else sent can't read your local UI's data. In `<pack id>` the `:` becomes `_` (`packs:shop` → `packs_shop.uidat`).
+`worldStorage` uses the same limits as `storage`. Java reads and writes the same file with `doc.worldData()` ([Java API](Java-API#world-storage)).
+
+- Data is kept in memory and written with a **debounce plus maximum wait** (`[scripting.storage]`). Closing the screen, leaving a world or a server and quitting the game write immediately.
 - `.uidat` is a binary format with a CRC32C checksum. It is written to a temporary file, flushed and swapped in, keeping the previous file as `.bak`.
   A damaged file is restored from `.bak`; if both are damaged it is moved to `.broken-<time>` and the storage starts empty (with a warning).
 - Size limits count real file bytes. Going over throws `QuotaExceededError` and leaves the data unchanged. Lowering a limit still loads existing files; only writes that grow them are refused.
@@ -350,7 +363,7 @@ Unhandled Promise rejections and uncaught errors in handlers and timers appear i
   a script can reach are the document API bridge; reflection such as `getClass` is not visible. `eval` and `new Function` throw `EvalError`.
 - **Protection rules** (for attributes, `style`, inline styles and UIML fragments alike):
   - The `template` attribute can't be changed.
-  - Address attributes (`src`, `poster`, `<link href>`, `<import src>`) accept only game texture ids (`minecraft:textures/...`) and GUI sprites (`sprite:...`). File, network and pack addresses can only be written in the document itself. Exception: `src` and `poster` of `<video>`/`<audio>` also accept paths in the document's pack and `file:<name>` (`file:` not on screens opened by a server); network addresses stay refused ([Video and audio](#video-and-audio)).
+  - Address attributes (`src`, `poster`, `<link href>`, `<import src>`) accept only game texture ids (`minecraft:textures/...`) and GUI sprites (`sprite:...`). File, network and pack addresses can only be written in the document itself. Exception: `src` and `poster` of `<video>`/`<audio>`, and `src` of `<image>`, also accept paths in the document's pack and `file:<name>` (`file:` not on screens opened by a server); network addresses stay refused ([Video and audio](#video-and-audio)).
   - Event and action attributes (`onClick`, `onChange`, `onSubmit`, `onPress` ...) accept only `script:` values.
   - Images in styles (`url()`, `minecraft()`, `sprite()`) written by a script, in any property including `--variables`, accept only game texture ids and sprites. Relative `url("a.png")` is refused.
   - Data bindings: a script can bind only plain attributes (`value`, `checked`, `text` ..., `data-*`, `aria-*`) with `bind:name` or `{=path}`. Address and event attributes, `style`, and CSS-property attributes can't be bound. `style:prop` / `style.prop` from a script must be a fixed value (no `{path}`). `class:name` bindings are fine. To set a style from data, have the script write `element.style` instead.

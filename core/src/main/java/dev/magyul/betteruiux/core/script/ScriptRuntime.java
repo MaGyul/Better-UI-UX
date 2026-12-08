@@ -45,6 +45,9 @@ public interface ScriptRuntime extends AutoCloseable {
     /** 영구 저장소({@code storage}/{@code localStorage}, {@code globalStorage})를 연결한다. null 이면 그 저장소는 메모리에만 있다. */
     default void setStorage(ScriptStorage local, ScriptStorage global) { }
 
+    /** 월드 저장소({@code worldStorage}, F12a). 월드에 들어가고 나갈 때마다 다시 부른다. null 이면 월드 밖({@code worldStorage === null}). */
+    default void setWorldStorage(ScriptStorage world) { }
+
     /**
      * 문서 변경 기록(MutationObserver)을 연결한다.
      *

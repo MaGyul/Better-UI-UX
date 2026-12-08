@@ -69,6 +69,13 @@ public final class ModWidgetsWidget implements UiWidget {
         return out;
     }
 
+    /** 이 자리가 보이면 맡는 위젯(그리기 전에 {@link ShadowScreen} 이 배치로 고른다, code-issues 8.14-10). */
+    public List<AbstractWidget> claims() {
+        List<AbstractWidget> out = new ArrayList<>();
+        for (ShadowScreen.Foreign f : widgets()) out.add(f.widget());
+        return out;
+    }
+
     private boolean row() { return "row".equalsIgnoreCase(String.valueOf(el.attr("direction")).trim()); }
 
     @Override

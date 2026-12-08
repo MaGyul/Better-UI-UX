@@ -36,7 +36,7 @@ class BridgeServerTest {
         final OutputStream out;
 
         Conn(int port) throws Exception {
-            s = new Socket(InetAddress.getLoopbackAddress(), port);
+            s = new Socket(BridgeServer.LOOPBACK_V4, port);
             s.setSoTimeout(3000);
             in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
             out = s.getOutputStream();

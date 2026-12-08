@@ -978,6 +978,7 @@
   "better_uiux.script.statement_limit": "실행 한도를 넘었습니다(문장 수 %s)",
   "better_uiux.script.storage.broken": "저장소 %s 를 읽지 못해 비우고 시작합니다(%s)",
   "better_uiux.script.storage.key_too_long": "저장소 키가 너무 깁니다(최대 %s자)",
+  "better_uiux.script.storage.no_world": "월드 밖입니다: worldStorage 는 월드에 들어가 있을 때만 쓸 수 있습니다",
   "better_uiux.script.storage.not_primitive": "저장소에는 원시값(문자열, 숫자, 불리언, null, undefined, bigint)만 넣을 수 있습니다",
   "better_uiux.script.storage.quota": "저장소 크기 한도(%s 바이트)를 넘습니다",
   "better_uiux.script.storage.restored": "저장소 %s 가 깨져서 백업에서 복구했습니다",

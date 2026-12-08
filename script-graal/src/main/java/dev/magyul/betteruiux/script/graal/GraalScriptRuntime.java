@@ -292,6 +292,9 @@ public final class GraalScriptRuntime implements ScriptRuntime {
     public void setStorage(ScriptStorage local, ScriptStorage global) { bridge.setStorage(local, global); }
 
     @Override
+    public void setWorldStorage(ScriptStorage world) { bridge.setWorldStorage(world); }
+
+    @Override
     public Object storageOrigin() { return bridge.origin; }
 
     @Override

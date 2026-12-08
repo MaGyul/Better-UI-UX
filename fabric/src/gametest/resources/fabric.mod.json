@@ -34,6 +34,7 @@
       "dev.magyul.betteruiux.fabric.test.UimlBindingClientGameTest",
       "dev.magyul.betteruiux.fabric.test.UimlExtrasClientGameTest",
       "dev.magyul.betteruiux.fabric.test.HudInputClientGameTest",
+      "dev.magyul.betteruiux.fabric.test.WorldStorageClientGameTest",
       "dev.magyul.betteruiux.fabric.test.InventoryWidgetsClientGameTest",
       "dev.magyul.betteruiux.fabric.test.ShaderProtoClientGameTest",
       "dev.magyul.betteruiux.fabric.test.DedicatedServerClientGameTest"

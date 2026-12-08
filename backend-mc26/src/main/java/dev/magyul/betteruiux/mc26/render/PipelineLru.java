@@ -79,6 +79,9 @@ final class PipelineLru {
         createdThisFrame++;
     }
 
+    /** 이번 프레임에 새로 만든 수(느린 프레임 진단용, {@link #endFrame} 전에 읽는다). */
+    int createdThisFrame() { return createdThisFrame; }
+
     /** 지금 들고 있는 수(테스트·진단용). */
     int size() { return cache.size(); }
 
