@@ -184,7 +184,7 @@ class NativeFfmpegTest {
 
     /** 헤더와 앞부분만 보내고 본문을 멈추는 로컬 서버. */
     static com.sun.net.httpserver.HttpServer stallingServer(java.util.concurrent.CountDownLatch release) throws IOException {
-        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress(java.net.InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), 0), 0);   // 주소는 127.0.0.1 로 묻는다(테스트 JVM 은 ::1 을 먼저 쓴다)
         server.createContext("/", ex -> {
             ex.sendResponseHeaders(200, 0);                             // chunked: 길이 상한에 걸리지 않게
             ex.getResponseBody().write(new byte[100]);

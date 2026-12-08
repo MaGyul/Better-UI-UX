@@ -112,6 +112,11 @@ NeoForge 손 시험 6번: 데이터 칸의 `pickup="true"` 는 집기·놓기·�
 - VS Code 확장 0.2.0(package.json·lock).
 - Vulkan: 먼저 재기로. 새 둥근 모양·필터 조합을 만든 프레임이 250ms 를 넘으면 `slow frame: … ms while building N new shader variant(s) (백엔드)`
   를 남긴다(처음 8번). 다음 손 시험에서 Vulkan 로그로 정한다(크면 미리 만들기·비동기, 작으면 Known-Limitations).
+  - 손 시험(2026-12-08, NeoForge·Vulkan·RTX 5060 Ti): 렉을 느끼지 못했고 로그에는 `slow frame: 254 ms … 1 new shader variant(s) (Vulkan)` 한 번뿐.
+    작다고 보고 고치지 않는다(로그는 남겨 둔다). 다시 크게 보이면 그때 미리 만들기.
+- 손 시험 중 발견: NeoForge 에서 VS Code 의 "Minecraft 연결" 이 `ECONNREFUSED 127.0.0.1:<포트>` 를 되풀이. NeoForge 는 게임을
+  `-Djava.net.preferIPv6Addresses=system` 으로 띄워 `InetAddress.getLoopbackAddress()` 가 `::1` 이 되고, 브리지가 IPv6 에만 열렸다
+  (확장은 127.0.0.1 로 붙는다). `BridgeServer` 를 IPv4 127.0.0.1 로 못박고, core 테스트 JVM 도 같은 옵션으로 돌린다.
 - 코드 편집기: 좁은 창에서 제목을 단추 앞까지 줄이고(바뀜 표시 `●` 는 남김), 바닥줄 위치 글을 창 안으로 줄이며, 알림은 자리가 있을 때만.
   시험 `EditorCodeTest.narrowWindowKeepsTheTitleOffTheButtonsAndTheStatusInside`.
 
