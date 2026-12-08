@@ -1104,6 +1104,21 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(2);
     }
 
+    /** 대체한 채팅의 원래 입력 칸이 스스로 그리는 IME 조합창(없으면 null). */
+    private static Object chatPreedit(Minecraft mc) {
+        if (!(mc.gui.screen() instanceof UiScreen u) || u.shadow() == null) return null;
+        try {
+            var f = net.minecraft.client.gui.screens.ChatScreen.class.getDeclaredField("input");
+            f.setAccessible(true);
+            var box = (net.minecraft.client.gui.components.EditBox) f.get(u.shadow().original);
+            var p = net.minecraft.client.gui.components.EditBox.class.getDeclaredField("preeditOverlay");
+            p.setAccessible(true);
+            return p.get(box);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     private static String chatInput(Minecraft mc) {
         if (!(mc.gui.screen() instanceof UiScreen u) || u.shadow() == null) return null;
         try {                                                                     // 팩이 따라갈 수 없는 경로(허용 목록 밖)라 테스트가 직접 읽는다
@@ -1218,6 +1233,16 @@ public class ScreenReplaceClientGameTest implements FabricClientGameTest {
         waitUntil(ctx, mc -> "minecraft:chat".equals(replaced(mc)), "채팅이 다시 대체돼야 한다");
         ctx.getInput().typeChars("hi from uiml");
         waitUntil(ctx, mc -> "hi from uiml".equals(chatInput(mc)), "입력이 원래 채팅 화면으로 가야 한다(vanilla-input)");
+        // IME 조합도 글자처럼 원래 채팅의 입력 칸이 받아 스스로 그린다(code-issues 8.14-16: 전에는 UiScreen 이 바닐라 기본(포커스 자식, 없음)에만 보냈다).
+        // SDL 조합 이벤트와 같은 길(textEditing)로 보낸다: 게임이 마지막 조합을 다시 보내는 때가 있어(Minecraft → resubmitLastPreeditEvent) 직접 부르면 곧 지워진다
+        var hangul = new net.minecraft.client.input.PreeditEvent("ㅎ", 1, java.util.List.of("ㅎ"), 0);
+        ctx.runOnClient(mc -> mc.keyboardHandler.textEditing(mc.getWindow().handle(), hangul));
+        ctx.waitTicks(2);
+        check(ctx.computeOnClient(mc -> chatPreedit(mc) != null), "대체한 채팅의 조합은 원래 채팅의 입력 칸이 받아야 한다");
+        ctx.takeScreenshot("screens-13-chat-preedit");
+        ctx.runOnClient(mc -> mc.keyboardHandler.textEditing(mc.getWindow().handle(), null));
+        ctx.waitTicks(1);
+        check(ctx.computeOnClient(mc -> chatPreedit(mc) == null), "조합이 끝나면 채팅 입력 칸의 조합창이 없어야 한다");
         ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN);
         waitUntil(ctx, mc -> mc.gui.screen() == null && mc.gui.hud.getChat().getRecentChat().contains("hi from uiml"), "Enter 로 보내고 닫혀야 한다(바닐라 그대로)");
 

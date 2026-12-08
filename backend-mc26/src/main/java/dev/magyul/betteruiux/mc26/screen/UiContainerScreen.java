@@ -1808,7 +1808,7 @@ public final class UiContainerScreen extends AbstractContainerScreen<AbstractCon
         }
         var rb = book;
         if (rb != null && rb.capturesInput() && rb.preeditUpdated(event)) return true;   // 책은 보이기만 하면 true 라 잡은 동안만 묻는다
-        // 키(keyPressed)와 같은 조건: 문서 입력 칸이 키와 확정 글자를 받으면 조합도 그 칸의 것이다. 캐럿이 없는 칸(<number>)은 조합창을 그리지 않을 뿐
+        // 키(keyPressed)와 같은 조건: 문서 입력 칸이 키와 확정 글자를 받으면 조합도 그 칸의 것이다. 캐럿이 없는 칸(읽기 전용)은 조합창을 그리지 않을 뿐
         // 아래로 보내지 않는다. 전에는 캐럿만 보고 #n 의 조합을 연결 칸(포커스를 잃지 않는 칸)이나 레시피 책 검색에 그렸다
         if (doc.textEntryFocused()) {
             preedit = event == null || event.fullText().isEmpty() || doc.caretScreen() == null ? null : event;
