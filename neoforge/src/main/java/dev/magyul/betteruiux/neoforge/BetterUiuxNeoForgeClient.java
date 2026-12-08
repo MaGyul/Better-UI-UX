@@ -101,6 +101,7 @@ public final class BetterUiuxNeoForgeClient {
         // 컨테이너 위에 연 화면이 게임으로 닫히면 서버에서도 닫는다. 틱 시작에서: 틱 끝은 키 처리 뒤라 같은 틱에 연 다른 상자를 닫는다(screen-replace-plan 3.2)
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> dev.magyul.betteruiux.mc26.screen.ContainerGuard.tick(Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> ClientSync.tick());
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.script.WorldStorage.tick());   // 월드별 저장소(F12a): 월드를 오가는지 본다
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.script.module.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
         dev.magyul.betteruiux.mc26.render.MediaSoundInstance.setFactory(NeoMediaSound::new);   // <video>/<audio> 소리
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.render.MediaPlayers.tick());   // 안 그려지는 문서의 소리 정리

@@ -50,7 +50,7 @@
     'insertBefore', 'remove', 'outerXml', 'innerXml', 'setInnerXml', 'setOuterXml', 'insertAdjacent', 'focused', 'focus', 'blur', 'command',
     'warn', 'translate', 'now', 'requestFrame', 'listen', 'cancel', 'settle', 'click', 'takeMutations', 'observeMutations',
     'storageGet', 'storageHas', 'storageSet', 'storageRemove', 'storageClear', 'storageSize', 'storageKey', 'storageKeys', 'storageBytes',
-    'storageLimit', 'storagePersistent', 'mcv', 'maxWorkers',
+    'storageLimit', 'storagePersistent', 'worldPresent', 'mcv', 'maxWorkers',
     'siblingNode', 'childNodes', 'nodeType', 'createText', 'data', 'setData',
     'module', 'moduleCwd', 'scriptDir', 'apiRequire', 'apiCall', 'apiRelease',
     'media', 'mediaError', 'mediaControl', 'dataSet', 'dataRemove', 'dataGet', 'dataKeys', 'slotCursorGet', 'slotCursorSet', 'slotSetItem', 'popover', 'toast'];

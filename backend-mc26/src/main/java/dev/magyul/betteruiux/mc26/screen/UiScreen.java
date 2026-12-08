@@ -622,13 +622,29 @@ public final class UiScreen extends Screen implements UiHostScreen, EditorBacken
 
     private net.minecraft.client.input.PreeditEvent preedit;
 
-    /** SDL 이 보내 주는 IME 조합 중인 글자. 비어 있으면 조합이 끝난 것. */
+    /**
+     * SDL 이 보내 주는 IME 조합 중인 글자. 비어 있으면 조합이 끝난 것. 편집기 입력 칸, 문서 입력 칸(여기서 그린다), 연결한 바닐라 입력 칸
+     * (칸이 스스로 그린다), 바닐라 순서로 보낸다(UiContainerScreen 과 같다). 전에는 연결 칸에 보내지 않아, 대체 화면의 연결 칸(채팅 등)에서
+     * 한글·일본어 조합창이 보이지 않았다(code-issues 8.14-16).
+     */
     @Override
     public boolean preeditUpdated(net.minecraft.client.input.PreeditEvent event) {
-        boolean fieldFocused = editor == null && doc.caretScreen() != null;
-        if (!fieldFocused && (editor == null || !editor.isEditingField())) return super.preeditUpdated(event);
-        preedit = event == null || event.fullText().isEmpty() ? null : event;
-        return true;
+        if (inputBlocked()) {                                               // 글자(charTyped)처럼 막는다
+            preedit = null;
+            return true;
+        }
+        if (editor != null) {
+            if (!editor.isEditingField()) return super.preeditUpdated(event);
+            preedit = event == null || event.fullText().isEmpty() ? null : event;
+            return true;
+        }
+        if (doc.textEntryFocused()) {                                       // 키·확정 글자를 받는 칸이 조합도 받는다
+            preedit = event == null || event.fullText().isEmpty() || doc.caretScreen() == null ? null : event;
+            return true;
+        }
+        if (vanillaInput() && shadow.original.preeditUpdated(event)) return true;
+        if (shadow != null && shadow.binding.preeditUpdated(event)) return true;
+        return super.preeditUpdated(event);
     }
 
     private void paintPreedit(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {

@@ -67,4 +67,28 @@ class SlotClickScriptTest {
         h.doc.pumpDefaults();
         assertEquals(1, defaults.get(), "preventDefault 한 오른쪽 클릭은 기본 동작이 돌지 않는다");
     }
+
+    @Test
+    void slotDragGivesIndicesAndCarriedAndCanBeCancelled() throws Exception {
+        h.load("var seen = [];"
+                + " document.getElementById('g').addEventListener('slotdrag', function (e) {"
+                + "   seen.push(e.type + ':' + Array.isArray(e.indices) + ':' + e.indices.join(',') + ':' + e.button + ':' + e.carried);"
+                + "   if (e.button === 2) { e.setCarried('minecraft:dirt'); e.preventDefault(); }"
+                + " });"
+                + " document.getElementById('g').addEventListener('slotclick', function (e) { seen.push('click:' + e.detail); });"
+                + " function log() { return seen.join(' | '); }");
+        var grid = h.doc.query("#g").node();
+        h.doc.setSlotCursor("minecraft:apple");
+        AtomicInteger defaults = new AtomicInteger();
+        h.doc.fireSlotDrag(grid, new int[] {3, 1}, 0, defaults::incrementAndGet);
+        h.doc.pumpDefaults();
+        assertEquals(1, defaults.get(), "왼쪽 끌기: 나누기가 돈다");
+        h.doc.fireSlotDrag(grid, new int[] {0, 2}, 2, defaults::incrementAndGet);
+        h.advance(1000);
+        h.doc.pumpDefaults();
+        assertEquals(1, defaults.get(), "preventDefault 한 끌기는 나누지 않는다");
+        assertEquals("minecraft:dirt", h.doc.slotCursor());
+        h.doc.fireSlotClick(grid, 0, 0, null, 2, null);
+        assertEquals("slotdrag:true:3,1:0:minecraft:apple | slotdrag:true:0,2:2:minecraft:apple | click:2", h.call("log"));
+    }
 }

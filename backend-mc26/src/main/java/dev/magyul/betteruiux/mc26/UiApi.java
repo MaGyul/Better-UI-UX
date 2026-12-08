@@ -354,6 +354,15 @@ public final class UiApi {
     }
 
     /**
+     * 모드가 팩 없이 쓰는 월드별 저장소(F12a, D42): 싱글은 세이브 폴더의 {@code better-uiux/mods/<modId>.uidat}, 멀티는
+     * {@code config/better-uiux/storage/world/<서버 키>/mods/<modId>.uidat}. 월드 밖이면 빈 값. 월드를 오가면 다시 얻는다.
+     * 문서(팩)의 것은 {@link UiDocument#worldData()}.
+     */
+    public static java.util.Optional<dev.magyul.betteruiux.core.script.WorldData> worldData(String modId) {
+        return dev.magyul.betteruiux.mc26.script.WorldStorage.forMod(modId);
+    }
+
+    /**
      * 모든 문서에서 {@code {이름}} 으로 쓸 수 있는 읽기 전용 값을 추가한다(내장: fps, player.health, world.day ...).
      * 값은 문서가 그려질 때마다 {@code value} 를 읽는다. 이름은 {@code [A-Za-z0-9_.-]} 만 가능하다. 이미 열린 문서(HUD 포함)에도 바로 붙는다.
      *

@@ -30,11 +30,20 @@
     const Cls = type === 'submit' && fields.detail !== undefined ? C.CustomEvent : classFor(type);   // <form> 의 submit: detail = 입력 값(클릭의 detail 은 횟수라 빼고)
     const ev = new Cls(type, init);
     if (type === 'slotclick') slotMethods(ev, path, fields);
+    if (type === 'slotdrag') dragMethods(ev, fields);
     for (const k of Object.keys(fields)) {                  // 그 클래스가 모르는 필드(toggle 의 newState 등)는 읽기 전용 속성으로
       if (!(k in ev)) Object.defineProperty(ev, k, {value: fields[k], enumerable: true});
     }
     R.trust(ev, id);
     return R.dispatch(ev, path);
+  }
+
+  /** slotdrag(F12b): e.indices(끈 칸 번호의 진짜 배열), e.carried(문서의 가상 커서), e.setCarried(v). 취소하면 나누지 않는다. */
+  function dragMethods(ev, fields) {
+    const indices = R.arr(fields.indices).map(function (i) { return i | 0; });
+    Object.defineProperty(ev, 'indices', {get: function () { return indices.slice(); }, enumerable: true});
+    Object.defineProperty(ev, 'carried', {get: function () { return R.document.slotCursor; }, enumerable: true});
+    Object.defineProperty(ev, 'setCarried', {value: function (v) { R.document.slotCursor = v === undefined ? null : v; }});
   }
 
   /**
@@ -95,7 +104,7 @@
       key: key == null ? null : String(key),
       oldValue: R.decodeStored(oldValue),
       newValue: R.decodeStored(newValue),
-      storageArea: R.storageAreas[area]
+      storageArea: R.storageArea(area)
     });
     R.trust(ev, 0);
     R.dispatch(ev, [R.windowTarget]);
