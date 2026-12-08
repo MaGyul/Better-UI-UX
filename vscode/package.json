@@ -2,7 +2,7 @@
   "name": "better-uiux",
   "displayName": "Better UI/UX",
   "description": "Editing support for Better UI/UX (Minecraft mod) UI packs: .uijs scripts analyzed as JavaScript with the game's type definitions.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "magyul",
   "license": "Apache-2.0",
   "engines": {

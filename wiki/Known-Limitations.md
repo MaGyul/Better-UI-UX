@@ -13,7 +13,7 @@ For fixes to things that should work, see [Troubleshooting](Troubleshooting).
 | Fabric | The tested platform. Features are checked here first, including automated in-game tests |
 | NeoForge | Builds and runs the same code, but has had less hands-on testing. Report anything that behaves differently from Fabric |
 | Renderers | The mod draws only through Minecraft's own rendering layer, so the OpenGL and Vulkan renderers should behave the same; this has been checked less than the features themselves |
-| IME text input (Korean, Japanese, Chinese …) | Text fields use the same input path as the chat box, but it has been checked less than plain typing. A `<number>` field has no text cursor, so it shows no composition window while you compose; the committed characters still go to it. |
+| IME text input (Korean, Japanese, Chinese …) | Text fields use the same input path as the chat box, but it has been checked less than plain typing. |
 | Loader differences | NeoForge has no per-screen tick event, so other mods' tick hooks on a replaced screen are not forwarded there, and a foreign widget's mod id is only known on Fabric ([Buttons added by other mods](Replacing-Vanilla-Screens#buttons-added-by-other-mods)). On Fabric, another mod's HUD layer can be hidden only after that mod registered it, and `uiux:hud`'s `layers()` lists it only once it has been hidden ([Hiding the vanilla HUD](HUD#hiding-the-vanilla-hud)) |
 | Distribution | GitHub Releases only for now; Modrinth later. The VS Code extension is not on the Marketplace yet ([Install](VS-Code-Extension#install)) |
 
@@ -78,9 +78,11 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 ### Scripting
 
 - The JavaScript runtime cannot limit a script's memory use; enable scripting only for packs you trust ([Limits and security](Scripting#limits-and-security)).
-- Scripts can't write file, pack or network addresses into `src`, can't create `<script>`, `<include>`, `<link>` or directives, and can't use `eval`/`new Function` ([Limits and security](Scripting#limits-and-security)).
+- Scripts can't write network addresses into `src`, and file and pack addresses only into `<image>`, `<video>` and `<audio>` (`file:` not on screens a server opened). They can't create `<script>`, `<include>`, `<link>` or directives, and can't use `eval`/`new Function` ([Limits and security](Scripting#limits-and-security)).
 - Workers have no `document`, storage or built-in modules ([Modules and workers](Scripting#modules-and-workers)).
 - There is no change event on `document.data`; listen to the input's `change` event ([document.data](Scripting#documentdata)).
+- In multiplayer `worldStorage` follows the server address you typed: the same server under another address (or after it moves) starts with empty storage.
+  A server's dimensions and worlds share one storage ([Storage](Scripting#storage)).
 
 ### In-game editor
 

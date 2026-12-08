@@ -322,6 +322,31 @@ class BuiltinWidgetsTest {
         assertEquals(false, events.get(events.size() - 1));
     }
 
+    /** {@code <number>} 도 IME 조합창 자리(캐럿)를 알린다: 칸 안, 값 글자 끝, 치면 오른쪽으로. 읽기 전용이면 글 입력도 캐럿도 없다(code-issues 8.14-16). */
+    @Test
+    void numberReportsACaretForTheImeWindow() throws Exception {
+        UiDocument d = doc("<number id=\"n\" x=\"20\" y=\"20\" value=\"5\" style=\"width: 80px\"/><number id=\"r\" x=\"20\" y=\"60\" value=\"5\" readonly=\"true\" style=\"width: 80px\"/>");
+        List<Boolean> events = new ArrayList<>();
+        d.setTextInputHandler((on, x, y, w, h) -> events.add(on));
+        paint(d, -1, -1);
+        var n = d.query("#n");
+        click(d, n.x() + 5, n.y() + 5);
+        assertEquals(List.of(true), events);
+        int[] c = d.caretScreen();
+        assertNotNull(c, "<number> 에 포커스가 있으면 캐럿이 있다");
+        assertTrue(c[0] > n.x() + 4 && c[0] < n.x() + n.width(), "캐럿은 값 글자 '5' 의 끝: " + c[0]);
+        assertEquals(n.y(), c[1]);
+        d.charTyped('1');
+        d.charTyped('2');
+        paint(d, -1, -1);
+        assertTrue(d.caretScreen()[0] > c[0], "두 글자를 치면 캐럿이 오른쪽으로 간다");
+        var r = d.query("#r");
+        click(d, r.x() + 5, r.y() + 5);
+        assertEquals(r, d.focusedElement());
+        assertEquals(false, events.get(events.size() - 1), "읽기 전용 칸은 글 입력을 켜지 않는다");
+        assertNull(d.caretScreen(), "읽기 전용 칸은 조합창 자리가 없다");
+    }
+
     // ---- scroll ----
 
     private static final String LIST = "<scroll id=\"s\" x=\"20\" y=\"20\" width=\"100\" height=\"50\">"

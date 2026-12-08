@@ -38,6 +38,8 @@ tasks.test {
     systemProperty("betteruiux.ffmpeg.jars", (project.findProperty("ffmpegJars") ?: "").toString())
     systemProperty("betteruiux.ffmpeg.media", (project.findProperty("ffmpegMedia") ?: "").toString())
     jvmArgs("--enable-native-access=ALL-UNNAMED")
+    // NeoForge 가 게임을 띄우는 것과 같게(::1 이 기본 루프백): 브리지가 IPv4 로 열리는지 함께 본다
+    jvmArgs("-Djava.net.preferIPv6Addresses=system")
 }
 
 // UIML XSD 스키마(IDE 자동 완성·검사용)를 TagSpecs 에서 다시 만든다: ./gradlew :core:generateUimlSchema

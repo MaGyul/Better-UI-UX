@@ -665,10 +665,12 @@ final class CodeEditorOverlay {
         int headH = lineH + 4;
         g.fillRect(0, 0, viewW, headH, HEADER);
         String dirty = isDirty() ? " ●" : "";
-        g.drawText(I18n.tr("better_uiux.editor.code.title", title) + dirty, 6, 3, C_TEXT, false);
         int bx = viewW - 4;
         bx = button(g, bx, 2, headH - 4, I18n.tr("better_uiux.editor.code.close"), this::requestClose);
         bx = button(g, bx, 2, headH - 4, I18n.tr("better_uiux.editor.code.save"), this::save);
+        String head = I18n.tr("better_uiux.editor.code.title", title) + dirty;  // 좁은 창(F12d): 단추와 겹치지 않게 줄인다(바뀜 표시는 남긴다)
+        if (tm.width(head) > bx - 12) head = fit(I18n.tr("better_uiux.editor.code.title", title), bx - 12 - tm.width(dirty)) + dirty;
+        if (bx - 12 > 0) g.drawText(head, 6, 3, C_TEXT, false);
         int y = headH;
 
         // 찾기 칸
@@ -714,9 +716,10 @@ final class CodeEditorOverlay {
         int ln = text.lineOf(text.caret()), col = text.colOf(text.caret());
         String pos = I18n.tr("better_uiux.editor.code.position", ln + 1, col + 1, lang.name(),
                 text.indentUnit.equals("\t") ? I18n.tr("better_uiux.editor.code.indent_tab") : I18n.tr("better_uiux.editor.code.indent_spaces", text.indentUnit.length()));
+        pos = fit(pos, Math.max(0, viewW - 12));                           // 좁은 창(F12d): 창 밖으로 나가지 않게
         g.drawText(pos, 6, footY + 2, C_DIM, false);
-        if (!message.isEmpty()) {
-            int mx = 6 + tm.width(pos) + 12;
+        int mx = 6 + tm.width(pos) + 12;
+        if (!message.isEmpty() && viewW - mx - 6 >= tm.width("…") * 4) {
             g.drawText(fit(message, viewW - mx - 6), mx, footY + 2, messageError ? C_ERR : C_OK, false);
         }
 

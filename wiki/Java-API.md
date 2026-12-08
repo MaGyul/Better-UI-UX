@@ -205,6 +205,23 @@ UiApi.registerFilter("bars", (value, args) -> "|".repeat((int) Math.round(((Numb
 // {mymod.mana | bars}
 ```
 
+## World storage
+
+Each world (a singleplayer save, or a multiplayer server) has its own storage. A pack's document reads and writes the same file as its scripts' `worldStorage`
+([Scripting](Scripting#storage)); a mod can keep its own file without a pack.
+
+```java
+doc.worldData().ifPresent(w -> w.set("visits", w.getNumber("visits", 0) + 1));     // the pack's file, shared with worldStorage
+UiApi.worldData("mymod").ifPresent(w -> w.set("lastBiome", biomeName));             // the mod's own file
+```
+
+- Both are empty outside a world. Get them again after joining another world; an old `WorldData` keeps pointing at the world you left.
+- Values are primitives: `String`, `Number` (stored as double), `Boolean`, `BigInteger`. `set(key, null)` removes the key. Other values and going over the
+  `[scripting.storage]` limits throw `IllegalArgumentException`.
+- Read with `get`, `getString`, `getNumber`, `getBoolean` (with a fallback), `has`, `keys`, `size`. A change from Java sends `storage` to scripts using the same file.
+- The mod file is `<save folder>/better-uiux/mods/<mod id>.uidat` in singleplayer and `config/better-uiux/storage/world/<server>/mods/<mod id>.uidat` in multiplayer.
+- The client thread is the usual place to call these; the methods themselves are thread-safe.
+
 ## Custom widgets
 
 `registerWidget` adds your own tag. Built-in tags (including the ones the game backend draws, such as `rich-text`, `item-slot`, `item-grid`, `player-model`, `mc-viewer`, `mod-widgets`) and tags another mod already registered cannot be registered and throw `IllegalArgumentException`. Use a tag with your mod id in it, e.g. `mymod-mana-bar`. To remove your tag, call `UiWidgets.unregister(tag, factory)` with the same factory object you registered.
