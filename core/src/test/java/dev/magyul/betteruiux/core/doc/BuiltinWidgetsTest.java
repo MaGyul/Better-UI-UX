@@ -104,7 +104,7 @@ class BuiltinWidgetsTest {
             assertEquals(on, painted, what + ": 위젯 그림");
             assertEquals(on, d.query("checkbox:checked") != null, what + ": :checked");
             assertEquals(on, d.formValues(d.query("#f")).get("c"), what + ": 폼 값");
-            assertEquals("S, 체크 상자, " + (on ? "켜짐" : "꺼짐"), d.narration(box), what + ": 내레이터");
+            assertEquals("S, 체크박스, " + (on ? "켜짐" : "꺼짐"), d.narration(box), what + ": 내레이터");
             click(d, box.x() + 3, box.y() + 3);
             assertEquals(on ? null : "true", box.attr("checked"), what + ": 클릭은 읽은 상태를 뒤집는다");
         }
@@ -302,7 +302,7 @@ class BuiltinWidgetsTest {
             assertEquals(want, painted, what + ": 위젯 그림");
             assertNull(d.query("checkbox:checked"), what + ": 선택자는 한쪽 바인딩을 켜짐으로 세지 않는다");
             assertEquals(want, d.formValues(d.query("#f")).get("c"), what + ": 폼 값");
-            assertEquals("S, 체크 상자, " + (want ? "켜짐" : "꺼짐"), d.narration(d.query("#c")), what + ": 내레이터");
+            assertEquals("S, 체크박스, " + (want ? "켜짐" : "꺼짐"), d.narration(d.query("#c")), what + ": 내레이터");
         }
     }
 

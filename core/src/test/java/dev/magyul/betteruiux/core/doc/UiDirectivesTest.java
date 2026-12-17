@@ -153,7 +153,7 @@ class UiDirectivesTest {
         labels(d);
         List<String> w = d.warnings();
         assertTrue(w.stream().anyMatch(s -> s.contains("<else>")), w.toString());
-        assertTrue(w.stream().anyMatch(s -> s.contains("목록이 아닙니다")), w.toString());
+        assertTrue(w.stream().anyMatch(s -> s.contains("리스트가 아닙니다")), w.toString());
         assertTrue(w.stream().anyMatch(s -> s.contains("식이 아닙니다")), w.toString());
         assertEquals(List.of(), labels(d), "고아 else 의 내용은 보이지 않는다");
 

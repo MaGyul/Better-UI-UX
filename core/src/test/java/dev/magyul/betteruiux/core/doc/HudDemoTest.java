@@ -43,7 +43,7 @@ class HudDemoTest {
         d.paint(l, -1, -1);
         assertEquals(java.util.List.of(), d.warnings());
         assertTrue(hasText(l, "60 FPS") && hasText(l, "HP 14/20") && hasText(l, "레벨 7") && hasText(l, "12, 64, -30"));
-        assertTrue(hasText(l, "minecraft:overworld  3일차"));
+        assertTrue(hasText(l, "minecraft:overworld  3일째"));
     }
 
     @Test

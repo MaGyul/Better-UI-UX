@@ -98,7 +98,7 @@ class EditorWidgetsTest {
         EditorController e = editor("<screen/>");
         e.add("slider");
         DrawList l = paint(e);
-        assertTrue(hasText(l, "최소") && hasText(l, "최대") && hasText(l, "변경 이벤트"));
+        assertTrue(hasText(l, "최솟값") && hasText(l, "최댓값") && hasText(l, "값이 바뀔 때"));
         EditorController t = editor("<screen/>");
         t.add("tabs");
         assertTrue(t.text().contains("<tab title=\"One\""));
@@ -151,9 +151,9 @@ class EditorWidgetsTest {
         e.charTyped('?');
         DrawList l = paint(e);
         assertTrue(hasText(l, "휠로 스크롤"));
-        assertFalse(hasText(l, "F1 또는 ? 이 도움말"), "작은 창에서는 아래쪽이 아직 안 보인다");
+        assertFalse(hasText(l, "F1 또는 ?로 이 도움말"), "작은 창에서는 아래쪽이 아직 안 보인다");
         for (int i = 0; i < 40; i++) e.mouseScrolled(100, 60, -1.0);
-        assertTrue(hasText(paint(e), "에디터 닫기"), "스크롤하면 마지막 줄이 보인다");
+        assertTrue(hasText(paint(e), "편집기 닫기"), "스크롤하면 마지막 줄이 보인다");
     }
 
     private static final class ItemHost implements EditorHost {

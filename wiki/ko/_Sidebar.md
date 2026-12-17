@@ -1,4 +1,4 @@
-**시작**
+**시작하기**
 
 - [Better UI/UX](Home-ko)
 - [설치](Installation-ko)
@@ -13,11 +13,11 @@
 - [셰이더](Shaders-ko)
 - [스크립트](Scripting-ko)
 - [번역](Translations-ko)
-- [서버 UI 동기화](Server-Sync-ko)
+- [서버 동기화](Server-Sync-ko)
 
 **도구**
 
-- [인게임 에디터](In-Game-Editor-ko)
+- [게임 내 편집기](In-Game-Editor-ko)
 - [VS Code 확장](VS-Code-Extension-ko)
 - [오류 화면](Error-Overlay-ko)
 - [설정](Configuration-ko)
@@ -28,9 +28,9 @@
 - [내장 태그](Built-in-Tags-ko)
 - [UICSS 레퍼런스](UICSS-Reference-ko)
 - [스크립트 모듈](Script-Modules-ko)
-- [mc-viewer](MC-Viewer-ko)
+- [MC Viewer](MC-Viewer-ko)
 
-**모드 개발자**
+**모드 개발자용**
 
 - [Java API](Java-API-ko)
 

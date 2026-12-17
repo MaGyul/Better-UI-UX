@@ -66,15 +66,15 @@ class ExplainStyleTest {
     @Test
     void inheritanceDefaultsAndNothing() throws Exception {
         UiDocument d = doc();
-        assertTrue(why(d, "kid", "color").contains("부모에서 상속"), why(d, "kid", "color"));
+        assertTrue(why(d, "kid", "color").contains("에게서 상속"), why(d, "kid", "color"));
         assertTrue(why(d, "sep", "background").contains("기본값"), why(d, "sep", "background"));
-        assertTrue(why(d, "none", "opacity").contains("지정 없음"), why(d, "none", "opacity"));
+        assertTrue(why(d, "none", "opacity").contains("설정 안 됨"), why(d, "none", "opacity"));
     }
 
     @Test
     void mentionsStateRules() throws Exception {
         UiDocument d = doc();
         String s = why(d, "parent", "color");
-        assertTrue(s.contains(".c") && s.contains("달라짐"), s);
+        assertTrue(s.contains(".c") && s.contains("에서 바뀜"), s);
     }
 }
