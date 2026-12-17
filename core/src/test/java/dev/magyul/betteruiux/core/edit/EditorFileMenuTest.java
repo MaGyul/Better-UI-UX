@@ -70,7 +70,7 @@ class EditorFileMenuTest {
         assertEquals("beta", h.switched);
 
         h.switched = null;
-        pick(e, "새 화면: 대화상자");
+        pick(e, "새 화면: 대화 상자");
         assertEquals(1, h.created);
         assertEquals("new_1", h.switched);
     }

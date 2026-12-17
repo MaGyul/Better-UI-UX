@@ -114,7 +114,7 @@ class EditorStyleRulesTest {
         for (char c : "colour: #FFFFFF".toCharArray()) e.charTyped(c);
         e.keyPressed(EditorKey.ENTER, false, false);
         assertTrue(e.text().contains("colour: #FFFFFF"), "적용은 된다");
-        assertTrue(e.status().contains("주의") && e.status().contains("혹시 'color'"), e.status());
+        assertTrue(e.status().contains("경고") && e.status().contains("'color'을(를) 말씀하신"), e.status());
     }
 
     @Test
@@ -125,7 +125,7 @@ class EditorStyleRulesTest {
         for (char c : "opacity: red".toCharArray()) e.charTyped(c);
         e.keyPressed(EditorKey.ENTER, false, false);
         assertTrue(e.text().contains("opacity: red"));
-        assertTrue(e.status().contains("주의") && e.status().contains("opacity"), e.status());
+        assertTrue(e.status().contains("경고") && e.status().contains("opacity"), e.status());
     }
 
     @Test
@@ -135,7 +135,7 @@ class EditorStyleRulesTest {
         click(e, W - EditorController.RIGHT_W + 60 + 5, add.y() + 2);
         for (char c : "opacity: 0.5".toCharArray()) e.charTyped(c);
         e.keyPressed(EditorKey.ENTER, false, false);
-        assertTrue(!e.status().contains("주의"), e.status());
+        assertTrue(!e.status().contains("경고"), e.status());
     }
 
     @Test

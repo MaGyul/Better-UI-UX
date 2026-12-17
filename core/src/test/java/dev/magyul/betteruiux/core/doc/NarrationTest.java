@@ -29,8 +29,8 @@ class NarrationTest {
                 + "<button id='hidden' aria-hidden='true' text='x'/>");
         assertEquals("OK, 버튼", d.narration(d.query("#ok")));
         assertEquals("Go, 버튼", d.narration(d.query("#go")), "자식 글자를 이름으로");
-        assertEquals("Sound, 체크 상자, 켜짐", d.narration(d.query("#snd")), "서식 코드는 뺀다");
-        assertEquals("이름, 입력 칸, Steve", d.narration(d.query("#name")));
+        assertEquals("Sound, 체크박스, 켜짐", d.narration(d.query("#snd")), "서식 코드는 뺀다");
+        assertEquals("이름, 텍스트 필드, Steve", d.narration(d.query("#name")));
         assertEquals("Volume, 슬라이더, 30", d.narration(d.query("#vol")));
         assertEquals("설정 열기, 버튼", d.narration(d.query("#icon")), "aria-label 이 먼저");
         assertNull(d.narration(d.query("#hidden")));
@@ -41,9 +41,9 @@ class NarrationTest {
     void checkedStateUsesTheSharedHtmlRule() throws Exception {
         UiDocument d = doc("<checkbox id='a' text='A' checked=''/><toggle id='b' text='B' checked='checked'/>"
                 + "<checkbox id='c' text='C' checked=' False '/><radio id='e' text='E'/>");
-        assertEquals("A, 체크 상자, 켜짐", d.narration(d.query("#a")));
-        assertEquals("B, 체크 상자, 켜짐", d.narration(d.query("#b")));
-        assertEquals("C, 체크 상자, 꺼짐", d.narration(d.query("#c")), "위젯은 꺼진 것으로 그리므로 내레이터도 꺼짐");
+        assertEquals("A, 체크박스, 켜짐", d.narration(d.query("#a")));
+        assertEquals("B, 체크박스, 켜짐", d.narration(d.query("#b")));
+        assertEquals("C, 체크박스, 꺼짐", d.narration(d.query("#c")), "위젯은 꺼진 것으로 그리므로 내레이터도 꺼짐");
         assertEquals("E, 라디오 버튼, 꺼짐", d.narration(d.query("#e")));
     }
 

@@ -43,7 +43,7 @@ class PercentCalcAndWarningsTest {
         assertEquals(3, s.warnings().size(), s.warnings().toString());           // colour 는 한 번만
         assertTrue(s.warnings().get(0).contains("'colour'") && s.warnings().get(0).contains("'color'"));
         assertTrue(s.warnings().stream().anyMatch(w -> w.contains("backgrond") && w.contains("background")));
-        assertTrue(s.warnings().stream().anyMatch(w -> w.contains("zzzzzz") && !w.contains("혹시")));
+        assertTrue(s.warnings().stream().anyMatch(w -> w.contains("zzzzzz") && !w.contains("말씀하신")));
     }
 
     @Test

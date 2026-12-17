@@ -2,36 +2,37 @@
 
 # 번역
 
-사용자에게 보이는 문구는 글자를 직접 적지 않고 **번역 키**로 적고, 게임의 지금 언어로 찾는다.
-그 언어에 문구가 없으면 `en_us` 문구를, 거기에도 없으면 키를 그대로 보여 준다.
+플레이어가 보는 글자는 실제 문장 대신 **번역 키**로 적고, 게임의 현재 언어에서 찾아 보여 줍니다.
+그 언어에 문자열이 없으면 `en_us` 문자열을 쓰고, 거기에도 없으면 키를 그대로 보여 줍니다.
 
 ## 언어 파일
 
 | 무엇 | 위치 |
 |---|---|
-| UI 팩의 문구 | 팩 루트의 `lang/<언어>.json`(`manifest.json` 옆, [UI 팩](UI-Packs-ko)) |
-| `config/better-uiux/ui` 에 둔 낱개 화면의 문구 | `config/better-uiux/ui/lang/<언어>.json` |
-| 모드의 문구 | 여느 마인크래프트 모드처럼 모드 안의 `assets/<이름공간>/lang/<언어>.json` |
+| UI 팩의 문자열 | 팩 루트의 `manifest.json` 옆 `lang/<language>.json`([UI 팩](UI-Packs-ko)) |
+| `config/better-uiux/ui`에 따로 둔 화면의 문자열 | `config/better-uiux/ui/lang/<language>.json` |
+| 모드의 문자열 | 여느 마인크래프트 모드처럼 모드 안의 `assets/<namespace>/lang/<language>.json` |
 
-형식은 마인크래프트 lang 파일과 같다. 키 → 문구인 평평한 JSON 객체 하나다. 파일 이름은 게임의 언어 코드(`en_us`, `ko_kr`, `ja_jp` ...)다.
+형식은 마인크래프트 lang 파일과 같습니다. 키 → 문자열로 된 평평한 JSON 객체 하나입니다. 파일 이름은 게임의 언어 코드
+(`en_us`, `ko_kr`, `ja_jp` 등)입니다.
 
 ```json
 {
-  "shop.title": "상점",
-  "shop.coins": "코인 {coins}개",
-  "shop.bought": "%s 을(를) %s개 샀다"
+  "shop.title": "Shop",
+  "shop.coins": "{coins} coins",
+  "shop.bought": "Bought %s × %s"
 }
 ```
 
-- 자리 표시: `%s`(차례대로), `%1$s`(자리 지정), `%%`(퍼센트 글자). 인자는 스크립트의 `i18n.t`(Java 는 `I18n.tr`)가 넣는다.
-  인자가 모자란 자리는 그대로 남는다.
-- Better UI/UX 자체의 문구(`better_uiux.*`)는 영어와 한국어가 들어 있다. 리소스팩의 `assets/better_uiux/lang/<언어>.json` 으로 덮어쓰거나
-  다른 언어를 더할 수 있다.
-- 폴더 팩의 언어 파일을 고치면 그 파일을 쓰는 화면을 다시 읽는다(핫리로드).
+- 자리표시자: `%s`(순서대로), `%1$s`(위치 지정), `%%`(퍼센트 기호 그대로). 인수는 스크립트의 `i18n.t`(Java에서는 `I18n.tr`)에서 옵니다.
+  인수가 없는 자리표시자는 그대로 둡니다.
+- Better UI/UX 자체 문자열(`better_uiux.*`)은 영어와 한국어로 들어 있습니다. 리소스 팩으로 덮어쓰거나
+  `assets/better_uiux/lang/<language>.json`으로 새 언어를 추가할 수 있습니다.
+- 폴더 팩의 lang 파일을 고치면 그 파일을 쓰는 화면을 다시 읽습니다(핫 리로드).
 
-## 문서에서: {t:키}
+## 문서에서: {t:key}
 
-`.uiml` 에서 글자가 들어가는 곳이면 어디든 쓴다: `text`, `title`, `placeholder`, `tooltip`, `options`, 요소 본문, CSS 의 `content`.
+`{t:key}`는 `.uiml`에서 글자를 받는 곳이면 어디서나 됩니다: `text`, `title`, `placeholder`, `tooltip`, `options`, 요소 본문, CSS의 `content`.
 
 ```xml
 <screen>
@@ -44,49 +45,50 @@
 
 찾는 순서:
 
-1. 그 문서가 속한 팩(또는 ui 폴더)의 `lang/<지금 언어>.json`, 그다음 `lang/en_us.json`
-2. 게임의 언어 테이블: 바닐라 키, 다른 모드의 키, 리소스팩(그래서 `{t:menu.options}` 는 게임의 "설정..." 문구가 된다)
-3. Better UI/UX 자체의 문구
-4. 어디에도 없으면 키를 그대로 보여 준다
+1. 문서가 든 팩(또는 ui 폴더): `lang/<현재 언어>.json`, 그다음 `lang/en_us.json`
+2. 게임의 언어 표: 바닐라 키, 다른 모드의 키, 리소스 팩(그래서 `{t:menu.options}`는 게임의 "설정..."이 됩니다)
+3. Better UI/UX 자체 문자열
+4. 그래도 없으면 키를 보여 줍니다
 
-- 번역을 먼저 하고 그 결과에 `{이름}` 바인딩을 채운다. 문구에 값을 넣으려면 문구 안에 `{이름}` 을 쓴다(`"shop.coins": "코인 {coins}개"`).
-  `{t:키}` 자체에는 인자를 줄 수 없다. 키에는 영문자, 숫자, `_`, `.`, `-` 만 쓸 수 있다.
-- `<include>` 한 조각 안의 `{t:키}` 는 **include 한 쪽** 문서가 속한 팩의 언어 파일에서 찾는다. `dependencies` 에 적은 팩의 언어 파일은 보지 않는다.
-- `<select>` 에서 `options` 는 보여 줄 문구, `values` 는 문구마다의 값이다. `value` 속성과 `onChange` 로 넘어가는 값은 `values` 의 것이라
-  언어가 바뀌어도 그대로다. `values` 가 없으면 문구가 곧 값이다.
-- `manifest.json` 의 `name`, `description` 에도 `{t:키}` 를 쓸 수 있다(`/uiux packs` 에 번역되어 나온다).
-- 게임 언어를 바꾸면 열려 있는 화면도 바로 새 언어로 다시 그려진다.
+- 번역을 먼저 하고 `{name}` 바인딩을 채웁니다. 문자열에 값을 넣으려면 문자열 안에 `{name}`을 쓰세요(`"shop.coins": "{coins} coins"`).
+  `{t:key}` 자체는 인수를 받지 않습니다. 키에는 문자, 숫자, `_`, `.`, `-`만 쓸 수 있습니다.
+- `<include>`한 조각 안의 `{t:key}`는 **포함하는** 문서가 든 팩의 언어 파일에서 찾습니다. `dependencies`에 적은 팩의 언어 파일은
+  찾지 않습니다.
+- `<select>`에서 `options`는 보이는 이름이고 `values`는 각각의 값입니다. `value` 속성과 `onChange`가 받는 값은 `values`에서 오므로
+  언어가 바뀌어도 그대로입니다. `values`가 없으면 이름이 곧 값입니다.
+- `manifest.json`의 `name`과 `description`에도 `{t:key}`를 쓸 수 있습니다(`/uiux packs`에서 번역됨).
+- 플레이어가 게임 언어를 바꾸면 열린 화면이 바로 새 언어로 다시 그려집니다.
 
 ## 스크립트에서: i18n.t
 
-`i18n.t(키, ...인자)` 는 모든 스크립트에 있는 전역이다.
+`i18n.t(key, ...args)`는 모든 스크립트에 있는 전역 함수입니다.
 
 ```js
 document.querySelector('#status').textContent = i18n.t('shop.bought', itemName, count);
 ```
 
-문서의 `{t:키}` 와 같은 순서로 찾고 `%s` 자리에 인자(16개까지, 문자열로 바꿔서)를 넣어 돌려준다. 모르는 키면 키를 그대로 돌려준다.
-인자가 필요 없으면 `textContent` 에 `'{t:shop.title}'` 을 그대로 넣어도 문서 글자처럼 번역된다.
+문서의 `{t:key}`와 같은 순서로 키를 찾고, `%s` 자리표시자를 인수로 채웁니다(최대 16개, 문자열로 바꿈).
+모르는 키는 키를 그대로 돌려줍니다. 인수가 필요 없다면 `textContent`에 `'{t:shop.title}'`을 넣어도 문서 글자처럼 번역됩니다.
 
-서식 있는 글자, 번역 컴포넌트를 다루는 `uiux:text` 는 [스크립트 모듈](Script-Modules-ko#uiuxtext)에 있다.
+`uiux:text`의 텍스트(서식 있는 텍스트, 번역 컴포넌트)는 [스크립트 모듈](Script-Modules-ko#uiuxtext)에서 설명합니다.
 
-## 서버가 보내는 팩
+## 서버 팩
 
-서버가 팩을 보낼 때([서버 동기화](Server-Sync-ko)) 번들에는 `lang` 폴더 바로 아래의 `<언어>.json` 이 실린다
-(`server-ui/lang/ko_kr.json`, `server-ui/<팩>/lang/en_us.json`). 그 밖의 JSON 은 `manifest.json` 만 실린다.
+서버가 팩을 보낼 때([서버 동기화](Server-Sync-ko)) 번들에는 `lang` 폴더 바로 아래의 `<language>.json` 파일이 들어갑니다
+(`server-ui/lang/ko_kr.json`, `server-ui/<pack>/lang/en_us.json`). `manifest.json` 말고 다른 JSON 파일은 보내지 않습니다.
 
-번역은 언제나 **클라이언트의 언어**로 한다. 서버가 `StateSet` 으로 보낸 값은 이미 완성된 글자라 번역되지 않으므로,
-번역이 필요한 문구는 상태 값이 아니라 문서에 `{t:키}` 로 적는다.
+번역은 언제나 **클라이언트**의 언어로 합니다. 서버가 `StateSet`으로 보내는 값은 완성된 글자라 번역하지 않으므로,
+번역이 필요한 글자는 상태 값이 아니라 문서에 `{t:key}`로 적으세요.
 
-## Java 에서
+## Java에서
 
-모드는 `dev.magyul.betteruiux.core.i18n.I18n` 을 쓴다. `I18n.tr(키, 인자...)` 는 지금 언어로 번역하고, `I18n.msg(키, 인자...)` 는 키와 인자를 담아
-받는 쪽이 번역하게 한다. 서버가 클라이언트에 보내는 문구(발행 결과, `/serverui` 답)는 키로 가서 클라이언트가 번역하고,
-모드가 없는 클라이언트와 서버 콘솔에는 영어 문구가 보인다. 관리자가 `config.toml` 에 적은 문구는 그대로 보낸다. 자세한 것은 [Java API](Java-API-ko).
+모드는 `dev.magyul.betteruiux.core.i18n.I18n`을 씁니다. `I18n.tr(key, args...)`는 현재 언어로 번역하고, `I18n.msg(key, args...)`는 키와 인수를 담아
+받는 쪽에서 번역하게 합니다. 서버가 클라이언트에 보내는 메시지(게시 결과, `/serverui` 응답)는 키로 전달되어 클라이언트에서 번역되며,
+모드가 없는 클라이언트와 서버 콘솔에는 영어로 나옵니다. 관리자가 `config.toml`에 적은 문자열은 그대로 보냅니다. [Java API](Java-API-ko)를 보세요.
 
 ## 알려진 한계
 
-- 문서를 읽을 때 생긴 경고(스타일시트, include, manifest)는 그때의 언어로 만들어진다. 언어를 바꾼 뒤에는 화면을 다시 열어야 새 언어로 보인다.
-- 화면이 Java 에서 `setText` 로 채운 문구(스크립트 동의 창 등)는 화면을 연 시점의 언어로 남는다.
-- `<mc-viewer>` 의 오류 문구(`err.message`)는 클라이언트 언어에 따라 달라진다. 스크립트에서 문구를 비교하지 말 것.
-- 처음 만들어지는 `config.toml` 의 설명 주석은 한국어다.
+- 문서를 읽는 중에 나온 경고(스타일시트, include, manifest)는 그때의 언어로 만들어집니다. 언어를 바꾼 뒤 새 언어로 보려면 화면을 다시 여세요.
+- Java에서 `setText`로 채운 화면 글자(스크립트 허용 확인 창 등)는 화면을 연 때의 언어로 남습니다.
+- `<mc-viewer>`의 오류 메시지(`err.message`)는 클라이언트 언어에 따라 다르므로 스크립트에서 비교하지 마세요.
+- 새로 만들어진 `config.toml`의 설명 주석은 한국어입니다.

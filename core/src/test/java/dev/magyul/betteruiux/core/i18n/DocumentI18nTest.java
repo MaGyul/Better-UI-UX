@@ -99,7 +99,7 @@ class DocumentI18nTest {
         UiDocument d = load("<label text='x'/>");
         var dom = new dev.magyul.betteruiux.core.script.ScriptDom(d, null, null);
         assertEquals("상점", dom.translate("shop.title", new String[0]), "팩의 언어 파일이 먼저");
-        assertEquals("3개 파일을 발행했습니다", dom.translate("better_uiux.sync.publish.done", new String[] {"3"}));
+        assertEquals("파일 3개를 게시했습니다", dom.translate("better_uiux.sync.publish.done", new String[] {"3"}));
     }
 
     @Test
@@ -126,7 +126,7 @@ class DocumentI18nTest {
         I18n.setLocale("en_us");
         assertEquals("Published 3 file(s)", back.message().text());
         I18n.setLocale("ko_kr");
-        assertEquals("3개 파일을 발행했습니다", back.message().text());
+        assertEquals("파일 3개를 게시했습니다", back.message().text());
         assertEquals("Published 3 file(s)", back.message().english());
 
         Msg empty = ((SyncMessage.PublishResult) SyncCodec.decode(SyncCodec.encode(new SyncMessage.PublishResult(0, true, new Msg("", List.of()))))).message();

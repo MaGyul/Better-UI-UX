@@ -89,7 +89,7 @@ class UiExpanderTest {
               <template id="a"><use template="a"/></template>
               <use template="a"/>
             </screen>""", new FixedMetrics());
-        assertTrue(loop.warnings().stream().anyMatch(w -> w.contains("깊게")), loop.warnings().toString());
+        assertTrue(loop.warnings().stream().anyMatch(w -> w.contains("깊이")), loop.warnings().toString());
         assertNull(loop.query("use"));
     }
 

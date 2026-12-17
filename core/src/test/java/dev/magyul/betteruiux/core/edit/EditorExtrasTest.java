@@ -112,7 +112,7 @@ class EditorExtrasTest {
         e.paintDocument(normal);
         assertTrue(normal.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.argb() == 0xFF0000FF));
         Rects.clickText(e, "View");
-        Rects.clickText(e, "상태 미리보기: hover");
+        Rects.clickText(e, "상태 미리 보기: hover");
         DrawList hover = new DrawList();
         e.paintDocument(hover);
         assertTrue(hover.commands().stream().anyMatch(c -> c instanceof DrawCommand.FillRect f && f.argb() == 0xFFFF0000));
@@ -126,7 +126,7 @@ class EditorExtrasTest {
         host.disk = "<screen/>";                                           // 다른 편집기가 파일을 바꿨다
         assertFalse(e.save());
         assertEquals(0, host.saves);
-        assertTrue(e.status().contains("한 번 더"));
+        assertTrue(e.status().contains("다시 저장하세요"));
         assertTrue(e.save(), "한 번 더 저장하면 덮어쓴다");
         assertEquals(1, host.saves);
         e.keyPressed(EditorKey.RIGHT, false, false);

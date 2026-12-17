@@ -169,8 +169,8 @@ class AttrBindingTest {
         List<UiDiagnostic> out = new ArrayList<>();
         UiValidator.validate(root, "t.uiml", xml, out);
         List<String> m = out.stream().map(UiDiagnostic::message).toList();
-        assertEquals(List.of("<label> 의 속성 'class:on': XML 도구(XSD, IDE)는 이 ':' 를 선언하지 않은 네임스페이스 접두어로 보고 거절합니다. 뜻이 같은 'class.on' 로 쓰세요",
-                "<label> 의 속성 'style:width': XML 도구(XSD, IDE)는 이 ':' 를 선언하지 않은 네임스페이스 접두어로 보고 거절합니다. 뜻이 같은 'style.width' 로 쓰세요",
-                "<label> 의 알 수 없는 속성 'style:widht' (혹시 'style.width'?)", "알 수 없는 필터 'uper' (혹시 'upper'?)"), m);   // 콜론 표기는 받되 점 표기를 권한다(결정 D25)
+        assertEquals(List.of("<label>의 속성 'class:on': XML 도구(XSD, IDE)는 여기의 ':'를 선언되지 않은 네임스페이스 접두사로 보고 거부합니다. 같은 뜻인 'class.on'(으)로 쓰세요",
+                "<label>의 속성 'style:width': XML 도구(XSD, IDE)는 여기의 ':'를 선언되지 않은 네임스페이스 접두사로 보고 거부합니다. 같은 뜻인 'style.width'(으)로 쓰세요",
+                "<label>에 알 수 없는 속성 'style:widht' ('style.width'을(를) 말씀하신 건가요?)", "알 수 없는 필터 'uper' ('upper'을(를) 말씀하신 건가요?)"), m);   // 콜론 표기는 받되 점 표기를 권한다(결정 D25)
     }
 }

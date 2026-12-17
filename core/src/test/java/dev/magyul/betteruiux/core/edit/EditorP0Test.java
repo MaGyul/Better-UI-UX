@@ -148,13 +148,13 @@ class EditorP0Test {
     @Test
     void helpOverlayOpensWithQuestionMarkAndClosesWithEscape() throws Exception {
         EditorController e = editor(XML);
-        assertFalse(hasText(paint(e), "에디터 도움말"));
+        assertFalse(hasText(paint(e), "편집기 도움말"));
         e.charTyped('?');
-        assertTrue(hasText(paint(e), "에디터 도움말"));
+        assertTrue(hasText(paint(e), "편집기 도움말"));
         e.keyPressed(EditorKey.ESCAPE, false, false);
-        assertFalse(hasText(paint(e), "에디터 도움말"));
+        assertFalse(hasText(paint(e), "편집기 도움말"));
         e.keyPressed(EditorKey.F1, false, false);
-        assertTrue(hasText(paint(e), "에디터 도움말"));
+        assertTrue(hasText(paint(e), "편집기 도움말"));
     }
 
     // ---- 복사 / 붙여넣기 ----

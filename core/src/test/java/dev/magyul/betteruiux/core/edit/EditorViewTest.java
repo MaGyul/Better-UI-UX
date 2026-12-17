@@ -213,20 +213,20 @@ class EditorViewTest {
     @Test
     void sidePanelsHideWhileDraggingAnElementAndComeBackAfterwards() {
         ed.select(A);
-        assertTrue(hasText(paint(), "구조"));
+        assertTrue(hasText(paint(), "트리"));
         assertTrue(hasText(paint(), "너비"));
         ed.mousePressed(150, 50, 0);
-        assertTrue(hasText(paint(), "구조"), "아직 끌기 전에는 그대로");
+        assertTrue(hasText(paint(), "트리"), "아직 끌기 전에는 그대로");
         ed.mouseDragged(170, 60);
         DrawList during = paint();
-        assertFalse(hasText(during, "구조"));
-        assertFalse(hasText(during, "블록 (끌어다"));
+        assertFalse(hasText(during, "트리"));
+        assertFalse(hasText(during, "블록 (끌어서"));
         assertFalse(hasText(during, "너비"));
         assertFalse(hasText(during, "Save"), "요소를 끄는 동안은 도구 모음도 숨는다");
-        assertTrue(hasText(during, "삭제 칸"), "왼쪽 아래에 삭제 칸이 나타난다");
+        assertTrue(hasText(during, "삭제 영역"), "왼쪽 아래에 삭제 칸이 나타난다");
         ed.mouseReleased(170, 60, 0);
         DrawList after = paint();
-        assertTrue(hasText(after, "구조"));
+        assertTrue(hasText(after, "트리"));
         assertTrue(hasText(after, "너비"));
         assertTrue(hasText(after, "Save"));
     }
@@ -239,7 +239,7 @@ class EditorViewTest {
         ed.mouseDragged(230, 120);
         DrawList l = paint();
         assertFalse(hasText(l, "너비"), "속성 패널은 숨긴다");
-        assertTrue(hasText(l, "구조"), "왼쪽(블록/트리)은 남긴다 — 트리에도 놓을 수 있어서");
+        assertTrue(hasText(l, "트리"), "왼쪽(블록/트리)은 남긴다 — 트리에도 놓을 수 있어서");
         ed.keyPressed(EditorKey.ESCAPE, false, false);
         ed.mouseReleased(230, 120, 0);
         assertTrue(hasText(paint(), "너비"));
@@ -251,12 +251,12 @@ class EditorViewTest {
         int leftTabX = EditorController.LEFT_W + 3, tabY = EditorController.tabY(H) + 5;
         click(leftTabX, tabY);                                             // 왼쪽 패널 접기
         DrawList l = paint();
-        assertFalse(hasText(l, "구조"));
+        assertFalse(hasText(l, "트리"));
         assertTrue(hasText(l, "너비"), "오른쪽은 그대로");
         click(150, 220);                                                   // 접힌 자리(전에는 패널)를 눌러도 캔버스 클릭으로 처리
         assertEquals(0, ed.selectedIndex());
         click(3, tabY);                                                    // 가장자리 탭으로 다시 펼치기
-        assertTrue(hasText(paint(), "구조"));
+        assertTrue(hasText(paint(), "트리"));
 
         ed.select(A);
         int rightTabX = W - 142 - 10 + 3;
@@ -286,7 +286,7 @@ class EditorViewTest {
         ed.keyPressed(EditorKey.TAB, false, false);
         DrawList l = paint();
         assertFalse(hasText(l, "Save"));
-        assertFalse(hasText(l, "구조"));
+        assertFalse(hasText(l, "트리"));
         ed.keyPressed(EditorKey.TAB, false, false);
         assertTrue(hasText(paint(), "Save"));
     }
@@ -297,19 +297,19 @@ class EditorViewTest {
     void propertyLabelsAreShownInKorean() {
         ed.select(L1);                                                     // 컬럼 안의 라벨: 위치는 배치가 정하므로 기준점/x/y 행이 없다
         DrawList l = paint();
-        for (String label : List.of("종류", "글자", "너비", "높이", "바깥여백", "배경", "글자색", "테두리", "투명도")) {
+        for (String label : List.of("종류", "글자", "너비", "높이", "여백", "배경", "글자 색", "테두리", "불투명도")) {
             assertTrue(hasText(l, label), label);
         }
-        assertFalse(hasText(l, "기준점"));
+        assertFalse(hasText(l, "앵커"));
         ed.select(A);                                                      // 화면(stack) 안의 패널은 기준점이 있다
-        assertTrue(hasText(paint(), "기준점"));
+        assertTrue(hasText(paint(), "앵커"));
         ed.select(4);                                                      // 버튼
         DrawList b = paint();
         assertTrue(hasText(b, "클릭"));
         ed.select(2);                                                      // 컬럼
         DrawList c = paint();
         assertTrue(hasText(c, "간격"));
-        assertTrue(hasText(c, "안쪽여백"));
+        assertTrue(hasText(c, "안쪽 여백"));
     }
 
     @Test
