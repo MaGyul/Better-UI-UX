@@ -85,7 +85,7 @@ class PropValuesTest {
         assertNotNull(PropValues.check("grid-template-columns", "repeat(x, 1fr)"));
         assertNotNull(PropValues.check("grid-template-columns", "minmax(1fr)"));
         assertTrue(PropValues.check("transition", "opacity").contains("지속 시간"));
-        assertTrue(PropValues.check("transition", "display 1s").contains("전환할 수 없는"));
+        assertTrue(PropValues.check("transition", "display 1s").contains("전환할 수 없습니다"));
         assertNotNull(PropValues.check("transition", "opacity 1s 2s 3s"));
         assertNotNull(PropValues.check("transition", "opacity foo 1s"));
         assertTrue(PropValues.check("animation", "1s").contains("이름"));

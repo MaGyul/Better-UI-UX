@@ -375,7 +375,7 @@ class PackSyncTest {
         assertTrue(w.client.publish(Map.of("new.png", six)));
         w.pump();
         assertEquals(1, w.rec.publishResults.size());
-        assertTrue(w.rec.publishResults.get(0).startsWith("0:false") && w.rec.publishResults.get(0).contains("크기 상한"), w.rec.publishResults.toString());
+        assertTrue(w.rec.publishResults.get(0).startsWith("0:false") && w.rec.publishResults.get(0).contains("크기 제한"), w.rec.publishResults.toString());
         assertNull(pub.last);
         // 같은 경로를 덮어쓰는 것은 크기가 늘지 않으니 된다
         w.rec.publishResults.clear();

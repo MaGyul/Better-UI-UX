@@ -384,8 +384,8 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(3);
         check(warnings(ctx).isEmpty(), "동의 창에 경고가 없어야 한다: " + warnings(ctx));
         String mode = ctx.computeOnClient(mc -> text(mc, "#mode"));
-        check(mode.contains("필수") && mode.contains("접속할 수 없습니다"), "필수 서버 안내: " + mode);
-        check("거절하고 나가기".equals(ctx.computeOnClient(mc -> text(mc, "#deny"))), "필수 서버의 거절 버튼 글자");
+        check(mode.contains("허용해야 접속") && mode.contains("접속할 수 없습니다"), "필수 서버 안내: " + mode);
+        check("거부하고 나가기".equals(ctx.computeOnClient(mc -> text(mc, "#deny"))), "필수 서버의 거절 버튼 글자");
         check(ctx.computeOnClient(mc -> text(mc, "#message")).contains("상점 화면에 필요합니다"), "서버의 안내 문구가 보여야 한다");
         check("#FF5555FF".equals(style(ctx, "mode", "color")), "필수 안내는 눈에 띄는 색: " + style(ctx, "mode", "color"));
         ctx.takeScreenshot("packs-10-consent-required");
@@ -406,8 +406,8 @@ public class UiPacksClientGameTest implements FabricClientGameTest {
                 dev.magyul.betteruiux.core.sync.ScriptConsent.encodeRequest(optional), b -> replies.add((int) b[0])));
         ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen s && s.uiId().equals(dev.magyul.betteruiux.mc26.script.ScriptConsentClient.SCREEN_ID));
         ctx.waitTicks(3);
-        check(ctx.computeOnClient(mc -> text(mc, "#mode")).contains("거절해도 접속"), "선택 서버 안내");
-        check("거절".equals(ctx.computeOnClient(mc -> text(mc, "#deny"))), "선택 서버의 거절 버튼 글자");
+        check(ctx.computeOnClient(mc -> text(mc, "#mode")).contains("거부해도 접속"), "선택 서버 안내");
+        check("거부".equals(ctx.computeOnClient(mc -> text(mc, "#deny"))), "선택 서버의 거절 버튼 글자");
         ctx.takeScreenshot("packs-11-consent-optional");
         ctx.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE);   // Esc 는 거절과 같다
         ctx.waitFor(mc -> replies.size() == 2);

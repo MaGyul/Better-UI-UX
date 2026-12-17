@@ -185,7 +185,7 @@ class EditorFeedbackTest {
     void onClickIsLabelledAndSuggestsRegisteredEvents() throws Exception {
         EditorController e = editor(BUTTON);
         e.select(1);
-        assertTrue(hasText(paint(e), "클릭 이벤트"));
+        assertTrue(hasText(paint(e), "클릭할 때"));
         clickRow(e, 4);                                            // 클릭 이벤트 칸
         assertTrue(hasText(paint(e), "buy_item"), "빈 칸이면 전체 후보");
         type(e, "op");
@@ -386,10 +386,10 @@ class EditorFeedbackTest {
         e.keyPressed(EditorKey.RIGHT, false, false);                  // 변경 만들기
         e.requestExit();
         assertEquals(0, lastHost.exits);
-        assertTrue(hasText(paint(e), "저장하지 않은 변경이 있습니다."));
+        assertTrue(hasText(paint(e), "저장하지 않은 변경 사항이 있습니다."));
         e.keyPressed(EditorKey.ESCAPE, false, false);                 // 취소
         assertEquals(0, lastHost.exits);
-        assertFalse(hasText(paint(e), "저장하지 않은 변경이 있습니다."));
+        assertFalse(hasText(paint(e), "저장하지 않은 변경 사항이 있습니다."));
         e.requestExit();
         Rect no = textRect(paint(e), "저장 안 함");
         click(e, no.x() + 2, no.y() + 2);
@@ -513,15 +513,15 @@ class EditorFeedbackTest {
         e.select(-1);
         click(e, EditorController.LEFT_W + 3, EditorController.tabY(H) + 5);   // 왼쪽 패널 접기
         e.mouseMoved(300, 120);
-        assertFalse(hasText(paint(e), "구조"));
+        assertFalse(hasText(paint(e), "트리"));
         e.mouseMoved(1, 100);
         paint(e);
         now[0] += 500_000_000L;
-        assertFalse(hasText(paint(e), "구조"), "아직");
+        assertFalse(hasText(paint(e), "트리"), "아직");
         now[0] += 1_000_000_000L;
-        assertTrue(hasText(paint(e), "구조"), "기다리면 나타난다");
+        assertTrue(hasText(paint(e), "트리"), "기다리면 나타난다");
         e.mouseMoved(300, 120);
-        assertFalse(hasText(paint(e), "구조"), "벗어나면 다시 숨는다");
+        assertFalse(hasText(paint(e), "트리"), "벗어나면 다시 숨는다");
     }
 
     @Test
@@ -535,6 +535,6 @@ class EditorFeedbackTest {
         assertEquals(1, lastHost.saves, "바뀌지 않으면 다시 쓰지 않는다");
         Host h = lastHost;
         EditorController again = new EditorController(h, new FixedMetrics(), COLORED, W, H);
-        assertFalse(hasText(paint(again), "구조"), "다시 열어도 접혀 있다");
+        assertFalse(hasText(paint(again), "트리"), "다시 열어도 접혀 있다");
     }
 }

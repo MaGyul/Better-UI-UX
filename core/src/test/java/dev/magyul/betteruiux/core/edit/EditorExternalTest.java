@@ -95,8 +95,8 @@ class EditorExternalTest {
         Host h = new Host(XML);
         EditorController e = editor(h);
         assertEquals(List.of("theme.uicss", "shop.uijs"), e.codeFiles());
-        pick(e, "외부 편집기로 열기: t.uiml");
-        pick(e, "외부 편집기로 열기: shop.uijs");
+        pick(e, "외부 편집기에서 열기: t.uiml");
+        pick(e, "외부 편집기에서 열기: shop.uijs");
         assertEquals(List.of("<doc>:1", "shop.uijs:1"), h.opened);
         assertTrue(e.status().contains("shop.uijs"), e.status());
     }
@@ -108,7 +108,7 @@ class EditorExternalTest {
         e.select(1);
         e.duplicate();
         assertTrue(e.isDirty());
-        pick(e, "외부 편집기로 열기: theme.uicss");
+        pick(e, "외부 편집기에서 열기: theme.uicss");
         assertEquals(List.of("theme.uicss:1"), h.opened);
     }
 

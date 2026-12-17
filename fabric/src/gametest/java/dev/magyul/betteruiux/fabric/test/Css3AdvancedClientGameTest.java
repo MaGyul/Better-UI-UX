@@ -79,7 +79,7 @@ public class Css3AdvancedClientGameTest implements FabricClientGameTest {
         selectById(ctx, "card");
         ctx.waitTicks(2);
         ctx.takeScreenshot("adv-4-editor-sections");
-        for (String section : List.of("크기·배치", "효과")) {
+        for (String section : List.of("크기와 위치", "효과")) {
             check(findContaining(ctx, section) != null, "속성 패널에 '" + section + "' 구역이 보여야 한다");
         }
         int before = editorTexts(ctx).size();
