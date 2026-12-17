@@ -62,9 +62,9 @@ class EditorBlankTest {
     void showsAPickerInsteadOfPanelsAndEditingTools() throws Exception {
         EditorController e = open(new Host(List.of("demo", "shop")));
         DrawList l = paint(e);
-        assertTrue(find(l, "편집할 화면을 고르세요") != null, "안내 제목");
+        assertTrue(find(l, "편집할 화면 선택") != null, "안내 제목");
         assertTrue(find(l, "열기: demo") != null && find(l, "열기: shop") != null, "화면 목록");
-        assertTrue(find(l, "새 화면: 빈 화면") != null && find(l, "새 화면: 대화상자") != null);
+        assertTrue(find(l, "새 화면: 빈 화면") != null && find(l, "새 화면: 대화 상자") != null);
         assertTrue(find(l, "File") != null, "File 버튼은 있다");
         assertTrue(find(l, "Exit") != null);
         assertTrue(find(l, "Save") == null && find(l, "Undo") == null && find(l, "Dup") == null, "편집 도구는 없다");
@@ -74,7 +74,7 @@ class EditorBlankTest {
     @Test
     void emptyFolderSaysSo() throws Exception {
         EditorController e = open(new Host(List.of()));
-        assertTrue(find(paint(e), "저장된 화면이 없어요 — 아래에서 새로 만드세요") != null);
+        assertTrue(find(paint(e), "저장된 화면이 없습니다 — 아래에서 만드세요") != null);
     }
 
     @Test
@@ -90,7 +90,7 @@ class EditorBlankTest {
     void newScreenFromTheListCreatesAndOpensIt() throws Exception {
         Host h = new Host(List.of());
         EditorController e = open(h);
-        DrawCommand.DrawText row = find(paint(e), "새 화면: 대화상자");
+        DrawCommand.DrawText row = find(paint(e), "새 화면: 대화 상자");
         click(e, row.x() + 2, row.y() + 2);
         assertEquals(List.of(1), h.created);
         assertEquals(List.of("new_1"), h.switched);
@@ -118,6 +118,6 @@ class EditorBlankTest {
         click(e, 580, 280);                                      // 목록 밖 빈 곳을 눌러도 아무것도 선택되지 않는다
         assertEquals(0, h.switched.size());
         assertFalse(e.isDirty());
-        assertTrue(e.status().contains("저장할 화면이 없어요"));
+        assertTrue(e.status().contains("저장할 화면이 없습니다"));
     }
 }

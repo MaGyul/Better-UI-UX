@@ -70,7 +70,7 @@ class EditorResourcePickerTest {
         DrawCommand.DrawText mark = find(paint(e), "▦");
         click(e, mark.x() + 1, mark.y() + 1);
         DrawList open = paint(e);
-        assertTrue(find(open, "파일이 없어요.") != null, "빈 목록 안내");
+        assertTrue(find(open, "파일이 없습니다.") != null, "빈 목록 안내");
         assertTrue(find(open, "config/better-uiux/") != null);
     }
 

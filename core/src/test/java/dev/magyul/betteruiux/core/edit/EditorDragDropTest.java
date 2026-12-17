@@ -328,6 +328,6 @@ class EditorDragDropTest {
     @Test
     void paletteIsDrawnWithAllBlocks() {
         DrawList l = paint();
-        for (String label : List.of("라벨", "버튼", "패널", "세로", "가로", "이미지", "여백")) assertTrue(hasText(l, label), label);
+        for (String label : List.of("라벨", "버튼", "패널", "열", "행", "이미지", "빈 공간")) assertTrue(hasText(l, label), label);
     }
 }

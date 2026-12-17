@@ -107,12 +107,12 @@ class McvStructureFilesTest {
         for (String name : new String[] {"/structures/house", "../structures/house", "packs:common/structures/tower"}) {
             Map<?, ?> r = (Map<?, ?>) Json.parse(h.invoke("{\"cmd\":\"loadStructure\",\"world\":" + w + ",\"name\":\"" + name + "\"}"));
             assertEquals(Boolean.FALSE, r.get("ok"), name);
-            assertFalse(String.valueOf(r.get("error")).contains("이름이 올바르지"), r.toString());
+            assertFalse(String.valueOf(r.get("error")).contains("잘못된 구조물 이름"), r.toString());
             assertFalse(String.valueOf(r.get("error")).contains("찾을 수 없"), r.toString());
         }
         Map<?, ?> gone = (Map<?, ?>) Json.parse(h.invoke("{\"cmd\":\"loadStructure\",\"world\":" + w + ",\"name\":\"../../loose\"}"));
         assertTrue(String.valueOf(gone.get("error")).contains("찾을 수 없"), gone.toString());
         Map<?, ?> chars = (Map<?, ?>) Json.parse(h.invoke("{\"cmd\":\"loadStructure\",\"world\":" + w + ",\"name\":\"a b\"}"));
-        assertTrue(String.valueOf(chars.get("error")).contains("이름이 올바르지"), chars.toString());
+        assertTrue(String.valueOf(chars.get("error")).contains("잘못된 구조물 이름"), chars.toString());
     }
 }

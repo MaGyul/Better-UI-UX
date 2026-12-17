@@ -37,7 +37,7 @@ class UiValidatorTest {
     void unknownTagSuggestsClosestTag() throws Exception {
         List<UiDiagnostic> d = check("<screen>\n  <lable text='a'/>\n</screen>");
         assertEquals(1, d.size());
-        assertEquals("알 수 없는 태그 <lable> (혹시 <label>?)", d.get(0).message());
+        assertEquals("알 수 없는 태그 <lable> (<label>을(를) 말씀하신 건가요?)", d.get(0).message());
         assertEquals(2, d.get(0).pos().line());
         assertEquals("t.uiml", d.get(0).pos().file());
         assertTrue(d.get(0).lint());
@@ -51,8 +51,8 @@ class UiValidatorTest {
 
     @Test
     void unknownAttributeSuggestsCssOrTagAttribute() throws Exception {
-        assertEquals(List.of("<label> 의 알 수 없는 속성 'colour' (혹시 'color'?)"), messages("<screen><label colour='red'/></screen>"));
-        assertEquals(List.of("<slider> 의 알 수 없는 속성 'stpe' (혹시 'step'?)"), messages("<screen><slider stpe='2'/></screen>"));
+        assertEquals(List.of("<label>에 알 수 없는 속성 'colour' ('color'을(를) 말씀하신 건가요?)"), messages("<screen><label colour='red'/></screen>"));
+        assertEquals(List.of("<slider>에 알 수 없는 속성 'stpe' ('step'을(를) 말씀하신 건가요?)"), messages("<screen><slider stpe='2'/></screen>"));
     }
 
     @Test
@@ -85,12 +85,12 @@ class UiValidatorTest {
               <label opacity="red"/>
             </screen>""");
         assertEquals(7, m.size(), m.toString());
-        assertEquals("<checkbox checked=\"yes\"> - 켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다", m.get(0));
+        assertEquals("<checkbox checked=\"yes\"> - 켜짐으로 읽힙니다. \"false\"로 쓰거나 속성을 빼야만 꺼집니다", m.get(0));
         assertEquals("<grid columns=\"three\"> - 정수여야 합니다", m.get(1));
         assertEquals("<slider value=\"abc\"> - 숫자여야 합니다", m.get(2));
-        assertEquals("<mc-viewer light=\"flatt\"> - 혹시 'flat'? (가능한 값: 3d, flat, entity)", m.get(3));
+        assertEquals("<mc-viewer light=\"flatt\"> - 'flat'을(를) 말씀하신 건가요? (허용 값: 3d, flat, entity)", m.get(3));
         assertTrue(m.get(4).startsWith("<label anchor=\"centre\"> - "), m.get(4));
-        assertTrue(m.get(5).startsWith("<row justify=\"middle\"> - 가능한 값: "), m.get(5));
+        assertTrue(m.get(5).startsWith("<row justify=\"middle\"> - 허용 값: "), m.get(5));
         assertTrue(m.get(6).startsWith("<label opacity=\"red\"> - "), m.get(6));
     }
 
@@ -102,14 +102,14 @@ class UiValidatorTest {
     void htmlStyleFlagsSayHowOddValuesAreRead() throws Exception {
         assertEquals(List.of(), messages("<screen><checkbox checked=''/><checkbox checked='checked'/><radio checked='FALSE'/>"
                 + "<textfield readonly='readonly'/><textfield readonly=''/></screen>"));
-        assertEquals(List.of("<toggle checked=\"no\"> - 켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다",
-                "<textfield readonly=\"0\"> - 켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다",
-                "<checkbox enabled=\"yes\"> - true 또는 false 여야 합니다"),
+        assertEquals(List.of("<toggle checked=\"no\"> - 켜짐으로 읽힙니다. \"false\"로 쓰거나 속성을 빼야만 꺼집니다",
+                "<textfield readonly=\"0\"> - 켜짐으로 읽힙니다. \"false\"로 쓰거나 속성을 빼야만 꺼집니다",
+                "<checkbox enabled=\"yes\"> - true 또는 false여야 합니다"),
                 messages("<screen><toggle checked='no'/><textfield readonly='0'/><checkbox enabled='yes'/></screen>"));
         // required 도 폼·:required 가 HTML 식으로 읽는다. 속성 이름 값은 HTML 식 불리언만(XSD 와 같게): frame="frame" 은 true/false 가 아니다
         assertEquals(List.of(), messages("<screen><form><select name='a' required=''/><checkbox name='b' required='Required'/></form></screen>"));
-        assertEquals(List.of("<select required=\"yes\"> - 켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다",
-                "<button enabled=\"enabled\"> - true 또는 false 여야 합니다", "<item-slot frame=\"frame\"> - true 또는 false 여야 합니다"),
+        assertEquals(List.of("<select required=\"yes\"> - 켜짐으로 읽힙니다. \"false\"로 쓰거나 속성을 빼야만 꺼집니다",
+                "<button enabled=\"enabled\"> - true 또는 false여야 합니다", "<item-slot frame=\"frame\"> - true 또는 false여야 합니다"),
                 messages("<screen><select required='yes'/><button enabled='enabled'/><item-slot frame='frame'/></screen>"));
     }
 
@@ -128,8 +128,8 @@ class UiValidatorTest {
               </column>
               <row container-area="false"><item-slot slot="40" numbering="inventory"/><item-grid from="0" count="9" numbering="menu"/></row>
             </screen>"""));
-        assertEquals(List.of("<item-grid numbering=\"inventroy\"> - 혹시 'inventory'? (가능한 값: menu, inventory)",
-                "<panel container-area=\"yes\"> - 켜진 것으로 읽힙니다: \"false\" 이거나 속성이 없을 때만 꺼집니다"),
+        assertEquals(List.of("<item-grid numbering=\"inventroy\"> - 'inventory'을(를) 말씀하신 건가요? (허용 값: menu, inventory)",
+                "<panel container-area=\"yes\"> - 켜짐으로 읽힙니다. \"false\"로 쓰거나 속성을 빼야만 꺼집니다"),
                 messages("<screen><item-grid numbering='inventroy'/><panel container-area='yes'/></screen>"));
         // 컨테이너 화면처럼 HTML 식으로 읽으므로(UiDocument.containerAreas) 빈 값·속성 이름·대소문자 다른 true 도 경고가 없다
         assertEquals(List.of(), messages("<screen><column container-area=''/><row container-area='True'/><stack container-area='container-area'/></screen>"));
@@ -144,7 +144,7 @@ class UiValidatorTest {
         assertEquals(List.of(), messages(xml.toString()));
         List<String> m = messages("<screen><select readonly='true'/></screen>");         // select 는 readonly 를 읽지 않는다
         assertEquals(1, m.size(), m.toString());
-        assertTrue(m.get(0).startsWith("<select> 의 알 수 없는 속성 'readonly'"), m.get(0));
+        assertTrue(m.get(0).startsWith("<select>에 알 수 없는 속성 'readonly'"), m.get(0));
     }
 
     /**
@@ -155,9 +155,9 @@ class UiValidatorTest {
     void attributeNameCaseMismatchIsReported() throws Exception {
         assertEquals(List.of(), messages("<screen><button onclick='script:a' onClick='script:b'/><number onchange='script:c' onsubmit='script:d'/>"
                 + "<label Color='red' FONT-SIZE='8'/></screen>"));
-        assertEquals(List.of("<textfield> 의 속성 'maxLength' 는 'maxlength' 와 철자가 다릅니다: 속성 이름은 대소문자를 구분하니 'maxlength' 로 쓰세요",
-                "<textfield> 의 속성 'readOnly' 는 'readonly' 와 철자가 다릅니다: 속성 이름은 대소문자를 구분하니 'readonly' 로 쓰세요",
-                "<button> 의 속성 'OnClick' 는 'onClick' 와 철자가 다릅니다: 속성 이름은 대소문자를 구분하니 'onClick' 로 쓰세요"),
+        assertEquals(List.of("<textfield>의 속성 'maxLength'은(는) 'maxlength'과(와) 표기가 다릅니다. 속성 이름은 대소문자를 구분하니 'maxlength'(으)로 쓰세요",
+                "<textfield>의 속성 'readOnly'은(는) 'readonly'과(와) 표기가 다릅니다. 속성 이름은 대소문자를 구분하니 'readonly'(으)로 쓰세요",
+                "<button>의 속성 'OnClick'은(는) 'onClick'과(와) 표기가 다릅니다. 속성 이름은 대소문자를 구분하니 'onClick'(으)로 쓰세요"),
                 messages("<screen><textfield maxLength='5' readOnly='true'/><button OnClick='script:a'/></screen>"));
     }
 
@@ -165,8 +165,8 @@ class UiValidatorTest {
     @Test
     void colonPrefixGetsDotFormHint() throws Exception {
         assertEquals(List.of(), messages("<screen><label class.low='hp &lt; 6' style.width='{w}' text='x'/></screen>"));
-        assertEquals(List.of("<label> 의 속성 'class:low': XML 도구(XSD, IDE)는 이 ':' 를 선언하지 않은 네임스페이스 접두어로 보고 거절합니다. 뜻이 같은 'class.low' 로 쓰세요",
-                "<label> 의 속성 'style:width': XML 도구(XSD, IDE)는 이 ':' 를 선언하지 않은 네임스페이스 접두어로 보고 거절합니다. 뜻이 같은 'style.width' 로 쓰세요"),
+        assertEquals(List.of("<label>의 속성 'class:low': XML 도구(XSD, IDE)는 여기의 ':'를 선언되지 않은 네임스페이스 접두사로 보고 거부합니다. 같은 뜻인 'class.low'(으)로 쓰세요",
+                "<label>의 속성 'style:width': XML 도구(XSD, IDE)는 여기의 ':'를 선언되지 않은 네임스페이스 접두사로 보고 거부합니다. 같은 뜻인 'style.width'(으)로 쓰세요"),
                 messages("<screen><label class:low='hp &lt; 6' style:width='{w}' text='x'/></screen>"));
     }
 
@@ -197,7 +197,7 @@ class UiValidatorTest {
         UiWidgets.register("test-meter", meter, TagSpec.of("test-meter", TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("level", TagSpec.Type.INT)));
         try {
             assertEquals(List.of(), messages("<screen><test-gauge whatever='1'/><test-meter level='3' width='20'/></screen>"));
-            assertEquals(List.of("<test-meter> 의 알 수 없는 속성 'levle' (혹시 'level'?)", "<test-meter level=\"high\"> - 정수여야 합니다"),
+            assertEquals(List.of("<test-meter>에 알 수 없는 속성 'levle' ('level'을(를) 말씀하신 건가요?)", "<test-meter level=\"high\"> - 정수여야 합니다"),
                     messages("<screen><test-meter levle='3'/><test-meter level='high'/></screen>"));
         } finally {
             UiWidgets.unregister("test-gauge", gauge);
@@ -216,7 +216,7 @@ class UiValidatorTest {
         UiWidgets.register("test-gauge2", gauge, TagSpec.of("test-gauge2", TagSpec.Kind.LEAF, TagSpec.AttrSpec.of("maxValue", TagSpec.Type.NUMBER)));
         try {
             assertEquals(List.of(), messages("<screen><test-gauge2 maxValue='3' onclick='script:a'/></screen>"));
-            assertEquals(List.of("<test-gauge2> 의 속성 'maxvalue' 는 'maxValue' 와 철자가 다릅니다: 속성 이름은 대소문자를 구분하니 'maxValue' 로 쓰세요"),
+            assertEquals(List.of("<test-gauge2>의 속성 'maxvalue'은(는) 'maxValue'과(와) 표기가 다릅니다. 속성 이름은 대소문자를 구분하니 'maxValue'(으)로 쓰세요"),
                     messages("<screen><test-gauge2 maxvalue='3'/></screen>"));
         } finally {
             UiWidgets.unregister("test-gauge2", gauge);
@@ -225,7 +225,7 @@ class UiValidatorTest {
 
     @Test
     void metaTagsOnlyTakeTheirOwnAttributes() throws Exception {
-        assertEquals(List.of("<script> 의 알 수 없는 속성 'width'"), messages("<screen><script src='a.uijs' width='3'/></screen>"));
+        assertEquals(List.of("<script>에 알 수 없는 속성 'width'"), messages("<screen><script src='a.uijs' width='3'/></screen>"));
     }
 
     @Test

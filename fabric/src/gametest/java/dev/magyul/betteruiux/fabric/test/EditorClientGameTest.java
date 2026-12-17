@@ -150,7 +150,7 @@ public class EditorClientGameTest implements FabricClientGameTest {
         ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen sc && sc.uiId().isEmpty() && sc.editor() != null);
         ctx.waitTicks(3);
         ctx.takeScreenshot("6b-blank-editor");
-        check(find(ctx, "편집할 화면을 고르세요") != null, "빈 에디터의 안내가 보여야 한다");
+        check(find(ctx, "편집할 화면 선택") != null, "빈 에디터의 안내가 보여야 한다");
         check(find(ctx, "열기: gt_ext") != null && find(ctx, "열기: gt_kf") != null, "화면 목록이 보여야 한다");
         check(find(ctx, "Save") == null, "빈 에디터에는 Save 가 없다");
 
@@ -161,7 +161,7 @@ public class EditorClientGameTest implements FabricClientGameTest {
         ctx.waitTicks(3);
         ctx.takeScreenshot("6c-new-unsaved");
         check(!Files.exists(newFile), "새 화면은 저장하기 전에는 파일이 없어야 한다");
-        check(find(ctx, "new_1.uiml (새 파일 - 저장 전)") != null, "제목에 저장 전 표시가 있어야 한다");
+        check(find(ctx, "new_1.uiml (새 파일 - 저장 안 됨)") != null, "제목에 저장 전 표시가 있어야 한다");
         check(!editor(ctx, EditorController::isDirty), "고치지 않았으면 변경 없음");
         ctx.getInput().pressKey(KEY_ESCAPE);                                   // 변경 없이 닫기: 묻지 않고 닫힌다
         ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
@@ -171,7 +171,7 @@ public class EditorClientGameTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> dev.magyul.betteruiux.mc26.UiApi.editor());
         ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen sc && sc.uiId().isEmpty() && sc.editor() != null);
         ctx.waitTicks(3);
-        int[] dialog = find(ctx, "새 화면: 대화상자");
+        int[] dialog = find(ctx, "새 화면: 대화 상자");
         click(ctx, dialog[0] + 2, dialog[1] + 2);
         ctx.waitFor(mc -> mc.gui.screen() instanceof UiScreen sc && sc.uiId().equals("new_1") && sc.editor() != null);
         ctx.waitTicks(3);
@@ -184,7 +184,7 @@ public class EditorClientGameTest implements FabricClientGameTest {
         ctx.takeScreenshot("6d-new-saved");
         check(Files.exists(newFile), "Ctrl+S 를 하면 파일이 생겨야 한다");
         check(read("ui/new_1.uiml").contains("<label"), "저장된 파일에 추가한 요소가 있어야 한다: " + read("ui/new_1.uiml"));
-        check(find(ctx, "new_1.uiml (새 파일 - 저장 전)") == null && find(ctx, "new_1.uiml") != null, "저장 뒤에는 저장 전 표시가 사라진다");
+        check(find(ctx, "new_1.uiml (새 파일 - 저장 안 됨)") == null && find(ctx, "new_1.uiml") != null, "저장 뒤에는 저장 전 표시가 사라진다");
         for (int i = 0; i < 3 && ctx.computeOnClient(mc -> mc.gui.screen() instanceof UiScreen); i++) {   // 선택이 있으면 첫 Esc 는 선택만 푼다
             ctx.getInput().pressKey(KEY_ESCAPE);
             ctx.waitTicks(3);
@@ -283,8 +283,8 @@ public class EditorClientGameTest implements FabricClientGameTest {
             click(ctx, file[0] + 2, file[1] + 2);
             ctx.waitTicks(2);
             ctx.takeScreenshot("10-file-menu-external");
-            int[] item = find(ctx, "외부 편집기로 열기: gt_ext.uicss");
-            check(item != null, "File 메뉴에 '외부 편집기로 열기: gt_ext.uicss' 가 있어야 한다");
+            int[] item = find(ctx, "외부 편집기에서 열기: gt_ext.uicss");
+            check(item != null, "File 메뉴에 '외부 편집기에서 열기: gt_ext.uicss' 가 있어야 한다");
             click(ctx, item[0] + 2, item[1] + 2);
             ctx.waitTicks(2);
             check(String.join(" ", last(launched)).contains("gt_ext.uicss"), "메뉴 항목은 스타일시트를 연다: " + last(launched));
