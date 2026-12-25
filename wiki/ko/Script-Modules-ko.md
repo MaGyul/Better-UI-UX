@@ -67,7 +67,7 @@ const key = await keybinds.capture();    // the next key the player presses
 | READ | 상태를 읽고 해가 없는 일을 함(UI 소리, 화면 사이 이동 등) | 허용 |
 | WRITE | 게임 상태를 바꾸거나 바깥에 닿음(설정 저장, 접속, 채팅이나 명령 보내기 등) | `require`가 `SecurityError`를 던짐 |
 
-- READ 모듈에도 WRITE 함수가 있을 수 있습니다(`uiux:screen` `press`, `uiux:hud` `hide`/`show`, `uiux:inventory` `click`/`quickMove`/`drop`/`close`). 서버가 연 화면에서는 그 함수들만 `SecurityError`를 던집니다.
+- READ 모듈에도 WRITE 함수가 있을 수 있습니다(`uiux:screen` `press`, `uiux:hud` `hide`/`show`, `uiux:inventory` `click`/`quickMove`/`drop`/`close`, `uiux:display` `show`). 서버가 연 화면에서는 그 함수들만 `SecurityError`를 던집니다.
 - 플레이어는 `config.toml`의 `[scripting] modules`로 스크립트가 불러올 수 있는 모듈을 고릅니다. 이 설정은 위 규칙에 더해 적용됩니다.
 
 ```toml
@@ -102,6 +102,7 @@ modules = "*"                        # all modules (default)
 | [`uiux:hud`](#uiuxhud) | READ(`hide`/`show`는 WRITE) | HUD 레이어, 보스 바, 사이드바, 탭 목록, 타이틀 |
 | [`uiux:chat`](#uiuxchat) | WRITE | 채팅 기록, 보내기, 명령 제안 |
 | [`uiux:advancements`](#uiuxadvancements) | READ | 발전 과제 탭과 트리 |
+| [`uiux:display`](#uiuxdisplay) | READ(`show`와 표시물 바꾸기는 WRITE) | 월드에 놓는 화면 |
 
 다른 모드도 자기 모듈을 추가할 수 있습니다. [모드가 추가하는 모듈](#모드가-추가하는-모듈)을 참고하세요.
 
@@ -465,6 +466,76 @@ READ. 서버가 보낸 것만 보이며, 숨겨진 발전 과제는 달성하기
 
 **Advancement**: `{id, parent, depth, title, description, icon, frame, done, percent, progressText}`. `parent`는 루트면 `null`, `depth`는 루트에서 0,
 `icon`은 ItemInfo, `frame`은 `task`/`goal`/`challenge`, `percent`는 0–1, `progressText`는 `"3/10"` 같은 글자나 `null`입니다. 이벤트는 없습니다.
+
+## uiux:display
+
+READ이며, `show`와 표시물의 `move`/`set`/`close`는 WRITE입니다. 화면을 월드에 놓습니다. 글자 대신 UIML을 보여 주는 바닐라 `text_display`라고 보면 됩니다. 표시물은 보여 주기만 합니다. 클릭, 충돌, 소리가 없습니다([월드에 놓는 표시물](Java-API-ko#월드에-놓는-표시물)).
+
+```js
+const display = require('uiux:display');
+const sign = display.show('./sign.uiml', {x: 10.5, y: 65, z: -3.5, data: {price: 120}});
+sign.set('price', 130);          // sign.uiml shows it with {price}
+```
+
+| 멤버 | 반환 | 레벨 | 비고 |
+|---|---|---|---|
+| `show(screen: string, options)` | Display | **WRITE** | `screen`은 화면 id(`mypack:sign`)나 이 문서 기준의 경로(`./sign.uiml`)입니다. 문서마다 64개까지이고, 넘으면 `QuotaExceededError`. 월드 밖이거나 표시물 안의 스크립트에서 부름: `InvalidStateError`. 잘못된 옵션: `TypeError` |
+| `self` | object \| null | READ | 표시물 안의 스크립트용: `{screen, width, height, x, y, z, dimension, distance, visible, entity}`. 이 문서가 표시물 안에 있지 않으면 `null`. 여러 표시물이 문서를 함께 쓰면 가장 가까운 표시물 |
+
+`show`의 **옵션**. `x`, `y`, `z`를 주거나 `entity`를 주세요. 둘 다 줄 수는 없습니다.
+
+| 옵션 | 기본값 | 비고 |
+|---|---|---|
+| `x`, `y`, `z` | — | 아래쪽 변의 가운데가 놓일 자리 |
+| `entity` | — | 따라다닐 엔티티: UUID나 플레이어 이름. 엔티티가 이 클라이언트에서 사라지면 표시물이 닫힙니다 |
+| `offset` | `{x: 0, y: 0, z: 0}` | 엔티티의 발에서 떨어진 거리(블록) |
+| `yaw`, `pitch` | 플레이어 쪽 | 도 단위. 앞면만 그립니다. `yaw`가 없으면 놓는 순간 플레이어가 서 있는 쪽을 봅니다 |
+| `dimension` | 지금 차원 | 차원 id. 그 차원에서만 보입니다 |
+| `width`, `height` | `160`, `90` | 문서 크기, 1–1024. 40픽셀이 한 블록입니다 |
+| `billboard` | `fixed` | `fixed`, `vertical`, `horizontal`, `center`. 바닐라와 같습니다 |
+| `viewRange` | `64` | 보이는 거리(블록) |
+| `fullBright` | `false` | 주변 밝기를 무시할지 |
+| `params` | `{}` | 여는 값: 문자열, 숫자, 불리언. `{params.name}`으로 읽습니다 |
+| `data` | — | 이 표시물에서만 쓰는 값. 표시물 문서의 `document.data`가 됩니다: `{name}` |
+
+**Display**
+
+| 멤버 | 비고 |
+|---|---|
+| `move({x, y, z, yaw, pitch, dimension})` | 옮깁니다. 뺀 값은 그대로 둡니다. 엔티티를 따라다니던 표시물은 그 자리에 멈춥니다 |
+| `set(name, value)`, `set({name: value})` | 표시물 문서의 `document.data`를 바꿉니다. `show`에 `data`를 줬을 때만 되고(`{}`도 됨), 아니면 `InvalidStateError` |
+| `close()` | 없앱니다 |
+| `closed` | `close()` 뒤, 월드를 나간 뒤, 따라다닐 엔티티가 없거나 사라졌을 때 `true` |
+| `screen` | `show`에 넘긴 값 |
+
+표시물이 닫힌 뒤에는 `move`, `set`, `close`가 아무것도 하지 않습니다.
+
+표시물 안에서 `self`는 최상위가 아니라 타이머 안에서 읽으세요. 게임에 묻는 다른 호출처럼 게임이 250ms 넘게 멈추면 `TimeoutError`를 던지는데, 최상위에서 던지면 스크립트가 멈춥니다.
+
+```js
+setInterval(() => {
+  const me = display.self;
+  if (me) document.getElementById('distance').setAttribute('text', me.distance.toFixed(1));
+}, 500);
+```
+
+- 표시물은 자기를 놓은 문서와 함께 닫힙니다. 화면을 닫은 뒤에도 남기려면 [HUD](HUD-ko) 문서에서 놓으세요.
+- `show`는 기다리지 않습니다. 엔티티를 찾지 못하면 문서에 경고가 남고 `closed`가 `true`가 됩니다. 화면을 읽을 수 없으면 표시물에 오류가 나옵니다.
+- `data`가 없는 표시물은 화면, 크기, `params`가 같으면 문서 하나를 함께 쓰므로 여러 개를 놓아도 비용이 적습니다. 모두 같은 내용을 보여 준다면 이렇게 하는 편이 좋습니다.
+- 동시에 스크립트를 돌리는 표시물 문서는 8개까지입니다([`[displays]`](Configuration-ko#displays)).
+- 팩의 파일을 고치면 표시물을 놓은 문서를 다시 불러오므로, 표시물이 닫히고 그 문서의 스크립트가 처음부터 다시 시작됩니다.
+- 스크립트가 문장 수 제한에 걸려 다시 만들어지면 그 스크립트가 놓은 표시물은 없어집니다. 최상위 코드는 다시 실행되지만 `onInit`은 다시 실행되지 않습니다.
+
+HUD 문서는 월드를 옮겨도 남지만, HUD 문서가 놓은 표시물은 닫힙니다. 늘 같은 자리에 두려면 최상위 타이머로 확인하세요.
+
+```js
+const display = require('uiux:display');
+const player = require('uiux:player');
+let sign = null;
+setInterval(() => {
+  if (player.info && (!sign || sign.closed)) sign = display.show('./sign.uiml', {x: 10.5, y: 65, z: -3.5, yaw: 180});
+}, 1000);
+```
 
 ## 모드가 추가하는 모듈
 

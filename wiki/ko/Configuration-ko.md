@@ -45,7 +45,7 @@ commands = "say, tellraw"
 - 입력칸의 `"`, `\`, 줄바꿈은 저장할 때 지웁니다(파일 형식에 이스케이프가 없으므로).
 - 바뀐 설정이 적용되는 때:
   - 대부분의 설정(핫 리로드, 편집기, 오류 화면, 스크립트, 화면 대체): 다음에 화면을 열 때.
-  - `[hud] ids`, `[editor] bridge`, `[editor] linkedPacks`, `[editor] types`: 설정 화면에서 저장하거나 `/uiux packs reload`를 실행할 때(브리지를 열거나 닫고 타입을 다시 씀). 파일만 고쳤다면 다음 재시작이나 다시 읽기 때.
+  - `[displays]`, `[hud] ids`, `[editor] bridge`, `[editor] linkedPacks`, `[editor] types`: 설정 화면에서 저장하거나 `/uiux packs reload`를 실행할 때(브리지를 열거나 닫고 타입을 다시 씀). 파일만 고쳤다면 다음 재시작이나 다시 읽기 때.
   - `[media] ffmpeg`: 게임을 다시 시작한 뒤. `/uiux types`와 `/uiux bridge`는 언제든 됩니다. `/uiux bridge`로 연 브리지는 `bridge`가 `off`가 아니면 다시 읽어도 열린 채로 있습니다.
   - `[server]` 호스팅 설정: 서버가 다음에 시작할 때(싱글플레이와 LAN 포함).
 
@@ -113,6 +113,20 @@ JVM 인수 `-Dbetteruiux.<section>.<key>=<value>`는 파일보다 우선합니�
 | 키 | 기본값 | 화면 | 하는 일 |
 |---|---|---|---|
 | `ids` | `""` | 화면 및 HUD | 늘 [HUD](HUD-ko)로 그릴 문서 id(쉼표로 구분). 예: `"hud_demo"`. 불러온 팩 manifest의 `hud` 항목이 여기에 더해집니다 |
+
+### [displays]
+
+[표시물](Java-API-ko#월드에-놓는-표시물)은 모드, [스크립트](Script-Modules-ko#uiuxdisplay), [접속한 서버](Server-Sync-ko#월드에-놓는-표시물)가 월드에 놓는 UI 문서입니다.
+
+| 키 | 기본값 | 화면 | 하는 일 |
+|---|---|---|---|
+| `enabled` | `true` | 화면 및 HUD | 표시물을 보여 줍니다. 끄면 그리지 않고 문서도 닫습니다 |
+| `server` | `true` | 화면 및 HUD | 서버가 놓은 표시물을 보여 줍니다. 끄면 내 모드와 스크립트가 놓은 것만 보입니다 |
+| `maxVisible` | `32` | 화면 및 HUD | 한 번에 보이는 수. 가까운 것부터 보여 줍니다. 1–256 |
+| `maxTextureMB` | `128` | 화면 및 HUD | 표시물의 텍스처가 쓸 수 있는 그래픽 메모리(MB). 가까운 것부터 나눠 줍니다. 1–2048 |
+| `maxFps` | `30` | 화면 및 HUD | 표시물 하나를 1초에 다시 그리는 횟수의 상한. 작게 보이는 표시물은 더 드물게 그리고, 한 프레임에는 8개까지만 다시 그립니다. 1–240 |
+| `maxScripted` | `8` | 화면 및 HUD | 동시에 스크립트를 돌리는 표시물 문서의 수. 나머지는 자리가 날 때까지 스크립트 없이 보여 줍니다. 0–64 |
+| `scale` | `2` | 화면 및 HUD | GUI 1픽셀을 그리는 텍스처 점의 수. 크면 가까이서 또렷하지만 메모리를 제곱으로 더 씁니다. 1–4 |
 
 ### [scripting]
 
