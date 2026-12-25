@@ -3,6 +3,8 @@ package dev.magyul.betteruiux.mc26.sync;
 
 import dev.magyul.betteruiux.mc26.UiApi;
 import dev.magyul.betteruiux.mc26.UiOpener;
+import dev.magyul.betteruiux.mc26.display.CarriedDisplays;
+import dev.magyul.betteruiux.mc26.display.DisplayManager;
 import dev.magyul.betteruiux.mc26.devtest.PackSelfTest;
 import dev.magyul.betteruiux.mc26.devtest.ServerSelfTest;
 import dev.magyul.betteruiux.mc26.i18n.McI18nClient;
@@ -13,6 +15,7 @@ import dev.magyul.betteruiux.mc26.script.ScriptConsentClient;
 import dev.magyul.betteruiux.core.i18n.I18n;
 import dev.magyul.betteruiux.core.sync.Bundle;
 import dev.magyul.betteruiux.core.sync.ClientSyncCore;
+import dev.magyul.betteruiux.core.sync.DisplayContent;
 import dev.magyul.betteruiux.core.sync.SyncCodec;
 import dev.magyul.betteruiux.core.sync.SyncException;
 import dev.magyul.betteruiux.core.sync.SyncMessage;
@@ -87,10 +90,12 @@ public final class ClientSync {
         publishStep = 0;
         latestState = Map.of();
         PENDING_OPENS.clear();
+        CarriedDisplays.clear();
         core = new ClientSyncCore(ClientSync::send, cache, new ClientSyncCore.Listener() {
             public void onBundleReady(BundleManifest m, int policy) {
                 LOG.info("[better-uiux] server UI bundle ready: {} files, hash {}", m.files().size(), m.hash().substring(0, 8));
                 registerServerPacks();
+                DisplayManager.serverBundleChanged();
                 for (var e : java.util.List.copyOf(PENDING_OPENS.entrySet())) openServerUi(e.getKey(), e.getValue());   // 받는 중이라 미뤄 둔 화면
                 PENDING_OPENS.clear();
             }
@@ -117,9 +122,14 @@ public final class ClientSync {
                 latestState = values;
                 UiDocument cur = UiApi.current();
                 if (cur != null) bindState(cur);                                             // 새로 생긴 키도 바로 쓸 수 있게
+                DisplayManager.serverStateChanged();
             }
+            public void onDisplay(int entity, DisplayContent content) { CarriedDisplays.set(entity, content); }
+            public void onDisplayClear(int entity) { CarriedDisplays.remove(entity); }
+            public void onDisplaysFull() { CarriedDisplays.dropGone(); }
             public void onDisabled(String reason) {
                 serverFeaturesDisabled = true;
+                CarriedDisplays.clear();
                 LOG.warn("[better-uiux] turning server features off: {}", reason);
             }
         });
@@ -237,6 +247,8 @@ public final class ClientSync {
     }
 
     public static void onDisconnect() {
+        // 서버 팩을 놓기 전에 그 문서부터 닫는다. 연결이 갑자기 끊기면 네트워크 스레드에서 오기도 한다: 그때는 다음 틱에 엔티티가 없어진 것을 보고 닫는다
+        if (Minecraft.getInstance().isSameThread()) CarriedDisplays.clear();
         core = null;
         latestState = Map.of();
         PENDING_OPENS.clear();
@@ -269,7 +281,7 @@ public final class ClientSync {
      * 서버가 넘긴 params 를 {@code {params.키}} 로 묶고 스크립트 {@code screen.params} 에 둔다(D26). 문서가 쓰는데 서버가 넘기지 않은 키는
      * 빈 값으로 둔다({@code {params.키}} 글자 그대로 보이지 않게).
      */
-    static void bindParams(UiDocument doc, Map<String, Object> params) {
+    public static void bindParams(UiDocument doc, Map<String, Object> params) {
         doc.setOpenParams(params);
         for (Map.Entry<String, Object> e : params.entrySet()) {
             if (!e.getKey().matches("[A-Za-z0-9_.\\-]+")) continue;
@@ -312,45 +324,56 @@ public final class ClientSync {
      */
     static void openServerUi(String id) { openServerUi(id, Map.of()); }
 
+    /** 번들을 받는 중인가. */
+    public static boolean receivingBundle() {
+        ClientSyncCore c = core;
+        return c != null && c.receivingBundle();
+    }
+
+    /** 서버 화면의 스크립트: 이 서버의 스크립트를 허용했을 때만 돈다(접속할 때 확인 창으로 묻는다. 명령은 어떤 경우에도 못 쓴다). */
+    public static UiScreen.Options serverUiOptions() {
+        return new UiScreen.Options(true, false, false, ScriptConsentClient.scriptsAllowed(), java.util.List.of(), true, false);
+    }
+
+    /**
+     * 서버가 이름으로 가리킨 화면의 자리. 없으면 null(번들을 받는 중이면 나중에는 있을 수 있다).
+     *
+     * <p>정책: 같은 id 의 로컬 파일(config/better-uiux/ui/<id>.uiml, 팩이면 packs:<같은 이름>)이 있을 때 어느 쪽을 쓸까.
+     * 기본(local-first)은 내 파일이 이긴다: 플레이어가 서버 화면을 자기 취향대로 꾸밀 수 있다(서버 동작/값은 그대로 동작).
+     * 서버가 server-first 를 요청해도, 내가 설정 server.allowOverride=true 로 허락한 경우에만 서버 파일이 이긴다.
+     */
+    public static dev.magyul.betteruiux.core.doc.source.UiLocation locateServerUi(String id) {
+        Path dir = cacheFiles;
+        ClientSyncCore c = core;
+        if (dir == null || c == null) return null;
+        boolean serverWins = c.policy() == 0 && UiConfig.load(baseDir.resolve("config.toml")).bool("server.allowOverride", false);
+        if (dev.magyul.betteruiux.core.doc.source.UiRef.parse(id) != null) return packLocation(id, serverWins);
+        if (!UiSources.validId(id) || !Files.isRegularFile(dir.resolve(id + ".uiml"))) return null;
+        Path localUi = baseDir.resolve("ui");
+        if (!serverWins && Files.isRegularFile(localUi.resolve(id + ".uiml"))) {
+            dir = localUi;
+            LOG.info("[better-uiux] server screen '{}': using the local file first (local-first)", id);
+        }
+        return dev.magyul.betteruiux.core.doc.source.UiLocation.legacy(dir, id + ".uiml");
+    }
+
     /**
      * @param params 서버가 {@code ServerSync.open(player, id, params)} 로 넘긴 값: 문서의 {@code {params.키}} 바인딩과 스크립트 {@code screen.params}(D26)
      */
     static void openServerUi(String id, Map<String, Object> params) {
         Map<String, Object> openParams = params == null ? Map.of() : params;
         Minecraft mc = Minecraft.getInstance();
-        Path dir = cacheFiles;
         ClientSyncCore c0 = core;
-        boolean packId = dev.magyul.betteruiux.core.doc.source.UiRef.parse(id) != null;
-        if (dir == null || c0 == null || !(packId || UiSources.validId(id))) {
+        if (cacheFiles == null || c0 == null || !(dev.magyul.betteruiux.core.doc.source.UiRef.parse(id) != null || UiSources.validId(id))) {
             UiOpener.say(mc, I18n.tr("better_uiux.client.server_bad_id", id));
             return;
         }
-        // 정책: 같은 id 의 로컬 파일(config/better-uiux/ui/<id>.uiml, 팩이면 packs:<같은 이름>)이 있을 때 어느 쪽을 열까.
-        //  - 기본(local-first): 내 파일이 이긴다 — 플레이어가 서버 화면을 자기 취향대로 꾸밀 수 있다(서버 동작/값은 그대로 동작).
-        //  - 서버가 server-first 를 요청해도, 내가 설정 server.allowOverride=true 로 허락한 경우에만 서버 파일이 이긴다.
-        UiConfig cfg0 = UiConfig.load(baseDir.resolve("config.toml"));
-        boolean serverWins = c0.policy() == 0 && cfg0.bool("server.allowOverride", false);
-        dev.magyul.betteruiux.core.doc.source.UiLocation loc;
-        if (packId) {
-            loc = packLocation(id, serverWins);
-            if (loc == null) {
-                missing(mc, c0, id, openParams);
-                return;
-            }
-        } else {
-            if (!Files.isRegularFile(dir.resolve(id + ".uiml"))) {
-                missing(mc, c0, id, openParams);
-                return;
-            }
-            Path localUi = baseDir.resolve("ui");
-            if (!serverWins && Files.isRegularFile(localUi.resolve(id + ".uiml"))) {
-                dir = localUi;
-                LOG.info("[better-uiux] server screen '{}': using the local file first (local-first)", id);
-            }
-            loc = dev.magyul.betteruiux.core.doc.source.UiLocation.legacy(dir, id + ".uiml");
+        dev.magyul.betteruiux.core.doc.source.UiLocation loc = locateServerUi(id);
+        if (loc == null) {
+            missing(mc, c0, id, openParams);
+            return;
         }
-        // 스크립트: 이 서버의 스크립트를 허용했을 때만 돈다(접속할 때 확인 창으로 묻는다. 명령은 어떤 경우에도 못 쓴다).
-        UiScreen.Options options = new UiScreen.Options(true, false, false, ScriptConsentClient.scriptsAllowed(), java.util.List.of(), true, false);
+        UiScreen.Options options = serverUiOptions();
         McTextMetrics metrics = new McTextMetrics(mc.font);
         try {
             UiDocument doc = UiDocumentLoader.load(loc, metrics);

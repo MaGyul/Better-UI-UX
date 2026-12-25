@@ -66,6 +66,15 @@ The full list is in [UICSS Reference → Not supported yet](UICSS-Reference#not-
 - The list `[hud] ids` is read once; after editing the file by hand run `/uiux packs reload` ([Turning a HUD on](HUD#turning-a-hud-on)).
 - A data source a mod registers late does not appear in documents that are already open (HUDs included) until they are loaded again ([Data sources](HUD#data-sources)).
 
+### Displays in the world
+
+- Displays are visual only: no clicks, no collision, no sound, and nothing on the back ([Displays in the world](Java-API#displays-in-the-world)).
+- What a display shows is one frame behind; its position is not.
+- A script inside a display can't place other displays, and one document can place at most 64 ([uiux:display](Script-Modules#uiuxdisplay)).
+- A display entity that a server gave a UI has no buttons: `server:` actions need a screen the server opened ([Displays in the world](Server-Sync#displays-in-the-world)).
+- With "Improved Transparency" off, stained glass and water do not show through the see-through parts of a display. Vanilla `text_display` behaves the same.
+- 3D previews that other mods add to GUIs (picture-in-picture renderers) are not drawn on displays, and neither is the `blur` background.
+
 ### Images, video and audio
 
 - Images: png, jpg, bmp and gif only — no WebP or APNG. Limits of 8 MB, 4096 px per side and 256 GIF frames ([Images](Images-Video-Audio#images)).

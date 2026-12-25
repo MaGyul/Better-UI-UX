@@ -40,6 +40,15 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
                 (handler, client) -> dev.magyul.betteruiux.mc26.script.ScriptConsentClient.onDisconnect());
         // <mc-viewer>: 가상 월드를 GUI Picture-in-Picture 로 그리는 렌더러를 등록한다.
         net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry.register(ctx -> new dev.magyul.betteruiux.mc26.viewer.McViewerPip());
+        // UI Display(F13): 표면을 그리는 두 번째 GuiRenderer. Fabric API 는 등록된 PiP 렌더러를 주 GuiRenderer 에만 넣어 주므로 여기서 직접 넘긴다.
+        dev.magyul.betteruiux.mc26.render.SurfaceRenderer.install((state, features) -> new net.minecraft.client.gui.render.GuiRenderer(state, features, java.util.List.of(
+                new net.minecraft.client.gui.render.pip.GuiEntityRenderer(net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher()),
+                new dev.magyul.betteruiux.mc26.viewer.McViewerPip())));
+        dev.magyul.betteruiux.mc26.display.DisplayManager.init();
+        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.END_EXTRACTION.register(
+                c -> dev.magyul.betteruiux.mc26.display.DisplayManager.extract(c.level(), c.camera()));
+        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.COLLECT_SUBMITS.register(
+                c -> dev.magyul.betteruiux.mc26.display.DisplayManager.submit(c.submitNodeCollector(), c.poseStack()));
         // 서버 동기화(채널은 공통 진입점이 등록): 접속하면 인사를 보내고, 서버 메시지는 렌더 스레드에서 처리한다.
         ClientSync.init(baseDir);
         ClientSync.setSender(ClientPlayNetworking::send);
@@ -78,6 +87,7 @@ public final class BetterUiuxFabricClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.script.module.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
         dev.magyul.betteruiux.mc26.render.MediaSoundInstance.setFactory(FabricMediaSound::new);   // <video>/<audio> 소리
         ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.render.MediaPlayers.tick());   // 안 그려지는 문서의 소리 정리
+        ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.display.DisplayManager.tick());   // UI Display: 월드를 나가거나 엔티티가 없어지면 닫는다
         ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.script.TypesWriter.tick());   // 스크립트 타입 정의(로딩 뒤 한 번)
         ClientTickEvents.END_CLIENT_TICK.register(client -> dev.magyul.betteruiux.mc26.bridge.GameBridge.tick());   // 편집기 브리지(개발 중일 때)
         FabricHudLayers.install();                                     // 바닐라 HUD 레이어 숨기기(<hud hide>, uiux:hud.hide)

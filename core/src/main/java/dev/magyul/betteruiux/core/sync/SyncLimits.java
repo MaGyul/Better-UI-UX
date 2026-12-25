@@ -5,7 +5,7 @@ public final class SyncLimits {
     private SyncLimits() {}
 
     /** 프로토콜 버전. 다르면 서버 기능을 끈다(연결은 유지). */
-    public static final int PROTOCOL = 2;
+    public static final int PROTOCOL = 3;
 
     /** 메시지 하나의 최대 바이트. 청크(16KB)와 매니페스트가 들어갈 만큼. */
     public static final int MAX_MESSAGE = 128 * 1024;
@@ -24,6 +24,9 @@ public final class SyncLimits {
     /** 번역할 문구(Msg)의 상한: 키 길이, 인자 수, 인자 하나의 길이(UTF-8 바이트). */
     public static final int MAX_MSG_KEY = 128, MAX_MSG_ARGS = 8, MAX_MSG_ARG = 512;
     public static final int MAX_NEED = MAX_FILES;
+
+    /** 서버 표시물(F13d): 문서의 폭·높이(GUI px), 여는 값의 글자 합계(바이트), 한 플레이어에게 보이는 수, 초당 보내는 수. */
+    public static final int MIN_DISPLAY_SIZE = 16, MAX_DISPLAY_SIZE = 1024, MAX_DISPLAY_PARAMS = 8 * 1024, MAX_DISPLAYS = 512, DISPLAYS_PER_SECOND = 200;
 
     /**
      * 발행(클라이언트→서버)의 상한: 서버가 배포하는 번들의 상한과 같다(UI 팩을 이미지까지 통째로 올릴 수 있게).

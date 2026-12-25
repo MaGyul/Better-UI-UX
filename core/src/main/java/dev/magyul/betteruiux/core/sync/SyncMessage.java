@@ -41,6 +41,12 @@ public sealed interface SyncMessage {
     /** S2C: 전체 값(접속 직후나 번들 갱신 후). */
     record StateSnapshot(Map<String, Object> values) implements SyncMessage {}
 
+    /** S2C: 이 번호의 Display 엔티티에 UI 를 붙인다(이미 있으면 바꾼다). 엔티티를 보낸 뒤에 보낸다(F13d). */
+    record DisplaySet(int entity, DisplayContent content) implements SyncMessage {}
+
+    /** S2C: 엔티티는 두고 UI 만 뗀다. 엔티티가 없어질 때는 보내지 않는다. */
+    record DisplayClear(int entity) implements SyncMessage {}
+
     /** C2S: 버튼 동작. */
     record Action(String uiId, String actionId, Map<String, Object> args) implements SyncMessage {}
 

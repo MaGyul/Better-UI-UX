@@ -1,0 +1,12 @@
+<screen use="none">
+  <!-- MC API 데모: display 페이지. 내용(부를 코드 버튼과 결과)은 assets/js/display.uijs 가 만든다. 놓이는 화면은 sign.uiml 이다.
+       놓은 것이 보이도록 배경을 흐리지 않고 왼쪽에만 둔다. -->
+  <script src="assets/js/display.uijs" />
+  <column class="page" anchor="left" width="230" height="fill" padding="10 8 10 8" gap="4">
+    <row class="head" gap="8">
+      <label class="h1" text="{t:demo.display.title}" />
+    </row>
+    <label id="noscript" class="warn" text="{t:demo.noscript}" />
+    <scroll id="body" width="fill" height="fill" gap="6" />
+  </column>
+</screen>

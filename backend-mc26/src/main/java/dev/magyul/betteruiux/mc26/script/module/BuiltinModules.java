@@ -25,6 +25,6 @@ public final class BuiltinModules {
         ScriptModules.global().registerBuiltins(java.util.List.<ScriptModule>of(new ScreenModule(), new GameModule(), new TextModule(), new SoundModule(),
                 new OptionsModule(), new KeybindsModule(), new ClipboardModule(), new WorldsModule(), new ServersModule(),
                 new ItemModule(), new InventoryModule(), new PlayerModule(),
-                new HudModule(), new ChatModule(), new AdvancementsModule()));
+                new HudModule(), new ChatModule(), new AdvancementsModule(), new DisplayModule()));
     }
 }

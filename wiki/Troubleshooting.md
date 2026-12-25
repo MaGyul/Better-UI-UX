@@ -39,6 +39,7 @@ The pack loads but some manifest keys are ignored: a value of the wrong type fal
 | The screen opens but an error panel covers it | An XML syntax error. Fix the line the panel shows and save |
 | `/uiux open server:…` doesn't work | Packs a server sent can only be opened by the server (`/serverui open`) ([Server Sync](Server-Sync#ui-packs)) |
 | `/serverui open` says the player has no server UI support | The player lacks the mod, the protocol versions differ, or server features were turned off for them after too many violations ([Security rules](Server-Sync#security-rules)) |
+| A display placed with `/serverui display` isn't visible | It is read from one side only: with rotation 0 you see it from the south (+z). It is also hidden when it is closer than half a block, outside its `view_range`, not among the nearest `maxVisible`, or turned off in [`[displays]`](Configuration#displays). If the `data` tag can't be used, the server log says why ([Displays in the world](Server-Sync#displays-in-the-world)) |
 
 ## A replaced vanilla screen stays vanilla
 

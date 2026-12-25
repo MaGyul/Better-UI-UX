@@ -173,6 +173,7 @@ public final class UiApi {
         logPacks(problems);
         screenIdCacheAt = 0;
         HudManager.reset();                                            // 팩의 HUD 목록이 바뀌었을 수 있다
+        dev.magyul.betteruiux.mc26.display.DisplayManager.reset();
         dev.magyul.betteruiux.mc26.screen.ScreenReplacer.clearReported();
         return problems;
     }
@@ -262,6 +263,15 @@ public final class UiApi {
     public static void edit(String id) {
         requireInit();
         UiOpener.open(id, baseDir, true);
+    }
+
+    /**
+     * 월드에 놓는 UI(UI Display): {@code UiApi.displays().show(UiDisplaySpec.of("mymod:shop/sign").size(160, 90).at(...))}.
+     * 이 클라이언트에만 보인다. 렌더 스레드에서.
+     */
+    public static dev.magyul.betteruiux.mc26.display.UiDisplays displays() {
+        requireInit();
+        return dev.magyul.betteruiux.mc26.display.UiDisplays.INSTANCE;
     }
 
     /** 열린 화면 없이 에디터만 연다(안에서 편집할 화면을 고른다). */

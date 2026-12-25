@@ -269,6 +269,42 @@ UiApi.registerWidget("mana-bar", ManaBar::new,
   Common attributes and CSS property names are always accepted. `Kind` is `LEAF`, `CONTAINER` or `META`.
 - Register widgets before documents that use them are opened. A document opened earlier treats the tag as unknown until it reloads.
 
+## Displays in the world
+
+A UI display is a UIML document placed in the world, like a vanilla `text_display` that shows a screen instead of text. It has no collision, cannot be clicked and exists only on this client.
+To place one for every player from the server, see [Displays placed by the server](#displays-placed-by-the-server). Scripts place them with [`uiux:display`](Script-Modules#uiuxdisplay).
+
+```java
+UiDisplay sign = UiApi.displays().show(UiDisplaySpec.of("mymod:shop/sign")
+        .size(160, 90)                                          // GUI pixels; 40 px = 1 block
+        .at(level.dimension(), pos, yaw, pitch)                 // or .follow(entity, new Vec3(0, 2.3, 0))
+        .billboard(Display.BillboardConstraints.VERTICAL)
+        .viewRange(48)
+        .bind("price", () -> price));                           // {price}, for this display only
+
+sign.move(newPos, yaw, pitch);
+sign.close();
+```
+
+| `UiDisplaySpec` | What it does |
+|---|---|
+| `of(id)` | The screen, with the same ids as `UiApi.open`. Packs a server sent cannot be used |
+| `size(width, height)` | The size the document is laid out in, in GUI pixels (default 160×90, up to 1024×1024) |
+| `at(dimension, pos, yaw, pitch)` | A fixed place. `pos` is the bottom centre. With yaw 0 it is read from the south (+z) |
+| `follow(entity, offset)`, `facing(yaw, pitch)` | Stays at the entity's position plus `offset` (world axes). It does not turn with the entity; set the direction with `facing` or `billboard` |
+| `billboard(constraints)` | Turns towards the camera, like the vanilla option (default `FIXED`) |
+| `viewRange(blocks)` | Not drawn farther away than this (default 64) |
+| `fullBright(true)` | Ignores the light at its position |
+| `params(map)` | Values for the document: `{params.key}`, and `params` of `uiux:screen` in scripts |
+| `bind(name, supplier)` | A value for `{name}` in this display only. It is kept when the file is reloaded |
+
+- Displays with the same screen, size and params share one document (and its scripts), so a hundred copies of a sign cost little more than one. A display with a `bind` gets its own document.
+- A display closes when you call `close()`, when the player leaves the world, and when the entity it follows is gone from the client. In another dimension it stays open but is not shown.
+- A screen that cannot be loaded shows an error panel of the same size instead of throwing. Fix the file and it updates.
+- `show` throws `IllegalStateException` outside a world or off the client thread, and `IllegalArgumentException` when the spec has no place.
+- `onDocumentOpened` and `onDocumentClosed` run for these documents too. The back of a display is not drawn, and videos play without sound.
+- How many are shown and how often they are redrawn is limited by [`[displays]`](Configuration#displays) in the config. Animations keep their speed when a display is redrawn less often.
+
 ## Replaced screens
 
 Packs that replace a screen read its values with `vanilla-field` and `uiux:screen.vanillaValue`, but only through an allow-list of members
@@ -390,6 +426,7 @@ ServerSync.close(player, "mymod:shop");
 | `ServerSync.session(player).clear(key)` | Removes a value (`session` is `null` before the player joined) |
 | `ServerSync.registerAction(id, schema, handler)` | Receives `onClick="server:<id>"` from any screen this server opened for the player |
 | `ServerSync.registerAction(id, schema, uiIds, handler)` | The same, but only from the listed screen ids; the action sent from any other open screen is refused |
+| `ServerSync.setDisplay(display, content)`, `clearDisplay(display)`, `display(display)` | Attaches a screen to a display entity, removes it, or reads it (see below) |
 | `ServerSync.player(uuid)` | The connected player with server features, as the current `ServerPlayer` (or `null`). Also takes the UUID as a string |
 
 - Ids may use letters, digits and `_ . : - /`, up to 128 characters. `open`/`set` throw `SyncException` for a bad id, a value of an unsupported type or one that is too long,
@@ -405,6 +442,26 @@ ServerSync.close(player, "mymod:shop");
 - Never trust the arguments beyond the schema: check that the player may do what the action asks.
 - An action id and every screen id must be valid ids (see above), otherwise `registerAction` throws `IllegalArgumentException`. Registering an id again replaces the handler and its screen ids.
 - `ServerSync.core().registerAction(id, schema[, uiIds], handler)` is the loader-free core form; its handler gets `(playerId, uiId, args)` with the player's UUID as a string.
+
+### Displays placed by the server
+
+`ServerSync.setDisplay` attaches a screen to a vanilla display entity. Everyone near it who has the mod sees it:
+
+```java
+var sign = new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY, level);
+sign.setPos(x, y, z);
+ServerSync.setDisplay(sign, DisplayContent.of("server:shop")     // core.sync.DisplayContent
+        .size(160, 90)                                           // GUI pixels, 16 to 1024; 40 px = 1 block
+        .params(Map.of("who", "Alex")));                         // {params.who}
+level.addFreshEntity(sign);
+
+ServerSync.clearDisplay(sign);                                   // removes the UI, not the entity
+```
+
+- The content is written to the entity's `data` tag, so it is saved with the world. `ServerSync.display(entity)` reads it back (`null` if there is none or it can't be used).
+- `DisplayContent` throws `IllegalArgumentException` for a bad id or size, more than 8 KB of params, or a param that is not a string, a number or a boolean.
+- For values that change often use `ServerSync.set` and `{server.key}`: new params load the document again.
+- The tag format, the commands and the limits are on [Server Sync](Server-Sync#displays-in-the-world). `UiApi.displays()` on the client does not list these displays.
 
 ## Translations
 
@@ -427,9 +484,10 @@ Msg later = I18n.msg("mymod.shop.sold", item);              // key + arguments, 
 |---|---|
 | Action handlers, `onDocumentOpened`, `onDocumentClosed`, `UiEvent` handlers, data source and binding suppliers, widget methods | Client (render) thread |
 | `UiApi.open`, `edit`, `editor` | Any thread (they hand over to the client thread) |
+| `UiApi.displays()`, `UiDisplay` | The client thread |
 | Other `UiDocument`/`UiElement` calls from your code | The client thread. From elsewhere, use `Minecraft.getInstance().execute(...)` |
 | `ScriptModule.open`, `Session.call` | The document's script thread; use `ctx.onRender` / `ctx.onRenderLater` for game objects |
-| Server action handlers, `ServerSync.open/close/set` | Server thread |
+| Server action handlers, `ServerSync.open/close/set`, `setDisplay/clearDisplay` | Server thread |
 
 ## Known limits
 

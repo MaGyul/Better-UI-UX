@@ -1,0 +1,9 @@
+<screen width="160" height="90">
+  <!-- MC API 데모: display 페이지가 월드에 놓는 화면. {price} 는 show() 의 data, 거리는 이 화면의 스크립트가 self 로 읽는다. -->
+  <script src="assets/js/sign.uijs" />
+  <column width="fill" height="fill" padding="8" gap="6" style="background-color: rgba(16, 24, 40, 0.86); border: 1px solid #5DA9FF; border-radius: 6px;">
+    <label class="h1" text="{t:demo.sign.title}" />
+    <label text="{t:demo.sign.price} {price}" />
+    <label id="distance" class="dim" text="-" />
+  </column>
+</screen>

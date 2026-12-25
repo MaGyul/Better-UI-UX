@@ -49,8 +49,15 @@ public final class ShaderConsent {
         asking = false;
     }
 
-    /** 이 서버의 증명 못 한 반복이 있는 셰이더를 그려도 되는가. 정하지 않았으면 (한 번) 물어 보고 지금은 false. */
-    public static boolean allowed() {
+    /** {@link #allowed(boolean)}, 필요하면 물어 본다. */
+    public static boolean allowed() { return allowed(true); }
+
+    /**
+     * 이 서버의 증명 못 한 반복이 있는 셰이더를 그려도 되는가. 정하지 않았으면 (한 번) 물어 보고 지금은 false.
+     *
+     * @param ask 물어 봐도 되는가. 월드에 놓인 UI(F13d) 때문에는 묻지 않는다: 걷다가 갑자기 창이 열리면 안 된다
+     */
+    public static boolean allowed(boolean ask) {
         if (session != null) return session;
         Minecraft mc = Minecraft.getInstance();
         if (mc.isLocalServer() || baseDir == null) return true;               // 서버 셰이더는 원격 서버에서만 온다
@@ -61,7 +68,7 @@ public final class ShaderConsent {
             session = remembered;
             return remembered;
         }
-        if (!asking) {
+        if (ask && !asking) {
             asking = true;
             mc.execute(() -> open(mc, server == null ? null : server.name, server == null ? null : server.ip));   // 그리는 중에는 화면을 바꾸지 않는다
         }

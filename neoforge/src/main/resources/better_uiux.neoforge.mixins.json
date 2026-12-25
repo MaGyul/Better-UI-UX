@@ -9,6 +9,7 @@
     "ChatComponentMixin",
     "ClientConfigurationListenerMixin",
     "ClientLoginListenerMixin",
+    "GameRendererMixin",
     "GuiGraphicsItemDecorationsMixin",
     "GuiItemRenderStateMixin",
     "GuiRendererMixin",

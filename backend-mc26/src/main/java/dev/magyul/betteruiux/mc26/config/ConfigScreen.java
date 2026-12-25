@@ -37,7 +37,7 @@ public final class ConfigScreen {
     public static final String SCREEN_ID = "better_uiux:config/index";
     public static final String PACK_ID = "better_uiux:config";
 
-    enum Kind { BOOL, CHOICE, TEXT }
+    enum Kind { BOOL, CHOICE, TEXT, NUMBER }
 
     /** 화면에 보이는 설정. 기본값은 {@link UiConfig#DEFAULT_TEXT} 와 각 사용처의 기본과 같다. */
     record Field(String key, Kind kind, String def) {
@@ -55,6 +55,13 @@ public final class ConfigScreen {
             new Field("shaders.enabled", Kind.BOOL, "true"),
             new Field("shaders.serverShaders", Kind.BOOL, "true"),
             new Field("hud.ids", Kind.TEXT, ""),
+            new Field("displays.enabled", Kind.BOOL, "true"),
+            new Field("displays.server", Kind.BOOL, "true"),
+            new Field("displays.maxVisible", Kind.NUMBER, "32"),
+            new Field("displays.maxTextureMB", Kind.NUMBER, "128"),
+            new Field("displays.maxFps", Kind.NUMBER, "30"),
+            new Field("displays.maxScripted", Kind.NUMBER, "8"),
+            new Field("displays.scale", Kind.NUMBER, "2"),
             new Field("scripting.enabled", Kind.BOOL, "false"),
             new Field("scripting.commands", Kind.TEXT, ""),
             new Field("scripting.modules", Kind.TEXT, "*"),
@@ -165,6 +172,7 @@ public final class ConfigScreen {
         if (f.key().equals("screens.enabled")) return String.valueOf(dev.magyul.betteruiux.mc26.screen.ScreenReplacer.enabled(cfg));   // 예전 파일(키 없음)도 같은 규칙
         if (f.kind() == Kind.BOOL) return String.valueOf(cfg.bool(f.key(), Boolean.parseBoolean(f.def())));   // on/yes/1 도 읽는 쪽과 같게
         String v = cfg.get(f.key());
+        if (f.kind() == Kind.NUMBER) return v == null || v.isBlank() ? f.def() : v.trim();
         if (f.kind() != Kind.CHOICE) return v == null ? f.def() : v;
         return v == null || v.isBlank() ? f.def() : v.trim().toLowerCase(java.util.Locale.ROOT);   // "Off" 도 읽는 쪽처럼 off
     }
@@ -177,10 +185,11 @@ public final class ConfigScreen {
             return String.valueOf(dev.magyul.betteruiux.core.xml.UiNode.flagValue(el.attr("checked")));
         }
         String v = el.attr("value");
+        if (f.kind() == Kind.NUMBER) return v == null || v.isBlank() ? f.def() : v.trim();
         return v == null ? "" : v;
     }
 
-    /** 파일의 값과 다른 것만 모은다(값은 config.toml 에 쓸 형식: 참/거짓은 그대로, 나머지는 따옴표). 실행 인자로 고정된 키는 건드리지 않는다. */
+    /** 파일의 값과 다른 것만 모은다(값은 config.toml 에 쓸 형식: 참/거짓과 숫자는 그대로, 나머지는 따옴표). 실행 인자로 고정된 키는 건드리지 않는다. */
     static Map<String, String> changes(UiDocument doc, UiConfig fileCfg) {
         Map<String, String> out = new LinkedHashMap<>();
         for (Field f : FIELDS) {
@@ -189,7 +198,7 @@ public final class ConfigScreen {
             if (now == null) continue;
             if (f.kind() == Kind.TEXT) now = now.replace("\"", "").replace("\\", "").replaceAll("\\R", " ").trim();
             if (now.equals(value(fileCfg, f))) continue;
-            out.put(f.key(), f.kind() == Kind.BOOL ? now : "\"" + now + "\"");
+            out.put(f.key(), f.kind() == Kind.BOOL || f.kind() == Kind.NUMBER ? now : "\"" + now + "\"");
         }
         return out;
     }
@@ -213,6 +222,7 @@ public final class ConfigScreen {
             }
             LOG.info("[better-uiux] config saved: {}", changes.keySet());
             HudManager.reset();                                            // HUD 는 설정을 한 번 읽고 기억한다: 다시 읽게 한다
+            dev.magyul.betteruiux.mc26.display.DisplayManager.reset();     // UI Display 도
             dev.magyul.betteruiux.mc26.UiApi.configChanged();              // 브리지·types 도(D14)
             if (changes.containsKey("media.ffmpeg")) {
                 Minecraft mc = Minecraft.getInstance();

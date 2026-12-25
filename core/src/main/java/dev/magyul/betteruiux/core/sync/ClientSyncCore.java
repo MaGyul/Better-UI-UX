@@ -59,6 +59,15 @@ public final class ClientSyncCore {
         /** 발행 결과(stage 0 = 시작 승인/거부, 1 = 저장 완료/실패). */
         default void onPublishResult(int stage, boolean ok, Msg message) {}
 
+        /** 이 번호의 Display 엔티티에 UI 를 붙인다(이미 있으면 바꾼다, F13d). 엔티티는 조금 늦게 올 수도 있다. */
+        default void onDisplay(int entity, DisplayContent content) {}
+
+        /** 표시물 자리가 다 찼다: 이미 없어진 엔티티가 있으면 {@link #displayGone} 으로 알려 자리를 낸다(먼 곳으로 옮기면 한 틱에 모두 바뀐다). */
+        default void onDisplaysFull() {}
+
+        /** 엔티티에서 UI 만 뗀다. */
+        default void onDisplayClear(int entity) {}
+
         /** 서버 기능이 꺼졌다(버전 불일치, 프로토콜 위반 등). */
         void onDisabled(String reason);
     }
@@ -71,6 +80,10 @@ public final class ClientSyncCore {
     private BundleManifest pendingManifest;
     private BundleAssembler assembler;
     private final Map<String, Object> state = new LinkedHashMap<>();
+    /** UI 가 붙어 있는 엔티티 번호. */
+    private final java.util.Set<Integer> displays = new java.util.HashSet<>();
+    /** 서버가 지키는 한도의 두 배(네트워크가 몰아서 전해도 정상 서버의 것은 버리지 않게). */
+    private final RateLimiter displayLimiter;
     private boolean manifestSwitched;
     /**
      * 받는 중에 지금 목록으로 바뀌었다(지금 목록이 끝날 때까지 유지). 서버는 바뀌기 전에 보낸 요청에도 새 내용으로 답하므로,
@@ -81,7 +94,10 @@ public final class ClientSyncCore {
     private boolean publishWaiting;
     private int publishTotal;
 
-    public ClientSyncCore(ServerSyncCore.Outbox out, BundleCache cache, Listener listener) {
+    public ClientSyncCore(ServerSyncCore.Outbox out, BundleCache cache, Listener listener) { this(out, cache, listener, System::nanoTime); }
+
+    ClientSyncCore(ServerSyncCore.Outbox out, BundleCache cache, Listener listener, java.util.function.LongSupplier nanos) {
+        this.displayLimiter = new RateLimiter(2 * SyncLimits.DISPLAYS_PER_SECOND, 2 * SyncLimits.MAX_DISPLAYS, nanos);
         this.out = out;
         this.cache = cache;
         this.listener = listener;
@@ -185,6 +201,18 @@ public final class ClientSyncCore {
                     state.putAll(s.values());
                     listener.onState(Map.copyOf(state));
                 }
+                case SyncMessage.DisplaySet d -> {
+                    if (!active) throw new SyncException("인사 전의 표시물");
+                    boolean more = !displays.contains(d.entity());
+                    if (more && displays.size() >= SyncLimits.MAX_DISPLAYS) listener.onDisplaysFull();
+                    if (more && displays.size() >= SyncLimits.MAX_DISPLAYS || !displayLimiter.allow()) return;   // 넘치는 것은 버린다
+                    displays.add(d.entity());
+                    listener.onDisplay(d.entity(), d.content());
+                }
+                case SyncMessage.DisplayClear d -> {
+                    if (!active) throw new SyncException("인사 전의 표시물");
+                    if (displays.remove(d.entity())) listener.onDisplayClear(d.entity());
+                }
                 case SyncMessage.PublishResult r -> {
                     if (!active) throw new SyncException("인사 전의 발행 결과");
                     if (r.stage() == 0) {
@@ -201,6 +229,9 @@ public final class ClientSyncCore {
             disable(e.getMessage());
         }
     }
+
+    /** 그 엔티티가 이 클라이언트에서 없어졌다(서버는 따로 알리지 않는다). */
+    public void displayGone(int entity) { displays.remove(entity); }
 
     public void protocolViolation(String reason) { disable(reason); }
 

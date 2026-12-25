@@ -1,0 +1,9 @@
+// 월드에 놓인 화면의 스크립트: 자기 자리는 require('uiux:display').self 로 안다(표시물 안이 아니면 null).
+const display = require('uiux:display');
+
+function onInit() {
+  setInterval(() => {
+    const me = display.self;
+    if (me) document.getElementById('distance').setAttribute('text', i18n.t('demo.sign.distance', me.distance.toFixed(1)));
+  }, 500);
+}

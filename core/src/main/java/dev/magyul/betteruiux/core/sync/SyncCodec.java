@@ -9,6 +9,8 @@ import dev.magyul.betteruiux.core.sync.SyncMessage.BundleManifest;
 import dev.magyul.betteruiux.core.sync.SyncMessage.BundleNeed;
 import dev.magyul.betteruiux.core.sync.SyncMessage.ClientHello;
 import dev.magyul.betteruiux.core.sync.SyncMessage.CloseUi;
+import dev.magyul.betteruiux.core.sync.SyncMessage.DisplayClear;
+import dev.magyul.betteruiux.core.sync.SyncMessage.DisplaySet;
 import dev.magyul.betteruiux.core.sync.SyncMessage.FileEntry;
 import dev.magyul.betteruiux.core.sync.SyncMessage.OpenUi;
 import dev.magyul.betteruiux.core.sync.SyncMessage.PublishBegin;
@@ -37,7 +39,7 @@ public final class SyncCodec {
     private SyncCodec() {}
 
     private static final int CLIENT_HELLO = 1, SERVER_HELLO = 2, MANIFEST = 3, NEED = 4, CHUNK = 5, OPEN = 6, CLOSE = 7,
-            STATE_SET = 8, STATE_CLEAR = 9, SNAPSHOT = 10, ACTION = 11, UI_CLOSED = 12, PUBLISH_BEGIN = 13, PUBLISH_RESULT = 14;
+            STATE_SET = 8, STATE_CLEAR = 9, SNAPSHOT = 10, ACTION = 11, UI_CLOSED = 12, PUBLISH_BEGIN = 13, PUBLISH_RESULT = 14, DISPLAY_SET = 15, DISPLAY_CLEAR = 16;
     private static final int T_STRING = 0, T_LONG = 1, T_DOUBLE = 2, T_BOOL = 3;
 
     // ---- 인코딩 ----
@@ -113,6 +115,18 @@ public final class SyncCodec {
                     out.writeByte(r.stage());
                     out.writeBoolean(r.ok());
                     msg(out, r.message());
+                }
+                case DisplaySet d -> {
+                    out.writeByte(DISPLAY_SET);
+                    out.writeInt(d.entity());
+                    str(out, d.content().ui(), SyncLimits.MAX_ID);
+                    out.writeShort(d.content().width());
+                    out.writeShort(d.content().height());
+                    map(out, d.content().params(), SyncLimits.MAX_PARAMS);
+                }
+                case DisplayClear d -> {
+                    out.writeByte(DISPLAY_CLEAR);
+                    out.writeInt(d.entity());
                 }
                 case Action a -> {
                     out.writeByte(ACTION);
@@ -262,6 +276,16 @@ public final class SyncCodec {
                 case UI_CLOSED -> new UiClosed(str(in, SyncLimits.MAX_ID));
                 case PUBLISH_BEGIN -> new PublishBegin(readManifest(in, SyncLimits.MAX_PUBLISH_FILES));
                 case PUBLISH_RESULT -> new PublishResult(in.readUnsignedByte(), in.readBoolean(), msg(in));
+                case DISPLAY_SET -> {
+                    int entity = in.readInt();
+                    String ui = str(in, SyncLimits.MAX_ID);
+                    int width = in.readUnsignedShort(), height = in.readUnsignedShort();
+                    Map<String, Object> params = map(in, SyncLimits.MAX_PARAMS);
+                    Msg why = DisplayContent.problem(ui, width, height, params);
+                    if (why != null) throw new SyncException(why);
+                    yield new DisplaySet(entity, new DisplayContent(ui, width, height, params));
+                }
+                case DISPLAY_CLEAR -> new DisplayClear(in.readInt());
                 default -> throw new SyncException("알 수 없는 메시지 종류: " + type);
             };
             if (in.available() > 0) throw new SyncException("메시지 끝에 남는 바이트가 있습니다");

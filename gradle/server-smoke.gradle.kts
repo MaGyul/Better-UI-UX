@@ -46,7 +46,9 @@ tasks.matching { it.name == "runServerSmoke" }.configureEach {
         ui.resolve("big.png").writeBytes(ByteArray(9 * 1024 * 1024))   // 8MB 상한을 넘는다: 이 파일만 빠진다
         val commands = dir.resolve("smoke-commands.txt")
         // 플레이어가 없으니 vanilla 의 "No player was found" 가 나와야 한다(명령이 등록됐다는 뜻. 없으면 "Unknown or incomplete command")
-        commands.writeText("serverui state SmokeNobody k v\nstop\n")
+        // 월드에 놓인 UI(F13d): 월드 스폰의 청크를 잡아 두고 놓은 뒤, 저장되는 data 태그를 읽어 본다
+        commands.writeText(listOf("serverui state SmokeNobody k v", "forceload add 0 0", "serverui display spawn server:shop 120 60 0.5 100 0.5 90 0",
+            "serverui display spawn nosuch", "serverui display spawn server:shop 5 5", "stop").joinToString("\n", postfix = "\n"))
         // 서버가 "Done" 을 찍은 뒤에 넘긴다: 바닐라 콘솔은 줄을 읽을 때 명령 출처를 만드는데, 월드가 생기기 전에 읽으면
         // 출처의 level 이 null 이라 실행할 때 모든 명령이 NPE("An unexpected error occurred")로 실패한다
         val log = dir.resolve("logs/latest.log")
@@ -75,6 +77,9 @@ tasks.matching { it.name == "runServerSmoke" }.configureEach {
         need("shop.zip 은 폴더에 진다", text.contains("server-ui/shop.zip is not served"))
         need("icons.zip 은 팩이 아니다(폴더가 남는다)", text.contains("icons.zip") && !text.contains("server-ui/icons/:"))
         need("/serverui 등록(No player was found)", text.contains("No player was found") && !text.contains("Unknown or incomplete command"))
+        need("/serverui display spawn", text.contains("Placed the screen server:shop (120 x 60)"))
+        need("번들에 없는 화면을 알린다", text.contains("the server bundle has no screen nosuch"))
+        need("작은 크기는 거절한다", text.contains("Integer must not be less than 16"))
         need("정상 종료(Stopping server)", text.contains("Stopping server"))
         val bad = Regex("NoClassDefFoundError|ClassNotFoundException|invalid dist|Attempted to load class|Mixin apply failed|Exception in server tick loop")
         text.lines().filter { bad.containsMatchIn(it) }.take(5).forEach { problems.add("로그: ${it.trim()}") }

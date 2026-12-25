@@ -11,7 +11,7 @@ const util = require('./lib/util.js');      // 그 밖은 지금처럼 팩 안�
 player.on('change', (p) => { /* ... */ });
 ```
 
-> 현재 상태: `uiux:screen`, `uiux:game`, `uiux:text`, `uiux:sound`(M1), `uiux:options`, `uiux:keybinds`, `uiux:clipboard`(M2), `uiux:worlds`, `uiux:servers`(M3), `uiux:player`, `uiux:item`, `uiux:inventory`(M4), `uiux:hud`, `uiux:chat`, `uiux:advancements`(M5) 가 있다. 나머지 모듈은 단계별로 추가된다(아래 목록과 계획 문서의 진행 현황 참고).
+> 현재 상태: `uiux:screen`, `uiux:game`, `uiux:text`, `uiux:sound`(M1), `uiux:options`, `uiux:keybinds`, `uiux:clipboard`(M2), `uiux:worlds`, `uiux:servers`(M3), `uiux:player`, `uiux:item`, `uiux:inventory`(M4), `uiux:hud`, `uiux:chat`, `uiux:advancements`(M5), `uiux:display`(F13c) 가 있다. 나머지 모듈은 단계별로 추가된다(아래 목록과 계획 문서의 진행 현황 참고).
 > 다른 모드는 `UiApi.registerScriptModule` 로 자기 모듈을 추가할 수 있다. 바닐라 화면 대체는 [screen-replace.md](screen-replace.md).
 
 ## 데모
@@ -87,6 +87,7 @@ modules = "*"                 # 전부(기본)
 | `uiux:hud` | READ (`hide`/`show` 는 WRITE) | M5 | 있음 |
 | `uiux:chat` | WRITE | M5 | 있음 |
 | `uiux:advancements` | READ | M5 | 있음 |
+| `uiux:display` | READ (`show` 와 표시물의 `move`/`set`/`close` 는 WRITE) | F13c | 있음 |
 
 ## `uiux:screen` (READ)
 
@@ -322,6 +323,48 @@ HUD 문서는 스크립트 없이 `<hud hide="minecraft:health_bar, minecraft:fo
 | `tree(tab)` | 탭 안의 발전과제(부모 다음에 자식) `[{id, parent, depth, title, description, icon, frame, done, percent, progressText}]` |
 
 서버가 보내 준 것만 보인다(숨김 발전과제는 이룰 때까지 빠진다). `icon` 은 `uiux:item` 과 같은 아이템 정보이고, `frame` 은 `task`/`challenge`/`goal`.
+
+## `uiux:display` (READ, `show`·`move`·`set`·`close` 는 WRITE)
+
+월드에 UI 를 놓는다(UI Display). 설계는 [ui-display-plan.md](ui-display-plan.md) 의 F13c.
+
+```js
+const display = require('uiux:display');
+const sign = display.show('./sign.uiml', {x: 10.5, y: 65, z: -3.5, data: {price: 120}});
+sign.set('price', 130);
+```
+
+| 멤버 | 뜻 |
+|---|---|
+| `show(화면, 옵션)` | 놓고 표시물을 돌려준다. 화면은 id(`mypack:sign`) 또는 이 문서 기준의 경로(`./sign.uiml`). 로컬 팩만 |
+| `self` | 이 문서를 보이는 표시물 `{screen, width, height, x, y, z, dimension, distance, visible, entity}`. 표시물 안의 문서가 아니면 null |
+
+옵션: `x`·`y`·`z`(모두) 또는 `entity`(UUID 나 플레이어 이름)와 `offset {x, y, z}`, `yaw`·`pitch`(안 적으면 놓을 때의 플레이어를 마주 본다), `dimension`,
+`width`·`height`(1~1024, 기본 160×90), `billboard`(`fixed`/`vertical`/`horizontal`/`center`), `viewRange`(기본 64), `fullBright`,
+`params`(문서의 `{params.이름}`), `data`(그 문서의 `document.data`, 문서에서는 `{이름}`).
+
+| 표시물 | 뜻 |
+|---|---|
+| `move({x, y, z, yaw, pitch, dimension})` | 옮긴다. 적지 않은 것은 그대로다. 엔티티를 따라가고 있었으면 멈춘다 |
+| `set(이름, 값)` / `set({이름: 값})` | 그 문서의 `document.data` 를 바꾼다. `show` 에 `data` 를 준 것만(아니면 `InvalidStateError`) |
+| `close()` / `closed` / `screen` | 치운다 / 닫혔는가 / 놓을 때 준 화면 |
+
+- 놓은 문서가 닫히면 함께 닫힌다. 월드를 나가도 닫힌다. 화면을 닫은 뒤에도 두려면 HUD 문서에서 놓는다(아래 예).
+- 놓은 문서의 팩을 고치면 핫리로드가 그 문서를 다시 읽으므로 표시물도 닫히고, 스크립트가 처음부터 다시 돈다.
+- 문서마다 64개까지(`QuotaExceededError`). 월드 밖이나 표시물 안의 스크립트에서 `show` 는 `InvalidStateError` 다.
+- `self` 는 타이머 안에서 읽는다. 게임이 250ms 넘게 멈추면 다른 모듈처럼 `TimeoutError` 가 나는데, 맨 위에서 나면 스크립트가 거기서 끝난다.
+- `show` 는 기다리지 않는다. 따라갈 엔티티가 없으면 문서에 경고가 남고 `closed` 가 true 가 된다. 화면을 못 읽으면 표시물에 오류가 보인다.
+- `data` 를 주지 않은 표시물은 화면·크기·`params` 가 같으면 문서 하나를 나눠 쓴다. 많이 놓을 때는 이쪽이 가볍다.
+- 스크립트가 한도 초과로 다시 만들어지면 앞서 놓은 것은 치워진다. 맨 위의 코드는 다시 돌지만 `onInit` 은 다시 돌지 않는다.
+
+HUD 문서는 월드를 오가도 남고 표시물은 월드를 나가면 닫힌다. 계속 떠 있어야 하면 맨 위에서 타이머로 확인한다:
+
+```js
+let sign = null;
+setInterval(() => {
+  if (player.info && (!sign || sign.closed)) sign = display.show('./sign.uiml', {x: 10.5, y: 65, z: -3.5, yaw: 180});
+}, 1000);
+```
 
 ## 모드가 모듈 추가하기 (Java)
 
