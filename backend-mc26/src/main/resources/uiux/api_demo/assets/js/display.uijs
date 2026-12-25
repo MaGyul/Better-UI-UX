@@ -1,0 +1,37 @@
+// uiux:display — 월드에 UI 를 놓는다. 놓은 문서(이 화면)가 닫히면 함께 닫힌다. 계속 두려면 HUD 문서의 스크립트에서 놓는다.
+const display = require('uiux:display');
+const player = require('uiux:player');
+const demo = require('./lib/demo.js');   // 이 파일(assets/js/) 기준
+
+let sign = null;
+
+/** 정해진 자리: 플레이어 앞 4블록, 이 화면에 가리지 않게 오른쪽으로 2블록. */
+function front() {
+  const p = player.info, a = p.yaw * Math.PI / 180, sin = Math.sin(a), cos = Math.cos(a);
+  return {x: p.x - sin * 4 - cos * 2, y: p.y + 0.5, z: p.z + cos * 4 - sin * 2, data: {price: 120}};
+}
+
+/** 플레이어의 머리 위에서 따라다닌다(3인칭으로 보면 보인다). */
+function above() {
+  return {entity: player.info.uuid, offset: {y: 2.3}, billboard: 'vertical', data: {price: 5}};
+}
+
+function place(options) {
+  if (sign) sign.close();
+  sign = display.show('./sign.uiml', options);
+  return {screen: sign.screen, closed: sign.closed};
+}
+
+function onInit() {
+  demo.ready();
+  const body = document.getElementById('body');
+
+  demo.section(body, 'uiux:display', 'demo.display.note');
+  demo.call(body, "display.show('./sign.uiml', front())", () => place(front()));
+  demo.call(body, "sign.set('price', 130)", () => sign && sign.set('price', 130));
+  demo.call(body, 'sign.move({y: player.info.y + 1.5})', () => sign && sign.move({y: player.info.y + 1.5}));
+  demo.call(body, "display.show('./sign.uiml', above())", () => place(above()));
+  demo.call(body, 'sign.closed', () => sign && sign.closed);
+  demo.call(body, 'sign.close()', () => sign && sign.close());
+  demo.call(body, 'display.self', () => display.self);
+}

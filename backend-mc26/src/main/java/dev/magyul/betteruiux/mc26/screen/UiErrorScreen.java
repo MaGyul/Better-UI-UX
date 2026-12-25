@@ -37,6 +37,7 @@ public final class UiErrorScreen extends Screen {
         List<ErrorPanel.Item> out = new ArrayList<>();
         for (DiagnosticsHub.Item i : DiagnosticsHub.items()) out.add(new ErrorPanel.Item(i.source(), i.diagnostic(), i.count()));
         out.addAll(dev.magyul.betteruiux.mc26.hud.HudManager.diagnosticItems());   // HUD 문서가 실행 중 낸 오류/경고
+        out.addAll(dev.magyul.betteruiux.mc26.display.DisplayManager.diagnosticItems());   // 월드에 놓인 문서의 것
         List<ErrorPanel.Item> errorsFirst = new ArrayList<>();
         for (ErrorPanel.Item i : out) if (i.diagnostic().isError()) errorsFirst.add(i);
         for (ErrorPanel.Item i : out) if (!i.diagnostic().isError()) errorsFirst.add(i);

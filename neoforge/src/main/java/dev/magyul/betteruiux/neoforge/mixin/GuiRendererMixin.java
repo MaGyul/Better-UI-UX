@@ -33,6 +33,13 @@ abstract class GuiRendererMixin {
                 ItemAlpha.premultiplied(a), b.scissorArea(), b.bounds());
     }
 
+    /** UI Display(F13): 표면을 그리는 동안에는 주 화면 대신 표면의 텍스처에 그린다. */
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "draw", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/GameRenderer;mainRenderTarget()Lcom/mojang/blaze3d/pipeline/RenderTarget;"))
+    private com.mojang.blaze3d.pipeline.RenderTarget betteruiux$surfaceTarget(com.mojang.blaze3d.pipeline.RenderTarget main) {
+        return dev.magyul.betteruiux.mc26.render.SurfaceRenderer.target(main);
+    }
+
     /** 팩 GLSL 셰이더(F10f): 그리기 패스를 열기 전에 이번 프레임 값을 올린다. */
     @Inject(method = "draw", at = @At("HEAD"))
     private void betteruiux$uploadPackShaderValues(CallbackInfo ci) {

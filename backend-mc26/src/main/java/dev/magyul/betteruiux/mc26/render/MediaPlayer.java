@@ -469,7 +469,7 @@ final class MediaPlayer {
 
     /** 그릴 때마다(McGfx): 이 영상을 그린 크기(GUI px). 해독 크기와 해독 자리의 우선순위에 쓴다(F10v). 렌더 스레드에서. */
     void noteDraw(int w, int h) {
-        double scale = Minecraft.getInstance().getWindow().getGuiScale();
+        double scale = SurfaceRenderer.active() ? SurfaceRenderer.scale() : Minecraft.getInstance().getWindow().getGuiScale();
         drawSideNow = Math.max(drawSideNow, (int) Math.ceil(Math.max(w, h) * scale));
         drawAreaNow = Math.max(drawAreaNow, (long) Math.max(0, w) * Math.max(0, h));
     }

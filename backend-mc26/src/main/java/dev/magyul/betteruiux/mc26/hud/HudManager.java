@@ -1,6 +1,7 @@
 package dev.magyul.betteruiux.mc26.hud;
 
 
+import dev.magyul.betteruiux.mc26.DocumentFiles;
 import dev.magyul.betteruiux.mc26.UiApi;
 import dev.magyul.betteruiux.mc26.UiOpener;
 import dev.magyul.betteruiux.mc26.render.McGfx;
@@ -12,7 +13,6 @@ import dev.magyul.betteruiux.core.doc.UiDocumentLoader;
 import dev.magyul.betteruiux.core.doc.UiFileWatcher;
 import dev.magyul.betteruiux.core.doc.source.UiLocation;
 import dev.magyul.betteruiux.core.doc.source.UiPacks;
-import dev.magyul.betteruiux.core.doc.source.UiRef;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -41,9 +41,7 @@ public final class HudManager {
     private static final Map<String, UiDocument> DOCS = new LinkedHashMap<>();
     /** HUD 문서의 스크립트(설정 [scripting] enabled 일 때). 입력은 HUD 마우스 키를 누른 동안의 마우스뿐이고 READ/WRITE 모듈은 로컬 화면과 같은 규칙이다. */
     private static final Map<String, ScriptBridge.Attached> SCRIPTS = new LinkedHashMap<>();
-    private static final List<UiFileWatcher> WATCHERS = new ArrayList<>();
-    /** 감시 중인 폴더(같은 폴더·팩은 한 번만). */
-    private static final java.util.Set<Path> WATCHED = new java.util.HashSet<>();
+    private static final DocumentFiles.Watch WATCH = new DocumentFiles.Watch("hud");
     private static boolean loadedConfig;
     /**
      * 설정을 읽은 뒤 불러오기를 해 보았는가(실패했어도). 실패한 HUD({@code [hud] ids} 오타, 파싱 오류, 서버 팩 id)는 매 프레임이 아니라 감시자가
@@ -62,9 +60,7 @@ public final class HudManager {
     /** 설정/팩 목록을 다시 읽게 한다(팩을 다시 찾은 뒤). 렌더 스레드에서 부른다. */
     public static void reset() {
         Minecraft.getInstance().execute(() -> {
-            for (UiFileWatcher w : WATCHERS) w.close();
-            WATCHERS.clear();
-            WATCHED.clear();
+            WATCH.close();
             for (Map.Entry<String, UiDocument> e : DOCS.entrySet()) UiApi.fireClosed(e.getKey(), e.getValue());   // 모드의 닫힘 훅
             for (UiDocument d : DOCS.values()) {
                 HudLayers.release(d);
@@ -76,29 +72,6 @@ public final class HudManager {
             loadedConfig = false;
             tried = false;
         });
-    }
-
-    /** 아직 보지 않는 폴더만 감시한다. 문서가 include 한 다른 팩(의존 팩)의 폴더도 여기로 온다(8.3-9). */
-    private static void watchRoots(Map<Path, Boolean> roots) {
-        for (Map.Entry<Path, Boolean> r : roots.entrySet()) {
-            if (WATCHED.add(r.getKey())) watch(r.getKey(), r.getValue());
-        }
-    }
-
-    private static void watch(Path dir, boolean recursive) {
-        try {
-            WATCHERS.add(UiFileWatcher.start(dir, recursive));
-        } catch (IOException e) {
-            LOG.warn("[better-uiux] hud hot reload disabled ({}): {}", dir, e.toString());
-        }
-    }
-
-    private static UiLocation locate(String id) {
-        if (UiRef.parse(id) == null) return UiLocation.legacy(baseDir.resolve("ui"), id + ".uiml");
-        UiLocation loc = UiPacks.locate(id);
-        boolean server = loc != null && loc.source() instanceof dev.magyul.betteruiux.core.doc.source.PackSource ps
-                && ps.pack().kind() == dev.magyul.betteruiux.core.doc.source.UiPack.Kind.SERVER;
-        return server ? null : loc;                                    // 서버가 보낸 팩은 HUD 로 쓰지 않는다
     }
 
     private static void ensureConfig() {
@@ -113,8 +86,11 @@ public final class HudManager {
         ids = List.copyOf(list);
         if (!ids.isEmpty()) {
             for (String id : ids) {
-                UiLocation loc = locate(id);
-                if (loc != null) watchRoots(UiFileWatcher.rootsOf(loc, null));
+                try {
+                    WATCH.add(UiFileWatcher.rootsOf(DocumentFiles.locate(baseDir, id), null));
+                } catch (IOException e) {
+                    // 까닭은 reloadAll 이 알린다
+                }
             }
             LOG.info("[better-uiux] hud documents: {}", ids);
         }
@@ -125,11 +101,9 @@ public final class HudManager {
         McTextMetrics metrics = new McTextMetrics(mc.font);
         for (String id : ids) {
             try {
-                UiLocation loc = locate(id);
-                if (loc == null) throw new IOException("UI 팩 화면을 찾을 수 없습니다");
-                if (UiRef.parse(id) == null && !dev.magyul.betteruiux.core.doc.UiSources.validId(id)) throw new IOException("잘못된 UI id");
+                UiLocation loc = DocumentFiles.locate(baseDir, id);
                 UiDocument doc = UiDocumentLoader.load(loc, metrics);
-                watchRoots(UiFileWatcher.rootsOf(loc, doc));
+                WATCH.add(UiFileWatcher.rootsOf(loc, doc));
                 doc.diagnosticStore().setStickyErrors(devErrors);
                 dev.magyul.betteruiux.core.diag.DiagnosticsHub.clear(source(id));   // 다시 읽었으니 이전 읽기 오류는 지운다
                 UiApi.fireOpened(id, doc);                       // 데이터 소스 바인딩과 모드의 훅을 적용한다
@@ -150,11 +124,8 @@ public final class HudManager {
                 for (String w : doc.warnings()) LOG.warn("[better-uiux] hud '{}': {}", id, w);
             } catch (IOException | dev.magyul.betteruiux.core.xml.UiParseException | RuntimeException e) {
                 LOG.warn("[better-uiux] could not load hud '{}' (keeping the previous one): {}", id, e.toString());
-                dev.magyul.betteruiux.core.diag.UiDiagnostic d = e instanceof dev.magyul.betteruiux.core.xml.UiParseException pe ? pe.diagnostic()
-                        : e instanceof RuntimeException re ? dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.RUNTIME, re.toString()).withStack(dev.magyul.betteruiux.core.diag.UiDiagnostic.javaStack(re, 16))
-                        : dev.magyul.betteruiux.core.diag.UiDiagnostic.error(dev.magyul.betteruiux.core.diag.UiDiagnostic.Kind.SCREEN, e.toString());
                 dev.magyul.betteruiux.core.diag.DiagnosticsHub.clear(source(id));
-                dev.magyul.betteruiux.core.diag.DiagnosticsHub.report(source(id), d, System.currentTimeMillis());
+                dev.magyul.betteruiux.core.diag.DiagnosticsHub.report(source(id), DocumentFiles.diagnostic(e), System.currentTimeMillis());
             }
         }
     }
@@ -166,8 +137,7 @@ public final class HudManager {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;               // F1 로 HUD 를 숨기면 게임이 HUD 훅 자체를 부르지 않는다
         int w = mc.getWindow().getGuiScaledWidth(), h = mc.getWindow().getGuiScaledHeight();
-        boolean changed = false;
-        for (UiFileWatcher watcher : WATCHERS) changed |= watcher.pollChanged(300);
+        boolean changed = WATCH.changed();
         if (!tried || changed) {
             tried = true;
             lastW = w;

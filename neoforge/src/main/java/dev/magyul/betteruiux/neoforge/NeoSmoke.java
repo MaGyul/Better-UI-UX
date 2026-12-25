@@ -27,7 +27,8 @@ final class NeoSmoke {
             Minecraft mc = Minecraft.getInstance();
             tick++;
             try {
-                if (mcvOpenedAt >= 0) mcv(mc);
+                if (mcvPass != null) display(mc);
+                else if (mcvOpenedAt >= 0) mcv(mc);
                 else if (cssPass != null) startMcv(mc, baseDir);
                 else if (openedAt < 0 && dev.magyul.betteruiux.mc26.screen.VanillaScreens.isTitle(mc.gui.screen()) && tick > 20) {
                     write(baseDir);
@@ -160,10 +161,20 @@ final class NeoSmoke {
         else if (!path.equals("path true") || !at.equals("idle 9,2,2")) fail(mc, "길찾기가 도착하지 못했다: " + got);
         else if (!fluid.equals("minecraft:water[level=3]")) fail(mc, "유체가 흐르지 않았다: " + got);
         else {
-            System.out.println("[SMOKE] PASS " + cssPass + " | mc-viewer " + got);
-            done = true;
-            mc.stop();
+            mcvPass = got;                                                   // 이어서 월드에서 UI Display 를 확인한다
+            mc.gui.setScreen(null);
+            try { NeoDisplaySmoke.start(mc); } catch (Exception e) { fail(mc, "UI Display 용 월드를 열지 못했다: " + e); }
         }
+    }
+
+    private static String mcvPass;
+
+    private static void display(Minecraft mc) throws Exception {
+        String got = NeoDisplaySmoke.tick(mc);
+        if (got == null) return;
+        System.out.println("[SMOKE] PASS " + cssPass + " | mc-viewer " + mcvPass + " | " + got);
+        done = true;
+        mc.stop();
     }
 
     private static int[] rgb(int gx, int gy, int sc) {

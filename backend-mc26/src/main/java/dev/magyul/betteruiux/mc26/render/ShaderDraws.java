@@ -246,7 +246,7 @@ public final class ShaderDraws {
             return false;
         }
         // 서버가 보낸 셰이더에 끝남을 증명하지 못한 반복이 있으면 그 서버를 허용해야 그린다(S4, 한 번 묻는다)
-        if (r.unproven() > 0 && fromServer(spec.src()) && !dev.magyul.betteruiux.mc26.script.ShaderConsent.allowed()) {
+        if (r.unproven() > 0 && fromServer(spec.src()) && !dev.magyul.betteruiux.mc26.script.ShaderConsent.allowed(!(g instanceof SurfaceGraphics))) {
             report(I18n.tr("better_uiux.shader.consent_needed", name(spec.src())));
             return false;
         }
@@ -309,14 +309,15 @@ public final class ShaderDraws {
         TextureSetup ts = textures(images, w, h);
         Minecraft mc = Minecraft.getInstance();
         float mx = -1, my = -1;
-        if (mc.gui.screen() != null) {
+        boolean surface = SurfaceRenderer.active();                        // 월드에 놓인 문서(F13)는 마우스가 없다
+        if (!surface && mc.gui.screen() != null) {
             mx = (float) mc.mouseHandler.getScaledXPos(mc.getWindow());
             my = (float) mc.mouseHandler.getScaledYPos(mc.getWindow());
         }
         boolean hover = mx >= x && my >= y && mx < x + w && my < y + h;
         String hk = spec.src() + "@" + x + "," + y + "," + w + "," + h;          // 같은 자리의 같은 셰이더 = 같은 요소로 본다(호버가 바뀐 시각)
         long now = System.currentTimeMillis();
-        long[] hs = HOVER.computeIfAbsent(hk, q -> new long[] {hover ? 1 : 0, now});
+        long[] hs = surface ? new long[] {0, 0} : HOVER.computeIfAbsent(hk, q -> new long[] {hover ? 1 : 0, now});   // 화면의 같은 자리 요소와 섞지 않는다
         if ((hs[0] == 1) != hover) {
             hs[0] = hover ? 1 : 0;
             hs[1] = now;

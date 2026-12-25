@@ -17,4 +17,10 @@ abstract class GameRendererMixin {
     private void betteruiux$endFrame(CallbackInfo ci) {
         RenderFrames.endFrame();
     }
+
+    /** UI Display(F13): 주 GUI 를 다 그린 직후, GUI 용 라이트맵이 아직 켜져 있을 때 표면(텍스처)을 그린다. */
+    @Inject(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/render/GuiRenderer;endFrame()V", shift = At.Shift.AFTER))
+    private void betteruiux$drawSurfaces(CallbackInfo ci) {
+        dev.magyul.betteruiux.mc26.render.SurfaceRenderer.afterGui();
+    }
 }

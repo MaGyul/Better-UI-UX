@@ -17,7 +17,7 @@
 | 탭 | 설정 |
 |---|---|
 | 일반 | `[hotReload] enabled`, `[editor] enabled`, `[errors] overlay` |
-| 화면·HUD | `[screens] enabled`(바닐라 화면 대체, 기본 꺼짐 — 켜면 다른 모드의 버튼 같은 일부 요소가 안 보일 수 있다는 경고가 강조된다. 끄면 아래 두 칸은 흐려진다), `[screens] packs`, `[screens] foreignWidgets`, `[hud] ids` |
+| 화면·HUD | `[screens] enabled`(바닐라 화면 대체, 기본 꺼짐 — 켜면 다른 모드의 버튼 같은 일부 요소가 안 보일 수 있다는 경고가 강조된다. 끄면 아래 두 칸은 흐려진다), `[screens] packs`, `[screens] foreignWidgets`, `[hud] ids`, 월드에 놓인 UI `[displays] enabled`, `server`(서버가 놓은 것), `maxVisible`, `maxTextureMB`, `maxFps`, `maxScripted`, `scale` |
 | 스크립트 | `[scripting] enabled`, `commands`, `modules` |
 | 미디어 | `[media] remote`, `ffmpeg` |
 | 서버 | 접속할 때(클라이언트): `[server] allowScripts`, `allowOverride` · 이 컴퓨터가 서버일 때: `[server] scripts`, `scriptsMessage`, `requireMod`, `requireModMessage`, `sharePacks`, `policy` ([server-sync.md](server-sync.md)) |

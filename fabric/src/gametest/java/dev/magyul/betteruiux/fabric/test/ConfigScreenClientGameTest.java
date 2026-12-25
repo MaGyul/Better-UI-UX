@@ -68,12 +68,22 @@ public class ConfigScreenClientGameTest implements FabricClientGameTest {
                 "실행 인자로 고정된 값은 그 값으로 보이고 바꿀 수 없다");
         check(attr(ctx, "#screens-enabled", "checked") == null, "바닐라 화면 대체는 기본 꺼짐");
         check("false".equals(attr(ctx, "#screens-packs", "enabled")), "대체가 꺼져 있으면 팩 칸은 흐리다");
+        check("true".equals(attr(ctx, "#displays-enabled", "checked")) && "true".equals(attr(ctx, "#displays-server", "checked")) && "32".equals(attr(ctx, "#displays-maxVisible", "value"))
+                && "128".equals(attr(ctx, "#displays-maxTextureMB", "value")) && "2".equals(attr(ctx, "#displays-scale", "value")), "[displays] 의 기본값이 보인다");
         ctx.takeScreenshot("config-1-general");
+        pressTab(ctx, mc -> mc.font.width(dev.magyul.betteruiux.core.i18n.I18n.tr("better_uiux.config.tab.general")) + 24);   // 화면과 HUD 탭의 맨 아래: UI Display
+        ctx.waitTicks(3);
+        for (int i = 0; i < 20; i++) ctx.runOnClient(mc -> doc(mc).mouseScrolled(mc.gui.screen().width / 2, mc.gui.screen().height / 2, -1));
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("config-1-displays");
+        pressTab(ctx, mc -> 8);
+        ctx.waitTicks(3);
 
         click(ctx, "hotReload-enabled");                                     // 체크 해제
         ctx.waitTicks(2);
         check(attr(ctx, "#hotReload-enabled", "checked") == null, "체크박스를 누르면 꺼진다(속성 없음)");
         ctx.runOnClient(mc -> doc(mc).query("#hud-ids").setAttr("value", "a, \"b\""));   // 따옴표는 지운다(파서가 escape 를 모른다)
+        ctx.runOnClient(mc -> doc(mc).query("#displays-maxFps").setAttr("value", "60"));
         click(ctx, "save");
         ctx.waitFor(mc -> !(mc.gui.screen() instanceof UiScreen));
         check(ctx.computeOnClient(mc -> mc.gui.screen() == parent), "저장하면 이전 화면으로 돌아간다");
@@ -81,6 +91,7 @@ public class ConfigScreenClientGameTest implements FabricClientGameTest {
         check(saved.contains("# 테스트 주석") && saved.contains("# 핫리로드 주석"), "주석은 남는다:\n" + saved);
         check(saved.contains("enabled = false"), "바뀐 값을 쓴다:\n" + saved);
         check(saved.contains("[hud]") && saved.contains("ids = \"a, b\""), "없던 섹션은 더한다:\n" + saved);
+        check(saved.contains("[displays]") && saved.contains("maxFps = 60") && !saved.contains("maxVisible"), "숫자는 따옴표 없이, 바꾼 것만 쓴다:\n" + saved);
         check(saved.contains("overlay = \"off\"") && saved.contains("remote = \"pinned\""), "바뀌지 않은 값과 고정된 값은 그대로:\n" + saved);
         check(!saved.contains("[server]") && !saved.contains("[screens]"), "바꾸지 않은 기본값은 쓰지 않는다:\n" + saved);
     }
@@ -207,6 +218,25 @@ public class ConfigScreenClientGameTest implements FabricClientGameTest {
             UiElement el = doc(mc).query(selector);
             return el == null ? null : el.attr(name);
         });
+    }
+
+    /** 탭 머리글을 누른다({@code x} 는 머리글 왼쪽에서부터). */
+    private static void pressTab(ClientGameTestContext ctx, java.util.function.ToIntFunction<net.minecraft.client.Minecraft> x) {
+        ctx.runOnClient(mc -> {
+            LayoutBox tabs = find(doc(mc).layout(), "tabs");
+            int px = tabs.x + x.applyAsInt(mc), py = tabs.y + 5;
+            doc(mc).mousePressed(px, py, 0);
+            doc(mc).mouseReleased(px, py, 0);
+        });
+    }
+
+    private static LayoutBox find(LayoutBox b, String tag) {
+        if (b.tag().equals(tag)) return b;
+        for (LayoutBox c : b.children) {
+            LayoutBox f = find(c, tag);
+            if (f != null) return f;
+        }
+        return null;
     }
 
     private static void click(ClientGameTestContext ctx, String id) {

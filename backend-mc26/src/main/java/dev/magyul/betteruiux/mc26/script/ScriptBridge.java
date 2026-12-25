@@ -72,6 +72,12 @@ public final class ScriptBridge {
         return n;
     }
 
+    /** 스크립트가 붙어 있는 문서가 온 곳(없으면 null): 모듈이 상대 경로를 풀 때. */
+    public static UiLocation locationOf(UiDocument doc) {
+        for (Attached a : LIVE) if (a.doc == doc && !a.closed) return a.loc;
+        return null;
+    }
+
     public static final class Attached {
         { LIVE.add(this); }
 

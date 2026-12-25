@@ -134,6 +134,9 @@ public final class ServerSyncCore {
          */
         private final Map<String, Integer> replacedCloses = new HashMap<>();
         private final Map<String, Object> state = new LinkedHashMap<>();
+        /** 이 플레이어에게 보이는 서버 표시물(엔티티 번호 → 내용). 인사 전이면 인사 뒤에 보낼 것이다. */
+        private final Map<Integer, DisplayContent> displays = new LinkedHashMap<>();
+        private final RateLimiter displayLimiter;
         private final Deque<BundleChunk> pending = new ArrayDeque<>();
         private long pendingBytes;
         private BundleManifest sentManifest;
@@ -153,6 +156,7 @@ public final class ServerSyncCore {
             this.nanos = nanos;
             this.messages = new RateLimiter(100, 200, nanos);
             this.actionLimiter = new RateLimiter(5, 10, nanos);
+            this.displayLimiter = new RateLimiter(SyncLimits.DISPLAYS_PER_SECOND, SyncLimits.MAX_DISPLAYS, nanos);
         }
 
         public String playerId() { return playerId; }
@@ -230,6 +234,7 @@ public final class ServerSyncCore {
             // 빈 번들도 보낸다: 클라이언트가 지난 접속의 캐시(옛 화면)를 지우게 한다
             if (!b.manifest().hash().equals(h.bundleHash())) sendManifest(b.manifest());
             if (!state.isEmpty()) out.send(new StateSnapshot(new LinkedHashMap<>(state)));
+            displays.forEach((entity, content) -> out.send(new SyncMessage.DisplaySet(entity, content)));
         }
 
         /** 번들이 바뀌었다: 클라이언트가 가진 것과 비교하도록 새 매니페스트를 다시 보낸다. */
@@ -423,5 +428,34 @@ public final class ServerSyncCore {
         }
 
         public Map<String, Object> state() { return Map.copyOf(state); }
+
+        /**
+         * 이 플레이어가 보고 있는 Display 엔티티에 UI 를 보인다(F13d). 같은 내용이면 다시 보내지 않는다. 인사 전이면 남겨 두었다가 인사가 끝날 때 보낸다.
+         *
+         * @return 이 내용이 전해졌거나 전해질 것이면 true. 한도(표시물 수, 초당 메시지)에 걸렸거나 서버 기능이 꺼져 있으면 false 이고, 나중에 다시 부르면 된다
+         */
+        public boolean showDisplay(int entity, DisplayContent content) {
+            if (disabled || helloSeen && !active) return false;
+            DisplayContent old = displays.get(entity);
+            if (content.equals(old)) return true;
+            if (old == null && displays.size() >= SyncLimits.MAX_DISPLAYS) return false;
+            if (active) {
+                if (!displayLimiter.allow()) return false;
+                out.send(new SyncMessage.DisplaySet(entity, content));
+            }
+            displays.put(entity, content);
+            return true;
+        }
+
+        /** 엔티티에서 UI 를 뗐다: 보이던 것이면 알린다. */
+        public void clearDisplay(int entity) {
+            if (displays.remove(entity) != null && active()) out.send(new SyncMessage.DisplayClear(entity));
+        }
+
+        /** 플레이어가 그 엔티티를 더 보지 않는다. 클라이언트는 엔티티가 없어진 것으로 알므로 알리지 않는다. */
+        public void forgetDisplay(int entity) { displays.remove(entity); }
+
+        /** 지금 보이는(인사 전이면 보일) 표시물의 엔티티 번호. */
+        public Set<Integer> displays() { return Set.copyOf(displays.keySet()); }
     }
 }

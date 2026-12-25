@@ -91,6 +91,22 @@ public final class UiConfig {
             # 서버가 보낸 팩의 셰이더. 끄면 로컬 팩의 셰이더만 그린다(드라이버 버그 같은 남은 위험이 걱정될 때)
             # serverShaders = true
 
+            [displays]
+            # 월드에 놓인 UI(UI Display, 모드·스크립트·서버가 놓는다). 끄면 보이지 않는다
+            # enabled = true
+            # 서버가 놓은 것. 끄면 내 모드와 스크립트가 놓은 것만 보인다
+            # server = true
+            # 한 번에 보이는 수(1~256, 가까운 것부터)
+            # maxVisible = 32
+            # 텍스처에 쓰는 그래픽 메모리(MB, 1~2048)
+            # maxTextureMB = 128
+            # 초당 다시 그리는 횟수의 상한(1~240). 작게 보이는 것은 이보다 적게 그린다
+            # maxFps = 30
+            # 스크립트를 함께 돌리는 문서 수(0~64)
+            # maxScripted = 8
+            # 1 GUI px 를 텍스처 점 몇 개로 그릴지(1~4). 크면 가까이서 또렷하지만 메모리를 제곱으로 더 쓴다
+            # scale = 2
+
             [media]
             # https 이미지/영상: pinned(#sha256= 핀이 있는 주소만) | on(핀 없는 주소도) | off
             remote = "pinned"
@@ -256,6 +272,18 @@ public final class UiConfig {
                 yield def;
             }
         };
+    }
+
+    /** {@code min}~{@code max} 로 자른 정수 값. 없거나 비어 있으면 {@code def}, 숫자가 아니면 {@code def} 와 경고(한 번). */
+    public int integer(String key, int def, int min, int max) {
+        String v = get(key);
+        if (v == null || v.isBlank()) return def;
+        try {
+            return (int) Math.clamp(Long.parseLong(v.trim()), min, max);
+        } catch (NumberFormatException e) {
+            warn("config " + key + ": \"" + v + "\" is not a whole number; using " + def);
+            return def;
+        }
     }
 
     /**

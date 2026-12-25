@@ -67,7 +67,7 @@ Each module, and each function within it, has a level.
 | READ | Reading state and harmless actions (UI sounds, navigating between screens) | Allowed |
 | WRITE | Changing game state or reaching outside (saving options, connecting, sending chat or commands) | `require` throws `SecurityError` |
 
-- A READ module can contain WRITE functions (`uiux:screen` `press`, `uiux:hud` `hide`/`show`, `uiux:inventory` `click`/`quickMove`/`drop`/`close`). On a server-opened screen only those functions throw `SecurityError`.
+- A READ module can contain WRITE functions (`uiux:screen` `press`, `uiux:hud` `hide`/`show`, `uiux:inventory` `click`/`quickMove`/`drop`/`close`, `uiux:display` `show`). On a server-opened screen only those functions throw `SecurityError`.
 - Players choose which modules scripts may load with `[scripting] modules` in `config.toml`. The setting applies on top of the rule above.
 
 ```toml
@@ -102,6 +102,7 @@ See [Configuration](Configuration) for the rest of the `[scripting]` section.
 | [`uiux:hud`](#uiuxhud) | READ (`hide`/`show` WRITE) | HUD layers, boss bars, sidebar, tab list, titles |
 | [`uiux:chat`](#uiuxchat) | WRITE | Chat history, sending, command suggestions |
 | [`uiux:advancements`](#uiuxadvancements) | READ | Advancement tabs and trees |
+| [`uiux:display`](#uiuxdisplay) | READ (`show` and changing a display WRITE) | Screens placed in the world |
 
 Other mods can add their own modules — see [Modules added by mods](#modules-added-by-mods).
 
@@ -465,6 +466,76 @@ READ. Only what the server has sent is visible; hidden advancements stay out unt
 
 **Advancement**: `{id, parent, depth, title, description, icon, frame, done, percent, progressText}` — `parent` is `null` for a root, `depth` 0 at the root,
 `icon` an ItemInfo, `frame` `task`/`goal`/`challenge`, `percent` 0–1, `progressText` like `"3/10"` or `null`. No events.
+
+## uiux:display
+
+READ, with `show` and the display's `move`/`set`/`close` WRITE. Places a screen in the world, like a vanilla `text_display` that shows UIML. Displays are visual only: no clicks, no collision, no sound ([Displays in the world](Java-API#displays-in-the-world)).
+
+```js
+const display = require('uiux:display');
+const sign = display.show('./sign.uiml', {x: 10.5, y: 65, z: -3.5, data: {price: 120}});
+sign.set('price', 130);          // sign.uiml shows it with {price}
+```
+
+| Member | Returns | Level | Notes |
+|---|---|---|---|
+| `show(screen: string, options)` | Display | **WRITE** | `screen` is a screen id (`mypack:sign`) or a path from this document (`./sign.uiml`). Up to 64 per document, then `QuotaExceededError`. Outside a world, or from a script inside a display: `InvalidStateError`. Bad options: `TypeError` |
+| `self` | object \| null | READ | For a script inside a display: `{screen, width, height, x, y, z, dimension, distance, visible, entity}`. `null` if this document is not in a display. If several displays share the document, the nearest one |
+
+**Options** of `show`. Give `x`, `y` and `z`, or `entity`, but not both.
+
+| Option | Default | Notes |
+|---|---|---|
+| `x`, `y`, `z` | — | Where the middle of the bottom edge goes |
+| `entity` | — | Follow this entity: a UUID or a player name. The display closes when the entity is gone from this client |
+| `offset` | `{x: 0, y: 0, z: 0}` | Distance from the entity's feet, in blocks |
+| `yaw`, `pitch` | towards the player | Degrees. Only the front is drawn. Without `yaw` the display faces the player as they stand when it is placed |
+| `dimension` | the current one | Dimension id. The display is only seen there |
+| `width`, `height` | `160`, `90` | Document size, 1–1024. 40 pixels are one block |
+| `billboard` | `fixed` | `fixed`, `vertical`, `horizontal` or `center`, as in vanilla |
+| `viewRange` | `64` | How far away it is still seen, in blocks |
+| `fullBright` | `false` | Ignore the light around it |
+| `params` | `{}` | Open params: strings, numbers and booleans. Read with `{params.name}` |
+| `data` | — | Values for this display only. They become `document.data` in its document: `{name}` |
+
+**Display**
+
+| Member | Notes |
+|---|---|
+| `move({x, y, z, yaw, pitch, dimension})` | Moves it. What you leave out stays as it is. A display that followed an entity stops there |
+| `set(name, value)`, `set({name: value})` | Changes `document.data` of its document. Only if `show` got `data` (`{}` is enough), otherwise `InvalidStateError` |
+| `close()` | Removes it |
+| `closed` | `true` after `close()`, after leaving the world, and when the entity to follow does not exist or is gone |
+| `screen` | What you passed to `show` |
+
+After a display has closed, `move`, `set` and `close` do nothing.
+
+Inside the display, read `self` in a timer rather than at the top level. Like other calls that ask the game, it throws `TimeoutError` if the game freezes for more than 250 ms, and at the top level that would stop the script:
+
+```js
+setInterval(() => {
+  const me = display.self;
+  if (me) document.getElementById('distance').setAttribute('text', me.distance.toFixed(1));
+}, 500);
+```
+
+- A display closes together with the document that placed it. To keep one after a screen closes, place it from a [HUD](HUD) document.
+- `show` does not wait. If the entity is not found, the document gets a warning and `closed` becomes `true`. If the screen can't be read, the display shows the error.
+- Displays without `data` share one document when screen, size and `params` are the same, so many copies cost little. Prefer that when they all show the same thing.
+- At most 8 display documents run scripts at once ([`[displays]`](Configuration#displays)).
+- Editing a file of the pack reloads the document that placed the displays, so they close and its script starts again.
+- If a script is rebuilt after running into the statement limit, the displays it had placed are removed. Top-level code runs again, `onInit` does not.
+
+A HUD document stays when you change worlds, but its displays close. To keep one in place, check it with a top-level timer:
+
+```js
+const display = require('uiux:display');
+const player = require('uiux:player');
+let sign = null;
+setInterval(() => {
+  if (player.info && (!sign || sign.closed)) sign = display.show('./sign.uiml', {x: 10.5, y: 65, z: -3.5, yaw: 180});
+}, 1000);
+```
 
 ## Modules added by mods
 

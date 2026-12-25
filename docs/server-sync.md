@@ -3,7 +3,7 @@
 서버가 클라이언트에 XML 화면을 내려보내고, 값을 바꾸고, 버튼 동작을 받는 기능. 설계 배경은 [server-sync-plan.md](server-sync-plan.md).
 
 - 이 모드가 **양쪽에 모두** 있으면 서버 기능이 켜지고, 한쪽에만 있으면 서버 기능만 꺼진다(접속과 로컬 기능은 그대로).
-- 채널: `better_uiux:sync`(NeoForge는 optional 채널이라 모드 없는 클라이언트도 접속 가능). 프로토콜 버전(지금 2)이 다르면 서버 기능을 끈다.
+- 채널: `better_uiux:sync`(NeoForge는 optional 채널이라 모드 없는 클라이언트도 접속 가능). 프로토콜 버전(지금 3)이 다르면 서버 기능을 끈다. 버전을 올리면 서버와 클라이언트의 모드를 함께 올려야 한다.
 
 ## 서버: 화면 배포
 
@@ -48,6 +48,25 @@
 값이 아직 없을 때 `{server.키}` 는 빈 문자열로 보인다.
 값이 JSON 배열·객체 글자(`[...]`, `{...}`)면 경로와 반복에 쓸 수 있다: `{server.top.0.name}`, `<for each="server.top" as="p">{p.name}</for>`
 ([widgets.md](widgets.md#반복과-조건-for--if)). `{server.top}` 자체는 받은 글자 그대로 보인다. Java 에서는 `UiDocument.bindJson(이름, 공급자)`.
+
+## 서버: 월드에 놓인 UI (F13d)
+
+바닐라 Display 엔티티(`item_display`·`block_display`·`text_display`)에 화면을 붙인다. 엔티티 자리에 그려지고, 충돌하지 않고 누를 수 없다.
+설계와 이유는 [ui-display-plan.md](ui-display-plan.md#f13d-서버-표시물).
+
+```
+/serverui display spawn <화면id> [<폭> <높이> [<위치> [<회전>]]]   # 빈 item_display 를 만들어 붙인다
+/serverui display set <엔티티들> <화면id> [<폭> <높이>]
+/serverui display clear <엔티티들>                                # UI 만 뗀다. 엔티티도 없애려면 /kill
+/summon item_display ~ ~2 ~ {billboard:"vertical",data:{better_uiux:{ui:"server:shop",width:160,height:90,params:{who:"Alex"}}}}
+```
+
+- 엔티티의 `data` 태그에 적으므로 월드와 함께 저장된다. `/data merge` 로 바꾸면 1초 안에 반영된다. 쓸 수 없는 태그는 무시하고 까닭을 서버 로그에 남긴다.
+- 크기는 GUI px(16~1024, 40px 가 1블록)이고 엔티티의 자리가 사각형의 아래 가운데다. 자리·방향·`billboard`·`transformation`·`brightness`·`view_range` 는 엔티티의 것을 따른다.
+- 모드 코드: `ServerSync.setDisplay(display, DisplayContent.of("server:shop").size(160, 90).params(Map.of("who", "Alex")))`, `clearDisplay`, `display`.
+- 자주 바뀌는 값은 `params` 대신 `{server.키}` 로 준다. `params` 가 바뀌면 문서를 새로 읽는다.
+- 한 플레이어에게 512개, 초당 200개까지 보낸다(못 보낸 것은 1초 뒤에 다시). 클라이언트는 `[displays] server = false` 로 서버의 것만 끌 수 있다.
+- 명령의 화면 id 는 소문자만 된다(바닐라의 id 인자). 이름공간을 안 적으면 낱개 화면이다.
 
 ## 버튼 동작
 

@@ -17,6 +17,7 @@ import dev.magyul.betteruiux.mc26.sync.SyncPayload;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -54,6 +55,9 @@ public final class BetterUiuxFabric implements ModInitializer {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> ServerSync.onJoin(handler.getPlayer()));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> ServerSync.onDisconnect(handler.getPlayer()));
         ServerTickEvents.END_SERVER_TICK.register(server -> ServerSync.tick());
+        // 월드에 놓인 UI(F13d): 플레이어가 Display 엔티티를 보기 시작하면 붙은 UI 를 알린다
+        EntityTrackingEvents.START_TRACKING.register((entity, player) -> ServerSync.onStartTracking(player, entity));
+        EntityTrackingEvents.STOP_TRACKING.register((entity, player) -> ServerSync.onStopTracking(player, entity));
         // 권한: Fabric API 의 permission-api-v1(LuckPerms 등 권한 플러그인이 제공). 값이 없으면 기본 권한 레벨.
         Perms.setChecker((player, node) -> ((PermissionContextOwner) player).checkPermission(node.id, node.level));
         if (System.getProperty("betteruiux.perm.file") != null) PermissionEvents.ON_REQUEST.register(new DevPermissions());

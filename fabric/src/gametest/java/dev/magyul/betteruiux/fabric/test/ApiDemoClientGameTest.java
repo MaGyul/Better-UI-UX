@@ -25,7 +25,7 @@ import net.minecraft.client.Minecraft;
  */
 @SuppressWarnings("UnstableApiUsage")
 public class ApiDemoClientGameTest implements FabricClientGameTest {
-    private static final List<String> PAGES = List.of("screen", "game", "text", "options", "worlds", "player", "media", "hud");
+    private static final List<String> PAGES = List.of("screen", "game", "text", "options", "worlds", "player", "media", "hud", "display");
     /** 누르지 않는 버튼(앞부분이 같으면). */
     private static final List<String> SKIP = List.of("screen.open(", "screen.back(", "game.openScreen(", "game.openVanilla(", "game.openLink(",
             "game.openFolder('screenshots')", "worlds.create(", "await keybinds.capture(", "options.cycle(", "options.setSlider(", "options.save(",
@@ -50,6 +50,7 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
                 world.getServer().runCommand("give @a minecraft:diamond 3");
                 for (String page : PAGES) runPage(ctx, page);
                 childScreenRoundTripKeepsOneSetOfButtons(ctx);
+                check(ctx.computeOnClient(mc -> UiApi.displays().all()).isEmpty(), "display 페이지를 떠나면 놓은 것도 닫힌다");
                 scriptBuiltElementsInTheFirstFrame(ctx);
                 worldsRejectPathsOutsideTheList(ctx);
                 hudLayersFromScripts(ctx);
@@ -90,6 +91,7 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
         check(problems.isEmpty(), page + " 페이지의 버튼 결과가 예상과 다르다:\n  " + String.join("\n  ", problems));
         check(ctx.computeOnClient(mc -> doc(mc).warnings()).isEmpty(), page + ": 경고가 없어야 한다: " + ctx.computeOnClient(mc -> doc(mc).warnings()));
         if (page.equals("player")) playerPageSlots(ctx);
+        if (page.equals("display")) displayPageSign(ctx);
         ctx.takeScreenshot("api-demo-" + page);
     }
 
@@ -152,6 +154,15 @@ public class ApiDemoClientGameTest implements FabricClientGameTest {
             return out.toString();
         });
         check(bad.isEmpty(), "player 페이지의 칸·모델:" + bad);
+    }
+
+    /** display 페이지의 첫 버튼이 놓은 화면이 월드에 그려지고, 그 안의 스크립트가 거리를 적는다. */
+    private void displayPageSign(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> doc(mc).activate(doc(mc).queryAll("button.code").getFirst()));
+        ctx.waitFor(mc -> UiApi.displays().all().size() == 1 && UiApi.displays().all().getFirst().document() instanceof UiDocument d
+                && !"-".equals(d.query("#distance").attr("text")) && dev.magyul.betteruiux.mc26.display.DisplayManager.stats().textures() == 1, 400);
+        check(ctx.computeOnClient(mc -> UiApi.displays().all().getFirst().document().warnings()).isEmpty(), "놓인 화면에 경고가 없어야 한다");
+        ctx.waitTicks(10);
     }
 
     /**

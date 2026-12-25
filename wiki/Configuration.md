@@ -45,7 +45,7 @@ If it fails to load, a plain vanilla screen says so (`Couldn't open the settings
 - In text fields, `"`, `\` and line breaks are removed when saving (the file format has no escapes).
 - When changes apply:
   - Most settings (hot reload, editor, error screen, scripts, screen replacement): the next time a screen opens.
-  - `[hud] ids`, `[editor] bridge`, `[editor] linkedPacks` and `[editor] types`: when you save in the config screen or run `/uiux packs reload` (the bridge opens or closes, types are written again). Edits to the file alone are picked up on the next restart or reload.
+  - `[displays]`, `[hud] ids`, `[editor] bridge`, `[editor] linkedPacks` and `[editor] types`: when you save in the config screen or run `/uiux packs reload` (the bridge opens or closes, types are written again). Edits to the file alone are picked up on the next restart or reload.
   - `[media] ffmpeg`: after restarting the game. `/uiux types` and `/uiux bridge` work at any time; a bridge opened with `/uiux bridge` stays open on a reload unless `bridge` is `off`.
   - `[server]` settings for hosting: the next time a server starts (singleplayer and LAN included).
 
@@ -113,6 +113,20 @@ The editor also stores its panel state here (`leftCollapsed`, `rightCollapsed`, 
 | Key | Default | Screen | Meaning |
 |---|---|---|---|
 | `ids` | `""` | Screens & HUD | Document ids always drawn on the [HUD](HUD), comma separated, for example `"hud_demo"`. The `hud` entries of loaded packs' manifests are added to these |
+
+### [displays]
+
+[Displays](Java-API#displays-in-the-world) are UI documents that mods, [scripts](Script-Modules#uiuxdisplay), or [the server you play on](Server-Sync#displays-in-the-world) place in the world.
+
+| Key | Default | Screen | Meaning |
+|---|---|---|---|
+| `enabled` | `true` | Screens & HUD | Show displays. Off: they are not drawn and their documents are closed |
+| `server` | `true` | Screens & HUD | Show displays placed by servers. Off: only the ones from your own mods and scripts are shown |
+| `maxVisible` | `32` | Screens & HUD | How many are shown at once; the nearest ones win. 1–256 |
+| `maxTextureMB` | `128` | Screens & HUD | Graphics memory for their textures, nearest first. 1–2048 |
+| `maxFps` | `30` | Screens & HUD | Upper limit of redraws per second for one display. Displays that look small are redrawn less often, and at most 8 are redrawn in one frame. 1–240 |
+| `maxScripted` | `8` | Screens & HUD | How many display documents run scripts at once. The others are shown without their scripts until a place is free. 0–64 |
+| `scale` | `2` | Screens & HUD | Texture points per GUI pixel. Higher is sharper up close, but memory use grows with its square. 1–4 |
 
 ### [scripting]
 

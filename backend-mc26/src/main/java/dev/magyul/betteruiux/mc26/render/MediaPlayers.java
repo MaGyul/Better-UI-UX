@@ -43,6 +43,12 @@ public final class MediaPlayers {
         doc.setMediaHost(h);
     }
 
+    /** 이 문서의 소리를 늘 끈다(UI Display, D54). {@code muted="false"} 와 스크립트보다 앞선다. {@link #attach} 다음에 부른다. */
+    public static void silence(UiDocument doc) {
+        Host h = DOCS.get(doc);
+        if (h != null) h.silent = true;
+    }
+
     /** 문서를 닫거나 바꿀 때(렌더 스레드): 소리를 바로 멈추고 텍스처를 놓는다. */
     public static void release(UiDocument doc) {
         if (doc == null) return;
@@ -193,6 +199,7 @@ public final class MediaPlayers {
         final Map<Integer, UiDocument.MediaState> snapshots = new ConcurrentHashMap<>();
         /** 이벤트를 낸 마지막 상태(렌더 스레드만): 프레임 사이에 바뀐 것(스크립트의 play() 등)도 이벤트가 나가게 따로 둔다. */
         private final Map<Integer, UiDocument.MediaState> evented = new HashMap<>();
+        boolean silent;
         volatile long lastFrameMs = System.currentTimeMillis();
         private long lastScanMs;
 
@@ -238,7 +245,7 @@ public final class MediaPlayers {
                     }
                     seen.add(n.uid());
                     MediaPlayer p = ensure(n, tag.equals("video"), src);
-                    applyAttributes(p, n);
+                    applyAttributes(p, n, silent);
                 }
             }
             players.entrySet().removeIf(e -> {
@@ -282,7 +289,7 @@ public final class MediaPlayers {
                 p.release();
             }
             p = new MediaPlayer(video, src);
-            applyAttributes(p, n);
+            applyAttributes(p, n, silent);
             players.put(n.uid(), p);
             nodes.put(n.uid(), n);
             snapshots.put(n.uid(), p.mediaState());
@@ -331,11 +338,11 @@ public final class MediaPlayers {
     }
 
     /** 노드 속성 → 재생기(바뀐 것만 반영). 스크립트가 바꾼 속성도 다음 찾기 때 반영된다. */
-    static void applyAttributes(MediaPlayer p, UiNode n) {
+    static void applyAttributes(MediaPlayer p, UiNode n, boolean silent) {
         boolean v = p.video;
         p.autoplay = flag(n.attr("autoplay"), v);
         p.setLoop(flag(n.attr("loop"), v));
-        p.setMuted(flag(n.attr("muted"), v));
+        p.setMuted(silent || flag(n.attr("muted"), v));
         p.setPlaybackRate(rate(n.attr("playbackrate")));
         p.setPreservesPitch(flag(n.attr("preservespitch"), true));
         p.setVolume(volume(n.attr("volume")));

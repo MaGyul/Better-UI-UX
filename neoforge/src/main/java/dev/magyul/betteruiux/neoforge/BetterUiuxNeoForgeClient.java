@@ -36,6 +36,17 @@ public final class BetterUiuxNeoForgeClient {
         // <mc-viewer>: 가상 월드를 GUI Picture-in-Picture 로 그리는 렌더러를 등록한다.
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent e) ->
                 e.register(dev.magyul.betteruiux.mc26.viewer.McViewerRenderState.class, dev.magyul.betteruiux.mc26.viewer.McViewerPip::new));
+        // UI Display(F13): 표면을 그리는 두 번째 GuiRenderer(PiP 렌더러는 바닐라 엔티티 것과 우리 것만).
+        dev.magyul.betteruiux.mc26.render.SurfaceRenderer.install((state, features) -> new net.minecraft.client.gui.render.GuiRenderer(state, features, java.util.List.of(
+                new net.neoforged.neoforge.client.gui.PictureInPictureRendererRegistration<>(net.minecraft.client.renderer.state.gui.pip.GuiEntityRenderState.class,
+                        () -> new net.minecraft.client.gui.render.pip.GuiEntityRenderer(Minecraft.getInstance().getEntityRenderDispatcher())),
+                new net.neoforged.neoforge.client.gui.PictureInPictureRendererRegistration<>(dev.magyul.betteruiux.mc26.viewer.McViewerRenderState.class,
+                        dev.magyul.betteruiux.mc26.viewer.McViewerPip::new))));
+        dev.magyul.betteruiux.mc26.display.DisplayManager.init();
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent e) ->
+                dev.magyul.betteruiux.mc26.display.DisplayManager.extract(e.getLevel(), e.getCamera()));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent e) ->
+                dev.magyul.betteruiux.mc26.display.DisplayManager.submit(e.getSubmitNodeCollector(), e.getPoseStack()));
         // 서버 동기화(채널은 공통 진입점이 등록): 접속하면 인사를 보내고, 서버가 보낸 것은 렌더 스레드에서 처리한다.
         ClientSync.init(baseDir);
         ClientSync.setSender(p -> ClientPacketDistributor.sendToServer(p));
@@ -105,6 +116,7 @@ public final class BetterUiuxNeoForgeClient {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.script.module.BuiltinModules.tick());   // require('uiux:...') 모듈의 이벤트
         dev.magyul.betteruiux.mc26.render.MediaSoundInstance.setFactory(NeoMediaSound::new);   // <video>/<audio> 소리
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.render.MediaPlayers.tick());   // 안 그려지는 문서의 소리 정리
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.display.DisplayManager.tick());   // UI Display: 월드를 나가거나 엔티티가 없어지면 닫는다
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.script.TypesWriter.tick());   // 스크립트 타입 정의(로딩 뒤 한 번)
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> dev.magyul.betteruiux.mc26.bridge.GameBridge.tick());   // 편집기 브리지(개발 중일 때)
         // 바닐라(와 모드) HUD 레이어 숨기기(<hud hide>, uiux:hud.hide)

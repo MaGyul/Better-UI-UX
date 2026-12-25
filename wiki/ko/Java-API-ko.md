@@ -260,6 +260,42 @@ UiApi.registerWidget("mana-bar", ManaBar::new,
   공통 속성과 CSS 속성 이름은 언제나 받아들입니다. `Kind`는 `LEAF`, `CONTAINER`, `META`입니다.
 - 위젯은 그것을 쓰는 문서가 열리기 전에 등록하세요. 먼저 열린 문서는 다시 불러올 때까지 그 태그를 모르는 태그로 봅니다.
 
+## 월드에 놓는 표시물
+
+UI 표시물은 월드에 놓는 UIML 문서입니다. 바닐라 `text_display`와 비슷하지만 글자 대신 화면을 보여 줍니다. 충돌이 없고 클릭할 수 없으며, 이 클라이언트에만 있습니다.
+서버에서 모든 플레이어에게 보이도록 놓으려면 [서버가 놓는 표시물](#서버가-놓는-표시물)을 보세요. 스크립트에서는 [`uiux:display`](Script-Modules-ko#uiuxdisplay)로 놓습니다.
+
+```java
+UiDisplay sign = UiApi.displays().show(UiDisplaySpec.of("mymod:shop/sign")
+        .size(160, 90)                                          // GUI pixels; 40 px = 1 block
+        .at(level.dimension(), pos, yaw, pitch)                 // or .follow(entity, new Vec3(0, 2.3, 0))
+        .billboard(Display.BillboardConstraints.VERTICAL)
+        .viewRange(48)
+        .bind("price", () -> price));                           // {price}, for this display only
+
+sign.move(newPos, yaw, pitch);
+sign.close();
+```
+
+| `UiDisplaySpec` | 하는 일 |
+|---|---|
+| `of(id)` | 보여 줄 화면. id는 `UiApi.open`과 같습니다. 서버가 보낸 팩은 쓸 수 없습니다 |
+| `size(width, height)` | 문서를 배치하는 크기(GUI 픽셀). 기본값 160×90, 최대 1024×1024 |
+| `at(dimension, pos, yaw, pitch)` | 고정된 자리. `pos`는 아래쪽 가운데입니다. yaw가 0이면 남쪽(+z)에서 읽는 방향입니다 |
+| `follow(entity, offset)`, `facing(yaw, pitch)` | 엔티티의 위치에서 `offset`(월드 축 기준)만큼 떨어진 곳을 따라다닙니다. 엔티티가 돌아도 함께 돌지 않으니, 방향은 `facing`이나 `billboard`로 정하세요 |
+| `billboard(constraints)` | 바닐라의 같은 옵션처럼 카메라 쪽으로 돕니다(기본값 `FIXED`) |
+| `viewRange(blocks)` | 이보다 멀면 그리지 않습니다(기본값 64) |
+| `fullBright(true)` | 놓인 자리의 밝기를 무시합니다 |
+| `params(map)` | 문서에 넘기는 값. 문서에서는 `{params.key}`, 스크립트에서는 `uiux:screen`의 `params`로 읽습니다 |
+| `bind(name, supplier)` | 이 표시물에서만 쓰는 `{name}` 값. 파일을 다시 불러와도 남아 있습니다 |
+
+- 화면, 크기, params가 같은 표시물은 문서 하나(와 그 스크립트)를 함께 씁니다. 그래서 같은 간판을 100개 놓아도 하나일 때보다 비용이 조금만 늘어납니다. `bind`를 쓴 표시물은 자기 문서를 따로 가집니다.
+- 표시물은 `close()`를 부르거나, 플레이어가 월드를 나가거나, 따라다니던 엔티티가 클라이언트에서 사라지면 닫힙니다. 다른 차원에 있는 동안에는 열려 있지만 보이지 않습니다.
+- 불러올 수 없는 화면은 예외를 던지지 않고 같은 크기의 오류 패널을 보여 줍니다. 파일을 고치면 바로 바뀝니다.
+- `show`는 월드 밖이거나 클라이언트 스레드가 아니면 `IllegalStateException`을, 놓을 자리를 정하지 않은 spec이면 `IllegalArgumentException`을 던집니다.
+- `onDocumentOpened`와 `onDocumentClosed`는 이 문서들에도 실행됩니다. 표시물의 뒷면은 그리지 않고, 영상은 소리 없이 재생합니다.
+- 한 번에 보이는 수와 다시 그리는 횟수는 설정의 [`[displays]`](Configuration-ko#displays)가 제한합니다. 드물게 다시 그려도 애니메이션의 속도는 그대로입니다.
+
 ## 대체 화면
 
 화면을 대체하는 팩은 `vanilla-field`와 `uiux:screen.vanillaValue`로 화면의 값을 읽지만, 허용 목록에 있는 멤버만 읽을 수 있습니다
@@ -380,6 +416,7 @@ ServerSync.close(player, "mymod:shop");
 | `ServerSync.session(player).clear(key)` | 값을 지웁니다(플레이어가 들어오기 전에는 `session`이 `null`) |
 | `ServerSync.registerAction(id, schema, handler)` | 이 서버가 그 플레이어에게 연 모든 화면에서 오는 `onClick="server:<id>"`를 받습니다 |
 | `ServerSync.registerAction(id, schema, uiIds, handler)` | 같되, 나열한 화면 id에서 온 것만 받습니다. 다른 열린 화면에서 보낸 액션은 거부합니다 |
+| `ServerSync.setDisplay(display, content)`, `clearDisplay(display)`, `display(display)` | Display 엔티티에 화면을 붙이거나, 떼거나, 붙은 내용을 읽습니다(아래 참고) |
 | `ServerSync.player(uuid)` | 서버 기능이 있는 접속 플레이어를 현재 `ServerPlayer`로(또는 `null`). UUID를 문자열로 줘도 됩니다 |
 
 - id에는 글자, 숫자, `_ . : - /`를 쓰고 128자까지입니다. `open`/`set`은 잘못된 id, 지원하지 않는 타입이나 너무 긴 값,
@@ -395,6 +432,26 @@ ServerSync.close(player, "mymod:shop");
 - 스키마 밖의 인수는 믿지 마세요. 플레이어가 그 액션이 요청하는 일을 해도 되는지 확인하세요.
 - 액션 id와 모든 화면 id는 올바른 id여야 하며(위 참고), 아니면 `registerAction`이 `IllegalArgumentException`을 던집니다. 같은 id를 다시 등록하면 핸들러와 화면 id를 바꿉니다.
 - `ServerSync.core().registerAction(id, schema[, uiIds], handler)`는 로더가 필요 없는 core 형태입니다. 핸들러는 플레이어 UUID를 문자열로 받는 `(playerId, uiId, args)`입니다.
+
+### 서버가 놓는 표시물
+
+`ServerSync.setDisplay`는 바닐라 Display 엔티티에 화면을 붙입니다. 가까이 있는 플레이어 가운데 모드가 있는 모두에게 보입니다.
+
+```java
+var sign = new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY, level);
+sign.setPos(x, y, z);
+ServerSync.setDisplay(sign, DisplayContent.of("server:shop")     // core.sync.DisplayContent
+        .size(160, 90)                                           // GUI pixels, 16 to 1024; 40 px = 1 block
+        .params(Map.of("who", "Alex")));                         // {params.who}
+level.addFreshEntity(sign);
+
+ServerSync.clearDisplay(sign);                                   // removes the UI, not the entity
+```
+
+- 내용은 엔티티의 `data` 태그에 쓰므로 월드와 함께 저장됩니다. `ServerSync.display(entity)`로 다시 읽습니다(없거나 쓸 수 없는 내용이면 `null`).
+- `DisplayContent`는 잘못된 id나 크기, 8KB를 넘는 params, 문자열·숫자·불리언이 아닌 param에 `IllegalArgumentException`을 던집니다.
+- 자주 바뀌는 값에는 `ServerSync.set`과 `{server.key}`를 쓰세요. params를 바꾸면 문서를 다시 불러옵니다.
+- 태그 형식, 명령어, 제한은 [서버 동기화](Server-Sync-ko#월드에-놓는-표시물)에 있습니다. 클라이언트의 `UiApi.displays()` 목록에는 이 표시물이 나오지 않습니다.
 
 ## 번역
 
@@ -417,9 +474,10 @@ Msg later = I18n.msg("mymod.shop.sold", item);              // key + arguments, 
 |---|---|
 | 액션 핸들러, `onDocumentOpened`, `onDocumentClosed`, `UiEvent` 핸들러, 데이터 소스와 바인딩 공급자, 위젯 메서드 | 클라이언트(렌더) 스레드 |
 | `UiApi.open`, `edit`, `editor` | 아무 스레드(클라이언트 스레드로 넘김) |
+| `UiApi.displays()`, `UiDisplay` | 클라이언트 스레드 |
 | 내 코드에서 부르는 그 밖의 `UiDocument`/`UiElement` 호출 | 클라이언트 스레드. 다른 곳에서는 `Minecraft.getInstance().execute(...)`를 쓰세요 |
 | `ScriptModule.open`, `Session.call` | 문서의 스크립트 스레드. 게임 객체에는 `ctx.onRender` / `ctx.onRenderLater`를 쓰세요 |
-| 서버 액션 핸들러, `ServerSync.open/close/set` | 서버 스레드 |
+| 서버 액션 핸들러, `ServerSync.open/close/set`, `setDisplay/clearDisplay` | 서버 스레드 |
 
 ## 알려진 제한
 

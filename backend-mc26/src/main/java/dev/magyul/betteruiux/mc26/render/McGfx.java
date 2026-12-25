@@ -30,6 +30,9 @@ public final class McGfx implements UiGfx {
     /** 게임의 그리기 객체(바닐라 위젯을 그대로 그릴 때). */
     public GuiGraphicsExtractor graphics() { return g; }
 
+    /** 창이 아니라 UI Display 의 표면(텍스처)에 그리는가(F13): 뒤 흐림이 없고, 마우스가 없고, 팩 셰이더를 그리지 않는다. */
+    public boolean surface() { return g instanceof SurfaceGraphics; }
+
     /** {@code sprite:<id>} 이미지: GUI 아틀라스의 스프라이트(버튼, 슬롯 ...). 스프라이트의 늘이기 방식(nine-slice/tile)을 따른다. */
     static boolean isSprite(String src) { return src != null && src.startsWith("sprite:"); }
 
@@ -380,6 +383,7 @@ public final class McGfx implements UiGfx {
     @Override
     public void blurBackground() {
         g.nextStratum();
+        if (surface()) return;                                              // 게임의 흐림은 언제나 주 화면에 걸린다
         if (Minecraft.getInstance().options.getMenuBackgroundBlurriness() >= 1.0F) {
             try {
                 g.blurBeforeThisStratum();

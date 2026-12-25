@@ -179,6 +179,7 @@ public final class ServerSync {
      */
     public static void onServerStopped() {
         server = null;
+        DisplayCarriers.clear();
         SESSIONS.clear();
     }
 
@@ -188,6 +189,8 @@ public final class ServerSync {
     }
 
     public static ServerSyncCore.ServerSession session(ServerPlayer p) { return SESSIONS.get(p.getUUID()); }
+
+    static ServerSyncCore.ServerSession session(UUID player) { return SESSIONS.get(player); }
 
     public static ServerSyncCore.ServerSession sessionById(String playerId) {
         try { return SESSIONS.get(UUID.fromString(playerId)); } catch (IllegalArgumentException e) { return null; }
@@ -216,10 +219,44 @@ public final class ServerSync {
         return s != null && s.set(key, value);
     }
 
-    /** 서버 스레드에서 매 틱: 번들 조각을 조금씩 보낸다. */
+    /** 서버 스레드에서 매 틱: 번들 조각을 조금씩 보낸다. 1초에 한 번은 표시물의 태그가 바뀌었는지 본다. */
     public static void tick() {
         for (var s : SESSIONS.values()) s.tick();
+        if (++ticks % 20 == 0) DisplayCarriers.check();
     }
+
+    private static int ticks;
+
+    // ---- 월드에 놓인 UI(F13d) ----
+
+    /**
+     * Display 엔티티({@code item_display}·{@code block_display}·{@code text_display})에 UI 를 붙인다(이미 있으면 바꾼다). 엔티티의 {@code data} 태그에
+     * 쓰므로 월드와 함께 저장된다. 서버 스레드에서 부른다. 이 모드가 있는 클라이언트에만 보인다. 자리·방향·크기 변환·밝기·보이는 거리는 엔티티의 것을 따른다.
+     * 자주 바뀌는 값은 {@code params} 대신 {@link #set} 과 {@code {server.키}} 로 준다: {@code params} 를 바꾸면 문서를 새로 읽는다.
+     *
+     * <pre>{@code ServerSync.setDisplay(display, DisplayContent.of("server:shop").size(160, 90).params(Map.of("shop", 3)));}</pre>
+     */
+    public static void setDisplay(net.minecraft.world.entity.Display entity, dev.magyul.betteruiux.core.sync.DisplayContent content) {
+        DisplayCarriers.write(entity, java.util.Objects.requireNonNull(content, "content"));
+    }
+
+    /** 엔티티는 두고 UI 만 뗀다. */
+    public static void clearDisplay(net.minecraft.world.entity.Display entity) { DisplayCarriers.write(entity, null); }
+
+    /** 엔티티에 붙은 UI. 없거나 태그가 잘못됐으면 null. */
+    public static dev.magyul.betteruiux.core.sync.DisplayContent display(net.minecraft.world.entity.Display entity) {
+        try {
+            return DisplayCarriers.read(entity);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** 플레이어의 클라이언트에 엔티티를 보낸 뒤(로더의 추적 이벤트). */
+    public static void onStartTracking(ServerPlayer p, net.minecraft.world.entity.Entity e) { DisplayCarriers.startTracking(p, e); }
+
+    /** 플레이어의 클라이언트에서 엔티티를 치울 때(로더의 추적 이벤트). */
+    public static void onStopTracking(ServerPlayer p, net.minecraft.world.entity.Entity e) { DisplayCarriers.stopTracking(p, e); }
 
     public static void onPayload(ServerPlayer p, SyncPayload payload) {
         var s = SESSIONS.get(p.getUUID());

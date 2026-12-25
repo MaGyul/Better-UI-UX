@@ -90,6 +90,13 @@ public final class BetterUiuxNeoForge {
             if (e.getEntity() instanceof ServerPlayer p) ServerSync.onDisconnect(p);
         });
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> ServerSync.tick());
+        // 월드에 놓인 UI(F13d): 플레이어가 Display 엔티티를 보기 시작하면 붙은 UI 를 알린다
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.StartTracking e) -> {
+            if (e.getEntity() instanceof ServerPlayer p) ServerSync.onStartTracking(p, e.getTarget());
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.StopTracking e) -> {
+            if (e.getEntity() instanceof ServerPlayer p) ServerSync.onStopTracking(p, e.getTarget());
+        });
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> ServerCommands.register(e.getDispatcher()));
         NeoForge.EVENT_BUS.addListener((ServerStartingEvent e) -> ServerSync.loadBundle(FMLPaths.CONFIGDIR.get().resolve("better-uiux")));
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent e) -> ServerSync.onServerStopped());

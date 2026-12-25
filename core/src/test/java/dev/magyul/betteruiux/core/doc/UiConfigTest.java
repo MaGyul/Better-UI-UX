@@ -163,4 +163,14 @@ class UiConfigTest {
         assertEquals(1, warnings.size());
         assertTrue(warnings.get(0).contains("x.bad") && warnings.get(0).contains("sometimes"), warnings.get(0));
     }
+
+    @Test void integerClampsAndFallsBack() throws IOException {
+        UiConfig c = config("[displays]\nmaxFps = 30\nmaxVisible = 9999\nmaxScripted = -3\nscale = big\nmaxTextureMB = \"64\"\n");
+        assertEquals(30, c.integer("displays.maxFps", 1, 1, 240));
+        assertEquals(256, c.integer("displays.maxVisible", 32, 1, 256));
+        assertEquals(0, c.integer("displays.maxScripted", 8, 0, 64));
+        assertEquals(2, c.integer("displays.scale", 2, 1, 4), "숫자가 아니면 기본값");
+        assertEquals(64, c.integer("displays.maxTextureMB", 128, 1, 2048), "따옴표로 묶어도 된다");
+        assertEquals(7, c.integer("displays.none", 7, 1, 9), "없으면 기본값");
+    }
 }

@@ -6,7 +6,7 @@ A server running Better UI/UX can send screens and UI packs to players, open the
 This page is for server admins and pack authors.
 
 - Server features turn on only when the mod is installed **on both sides**. If only one side has it, the player still joins and local features keep working; only the server features are off.
-- The traffic uses the `better_uiux:sync` channel (optional on NeoForge, so clients without the mod can still join). If the protocol versions differ (currently 2), server features stay off.
+- The traffic uses the `better_uiux:sync` channel (optional on NeoForge, so clients without the mod can still join). If the protocol versions differ (currently 3), server features stay off: update the mod on the server and the clients together.
 
 ## Sending screens and packs
 
@@ -71,6 +71,35 @@ Files are sent in 16 KB chunks, 8 per tick (about 2.5 MB/s per player). Keep lar
 - If the client has neither the pack nor the screen, nothing opens and the client reports the screen as closed. A flat screen that is still downloading opens when the download finishes.
 - The id stays exactly as the server sent it: unlike a local open, `packs:shop` is not turned into `packs:shop/index`. The server tracks actions and closing by that id.
 - Server screens cannot be opened in the [In-Game Editor](In-Game-Editor).
+
+### Displays in the world
+
+A server can attach a screen to a vanilla display entity (`item_display`, `block_display` or `text_display`). It is drawn in the world at the entity, with no collision and no clicks.
+
+```
+/serverui display spawn <id> [<width> <height> [<pos> [<rotation>]]]
+/serverui display set <entities> <id> [<width> <height>]
+/serverui display clear <entities>
+```
+
+- `spawn` creates an empty `item_display` with the screen. Without a position it goes where the command runs, and without a rotation it faces whoever ran the command.
+- `set` changes the screen of existing displays and keeps their params (and their size, unless you give one). `clear` removes the UI but **keeps the entity**; use `/kill` to remove both.
+- The size is in GUI pixels, 16 to 1024 per side (default 160×90). 40 pixels are 1 block. The entity's position is the bottom centre.
+- In these commands ids are lower case, and an id without a namespace is a flat screen (`shop` is `server-ui/shop.uiml`).
+
+The screen is stored in the entity's `data` tag, so it is saved with the world and works with vanilla commands:
+
+```
+/summon item_display ~ ~2 ~ {billboard:"vertical",data:{better_uiux:{ui:"server:shop",width:160,height:90,params:{who:"Alex"}}}}
+/data merge entity @e[type=item_display,limit=1,sort=nearest] {data:{better_uiux:{params:{who:"Sam"}}}}
+```
+
+- Position, rotation, `billboard`, `transformation` (with its interpolation), `brightness` and `view_range` come from the entity. `width`, `height` and the item, block or text of the entity work as in vanilla.
+- `params` (strings, numbers and `true`/`false`) show in the document as `{params.<key>}`. Changing them loads the document again, so use [values](#values-and-button-actions) (`{server.<key>}`) for things that change often. Those can differ per player.
+- A change made with `/data` appears within a second. Data that can't be used is ignored, and the server log says why.
+- Players without the mod see the plain entity. Displays the server placed can be turned off by each player ([`[displays]`](Configuration#displays)).
+- Scripts run only if the player [allowed them](#script-consent). Shaders that need the player's permission stay blank until the player has allowed them on a screen this server opened; a display never opens the prompt.
+- One player is sent at most 512 displays at a time, and the client shows the nearest 32 by default. A display closer than half a block to the camera is not drawn.
 
 ### Screen closed notification
 

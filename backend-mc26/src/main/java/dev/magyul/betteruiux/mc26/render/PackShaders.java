@@ -309,6 +309,17 @@ public final class PackShaders {
     private static MappableRingBuffer ubo;
     private static int draws;
 
+    /** 지금 그리는 UI Display 표면(F13)의 값과 그 버퍼. 표면마다 비우고 다시 쓴다(주 GUI 의 고리 버퍼는 한 프레임에 한 번만 올린다). */
+    private static final List<float[]> SURFACE_RECORDS = new ArrayList<>();
+    private static com.mojang.renderpearl.api.buffers.GpuBuffer surfaceUbo;
+    private static boolean surfaceUploaded;
+
+    /** 표면 하나를 그리기 시작할 때. */
+    static void beginSurface() {
+        SURFACE_RECORDS.clear();
+        surfaceUploaded = false;
+    }
+
     /** 이번 프레임에 셰이더로 그린 요소 수가 묶인 횟수(GameTest 용). */
     public static int boundDraws() { return draws; }
 
@@ -336,13 +347,15 @@ public final class PackShaders {
     public static boolean draw(GuiGraphicsExtractor g, RenderPipeline p, int x, int y, int w, int h, float opacity, float mouseX, float mouseY, int iterMax,
                                int[] radii, float[] args, TextureSetup textures, boolean image, float hoverTime, boolean pressed) {
         if (p == null) return false;
-        if (uploaded) {                                                    // 새 프레임의 첫 요소: 지난 프레임 기록을 비운다
+        boolean surface = SurfaceRenderer.active();
+        List<float[]> records = surface ? SURFACE_RECORDS : RECORDS;
+        if (!surface && uploaded) {                                        // 새 프레임의 첫 요소: 지난 프레임 기록을 비운다
             RECORDS.clear();
             uploaded = false;
             if (ubo != null) ubo.rotate();
         }
-        if (RECORDS.size() >= MAX_RECORDS) return false;
-        int index = RECORDS.size();
+        if (records.size() >= MAX_RECORDS) return false;
+        int index = records.size();
         float time = (System.nanoTime() % 3_600_000_000_000L) / 1e9f;
         float[] rec = new float[VEC4_PER_RECORD * 4];
         float mx = mouseX < 0 ? -1 : mouseX - x, my = mouseY < 0 ? -1 : mouseY - y;
@@ -351,7 +364,7 @@ public final class PackShaders {
                 hoverTime, pressed && hover ? 1 : 0, 0, 0};
         System.arraycopy(head, 0, rec, 0, head.length);
         System.arraycopy(args, 0, rec, HEADER * 4, Math.min(args.length, ARGS * 4));
-        RECORDS.add(rec);
+        records.add(rec);
         try {
             if (renderState == null) {
                 renderState = GuiGraphicsExtractor.class.getDeclaredField("guiRenderState");
@@ -375,7 +388,7 @@ public final class PackShaders {
             return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
             LOG.warn("[better-uiux] cannot draw a pack shader: {}", e.toString());
-            RECORDS.remove(RECORDS.size() - 1);
+            records.remove(records.size() - 1);
             return false;
         }
     }
@@ -455,20 +468,46 @@ public final class PackShaders {
 
     /** {@code GuiRenderer.draw} 믹스인이 그리기 패스를 열기 전에 부른다: 이번 프레임 기록이 있으면 블록에 올린다(패스 안에서는 매핑하지 않는다). */
     public static void beforeDraw() {
+        if (SurfaceRenderer.active()) {                                    // UI Display 표면(F13): 시간 고리는 한 프레임에 한 칸만 넘어가야 하므로 주 GUI 의 칸에 더한다
+            uploadSurface();
+            return;
+        }
         advanceTiming();
         if (uploaded || RECORDS.isEmpty()) return;
         if (ubo == null) ubo = new MappableRingBuffer(() -> "Better UI/UX pack shader values", 130, UBO_SIZE);   // 130 = USAGE_UNIFORM | USAGE_MAP_WRITE
         try (var view = ubo.currentBuffer().map(false, true)) {
-            Std140Builder b = Std140Builder.intoBuffer(view.data());
-            for (float[] r : RECORDS) for (int k = 0; k < r.length; k += 4) b.putVec4(r[k], r[k + 1], r[k + 2], r[k + 3]);
+            put(Std140Builder.intoBuffer(view.data()), RECORDS);
         }
         uploaded = true;
     }
 
+    private static void put(Std140Builder b, List<float[]> records) {
+        for (float[] r : records) for (int k = 0; k < r.length; k += 4) b.putVec4(r[k], r[k + 1], r[k + 2], r[k + 3]);
+    }
+
+    /** 이 쓰기는 그리기 명령과 같은 줄에 차례로 들어간다: 한 프레임에 여러 표면이 같은 버퍼를 써도 서로 섞이지 않는다(바닐라 전역 유니폼과 같은 방식). */
+    private static void uploadSurface() {
+        if (SURFACE_RECORDS.isEmpty()) return;
+        if (surfaceUbo == null) surfaceUbo = RenderSystem.getDevice().createBuffer(() -> "Better UI/UX display shader values", 136, UBO_SIZE);   // 136 = USAGE_UNIFORM | USAGE_COPY_DST
+        int size = SURFACE_RECORDS.size() * VEC4_PER_RECORD * 16;
+        try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
+            Std140Builder b = Std140Builder.onStack(stack, size);
+            put(b, SURFACE_RECORDS);
+            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(surfaceUbo.slice(0, size), b.get());
+        }
+        surfaceUploaded = true;
+    }
+
     /** {@code GuiRenderer.executeDraw} 믹스인이 그리기 직전에 부른다: 팩 셰이더면 블록을 묶는다. */
     public static void bind(RenderPipeline p, RenderPass pass) {
-        if (!ours(p) || ubo == null || !uploaded) return;
-        pass.setUniform("UiuxShader", ubo.currentBuffer());
+        if (!ours(p)) return;
+        if (SurfaceRenderer.active()) {
+            if (!surfaceUploaded) return;
+            pass.setUniform("UiuxShader", surfaceUbo);
+        } else {
+            if (ubo == null || !uploaded) return;
+            pass.setUniform("UiuxShader", ubo.currentBuffer());
+        }
         draws++;
         int slot = timingFrame % TIMING_FRAMES;
         if (timingBroken || TIMED[slot] >= TIMED_DRAWS) return;
